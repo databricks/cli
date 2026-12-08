@@ -310,13 +310,13 @@ func codeOutsideBundleError(ctx context.Context, snap *snapshotSourceConfig, roo
 	return fmt.Errorf("code_source root_path %q (%s) is not inside the bundle directory %q, and convert-to-dabs can package only code inside the bundle directory; %s", snap.RootPath, quotedPath(root), bundleDir, remedy)
 }
 
-// isWorkloadBundle requires a single databricks.yml because writeBundle replaces only that file.
+// isWorkloadBundle reports whether --force can replace this workload's YAML bundle.
 func isWorkloadBundle(dir, experimentName string) bool {
 	path, err := config.FileNames.FindInPath(dir)
 	if err != nil || filepath.Base(path) != bundleFileName || experimentName == "" {
 		return false
 	}
-	return existingBundleName(path) == experimentName
+	return existingBundleName(path) == experimentName && checkBundleOutputPaths(dir, experimentName, nil, true) == nil
 }
 
 // existingBundleName returns the bundle.name declared by the bundle file at path, or
@@ -340,10 +340,10 @@ func quotedPath(path string) string {
 	return fmt.Sprintf("%q", path)
 }
 
-// bundleFileIn returns the first existing bundle filename in dir, or "" if none exists.
+// bundleFileIn returns the first recognized bundle filename in dir, or "" if none exists.
 func bundleFileIn(dir string) string {
 	for _, name := range config.FileNames {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+		if config.IsBundleRootFile(filepath.Join(dir, name)) {
 			return name
 		}
 	}
@@ -663,6 +663,8 @@ func existingBundlePath(dir, name string, kind bundlePathKind) (bundlePathStatus
 		pathErr.Path = filepath.ToSlash(pathErr.Path)
 		return bundlePathFree, pathErr
 	case kind == bundleArtifactDirectoryPath && info.IsDir():
+		return bundlePathFree, nil
+	case kind == bundleAlternateRootPath && info.Mode().IsRegular() && !config.IsBundleRootFile(filename):
 		return bundlePathFree, nil
 	case info.Mode().IsRegular() && (kind == bundleRootPath || kind == bundleSidecarPath):
 		return bundlePathOverwritable, nil

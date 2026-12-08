@@ -21,7 +21,7 @@ func TestRootFromEnv(t *testing.T) {
 	f.Close()
 
 	// It should pull the root from the environment variable.
-	file, _, diags := findConfigFile(ctx, true)
+	file, diags := FindConfigFile(ctx, true)
 	require.NoError(t, diags.Error())
 	require.Equal(t, f.Name(), file)
 }
@@ -32,7 +32,7 @@ func TestRootFromEnvDoesntExist(t *testing.T) {
 	t.Setenv(env.RootVariable, filepath.Join(dir, "doesntexist"))
 
 	// It should pull the root from the environment variable.
-	_, _, diags := findConfigFile(ctx, true)
+	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Invalid bundle root")
 }
@@ -46,7 +46,7 @@ func TestRootFromEnvUnsupportedFile(t *testing.T) {
 	t.Setenv(env.RootVariable, f.Name())
 
 	// It should pull the root from the environment variable.
-	_, _, diags := findConfigFile(ctx, true)
+	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Invalid bundle root")
 }
@@ -57,7 +57,7 @@ func TestRootIfEnvIsEmpty(t *testing.T) {
 	t.Setenv(env.RootVariable, dir)
 
 	// It should pull the root from the environment variable.
-	_, _, diags := findConfigFile(ctx, true)
+	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Invalid bundle root")
 }
@@ -90,7 +90,7 @@ func TestRootLookup(t *testing.T) {
 
 	// It should find the project root from $PWD.
 	t.Chdir("./a/b/c")
-	file, _, diags := findConfigFile(ctx, true)
+	file, diags := FindConfigFile(ctx, true)
 	require.NoError(t, diags.Error())
 	file, err = filepath.EvalSymlinks(file)
 	require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestRootLookupError(t *testing.T) {
 
 	// It can't find a project root from a temporary directory.
 	t.Chdir(t.TempDir())
-	_, _, diags := findConfigFile(ctx, true)
+	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Unable to locate the bundle root")
 }

@@ -37,11 +37,26 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if err != nil || file != "" {
 			return err
 		}
-		_, err = config.FileNames.FindInPath(".")
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		file, err = config.FileNames.FindInPath(wd)
 		if errors.Is(err, config.ErrConfigFileNotFound) {
 			return missingAppNameError(cmd)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		selected, diags := bundle.FindConfigFile(cmd.Context(), false)
+		if err := diags.Error(); err != nil {
+			return err
+		}
+		// Filename-first discovery can select a parent YAML over this directory's JSON.
+		if selected != file {
+			return missingAppNameError(cmd)
+		}
+		return nil
 	}
 }
 

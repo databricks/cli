@@ -145,7 +145,46 @@ Error: missing: no such target. Available targets: from_yaml
 Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous-roots
 
 >>> withdir ambiguous-roots [CLI] --profile DEFAULT apps deploy
-Error: multiple bundle root configuration files found in .
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous-roots
+
+=== A child JSON project cannot implicitly deploy or delete its parent YAML bundle
+
+>>> withdir ancestor-selection/child [CLI] --profile DEFAULT apps validate
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
+
+>>> withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
+Error: missing required argument: APP_NAME
+
+Usage: databricks apps deploy APP_NAME
+
+APP_NAME is the name of the Databricks app to operate on.
+Alternatively, run this command from a project directory containing
+a bundle configuration file to auto-detect the app name.
+
+Did you mean?
+  databricks apps deploy child
+
+>>> withdir ancestor-selection/child [CLI] --profile DEFAULT apps delete --auto-approve
+Error: missing required argument: NAME
+
+Usage: databricks apps delete NAME
+
+NAME is the name of the Databricks app to operate on.
+Alternatively, run this command from a project directory containing
+a bundle configuration file to auto-detect the app name.
+
+Did you mean?
+  databricks apps delete child
+
+=== Explicit child entrypoints remain selectable for app commands
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT --target missing apps deploy
+Error: missing: no such target. Available targets: from_child
+
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT --target missing apps delete --auto-approve
+Error: missing: no such target. Available targets: from_child
+
 
 === Auth mode validation includes databricks.json as a YAML bundle fragment
 

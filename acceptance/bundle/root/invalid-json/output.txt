@@ -1,17 +1,22 @@
 
-=== Report malformed JSON for discovered, directory, and file roots
+=== Malformed JSON is not an implicit bundle root
 
 >>> withdir malformed [CLI] --profile DEFAULT bundle validate
-Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
+Error: Unable to locate the bundle root: bundle configuration file not found.
 
+Run this command from a directory that contains a bundle, or set DATABRICKS_BUNDLE_ROOT to the bundle directory or configuration file.
+Alternatively, create a new bundle with 'databricks bundle init'.
 
 Found 1 error
 
 >>> DATABRICKS_BUNDLE_ROOT=malformed [CLI] --profile DEFAULT bundle validate
-Error: failed to load malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="malformed": bundle configuration file not found
 
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
 
 Found 1 error
+
+=== An explicitly selected malformed JSON file reports its parsing error
 
 >>> DATABRICKS_BUNDLE_ROOT=malformed/databricks.json [CLI] --profile DEFAULT bundle validate
 Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'

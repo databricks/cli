@@ -2,6 +2,30 @@ title "code_source outside the bundle directory: the error suggests the code dir
 # Runs first: the in-place conversion below writes databricks.yml into src's parent.
 musterr trace $CLI air convert-to-dabs workloads/eval.yaml
 
+title "a JSON bundle root blocks conversion, including with --force"
+musterr trace withdir bundle-json $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+musterr trace withdir bundle-json $CLI --profile DEFAULT air convert-to-dabs workload.yaml --force
+trace assert_not_exists.py bundle-json/databricks.yml
+
+title "a parent with a JSON bundle is not suggested as an output directory"
+musterr trace withdir bundle-json/nested $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+
+title "a competing JSON root prevents suggesting --force for this workload's YAML bundle"
+musterr trace withdir mixed-json/nested $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+musterr trace withdir mixed-json $CLI --profile DEFAULT air convert-to-dabs nested/workload.yaml --output-dir . --force
+trace assert_not_exists.py mixed-json/generated_artifacts
+
+title "ordinary job JSON does not hide a usable parent or block conversion"
+musterr trace withdir job-json/nested $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+trace withdir job-json $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+trace cat job-json/databricks.json
+trace assert_exists.py job-json/databricks.yml
+
+title "a JSON array is preserved while conversion creates the YAML bundle"
+trace withdir array-json $CLI --profile DEFAULT air convert-to-dabs workload.yaml
+trace cat array-json/databricks.json
+trace assert_exists.py array-json/databricks.yml
+
 title "convert an AIR run YAML into a DABs bundle (in place, next to the source)"
 trace $CLI air convert-to-dabs train.yaml
 

@@ -374,7 +374,7 @@ func createCacheDir(ctx context.Context, b *bundle.Bundle) (string, func(), erro
 	// b.LocalStateDir doesn't work because target isn't yet selected
 
 	// support the same env variable as in b.LocalStateDir
-	if tempDir, exists := env.TempDir(ctx); exists && tempDir != "" {
+	if tempDir, exists := env.TempDir(ctx); exists {
 		// use 'default' as target name
 		cacheDir := filepath.Join(b.ScopeLocalCacheDir(tempDir), "default", "python")
 

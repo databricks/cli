@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 )
 
 type ConfigFileNames []string
@@ -35,14 +38,29 @@ func IsConfigFile(path string) bool {
 	return false
 }
 
+// IsBundleRootFile recognizes a conventional root at path. JSON needs a top-level
+// bundle key so job specifications and include fragments do not enable bundle mode.
+func IsBundleRootFile(path string) bool {
+	if filepath.Base(path) != jsonRootFileName {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	v, _, err := yamlloader.LoadYAMLWithDiagnostics(path, f)
+	return err == nil && v.Kind() == dyn.KindMap && v.Get("bundle").IsValid()
+}
+
 func (c ConfigFileNames) FindInPath(path string) (string, error) {
 	result := ""
 	jsonResult := ""
 
 	for _, file := range c {
 		filePath := filepath.Join(path, file)
-		_, err := os.Stat(filePath)
-		if err == nil {
+		if IsBundleRootFile(filePath) {
 			// A sibling databricks.json can be an existing YAML bundle's fragment.
 			if file == jsonRootFileName {
 				jsonResult = filePath

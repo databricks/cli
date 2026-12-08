@@ -34,6 +34,15 @@ title "App commands reject multiple YAML roots"
 musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps validate
 musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps deploy
 
+title "A child JSON project cannot implicitly deploy or delete its parent YAML bundle"
+musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps validate
+musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy
+musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps delete --auto-approve
+
+title "Explicit child entrypoints remain selectable for app commands"
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps delete --auto-approve
+
 title "Auth mode validation includes databricks.json as a YAML bundle fragment"
 trace withdir fragment-root $CLI --profile DEFAULT apps validate
 trace DATABRICKS_BUNDLE_ROOT=fragment-root $CLI --profile DEFAULT apps validate

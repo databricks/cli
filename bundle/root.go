@@ -13,38 +13,32 @@ import (
 	"github.com/databricks/cli/libs/folders"
 )
 
-func resolveConfigFile(path string) (string, bool, error) {
+func resolveConfigFile(path string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if info.IsDir() {
-		file, err := config.FileNames.FindInPath(path)
-		return file, false, err
+		return config.FileNames.FindInPath(path)
 	}
 	if !info.Mode().IsRegular() || !config.IsConfigFile(path) {
-		return "", false, errors.New("expected a .yml, .yaml, or .json configuration file")
+		return "", errors.New("expected a .yml, .yaml, or .json configuration file")
 	}
-	file, err := filepath.Abs(path)
-	return file, true, err
+	return filepath.Abs(path)
 }
 
-// ConfigFileFromEnv returns the explicitly selected configuration file, or an empty path if unset.
+// ConfigFileFromEnv resolves DATABRICKS_BUNDLE_ROOT as a configuration file or
+// bundle directory, or returns an empty path when the override is unset.
 func ConfigFileFromEnv(ctx context.Context) (string, error) {
-	file, _, err := configFileFromEnv(ctx)
-	return file, err
-}
-
-func configFileFromEnv(ctx context.Context) (string, bool, error) {
 	path, ok := env.Root(ctx)
 	if !ok {
-		return "", false, nil
+		return "", nil
 	}
-	file, explicitFile, err := resolveConfigFile(path)
+	file, err := resolveConfigFile(path)
 	if err != nil {
-		return "", false, fmt.Errorf("%s=%q: %w", env.RootVariable, filepath.ToSlash(path), err)
+		return "", fmt.Errorf("%s=%q: %w", env.RootVariable, filepath.ToSlash(path), err)
 	}
-	return file, explicitFile, nil
+	return file, nil
 }
 
 // getRootWithTraversal returns the bundle root by traversing the filesystem
@@ -55,11 +49,22 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 		return "", diag.FromErr(err)
 	}
 
-	for _, file := range config.FileNames {
+	for _, file := range config.YAMLFileNames {
 		path, err := folders.FindDirWithLeaf(wd, file)
 		if err == nil {
 			return path, nil
 		}
+	}
+	// An unrelated JSON file must not hide a JSON bundle in an ancestor.
+	for dir := wd; ; {
+		if _, err := config.FileNames.FindInPath(dir); err == nil {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
 	}
 
 	return "", diag.Diagnostics{{
@@ -69,25 +74,27 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 	}}
 }
 
-func findConfigFile(ctx context.Context, required bool) (string, bool, diag.Diagnostics) {
-	file, explicitFile, err := configFileFromEnv(ctx)
+// FindConfigFile resolves the root override or discovers a bundle from the working
+// directory. A missing root is an error only when required is true.
+func FindConfigFile(ctx context.Context, required bool) (string, diag.Diagnostics) {
+	file, err := ConfigFileFromEnv(ctx)
 	if err != nil {
-		return "", false, diag.Diagnostics{{
+		return "", diag.Diagnostics{{
 			Severity: diag.Error,
 			Summary:  fmt.Sprintf("Invalid bundle root %s", err),
 			Detail:   fmt.Sprintf("Set %s to a bundle directory or a .yml, .yaml, or .json configuration file.", env.RootVariable),
 		}}
 	}
 	if file != "" {
-		return file, explicitFile, nil
+		return file, nil
 	}
 	dir, diags := getRootWithTraversal()
 	if dir == "" {
 		if required {
-			return "", false, diags
+			return "", diags
 		}
-		return "", false, nil
+		return "", nil
 	}
 	file, err = config.FileNames.FindInPath(dir)
-	return file, false, diag.FromErr(err)
+	return file, diag.FromErr(err)
 }

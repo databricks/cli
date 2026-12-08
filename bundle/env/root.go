@@ -3,7 +3,7 @@ package env
 import "context"
 
 // RootVariable selects the local bundle directory or its configuration file.
-// Exact files use separate local caches under entrypoints/<filename>/<target>.
+// Non-default entrypoints use separate local caches under entrypoints/<filename>/<target>.
 const RootVariable = "DATABRICKS_BUNDLE_ROOT"
 
 // Root returns the bundle root environment variable.

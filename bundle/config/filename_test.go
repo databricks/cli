@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConfigFileNames_FindInPath(t *testing.T) {
@@ -85,8 +86,7 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			projectDir := t.TempDir()
 			for _, file := range tc.files {
-				f1, _ := os.Create(filepath.Join(projectDir, file))
-				f1.Close()
+				require.NoError(t, os.WriteFile(filepath.Join(projectDir, file), []byte(`{"bundle":{"name":"test"}}`), 0o600))
 			}
 
 			names := tc.names
@@ -103,6 +103,55 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestIsBundleRootFileJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{
+			name:  "bundle object",
+			input: `{"bundle":{"name":"test"}}`,
+			want:  true,
+		},
+		{
+			name:  "invalid bundle value still gets schema diagnostics",
+			input: `{"bundle":[]}`,
+			want:  true,
+		},
+		{
+			name:  "null bundle still gets schema diagnostics",
+			input: `{"bundle":null}`,
+			want:  true,
+		},
+		{
+			name:  "job specification",
+			input: `{"name":"job","tasks":[]}`,
+		},
+		{
+			name:  "include fragment",
+			input: `{"resources":{"jobs":{}}}`,
+		},
+		{
+			name:  "array",
+			input: `[{"bundle":{"name":"test"}}]`,
+		},
+		{
+			name:  "malformed",
+			input: `{"bundle":`,
+		},
+		{
+			name: "empty file",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), jsonRootFileName)
+			require.NoError(t, os.WriteFile(path, []byte(tc.input), 0o600))
+			assert.Equal(t, tc.want, IsBundleRootFile(path))
 		})
 	}
 }

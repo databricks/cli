@@ -7,6 +7,26 @@ from_json (default)
 >>> withdir project/nested [CLI] --profile DEFAULT bundle debug list-targets
 from_json (default)
 
+=== Unrelated job JSON, fragments and arrays do not enable bundle mode
+
+>>> withdir unrelated-job [CLI] --profile DEFAULT --target from_json -o json jobs list
+true
+
+>>> withdir unrelated-job/array [CLI] --profile DEFAULT --target from_json -o json jobs list
+true
+
+>>> withdir unrelated-fragment [CLI] --profile DEFAULT --target from_json -o json jobs list
+true
+
+>>> DATABRICKS_BUNDLE_ROOT=unrelated-job/array/databricks.json [CLI] --profile DEFAULT bundle validate
+Warning: expected map, found sequence
+  in databricks.json:1:1
+
+Error: failed to load [TEST_TMP_DIR]/unrelated-job/array/databricks.json: :0:0: expected a map, found a invalid
+
+
+Found 1 error and 1 warning
+
 === Directory and file overrides load the same root and relative includes once
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT -o json bundle validate
@@ -27,3 +47,53 @@ json.sync.include[0] = "keep.txt";
 create jobs.selected_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== An exact file retry preserves resources after a discovered root's state push fails
+
+>>> withdir project [CLI] --profile DEFAULT bundle deploy -q
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Error: access denied: /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/state/resources.json (403 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Fautomatic-json%2Ffrom_json%2Fstate%2Fresources.json?overwrite=true
+HTTP Status: 403 Forbidden
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 4 uploaded, 0 deleted
+
+>>> assert_exists.py project/.databricks/bundle/from_json/resources.json
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] --profile DEFAULT -o json jobs list --name selected job
+true
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> assert_not_exists.py project/.databricks/bundle/entrypoints
+
+=== Directory and exact file selections also share a temporary cache
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/project [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> assert_exists.py project/.databricks/shared/from_json/resources.json
+
+>>> assert_not_exists.py project/.databricks/shared/entrypoints
+
+>>> withdir project [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.selected_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json
+
+Destroy: 1 deleted

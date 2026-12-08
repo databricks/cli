@@ -1,8 +1,13 @@
-mkdir project/nested
-
 title "Discover databricks.json in the current directory and its ancestors"
 trace withdir project $CLI --profile DEFAULT bundle debug list-targets
 trace withdir project/nested $CLI --profile DEFAULT bundle debug list-targets
+
+title "Unrelated job JSON, fragments and arrays do not enable bundle mode"
+# A target flag keeps auth's bundle-discovery path active even with --profile.
+trace withdir unrelated-job $CLI --profile DEFAULT --target from_json -o json jobs list | jq -e 'length == 0'
+trace withdir unrelated-job/array $CLI --profile DEFAULT --target from_json -o json jobs list | jq -e 'length == 0'
+trace withdir unrelated-fragment $CLI --profile DEFAULT --target from_json -o json jobs list | jq -e 'length == 0'
+musterr trace DATABRICKS_BUNDLE_ROOT=unrelated-job/array/databricks.json $CLI --profile DEFAULT bundle validate
 
 title "Directory and file overrides load the same root and relative includes once"
 trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT -o json bundle validate | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
@@ -10,3 +15,27 @@ trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT -o j
 
 title "Plan the resources loaded from the discovered JSON root"
 trace withdir project/nested $CLI --profile DEFAULT bundle plan
+
+cleanup() {
+    trace withdir project $CLI --profile DEFAULT bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# Exercise local recovery even in the history-recording variant.
+export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false
+
+title "An exact file retry preserves resources after a discovered root's state push fails"
+fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/automatic-json/from_json/state/resources.json" 403 0 1
+musterr trace withdir project $CLI --profile DEFAULT bundle deploy -q
+trace assert_exists.py project/.databricks/bundle/from_json/resources.json
+CREATED_JOB_ID=$(jq -er '.state["resources.jobs.selected_job"].__id__' project/.databricks/bundle/from_json/resources.json)
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+trace $CLI --profile DEFAULT -o json jobs list --name 'selected job' | jq -e --arg id "$CREATED_JOB_ID" 'length == 1 and (.[0].job_id | tostring) == $id'
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
+trace assert_not_exists.py project/.databricks/bundle/entrypoints
+
+title "Directory and exact file selections also share a temporary cache"
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT="$TEST_TMP_DIR/project" $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle plan
+trace assert_exists.py project/.databricks/shared/from_json/resources.json
+trace assert_not_exists.py project/.databricks/shared/entrypoints

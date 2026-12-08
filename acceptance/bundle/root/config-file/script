@@ -2,7 +2,7 @@ trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle debug list-ta
 trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle debug list-targets
 trace DATABRICKS_BUNDLE_ROOT=project/custom.yml $CLI --profile DEFAULT bundle debug list-targets
 trace DATABRICKS_BUNDLE_ROOT=project/custom.yaml $CLI --profile DEFAULT bundle debug list-targets
-trace DATABRICKS_BUNDLE_ROOT="$PWD/project/custom.json" $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT="$TEST_TMP_DIR/project/custom.json" $CLI --profile DEFAULT bundle debug list-targets
 trace BUNDLE_ROOT=project DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT --target missing workspace list /
 musterr trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT --target missing apps logs
@@ -33,6 +33,6 @@ trace $CLI --profile DEFAULT -o json jobs list --name 'independent job' | gron.p
 trace withdir project find.py --dirs '^.databricks/bundle/entrypoints/(custom.json|independent.yaml)/from_json$' --expect 2
 
 title "A shared temporary directory still isolates exact entrypoints"
-trace DATABRICKS_BUNDLE_TMP="$PWD/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle plan
-trace DATABRICKS_BUNDLE_TMP="$PWD/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle plan
 trace withdir project find.py --dirs '^.databricks/shared/entrypoints/(custom.json|independent.yaml)/from_json$' --expect 2

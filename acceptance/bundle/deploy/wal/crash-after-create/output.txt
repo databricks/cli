@@ -50,8 +50,12 @@ Exit code: [KILLED]
   }
 }
 
-=== Any other command recovers state
+=== An exact file selection recovers the discovered root's WAL
 
 >>> assert_exists.py .databricks/bundle/default/resources.json
 
 >>> assert_not_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> test [JOB_A_ID] = [JOB_A_ID]
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints
