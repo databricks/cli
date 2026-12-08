@@ -1,23 +1,35 @@
 package softwareartifacts
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,18 +38,20 @@ func TestProgressLine(t *testing.T) {
 	for _, tt := range []struct {
 		phase    progressPhase
 		exported int64
-		pushed   v1.Update
+		pushed   int64
+		total    int64
 		want     string
 	}{
 		{phase: phaseWait, want: "Waiting for the source"},
 		{phase: phaseExport, exported: 1500, want: "Exported 1.5 kB"},
 		{phase: phaseExport, exported: 2_500_000, want: "Exported 2.5 MB"},
-		{phase: phasePush, want: "Pushed 0.0 kB"},
-		{phase: phasePush, pushed: v1.Update{Complete: 1_200_000_000, Total: 4_800_000_000}, want: "Pushed 1.2/4.8 GB"},
-		{phase: phasePush, pushed: v1.Update{Complete: 300_000, Total: 3_000_000_000_000}, want: "Pushed 0.0/3.0 TB"},
+		{phase: phasePush, total: 4_800_000_000, want: "Preparing the layers"},
+		{phase: phasePush, pushed: 1_200_000_000, total: 4_800_000_000, want: "Pushed 1.2/4.8 GB"},
+		{phase: phasePush, pushed: 300_000, total: 3_000_000_000_000, want: "Pushed 0.0/3.0 TB"},
+		{phase: phasePush, pushed: 2_500_000, want: "Pushed 2.5 MB"},
 	} {
 		t.Run(tt.want, func(t *testing.T) {
-			assert.Equal(t, tt.want, progressLine(tt.phase, tt.exported, tt.pushed))
+			assert.Equal(t, tt.want, progressLine(tt.phase, tt.exported, tt.pushed, tt.total))
 		})
 	}
 }
@@ -50,15 +64,15 @@ func TestProgressWritesOneLinePerIntervalUntilStop(t *testing.T) {
 	start := time.Now()
 	p := startProgress(ctx, interval)
 
-	// Bytes move.
 	p.enter(phasePush)
-	p.updates <- v1.Update{Complete: 1000, Total: 4000}
+	waitForLines(t, stderr, `^Preparing the layers$`, 1)
+	// Bytes move.
+	p.total.Store(4000)
+	p.pushed.Add(1000)
 	waitForLines(t, stderr, `^Pushed 1\.0/4\.0 kB$`, 1)
-	p.updates <- v1.Update{Complete: 3000, Total: 4000}
+	p.pushed.Add(2000)
 	waitForLines(t, stderr, `^Pushed 3\.0/4\.0 kB$`, 1)
-	// The push fails, as remote.Push reports it, and then no bytes move.
-	p.updates <- v1.Update{Error: errors.New("upload failed")}
-	close(p.updates)
+	// No bytes move.
 	waitForLines(t, stderr, `^Pushed 3\.0/4\.0 kB$`, 4)
 	p.stop()
 	elapsed := time.Since(start)
@@ -81,22 +95,31 @@ func TestPushWritesProgressLinesDuringTheExportAndThePush(t *testing.T) {
 	isolateTempDir(t)
 	src := parseReference(t, localSource)
 	img := platformImage(t, v1.Platform{OS: "linux", Architecture: "amd64"})
-	var export bytes.Buffer
-	require.NoError(t, tarball.Write(src, img, &export))
+	export := dockerSaveExport(t, src.Name(), img)
+	exported, err := tarball.Image(func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(export)), nil }, nil)
+	require.NoError(t, err)
+	total, err := pushSize(exported)
+	require.NoError(t, err)
 	steps := make(chan int)
-	daemon := &fakeDocker{image: img, export: &gatedExport{data: export.Bytes(), steps: steps}}
-	// The DAR test registry holds each upload until release, so the push stalls.
-	release := make(chan struct{})
-	releaseUploads := sync.OnceFunc(func() { close(release) })
+	daemon := &fakeDocker{image: img, export: &gatedExport{data: export, steps: steps}}
+	// The DAR test registry holds the existence checks, and then each upload, until their release. So the push stalls
+	// before its first bytes, and then after them.
+	checks, uploads := make(chan struct{}), make(chan struct{})
+	releaseChecks := sync.OnceFunc(func() { close(checks) })
+	releaseUploads := sync.OnceFunc(func() { close(uploads) })
 	authorize := acceptBasic("oauthtoken", darToken)
 	dar := newTestRegistry(t, func(req *http.Request) bool {
-		if req.Method == http.MethodPatch {
-			<-release
+		switch req.Method {
+		case http.MethodHead:
+			<-checks
+		case http.MethodPatch:
+			<-uploads
 		}
 		return authorize(req)
 	})
-	// Cleanups run in reverse order, so this one ends the held uploads before the test server waits for them.
+	// Cleanups run in reverse order, so these end the held requests before the test server waits for them.
 	t.Cleanup(releaseUploads)
+	t.Cleanup(releaseChecks)
 	stderr := &syncBuffer{}
 	ctx := progressContext(t.Context(), stderr)
 	done := make(chan error, 1)
@@ -113,8 +136,9 @@ func TestPushWritesProgressLinesDuringTheExportAndThePush(t *testing.T) {
 	// The export stalls.
 	waitForLines(t, stderr, `^Exported 2\.0 kB$`, 3)
 	close(steps)
-	// The push stalls after it sends the bytes of its first uploads.
-	waitForLines(t, stderr, `^Pushed [0-9]+\.[0-9]/[0-9]+\.[0-9] kB$`, 3)
+	waitForLines(t, stderr, `^Preparing the layers$`, 3)
+	releaseChecks()
+	waitForLines(t, stderr, `^Pushed [0-9]+\.[0-9]/`+regexp.QuoteMeta(fmt.Sprintf("%.1f", float64(total)/1e3))+` kB$`, 3)
 	releaseUploads()
 	require.NoError(t, <-done)
 
@@ -176,6 +200,104 @@ func TestPushStopsProgressLinesOnEveryReturn(t *testing.T) {
 			assert.Equal(t, lines, stderr.lines(), "a line came after the import returned")
 		})
 	}
+}
+
+func TestPushSizeMatchesTheUploadToAnEmptyRegistry(t *testing.T) {
+	base, err := random.Image(1024, 2)
+	require.NoError(t, err)
+	layer, err := random.Layer(1024, types.DockerLayer)
+	require.NoError(t, err)
+	derived, err := mutate.AppendLayers(base, layer)
+	require.NoError(t, err)
+	foreign, err := random.Layer(1024, types.DockerForeignLayer)
+	require.NoError(t, err)
+	withForeign, err := mutate.AppendLayers(base, foreign)
+	require.NoError(t, err)
+	nestedOnly, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	nested := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: derived}, mutate.IndexAddendum{Add: nestedOnly})
+	// derived shares the layers of base, and nested holds derived again and an image of its own.
+	index := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: base}, mutate.IndexAddendum{Add: derived}, mutate.IndexAddendum{Add: nested})
+
+	for _, tt := range []struct {
+		name  string
+		image func(*testing.T) remote.Taggable
+	}{
+		{name: "registry image", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, base) }},
+		{name: "registry image with a foreign layer", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, withForeign) }},
+		{name: "registry index with shared layers and a nested index", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, index) }},
+		{name: "local image", image: func(t *testing.T) remote.Taggable { return exportedImage(t, base) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			image := tt.image(t)
+			want, err := pushSize(image)
+			require.NoError(t, err)
+			dar := newTestRegistry(t, nil)
+			var uploaded atomic.Int64
+
+			err = remote.Push(parseReference(t, dar.host+"/main.training.cuda:13.4.1"), image, remote.WithTransport(darTransport{host: dar.host, inner: remote.DefaultTransport, uploaded: &uploaded}))
+
+			require.NoError(t, err)
+			assert.Equal(t, want, uploaded.Load())
+		})
+	}
+}
+
+func TestPushOfAFailingNestedIndexFailsWithoutAPanic(t *testing.T) {
+	isolateHome(t)
+	sibling, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	child, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	nested := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: child})
+	nestedDigest, err := nested.Digest()
+	require.NoError(t, err)
+	index := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: sibling}, mutate.IndexAddendum{Add: nested})
+	source := newTestRegistry(t, nil)
+	srcRef := parseReference(t, source.host+"/"+localSource)
+	require.NoError(t, remote.Push(srcRef, index))
+	// DAR rejects the nested index while an upload of the sibling image is in flight. The push then returns before
+	// the upload ends, and remote.WithProgress sent on its closed channel when the upload failed.
+	uploading := make(chan struct{})
+	startUpload := sync.OnceFunc(func() { close(uploading) })
+	uploadEnded := make(chan struct{}, 16)
+	inner := registry.New()
+	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodPatch:
+			// The server sees that the client went away only after it reads the body.
+			_, _ = io.Copy(io.Discard, req.Body)
+			startUpload()
+			<-req.Context().Done()
+			uploadEnded <- struct{}{}
+		case req.Method == http.MethodHead && strings.HasSuffix(req.URL.Path, "/manifests/"+nestedDigest.String()):
+			select {
+			case <-uploading:
+			case <-time.After(10 * time.Second):
+				t.Error("no upload started")
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		default:
+			inner.ServeHTTP(w, req)
+		}
+	}))
+	t.Cleanup(dar.Close)
+	darHost := dar.Listener.Addr().String()
+
+	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: darHost, tokens: staticTokens(darToken)}, nil, time.Millisecond)
+
+	require.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: ")
+	transportErr, ok := errors.AsType[*transport.Error](err)
+	require.True(t, ok, "error: %v", err)
+	assert.Equal(t, http.StatusBadRequest, transportErr.StatusCode)
+	select {
+	case <-uploadEnded:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the upload did not end after the push returned")
+	}
+	// The failed upload returns on the client a moment after the server sees its end.
+	time.Sleep(100 * time.Millisecond)
 }
 
 // gatedExport is an export that delivers the number of bytes of each value on steps, and the rest when steps closes.
@@ -249,4 +371,55 @@ func countLines(lines []string, pattern *regexp.Regexp) int {
 		}
 	}
 	return matches
+}
+
+// sourceDescriptor pushes image to a new test registry and reads it back, as an import reads a registry source.
+func sourceDescriptor(t *testing.T, image remote.Taggable) *remote.Descriptor {
+	source := newTestRegistry(t, nil)
+	ref := parseReference(t, source.host+"/"+localSource)
+	require.NoError(t, remote.Push(ref, image))
+	desc, err := remote.Get(ref)
+	require.NoError(t, err)
+	return desc
+}
+
+// exportedImage reads img from a docker save export on disk, as an import reads a local image.
+func exportedImage(t *testing.T, img v1.Image) v1.Image {
+	path := filepath.Join(t.TempDir(), "export.tar")
+	require.NoError(t, os.WriteFile(path, dockerSaveExport(t, localSource, img), 0o600))
+	exported, err := tarball.ImageFromPath(path, nil)
+	require.NoError(t, err)
+	return exported
+}
+
+// dockerSaveExport writes img as docker save does, with uncompressed layers.
+func dockerSaveExport(t *testing.T, tag string, img v1.Image) []byte {
+	var export bytes.Buffer
+	archive := tar.NewWriter(&export)
+	add := func(name string, data []byte) {
+		require.NoError(t, archive.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))}))
+		_, err := archive.Write(data)
+		require.NoError(t, err)
+	}
+	config, err := img.RawConfigFile()
+	require.NoError(t, err)
+	add("config.json", config)
+	layers, err := img.Layers()
+	require.NoError(t, err)
+	descriptor := tarball.Descriptor{Config: "config.json", RepoTags: []string{tag}}
+	for i, layer := range layers {
+		uncompressed, err := layer.Uncompressed()
+		require.NoError(t, err)
+		data, err := io.ReadAll(uncompressed)
+		require.NoError(t, err)
+		require.NoError(t, uncompressed.Close())
+		name := fmt.Sprintf("layer%d.tar", i)
+		add(name, data)
+		descriptor.Layers = append(descriptor.Layers, name)
+	}
+	manifest, err := json.Marshal(tarball.Manifest{descriptor})
+	require.NoError(t, err)
+	add("manifest.json", manifest)
+	require.NoError(t, archive.Close())
+	return export.Bytes()
 }

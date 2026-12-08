@@ -4,18 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dockercredentials"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -168,9 +171,17 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		image = desc
 	}
 	progress.enter(phasePush)
+	if total, err := pushSize(image); err == nil {
+		progress.total.Store(total)
+	} else {
+		// The estimate is only for the progress lines. The push reads the same manifests, and reports their errors.
+		log.Debugf(ctx, "estimate the size of %s: %v", n.source, err)
+	}
+	// remote.WithProgress can panic when a push of a nested index fails, so the transport counts the uploaded bytes.
+	upload := remote.WithTransport(darTransport{host: d.host, inner: remote.DefaultTransport, uploaded: &progress.pushed})
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest of a registry source
 	// stays the same.
-	if err := remote.Push(dst, image, append(options, guard, remote.WithProgress(progress.updates))...); err != nil {
+	if err := remote.Push(dst, image, append(options, upload)...); err != nil {
 		return nil, pushError(redactQuery(err), dst, n, d)
 	}
 	digest, err := partial.Digest(image)
@@ -263,10 +274,12 @@ func (a darAuthenticator) AuthorizationContext(ctx context.Context) (*authn.Auth
 }
 
 // darTransport refuses DAR credentials on a request to another host. go-containerregistry sends the credentials
-// of a registry to the realm of its Bearer challenge, and that realm can be on any host.
+// of a registry to the realm of its Bearer challenge, and that realm can be on any host. When uploaded is set, it
+// adds the bytes of each upload body to uploaded, also for a redirect to another host.
 type darTransport struct {
-	host  string
-	inner http.RoundTripper
+	host     string
+	inner    http.RoundTripper
+	uploaded *atomic.Int64
 }
 
 func (t darTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -275,6 +288,14 @@ func (t darTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			req.Body.Close()
 		}
 		return nil, fmt.Errorf("refusing to send Databricks Artifact Registry credentials to %s", req.URL.Host)
+	}
+	if t.uploaded != nil && req.Body != nil && req.Body != http.NoBody && (req.Method == http.MethodPatch || req.Method == http.MethodPut) {
+		// A RoundTripper must not change the request of its caller.
+		req = req.Clone(req.Context())
+		req.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.TeeReader(req.Body, byteCounter{n: t.uploaded}), req.Body}
 	}
 	return t.inner.RoundTrip(req)
 }
