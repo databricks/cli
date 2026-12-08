@@ -76,7 +76,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	var newID string
 	var remoteState any
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
-	_, err := retry.With(ctx, dresources.IsRetrySafe, func() (struct{}, error) {
+	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
 		return struct{}{}, e
@@ -113,7 +113,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// WaitAfterCreate itself succeeded.
 	waited := false
 	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
 		})
 		waited = err == nil
@@ -150,7 +150,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
@@ -190,7 +190,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func() (any, error) {
+	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
@@ -222,7 +222,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		}
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
 	})
 	if err != nil {
@@ -246,7 +246,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
 		return struct{}{}, e
@@ -275,7 +275,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
 	})
 	if err != nil {
@@ -382,7 +382,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
@@ -452,7 +452,7 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 }
 
 func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState, id string, newState any, entry *deployplan.PlanEntry) error {
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoResize(ctx, id, newState, entry)
 	})
 	if err != nil {
@@ -525,7 +525,7 @@ func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, id string) erro
 	if d.RemoteState != nil {
 		return nil
 	}
-	remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.DoRead(ctx, id)
 	})
 	if err != nil {

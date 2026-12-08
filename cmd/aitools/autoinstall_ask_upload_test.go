@@ -276,7 +276,7 @@ func TestAskAtLoginUploadsNothingElse(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Empty(t, run.stdout)
-			assert.Equal(t, tc.wantAsked, strings.Contains(run.stderr, cursorQuestion), "stderr: %s", run.stderr)
+			assert.Equal(t, tc.wantAsked, strings.Contains(ansi.Strip(run.stderr), cursorQuestion), "stderr: %s", run.stderr)
 			assert.Empty(t, run.log)
 			assert.Empty(t, ws.received())
 		})
@@ -296,7 +296,7 @@ func TestAskAtLoginUploadFailureIsQuiet(t *testing.T) {
 	assert.Empty(t, run.stdout)
 	assert.Empty(t, run.log)
 	assert.NotEmpty(t, ws.received(), "the upload was tried")
-	_, after, _ := strings.Cut(run.stderr, cursorQuestion)
+	_, after, _ := strings.Cut(ansi.Strip(run.stderr), cursorQuestion)
 	assert.Equal(t, "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", after)
 }
 

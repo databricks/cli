@@ -156,7 +156,7 @@ func newEndpointAPI(w *databricks.WorkspaceClient) (*endpointAPI, error) {
 // read returns the endpoint named name, and the error the API gives when it doesn't
 // exist. A transient failure is repeated.
 func (e *endpointAPI) read(ctx context.Context, name string) (*servingEndpoint, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (*servingEndpoint, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*servingEndpoint, error) {
 		endpoint := &servingEndpoint{}
 		err := e.api.Do(ctx, http.MethodGet, servingEndpointsPath+"/"+name, e.headers, nil, nil, endpoint)
 		return endpoint, err

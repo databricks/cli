@@ -258,8 +258,8 @@ type EntityJSON struct {
 	RequiredRequestBodyFields []*FieldJSON `json:"required_request_body_fields,omitempty"`
 }
 
-// PaginationJSON backs .Pagination. Pagination fields are matched against
-// AllFields by Name in the template, so no pointer identity is required.
+// PaginationJSON backs .Pagination. MethodJSON.isPaginationField matches pagination
+// fields against AllFields by Name, so no pointer identity is required.
 type PaginationJSON struct {
 	Token      *TokenJSON `json:"token,omitempty"`
 	Offset     *FieldJSON `json:"offset,omitempty"`
@@ -321,7 +321,7 @@ type EntityRef struct {
 // Resolve re-links cross-references after JSON decoding: builds the service
 // index, wires ParentService/Subservices pointers, and restores the pointer
 // identity between each method's RequestBodyField and its AllFields entry (the
-// service.go.tmpl `eq . $method.RequestBodyField` check relies on identity).
+// MethodJSON.FieldFlags check for the request body field relies on identity).
 // Any unresolved reference is an error: silently dropping a subservice or
 // keeping the decoded duplicate RequestBodyField pointer would render wrong
 // output (missing subcommands, request-body flags generated as plain flags)

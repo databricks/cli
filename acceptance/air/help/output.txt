@@ -223,7 +223,7 @@ Flags:
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
       --node int              Fetch logs from this node
-      --retry int             View logs from a specific retry attempt; -1 means latest (default -1)
+      --retry int             View logs from a specific attempt; numbers include preemptions, -1 means latest (default -1)
       --tail int              Print the last N lines (default 10000); with --follow, before streaming new ones
 
 Global Flags:
