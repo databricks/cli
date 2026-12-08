@@ -5,7 +5,6 @@ import (
 	"net/url"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -22,25 +21,20 @@ type PostgresProjectConfig struct {
 	// DeleteProject). When false or unset, the backend performs a soft delete that
 	// can be undone within the project's retention window. Input-only: not
 	// returned by the GET API.
-	PurgeOnDelete bool `json:"purge_on_delete,omitempty"`
-
-	// ForceSendFields shadows the embedded ProjectSpec.ForceSendFields so the
-	// SDK's marshal package tracks zero-value top-level fields (project_id,
-	// purge_on_delete) here instead of polluting ProjectSpec.ForceSendFields
-	// with names that don't exist in that struct.
-	ForceSendFields []string `json:"-" url:"-"`
+	PurgeOnDelete *bool `json:"purge_on_delete,omitempty"`
 }
 
 func (c *PostgresProjectConfig) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, c)
 }
 
-func (c *PostgresProjectConfig) MarshalJSON() ([]byte, error) {
+func (c PostgresProjectConfig) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(c)
 }
 
 type PostgresProject struct {
 	BaseResource
+	ID string `json:"id,omitempty" bundle:"readonly"`
 	PostgresProjectConfig
 
 	Permissions []Permission `json:"permissions,omitempty"`
@@ -76,15 +70,5 @@ func (p *PostgresProject) GetName() string {
 	return p.DisplayName
 }
 
-func (p *PostgresProject) GetURL() string {
-	return p.URL
-}
-
-// InitializeURL points at the project's Lakebase page. ID is the project's
-// hierarchical name "projects/{project_id}".
-func (p *PostgresProject) InitializeURL(baseURL url.URL) {
-	if p.ID == "" {
-		return
-	}
-	p.URL = workspaceurls.ResourceURL(baseURL, "postgres_projects", p.ID)
+func (p *PostgresProject) InitializeURL(_ url.URL) {
 }

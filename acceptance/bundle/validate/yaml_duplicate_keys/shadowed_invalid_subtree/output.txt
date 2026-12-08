@@ -1,0 +1,12 @@
+
+>>> [CLI] bundle validate
+Warning: duplicate key "tags" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.tags
+  in databricks.yml:10:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Error: failed to load [TEST_TMP_DIR]/databricks.yml: yaml ([TEST_TMP_DIR]/databricks.yml:9:9): invalid key tag: !!int
+
+
+Found 1 error and 1 warning

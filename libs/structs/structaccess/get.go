@@ -241,11 +241,11 @@ func findFieldInStruct(v reflect.Value, key string) (reflect.Value, reflect.Stru
 			continue
 		}
 
+		if IsSkippedField(sf) {
+			continue
+		}
 		// Read JSON tag using structtag helper
 		name := structtag.JSONTag(sf.Tag.Get("json")).Name()
-		if name == "-" {
-			name = ""
-		}
 
 		if sf.Name == EmbeddedSliceFieldName {
 			continue // EmbeddedSlice fields are not accessible by name
@@ -276,7 +276,7 @@ func findStructFieldByKey(v reflect.Value, key string) (reflect.Value, reflect.S
 
 	// Second pass: search embedded anonymous structs (flattening semantics) breadth-first, one
 	// level of embedding at a time. Not depth-first: encoding/json resolves a name declared at
-	// two embedding depths in favour of the shallower one, so descending fully into the first
+	// two embedding depths in favor of the shallower one, so descending fully into the first
 	// embed could pick a field three levels down over the same name two levels down in a
 	// later one -- and then reading or writing the field would not be the field serialized
 	// under that name.

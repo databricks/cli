@@ -4,6 +4,8 @@ Successfully bound postgres_role with an id 'projects/test-project/branches/main
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_roles.role1: resolve project UID for "projects/test-project": project id not found [TraceId: [UUID]]
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -12,8 +14,8 @@ Workspace:
 Resources:
   Postgres roles:
     role1:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-project/branches/main/roles-and-databases?w=[NUMID]
+      Name: projects/test-project/branches/main/roles/test-role
+      URL:  (not deployed)
 
 >>> [CLI] bundle deployment unbind role1
 

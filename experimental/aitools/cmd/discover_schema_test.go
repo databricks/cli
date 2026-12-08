@@ -51,19 +51,26 @@ func TestQuoteTableName(t *testing.T) {
 }
 
 func TestParseDescribeResultSkipsMetadataRows(t *testing.T) {
+	// DESCRIBE TABLE lists partition columns in the main section and then
+	// repeats them under "# Partition Information".
 	result := &sqlexec.Result{
 		Rows: [][]string{
 			{"id", "BIGINT", ""},
+			{"#tag", "STRING", ""},
 			{"name", "STRING", ""},
-			{"# Partition Information", "", ""},
 			{"region", "STRING", ""},
-			{"", "STRING", ""},
+			{"# Partition Information", "", ""},
+			{"# col_name", "data_type", "comment"},
+			{"region", "STRING", ""},
+			{"", "", ""},
+			{"# Clustering Information", "", ""},
+			{"name", "STRING", ""},
 		},
 	}
 
 	cols, types := parseDescribeResult(result)
-	assert.Equal(t, []string{"id", "name", "region"}, cols)
-	assert.Equal(t, []string{"BIGINT", "STRING", "STRING"}, types)
+	assert.Equal(t, []string{"id", "#tag", "name", "region"}, cols)
+	assert.Equal(t, []string{"BIGINT", "STRING", "STRING", "STRING"}, types)
 }
 
 func TestSQLGateRunPinsOnWaitTimeoutAndRecordsID(t *testing.T) {
@@ -128,8 +135,8 @@ func TestSQLGateRunWrapsTransportError(t *testing.T) {
 	assert.Empty(t, gate.trackedIDs(), "no id should be recorded when ExecuteStatement fails")
 }
 
-func TestSQLGateRunRespectsCancelledContext(t *testing.T) {
-	// With ctx already cancelled, gate.run must not call any API method:
+func TestSQLGateRunRespectsCanceledContext(t *testing.T) {
+	// With ctx already canceled, gate.run must not call any API method:
 	// it bails at the semaphore-acquire select.
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	cancel()

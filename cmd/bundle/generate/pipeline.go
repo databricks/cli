@@ -14,10 +14,9 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func NewGeneratePipelineCommand() *cobra.Command {
@@ -79,6 +78,14 @@ like catalogs, schemas, and compute configurations per target.`,
 			return err
 		}
 
+		pipelineKey := cmd.Flag("key").Value.String()
+		if pipelineKey == "" {
+			pipelineKey, err = resourceKeyFromName(pipeline.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
 		for _, lib := range pipeline.Spec.Libraries {
 			err := downloader.MarkPipelineLibraryForDownload(ctx, &lib)
@@ -107,11 +114,6 @@ like catalogs, schemas, and compute configurations per target.`,
 			return err
 		}
 
-		pipelineKey := cmd.Flag("key").Value.String()
-		if pipelineKey == "" {
-			pipelineKey = textutil.NormalizeString(pipeline.Name)
-		}
-
 		result := map[string]dyn.Value{
 			"resources": dyn.V(map[string]dyn.Value{
 				"pipelines": dyn.V(map[string]dyn.Value{
@@ -123,6 +125,15 @@ like catalogs, schemas, and compute configurations per target.`,
 		err = downloader.FlushToDisk(ctx, force)
 		if err != nil {
 			return err
+		}
+
+		// The generated root_path must exist or the bundle fails to load,
+		// even when the workspace root folder had no files to download.
+		if remoteRootPath != "" {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
+			if err != nil {
+				return err
+			}
 		}
 
 		oldFilename := filepath.Join(configDir, pipelineKey+".yml")

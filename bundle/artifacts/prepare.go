@@ -12,9 +12,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/libraries"
-	"github.com/databricks/cli/bundle/metrics"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/python"
@@ -44,12 +42,12 @@ func (m *prepare) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 				Severity:  diag.Error,
 				Summary:   "Artifact not properly configured",
 				Detail:    "please specify artifact properties",
-				Locations: []dyn.Location{l},
+				Locations: []diag.Location{l},
 			})
 			continue
 		}
-		b.Metrics.AddBoolValue(metrics.ArtifactBuildCommandIsSet, artifact.BuildCommand != "")
-		b.Metrics.AddBoolValue(metrics.ArtifactFilesIsSet, len(artifact.Files) != 0)
+		b.Telemetry.ArtifactBuildCommandIsSet.SetBool(artifact.BuildCommand != "")
+		b.Telemetry.ArtifactFilesIsSet.SetBool(len(artifact.Files) != 0)
 
 		// A `tgz` artifact with `include`/`git` is built by DABs itself in the build
 		// phase (see artifacts.Build). `build` and `git`/`include` are mutually

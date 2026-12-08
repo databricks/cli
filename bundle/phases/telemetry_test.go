@@ -3,6 +3,11 @@ package phases
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -74,4 +79,184 @@ func TestUploadFileSizeHistogramUnknownSizeOmitsHistogram(t *testing.T) {
 
 func TestUploadFileSizeHistogramEmpty(t *testing.T) {
 	assert.Nil(t, uploadFileSizeHistogram(nil))
+}
+
+func TestCollectTaskTypes(t *testing.T) {
+	jobs := map[string]*resources.Job{
+		"nil": nil,
+		"a": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{
+			{TaskKey: "nb", NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"}},
+			{TaskKey: "train", AiRuntimeTask: &jobs.AiRuntimeTask{Experiment: "exp"}},
+		}}},
+		"b": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{
+			// for_each wrapping a spark_python_task: both the wrapper and the
+			// nested task type should be recorded.
+			{TaskKey: "fan", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{
+				SparkPythonTask: &jobs.SparkPythonTask{PythonFile: "main.py"},
+			}}},
+		}}},
+	}
+	assert.Equal(t, []string{
+		"has_ai_runtime_task",
+		"has_for_each_task",
+		"has_notebook_task",
+		"has_spark_python_task",
+	}, collectTaskTypes(jobs))
+
+	assert.Empty(t, collectTaskTypes(nil))
+}
+
+// aiRuntimeJob builds a job with a single ai_runtime_task, plus optionally an extra
+// no-op task to make it multi-task.
+func aiRuntimeJob(extraTask bool) *resources.Job {
+	tasks := []jobs.Task{{
+		TaskKey:       "train",
+		AiRuntimeTask: &jobs.AiRuntimeTask{Experiment: "exp"},
+	}}
+	if extraTask {
+		tasks = append(tasks, jobs.Task{TaskKey: "prep"})
+	}
+	return &resources.Job{Tasks: tasks}
+}
+
+func TestAiRuntimeTaskMetrics(t *testing.T) {
+	scheduledJob := aiRuntimeJob(false)
+	scheduledJob.Schedule = &jobs.CronSchedule{QuartzCronExpression: "0 0 * * * ?"}
+
+	forEachJob := &resources.Job{Tasks: []jobs.Task{{
+		TaskKey:     "fanout",
+		ForEachTask: &jobs.ForEachTask{Task: jobs.Task{AiRuntimeTask: &jobs.AiRuntimeTask{Experiment: "exp"}}},
+	}}}
+
+	tests := []struct {
+		name                 string
+		jobs                 map[string]*resources.Job
+		scheduled, multitask []bool
+	}{
+		{
+			name: "no jobs",
+			jobs: nil,
+		},
+		{
+			name: "job without ai_runtime_task",
+			jobs: map[string]*resources.Job{"j": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{{TaskKey: "notebook"}}}}},
+		},
+		{
+			name:      "single task",
+			jobs:      map[string]*resources.Job{"j": aiRuntimeJob(false)},
+			scheduled: []bool{false}, multitask: []bool{false},
+		},
+		{
+			name:      "multi-task",
+			jobs:      map[string]*resources.Job{"j": aiRuntimeJob(true)},
+			scheduled: []bool{false}, multitask: []bool{true},
+		},
+		{
+			name:      "scheduled single task",
+			jobs:      map[string]*resources.Job{"j": scheduledJob},
+			scheduled: []bool{true}, multitask: []bool{false},
+		},
+		{
+			name:      "for_each nested ai_runtime_task",
+			jobs:      map[string]*resources.Job{"j": forEachJob},
+			scheduled: []bool{false}, multitask: []bool{false},
+		},
+		{
+			name:      "nil job is skipped",
+			jobs:      map[string]*resources.Job{"j": nil, "k": aiRuntimeJob(false)},
+			scheduled: []bool{false}, multitask: []bool{false},
+		},
+		{
+			name:      "jobs that differ record both values",
+			jobs:      map[string]*resources.Job{"j": scheduledJob, "k": aiRuntimeJob(true)},
+			scheduled: []bool{true, false}, multitask: []bool{true, false},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var telemetry bundle.Telemetry
+			aiRuntimeTaskMetrics(tc.jobs, &telemetry)
+			assert.Equal(t, tc.scheduled, telemetry.AiRuntimeTaskScheduled.Values(), "scheduled")
+			assert.Equal(t, tc.multitask, telemetry.AiRuntimeTaskMultitask.Values(), "multitask")
+		})
+	}
+}
+
+func TestPydabsMetrics(t *testing.T) {
+	pythonConfig := config.Python{
+		Resources: []string{"resources:load_resources"},
+		Mutators:  []string{"mutators:m1", "mutators:m2"},
+	}
+	metrics := bundle.Metrics{
+		PythonAddedResources:   map[string]int64{"jobs": 2, "pipelines": 1},
+		PythonUpdatedResources: map[string]int64{"jobs": 3, "apps": 1},
+		PythonConfigSection:    protos.PydabsConfigSectionPython,
+	}
+	expected := &protos.BundleDeployPydabs{
+		ResourceLoadersCount:  1,
+		ResourceMutatorsCount: 2,
+		AddedResourcesCount:   3,
+		UpdatedResourcesCount: 4,
+		Resources: []protos.PydabsResourceTypeCount{
+			{ResourceType: "apps", AddedCount: 0, UpdatedCount: 1},
+			{ResourceType: "jobs", AddedCount: 2, UpdatedCount: 3},
+			{ResourceType: "pipelines", AddedCount: 1, UpdatedCount: 0},
+		},
+		ConfigSection: protos.PydabsConfigSectionPython,
+	}
+
+	b := &bundle.Bundle{Config: config.Root{Experimental: &config.Experimental{Python: pythonConfig}}, Metrics: metrics}
+	assert.Equal(t, expected, pydabsMetrics(b))
+}
+
+func TestTrackedFileCountBucket(t *testing.T) {
+	tests := []struct {
+		count int64
+		want  protos.GitTrackedFileCountBucket
+	}{
+		{0, protos.GitTrackedFileCountUnder1K},
+		{999, protos.GitTrackedFileCountUnder1K},
+		{1_000, protos.GitTrackedFileCount1KTo5K},
+		{4_999, protos.GitTrackedFileCount1KTo5K},
+		{5_000, protos.GitTrackedFileCount5KTo10K},
+		{10_000, protos.GitTrackedFileCount10KTo20K},
+		{19_999, protos.GitTrackedFileCount10KTo20K},
+		{20_000, protos.GitTrackedFileCount20KTo50K},
+		{50_000, protos.GitTrackedFileCount50KTo100K},
+		{99_999, protos.GitTrackedFileCount50KTo100K},
+		{100_000, protos.GitTrackedFileCount100KTo500K},
+		{499_999, protos.GitTrackedFileCount100KTo500K},
+		{500_000, protos.GitTrackedFileCount500KTo1M},
+		{1_000_000, protos.GitTrackedFileCountOver1M},
+		{5_000_000, protos.GitTrackedFileCountOver1M},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, trackedFileCountBucket(tt.count), "count %d", tt.count)
+	}
+}
+
+func TestPackSizeBucket(t *testing.T) {
+	const mb = int64(1 << 20)
+	tests := []struct {
+		size int64
+		want protos.GitPackSizeBucket
+	}{
+		{0, protos.GitPackSizeUnder10MB},
+		{10*mb - 1, protos.GitPackSizeUnder10MB},
+		{10 * mb, protos.GitPackSize10MBTo100MB},
+		{100 * mb, protos.GitPackSize100MBTo500MB},
+		{500*mb - 1, protos.GitPackSize100MBTo500MB},
+		{500 * mb, protos.GitPackSize500MBTo1GB},
+		{1024 * mb, protos.GitPackSize1GBTo2GB},
+		{2048*mb - 1, protos.GitPackSize1GBTo2GB},
+		{2048 * mb, protos.GitPackSize2GBTo5GB},
+		{5*1024*mb - 1, protos.GitPackSize2GBTo5GB},
+		{5 * 1024 * mb, protos.GitPackSize5GBTo20GB},
+		{20 * 1024 * mb, protos.GitPackSizeOver20GB},
+		{100 * 1024 * mb, protos.GitPackSizeOver20GB},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, packSizeBucket(tt.size), "size %d", tt.size)
+	}
 }

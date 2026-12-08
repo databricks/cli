@@ -30,12 +30,14 @@ class ContinuousTriggerConfiguration:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Defines when platform-initiated maintenance may run for this trigger. If unspecified,
+    [Beta] Defines when platform-initiated maintenance may run for this trigger. If unspecified,
     maintenance may run at any time.
     """
 
     task_retry_mode: VariableOrOptional[TaskRetryMode] = None
     """
+    :meta private: [EXPERIMENTAL]
+    
     [Beta] Whether the continuous job applies task-level retries. Defaults to NEVER.
     """
 
@@ -54,12 +56,14 @@ class ContinuousTriggerConfigurationDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Defines when platform-initiated maintenance may run for this trigger. If unspecified,
+    [Beta] Defines when platform-initiated maintenance may run for this trigger. If unspecified,
     maintenance may run at any time.
     """
 
     task_retry_mode: VariableOrOptional[TaskRetryModeParam]
     """
+    :meta private: [EXPERIMENTAL]
+    
     [Beta] Whether the continuous job applies task-level retries. Defaults to NEVER.
     """
 

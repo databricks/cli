@@ -19,6 +19,10 @@ from databricks.bundles.alerts._models.cron_schedule import (
     CronSchedule,
     CronScheduleParam,
 )
+from databricks.bundles.alerts._models.custom_template_format import (
+    CustomTemplateFormat,
+    CustomTemplateFormatParam,
+)
 from databricks.bundles.alerts._models.lifecycle import Lifecycle, LifecycleParam
 from databricks.bundles.alerts._models.permission import Permission, PermissionParam
 from databricks.bundles.core._resource import Resource
@@ -36,7 +40,10 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class Alert(Resource):
-    """"""
+    """
+    A SQL alert. An alert runs a query on a schedule, evaluates the result against a condition,
+    and notifies users or notification destinations when the condition is met.
+    """
 
     display_name: VariableOr[str]
     """
@@ -44,6 +51,9 @@ class Alert(Resource):
     """
 
     evaluation: VariableOr[AlertV2Evaluation]
+    """
+    Condition evaluated against the query result, and who is notified when it is met.
+    """
 
     query_text: VariableOr[str]
     """
@@ -51,6 +61,9 @@ class Alert(Resource):
     """
 
     schedule: VariableOr[CronSchedule]
+    """
+    Schedule on which the alert runs its query and evaluates the condition.
+    """
 
     warehouse_id: VariableOr[str]
     """
@@ -59,12 +72,26 @@ class Alert(Resource):
 
     custom_description: VariableOrOptional[str] = None
     """
-    Custom description for the alert. support mustache template.
+    Custom description for the alert, used as the notification body. Interpreted according to `custom_template_format`.
+    The available template variables are listed at https://docs.databricks.com/aws/en/sql/user/alerts/create#notification-templates.
     """
 
     custom_summary: VariableOrOptional[str] = None
     """
-    Custom summary for the alert. support mustache template.
+    Custom summary for the alert, used as the notification subject. Interpreted according to `custom_template_format`.
+    """
+
+    custom_template_format: VariableOrOptional[CustomTemplateFormat] = None
+    """
+    [Public Preview] The format used to interpret the `custom_summary` and `custom_description` templates.
+    
+    `HTML` treats both templates as HTML with Mustache `{{VARIABLE_NAME}}` placeholders.
+    `MARKDOWN` treats them as Markdown with allowlisted `@VARIABLE_NAME` placeholders and converts
+    them to the format each notification destination expects, so a single template renders
+    correctly in email, Slack, and Microsoft Teams.
+    
+    When unset, the API applies no default. Responses omit the field unless a format is stored,
+    and a template with no format is rendered as HTML.
     """
 
     file_path: VariableOrOptional[str] = None
@@ -78,7 +105,7 @@ class Alert(Resource):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] A list of parameters to pass into the alert SQL query statement containing parameter markers. Static values only.
+    [Beta] A list of parameters to pass into the alert SQL query statement containing parameter markers. Static values only.
     
     Reference a parameter in the query text as `:name`. Each parameter must have a unique, non-empty name.
     Each parameter consists of a name, a value, and optionally a type. To represent a NULL
@@ -112,9 +139,9 @@ class Alert(Resource):
 
     run_as_user_name: VariableOrOptional[str] = None
     """
-    [DEPRECATED] The run as username or application ID of service principal.
+    [DEPRECATED] Deprecated: Use `run_as` field instead. This field will be removed in a future release.
+    The run as username or application ID of service principal.
     On Create and Update, this field can be set to application ID of an active service principal. Setting this field requires the servicePrincipal/user role.
-    Deprecated: Use `run_as` field instead. This field will be removed in a future release.
     """
 
     @classmethod
@@ -134,6 +161,9 @@ class AlertDict(TypedDict, total=False):
     """
 
     evaluation: VariableOr[AlertV2EvaluationParam]
+    """
+    Condition evaluated against the query result, and who is notified when it is met.
+    """
 
     query_text: VariableOr[str]
     """
@@ -141,6 +171,9 @@ class AlertDict(TypedDict, total=False):
     """
 
     schedule: VariableOr[CronScheduleParam]
+    """
+    Schedule on which the alert runs its query and evaluates the condition.
+    """
 
     warehouse_id: VariableOr[str]
     """
@@ -149,12 +182,26 @@ class AlertDict(TypedDict, total=False):
 
     custom_description: VariableOrOptional[str]
     """
-    Custom description for the alert. support mustache template.
+    Custom description for the alert, used as the notification body. Interpreted according to `custom_template_format`.
+    The available template variables are listed at https://docs.databricks.com/aws/en/sql/user/alerts/create#notification-templates.
     """
 
     custom_summary: VariableOrOptional[str]
     """
-    Custom summary for the alert. support mustache template.
+    Custom summary for the alert, used as the notification subject. Interpreted according to `custom_template_format`.
+    """
+
+    custom_template_format: VariableOrOptional[CustomTemplateFormatParam]
+    """
+    [Public Preview] The format used to interpret the `custom_summary` and `custom_description` templates.
+    
+    `HTML` treats both templates as HTML with Mustache `{{VARIABLE_NAME}}` placeholders.
+    `MARKDOWN` treats them as Markdown with allowlisted `@VARIABLE_NAME` placeholders and converts
+    them to the format each notification destination expects, so a single template renders
+    correctly in email, Slack, and Microsoft Teams.
+    
+    When unset, the API applies no default. Responses omit the field unless a format is stored,
+    and a template with no format is rendered as HTML.
     """
 
     file_path: VariableOrOptional[str]
@@ -168,7 +215,7 @@ class AlertDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] A list of parameters to pass into the alert SQL query statement containing parameter markers. Static values only.
+    [Beta] A list of parameters to pass into the alert SQL query statement containing parameter markers. Static values only.
     
     Reference a parameter in the query text as `:name`. Each parameter must have a unique, non-empty name.
     Each parameter consists of a name, a value, and optionally a type. To represent a NULL
@@ -202,9 +249,9 @@ class AlertDict(TypedDict, total=False):
 
     run_as_user_name: VariableOrOptional[str]
     """
-    [DEPRECATED] The run as username or application ID of service principal.
+    [DEPRECATED] Deprecated: Use `run_as` field instead. This field will be removed in a future release.
+    The run as username or application ID of service principal.
     On Create and Update, this field can be set to application ID of an active service principal. Setting this field requires the servicePrincipal/user role.
-    Deprecated: Use `run_as` field instead. This field will be removed in a future release.
     """
 
 

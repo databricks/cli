@@ -1,9 +1,10 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.split_job
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit alpha, defined only in the target block
+
 === Sync
 Detected changes in 1 resource(s):
 
@@ -23,6 +24,7 @@ Resource: resources.jobs.split_job
 +              timeout_seconds: 111
 
 === Edit mu, a top-level task that is not first after the merge sort
+
 === Sync
 Detected changes in 1 resource(s):
 

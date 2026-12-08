@@ -6,8 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/databricks/cli/acceptance/internal/selection"
 )
@@ -46,6 +45,9 @@ type subsetSelector struct {
 	// changed maps test dir -> variant filters for added/modified tests (nil filters
 	// means all variants of that dir are changed). Same shape as changedTests.
 	changed map[string][]string
+
+	// named holds the tests the last commit message names, also always kept.
+	named selection.Named
 }
 
 // newSubsetSelector reads the subset env vars. Subsetting is disabled in update mode
@@ -66,7 +68,7 @@ func newSubsetSelector(t *testing.T, overwrite, forcerun bool) subsetSelector {
 	seed := os.Getenv(SubsetSeedEnvVar)
 	if seed == "" {
 		// Reproduce this run's subset by re-running with the logged seed.
-		seed = uuid.NewString()
+		seed = uuid.New().String()
 		t.Logf("%s not set, using random seed %q", SubsetSeedEnvVar, seed)
 	}
 
@@ -83,7 +85,7 @@ func (s subsetSelector) skipReason(dir string, envset []string) string {
 	if !s.enabled {
 		return ""
 	}
-	if s.isChanged(dir, envset) {
+	if s.isChanged(dir, envset) || s.named.Matches(dir, envset) {
 		return ""
 	}
 	id := dir

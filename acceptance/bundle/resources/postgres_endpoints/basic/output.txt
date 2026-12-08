@@ -36,7 +36,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/custom
+>>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/custom
 {
   "endpoint_id": "custom",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/custom",
@@ -60,16 +60,20 @@ Workspace:
 Resources:
   Postgres branches:
     main:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
   Postgres endpoints:
     custom:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/computes
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/custom
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/computes
   Postgres projects:
     my_project:
       Name: Test Project for Endpoint
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+
+>>> [CLI] bundle open custom
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/computes
+[DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/computes
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

@@ -4,8 +4,43 @@ trace $CLI experimental open --url jobs 123
 title "print URL for a notebook"
 trace $CLI experimental open --url notebooks 12345
 
+$CLI postgres create-project project-slug --json @project.json > LOG.project
+$CLI postgres create-branch projects/project-slug branch-slug --ttl 3600s --json @branch.json > LOG.branch
+add_repl "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl "$(jq -r .uid LOG.branch)" BRANCH_UID
+rm -f "$OUT_REQUESTS"
+
+title "Postgres API names resolve to UI UIDs"
+trace $CLI experimental open --url postgres_projects projects/project-slug
+trace $CLI experimental open --url postgres_branches projects/project-slug/branches/branch-slug
+trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+trace $CLI experimental open --url postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
+trace $CLI experimental open --url postgres_databases projects/project-slug/branches/branch-slug/databases/database-slug
+trace $CLI experimental open --url postgres_snapshot_schedules projects/project-slug/branches/branch-slug/snapshot-schedule
+trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/snapshot-slug
+
+title "snapshot whose source branch was deleted opens its project"
+trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/deleted-source
+
+title "UID lookup failures report an actionable error"
+fault.py "GET /api/2.0/postgres/projects/project-slug" 200 0 1
+musterr trace $CLI experimental open --url postgres_projects projects/project-slug
+fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
+
+title "Postgres names must identify the expected resource type"
+musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
+
+title "open a Postgres collection in the browser"
+export BROWSER=echo_browser.py
+trace $CLI experimental open postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
+
 title "unknown resource type"
 musterr trace $CLI experimental open --url unknown 123
 
 title "test auto-completion handler"
 trace $CLI __complete experimental open ,
+
+print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt

@@ -35,6 +35,11 @@ Supported resource types: %s.
 For registered_models, use the dot-separated name (catalog.schema.model)
 and it will be converted to the correct URL path automatically.
 
+For Postgres resources, use the full API resource name, such as
+projects/my-project/branches/production. Project and branch UIDs are resolved
+from the API before opening the Lakebase page. Endpoints, roles, databases,
+and snapshots open their branch's corresponding collection page.
+
 Examples:
   databricks experimental open jobs 123456789
   databricks experimental open notebooks /Users/user@example.com/my-notebook
@@ -55,7 +60,8 @@ Examples:
 				log.Warnf(ctx, "Could not determine workspace ID: %v", err)
 			}
 
-			resourceURL, err := workspaceurls.BuildResourceURL(w.Config.Host, resourceType, id, workspaceID)
+			resolver := workspaceurls.NewResolver(w.Postgres)
+			resourceURL, err := resolver.BuildResourceURL(ctx, w.Config.Host, resourceType, id, workspaceID)
 			if err != nil {
 				return err
 			}

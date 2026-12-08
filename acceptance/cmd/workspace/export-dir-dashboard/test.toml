@@ -1,11 +1,18 @@
 Cloud = true
 
-# export-dir prints the local destination with OS-native separators, so the
-# output diverges on Windows. The exported-dashboard behavior is OS-independent,
-# so cover it on Linux/macOS only.
-GOOS.windows = false
+# Lakeview reads after a write can stay stale on cloud for longer than retry.py's ~2s
+# default (5 attempts x 500ms), as in acceptance/bundle/resources/dashboards.
+Env.RETRY_MAX_ATTEMPTS = "20"
+Env.RETRY_INTERVAL_MS = "1000"
 
-EnvMatrix.DATABRICKS_BUNDLE_ENGINE = ["direct"]
 Ignore = [
   "export",
+  "created.json",
+  "after.json",
 ]
+
+# export-dir prints the local destination with the OS separator. Only the local
+# side is normalized, so a backslash in a workspace path still shows.
+[[Repls]]
+Old = '(\[TEST_TMP_DIR\])\\export\\'
+New = '${1}/export/'

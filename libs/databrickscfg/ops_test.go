@@ -185,6 +185,72 @@ default_profile = DEFAULT
 `, string(contents))
 }
 
+func TestSaveResourcesToProfile(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+
+	require.NoError(t, SaveToProfile(ctx, &config.Config{
+		ConfigFile: path,
+		Profile:    "u2m",
+		Host:       "https://foo",
+	}))
+
+	resources := []string{
+		"https://foo/ai-gateway/mcp/system.ai.github",
+		"https://foo/ai-gateway/mcp/system.ai.slack",
+	}
+	require.NoError(t, SaveResourcesToProfile(ctx, "u2m", path, resources))
+
+	contents, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(contents), "resources = https://foo/ai-gateway/mcp/system.ai.github,https://foo/ai-gateway/mcp/system.ai.slack")
+
+	// An empty list clears the key.
+	require.NoError(t, SaveResourcesToProfile(ctx, "u2m", path, nil))
+	contents, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(contents), "resources")
+}
+
+func TestSaveToProfile_DottedNameDoesNotWriteParentSection(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	err := os.WriteFile(path, []byte("[team]\nhost = https://team.test\ntoken = xyz\nresources = https://team.test/a\n"), 0o600)
+	require.NoError(t, err)
+
+	require.NoError(t, SaveToProfile(ctx, &config.Config{
+		ConfigFile: path,
+		Profile:    "team.prod",
+		Host:       "https://prod.test",
+		AuthType:   "databricks-cli",
+	}))
+	require.NoError(t, SaveResourcesToProfile(ctx, "team.prod", path, []string{"https://prod.test/b"}))
+
+	file, err := loadConfigFile(ctx, path)
+	require.NoError(t, err)
+	parent, err := file.GetSection("team")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"host":      "https://team.test",
+		"token":     "xyz",
+		"resources": "https://team.test/a",
+	}, parent.KeysHash())
+	child, err := file.GetSection("team.prod")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"host":      "https://prod.test",
+		"auth_type": "databricks-cli",
+		"resources": "https://prod.test/b",
+	}, child.KeysHash())
+}
+
+func TestSaveResourcesToProfile_MissingProfile(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	err := SaveResourcesToProfile(ctx, "does-not-exist", path, []string{"https://foo/ai-gateway/mcp/system.ai.github"})
+	assert.ErrorContains(t, err, `profile "does-not-exist" not found`)
+}
+
 func TestGetDefaultProfile(t *testing.T) {
 	testCases := []struct {
 		name    string
@@ -258,6 +324,32 @@ func TestGetDefaultProfile_NoFile(t *testing.T) {
 	assert.Empty(t, got)
 	// Verify the file was NOT created as a side effect.
 	assert.NoFileExists(t, path)
+}
+
+func TestGetSectionNames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	err := os.WriteFile(path, []byte(`[__settings__]
+default_profile = ws
+
+[ws]
+host = https://ws.cloud.databricks.test
+
+[hostless]
+cluster_id = abc
+
+[empty]
+`), 0o600)
+	require.NoError(t, err)
+
+	got, err := GetSectionNames(t.Context(), path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"__settings__", "ws", "hostless"}, got)
+}
+
+func TestGetSectionNames_NoFile(t *testing.T) {
+	got, err := GetSectionNames(t.Context(), filepath.Join(t.TempDir(), "databrickscfg"))
+	require.NoError(t, err)
+	assert.Nil(t, got)
 }
 
 func TestGetConfiguredDefaultProfile(t *testing.T) {
@@ -472,6 +564,49 @@ func TestSetDefaultProfile_RoundTrip(t *testing.T) {
 	assert.Equal(t, "xyz", section.Key("token").String())
 }
 
+func TestValidateProfileName(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile string
+		wantErr string
+	}{
+		{name: "plain", profile: "my-workspace"},
+		{name: "dotted", profile: "team.prod"},
+		{name: "reserved", profile: "__settings__", wantErr: "reserved for internal use"},
+		{name: "newline", profile: "foo\nbar", wantErr: "must not contain line breaks"},
+		{name: "carriage return", profile: "foo\rbar", wantErr: "must not contain line breaks"},
+		{name: "opening bracket", profile: "[foo"},
+		{name: "closing bracket", profile: "foo]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateProfileName(tc.profile)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestSaveToProfile_SquareBracketsRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+
+	for _, name := range []string{"[foo]", "a[b", "a]b"} {
+		err := SaveToProfile(ctx, &config.Config{
+			ConfigFile: path,
+			Profile:    name,
+			Host:       "https://ws.cloud.databricks.test",
+		})
+		require.NoError(t, err)
+	}
+
+	got, err := GetSectionNames(ctx, path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"[foo]", "__settings__", "a[b", "a]b"}, got)
+}
+
 func TestSaveToProfile_RejectsReservedProfileName(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "databrickscfg")
@@ -680,6 +815,143 @@ host = https://only.cloud.databricks.com
 			assert.Contains(t, defaultSection.Comment, defaultComment)
 			if tc.wantDefaultKeys != nil {
 				assert.Equal(t, tc.wantDefaultKeys, defaultSection.KeysHash())
+			}
+		})
+	}
+}
+
+func TestClearDockerProfiles(t *testing.T) {
+	const settings = "[__settings__]\n" +
+		"default_profile = first\n" +
+		"docker_profile.111.container.us-west-2.cloud.databricks.test = first\n" +
+		"docker_profile.222.container.us-west-2.cloud.databricks.test = first\n" +
+		"docker_profile.333.container.us-west-2.cloud.databricks.test = second\n"
+	cases := []struct {
+		name         string
+		initial      string
+		profileName  string
+		wantSettings map[string]string
+		wantNoWrite  bool
+	}{
+		{
+			name:        "clears entries that record the profile",
+			initial:     settings,
+			profileName: "first",
+			wantSettings: map[string]string{
+				"default_profile": "first",
+				"docker_profile.333.container.us-west-2.cloud.databricks.test": "second",
+			},
+		},
+		{
+			name:        "no-op when no entry records the profile",
+			initial:     settings,
+			profileName: "third",
+			wantNoWrite: true,
+		},
+		{
+			name:        "no-op when no settings section",
+			initial:     "[first]\nhost = https://first.test\n",
+			profileName: "first",
+			wantNoWrite: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(tc.initial), fileMode))
+
+			require.NoError(t, ClearDockerProfiles(ctx, tc.profileName, path))
+
+			contents, err := os.ReadFile(path)
+			require.NoError(t, err)
+			if tc.wantNoWrite {
+				assert.Equal(t, tc.initial, string(contents))
+			}
+			if tc.wantSettings != nil {
+				file, err := config.LoadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantSettings, file.Section(databricksSettingsSection).KeysHash())
+			}
+		})
+	}
+}
+
+func TestClearDockerProfiles_NoFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, ClearDockerProfiles(t.Context(), "first", path))
+	assert.NoFileExists(t, path)
+}
+
+func TestSetDockerProfile(t *testing.T) {
+	const registryHost = "111.container.us-west-2.cloud.databricks.test"
+	cases := []struct {
+		name         string
+		initial      string
+		profileName  string
+		wantPrevious string
+		wantDefault  string
+		wantNoWrite  bool
+	}{
+		{
+			name:        "creates the config file",
+			profileName: "prod",
+		},
+		{
+			name:        "adds to the settings section",
+			initial:     "[__settings__]\ndefault_profile = dev\n\n[prod]\nhost = https://prod.test\n",
+			profileName: "prod",
+			wantDefault: "dev",
+		},
+		{
+			name:         "switches the recorded profile",
+			initial:      "[__settings__]\ndocker_profile." + registryHost + " = dev\n",
+			profileName:  "prod",
+			wantPrevious: "dev",
+		},
+		{
+			name:         "keeps the recorded profile",
+			initial:      "[__settings__]\ndocker_profile." + registryHost + " = prod\n",
+			profileName:  "prod",
+			wantPrevious: "prod",
+			wantNoWrite:  true,
+		},
+		{
+			name:        "ignores other registries",
+			initial:     "[__settings__]\ndocker_profile.222.container.us-west-2.cloud.databricks.test = dev\n",
+			profileName: "prod",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			if tc.initial != "" {
+				require.NoError(t, os.WriteFile(path, []byte(tc.initial), fileMode))
+			}
+
+			before, err := GetDockerProfile(ctx, registryHost, path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantPrevious, before)
+
+			previous, err := SetDockerProfile(ctx, registryHost, tc.profileName, path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantPrevious, previous)
+
+			got, err := GetDockerProfile(ctx, registryHost, path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.profileName, got)
+
+			defaultProfile, err := GetConfiguredDefaultProfile(ctx, path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantDefault, defaultProfile)
+
+			if tc.wantNoWrite {
+				contents, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, tc.initial, string(contents))
 			}
 		})
 	}

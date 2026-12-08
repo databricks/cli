@@ -64,7 +64,7 @@ func TestWaitCappedAbandonsPoll(t *testing.T) {
 	assert.Positive(t, polls)
 }
 
-// TestWaitCappedAbandonsBareContextError covers the other shape: retryWith returns ctx.Err()
+// TestWaitCappedAbandonsBareContextError covers the other shape: retry.With returns ctx.Err()
 // directly when the cap lands while it sleeps between transient-error retries.
 func TestWaitCappedAbandonsBareContextError(t *testing.T) {
 	_, err := waitCapped(t.Context(), 20*time.Millisecond, "test resource", waitForCtx)
@@ -84,9 +84,9 @@ func TestWaitCappedPropagatesFailure(t *testing.T) {
 }
 
 // TestWaitCappedPropagatesCancellation asserts the cap does not swallow the deployment being
-// cancelled or timing out as a whole, which would carry on past the user's interrupt.
+// canceled or timing out as a whole, which would carry on past the user's interrupt.
 func TestWaitCappedPropagatesCancellation(t *testing.T) {
-	t.Run("cancelled", func(t *testing.T) {
+	t.Run("canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 

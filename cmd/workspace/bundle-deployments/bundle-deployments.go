@@ -3,6 +3,7 @@
 package bundle_deployments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,23 +19,28 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "bundle-deployments",
-		Short:   `Service for managing bundle deployment metadata.`,
-		Long:    `Service for managing bundle deployment metadata.`,
-		GroupID: "bundledeployments",
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "bundle-deployments",
+	Short:   `Service for managing bundle deployment metadata.`,
+	GroupID: "bundledeployments",
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Service for managing bundle deployment metadata.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
-
 	// Add methods
+	cmd.AddCommand(newCheckEnrollments())
 	cmd.AddCommand(newCompleteVersion())
 	cmd.AddCommand(newCreateDeployment())
 	cmd.AddCommand(newCreateVersion())
@@ -54,6 +60,73 @@ func New() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
+	}
+}
+
+// start check-enrollments command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var checkEnrollmentsOverrides []func(
+	*cobra.Command,
+	*bundledeployments.CheckEnrollmentsRequest,
+)
+
+func newCheckEnrollments() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var checkEnrollmentsReq bundledeployments.CheckEnrollmentsRequest
+	var checkEnrollmentsJson flags.JsonFlag
+
+	cmd.Flags().Var(&checkEnrollmentsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "check-enrollments"
+	cmd.Short = `Check enrollments.`
+	cmd.Long = `Check enrollments.
+
+  Reports which of the requested features the calling workspace is enrolled in.
+  If the call fails or the method is not available, treat the workspace as not
+  enrolled in any feature.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := checkEnrollmentsJson.Unmarshal(&checkEnrollmentsReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := w.BundleDeployments.CheckEnrollments(ctx, checkEnrollmentsReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range checkEnrollmentsOverrides {
+		fn(cmd, &checkEnrollmentsReq)
 	}
 
 	return cmd
@@ -92,9 +165,8 @@ func newCompleteVersion() *cobra.Command {
   Arguments:
     NAME: The name of the version to complete. Format:
       deployments/{deployment_id}/versions/{version_id}
-    COMPLETION_REASON: The reason for completing the version. Must be a terminal reason:
-      VERSION_COMPLETE_SUCCESS, VERSION_COMPLETE_FAILURE, or
-      VERSION_COMPLETE_FORCE_ABORT.
+    COMPLETION_REASON: The reason for completing the version. Must be VERSION_COMPLETE_SUCCESS or
+      VERSION_COMPLETE_FAILURE.
       Supported values: [VERSION_COMPLETE_FAILURE, VERSION_COMPLETE_FORCE_ABORT, VERSION_COMPLETE_LEASE_EXPIRED, VERSION_COMPLETE_SUCCESS]`
 
 	cmd.Annotations = make(map[string]string)
@@ -181,6 +253,7 @@ func newCreateDeployment() *cobra.Command {
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.DisplayName, "display-name", createDeploymentReq.Deployment.DisplayName, `Human-readable name for the deployment, up to 256 characters.`)
 	// TODO: complex arg: git_info
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.InitialParentPath, "initial-parent-path", createDeploymentReq.Deployment.InitialParentPath, `The workspace path of the existing folder where the deployment is initially created.`)
+	cmd.Flags().StringVar(&createDeploymentReq.Deployment.Name, "name", createDeploymentReq.Deployment.Name, `Resource name of the deployment.`)
 	cmd.Flags().StringVar(&createDeploymentReq.Deployment.TargetName, "target-name", createDeploymentReq.Deployment.TargetName, `The bundle target name associated with this deployment.`)
 	// TODO: complex arg: workspace_info
 
@@ -258,6 +331,7 @@ func newCreateVersion() *cobra.Command {
 	cmd.Flags().Var(&createVersionReq.Version.DeploymentMode, "deployment-mode", `Bundle target deployment mode (development or production), captured at the time of this version. Supported values: [DEPLOYMENT_MODE_DEVELOPMENT, DEPLOYMENT_MODE_PRODUCTION]`)
 	cmd.Flags().StringVar(&createVersionReq.Version.DisplayName, "display-name", createVersionReq.Version.DisplayName, `Display name for the deployment, captured at the time of this version.`)
 	// TODO: complex arg: git_info
+	cmd.Flags().StringVar(&createVersionReq.Version.Name, "name", createVersionReq.Version.Name, `Resource name of the version.`)
 	// TODO: array: operations
 	cmd.Flags().StringVar(&createVersionReq.Version.PreviousVersionId, "previous-version-id", createVersionReq.Version.PreviousVersionId, `The version_id this version was created on top of — the deployment's most recent version at creation time.`)
 	cmd.Flags().StringVar(&createVersionReq.Version.TargetName, "target-name", createVersionReq.Version.TargetName, `Target name of the deployment, captured at the time of this version.`)
@@ -745,6 +819,7 @@ func newListDeployments() *cobra.Command {
 	var listDeploymentsLimit int
 
 	cmd.Flags().IntVar(&listDeploymentsReq.PageSize, "page-size", listDeploymentsReq.PageSize, `The maximum number of deployments to return.`)
+	cmd.Flags().BoolVar(&listDeploymentsReq.ShowDeleted, "show-deleted", listDeploymentsReq.ShowDeleted, `Whether to include soft-deleted deployments in the response.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listDeploymentsLimit, "limit", 0, `Maximum number of results to return.`)
@@ -1132,8 +1207,8 @@ func newUpdateOperation() *cobra.Command {
   the operation has been modified since. On success the server increments
   sequence_id; updates to state, resource_id, and dashboard_metadata are
   mirrored onto the corresponding deployment-level resource. Listing state in
-  update_mask with no value clears it, which removes the resource, so a delete
-  that is retried until it succeeds must clear state. The parent version must
+  update_mask with no value clears it, which removes the tracked resource, so
+  a delete or unbind that succeeds must clear state. The parent version must
   be in progress, and after the update is applied a succeeded operation cannot
   carry an error_message. See the state and resource_id fields for the
   rest.

@@ -1,9 +1,10 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.twoblock_job
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit omega, whose sibling is defined in two blocks
+
 === Sync
 Detected changes in 1 resource(s):
 
@@ -23,6 +24,7 @@ Resource: resources.jobs.twoblock_job
 +              timeout_seconds: 303
 
 === Edit a field per block, a field defined in both, and add a new field
+
 === Sync
 Detected changes in 1 resource(s):
 

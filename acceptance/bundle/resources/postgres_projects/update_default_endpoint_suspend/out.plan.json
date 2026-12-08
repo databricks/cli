@@ -1,0 +1,17 @@
+{
+  "action": "update",
+  "changes": {
+    "default_endpoint_settings.suspend_timeout_duration": {
+      "action": "update",
+      "old": "300s",
+      "new": "600s",
+      "remote": "300s"
+    },
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    }
+  }
+}

@@ -1,0 +1,92 @@
+
+>>> [CLI] apps init --name test-app-pnpm --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/test-app-pnpm
+  Files: 6
+
+  Next steps:
+
+    cd test-app-pnpm
+    pnpm install --frozen-lockfile && pnpm run dev
+
+=== test-app-pnpm lockfiles ===
+pnpm-lock.yaml
+pnpm-workspace.yaml
+
+>>> [CLI] apps init --name test-app-npm --package-manager npm --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/test-app-npm
+  Files: 6
+
+  Next steps:
+
+    cd test-app-npm
+    npm ci && npm run dev
+
+=== test-app-npm lockfiles ===
+npm-shrinkwrap.json
+package-lock.json
+
+=== Npm accepts a shrinkwrap template with a pnpm lockfile
+
+>>> [CLI] apps init --name shrinkwrap-app --template shrinkwrap-template --package-manager npm --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/shrinkwrap-app
+  Files: 3
+
+  Next steps:
+
+    cd shrinkwrap-app
+    npm ci && npm run dev
+
+npm-shrinkwrap.json
+
+=== A packageManager declaration selects npm over the default pnpm
+
+>>> [CLI] apps init --name declared-npm-app --template declared-npm-template --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/declared-npm-app
+  Files: 3
+
+  Next steps:
+
+    cd declared-npm-app
+    npm ci && npm run dev
+
+package-lock.json
+
+=== The only lockfile wins over a packageManager declaration for another manager
+
+>>> [CLI] apps init --name declared-pnpm-npm-lock-app --template declared-pnpm-npm-lock-template --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/declared-pnpm-npm-lock-app
+  Files: 2
+
+  Next steps:
+
+    cd declared-pnpm-npm-lock-app
+    npm ci && npm run dev
+
+package-lock.json
+{
+  "name": "declared-pnpm-npm-lock-app",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "node --version"
+  }
+}

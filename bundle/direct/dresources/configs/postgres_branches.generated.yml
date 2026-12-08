@@ -1,0 +1,19 @@
+# Generated, do not edit.
+
+recreate_on_changes:
+  - field: source_branch
+    reason: spec:immutable
+  - field: source_branch_lsn
+    reason: spec:immutable
+  - field: source_branch_time
+    reason: spec:immutable
+  - field: source_snapshot
+    reason: spec:immutable
+
+ignore_remote_changes:
+  - field: source_branch
+    reason: spec:input_only
+  - field: source_branch_lsn
+    reason: spec:input_only
+  - field: source_branch_time
+    reason: spec:input_only

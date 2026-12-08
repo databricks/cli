@@ -11,7 +11,12 @@ __all__ = [
     "CatalogGrantParam",
     "CatalogGrantPrivilege",
     "CatalogGrantPrivilegeParam",
+    "CatalogIsolationMode",
+    "CatalogIsolationModeParam",
     "CatalogParam",
+    "DependsOn",
+    "DependsOnDict",
+    "DependsOnParam",
     "EncryptionSettings",
     "EncryptionSettingsDict",
     "EncryptionSettingsParam",
@@ -35,6 +40,15 @@ from databricks.bundles.catalogs._models.catalog import (
     Catalog,
     CatalogDict,
     CatalogParam,
+)
+from databricks.bundles.catalogs._models.catalog_isolation_mode import (
+    CatalogIsolationMode,
+    CatalogIsolationModeParam,
+)
+from databricks.bundles.catalogs._models.depends_on import (
+    DependsOn,
+    DependsOnDict,
+    DependsOnParam,
 )
 from databricks.bundles.catalogs._models.encryption_settings import (
     EncryptionSettings,

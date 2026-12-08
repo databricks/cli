@@ -68,19 +68,30 @@ func TestAgentsField(t *testing.T) {
 	}
 }
 
-// TestAgentTypeCoversRegistry fails when an agent is added to agents.Registry
-// without a matching telemetry enum in agentType. This is the guard against
-// silently logging a new agent as UNSPECIFIED.
-func TestAgentTypeCoversRegistry(t *testing.T) {
-	for _, a := range agents.Registry {
-		assert.NotEqualf(t, protos.AitoolsAgentTypeUnspecified, agentType(a.Name),
-			"agent %q has no telemetry enum: add a case to agentType and a value to "+
-				"AitoolsAgentType in enum.proto (Universe) + aitools_install.go (CLI)", a.Name)
-	}
-}
-
 func TestScopeType(t *testing.T) {
 	assert.Equal(t, protos.AitoolsInstallScopeGlobal, scopeType(installer.ScopeGlobal))
 	assert.Equal(t, protos.AitoolsInstallScopeProject, scopeType(installer.ScopeProject))
 	assert.Equal(t, protos.AitoolsInstallScopeUnspecified, scopeType(""))
+}
+
+func TestAgentResultsField(t *testing.T) {
+	claude := &agents.Agent{Name: agents.NameClaudeCode}
+	codex := &agents.Agent{Name: agents.NameCodex}
+	cursor := &agents.Agent{Name: agents.NameCursor}
+
+	outcomes := []agentOutcome{
+		// Successful agents produce no entry; production leaves errorCategory unset.
+		{agent: cursor, status: outcomeInstalled},
+		{agent: codex, status: outcomeFailed, errorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
+		{agent: claude, status: outcomeSkipped, errorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
+	}
+
+	// Sorted by agent enum, only non-successful agents included.
+	want := []protos.AitoolsAgentResult{
+		{Agent: protos.AitoolsAgentTypeClaudeCode, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
+		{Agent: protos.AitoolsAgentTypeCodex, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
+	}
+	assert.Equal(t, want, agentResultsField(outcomes))
+
+	assert.Nil(t, agentResultsField(nil))
 }

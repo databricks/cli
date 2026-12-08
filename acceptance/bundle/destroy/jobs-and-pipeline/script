@@ -1,8 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 envsubst < resources.yml.tmpl > resources.yml
 
-SNAPSHOTS_DIR=".databricks/bundle/default/sync-snapshots"
-
 # double slash at the start prevents Windows to apply replacements to the path
 DEPLOYMENT_PATH="//Workspace/Users/${CURRENT_USER_NAME}/.bundle/${UNIQUE_NAME}"
 
@@ -11,24 +9,22 @@ cleanup() {
   trace $CLI bundle destroy --auto-approve
 
   title "Assert pipeline is deleted"
-  trace errcode $CLI pipelines get "${PIPELINE_ID}"
+  trace musterr $CLI pipelines get "${PIPELINE_ID}"
 
-  title "Assert job is deleted:\n"
-  errcode $CLI jobs get "${JOB_ID}" 2>&1
+  title "Assert job is deleted:"
+  musterr $CLI jobs get "${JOB_ID}" 2>&1
 
-  title "Assert snapshot file is deleted: "
-  if [ -d ${SNAPSHOTS_DIR} ] && [ -z "$(ls -A ${SNAPSHOTS_DIR})" ]; then
-      echo "Directory exists and is empty"
-  else
-      echo "Directory either does not exist or is not empty. This is unexpected by this test"
-  fi
+  # Print the whole state tree so a lingering snapshot file or an empty scaffolding
+  # dir (e.g. sync-snapshots/ or .internal/) both show up.
+  title "Assert destroy leaves the bundle state dir clean:"
+  trace find.py --dirs '^\.databricks(/|$)'
 
   title "Assert bundle deployment path is deleted"
-  trace errcode $CLI workspace get-status "${DEPLOYMENT_PATH}"
+  trace musterr $CLI workspace get-status "${DEPLOYMENT_PATH}"
 }
 trap cleanup EXIT
 
-title "Assert the snapshot file does not exist:\n"
+title "Assert the snapshot file does not exist:"
 if [[ ! -d ".databricks/bundle/default/sync-snapshots" ]]; then
     echo "Directory does not exist"
 else
@@ -47,6 +43,6 @@ title "Assert the pipeline is created"
 PIPELINE_ID=$($CLI bundle summary -o json | jq -r '.resources.pipelines.bar.id')
 trace $CLI pipelines get "${PIPELINE_ID}" | nostamp | jq "{spec}"
 
-title "Assert the job is created:\n"
-JOB_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.foo.id')
+title "Assert the job is created:"
+JOB_ID=$(read_id.py foo)
 $CLI jobs get "${JOB_ID}" | jq '{name: .settings.name}'

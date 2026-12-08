@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/calladapt"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
@@ -58,29 +59,35 @@ type IResource interface {
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
 
-	// DoDelete deletes the resource. The state argument is the last-persisted
+	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
 	// _ to satisfy the interface.
+	// Omitting DoDelete declares that deleting the resource has no backend effect
+	// (e.g. grants, permissions): the engine then treats a planned Delete as a
+	// state-only cleanup (see PlanEntry.StateOnly) — it skips the remote read at
+	// plan time, issues no delete call at apply, and omits the resource from
+	// textual plan output and destructive-action prompts.
 	// Example: func (r *ResourceJob) DoDelete(ctx context.Context, id string, _ *jobs.JobSettings) error
 	DoDelete(ctx context.Context, id string, state any) error
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
+	// remoteState is nil when the resource is in state but missing remotely; the plan then creates it.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
 	// If remote state is available as part of the operation, return it; otherwise return nil.
-	// Example: func (r *ResourceVolume) DoCreate(ctx context.Context, newState *catalog.CreateVolumeRequestContent) (string, *catalog.VolumeInfo, error)
+	// Example: func (r *ResourceVolume) DoCreate(ctx context.Context, newState *VolumeState) (string, *catalog.VolumeInfo, error)
 	DoCreate(ctx context.Context, newState any) (id string, remoteState any, e error)
 
 	// [Optional] IsEmptyState reports that newState describes no resource at all: the planner
 	// omits the node instead of planning a create, and apply drops the state entry instead of
-	// persisting one, so both engines converge on "this node does not exist".
+	// persisting one, so plan and apply converge on "this node does not exist".
 	// Example: func (*ResourceGrants) IsEmptyState(state *GrantsState) bool
 	IsEmptyState(newState any) bool
 
 	// [Optional] DoUpdate updates the resource. ID must not change as a result of this operation. Returns optionally remote state.
 	// If remote state is available as part of the operation, return it; otherwise return nil.
-	// Example: func (r *ResourceSchema) DoUpdate(ctx context.Context, id string, newState *catalog.CreateSchema, entry *PlanEntry) (*catalog.SchemaInfo, error)
+	// Example: func (r *ResourceSchema) DoUpdate(ctx context.Context, id string, newState *SchemaState, entry *PlanEntry) (*catalog.SchemaInfo, error)
 	DoUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (remoteState any, e error)
 
 	// [Optional] DoUpdateWithID performs an update that may result in resource having a new ID. Returns new id and optionally remote state.
@@ -113,6 +120,12 @@ type IResource interface {
 	// (returned by GET, not 404) that rejects a second DELETE.
 	// Example: func (*ResourceApp) IsGone(remote *AppRemote) bool
 	IsGone(remoteState any) bool
+
+	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
+	// is built from their own fields (a UC full name). With it, an update_id that only follows a
+	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
+	IDFromState(state any) string
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
@@ -122,10 +135,10 @@ type Adapter struct {
 	prepareState *calladapt.BoundCaller
 	remapState   *calladapt.BoundCaller
 	doRefresh    *calladapt.BoundCaller
-	doDelete     *calladapt.BoundCaller
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
+	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
 	doUpdate           *calladapt.BoundCaller
@@ -136,10 +149,14 @@ type Adapter struct {
 	overrideChangeDesc *calladapt.BoundCaller
 	doResize           *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
+	idFromState        *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
 	keyedSlices             map[string]any
+
+	// internalIDPath is InternalIDField, parsed; nil for a resource type without one.
+	internalIDPath *structpath.PathNode
 }
 
 func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceClient) (*Adapter, error) {
@@ -177,6 +194,8 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
+		idFromState:             nil,
+		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
@@ -239,17 +258,19 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.doDelete, err = prepareCallRequired(resource, "DoDelete")
-	if err != nil {
-		return err
-	}
-
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
 	if err != nil {
 		return err
 	}
 
 	// Optional methods with varying signatures:
+
+	// DoDelete is optional: a resource that omits it declares that deleting it has
+	// no backend effect, and the engine handles the Delete as a state-only cleanup.
+	a.doDelete, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoDelete")
+	if err != nil {
+		return err
+	}
 
 	a.prepareInputConfig, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "PrepareInputConfig")
 	if err != nil {
@@ -297,6 +318,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.isGone, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IsGone")
+	if err != nil {
+		return err
+	}
+
+	a.idFromState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IDFromState")
 	if err != nil {
 		return err
 	}
@@ -349,7 +375,11 @@ func (a *Adapter) validate() error {
 	validations := []any{
 		"PrepareState return", a.prepareState.OutTypes[0], stateType,
 		"DoCreate newState", a.doCreate.InTypes[1], stateType,
-		"DoDelete state", a.doDelete.InTypes[2], stateType,
+	}
+
+	// DoDelete is optional; validate its state argument only when implemented.
+	if a.doDelete != nil {
+		validations = append(validations, "DoDelete state", a.doDelete.InTypes[2], stateType)
 	}
 
 	// If RemapState is implemented, validate its signature.
@@ -389,6 +419,28 @@ func (a *Adapter) validate() error {
 
 	if a.isGone != nil {
 		validations = append(validations, "IsGone remoteState", a.isGone.InTypes[0], remoteType)
+	}
+
+	if a.idFromState != nil {
+		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
+	}
+
+	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
+		if a.idFromState == nil || a.doUpdateWithID == nil {
+			return errors.New("internal_id_field requires IDFromState and DoUpdateWithID")
+		}
+		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
+		if err != nil {
+			return fmt.Errorf("internal_id_field: %w", err)
+		}
+		if err := structaccess.ValidatePath(stateType, path); err != nil {
+			return fmt.Errorf("internal_id_field: %w", err)
+		}
+		a.internalIDPath = path
+	}
+
+	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
+		return errors.New("parent_id_fields requires IDFromState")
 	}
 
 	if a.doUpdateWithID != nil {
@@ -475,7 +527,21 @@ func (a *Adapter) FieldTriggersRecreate(path *structpath.PathNode) bool {
 			return true
 		}
 	}
-	for _, p := range a.resourceConfig.ProvidedIDFields {
+	for _, p := range a.resourceConfig.ProvidedIDRules() {
+		if path.HasPatternPrefix(p.Field) {
+			return true
+		}
+	}
+	return false
+}
+
+// FieldIsStableOutput reports whether the field is an output-only value the
+// backend fixes at creation and never changes on update (declared under
+// stable_output_fields). Like FieldTriggersRecreate, a caller that knows the ID
+// is preserved can conclude the field is unchanged, so its remote value is safe
+// to read.
+func (a *Adapter) FieldIsStableOutput(path *structpath.PathNode) bool {
+	for _, p := range a.resourceConfig.StableOutputFields {
 		if path.HasPatternPrefix(p.Field) {
 			return true
 		}
@@ -525,7 +591,17 @@ func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 	return outs[0], nil
 }
 
+// HasDoDelete reports whether the resource implements DoDelete. When false, the
+// resource's delete has no backend effect and the engine treats a planned Delete
+// as a state-only cleanup.
+func (a *Adapter) HasDoDelete() bool {
+	return a.doDelete != nil
+}
+
 func (a *Adapter) DoDelete(ctx context.Context, id string, state any) error {
+	if a.doDelete == nil {
+		return nil // no-op: deleting this resource has no backend effect
+	}
 	_, err := a.doDelete.Call(ctx, id, state)
 	return err
 }
@@ -690,6 +766,58 @@ func (a *Adapter) IsGone(remoteState any) bool {
 		return false
 	}
 	return outs[0].(bool)
+}
+
+// HasIDFromState reports whether the resource implements IDFromState.
+func (a *Adapter) HasIDFromState() bool {
+	return a.idFromState != nil
+}
+
+// HasInternalID reports whether the resource records an internal ID (see InternalIDField).
+func (a *Adapter) HasInternalID() bool {
+	return a.internalIDPath != nil
+}
+
+// IsInternalIDField reports whether path is the resource's internal ID field. It matches by
+// prefix, like the field rules do.
+func (a *Adapter) IsInternalIDField(path *structpath.PathNode) bool {
+	return a.internalIDPath != nil && path.HasPrefix(a.internalIDPath)
+}
+
+// IDFromState returns the ID the state gives the resource; see IResource.IDFromState.
+func (a *Adapter) IDFromState(state any) (string, error) {
+	outs, err := a.idFromState.Call(state)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
+}
+
+// InternalID returns the internal ID recorded in state (see InternalIDField).
+func (a *Adapter) InternalID(state any) (string, error) {
+	value, err := structaccess.Get(state, a.internalIDPath)
+	if err != nil || value == nil {
+		return "", err
+	}
+	id, _ := value.(string)
+	return id, nil
+}
+
+// RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.
+// Config never sets it, so without this the saved state would lose it.
+func (a *Adapter) RecordInternalID(state, remoteState any) error {
+	if a.internalIDPath == nil || remoteState == nil || reflect.ValueOf(remoteState).IsNil() {
+		return nil
+	}
+	remapped, err := a.RemapState(remoteState)
+	if err != nil {
+		return err
+	}
+	id, err := a.InternalID(remapped)
+	if err != nil || id == "" {
+		return err
+	}
+	return structaccess.Set(state, a.internalIDPath, id)
 }
 
 // prepareCallRequired prepares a call and ensures the method is found.

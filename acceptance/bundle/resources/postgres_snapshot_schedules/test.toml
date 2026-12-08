@@ -1,0 +1,21 @@
+Cloud = true
+
+# The snapshot schedule was added to the Postgres API in databricks-sdk-go
+# v0.177.0, which the pinned Terraform provider does not yet include, so there is
+# no databricks_..._snapshot_schedule resource to deploy through. Run the direct
+# engine only until the provider catches up.
+
+Ignore = [
+    "databricks.yml",
+    ".databricks",
+]
+
+[[Repls]]
+Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
+New = ''
+Order = 1000
+
+[[Repls]]
+Old = 'br-[a-z0-9-]+'
+New = '[BRANCH_UID]'
+Order = 1

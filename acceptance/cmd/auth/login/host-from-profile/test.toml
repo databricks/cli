@@ -1,3 +1,7 @@
+# The OAuth callback listens on IPv4 localhost:8021, a port serverless DBR refuses (its test servers use [::1]).
+RunsOnDbr = false
+
 Ignore = [
     "home"
 ]
+RecordRequests = true

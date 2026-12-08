@@ -1,5 +1,6 @@
 
-=== Unicode job names resolve in resources references
+=== A unicode resource key passes validate, plan and deploy
+
 >>> [CLI] bundle validate
 Name: test-bundle
 Target: default
@@ -9,18 +10,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan
-create jobs.foo
-create jobs.变量
-
-Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
-
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Created jobs.foo
-Created jobs.变量
-Files: 4 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+=== Before deploy, a reference to a job that was not deployed yet stays a reference
 
 >>> [CLI] bundle summary
 Name: test-bundle
@@ -32,7 +22,35 @@ Resources:
   Jobs:
     foo:
       Name: ${resources.jobs.变量.id}
-      URL:  [DATABRICKS_URL]/jobs/[NUMID]?w=[NUMID]
+      URL:  (not deployed)
     变量:
       Name: hello
-      URL:  [DATABRICKS_URL]/jobs/[NUMID]?w=[NUMID]
+      URL:  (not deployed)
+
+>>> [CLI] bundle plan
+create jobs.foo
+create jobs.变量
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.foo
+Created jobs.变量
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    foo:
+      Name: [变量_ID]
+      URL:  [DATABRICKS_URL]/jobs/[FOO_ID]?w=[WORKSPACE_ID]
+    变量:
+      Name: hello
+      URL:  [DATABRICKS_URL]/jobs/[变量_ID]?w=[WORKSPACE_ID]

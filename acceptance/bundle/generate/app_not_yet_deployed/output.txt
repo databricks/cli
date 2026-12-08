@@ -14,7 +14,7 @@
   "id": "1000",
   "name": "my-app",
   "service_principal_client_id": "[UUID]",
-  "service_principal_id": [NUMID],
+  "service_principal_id": [SERVICE_PRINCIPAL_ID],
   "service_principal_name": "app-my-app",
   "url": "my-app-123.cloud.databricksapps.com"
 }
@@ -30,3 +30,14 @@ so it will not be deployed. Add a matching entry to the 'include' section, for e
 include:
   - *.yml
 
+
+=== The generated config is included and validated
+
+>>> [CLI] bundle validate
+Name: app_not_yet_deployed
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/app_not_yet_deployed/default
+
+Validation OK!

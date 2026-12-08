@@ -91,10 +91,10 @@ Examples:
 			case err != nil && ctx.Err() != nil:
 				// Interrupted (Ctrl-C / kill): aborting the request already told
 				// the server to stop.
-				fmt.Fprintln(cmd.ErrOrStderr(), "\nCancelled.")
+				fmt.Fprintln(cmd.ErrOrStderr(), "\nCanceled.")
 				return root.ErrAlreadyPrinted
 			case err != nil && errors.Is(err, context.Canceled):
-				// The SDK's inactivity timeout cancelled the body read while our
+				// The SDK's inactivity timeout canceled the body read while our
 				// own context is still alive: the stream stalled.
 				return fmt.Errorf("the response stream stalled (no data received for %d minutes): %w", genie.StreamingTimeoutSeconds/60, err)
 			default:

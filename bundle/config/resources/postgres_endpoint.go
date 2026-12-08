@@ -3,10 +3,8 @@ package resources
 import (
 	"context"
 	"net/url"
-	"strings"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -25,19 +23,20 @@ type PostgresEndpointConfig struct {
 	// ReplaceExisting, when true, takes over an existing endpoint with the same ID
 	// instead of returning ALREADY_EXISTS. Used to manage the implicitly-created
 	// primary read-write endpoint of a new branch. Input-only: not returned by the GET API.
-	ReplaceExisting bool `json:"replace_existing,omitempty"`
+	ReplaceExisting *bool `json:"replace_existing,omitempty"`
 }
 
 func (c *PostgresEndpointConfig) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, c)
 }
 
-func (c *PostgresEndpointConfig) MarshalJSON() ([]byte, error) {
+func (c PostgresEndpointConfig) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(c)
 }
 
 type PostgresEndpoint struct {
 	BaseResource
+	ID string `json:"id,omitempty" bundle:"readonly"`
 	PostgresEndpointConfig
 }
 
@@ -68,22 +67,10 @@ func (e *PostgresEndpoint) ResourceDescription() ResourceDescription {
 }
 
 func (e *PostgresEndpoint) GetName() string {
-	// Endpoints don't have a user-visible name field
-	return ""
+	// Endpoints have no name field of their own; the resource name is the ID
+	// ("projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}").
+	return e.ID
 }
 
-func (e *PostgresEndpoint) GetURL() string {
-	return e.URL
-}
-
-// InitializeURL points at the parent branch's computes page, where endpoints
-// surface. The branch is derived from this endpoint's resolved ID
-// ("projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}") rather
-// than from Parent, which may still hold an unresolved "${...}" reference.
-func (e *PostgresEndpoint) InitializeURL(baseURL url.URL) {
-	branch, _, ok := strings.Cut(e.ID, "/endpoints/")
-	if !ok {
-		return
-	}
-	e.URL = workspaceurls.ResourceURL(baseURL, "postgres_endpoints", branch)
+func (e *PostgresEndpoint) InitializeURL(_ url.URL) {
 }

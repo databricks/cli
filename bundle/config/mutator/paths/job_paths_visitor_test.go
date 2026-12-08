@@ -63,18 +63,16 @@ func TestVisitJobPaths(t *testing.T) {
 	}
 
 	job0 := &resources.Job{
-		JobSettings: jobs.JobSettings{
-			Tasks: []jobs.Task{
-				task0,
-				task1,
-				task2,
-				task3,
-				task4,
-				task5,
-				task6,
-				task7,
-				task8,
-			},
+		Tasks: []jobs.Task{
+			task0,
+			task1,
+			task2,
+			task3,
+			task4,
+			task5,
+			task6,
+			task7,
+			task8,
 		},
 	}
 
@@ -110,9 +108,41 @@ func TestVisitJobPaths_environments(t *testing.T) {
 		},
 	}
 	job0 := &resources.Job{
-		JobSettings: jobs.JobSettings{
-			Environments: []jobs.JobEnvironment{
-				environment0,
+		Environments: []jobs.JobEnvironment{
+			environment0,
+			{Spec: &compute.Environment{ProjectEnvironment: "../pyproject.toml"}},
+			{Spec: &compute.Environment{ProjectEnvironment: "/Workspace/shared/pyproject.toml"}},
+		},
+	}
+
+	root := config.Root{
+		Resources: config.Resources{
+			Jobs: map[string]*resources.Job{
+				"job0": job0,
+			},
+		},
+	}
+
+	actual := collectVisitedPaths(t, root, VisitJobPaths)
+	expected := []dyn.Path{
+		dyn.MustPathFromString("resources.jobs.job0.environments[1].spec.project_environment"),
+		dyn.MustPathFromString("resources.jobs.job0.environments[2].spec.project_environment"),
+	}
+
+	assert.ElementsMatch(t, expected, actual)
+}
+
+func TestVisitJobPaths_environmentVariables(t *testing.T) {
+	job0 := &resources.Job{
+		EnvironmentVariables: []jobs.JobEnvironmentVariables{
+			{
+				EnvironmentVariablesKey: "default",
+				Spec: &jobs.JobEnvironmentVariablesSpec{
+					Files: []string{
+						"./a.env",
+						"./b.env",
+					},
+				},
 			},
 		},
 	}
@@ -126,7 +156,54 @@ func TestVisitJobPaths_environments(t *testing.T) {
 	}
 
 	actual := collectVisitedPaths(t, root, VisitJobPaths)
-	var expected []dyn.Path
+	expected := []dyn.Path{
+		dyn.MustPathFromString("resources.jobs.job0.environment_variables[0].spec.files[0]"),
+		dyn.MustPathFromString("resources.jobs.job0.environment_variables[0].spec.files[1]"),
+	}
+
+	assert.ElementsMatch(t, expected, actual)
+}
+
+func TestVisitJobPaths_sqlCondition(t *testing.T) {
+	job0 := &resources.Job{
+		Schedule: &jobs.CronSchedule{
+			SqlCondition: &jobs.SqlConditionConfiguration{
+				File: &jobs.SqlConditionFile{Path: "./schedule.sql"},
+			},
+		},
+		Trigger: &jobs.TriggerSettings{
+			SqlCondition: &jobs.SqlConditionConfiguration{
+				File: &jobs.SqlConditionFile{Path: "./trigger.sql"},
+			},
+		},
+		Triggers: []jobs.TriggerConfiguration{
+			{
+				SqlCondition: &jobs.SqlConditionConfiguration{
+					SqlQueryId: "abc",
+				},
+			},
+			{
+				SqlCondition: &jobs.SqlConditionConfiguration{
+					File: &jobs.SqlConditionFile{Path: "./triggers.sql"},
+				},
+			},
+		},
+	}
+
+	root := config.Root{
+		Resources: config.Resources{
+			Jobs: map[string]*resources.Job{
+				"job0": job0,
+			},
+		},
+	}
+
+	actual := collectVisitedPaths(t, root, VisitJobPaths)
+	expected := []dyn.Path{
+		dyn.MustPathFromString("resources.jobs.job0.schedule.sql_condition.file.path"),
+		dyn.MustPathFromString("resources.jobs.job0.trigger.sql_condition.file.path"),
+		dyn.MustPathFromString("resources.jobs.job0.triggers[1].sql_condition.file.path"),
+	}
 
 	assert.ElementsMatch(t, expected, actual)
 }
@@ -151,11 +228,9 @@ func TestVisitJobPaths_foreach(t *testing.T) {
 		},
 	}
 	job0 := &resources.Job{
-		JobSettings: jobs.JobSettings{
-			Tasks: []jobs.Task{
-				task0,
-				task1,
-			},
+		Tasks: []jobs.Task{
+			task0,
+			task1,
 		},
 	}
 
@@ -174,4 +249,33 @@ func TestVisitJobPaths_foreach(t *testing.T) {
 	}
 
 	assert.ElementsMatch(t, expected, actual)
+}
+
+func TestVisitJobPaths_sqlConditionWholeBlockReference(t *testing.T) {
+	value := dyn.V(map[string]dyn.Value{
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{
+				"job0": dyn.V(map[string]dyn.Value{
+					"schedule": dyn.V("${resources.jobs.base.schedule}"),
+					"trigger":  dyn.V("${resources.jobs.base.trigger}"),
+					"triggers": dyn.V([]dyn.Value{
+						dyn.V(map[string]dyn.Value{
+							"sql_condition": dyn.V("${resources.jobs.base.trigger.sql_condition}"),
+						}),
+					}),
+				}),
+				"job1": dyn.V(map[string]dyn.Value{
+					"triggers": dyn.V("${resources.jobs.base.triggers}"),
+				}),
+			}),
+		}),
+	})
+
+	var visited []dyn.Path
+	_, err := VisitJobPaths(value, func(p dyn.Path, mode TranslateMode, v dyn.Value) (dyn.Value, error) {
+		visited = append(visited, p)
+		return v, nil
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, visited)
 }

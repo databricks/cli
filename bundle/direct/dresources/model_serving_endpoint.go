@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 )
 
@@ -64,8 +65,10 @@ func servedEntitiesOutputToInput(output []serving.ServedEntityOutput) []serving.
 			InstanceProfileArn:        entity.InstanceProfileArn,
 			MaxProvisionedConcurrency: entity.MaxProvisionedConcurrency,
 			MaxProvisionedThroughput:  entity.MaxProvisionedThroughput,
+			MaxReplicas:               entity.MaxReplicas,
 			MinProvisionedConcurrency: entity.MinProvisionedConcurrency,
 			MinProvisionedThroughput:  entity.MinProvisionedThroughput,
+			MinReplicas:               entity.MinReplicas,
 			Name:                      entity.Name,
 			ProvisionedModelUnits:     entity.ProvisionedModelUnits,
 			ScaleToZeroEnabled:        entity.ScaleToZeroEnabled,
@@ -103,7 +106,7 @@ func (*ResourceModelServingEndpoint) RemapState(state *ModelServingEndpointRemot
 		RouteOptimized:     state.RouteOptimized,
 		Tags:               state.Tags,
 		TelemetryConfig:    state.TelemetryConfig,
-		ForceSendFields:    utils.FilterFields[serving.CreateServingEndpoint](state.EndpointDetails.ForceSendFields),
+		ForceSendFields:    utils.FilterFields[serving.CreateServingEndpoint](state.ForceSendFields),
 
 		// Rate limits are a deprecated field that are not returned by the API on GET calls. Thus we map them to nil.
 		// TODO(shreyas): Add a warning when users try setting top level rate limits.
@@ -126,6 +129,20 @@ type ModelServingEndpointRemote struct {
 	RouteOptimized     bool                             `json:"route_optimized,omitempty"`
 	Tags               []serving.EndpointTag            `json:"tags,omitempty"`
 	TelemetryConfig    *serving.TelemetryConfig         `json:"telemetry_config,omitempty"`
+
+	// ForceSendFields surfaces EndpointDetails.ForceSendFields at the root so RemapState is a
+	// plain field copy rather than reaching into the nested EndpointDetails struct.
+	ForceSendFields []string `json:"-"`
+}
+
+// Custom marshalers so the SDK's ForceSendFields convention is honored on the wrapper and its
+// extra fields survive a JSON state round-trip (mirrors VectorSearchEndpointRemote).
+func (s *ModelServingEndpointRemote) UnmarshalJSON(b []byte) error {
+	return marshal.Unmarshal(b, s)
+}
+
+func (s ModelServingEndpointRemote) MarshalJSON() ([]byte, error) {
+	return marshal.Marshal(s)
 }
 
 func newModelServingEndpointRemote(details *serving.ServingEndpointDetailed) *ModelServingEndpointRemote {
@@ -141,6 +158,7 @@ func newModelServingEndpointRemote(details *serving.ServingEndpointDetailed) *Mo
 		RouteOptimized:     details.RouteOptimized,
 		Tags:               details.Tags,
 		TelemetryConfig:    details.TelemetryConfig,
+		ForceSendFields:    utils.FilterFields[ModelServingEndpointRemote](details.ForceSendFields),
 	}
 }
 
@@ -153,12 +171,38 @@ func (r *ResourceModelServingEndpoint) DoRead(ctx context.Context, id string) (*
 }
 
 func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *serving.CreateServingEndpoint) (string, *ModelServingEndpointRemote, error) {
-	waiter, err := r.client.ServingEndpoints.Create(ctx, *config)
+	create := func(ctx context.Context) (*serving.ServingEndpointDetailed, error) {
+		waiter, err := r.client.ServingEndpoints.Create(ctx, *config)
+		if err != nil {
+			return nil, err
+		}
+		return waiter.Response, nil
+	}
+	start := time.Now()
+	endpoint, err := create(ctx)
 	if err != nil {
-		return "", nil, err
+		// Endpoint names are chosen by the bundle and unique in the workspace. WaitAfterCreate waits
+		// for a recovered endpoint as it does for one the first request created.
+		endpoint, err = recoverCreate(ctx, createRecovery[serving.ServingEndpointDetailed, *serving.ServingEndpointDetailed]{
+			name:  "serving endpoint " + config.Name,
+			start: start,
+			get: func(ctx context.Context) (*serving.ServingEndpointDetailed, error) {
+				return r.client.ServingEndpoints.Get(ctx, serving.GetServingEndpointRequest{Name: config.Name})
+			},
+			createTime: func(found *serving.ServingEndpointDetailed) (time.Time, bool) {
+				return unixMilliTime(found.CreationTimestamp)
+			},
+			alreadyExists:   isAlreadyExists,
+			createdByCaller: nil,
+			use:             useFound[serving.ServingEndpointDetailed],
+			create:          repeatCreate(create),
+		}, err)
+		if err != nil {
+			return "", nil, err
+		}
 	}
 
-	return waiter.Response.Name, nil, nil
+	return endpoint.Name, nil, nil
 }
 
 // waitForEndpointReady waits for the serving endpoint to be ready (not updating)

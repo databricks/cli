@@ -1,0 +1,27 @@
+# Seed the run's training_config.yaml next to command.sh so `air get` can
+# download and render it in the Configuration box. The import API does not
+# create missing parents, so mkdirs the containing folder first.
+$CLI workspace mkdirs "/Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc" &> LOG.mkdirs
+$CLI workspace import "/Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc/training_config.yaml" --file training_config.yaml --format AUTO &> LOG.import
+
+title "get (text)"
+trace $CLI air get 123
+
+title "get (json)"
+trace $CLI air get 123 -o json
+
+title "get (json, include config)"
+trace $CLI air get 123 -o json --include-config
+
+# The fake runs/get, like the real one, has no max_retries on the task, so the
+# limit comes from the uploaded config: the CLI default above, the set value here.
+$CLI workspace import "/Workspace/Users/user@example.com/.air/cli_launch/my-exp/my-exp_abc/training_config.yaml" --file training_config_max_retries.yaml --format AUTO --overwrite &> LOG.import-max-retries
+
+title "get (text, max_retries set in the config)"
+trace $CLI air get 123
+
+title "get (json, max_retries set in the config)"
+trace $CLI air get 123 -o json
+
+title "get (json, include config, max_retries set)"
+trace $CLI air get 123 -o json --include-config

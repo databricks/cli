@@ -26,8 +26,8 @@ func createGlobError(v dyn.Value, p dyn.Path, message string) diag.Diagnostic {
 	return diag.Diagnostic{
 		Severity:  diag.Error,
 		Summary:   fmt.Sprintf("%s: %s", source, message),
-		Locations: []dyn.Location{v.Location()},
-		Paths:     []dyn.Path{p},
+		Locations: []diag.Location{v.Location()},
+		Paths:     dyn.ToStructPaths(p),
 	}
 }
 
@@ -78,6 +78,13 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 			//  1. type is optional
 			//  2. if you have wheels in other artifact type, maybe you still want the filter logic? impossible to say.
 			matches = patchwheel.FilterLatestWheels(ctx, matches)
+
+			if len(matches) == 0 && b.SkipLocalFileValidation {
+				d := createGlobError(v, p, "no matching files")
+				d.Severity = diag.Warning
+				diags = diags.Append(d)
+				matches = []string{source}
+			}
 
 			if len(matches) == 1 && matches[0] == source {
 				// No glob expansion was performed.

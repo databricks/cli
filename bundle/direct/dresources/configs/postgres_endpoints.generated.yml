@@ -1,0 +1,5 @@
+# Generated, do not edit.
+
+recreate_on_changes:
+  - field: endpoint_type
+    reason: spec:immutable

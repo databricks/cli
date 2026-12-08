@@ -112,7 +112,7 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Configuration:       spec.Configuration,
 			Continuous:          spec.Continuous, //nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 			Deployment:          spec.Deployment,
-			Development:         spec.Development,
+			Development:         spec.Development, //nolint:staticcheck // SA1019: pipeline development is deprecated in the SDK but remains a supported bundle config field
 			DryRun:              false,
 			Edition:             spec.Edition,
 			Environment:         spec.Environment,
@@ -125,6 +125,7 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Name:                spec.Name,
 			Notifications:       spec.Notifications,
 			Parameters:          p.Parameters,
+			ParentPath:          spec.ParentPath,
 			Photon:              spec.Photon,
 			RestartWindow:       spec.RestartWindow,
 			RootPath:            spec.RootPath,
@@ -135,6 +136,7 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Storage:             spec.Storage,
 			Tags:                spec.Tags,
 			Target:              spec.Target,
+			Testing:             spec.Testing,
 			Trigger:             spec.Trigger,
 			UsagePolicyId:       spec.UsagePolicyId,
 			ForceSendFields:     utils.FilterFields[pipelines.CreatePipeline](spec.ForceSendFields, "AllowDuplicateNames", "DryRun", "Parameters", "RunAs"),
@@ -181,7 +183,7 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Configuration:        config.Configuration,
 		Continuous:           config.Continuous, //nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 		Deployment:           config.Deployment,
-		Development:          config.Development,
+		Development:          config.Development, //nolint:staticcheck // SA1019: pipeline development is deprecated in the SDK but remains a supported bundle config field
 		Edition:              config.Edition,
 		Environment:          config.Environment,
 		EventLog:             config.EventLog,
@@ -194,6 +196,7 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Name:                 config.Name,
 		Notifications:        config.Notifications,
 		Parameters:           config.Parameters,
+		ParentPath:           config.ParentPath,
 		Photon:               config.Photon,
 		RestartWindow:        config.RestartWindow,
 		RootPath:             config.RootPath,
@@ -204,6 +207,7 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Storage:              config.Storage,
 		Tags:                 config.Tags,
 		Target:               config.Target,
+		Testing:              config.Testing,
 		Trigger:              config.Trigger,
 		UsagePolicyId:        config.UsagePolicyId,
 		PipelineId:           id,
@@ -243,4 +247,4 @@ func (*ResourcePipeline) OverrideChangeDesc(_ context.Context, path *structpath.
 // Note, terraform provider either
 // a) reads back state at least once and fails create if state is "failed"
 // b) repeatededly reads state until state is "running" (if spec.Contionous is set).
-// TODO: investigate if we need to mimic this behaviour or can rely on Create status code.
+// TODO: investigate if we need to mimic this behavior or can rely on Create status code.

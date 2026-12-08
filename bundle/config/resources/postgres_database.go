@@ -24,19 +24,20 @@ type PostgresDatabaseConfig struct {
 	// ReplaceExisting, when true, takes over an existing database with the same ID
 	// instead of returning ALREADY_EXISTS. Used to manage a database that already
 	// exists on the branch. Input-only: not returned by the GET API.
-	ReplaceExisting bool `json:"replace_existing,omitempty"`
+	ReplaceExisting *bool `json:"replace_existing,omitempty"`
 }
 
 func (c *PostgresDatabaseConfig) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, c)
 }
 
-func (c *PostgresDatabaseConfig) MarshalJSON() ([]byte, error) {
+func (c PostgresDatabaseConfig) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(c)
 }
 
 type PostgresDatabase struct {
 	BaseResource
+	ID string `json:"id,omitempty" bundle:"readonly"`
 	PostgresDatabaseConfig
 }
 
@@ -70,15 +71,10 @@ func (d *PostgresDatabase) ResourceDescription() ResourceDescription {
 }
 
 func (d *PostgresDatabase) GetName() string {
-	// Databases don't have a user-visible name field.
-	return ""
-}
-
-func (d *PostgresDatabase) GetURL() string {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
-	return ""
+	// Databases have no name field of their own; the resource name is the ID
+	// ("projects/{project_id}/branches/{branch_id}/databases/{database_id}").
+	return d.ID
 }
 
 func (d *PostgresDatabase) InitializeURL(_ url.URL) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
 }

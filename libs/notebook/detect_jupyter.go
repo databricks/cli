@@ -3,6 +3,7 @@ package notebook
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,7 +42,14 @@ func resolveLanguage(nb *jupyter) workspace.Language {
 		return ""
 	}
 
-	switch metadata.Language {
+	return LanguageFromJupyterName(metadata.Language)
+}
+
+// LanguageFromJupyterName returns the workspace language for a language name
+// in Jupyter notebook metadata ("python", "r", "scala" or "sql"), or "" for any
+// other name.
+func LanguageFromJupyterName(name string) workspace.Language {
+	switch name {
 	case "python":
 		return workspace.LanguagePython
 	case "r":
@@ -66,8 +74,12 @@ func DetectJupyterWithFS(fsys fs.FS, name string) (notebook bool, language works
 
 	defer f.Close()
 
+	return detectJupyter(name, f)
+}
+
+func detectJupyter(name string, r io.Reader) (notebook bool, language workspace.Language, err error) {
 	var nb jupyter
-	dec := json.NewDecoder(f)
+	dec := json.NewDecoder(r)
 	err = dec.Decode(&nb)
 	if err != nil {
 		return false, "", fmt.Errorf("%s: error loading Jupyter notebook file: %w", name, err)

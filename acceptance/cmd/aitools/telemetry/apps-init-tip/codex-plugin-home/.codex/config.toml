@@ -1,0 +1,2 @@
+[plugins."databricks@databricks-agent-skills"]
+enabled = true

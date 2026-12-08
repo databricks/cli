@@ -13,6 +13,9 @@ __all__ = [
     "AutoFullRefreshPolicy",
     "AutoFullRefreshPolicyDict",
     "AutoFullRefreshPolicyParam",
+    "AvroTransformerOptions",
+    "AvroTransformerOptionsDict",
+    "AvroTransformerOptionsParam",
     "AwsAttributes",
     "AwsAttributesDict",
     "AwsAttributesParam",
@@ -31,6 +34,9 @@ __all__ = [
     "ConfluenceConnectorOptions",
     "ConfluenceConnectorOptionsDict",
     "ConfluenceConnectorOptionsParam",
+    "ConfluentSchemaRegistryOptions",
+    "ConfluentSchemaRegistryOptionsDict",
+    "ConfluentSchemaRegistryOptionsParam",
     "ConnectionParameters",
     "ConnectionParametersDict",
     "ConnectionParametersParam",
@@ -47,6 +53,9 @@ __all__ = [
     "DbfsStorageInfo",
     "DbfsStorageInfoDict",
     "DbfsStorageInfoParam",
+    "DependsOn",
+    "DependsOnDict",
+    "DependsOnParam",
     "EbsVolumeType",
     "EbsVolumeTypeParam",
     "EventLogSpec",
@@ -159,6 +168,11 @@ __all__ = [
     "Notifications",
     "NotificationsDict",
     "NotificationsParam",
+    "OneDriveOptions",
+    "OneDriveOptionsDict",
+    "OneDriveOptionsOneDriveEntityType",
+    "OneDriveOptionsOneDriveEntityTypeParam",
+    "OneDriveOptionsParam",
     "OperationTimeWindow",
     "OperationTimeWindowDict",
     "OperationTimeWindowParam",
@@ -169,6 +183,8 @@ __all__ = [
     "OutlookOptions",
     "OutlookOptionsDict",
     "OutlookOptionsParam",
+    "ParseMode",
+    "ParseModeParam",
     "PathPattern",
     "PathPatternDict",
     "PathPatternParam",
@@ -191,6 +207,15 @@ __all__ = [
     "PipelinePermissionLevel",
     "PipelinePermissionLevelParam",
     "PipelinePermissionParam",
+    "PipelineTestEnvironment",
+    "PipelineTestEnvironmentDict",
+    "PipelineTestEnvironmentParam",
+    "PipelineTestSource",
+    "PipelineTestSourceDict",
+    "PipelineTestSourceParam",
+    "PipelineTesting",
+    "PipelineTestingDict",
+    "PipelineTestingParam",
     "PipelinesEnvironment",
     "PipelinesEnvironmentDict",
     "PipelinesEnvironmentParam",
@@ -200,6 +225,9 @@ __all__ = [
     "PostgresSlotConfig",
     "PostgresSlotConfigDict",
     "PostgresSlotConfigParam",
+    "ProtobufTransformerOptions",
+    "ProtobufTransformerOptionsDict",
+    "ProtobufTransformerOptionsParam",
     "RabbitmqOptions",
     "RabbitmqOptionsDict",
     "RabbitmqOptionsParam",
@@ -221,6 +249,9 @@ __all__ = [
     "S3StorageInfo",
     "S3StorageInfoDict",
     "S3StorageInfoParam",
+    "SchemaRegistryConfig",
+    "SchemaRegistryConfigDict",
+    "SchemaRegistryConfigParam",
     "SchemaSpec",
     "SchemaSpecDict",
     "SchemaSpecParam",
@@ -293,6 +324,11 @@ from databricks.bundles.pipelines._models.auto_full_refresh_policy import (
     AutoFullRefreshPolicyDict,
     AutoFullRefreshPolicyParam,
 )
+from databricks.bundles.pipelines._models.avro_transformer_options import (
+    AvroTransformerOptions,
+    AvroTransformerOptionsDict,
+    AvroTransformerOptionsParam,
+)
 from databricks.bundles.pipelines._models.aws_attributes import (
     AwsAttributes,
     AwsAttributesDict,
@@ -325,6 +361,11 @@ from databricks.bundles.pipelines._models.confluence_connector_options import (
     ConfluenceConnectorOptionsDict,
     ConfluenceConnectorOptionsParam,
 )
+from databricks.bundles.pipelines._models.confluent_schema_registry_options import (
+    ConfluentSchemaRegistryOptions,
+    ConfluentSchemaRegistryOptionsDict,
+    ConfluentSchemaRegistryOptionsParam,
+)
 from databricks.bundles.pipelines._models.connection_parameters import (
     ConnectionParameters,
     ConnectionParametersDict,
@@ -349,6 +390,11 @@ from databricks.bundles.pipelines._models.dbfs_storage_info import (
     DbfsStorageInfo,
     DbfsStorageInfoDict,
     DbfsStorageInfoParam,
+)
+from databricks.bundles.pipelines._models.depends_on import (
+    DependsOn,
+    DependsOnDict,
+    DependsOnParam,
 )
 from databricks.bundles.pipelines._models.ebs_volume_type import (
     EbsVolumeType,
@@ -542,6 +588,15 @@ from databricks.bundles.pipelines._models.notifications import (
     NotificationsDict,
     NotificationsParam,
 )
+from databricks.bundles.pipelines._models.one_drive_options import (
+    OneDriveOptions,
+    OneDriveOptionsDict,
+    OneDriveOptionsParam,
+)
+from databricks.bundles.pipelines._models.one_drive_options_one_drive_entity_type import (
+    OneDriveOptionsOneDriveEntityType,
+    OneDriveOptionsOneDriveEntityTypeParam,
+)
 from databricks.bundles.pipelines._models.operation_time_window import (
     OperationTimeWindow,
     OperationTimeWindowDict,
@@ -560,6 +615,7 @@ from databricks.bundles.pipelines._models.outlook_options import (
     OutlookOptionsDict,
     OutlookOptionsParam,
 )
+from databricks.bundles.pipelines._models.parse_mode import ParseMode, ParseModeParam
 from databricks.bundles.pipelines._models.path_pattern import (
     PathPattern,
     PathPatternDict,
@@ -598,6 +654,21 @@ from databricks.bundles.pipelines._models.pipeline_permission_level import (
     PipelinePermissionLevel,
     PipelinePermissionLevelParam,
 )
+from databricks.bundles.pipelines._models.pipeline_test_environment import (
+    PipelineTestEnvironment,
+    PipelineTestEnvironmentDict,
+    PipelineTestEnvironmentParam,
+)
+from databricks.bundles.pipelines._models.pipeline_test_source import (
+    PipelineTestSource,
+    PipelineTestSourceDict,
+    PipelineTestSourceParam,
+)
+from databricks.bundles.pipelines._models.pipeline_testing import (
+    PipelineTesting,
+    PipelineTestingDict,
+    PipelineTestingParam,
+)
 from databricks.bundles.pipelines._models.pipelines_environment import (
     PipelinesEnvironment,
     PipelinesEnvironmentDict,
@@ -612,6 +683,11 @@ from databricks.bundles.pipelines._models.postgres_slot_config import (
     PostgresSlotConfig,
     PostgresSlotConfigDict,
     PostgresSlotConfigParam,
+)
+from databricks.bundles.pipelines._models.protobuf_transformer_options import (
+    ProtobufTransformerOptions,
+    ProtobufTransformerOptionsDict,
+    ProtobufTransformerOptionsParam,
 )
 from databricks.bundles.pipelines._models.rabbitmq_options import (
     RabbitmqOptions,
@@ -643,6 +719,11 @@ from databricks.bundles.pipelines._models.s3_storage_info import (
     S3StorageInfo,
     S3StorageInfoDict,
     S3StorageInfoParam,
+)
+from databricks.bundles.pipelines._models.schema_registry_config import (
+    SchemaRegistryConfig,
+    SchemaRegistryConfigDict,
+    SchemaRegistryConfigParam,
 )
 from databricks.bundles.pipelines._models.schema_spec import (
     SchemaSpec,

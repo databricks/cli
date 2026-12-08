@@ -3,10 +3,8 @@ package resources
 import (
 	"context"
 	"net/url"
-	"strings"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -27,19 +25,20 @@ type PostgresRoleConfig struct {
 	// instead of returning ALREADY_EXISTS. Used to manage a role that already
 	// exists on the branch (e.g. inherited from the parent branch). Input-only:
 	// not returned by the GET API.
-	ReplaceExisting bool `json:"replace_existing,omitempty"`
+	ReplaceExisting *bool `json:"replace_existing,omitempty"`
 }
 
 func (c *PostgresRoleConfig) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, c)
 }
 
-func (c *PostgresRoleConfig) MarshalJSON() ([]byte, error) {
+func (c PostgresRoleConfig) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(c)
 }
 
 type PostgresRole struct {
 	BaseResource
+	ID string `json:"id,omitempty" bundle:"readonly"`
 	PostgresRoleConfig
 }
 
@@ -73,22 +72,10 @@ func (r *PostgresRole) ResourceDescription() ResourceDescription {
 }
 
 func (r *PostgresRole) GetName() string {
-	// Roles don't have a user-visible name field.
-	return ""
+	// Roles have no name field of their own; the resource name is the ID
+	// ("projects/{project_id}/branches/{branch_id}/roles/{role_id}").
+	return r.ID
 }
 
-func (r *PostgresRole) GetURL() string {
-	return r.URL
-}
-
-// InitializeURL points at the parent branch's roles-and-databases page, where
-// roles surface. The branch is derived from this role's resolved ID
-// ("projects/{project_id}/branches/{branch_id}/roles/{role_id}") rather than
-// from Parent, which may still hold an unresolved "${...}" reference.
-func (r *PostgresRole) InitializeURL(baseURL url.URL) {
-	branch, _, ok := strings.Cut(r.ID, "/roles/")
-	if !ok {
-		return
-	}
-	r.URL = workspaceurls.ResourceURL(baseURL, "postgres_roles", branch)
+func (r *PostgresRole) InitializeURL(_ url.URL) {
 }

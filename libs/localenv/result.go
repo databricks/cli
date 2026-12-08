@@ -95,7 +95,7 @@ const (
 	ErrMerge              ErrorCode = "E_MERGE"               // merge: existing-project merge failed
 	ErrPythonInstall      ErrorCode = "E_PYTHON_INSTALL"      // provision: uv python install failed
 	ErrProvision          ErrorCode = "E_PROVISION"           // provision: uv sync failed (generic)
-	ErrProvisionConflict  ErrorCode = "E_PROVISION_CONFLICT"  // provision: merge detected an unsatisfiable version conflict
+	ErrProvisionConflict  ErrorCode = "E_PROVISION_CONFLICT"  // provision: unsatisfiable version conflict (merge-detected pin, or uv sync resolver failure)
 	ErrValidate           ErrorCode = "E_VALIDATE"            // validate: post-provision version mismatch
 
 	// ErrCanceled is not in the spec's error-code table: it reports a user/parent
@@ -213,10 +213,14 @@ type ResolvedInfo struct {
 // Plan describes the changes a --dry-run run would apply (spec §6.3).
 // ChangedRegions is retained for text output only and is not serialized.
 type Plan struct {
-	WouldWrite         string `json:"wouldWrite"`
-	WouldBackup        string `json:"wouldBackup,omitempty"`
-	WouldInstallPython string `json:"wouldInstallPython,omitempty"`
-	Diff               string `json:"diff"`
+	WouldWrite  string `json:"wouldWrite"`
+	WouldBackup string `json:"wouldBackup,omitempty"`
+	// WouldWriteUvWorkspace and WouldBackupUvWorkspace name the workspace root
+	// pyproject.toml and its planned backup, for a uv workspace member only.
+	WouldWriteUvWorkspace  string `json:"wouldWriteUvWorkspace,omitempty"`
+	WouldBackupUvWorkspace string `json:"wouldBackupUvWorkspace,omitempty"`
+	WouldInstallPython     string `json:"wouldInstallPython,omitempty"`
+	Diff                   string `json:"diff"`
 
 	ChangedRegions []string `json:"-"`
 }
@@ -293,26 +297,47 @@ const (
 	// the user's own pyproject pins it (constraints-only mode) — so it agrees with the
 	// validate hard-fail, which keys on the installed venv rather than the mode.
 	WarnStandalonePysparkConflict = "W_STANDALONE_PYSPARK_CONFLICT"
+	// WarnUvWorkspaceConstraintsReplaced: the project is a uv workspace member and
+	// the run replaced constraint pins the workspace root already had, from an
+	// earlier run (for example for another bundle) or written by the user. Every
+	// member of the workspace now resolves against the new pins.
+	WarnUvWorkspaceConstraintsReplaced = "W_UV_WORKSPACE_CONSTRAINTS_REPLACED"
+	// WarnUvMemberConstraintsIgnored: the project is a uv workspace member and its
+	// own pyproject.toml has constraint-dependencies outside the managed block. The
+	// merge keeps them, but uv reads constraint-dependencies only from the workspace
+	// root, so they have no effect.
+	WarnUvMemberConstraintsIgnored = "W_UV_MEMBER_CONSTRAINTS_IGNORED"
+	// WarnUvUserConstraintsReplaced: the project is not a uv workspace member and
+	// its pyproject.toml has constraint-dependencies outside the managed block. A
+	// table cannot hold the key twice, so the managed block replaces them. The
+	// message names the user's pins that the managed list does not hold.
+	WarnUvUserConstraintsReplaced = "W_UV_USER_CONSTRAINTS_REPLACED"
 )
 
 // Result is the full outcome of a sync run and the root of the --json object
 // (spec §6). Field order matches the spec's schema so JSON key order is stable.
 //
 // Phases and Warnings are non-omitempty slices, so they must always be non-nil
-// before marshalling or the --json contract would emit "null" instead of "[]" —
+// before marshaling or the --json contract would emit "null" instead of "[]" —
 // a distinction that trips JSON consumers and golden diffs. Construct a Result
 // with NewResult (or otherwise seed both) rather than a bare Result{} literal.
 type Result struct {
-	SchemaVersion    int              `json:"schemaVersion"`
-	Command          string           `json:"command"`
-	OK               bool             `json:"ok"`
-	Mode             string           `json:"mode"`
-	DryRun           bool             `json:"dryRun"`
-	Compute          *ComputeInfo     `json:"compute,omitempty"`
-	Resolved         *ResolvedInfo    `json:"resolved,omitempty"`
-	Greenfield       bool             `json:"greenfield"`
-	Plan             *Plan            `json:"plan,omitempty"`
-	VenvPath         string           `json:"venvPath,omitempty"`
+	SchemaVersion int           `json:"schemaVersion"`
+	Command       string        `json:"command"`
+	OK            bool          `json:"ok"`
+	Mode          string        `json:"mode"`
+	DryRun        bool          `json:"dryRun"`
+	Compute       *ComputeInfo  `json:"compute,omitempty"`
+	Resolved      *ResolvedInfo `json:"resolved,omitempty"`
+	Greenfield    bool          `json:"greenfield"`
+	Plan          *Plan         `json:"plan,omitempty"`
+	// VenvPath is the provisioned venv folder in slash form, relative to the
+	// project folder, or absolute when UV_PROJECT_ENVIRONMENT is absolute.
+	VenvPath string `json:"venvPath,omitempty"`
+	// UvWorkspaceRoot is the uv workspace root (absolute, slash form) when the
+	// project is a workspace member. The [tool.uv] constraint block and the venv
+	// live there. Empty for a standalone project.
+	UvWorkspaceRoot  string           `json:"uvWorkspaceRoot,omitempty"`
 	PythonResolution PythonResolution `json:"pythonResolution,omitempty"`
 	// PythonInterpreter is the exact interpreter chosen by the installed-Python
 	// fallback, named in the text summary so the user can tell which interpreter
@@ -328,6 +353,9 @@ type Result struct {
 	Warnings        []Warning      `json:"warnings"`
 	Error           *PipelineError `json:"error"`
 	BackupPath      string         `json:"backupPath,omitempty"`
+	// UvWorkspaceBackupPath is the backup of the workspace root pyproject.toml, set
+	// only when the run changed that file.
+	UvWorkspaceBackupPath string `json:"uvWorkspaceBackupPath,omitempty"`
 	// DurationMs is the pipeline's wall time in milliseconds (spec §6). It covers the
 	// CLI pipeline only; the extension measures its own end-to-end latency (process
 	// spawn, interpreter adoption) separately.

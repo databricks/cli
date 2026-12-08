@@ -1,0 +1,11 @@
+{
+  "action": "update",
+  "changes": {
+    "suspend_timeout_duration": {
+      "action": "update",
+      "old": "300s",
+      "new": "600s",
+      "remote": "300s"
+    }
+  }
+}

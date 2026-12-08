@@ -1,0 +1,32 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "undeployed resource has no URL and needs no UID lookup"
+trace $CLI bundle summary
+musterr trace $CLI bundle open project
+
+trace $CLI bundle deploy
+
+title "permission failures are warnings for summary"
+fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle summary
+
+title "missing UID metadata does not fail summary"
+fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 200 0 1
+trace $CLI bundle summary
+
+title "unavailable metadata does not open a guessed URL"
+fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI bundle open project
+
+title "a later command retries the metadata lookup"
+trace $CLI bundle summary
+export BROWSER=echo_browser.py
+trace $CLI bundle open project
+
+print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt

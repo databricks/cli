@@ -36,7 +36,7 @@ Created postgres_roles.my_role
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-role projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
+>>> retry [CLI] postgres get-role projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
@@ -54,6 +54,10 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
+>>> [CLI] bundle open my_role
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
+
 >>> [CLI] bundle summary
 Name: deploy-postgres-role-[UNIQUE_NAME]
 Target: default
@@ -63,16 +67,16 @@ Workspace:
 Resources:
   Postgres branches:
     main:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]/branches/main?w=[NUMID]
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]?w=[WORKSPACE_ID]
   Postgres projects:
     my_project:
       Name: Test Project for Role
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]?w=[NUMID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]?w=[WORKSPACE_ID]
   Postgres roles:
     my_role:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles-and-databases?w=[NUMID]
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

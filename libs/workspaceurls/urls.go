@@ -1,9 +1,11 @@
 package workspaceurls
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,17 +19,19 @@ var resourceURLPatterns = map[string]string{
 	"database_catalogs":       "explore/data/%s",
 	"database_instances":      "compute/database-instances/%s",
 	"experiments":             "ml/experiments/%s",
+	"features":                "explore/data/features/%s",
+	"feature_specs":           "explore/data/functions/%s",
 	"genie_spaces":            "genie/rooms/%s",
+	"genie_agents":            "genie/rooms/%s",
 	"jobs":                    "jobs/%s",
+	"mcp_services":            "explore/data/mcp-services/%s",
 	"models":                  "ml/models/%s",
 	"model_serving_endpoints": "ml/endpoints/%s",
+	"model_services":          "explore/data/model-services/%s",
+	"model_provider_services": "explore/data/model-provider-services/%s",
 	"notebooks":               "#notebook/%s",
 	"pipelines":               "pipelines/%s",
-	"postgres_branches":       "lakebase/%s",
 	"postgres_catalogs":       "explore/data/%s",
-	"postgres_endpoints":      "lakebase/%s/computes",
-	"postgres_projects":       "lakebase/%s",
-	"postgres_roles":          "lakebase/%s/roles-and-databases",
 	"postgres_synced_tables":  "explore/data/%s",
 	"quality_monitors":        "explore/data/%s",
 	"queries":                 "sql/editor/%s",
@@ -55,24 +59,49 @@ var resourceAliases = map[string]string{
 // provided as a dot-separated name (e.g. "catalog.schema.model") but the URL
 // requires slash-separated segments.
 var dotSeparatedResources = map[string]bool{
-	"catalogs":               true,
-	"postgres_synced_tables": true,
-	"quality_monitors":       true,
-	"registered_models":      true,
-	"schemas":                true,
-	"secrets":                true,
-	"vector_search_indexes":  true,
-	"volumes":                true,
+	"catalogs":                true,
+	"features":                true,
+	"feature_specs":           true,
+	"mcp_services":            true,
+	"model_services":          true,
+	"model_provider_services": true,
+	"postgres_synced_tables":  true,
+	"quality_monitors":        true,
+	"registered_models":       true,
+	"schemas":                 true,
+	"secrets":                 true,
+	"synced_database_tables":  true,
+	"vector_search_indexes":   true,
+	"volumes":                 true,
 }
 
 // ResourceTypes returns a sorted list of all supported resource type names.
 func ResourceTypes() []string {
-	names := make([]string, 0, len(resourceURLPatterns))
+	names := make([]string, 0, len(resourceURLPatterns)+len(postgresURLResources))
 	for k := range resourceURLPatterns {
 		names = append(names, k)
 	}
+	for resourceType := range postgresURLResources {
+		names = append(names, resourceType)
+	}
 	slices.Sort(names)
 	return names
+}
+
+// DeploymentURL returns the workspace URL for a bundle deployment:
+// <host>/deployments/<deploymentID>?version=<version>. Version pins the page to the deploy that produced it.
+func DeploymentURL(baseURL url.URL, deploymentID string, version int) string {
+	if deploymentID == "" {
+		return ""
+	}
+
+	baseURL.Path = "deployments/" + deploymentID
+	if version > 0 {
+		values := baseURL.Query()
+		values.Set("version", strconv.Itoa(version))
+		baseURL.RawQuery = values.Encode()
+	}
+	return baseURL.String()
 }
 
 // JobRunPath returns the modern workspace path for a job run, of the form
@@ -152,17 +181,20 @@ func ResourceURL(baseURL url.URL, resourceType, id string) string {
 // when needed, and formats the resource path. An empty workspaceID skips the
 // query parameter (use when the workspace ID is unknown or already encoded in
 // the hostname).
-func BuildResourceURL(host, resourceType, id, workspaceID string) (string, error) {
+func (resolver *Resolver) BuildResourceURL(ctx context.Context, host, resourceType, id, workspaceID string) (string, error) {
 	baseURL, err := workspaceBaseURL(host, workspaceID)
 	if err != nil {
 		return "", err
 	}
 
-	result := ResourceURL(*baseURL, resourceType, id)
-	if result == "" {
-		return "", fmt.Errorf("unknown resource type %q, must be one of: %s", resourceType, strings.Join(ResourceTypes(), ", "))
-	}
-	return result, nil
+	return resolver.ResourceURL(ctx, *baseURL, resourceType, id)
+}
+
+func SupportsResourceType(resourceType string) bool {
+	resourceType = resolveAlias(resourceType)
+	_, static := resourceURLPatterns[resourceType]
+	_, resolved := postgresURLResources[resourceType]
+	return static || resolved
 }
 
 func resolveAlias(resourceType string) string {

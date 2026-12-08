@@ -21,7 +21,7 @@ class Compute:
 
     hardware_accelerator: VariableOrOptional[HardwareAcceleratorType] = None
     """
-    [Beta] Hardware accelerator configuration for Serverless GPU workloads.
+    [Public Preview] Hardware accelerator configuration for Serverless GPU workloads.
     """
 
     @classmethod
@@ -37,7 +37,7 @@ class ComputeDict(TypedDict, total=False):
 
     hardware_accelerator: VariableOrOptional[HardwareAcceleratorTypeParam]
     """
-    [Beta] Hardware accelerator configuration for Serverless GPU workloads.
+    [Public Preview] Hardware accelerator configuration for Serverless GPU workloads.
     """
 
 

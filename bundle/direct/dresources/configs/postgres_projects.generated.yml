@@ -1,0 +1,9 @@
+# Generated, do not edit.
+
+recreate_on_changes:
+  - field: pg_version
+    reason: spec:immutable
+
+ignore_remote_changes:
+  - field: pg_version
+    reason: spec:input_only

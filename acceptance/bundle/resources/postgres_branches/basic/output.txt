@@ -31,7 +31,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+>>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/main
 {
   "branch_id": "main",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
@@ -58,12 +58,16 @@ Workspace:
 Resources:
   Postgres branches:
     main:
-      Name: 
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
   Postgres projects:
     my_project:
       Name: Test Project for Branch
-      URL:  [DATABRICKS_URL]/lakebase/projects/test-pg-proj-[UNIQUE_NAME]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+
+>>> [CLI] bundle open main
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
+[DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

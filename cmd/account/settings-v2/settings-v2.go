@@ -3,6 +3,7 @@
 package settings_v2
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,18 +18,22 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "settings-v2",
-		Short:   `APIs to manage account level settings.`,
-		Long:    `APIs to manage account level settings`,
-		GroupID: "settings",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "settings-v2",
+	Short:   `APIs to manage account level settings.`,
+	GroupID: "settings",
+	Build:   buildCommand,
+}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `APIs to manage account level settings`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newGetPublicAccountSetting())
@@ -42,8 +47,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get-public-account-setting command
@@ -131,7 +134,7 @@ Get a user preference.
 
   Arguments:
     USER_ID: User ID of the user whose setting is being retrieved.
-    NAME: User Setting name.`
+    NAME: Identifies the user preference to retrieve.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -356,14 +359,20 @@ func newPatchPublicAccountSetting() *cobra.Command {
 	// TODO: complex arg: effective_integer_val
 	// TODO: complex arg: effective_operational_email_custom_recipient
 	// TODO: complex arg: effective_personal_compute
+	// TODO: complex arg: effective_repo_allowlist_permission
 	// TODO: complex arg: effective_restrict_workspace_admins
 	// TODO: complex arg: effective_string_val
+	// TODO: complex arg: effective_workspace_dashboard_theme
+	// TODO: complex arg: effective_workspace_label
 	// TODO: complex arg: integer_val
 	cmd.Flags().StringVar(&patchPublicAccountSettingReq.Setting.Name, "name", patchPublicAccountSettingReq.Setting.Name, `Name of the setting.`)
 	// TODO: complex arg: operational_email_custom_recipient
 	// TODO: complex arg: personal_compute
+	// TODO: complex arg: repo_allowlist_permission
 	// TODO: complex arg: restrict_workspace_admins
 	// TODO: complex arg: string_val
+	// TODO: complex arg: workspace_dashboard_theme
+	// TODO: complex arg: workspace_label
 
 	cmd.Use = "patch-public-account-setting NAME"
 	cmd.Short = `Update an account setting.`
@@ -446,9 +455,9 @@ func newPatchPublicAccountUserPreference() *cobra.Command {
 	// TODO: complex arg: boolean_val
 	// TODO: complex arg: effective_boolean_val
 	// TODO: complex arg: effective_string_val
-	cmd.Flags().StringVar(&patchPublicAccountUserPreferenceReq.Setting.Name, "name", patchPublicAccountUserPreferenceReq.Setting.Name, `Name of the setting.`)
+	cmd.Flags().StringVar(&patchPublicAccountUserPreferenceReq.Setting.Name, "name", patchPublicAccountUserPreferenceReq.Setting.Name, `Identifies the user preference.`)
 	// TODO: complex arg: string_val
-	cmd.Flags().StringVar(&patchPublicAccountUserPreferenceReq.Setting.UserId, "user-id", patchPublicAccountUserPreferenceReq.Setting.UserId, `User ID of the user.`)
+	cmd.Flags().StringVar(&patchPublicAccountUserPreferenceReq.Setting.UserId, "user-id", patchPublicAccountUserPreferenceReq.Setting.UserId, `Identifies the user that the preference belongs to.`)
 
 	cmd.Use = "patch-public-account-user-preference USER_ID NAME"
 	cmd.Short = `*Beta* Update a user preference.`
@@ -465,7 +474,8 @@ Update a user preference.
 
   Arguments:
     USER_ID: User ID of the user whose setting is being updated.
-    NAME: `
+    NAME: Identifies the user preference to update. The request body's name and
+      user_id are ignored; the path parameters select the preference.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

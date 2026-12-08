@@ -7,15 +7,15 @@ trace $CLI bundle plan | contains.py "0 to add, 0 to change, 0 to delete"
 title "Make local changes: update max_concurrent_runs to 2"
 update_file.py databricks.yml "max_concurrent_runs: 1" "max_concurrent_runs: 2"
 
-title "Make remote changes via CLI: add a new tag and set timeout\n"
+title "Make remote changes via CLI: add a new tag and set timeout"
 edit_resource.py jobs $job_id <<EOF
 r["max_concurrent_runs"] = 2
 EOF
 
 trace $CLI bundle plan
-$CLI bundle plan -o json | nostamp > out.plan.$DATABRICKS_BUNDLE_ENGINE.json
+$CLI bundle plan -o json | nostamp > out.plan.json
 
-rm out.requests.txt
+rm "$OUT_REQUESTS"
 # XXX READPLAN
 trace $CLI bundle deploy
 trace print_requests.py //jobs --nostamp

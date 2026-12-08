@@ -13,24 +13,18 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/deploy/terraform"
-	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/generate"
-	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/resources"
-	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/cmd/bundle/deployment"
-	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const genieSpaceWatchInterval = 1 * time.Second
@@ -184,7 +178,9 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 	}
 
 	genieSpaceID := resource.ID
-	genieSpacePath := resource.FilePath
+
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	genieSpacePath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
@@ -266,7 +262,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	key := g.cmd.Flag("key").Value.String()
 	if key == "" {
-		key = textutil.NormalizeString(genieSpace.Title)
+		key, err = resourceKeyFromName(genieSpace.Title)
+		if err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 	err = g.saveConfiguration(ctx, b, genieSpace, key)
 	if err != nil {
@@ -276,11 +276,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	if g.bind {
 		err = deployment.BindResource(g.cmd, key, genieSpaceID, true, false, true)
-		if err != nil {
+		// BindResource prints the success message, and the errors that it returns as ErrAlreadyPrinted;
+		// others (such as resolving the key or fetching the resource) are returned unprinted.
+		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Successfully bound genie space with an id '%s'", genieSpaceID))
 	}
 }
 
@@ -304,41 +304,7 @@ func (g *genieSpace) initialize(ctx context.Context, b *bundle.Bundle) {
 }
 
 func (g *genieSpace) runForResource(ctx context.Context, b *bundle.Bundle) {
-	phases.Initialize(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	requiredEngine, err := utils.ResolveEngineSetting(ctx, b)
-	if err != nil {
-		logdiag.LogError(ctx, err)
-		return
-	}
-	ctx, stateDesc := statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(true), requiredEngine)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	var state statemgmt.ExportedResourcesMap
-	if stateDesc.Engine.IsDirect() {
-		_, localPath := b.StateFilenameDirect(ctx)
-		if err := b.DeploymentBundle.StateDB.Open(ctx, localPath, dstate.WithRecovery(true), dstate.WithWrite(false)); err != nil {
-			logdiag.LogError(ctx, err)
-			return
-		}
-		state = b.DeploymentBundle.ExportState(ctx)
-	} else {
-		var err error
-		state, err = terraform.ParseResourcesState(ctx, b)
-		if err != nil {
-			logdiag.LogError(ctx, err)
-			return
-		}
-	}
-
-	bundle.ApplySeqContext(ctx, b,
-		statemgmt.Load(state),
-	)
+	ctx = loadStateForGenerate(ctx, b)
 	if logdiag.HasError(ctx) {
 		return
 	}

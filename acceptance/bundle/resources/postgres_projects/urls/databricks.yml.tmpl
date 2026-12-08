@@ -1,0 +1,13 @@
+bundle:
+  name: postgres-project-urls-$UNIQUE_NAME
+  engine: direct
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      display_name: Workspace URL test
+      pg_version: 16

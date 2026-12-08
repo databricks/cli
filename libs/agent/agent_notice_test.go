@@ -1,0 +1,69 @@
+package agent
+
+import (
+	"testing"
+
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/env"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestAgentNote(t *testing.T) {
+	testutil.SetAgent(t, "test-agent")
+	assert.Equal(t, "Note for AI agents (test-agent): ask the user.", AgentNote("ask the user."))
+}
+
+func TestAgentNoteWithoutAgent(t *testing.T) {
+	testutil.SetAgent(t, "")
+	assert.Empty(t, AgentNote("ask the user."))
+}
+
+func TestAgentNotice(t *testing.T) {
+	testutil.SetAgent(t, "test-agent")
+	assert.Equal(t, "\n\nNote for AI agents (test-agent): do not retry with the flag suggested above\n"+
+		"unless the user has explicitly approved it. The flag bypasses a safety check\n"+
+		"and the operation may be irreversible.", AgentNotice())
+}
+
+func TestAgentNoticeWithoutAgent(t *testing.T) {
+	testutil.SetAgent(t, "")
+	assert.Empty(t, AgentNotice())
+}
+
+// The safety notes keep following the detected agent under DATABRICKS_NOT_AN_AGENT: it only turns off nudges.
+func TestAgentNoteKeepsSafetyNoteNotAnAgent(t *testing.T) {
+	testutil.SetAgent(t, "test-agent")
+	t.Setenv(NotAnAgentEnv, "1")
+	assert.Equal(t, "Note for AI agents (test-agent): ask the user.", AgentNote("ask the user."))
+	assert.NotEmpty(t, AgentNotice())
+}
+
+func TestNotAnAgent(t *testing.T) {
+	cases := []struct {
+		name  string
+		value *string // DATABRICKS_NOT_AN_AGENT in the context; nil leaves it unset
+		want  bool
+	}{
+		{name: "unset", want: false},
+		{name: "set", value: new("1"), want: true},
+		{name: "set to yes", value: new("yes"), want: true},
+		{name: "false", value: new("false"), want: false},
+		{name: "zero", value: new("0"), want: false},
+		{name: "empty", value: new(""), want: false},
+		{name: "invalid", value: new("maybe"), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.value != nil {
+				ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", *tc.value)
+			}
+			assert.Equal(t, tc.want, NotAnAgent(ctx))
+		})
+	}
+}
+
+func TestNotAnAgentFromEnvironment(t *testing.T) {
+	testutil.SetAgentEnv(t, "CLAUDECODE", "1", "DATABRICKS_NOT_AN_AGENT", "true")
+	assert.True(t, NotAnAgent(t.Context()))
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
 
@@ -36,22 +37,17 @@ func NewListCmd() *cobra.Command {
 			// doesn't silently degrade to --scope=both. Users who want both
 			// scopes should use --scope=both (the new explicit spelling).
 			if projectFlag && globalFlag && scopeFlag == "" {
-				return errors.New("cannot use --global and --project together")
+				return withCategory(errors.New("cannot use --global and --project together"), protos.AitoolsErrorCategoryInvalidFlags)
 			}
 
 			projectFlag, globalFlag, err := parseScopeFlag(scopeFlag, projectFlag, globalFlag, true)
 			if err != nil {
-				return err
+				return withCategory(err, protos.AitoolsErrorCategoryInvalidFlags)
 			}
 
 			// list: empty scope = show both. --scope=both also lands here.
-			var scope string
-			switch {
-			case projectFlag && !globalFlag:
-				scope = installer.ScopeProject
-			case globalFlag && !projectFlag:
-				scope = installer.ScopeGlobal
-			}
+			scope := explicitScope(projectFlag, globalFlag)
+			funnelFrom(cmd.Context()).setScope(scope)
 			return listSkillsFn(cmd, scope)
 		},
 	}
@@ -60,7 +56,7 @@ func NewListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&projectFlag, "project", false, "Show only project-scoped skills")
 	cmd.Flags().BoolVar(&globalFlag, "global", false, "Show only globally-scoped skills")
 	markScopeBoolsDeprecated(cmd)
-	return cmd
+	return instrumentCommand(cmd, protos.AitoolsCommandList)
 }
 
 // listOutput is the structured representation of `aitools list` used by both
@@ -72,6 +68,11 @@ type listOutput struct {
 	Skills  []skillEntry            `json:"skills"`
 	Summary map[string]scopeSummary `json:"summary"`
 	Agents  []agentEntry            `json:"agents,omitempty"`
+
+	// scopeReleases maps each loaded scope to the release that update labels
+	// its plugin records with. It differs from Release when a compatibility pin
+	// older than the installed releases keeps each scope at its own release.
+	scopeReleases map[string]string
 }
 
 // agentEntry is one agent in `list --output json`. The JSON carries an entry for
@@ -85,8 +86,9 @@ type agentEntry struct {
 	// Detected is the CLI's presence verdict (Agent.IsPreselected), so consumers get
 	// the same answer the CLI would act on.
 	Detected bool `json:"detected"`
-	// SupportsProjectScope mirrors agents.Agent.SupportsProjectScope so consumers can
-	// offer a project-scoped install without hardcoding which agents allow it.
+	// SupportsProjectScope reports whether a default install (plugin for plugin
+	// agents, skills otherwise) works in project scope, so consumers can offer a
+	// project-scoped install without hardcoding which agents allow it.
 	SupportsProjectScope bool `json:"supports_project_scope"`
 	// Installed maps CLI scope -> the install found there; always present, empty
 	// when nothing is installed, matching the skills shape.
@@ -151,13 +153,20 @@ func defaultListSkills(cmd *cobra.Command, scope string) error {
 // returns the structured listOutput. scope=="" loads both scopes; "global"
 // or "project" loads only that scope.
 func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
-	ref, explicit, err := installer.GetSkillsRef(ctx)
+	// The listing names one release, so it resolves against the newest
+	// release of the scopes it shows.
+	scopes := []string{installer.ScopeGlobal, installer.ScopeProject}
+	if scope != "" {
+		scopes = []string{scope}
+	}
+	rel, err := installer.ResolveInstalledRelease(ctx, scopes...)
 	if err != nil {
 		return listOutput{}, err
 	}
+	installer.WarnLookupFallback(ctx, rel)
 
 	src := &installer.GitHubManifestSource{}
-	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, ref, !explicit)
+	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)
 	if err != nil {
 		return listOutput{}, fmt.Errorf("failed to fetch manifest: %w", err)
 	}
@@ -217,6 +226,17 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 		states[installer.ScopeProject] = projectState
 	}
 	out.Agents = buildAgentEntries(ctx, states)
+	// The command memoizes the latest-release lookup, so this repeats it only
+	// for the compatibility manifest, which is usually cached.
+	out.scopeReleases = map[string]string{}
+	for s := range states {
+		r, err := installer.ResolveInstalledRelease(ctx, s)
+		if err != nil {
+			log.Debugf(ctx, "could not resolve the %s skills release, comparing its plugins with %s: %v", s, out.Release, err)
+			continue
+		}
+		out.scopeReleases[s] = installer.DisplaySkillsVersion(r.Ref)
+	}
 
 	return out, nil
 }
@@ -232,11 +252,16 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 	entries := make([]agentEntry, 0, len(agents.Registry))
 	for _, a := range agents.Registry {
 		entry := agentEntry{
-			Name:                 a.Name,
-			DisplayName:          a.DisplayName,
-			Managed:              a.Plugin != nil,
-			Detected:             a.IsPreselected(ctx),
-			SupportsProjectScope: a.SupportsProjectScope,
+			Name:        a.Name,
+			DisplayName: a.DisplayName,
+			Managed:     a.Plugin != nil,
+			Detected:    a.IsPreselected(ctx),
+			// A default install delivers the plugin when there is one, so its
+			// project support decides; --skills-only is not the default.
+			SupportsProjectScope: a.SupportsProjectSkills,
+		}
+		if a.Plugin != nil {
+			entry.SupportsProjectScope = a.SupportsProjectPlugin
 		}
 
 		// Always emit an installed map, empty when nothing is installed, so the
@@ -271,9 +296,13 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 // agentHasSkillsInScope reports whether databricks skills are present in the
 // agent's own skills directory for the given CLI scope. It is the on-disk
 // install signal for skills installs, which have no plugin record to consult.
+// In the global scope it also counts links into the CLI's skills in a legacy
+// skills directory (see agents.Agent.LegacySkillsDirs) that point at something
+// that exists; a databricks skill another tool put there, a stale copy or a
+// dangling link does not count.
 func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) bool {
 	if scope == installer.ScopeProject {
-		if !a.SupportsProjectScope {
+		if !a.SupportsProjectSkills {
 			return false
 		}
 		cwd, err := os.Getwd()
@@ -282,11 +311,19 @@ func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) b
 		}
 		return agents.HasDatabricksSkillsIn(a.ProjectSkillsDir(cwd))
 	}
-	dir, err := a.SkillsDir(ctx)
+	if dir, err := a.SkillsDir(ctx); err == nil && agents.HasDatabricksSkillsIn(dir) {
+		return true
+	}
+	baseDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return false
 	}
-	return agents.HasDatabricksSkillsIn(dir)
+	for _, dir := range a.LegacySkillsDirs(ctx) {
+		if installer.HasLinkedSkillsIn(dir, baseDir) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadStateForScope returns the install state for the named scope when the
@@ -327,7 +364,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 
 	// The text view keeps its original "Plugin installs:" section: only agents with
 	// a recorded plugin install are shown here, so an agent whose only install is
-	// raw skills isn't labelled as a plugin (its skills show in the table below).
+	// raw skills isn't labeled as a plugin (its skills show in the table below).
 	// The richer per-agent detection state (every registry agent, skills installs
 	// included) is JSON-only, for the extension.
 	var pluginInstalls []agentEntry
@@ -344,7 +381,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 		atw := tabwriter.NewWriter(&ab, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(atw, "  AGENT\tSTATUS")
 		for _, a := range pluginInstalls {
-			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release))
+			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
 		}
 		atw.Flush()
 		cmdio.LogString(ctx, ab.String())
@@ -379,19 +416,27 @@ func renderSkillTable(skills []skillEntry, bothScopes bool) string {
 // agentStatusLabel renders the text-view status for an agent, collapsing the
 // per-scope plugin records into a single line. A stale scope (version !=
 // release) is surfaced over an up-to-date one so an outdated install is never
-// hidden; project is preferred when every scope matches release. Skills installs
-// are skipped: this line reports the plugin, and their versions would otherwise
-// decide the status of an agent that also has a plugin in another scope.
-func agentStatusLabel(a agentEntry, release string) string {
-	version, upToDate := "", true
+// hidden; project is preferred when every scope matches release. A scope in
+// scopeReleases is compared with its own release instead of release. Skills
+// installs are skipped: this line reports the plugin, and their versions would
+// otherwise decide the status of an agent that also has a plugin in another
+// scope.
+func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]string) string {
+	// picked is separate from version because an empty version ("version
+	// unknown") is a real pick, not "nothing picked yet".
+	version, picked, upToDate := "", false, true
 	for _, scope := range []string{installer.ScopeProject, installer.ScopeGlobal} {
 		info, ok := a.Installed[scope]
 		if !ok || info.Delivery != deliveryPlugin.String() {
 			continue
 		}
-		stale := info.Version != release
-		if version == "" || (upToDate && stale) {
-			version = info.Version
+		want := release
+		if r, ok := scopeReleases[scope]; ok {
+			want = r
+		}
+		stale := info.Version != want
+		if !picked || (upToDate && stale) {
+			version, picked = info.Version, true
 		}
 		if stale {
 			upToDate = false
