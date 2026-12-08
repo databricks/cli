@@ -41,6 +41,17 @@ func (m *dependencyCycle) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return nil
 	}
 
+	// Plan and deploy replace a started app's source_code_digest (ResolveAppSourceCodeDigests),
+	// which validate does not compute, so a reference written there may never reach the plan.
+	// Only the user can have set it before then.
+	if !m.afterBuild {
+		for _, app := range b.Config.Resources.Apps {
+			if app != nil && app.SourceCodeDigest != "" {
+				return nil
+			}
+		}
+	}
+
 	// After the build, plan and deploy have the state open: planning against it also covers
 	// resources kept only because they are in state.
 	var db *dstate.Database
