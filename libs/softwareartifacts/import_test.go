@@ -374,6 +374,40 @@ func TestPushErrors(t *testing.T) {
 	}
 }
 
+func TestPushOmitsTheLimitsLinkWhenCanceled(t *testing.T) {
+	const limitsURL = "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
+	isolateHome(t)
+	srcRef := newSourceImage(t)
+	uploading := make(chan struct{})
+	startUpload := sync.OnceFunc(func() { close(uploading) })
+	authorize := acceptBasic("oauthtoken", darToken)
+	dar := newTestRegistry(t, func(req *http.Request) bool {
+		if req.Method == http.MethodPatch {
+			// The server sees that the client went away only after it reads the body.
+			_, _ = io.Copy(io.Discard, req.Body)
+			startUpload()
+			<-req.Context().Done()
+		}
+		return authorize(req)
+	})
+	ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
+	defer cancel(nil)
+	// Cancel during the upload, as a Ctrl-C does.
+	go func() {
+		select {
+		case <-uploading:
+			cancel(errors.New("interrupt signal received"))
+		case <-ctx.Done():
+		}
+	}()
+
+	_, err := push(ctx, srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken), limitsURL: limitsURL}, nil, progressInterval)
+
+	require.ErrorContains(t, err, "push image "+dar.host+"/main.training.cuda:13.4.1: ")
+	assert.ErrorContains(t, err, "interrupt signal received")
+	assert.NotContains(t, err.Error(), limitsURL)
+}
+
 func TestPushRedactsSignedQueryWhenStorageClosesConnection(t *testing.T) {
 	isolateHome(t)
 	srcRef := newSourceImage(t)

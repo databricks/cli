@@ -182,7 +182,7 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest of a registry source
 	// stays the same.
 	if err := remote.Push(dst, image, append(options, upload)...); err != nil {
-		return nil, pushError(redactQuery(err), dst, n, d)
+		return nil, pushError(ctx, redactQuery(err), dst, n, d)
 	}
 	digest, err := partial.Digest(image)
 	if err != nil {
@@ -196,12 +196,16 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 	}, nil
 }
 
-func pushError(err error, dst name.Tag, n names, d destination) error {
+func pushError(ctx context.Context, err error, dst name.Tag, n names, d destination) error {
 	// Only DAR answers for the schema. A 401 or 403 from a storage host,
 	// such as an expired signed URL, is not about access.
 	if terr, ok := errors.AsType[*transport.Error](err); ok && terr.Request.URL.Host == d.host &&
 		(terr.StatusCode == http.StatusUnauthorized || terr.StatusCode == http.StatusForbidden) {
 		return fmt.Errorf("push image %s: the identity of %s has no access to schema %s.%s in Databricks Artifact Registry: %w", dst, d.identity, n.catalog, n.schema, err)
+	}
+	// A canceled push did not fail in the registry, so the limits do not apply.
+	if ctx.Err() != nil {
+		return fmt.Errorf("push image %s: %w", dst, err)
 	}
 	// DAR sets and may change its own limits, so the error links them.
 	// The text does not blame size, because a push can fail for many reasons.
