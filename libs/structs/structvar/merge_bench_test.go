@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/require"
 )
@@ -79,4 +80,31 @@ func BenchmarkWalkViewWithAReference(b *testing.B) {
 // BenchmarkWalkViewWithoutReferences is the baseline of BenchmarkWalkViewWithAReference.
 func BenchmarkWalkViewWithoutReferences(b *testing.B) {
 	walkJobs(b, decodeJobs(b, 1000, false))
+}
+
+// BenchmarkMergeElementsByKeyWithReferences merges the tasks of each of 1000 jobs by
+// key, as the keyed merges of a bundle do, where every job holds a reference: each call
+// views the whole value, so its references must not be indexed again on every view.
+func BenchmarkMergeElementsByKeyWithReferences(b *testing.B) {
+	var sb strings.Builder
+	sb.WriteString("items:\n")
+	for i := range 1000 {
+		fmt.Fprintf(&sb, "  job_%d:\n    task_key: k\n    timeout_seconds: ${var.t%d}\n", i, i)
+	}
+	var c struct {
+		Items map[string]struct {
+			Tasks []apiTask `json:"tasks"`
+			apiTask
+		} `json:"items"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader(sb.String()), &c)
+	require.NoError(b, err)
+	require.Len(b, sv.Refs, 1000)
+	keyOf := func(v structvar.View) string { s, _ := v.AsString(); return s }
+	for b.Loop() {
+		for i := range 1000 {
+			path := structpath.NewPath(nil, "items", fmt.Sprintf("job_%d", i), "tasks")
+			require.NoError(b, sv.MergeElementsByKey(path, "task_key", keyOf, false))
+		}
+	}
 }

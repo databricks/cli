@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/libs/structs/structaccess"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // StructVar is a container holding a typed struct and a map of unresolved references.
@@ -84,15 +83,15 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 		foundAny = true
 
 		// Parse the path
-		pathNode, err := structpath.ParsePath(pathKey)
-		if err != nil {
-			return fmt.Errorf("invalid path %q: %w", pathKey, err)
+		pathNode, ok := ParseRefKey(pathKey)
+		if !ok {
+			return fmt.Errorf("invalid path %q", pathKey)
 		}
 
 		// Check if this is a pure reference (reference equals the entire value)
 		if refValue == reference {
 			// Pure reference - use original typed value
-			err = structaccess.Set(sv.Value, pathNode, value)
+			err := structaccess.Set(sv.Value, pathNode, value)
 			if err != nil {
 				return fmt.Errorf("cannot set (%T).%s to %T (%#v): %w", sv.Value, pathNode.String(), value, value, err)
 			}

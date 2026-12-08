@@ -309,9 +309,10 @@ func TestMoveMetadata(t *testing.T) {
 
 	sv.MoveMetadata(structpath.NewStringKey(nil, "old"), structpath.NewStringKey(nil, "new"))
 
+	// Moved keys are spelled the way paths are written (new.a, not new['a']).
 	assert.Equal(t, map[string]string{
-		"new['a'].age": "${var.age}",
-		"older.age":    "${var.other}",
+		"new.a.age": "${var.age}",
+		"older.age": "${var.other}",
 	}, sv.Refs)
 	assert.Equal(t, []diag.Location{loc}, sv.Locations.Exact(structpath.NewStringKey(nil, "new")))
 	assert.Nil(t, sv.Locations.Sub(structpath.NewStringKey(nil, "old")))
