@@ -193,14 +193,19 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    When a comment or `Badness` note says something is disabled until a bug
    is fixed ("Re-enable once", "known issue, see #N"), check that the bug
    still exists. Find the commit that added the disabling line with
-   `git blame -s -L '/^Cloud = false/,+1' origin/main -- <file>` (or `-L`
+   `git blame -s -L '/^Cloud = false/,+1' "$TARGET" -- <file>` (or `-L`
    on the commented-out step). Blame follows renames and the anchored
    pattern skips comments that mention the setting; `git log -S` can
-   return a later rewording or a rename instead. Search
-   `<that commit>..origin/main` with `git log -S '<name>'` (no pathspec)
-   for each API or helper the note names, `git log -L :<func>:<file>` for
-   a fix inside its body, `git log -- <file the note names>`, and a
-   separate `git log --grep '#N'`: combined with `-S`, git ANDs the terms.
+   return a later rewording or a rename instead. Blame returns the line's
+   last edit: if that commit only changed a trailing comment on the line,
+   blame again at `<commit>^`. A commit in `$BASE..$TARGET` means the
+   change adds the disable, so there is no fix to look for. Otherwise
+   search `<that commit>..origin/main` with `git log -S '<name>'` (no
+   pathspec) for each API or helper the note names,
+   `git log -L :<func>:<file>` for a fix inside its body,
+   `git log -- <file the note names>`, and a separate
+   `git log -E --grep '(#|/)N\b'` (combined with `-S`, git ANDs the
+   terms); the `/` matches a fix that links the issue by URL.
    If the note says the failure only shows on a real workspace, a local
    run passes either way, whatever `Cloud` says. Read the recorded requests
    in the golden and the code the note names; if they don't settle it, say
