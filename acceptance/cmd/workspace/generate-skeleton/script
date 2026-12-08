@@ -24,6 +24,8 @@ title "Request inputs cannot be silently ignored"
 trace musterr $CLI --profile skeleton-offline jobs create --generate-skeleton --json '{}'
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
 trace musterr $CLI --profile skeleton-offline clusters create --generate-skeleton --no-wait
+trace musterr $CLI --profile skeleton-offline apps deploy --generate-skeleton --var key=value
+trace musterr $CLI --profile skeleton-offline pipelines create --generate-skeleton --var key=value
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
 trace musterr $CLI --profile skeleton-offline --output text vector-search-endpoints create-endpoint --generate-skeleton
 

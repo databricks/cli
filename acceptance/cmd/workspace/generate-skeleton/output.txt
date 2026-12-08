@@ -112,6 +112,12 @@ Error: --generate-skeleton cannot be combined with --budget-policy-id
 >>> musterr [CLI] --profile skeleton-offline clusters create --generate-skeleton --no-wait
 Error: --generate-skeleton cannot be combined with --no-wait
 
+>>> musterr [CLI] --profile skeleton-offline apps deploy --generate-skeleton --var key=value
+Error: --generate-skeleton cannot be combined with --var
+
+>>> musterr [CLI] --profile skeleton-offline pipelines create --generate-skeleton --var key=value
+Error: --generate-skeleton cannot be combined with --var
+
 >>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
 Error: --generate-skeleton cannot be combined with positional arguments
 

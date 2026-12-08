@@ -28,9 +28,10 @@ durations, and base64 data start as `""`; numbers start as `0`, and booleans as
 values use `null`. Object keys are sorted for stable output.
 
 Do not combine skeleton generation with positional arguments or command-specific
-input flags such as `--json`, `--no-wait`, or a request-field flag: those inputs
-would otherwise be ignored. Output is always JSON. Omit `--output`, or explicitly
-select `--output json`; `--output text` is an error.
+input flags such as `--json`, `--no-wait`, an inherited service flag like `--var`,
+or a request-field flag: those inputs would otherwise be ignored. Output is always
+JSON. Omit `--output`, or explicitly select `--output json`; `--output text` is an
+error.
 
 This option generates API request bodies, not bundle configuration or a complete
 JSON schema. A skeleton is not a ready-to-submit request.

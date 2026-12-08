@@ -34,8 +34,9 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if mode != "" {
 			var conflicts []string
-			cmd.LocalFlags().VisitAll(func(flag *pflag.Flag) {
-				if flag.Changed && flag.Name != flagGenerateSkeleton {
+			globalFlags := cmd.Root().PersistentFlags()
+			cmd.Flags().VisitAll(func(flag *pflag.Flag) {
+				if flag.Changed && flag.Name != flagGenerateSkeleton && globalFlags.Lookup(flag.Name) != flag {
 					conflicts = append(conflicts, "--"+flag.Name)
 				}
 			})
