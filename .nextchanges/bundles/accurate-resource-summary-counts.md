@@ -1,1 +1,1 @@
-* Fix bundle `deploy` and `destroy` summaries to report partial successes and resource failures, including completed deletions when replacement creation fails. ([#7006](https://github.com/databricks/cli/pull/7006))
+* Fix bundle `deploy` and `destroy` summaries to report partial successes and resource failures, including completed deletions when replacement creation fails. Align `bundle plan` counts for job run recreates, which create a run without a backend deletion. ([#7006](https://github.com/databricks/cli/pull/7006))

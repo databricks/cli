@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -90,7 +91,8 @@ func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 	} {
 		testingT.Run(test.name, func(testingT *testing.T) {
 			var output bytes.Buffer
-			ctx := cmdio.InContext(testingT.Context(), cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
+			ctx := logdiag.InitContext(testingT.Context())
+			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
 			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.my_job": &test.entry}}
 
 			logDestroySummary(ctx, &bundle.Bundle{}, plan)

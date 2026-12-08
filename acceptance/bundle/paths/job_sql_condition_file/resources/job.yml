@@ -1,0 +1,79 @@
+resources:
+  jobs:
+    trigger_job:
+      name: trigger job
+      trigger:
+        sql_condition:
+          warehouse_id: abc
+          trigger_mode: QUERY_RETURNS_ROWS
+          file:
+            path: ../conditions/trigger.sql
+      tasks:
+        - task_key: my_task
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/Shared/main.py
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+
+    trigger_ref_job:
+      name: trigger ref job
+      trigger: ${resources.jobs.trigger_job.trigger}
+      tasks:
+        - task_key: my_task
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/Shared/main.py
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+
+    schedule_job:
+      name: schedule job
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+        sql_condition:
+          warehouse_id: abc
+          file:
+            path: ../conditions/schedule.sql
+            source: WORKSPACE
+      tasks:
+        - task_key: my_task
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/Shared/main.py
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+
+    triggers_job:
+      name: triggers job
+      triggers:
+        - periodic:
+            interval: 1
+            unit: HOURS
+          sql_condition:
+            warehouse_id: abc
+            file:
+              path: ../conditions/triggers.sql
+        - periodic:
+            interval: 1
+            unit: DAYS
+          sql_condition:
+            warehouse_id: abc
+            file:
+              path: /Workspace/Shared/absolute.sql
+      tasks:
+        - task_key: my_task
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/Shared/main.py
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"

@@ -1,6 +1,7 @@
 package deployplan_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
@@ -115,16 +116,24 @@ func TestHasOnlySingleReason(t *testing.T) {
 }
 
 func TestCountActionsRecreateWithoutDelete(t *testing.T) {
-	entry := &deployplan.PlanEntry{Action: deployplan.Recreate, StateOnly: true}
+	entry := &deployplan.PlanEntry{
+		Action:          deployplan.Recreate,
+		DeleteStateOnly: true,
+	}
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.job_runs.a": entry}}
 	assert.Equal(t, deployplan.ActionCounts{Create: 1}, plan.CountActions())
 	// A recreate still creates a resource, so it must remain visible in plan output
 	// and approval prompts even though its delete step only cleans up state.
 	assert.False(t, entry.IsStateOnly())
 	assert.False(t, plan.GetActions()[0].IsStateOnly())
+	serialized, err := json.Marshal(entry)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"action":"recreate"}`, string(serialized))
 }
 
 func TestCountApplied(t *testing.T) {
+	assert.False(t, (&deployplan.Plan{}).HasAttempted())
+
 	tests := []struct {
 		name  string
 		entry deployplan.PlanEntry
@@ -217,11 +226,23 @@ func TestCountApplied(t *testing.T) {
 			entry: deployplan.PlanEntry{Action: deployplan.Skip},
 			want:  deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
 		},
+		{
+			name: "skip attempted is unchanged",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Skip,
+				Attempted: true,
+				Applied:   true,
+			},
+			want: deployplan.AppliedCounts{
+				ActionCounts: deployplan.ActionCounts{Unchanged: 1},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.a": &tt.entry}}
 			assert.Equal(t, tt.want, p.CountApplied())
+			assert.Equal(t, tt.entry.Attempted, p.HasAttempted())
 		})
 	}
 }

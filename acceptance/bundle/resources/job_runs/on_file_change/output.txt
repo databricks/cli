@@ -52,7 +52,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     }
   ],
   "action": "recreate",
-  "state_only": true,
   "new_state": {
     "value": {
       "job_id": [MY_JOB_ID],
@@ -133,7 +132,6 @@ Warning: lifecycle.triggers.on_file_change: no synced files match "seed.txt"
     }
   ],
   "action": "recreate",
-  "state_only": true,
   "new_state": {
     "value": {
       "job_id": [MY_JOB_ID],
