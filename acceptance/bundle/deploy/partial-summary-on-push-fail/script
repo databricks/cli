@@ -10,7 +10,7 @@ trap cleanup EXIT
 # The job was created, so both summary lines must survive the upload failure.
 fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/resources.json" 403 0 1
 
-trace musterr $CLI bundle deploy -q
+trace musterr $CLI bundle deploy
 
 title "The created job exists despite the state-upload failure"
 trace $CLI jobs list --name my-job -o json | job_names | gron.py | contains.py 'name = "my-job"'

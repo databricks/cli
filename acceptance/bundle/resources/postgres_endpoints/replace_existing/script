@@ -24,7 +24,7 @@ envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
 trace $CLI bundle deploy --auto-approve
 trace retry $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
 trace print_state.py | gron.py | grep __id__
-trace print_requests.py --get --summary --sort //postgres > out.requests.keep-parent.txt
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.keep-parent.txt
 
 title "Manage the primary endpoint again"
 envsubst < databricks.yml.tmpl > databricks.yml

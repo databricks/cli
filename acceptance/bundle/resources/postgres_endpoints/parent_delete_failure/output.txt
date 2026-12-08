@@ -41,7 +41,7 @@ Error: cannot delete resources.postgres_projects.my_project: dependency failed: 
 Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
 Destroy: 0 deleted, 2 failed, 1 removed from state
 
->>> print_requests.py --get --summary --sort //postgres
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
@@ -88,7 +88,7 @@ Removed postgres_endpoints.primary from state
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 
->>> print_requests.py --get --summary --sort //postgres
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]

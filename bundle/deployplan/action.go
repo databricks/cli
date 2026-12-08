@@ -13,8 +13,7 @@ type Action struct {
 	// resource no longer exists remotely (confirmed by a read, or an empty-ID state entry).
 	Gone bool
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
-	// (a delete of a resource without DoDelete, or a re-key), or it is a recreate whose
-	// delete step has no backend effect.
+	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
 	// Attempted and Applied mirror the same PlanEntry fields: Attempted means Apply
 	// reached this resource, Applied means its operation completed (including unbinding).

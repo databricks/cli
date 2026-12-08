@@ -13,7 +13,7 @@ title "A failed parent deletion leaves the endpoint alive but unbound"
 trace fault.py "DELETE /api/2.0/postgres/projects/*/branches/*" 400 0 1 INVALID_PARAMETER_VALUE
 rm -f "$OUT_REQUESTS"
 trace musterr $CLI bundle destroy --auto-approve
-trace print_requests.py --get --summary --sort //postgres
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 trace print_state.py | gron.py | grep __id__
 trace $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
 
@@ -25,6 +25,6 @@ envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
 trace fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/*" 403 1 1 PERMISSION_DENIED
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --auto-approve
-trace print_requests.py --get --summary --sort //postgres
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 trace print_state.py | gron.py | grep __id__
 trace $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields

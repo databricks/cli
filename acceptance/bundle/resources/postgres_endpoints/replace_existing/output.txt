@@ -61,7 +61,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
 json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
 
->>> print_requests.py --get --summary --sort //postgres
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
 === Manage the primary endpoint again
 
