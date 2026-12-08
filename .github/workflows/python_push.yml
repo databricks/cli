@@ -43,6 +43,7 @@ jobs:
             python/ \
             tools/task/ \
           )
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables
           if [[ "$GITHUB_EVENT_NAME" == "push" || -n "$changed_files" ]]; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else

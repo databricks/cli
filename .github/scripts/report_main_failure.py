@@ -16,6 +16,7 @@ MARKER = "<!-- main-ci-health -->"
 STATUS_MARKER = "<!-- main-ci-health-status -->"
 GRACE = timedelta(minutes=15)
 HISTORY_READ_LIMIT = 20
+# Match the individual notification roster used by scheduled failure reports.
 ASSIGNEES = ["simonfaltum", "andrewnester", "anton-107", "denik", "janniklasrose", "pietern", "shreyas-goenka"]
 # Keep these names in sync with report-main-failure.yml's completion triggers.
 WORKFLOWS = {
@@ -33,6 +34,7 @@ INCONCLUSIVE = {"cancelled", "skipped", "neutral"}
 
 def github_api(method, path, body=None):
     """Use the workflow's existing token; let API errors stop reconciliation."""
+    # https://cli.github.com/manual/gh_api
     command = ["gh", "api", "--method", method, path]
     if body is not None:
         command += ["--input", "-"]
@@ -66,7 +68,9 @@ class HistoryLimitReached(Exception):
 
 def python_checks_succeeded(run, api):
     """Require an executed Python check before accepting the workflow's success."""
-    # Change detection alone can succeed while every Python check is skipped.
+    # Main pushes now run every check, but rollout still reads older filtered
+    # runs; reruns use the original SHA and can preserve their all-skipped result.
+    # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
     # An attempt may also rerun just one previously failed check.
     # https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
     jobs = paginate(f"{ROOT}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", api, "jobs")
@@ -135,6 +139,8 @@ def workflow_health(workflow, name, now, api):
                 failed_since = min(failed_since, completed) if failed_since else completed
                 # Neither failing pushes nor retries should restart grace. Stop
                 # once the streak is old enough instead of reading all attempts.
+                # A pending replacement does not suspend alerting: only success
+                # proves recovery, even when the replacement takes longer than grace.
                 if now - failed_since >= GRACE:
                     return Health(name, "failure", latest_failure, failed_since)
     except HistoryLimitReached:
@@ -247,6 +253,10 @@ def reconcile(now, api=github_api, *, apply):
         payload = {"body": body, "state": state}
         if recovered:
             payload["state_reason"] = "completed"
+        elif issue["state"] == "closed":
+            # Use the current roster for a new incident, without reassigning
+            # an open incident on every status update.
+            payload["assignees"] = ASSIGNEES
         result = api("PATCH", f"{ROOT}/issues/{issue['number']}", payload)
     print(f"Tracking issue: {result['html_url']} ({state}).")
 
@@ -256,6 +266,7 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Update the tracking issue (default: read-only dry run)")
     args = parser.parse_args()
     reconcile(datetime.now(timezone.utc), apply=args.apply)
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
             summary.write("Main CI health reconciliation completed" + (" (dry run).\n" if not args.apply else ".\n"))

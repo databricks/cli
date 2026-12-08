@@ -176,6 +176,24 @@ class MainHealthTest(unittest.TestCase):
         self.reconcile(now=NOW + timedelta(minutes=1))
         self.assertEqual(len(self.api.issues), 1)
 
+    def test_refreshes_assignees_only_when_reopening_an_incident(self):
+        self.fail_workflow()
+        self.reconcile()
+        issue = self.api.issues[0]
+        issue["assignees"] = ["previous-maintainer"]
+        self.fail_workflow("check.yml", number=101)
+        self.reconcile()
+        self.assertEqual(issue["assignees"], ["previous-maintainer"])
+        self.assertNotIn("assignees", self.api.writes[-1][2])
+
+        issue["state"] = "closed"
+        self.api.writes.clear()
+        self.reconcile()
+        self.assertEqual(issue["state"], "open")
+        self.assertEqual(issue["assignees"], alert.ASSIGNEES)
+        self.assertEqual(len(self.api.issues), 1)
+        self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
+
     def test_frequent_failures_do_not_restart_grace(self):
         self.api.runs["push.yml"] = [
             run(103, "failure", age=1),
