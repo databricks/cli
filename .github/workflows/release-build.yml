@@ -144,6 +144,22 @@ jobs:
             echo "::warning::Could not resolve the latest skills release; this build embeds no skills fallback and falls back to the compatibility manifest's pin"
           fi
 
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.14.3
+          install-only: true
+
+      # The Linux binaries are built first, so that the other binaries can carry
+      # their digests (see "Linux binary digests" in .goreleaser.yaml). The script
+      # exports the digests and the build timestamp for the GoReleaser step, which
+      # builds the Linux binaries again and fails if they differ. It takes the
+      # config and the snapshot mode of that step: both are linked into the binaries.
+      - name: Build the Linux binaries and record their digests
+        run: .github/scripts/build-linux-digests.sh --config .workflow-actions/.goreleaser.yaml ${{ (!startsWith(github.ref, 'refs/tags/') && !inputs.tag) && '--snapshot' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       # Use --snapshot for branch builds (non-tag refs).
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

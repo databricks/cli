@@ -1,0 +1,1 @@
+* `databricks ssh connect` now checks the Linux CLI binary it downloads for the SSH server, from GitHub or a Python package index, against the SHA-256 digest of its own release, which the release build links into the CLI.
