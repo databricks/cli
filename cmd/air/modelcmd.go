@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"time"
 	"unicode/utf16"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -69,6 +70,12 @@ func stoppedWaiting(ctx context.Context, err error) error {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return errInterrupted
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return errTimedOut
+	}
+	// The context is marked done by a timer that can fire after its deadline. A
+	// request sent in between fails in the SDK's rate limiter, which checks the
+	// deadline itself, while ctx.Err() is still nil.
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
 		return errTimedOut
 	}
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {

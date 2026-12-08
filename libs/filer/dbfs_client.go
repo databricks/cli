@@ -232,7 +232,7 @@ func (e dbfsSizeMismatchError) tooLong() bool {
 // statUploaded returns the status of the file an upload just wrote. A failed size check fails a
 // copy whose file may well be right, so it is retried like the other DBFS reads behind fs.
 func (w *DbfsClient) statUploaded(ctx context.Context, absPath string) (*files.FileInfo, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (*files.FileInfo, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*files.FileInfo, error) {
 		return w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
@@ -58,37 +55,6 @@ func readPatternsFile(flagName, filePath string) ([]string, error) {
 	}
 
 	return patterns, nil
-}
-
-func (f *syncFlags) syncOptionsFromBundle(ctx context.Context, args []string, b *bundle.Bundle) (*sync.SyncOptions, error) {
-	if len(args) > 0 {
-		return nil, errors.New("SRC and DST are not configurable in the context of a bundle")
-	}
-
-	opts, err := files.GetSyncOptions(ctx, b)
-	if err != nil {
-		return nil, fmt.Errorf("cannot get sync options: %w", err)
-	}
-
-	excludePatterns, err := readPatternsFile("exclude-from", f.excludeFrom)
-	if err != nil {
-		return nil, err
-	}
-
-	includePatterns, err := readPatternsFile("include-from", f.includeFrom)
-	if err != nil {
-		return nil, err
-	}
-
-	opts.Full = f.full
-	opts.PollInterval = f.interval
-	opts.WorktreeRoot = b.WorktreeRoot
-	opts.Exclude = append(opts.Exclude, f.exclude...)
-	opts.Exclude = append(opts.Exclude, excludePatterns...)
-	opts.Include = append(opts.Include, f.include...)
-	opts.Include = append(opts.Include, includePatterns...)
-	opts.DryRun = f.dryRun
-	return opts, nil
 }
 
 // syncOptionsFromArgs returns the options to sync the SRC and DST in args,
@@ -222,13 +188,6 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 		err := mustWorkspaceClient(cmd, args)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveError
-		}
-
-		// No completion in the context of a bundle.
-		// Source and destination paths are taken from bundle configuration.
-		b := bundle.GetOrNil(cmd.Context())
-		if b != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
 		switch len(args) {
