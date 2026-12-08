@@ -1,6 +1,7 @@
 resources:
   alerts:
     test_alert:
+      parent_path: /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME]
       display_name: "test alert"
       warehouse_id: [TEST_DEFAULT_WAREHOUSE_ID]
       file_path: ../alert/test_alert.dbalert.json

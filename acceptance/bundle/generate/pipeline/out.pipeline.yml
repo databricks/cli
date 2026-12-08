@@ -10,3 +10,4 @@ resources:
       libraries:
         - notebook:
             path: outnotebook.py
+      development: true

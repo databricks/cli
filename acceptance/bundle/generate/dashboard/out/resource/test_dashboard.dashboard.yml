@@ -1,6 +1,7 @@
 resources:
   dashboards:
     test_dashboard:
+      parent_path: /Users/[USERNAME]/test-[UNIQUE_NAME]
       display_name: "test dashboard"
       warehouse_id: ""
       file_path: ../dashboard/test_dashboard.lvdash.json

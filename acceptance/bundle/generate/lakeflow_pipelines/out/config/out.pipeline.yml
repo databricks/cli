@@ -8,3 +8,4 @@ resources:
         - glob:
             include: /Workspace/Users/foo@databricks.com/another/**
       root_path: ../pipeline
+      storage: dbfs:/pipelines/[UUID]
