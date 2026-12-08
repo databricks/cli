@@ -22,13 +22,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> print_state.py
-{
-  "on_value_change": {
-    "${var.ver}": "3.1",
-    "2.5": "2.5",
-    "42": "42"
-  }
-}
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.${var.ver} = "3.1";
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.2.5 = "2.5";
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.42 = "42";
 
 === the unquoted numbers store the same trigger values and do not re-fire
 
@@ -62,10 +58,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> print_requests.py //jobs/run-now
 
 >>> print_state.py
-{
-  "on_value_change": {
-    "${var.ver}": "3.1",
-    "2.5": "2.5",
-    "42": "42"
-  }
-}
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.${var.ver} = "3.1";
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.2.5 = "2.5";
+json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_change.42 = "42";

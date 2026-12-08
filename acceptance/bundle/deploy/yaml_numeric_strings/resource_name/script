@@ -9,4 +9,4 @@ title "the unquoted number keeps the scope and its secret"
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI secrets list-scopes -o json | jq -r '.[].name'
-trace $CLI secrets get-secret 7 my-key
+trace $CLI secrets get-secret 7 my-key | jq -r .value

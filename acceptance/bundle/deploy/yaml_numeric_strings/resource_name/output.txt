@@ -28,7 +28,4 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 7
 
 >>> [CLI] secrets get-secret 7 my-key
-{
-  "key": "my-key",
-  "value": "bXktc2VjcmV0LXZhbHVl"
-}
+bXktc2VjcmV0LXZhbHVl
