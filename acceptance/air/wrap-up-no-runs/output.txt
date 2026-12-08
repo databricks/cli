@@ -19,7 +19,7 @@ See our cookbook for inspirations: https://github.com/databricks-solutions/ai-ru
 
 === a stats file with no runs shows the same message
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty.json
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty.json --open
 No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
 See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
 

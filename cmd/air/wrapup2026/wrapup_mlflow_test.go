@@ -3,6 +3,7 @@ package wrapup2026
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"path"
@@ -567,11 +568,77 @@ func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
 		f.runPages[0] = append(f.runPages[0], airMLflowRun(id, "r"+id, "job"+id, "task"+id, start, start+hourMillis, ml.RunInfoStatusFinished))
 		f.configs = append(f.configs, savedConfig(name, name+"_1", "GPU_1xA10", 1, start-1000))
 	}
-	stats, err := getMLflowWrapStats(t, f)
+	var messages []string
+	w := wrapWorkspaceWith(t, f, nil)
+	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+		interactive: true,
+		update:      func(message string) { messages = append(messages, message) },
+	}}).GetWrapStats(t.Context(), wrapYear)
 	require.NoError(t, err)
 	assert.Equal(t, int64(n), stats.TotalRuns)
 	assert.Equal(t, int64(n), stats.Coverage.RunsWithInferredHardware)
 	assert.InDelta(t, float64(n), *stats.TotalGPUHours, 1e-9)
+	assertWrapProgressCounts(t, messages, wrapConfigStage+": experiments checked", n)
+	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
+}
+
+func TestWrapConfigProgressCountsUniqueReads(t *testing.T) {
+	n := 3 * wrapConfigConcurrency
+	f := &fakeWrapMLflow{experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}}, runPages: [][]ml.Run{nil}}
+	for i := range n {
+		start := march2 + int64(i)*hourMillis
+		f.configs = append(f.configs, savedConfig("train", strconv.Itoa(i), "GPU_1xA10", 1, start-1000))
+		for j := range 2 {
+			id := strconv.Itoa(2*i + j)
+			f.runPages[0] = append(f.runPages[0], airMLflowRun("1", id, id, id, start, start+hourMillis, ml.RunInfoStatusFinished))
+		}
+	}
+	var mu sync.Mutex
+	reads := map[string]int{}
+	var active, peak atomic.Int32
+	w := wrapWorkspaceWith(t, f, func(s *testserver.Server) {
+		s.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
+			current := active.Add(1)
+			defer active.Add(-1)
+			for old := peak.Load(); current > old && !peak.CompareAndSwap(old, current); old = peak.Load() {
+			}
+			p := normalizeWorkspacePath(req.URL.Query().Get("path"))
+			mu.Lock()
+			reads[p]++
+			mu.Unlock()
+			c, ok := f.config(p)
+			require.True(t, ok)
+			return []byte(c.yaml)
+		})
+	})
+	var messages []string
+	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+		interactive: true,
+		// Deliberately unsynchronized: callers must serialize concurrent updates.
+		update: func(message string) { messages = append(messages, message) },
+	}}).GetWrapStats(t.Context(), wrapYear)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2*n), stats.Coverage.RunsWithInferredHardware)
+	assert.LessOrEqual(t, peak.Load(), int32(wrapConfigConcurrency))
+	require.Len(t, reads, n)
+	for p, count := range reads {
+		assert.Equal(t, 1, count, p)
+	}
+	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
+}
+
+func assertWrapProgressCounts(t *testing.T, messages []string, stage string, total int) {
+	t.Helper()
+	var counts []string
+	for _, message := range messages {
+		if strings.HasPrefix(message, stage+" (") {
+			counts = append(counts, message)
+		}
+	}
+	require.Len(t, counts, total+1)
+	for i, message := range counts {
+		assert.Equal(t, fmt.Sprintf("%s (%d of %d)...", stage, i, total), message)
+	}
 }
 
 func TestMLflowWrapMultiNodeUsesExactSavedShape(t *testing.T) {

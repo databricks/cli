@@ -38,7 +38,7 @@ func wrapGenerationID(now time.Time) string {
 
 // saveWrapCards uploads images to <home>/air-wrap-2026/<generationID>/ and
 // returns the folder and the saved cards. The folder and workspace ID are
-// resolved before any upload. An upload failure reports how many cards were
+// resolved before any upload. An upload failure reports how many files were
 // saved and leaves them in place.
 func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []wrapCardImage, generationID string, progress wrapProgress) (wrapWorkspaceFolder, []wrapSavedCard, error) {
 	const stage = "Saving cards to your workspace"
@@ -66,11 +66,11 @@ func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []
 	}
 	cards := make([]wrapSavedCard, 0, len(images))
 	for i, im := range images {
-		progress.card(stage, i+1, len(images))
+		progress.count(stage, i+1, len(images))
 		// No OverwriteIfExists: the folder is new, so an existing file would
 		// mean something else wrote there, and it must not be replaced.
 		if err := files.Write(ctx, im.name, bytes.NewReader(im.png)); err != nil {
-			return wrapWorkspaceFolder{}, nil, fmt.Errorf("saved %d of %d cards to %s, then failed to upload %s: %w", len(cards), len(images), dir, im.name, err)
+			return wrapWorkspaceFolder{}, nil, fmt.Errorf("saved %d of %d files to %s, then failed to upload %s: %w", len(cards), len(images), dir, im.name, err)
 		}
 		cards = append(cards, wrapSavedCard{Name: im.name, Path: path.Join(dir, im.name)})
 	}

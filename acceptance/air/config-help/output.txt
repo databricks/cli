@@ -13,7 +13,8 @@ field, pass its path to -h as a separate argument:
 
 With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
 Runtime recap as shareable PNG cards and saves them to a new folder in your
-workspace home.
+workspace home, including an overview of the cards. Add --open to open the
+workspace folder in your browser.
 
 To have a coding agent write the YAML and follow the run, install the
 databricks-ai-runtime skill:
@@ -43,6 +44,7 @@ Flags:
       --dry-run[=true|false]        Validate the config against the workspace without submitting a run
       --idempotency-key string      Return the existing run if this key was already used (max 64 characters)
       --wrap-up-2026[=true|false]   Generate your 2026 AI Runtime recap cards and save them to your workspace, instead of submitting a workload
+      --open[=true|false]           With --wrap-up-2026, open the saved recap folder in your browser
   -h, --help[=true|false]           help for run
 
 Global Flags:

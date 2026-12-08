@@ -158,10 +158,18 @@ func TestClassifyPersona(t *testing.T) {
 			want: "big-data-sorcerer",
 		},
 		{
-			name: "explorer outranks experiment enthusiast",
+			name: "experiment enthusiast outranks explorer",
 			mutate: func(s *wrapStats) {
 				s.DistinctGPUTypes = explorerMinDistinctGPUs
 				s.TotalRuns = enthusiastMinRuns
+			},
+			want: "experiment-enthusiast",
+		},
+		{
+			name: "explorer below the experiment enthusiast threshold",
+			mutate: func(s *wrapStats) {
+				s.DistinctGPUTypes = explorerMinDistinctGPUs
+				s.TotalRuns = enthusiastMinRuns - 1
 			},
 			want: "ai-frontier-explorer",
 		},
@@ -182,13 +190,13 @@ func TestClassifyPersona(t *testing.T) {
 			want: "experiment-enthusiast",
 		},
 		{
-			name: "explorer outranks both experiment enthusiast and tensor titan",
+			name: "experiment enthusiast outranks both explorer and tensor titan",
 			mutate: func(s *wrapStats) {
 				s.DistinctGPUTypes = explorerMinDistinctGPUs
 				s.TotalRuns = enthusiastMinRuns
 				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare}
 			},
-			want: "ai-frontier-explorer",
+			want: "experiment-enthusiast",
 		},
 	}
 	for _, tc := range tests {
@@ -218,7 +226,7 @@ func TestPersonaThresholds(t *testing.T) {
 	assert.Equal(t, 6, titanMinGPUHours)
 	assert.InDelta(t, 0.75, titanMinShare, 1e-9)
 	assert.Equal(t, 3, explorerMinDistinctGPUs)
-	assert.Equal(t, int64(100), int64(enthusiastMinRuns))
+	assert.Equal(t, int64(200), int64(enthusiastMinRuns))
 }
 
 func TestPersonasAreComplete(t *testing.T) {

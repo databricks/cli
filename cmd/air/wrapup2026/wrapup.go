@@ -12,15 +12,19 @@ import (
 
 	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 )
 
 const RunHelp = `With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
 Runtime recap as shareable PNG cards and saves them to a new folder in your
-workspace home.
+workspace home, including an overview of the cards. Add --open to open the
+workspace folder in your browser.
 `
 
 const RunExample = `
@@ -33,6 +37,7 @@ const (
 	wrapUpFlag        = "wrap-up-2026"
 	wrapUpCommand     = "databricks air run --" + wrapUpFlag
 	wrapStatsFileFlag = "wrap-stats-file"
+	wrapOpenFlag      = "open"
 )
 
 // wrapIncompatibleFlags are the `air run` flags that configure a workload
@@ -58,6 +63,7 @@ type wrapResult struct {
 	Persona         wrapPersona         `json:"persona"`
 	WorkspaceFolder wrapWorkspaceFolder `json:"workspace_folder"`
 	Cards           []wrapSavedCard     `json:"cards"`
+	Overview        wrapSavedCard       `json:"overview"`
 	ShareText       string              `json:"share_text"`
 	ShareURLs       wrapShareURLs       `json:"share_urls"`
 }
@@ -65,6 +71,7 @@ type wrapResult struct {
 // AddFlags registers the wrap-up flags on `air run`.
 func AddFlags(cmd *cobra.Command, wrapUp *bool, statsFile *string) {
 	cmd.Flags().BoolVar(wrapUp, wrapUpFlag, false, "Generate your 2026 AI Runtime recap cards and save them to your workspace, instead of submitting a workload")
+	cmd.Flags().Bool(wrapOpenFlag, false, "With --wrap-up-2026, open the saved recap folder in your browser")
 	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) With --wrap-up-2026, load stats from a JSON file shaped like the stats endpoint response")
 	_ = cmd.Flags().MarkHidden(wrapStatsFileFlag)
 }
@@ -84,10 +91,12 @@ func ValidateFlags(cmd *cobra.Command) error {
 	return nil
 }
 
-// RejectOnlyFlags keeps the wrap-up dev flag out of a normal run.
+// RejectOnlyFlags keeps wrap-up flags out of a normal run.
 func RejectOnlyFlags(cmd *cobra.Command) error {
-	if cmd.Flags().Changed(wrapStatsFileFlag) {
-		return fmt.Errorf("--%s only applies with --%s", wrapStatsFileFlag, wrapUpFlag)
+	for _, name := range []string{wrapStatsFileFlag, wrapOpenFlag} {
+		if cmd.Flags().Changed(name) {
+			return fmt.Errorf("--%s only applies with --%s", name, wrapUpFlag)
+		}
 	}
 	return nil
 }
@@ -116,6 +125,15 @@ func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient,
 	if err != nil {
 		return err
 	}
+	open, err := cmd.Flags().GetBool(wrapOpenFlag)
+	if err != nil {
+		return err
+	}
+	if open && !browser.IsDisabled(ctx) {
+		if err := browser.OpenOutputToStderr(ctx, result.WorkspaceFolder.URL); err != nil {
+			logdiag.LogDiag(ctx, diag.Warningf("Recap saved, but could not open your browser: %v. Open the workspace folder: %s", err, result.WorkspaceFolder.URL)[0])
+		}
+	}
 	if jsonOut {
 		return airio.RenderEnvelope(ctx, result)
 	}
@@ -123,7 +141,7 @@ func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient,
 	return nil
 }
 
-// Per-card updates share the live terminal line. Redirected stderr gets one line per stage.
+// Counters share the live terminal line. Redirected stderr gets one line per stage.
 type wrapProgress struct {
 	update      func(string)
 	interactive bool
@@ -135,7 +153,7 @@ func (p wrapProgress) stage(message string) {
 	}
 }
 
-func (p wrapProgress) card(message string, current, total int) {
+func (p wrapProgress) count(message string, current, total int) {
 	if p.interactive {
 		p.update(fmt.Sprintf("%s (%d of %d)...", message, current, total))
 	}
@@ -172,7 +190,11 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, statsFi
 	if err != nil {
 		return nil, err
 	}
-	folder, cards, err := saveWrapCards(ctx, w, images, generationID, progress)
+	overview, err := renderWrapOverview(images)
+	if err != nil {
+		return nil, err
+	}
+	folder, saved, err := saveWrapCards(ctx, w, append(images, overview), generationID, progress)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +204,8 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, statsFi
 		Stats:           stats,
 		Persona:         persona,
 		WorkspaceFolder: folder,
-		Cards:           cards,
+		Cards:           saved[:len(images)],
+		Overview:        saved[len(images)],
 		ShareText:       text,
 		ShareURLs:       wrapShareURLs{X: xShareURL(text), LinkedIn: linkedInShareLink(text)},
 	}, nil
@@ -234,9 +257,6 @@ func coverageNote(c wrapCoverage) string {
 	if c.DataSource == wrapDataSourceMLflow {
 		b.WriteString(" Durations are estimated from MLflow run start and end times.")
 	}
-	if n := c.InProgressAttempts; n > 0 {
-		fmt.Fprintf(&b, " %s %s.", formatCount(n), plural(n, "attempt still in progress is not counted", "attempts still in progress are not counted"))
-	}
 	return b.String()
 }
 
@@ -283,9 +303,6 @@ func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 	fmt.Fprintln(out, "  "+r.Persona.Tagline)
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, p.Green.Render(fmt.Sprintf("Saved %d cards to your workspace folder %s", len(r.Cards), r.WorkspaceFolder.Path)))
-	for _, c := range r.Cards {
-		fmt.Fprintln(out, "  "+c.Name)
-	}
+	fmt.Fprintln(out, p.Green.Render(fmt.Sprintf("Saved %d recap cards and an overview to your workspace", len(r.Cards))))
 	fmt.Fprintln(out, "Open the folder: "+airio.Link(colorOn, p.Blue, r.WorkspaceFolder.URL, r.WorkspaceFolder.URL))
 }

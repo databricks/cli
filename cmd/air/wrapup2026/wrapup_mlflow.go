@@ -107,13 +107,13 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 	attempts, runExperiment := wrapAttemptsFromRuns(runs, me.UserName, yearStart, nextYearStart, &cov)
 
 	if len(attempts) > 0 {
-		c.progress.stage("Estimating GPU hours from your saved run configs")
+		c.progress.stage(wrapConfigStage)
 	}
 	home, err := airio.UserWorkspaceDir(ctx, c.w)
 	if err != nil {
 		return nil, err
 	}
-	matcher := &wrapConfigMatcher{w: c.w, root: path.Join(home, ".air", "cli_launch"), userName: me.UserName}
+	matcher := &wrapConfigMatcher{w: c.w, root: path.Join(home, ".air", "cli_launch"), userName: me.UserName, progress: c.progress}
 	hardware, err := matcher.inferWrapHardware(ctx, attempts, runExperiment, experiments, &cov)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read your saved run configs: %w", err)
@@ -315,9 +315,12 @@ type savedRunConfig struct {
 	createdAt int64
 }
 
+const wrapConfigStage = "Estimating GPU hours from saved workspace configs"
+
 // wrapConfigMatcher finds each run's saved run config under root, the user's
 // cli_launch directory, laid out as <root>/<experiment>/<run>_<id>/.
 type wrapConfigMatcher struct {
+	progress wrapProgress
 	w        *databricks.WorkspaceClient
 	root     string
 	userName string
@@ -347,19 +350,23 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 	// collected first: the listing goroutines write byExperiment, so the loop
 	// that starts them must not range over it.
 	experimentIDs := slices.Compact(slices.Sorted(maps.Values(runExperiment)))
+	experimentIDs = slices.DeleteFunc(experimentIDs, func(id string) bool { return experimentBaseName(experiments[id].Name) == "" })
+	listed := 0
+	m.progress.count(wrapConfigStage+": experiments checked", listed, len(experimentIDs))
 	byExperiment := map[string][]savedRunConfig{}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(wrapConfigConcurrency)
 	var mu sync.Mutex
 	for _, id := range experimentIDs {
 		name := experimentBaseName(experiments[id].Name)
-		if name == "" {
-			continue
-		}
 		g.Go(func() error {
 			configs, err := m.listSavedConfigs(gctx, name)
 			mu.Lock()
 			byExperiment[id] = configs
+			if err == nil {
+				listed++
+				m.progress.count(wrapConfigStage+": experiments checked", listed, len(experimentIDs))
+			}
 			mu.Unlock()
 			return err
 		})
@@ -379,13 +386,28 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 		}
 	}
 
+	paths := map[string]bool{}
+	for _, cs := range candidates {
+		for _, c := range cs {
+			paths[c.path] = true
+		}
+	}
 	m.configs = map[string]*wrapRunConfig{}
 	g, gctx = errgroup.WithContext(ctx)
 	g.SetLimit(wrapConfigConcurrency)
-	for _, cs := range candidates {
-		for _, c := range cs {
-			g.Go(func() error { return m.readConfig(gctx, c.path) })
-		}
+	completed := 0
+	m.progress.count(wrapConfigStage+": configs read", completed, len(paths))
+	for _, configPath := range slices.Sorted(maps.Keys(paths)) {
+		g.Go(func() error {
+			if err := m.readConfig(gctx, configPath); err != nil {
+				return err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			completed++
+			m.progress.count(wrapConfigStage+": configs read", completed, len(paths))
+			return nil
+		})
 	}
 	if err := g.Wait(); err != nil {
 		return nil, err

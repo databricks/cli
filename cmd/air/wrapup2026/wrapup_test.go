@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -76,15 +77,16 @@ func wrapWorkspace(t *testing.T, override func(*testserver.Server)) *databricks.
 
 // runWrapUpCmd runs `air run --wrap-up-2026` against w and returns stdout and
 // stderr separately.
-func runWrapUpCmd(t *testing.T, w *databricks.WorkspaceClient, out flags.Output, statsFile string) (stdout, stderr string, err error) {
+func runWrapUpCmd(t *testing.T, w *databricks.WorkspaceClient, out flags.Output, statsFile string, extraFlags ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	var outBuf, errBuf bytes.Buffer
 	cmd := withOutput(newWrapCommand(), out)
+	require.NoError(t, cmd.Flags().Parse(extraFlags))
 	require.NoError(t, cmd.Flags().Set(wrapUpFlag, "true"))
 	if statsFile != "" {
 		require.NoError(t, cmd.Flags().Set(wrapStatsFileFlag, statsFile))
 	}
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &outBuf, &errBuf, "", ""))
+	ctx := cmdio.InContext(logdiag.InitContext(t.Context()), cmdio.NewTestIOWith(nil, &outBuf, &errBuf, cmdio.TestOptions{}))
 	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, w))
 	cmd.SetOut(&outBuf)
 	err = cmd.RunE(cmd, nil)
@@ -188,6 +190,13 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 		assert.Equal(t, cardSize, cfg.Width)
 	}
 
+	assert.Equal(t, wrapOverviewName, got.Overview.Name)
+	assert.Equal(t, path.Join(folder, wrapOverviewName), got.Overview.Path)
+	overview, err := renderWrapOverview(want)
+	require.NoError(t, err)
+	assert.Equal(t, overview.png, readWorkspaceFile(t, w, got.Overview.Path))
+	assert.Len(t, listWorkspaceDir(t, w, folder), len(got.Cards)+1)
+
 	assert.Equal(t, "marathon-trainer", got.Persona.ID)
 	assert.Equal(t, "Grace Hopper", got.Stats.UserDisplayName)
 	assert.Equal(t, "I'm a Marathon Trainer on Databricks AI Runtime: 87 runs in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
@@ -202,7 +211,7 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.Equal(t, []string{
 		"Finding your AI Runtime experiments in MLflow...",
 		"Reading your 2026 runs...",
-		"Estimating GPU hours from your saved run configs...",
+		"Estimating GPU hours from saved workspace configs...",
 		"Rendering your recap cards...",
 		"Saving cards to your workspace...",
 	}, strings.Split(strings.TrimSuffix(stderr, "\n"), "\n"))
@@ -211,11 +220,13 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.Contains(t, stdout, "Workloads launched   4")
 	assert.Contains(t, stdout, "GPU hours (est.)     209")
 	assert.Contains(t, strings.Split(stdout, "\n"), "GPU hours are estimated from run duration × GPU count for 2 task attempts, not billed GPU hours."+
-		" Durations are estimated from MLflow run start and end times. 1 attempt still in progress is not counted.")
+		" Durations are estimated from MLflow run start and end times.")
 	assert.NotContains(t, stdout, "60 days")
 	assert.Contains(t, stdout, "You are a Marathon Trainer")
-	assert.Contains(t, stdout, "Saved 7 cards to your workspace folder "+wrapHome(t, w)+"/")
-	assert.Contains(t, stdout, "  07-persona.png")
+	assert.Contains(t, stdout, "Saved 7 recap cards and an overview to your workspace")
+	assert.NotContains(t, stdout, "07-persona.png")
+	assert.NotContains(t, stdout, wrapHome(t, w))
+	assert.NotContains(t, stdout, "still in progress")
 	assert.Regexp(t, regexp.QuoteMeta("Open the folder: "+w.Config.Host+"/browse/folders/")+`\d+\?o=`+fakeWorkspaceID+`\n$`, stdout)
 	assert.NotContains(t, stdout, "Submitted workload", "wrap-up mode must not submit")
 }
@@ -305,6 +316,7 @@ func TestWrapUpStatsFileSkipsTheMLflowHistory(t *testing.T) {
 const noRunsMessage = "No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook"
 
 func TestWrapUpWithNoRunsSucceedsWithoutTouchingTheWorkspace(t *testing.T) {
+	t.Setenv("BROWSER", "nonexistent-wrap-browser")
 	emptyStats := filepath.Join(t.TempDir(), "empty.json")
 	require.NoError(t, os.WriteFile(emptyStats, []byte(`{"year": 2026, "user_display_name": "Ada", "total_runs": 0}`), 0o600))
 	otherUser := airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
@@ -345,7 +357,7 @@ func TestWrapUpWithNoRunsSucceedsWithoutTouchingTheWorkspace(t *testing.T) {
 						return testserver.Response{}
 					})
 				})
-				stdout, stderr, err := runWrapUpCmd(t, w, out, tc.statsFile)
+				stdout, stderr, err := runWrapUpCmd(t, w, out, tc.statsFile, "--open")
 				require.NoError(t, err)
 				assert.Zero(t, mkdirs.Load())
 				if out == flags.OutputText {
@@ -434,11 +446,12 @@ func TestWrapUpUsesANewFolderEveryRun(t *testing.T) {
 	assert.NotEqual(t, first.WorkspaceFolder.Path, second.WorkspaceFolder.Path)
 	assert.NotEqual(t, first.WorkspaceFolder.URL, second.WorkspaceFolder.URL)
 	for _, f := range []wrapWorkspaceFolder{first.WorkspaceFolder, second.WorkspaceFolder} {
-		assert.Len(t, listWorkspaceDir(t, w, f.Path), 7, f.Path)
+		assert.Len(t, listWorkspaceDir(t, w, f.Path), 8, f.Path)
 	}
 }
 
 func TestWrapUpFailures(t *testing.T) {
+	t.Setenv("BROWSER", "nonexistent-wrap-browser")
 	permissionDenied := testserver.Response{
 		StatusCode: http.StatusForbidden,
 		Body:       map[string]string{"error_code": "PERMISSION_DENIED", "message": "no access"},
@@ -478,15 +491,30 @@ func TestWrapUpFailures(t *testing.T) {
 					return req.Workspace.WorkspaceFilesImportFile(req.Vars["path"], req.Body, req.URL.Query().Get("overwrite") == "true")
 				})
 			},
-			errMsg: "saved 2 of 7 cards to /Workspace/Users/",
+			errMsg: "saved 2 of 8 files to /Workspace/Users/",
 			saved:  2,
+		},
+		{
+			name: "overview upload",
+			override: func(s *testserver.Server, uploads *atomic.Int32) {
+				s.Handle("POST", "/api/2.0/workspace-files/import-file/{path...}", func(req testserver.Request) any {
+					uploads.Add(1)
+					if path.Base(req.Vars["path"]) == wrapOverviewName {
+						return permissionDenied
+					}
+					return req.Workspace.WorkspaceFilesImportFile(req.Vars["path"], req.Body, req.URL.Query().Get("overwrite") == "true")
+				})
+			},
+			errMsg: "then failed to upload 00-overview.png",
+			saved:  7,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var uploads atomic.Int32
 			w := wrapWorkspace(t, func(s *testserver.Server) { tc.override(s, &uploads) })
-			stdout, _, err := runWrapUpCmd(t, w, flags.OutputJSON, "")
+			stdout, stderr, err := runWrapUpCmd(t, w, flags.OutputJSON, "", "--open")
+			require.Empty(t, stderr, "an incomplete upload must not attempt to launch a browser")
 			require.ErrorContains(t, err, tc.errMsg)
 			if tc.sentinel != nil {
 				assert.ErrorIs(t, err, tc.sentinel)
@@ -494,11 +522,16 @@ func TestWrapUpFailures(t *testing.T) {
 			assert.Empty(t, stdout, "a failed run must not report success")
 
 			if tc.saved > 0 {
-				assert.ErrorContains(t, err, "then failed to upload 03-gpu-hours.png")
+				if tc.saved == 2 {
+					assert.ErrorContains(t, err, "then failed to upload 03-gpu-hours.png")
+				}
 				dir := regexp.MustCompile(`/Workspace/Users/\S+/air-wrap-2026/\d{8}-\d{6}-[0-9a-f]{8}`).FindString(err.Error())
 				require.NotEmpty(t, dir)
 				// Cards uploaded before the failure stay; nothing is cleaned up.
-				assert.ElementsMatch(t, []string{"01-title.png", "02-runs.png"}, listWorkspaceDir(t, w, dir))
+				assert.Len(t, listWorkspaceDir(t, w, dir), tc.saved)
+				if tc.saved == 2 {
+					assert.ElementsMatch(t, []string{"01-title.png", "02-runs.png"}, listWorkspaceDir(t, w, dir))
+				}
 			}
 		})
 	}

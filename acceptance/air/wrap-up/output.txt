@@ -4,7 +4,7 @@
 >>> [CLI] air run --wrap-up-2026
 Finding your AI Runtime experiments in MLflow...
 Reading your 2026 runs...
-Estimating GPU hours from your saved run configs...
+Estimating GPU hours from saved workspace configs...
 Rendering your recap cards...
 Saving cards to your workspace...
 Your 2026 in a wrap, [USERNAME]
@@ -18,11 +18,7 @@ GPU hours are estimated from run duration × GPU count for 0 task attempts, not 
 You are a Marathon Trainer
   You're in it for the long run. Building great models takes dedication.
 
-Saved 4 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]
-  01-title.png
-  02-runs.png
-  03-longest-run.png
-  04-persona.png
+Saved 4 recap cards and an overview to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === the default mode searches MLflow and calls no Jobs or AI Training API
@@ -70,7 +66,11 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
       "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png"
     }
   ],
-  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 342 runs in 2026 ✨ #DatabricksAIRuntime"
+  "overview": {
+    "name": "00-overview.png",
+    "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png"
+  },
+  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 142 runs in 2026 ✨ #DatabricksAIRuntime"
 }
 
 === a stats file reads no runs
@@ -80,6 +80,7 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 === the folder holds the uploaded cards
 
 >>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID] -o json
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png
 /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png
 /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png
 /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png
@@ -112,3 +113,36 @@ Error: invalid wrap stats: year: expected 2026, got 2025
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
+
+=== open waits for all cards and the overview, and browser output leaves JSON clean
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+{
+  "card_count": 7,
+  "overview": "00-overview.png"
+}
+
+=== browser failure warns without losing the saved recap
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+Warning: Recap saved, but could not open your browser: exit status 1. Open the workspace folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+
+{
+  "card_count": 7,
+  "overview": "00-overview.png"
+}
+
+=== BROWSER=none suppresses launch and preserves the workspace folder in JSON
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+{
+  "card_count": 7,
+  "overview": "00-overview.png"
+}
+
+=== open is rejected before normal workload setup
+
+>>> [CLI] air run --open
+Error: --open only applies with --wrap-up-2026

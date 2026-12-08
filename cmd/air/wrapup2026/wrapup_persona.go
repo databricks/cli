@@ -25,7 +25,7 @@ const (
 	titanMinGPUHours        = 6
 	titanMinShare           = 0.75
 	explorerMinDistinctGPUs = 3
-	enthusiastMinRuns       = 100
+	enthusiastMinRuns       = 200
 	gardenerMinActiveWeeks  = 3
 	speedrunnerMinShortRuns = 5
 )
@@ -54,17 +54,17 @@ var personaRules = []personaRule{
 	},
 	{
 		persona: wrapPersona{
-			ID: "ai-frontier-explorer", Article: "an", Title: "AI Frontier Explorer",
-			Tagline: "You tried every accelerator on the menu and found the edge of what's possible.",
-		},
-		matches: func(s *wrapStats) bool { return s.DistinctGPUTypes >= explorerMinDistinctGPUs },
-	},
-	{
-		persona: wrapPersona{
 			ID: "experiment-enthusiast", Article: "an", Title: "Experiment Enthusiast",
 			Tagline: "Ship, measure, repeat. Your experiment factory runs non stop.",
 		},
 		matches: func(s *wrapStats) bool { return s.TotalRuns >= enthusiastMinRuns },
+	},
+	{
+		persona: wrapPersona{
+			ID: "ai-frontier-explorer", Article: "an", Title: "AI Frontier Explorer",
+			Tagline: "You tried every accelerator on the menu and found the edge of what's possible.",
+		},
+		matches: func(s *wrapStats) bool { return s.DistinctGPUTypes >= explorerMinDistinctGPUs },
 	},
 	{
 		persona: wrapPersona{

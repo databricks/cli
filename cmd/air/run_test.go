@@ -452,6 +452,16 @@ func TestRunWrapUpFlagValidation(t *testing.T) {
 		{"wrap with override", map[string]string{"wrap-up-2026": "true", "override": "compute.num_accelerators=8"}, "can't be combined with --override"},
 		{"wrap with idempotency key", map[string]string{"wrap-up-2026": "true", "idempotency-key": "k"}, "can't be combined with --idempotency-key"},
 		{"stats file without wrap", map[string]string{"wrap-stats-file": "stats.json", "file": "run.yaml", "dry-run": "true"}, "--wrap-stats-file only applies with --wrap-up-2026"},
+		{
+			name:   "open without wrap",
+			flags:  map[string]string{"open": "true"},
+			errMsg: "--open only applies with --wrap-up-2026",
+		},
+		{
+			name:   "explicit false open without wrap",
+			flags:  map[string]string{"open": "false", "dry-run": "true"},
+			errMsg: "--open only applies with --wrap-up-2026",
+		},
 		{"normal run still requires file", map[string]string{"dry-run": "true"}, `required flag(s) "file" not set`},
 	}
 	for _, tc := range tests {
