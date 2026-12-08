@@ -82,6 +82,8 @@ Error: Job [FOO_ID] does not exist.
 .databricks/bundle/default
 .databricks/bundle/default/deployment.json
 .databricks/bundle/default/released-deploy-locks.json
+.databricks/bundle/entrypoints
+.databricks/bundle/entrypoints/.bundle-root
 
 === Assert bundle deployment path is deleted
 

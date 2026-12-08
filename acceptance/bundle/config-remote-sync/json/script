@@ -15,10 +15,13 @@ trap cleanup EXIT
 
 title "Deploy the discovered JSON root"
 trace $CLI --profile DEFAULT bundle deploy
-job_id="$(read_id.py my_job)"
+job_id="$(read_id.py --state-file .databricks/bundle/entrypoints/databricks.json/default/resources.json my_job)"
 
 title "Selecting the same deployment by exact file pulls its existing remote state"
 trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --auto-approve
+test "$job_id" = "$(read_id.py --state-file .databricks/bundle/entrypoints/databricks.json/default/resources.json my_job)"
+trace $CLI --profile DEFAULT -o json jobs get "$job_id" | jq '{job_id, max_concurrent_runs: .settings.max_concurrent_runs}'
 
 title "Save remote changes as JSON"
 edit_resource.py jobs "$job_id" <<EOF

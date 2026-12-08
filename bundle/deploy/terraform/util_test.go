@@ -83,8 +83,9 @@ func TestParseResourcesStateWithExistingStateFile(t *testing.T) {
 		  }
 		]
 	}`)
-	_, localPath := b.StateFilenameTerraform(ctx)
-	err := os.MkdirAll(filepath.Dir(localPath), 0o700)
+	_, localPath, err := b.StateFilenameTerraform(ctx)
+	require.NoError(t, err)
+	err = os.MkdirAll(filepath.Dir(localPath), 0o700)
 	assert.NoError(t, err)
 	err = os.WriteFile(localPath, data, 0o600)
 	assert.NoError(t, err)

@@ -15,8 +15,18 @@ import (
 type Option func(*config)
 
 type config struct {
-	mkdirPerm os.FileMode
-	mkdir     bool
+	mkdirPerm  os.FileMode
+	mkdir      bool
+	createOnly bool
+}
+
+// CreateOnly publishes a complete file only if path does not already exist.
+// It returns an error matching os.ErrExist when another writer got there first.
+// Publication uses a hard link, so path and the temporary file must support it.
+func CreateOnly() Option {
+	return func(c *config) {
+		c.createOnly = true
+	}
 }
 
 // MkDir makes Write create path's parent directory (and any missing parents)
@@ -74,6 +84,11 @@ func Write(path string, data []byte, perm os.FileMode, opts ...Option) error {
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpPath)
 		return fmt.Errorf("close %s: %w", tmpPath, err)
+	}
+	if cfg.createOnly {
+		err := os.Link(tmpPath, path)
+		os.Remove(tmpPath)
+		return err
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
 		os.Remove(tmpPath)

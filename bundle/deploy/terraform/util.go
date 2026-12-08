@@ -139,8 +139,7 @@ func ParseResourcesState(ctx context.Context, b *bundle.Bundle) (ExportedResourc
 	if err != nil {
 		return nil, err
 	}
-	filename, _ := b.StateFilenameTerraform(ctx)
-	return ParseResourcesStateFromPath(ctx, filepath.Join(cacheDir, filename))
+	return ParseResourcesStateFromPath(ctx, filepath.Join(cacheDir, bundle.TerraformStateFilename))
 }
 
 // ParseResourcesStateFromPath parses a terraform state file at a known path.

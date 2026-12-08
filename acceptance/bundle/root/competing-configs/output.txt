@@ -70,6 +70,18 @@ Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json conf
 >>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
 from_json (default)
 
+=== Unmarked recovery state cannot be assigned to an ambiguous YAML root
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/unmarked-cache [CLI] --profile DEFAULT bundle plan
+Error: multiple YAML roots could own existing local cache [TEST_TMP_DIR]/unmarked-cache; restore [TEST_TMP_DIR]/unmarked-cache/entrypoints/.bundle-root with the original YAML filename, or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+=== An invalid cache owner is reported before state is used
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/invalid-cache [CLI] --profile DEFAULT bundle plan
+Error: invalid local cache owner in [TEST_TMP_DIR]/invalid-cache/entrypoints/.bundle-root; restore the YAML filename that owns this cache
+
+
 === Invalid YAML does not fall back to a valid JSON root
 
 >>> withdir invalid-yaml [CLI] --profile DEFAULT bundle debug list-targets

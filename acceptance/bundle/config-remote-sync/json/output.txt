@@ -12,6 +12,17 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID]
+{
+  "job_id": [MY_JOB_ID],
+  "max_concurrent_runs": 1
+}
+
 === Save remote changes as JSON
 
 >>> [CLI] --profile DEFAULT bundle config-remote-sync --save

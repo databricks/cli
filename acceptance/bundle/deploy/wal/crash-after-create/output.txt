@@ -58,4 +58,7 @@ Exit code: [KILLED]
 
 >>> test [JOB_A_ID] = [JOB_A_ID]
 
->>> assert_not_exists.py .databricks/bundle/entrypoints
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml
+
+>>> cat .databricks/bundle/entrypoints/.bundle-root
+databricks.yml

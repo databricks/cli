@@ -28,6 +28,8 @@ Destroy: 1 deleted
 .databricks/bundle/default
 .databricks/bundle/default/deployment.json
 .databricks/bundle/default/released-deploy-locks.json
+.databricks/bundle/entrypoints
+.databricks/bundle/entrypoints/.bundle-root
 
 === Machine B: fresh deploy of the same bundle (mints a new lineage L2 remotely)
 

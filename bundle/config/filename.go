@@ -15,7 +15,8 @@ type ConfigFileNames []string
 
 const jsonRootFileName = "databricks.json"
 
-// YAMLFileNames are the legacy roots excluded from root-level include globs.
+// YAMLFileNames are checked before databricks.json during discovery and excluded
+// from root-level include globs.
 var YAMLFileNames = ConfigFileNames{
 	"databricks.yml",
 	"databricks.yaml",

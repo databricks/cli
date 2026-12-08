@@ -624,6 +624,29 @@ func TestCreateCacheDir(t *testing.T) {
 
 		assert.NoDirExists(t, cacheDir)
 	})
+
+	t.Run("conventional YAML claims cache before target selection", func(t *testing.T) {
+		tempDir := t.TempDir()
+		rootDir := t.TempDir()
+		t.Setenv(env.TempDirVariable, tempDir)
+		for _, filename := range []string{"databricks.yml", "bundle.yaml"} {
+			configFile := filepath.Join(rootDir, filename)
+			require.NoError(t, os.WriteFile(configFile, []byte("{}"), 0o600))
+			t.Setenv(env.RootVariable, configFile)
+			ctx := logdiag.InitContext(t.Context())
+			b := bundle.MustLoad(ctx)
+			require.NotNil(t, b)
+			require.Empty(t, b.Config.Bundle.Target)
+			cacheDir, cleanup, err := createCacheDir(ctx, b)
+			require.NoError(t, err)
+			if filename == "databricks.yml" {
+				assert.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
+			} else {
+				assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename, "default", "python"), cacheDir)
+			}
+			cleanup()
+		}
+	})
 }
 
 func TestExplainProcessErr(t *testing.T) {

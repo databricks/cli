@@ -132,10 +132,6 @@ type Bundle struct {
 	// ConfigFilePath is the selected entrypoint in the bundle root directory.
 	ConfigFilePath string
 
-	// Freeze cache identity at load time so configuration writeback cannot move
-	// local recovery state during a deployment.
-	localCacheNamespace string
-
 	// BundleRoot is a virtual filesystem path to [BundleRootPath].
 	// Exclusively use this field for filesystem operations.
 	BundleRoot vfs.Path
@@ -289,19 +285,10 @@ func Load(ctx context.Context, path string) (*Bundle, error) {
 func newBundle(ctx context.Context, configFile string) *Bundle {
 	dir := filepath.Dir(configFile)
 	log.Debugf(ctx, "Found bundle root at %s (file %s)", dir, configFile)
-	namespace := filepath.Join("entrypoints", filepath.Base(configFile))
-	if discovered, err := config.FileNames.FindInPath(dir); err == nil {
-		selectedInfo, selectedErr := os.Stat(configFile)
-		discoveredInfo, discoveredErr := os.Stat(discovered)
-		if selectedErr == nil && discoveredErr == nil && os.SameFile(selectedInfo, discoveredInfo) {
-			namespace = ""
-		}
-	}
 	return &Bundle{
-		BundleRootPath:      dir,
-		BundleRoot:          vfs.MustNew(dir),
-		ConfigFilePath:      configFile,
-		localCacheNamespace: namespace,
+		BundleRootPath: dir,
+		BundleRoot:     vfs.MustNew(dir),
+		ConfigFilePath: configFile,
 	}
 }
 
@@ -371,17 +358,9 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
-// ScopeLocalCacheDir isolates non-default entrypoints within a cache base.
-// It does not require a selected target or create the directory.
-func (b *Bundle) ScopeLocalCacheDir(base string) string {
-	if b.localCacheNamespace != "" {
-		return filepath.Join(base, b.localCacheNamespace)
-	}
-	return base
-}
-
 // GetLocalStateDir returns the target's cache directory without creating it.
-func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
+// It may initialize the cache base's ownership record before returning the path.
+func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	if b.Config.Bundle.Target == "" {
 		panic("target not set")
 	}
@@ -396,7 +375,10 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			"bundle",
 		)
 	}
-	cacheDirName = b.ScopeLocalCacheDir(cacheDirName)
+	cacheDirName, err := b.ScopeLocalCacheDir(cacheDirName)
+	if err != nil {
+		return "", err
+	}
 
 	// Fixed components of the result path.
 	parts := []string{
@@ -410,15 +392,18 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 
 	// Make directory if it doesn't exist yet.
 	dir := filepath.Join(parts...)
-	return dir
+	return dir, nil
 }
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
 // Directory is created and initialized with .gitignore
 // Scoped to the bundle's target and, for non-default entrypoints, its filename.
 func (b *Bundle) LocalStateDir(ctx context.Context, paths ...string) (string, error) {
-	dir := b.GetLocalStateDir(ctx, paths...)
-	err := os.MkdirAll(dir, 0o700)
+	dir, err := b.GetLocalStateDir(ctx, paths...)
+	if err != nil {
+		return "", err
+	}
+	err = os.MkdirAll(dir, 0o700)
 	if err != nil {
 		return "", err
 	}
@@ -498,12 +483,20 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
-func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
+func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string, error) {
+	dir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(dir, ResourcesFilename)), nil
 }
 
-func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
+func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string, error) {
+	dir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(dir, "terraform", TerraformStateFilename)), nil
 }
 
 // SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the

@@ -375,10 +375,14 @@ func createCacheDir(ctx context.Context, b *bundle.Bundle) (string, func(), erro
 
 	// support the same env variable as in b.LocalStateDir
 	if tempDir, exists := env.TempDir(ctx); exists {
+		base, err := b.ScopeLocalCacheDir(tempDir)
+		if err != nil {
+			return "", nil, err
+		}
 		// use 'default' as target name
-		cacheDir := filepath.Join(b.ScopeLocalCacheDir(tempDir), "default", "python")
+		cacheDir := filepath.Join(base, "default", "python")
 
-		err := os.MkdirAll(cacheDir, 0o700)
+		err = os.MkdirAll(cacheDir, 0o700)
 		if err != nil {
 			return "", nil, err
 		}

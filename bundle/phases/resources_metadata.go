@@ -119,7 +119,11 @@ func statMedian(sortedSizes []int64) int64 {
 // directStateFileSize returns the size in bytes of the direct engine's
 // resources.json via a single stat (no read/parse), or 0 if it can't be stat'd.
 func directStateFileSize(ctx context.Context, b *bundle.Bundle) int64 {
-	_, localPath := b.StateFilenameDirect(ctx)
+	_, localPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		log.Debugf(ctx, "resources-metadata telemetry: cannot resolve direct state: %s", err)
+		return 0
+	}
 	info, err := os.Stat(localPath)
 	if err != nil {
 		log.Debugf(ctx, "resources-metadata telemetry: cannot stat direct state at %s: %s", localPath, err)

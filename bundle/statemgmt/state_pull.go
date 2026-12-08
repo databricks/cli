@@ -145,11 +145,17 @@ func filerRead(ctx context.Context, f filer.Filer, path string, engine engine.En
 
 // PullResourcesState determines correct state to use by reading all 4 states (terraform/direct, local/remote).
 func PullResourcesState(ctx context.Context, b *bundle.Bundle, alwaysPull AlwaysPull) *StateDesc {
-	var err error
-
 	// We read all 4 possible states: terraform/direct X local/remote and pick the most recent one.
-	_, localPathDirect := b.StateFilenameDirect(ctx)
-	_, localPathTerraform := b.StateFilenameTerraform(ctx)
+	_, localPathDirect, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
+	_, localPathTerraform, err := b.StateFilenameTerraform(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
 
 	states := readStates(ctx, b, alwaysPull)
 
@@ -209,8 +215,16 @@ func PullResourcesState(ctx context.Context, b *bundle.Bundle, alwaysPull Always
 func readStates(ctx context.Context, b *bundle.Bundle, alwaysPull AlwaysPull) []*StateDesc {
 	var states []*StateDesc
 
-	remotePathDirect, localPathDirect := b.StateFilenameDirect(ctx)
-	remotePathTerraform, localPathTerraform := b.StateFilenameTerraform(ctx)
+	remotePathDirect, localPathDirect, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
+	remotePathTerraform, localPathTerraform, err := b.StateFilenameTerraform(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
 
 	if logdiag.HasError(ctx) {
 		return nil

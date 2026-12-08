@@ -12,6 +12,12 @@ musterr trace withdir ambiguous $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous $CLI --profile DEFAULT bundle debug list-targets
 trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json $CLI --profile DEFAULT bundle debug list-targets
 
+title "Unmarked recovery state cannot be assigned to an ambiguous YAML root"
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/unmarked-cache" $CLI --profile DEFAULT bundle plan
+
+title "An invalid cache owner is reported before state is used"
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/invalid-cache" $CLI --profile DEFAULT bundle plan
+
 title "Invalid YAML does not fall back to a valid JSON root"
 musterr trace withdir invalid-yaml $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=invalid-yaml $CLI --profile DEFAULT bundle debug list-targets

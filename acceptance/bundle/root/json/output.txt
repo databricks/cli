@@ -10,13 +10,13 @@ from_json (default)
 === Unrelated job JSON, fragments and arrays do not enable bundle mode
 
 >>> withdir unrelated-job [CLI] --profile DEFAULT --target from_json -o json jobs list
-true
+json = [];
 
 >>> withdir unrelated-job/array [CLI] --profile DEFAULT --target from_json -o json jobs list
-true
+json = [];
 
 >>> withdir unrelated-fragment [CLI] --profile DEFAULT --target from_json -o json jobs list
-true
+json = [];
 
 >>> DATABRICKS_BUNDLE_ROOT=unrelated-job/array/databricks.json [CLI] --profile DEFAULT bundle validate
 Warning: expected map, found sequence
@@ -61,7 +61,7 @@ API message: Fault injected by test.
 
 Files: 4 uploaded, 0 deleted
 
->>> assert_exists.py project/.databricks/bundle/from_json/resources.json
+>>> assert_exists.py project/.databricks/bundle/entrypoints/databricks.json/from_json/resources.json
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
@@ -69,14 +69,15 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] --profile DEFAULT -o json jobs list --name selected job
-true
+json[0].job_id = [SELECTED_JOB_ID];
+json[0].settings.name = "selected job";
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> assert_not_exists.py project/.databricks/bundle/entrypoints
+>>> assert_not_exists.py project/.databricks/bundle/from_json
 
 === Directory and exact file selections also share a temporary cache
 
@@ -86,14 +87,67 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> assert_exists.py project/.databricks/shared/from_json/resources.json
+>>> assert_exists.py project/.databricks/shared/entrypoints/databricks.json/from_json/resources.json
 
->>> assert_not_exists.py project/.databricks/shared/entrypoints
+>>> assert_not_exists.py project/.databricks/shared/from_json
 
->>> withdir project [CLI] --profile DEFAULT bundle destroy --auto-approve
+=== Adding a YAML root cannot take the JSON bundle's cache or resources
+
+>>> cp competing.yml project/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle plan
+create jobs.sibling_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json/files...
+Created jobs.sibling_job
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> cat project/.databricks/bundle/entrypoints/.bundle-root
+databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
+
+>>> [CLI] --profile DEFAULT -o json jobs list --name JSON sibling job
+json[0].settings.name = "selected job";
+json[1].settings.name = "JSON sibling job";
+
+=== Removing the YAML sibling cannot move the JSON cache
+
+>>> rm project/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 0 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
+
+>>> cat project/.databricks/bundle/entrypoints/.bundle-root
+databricks.yml
+
+>>> cp competing.yml project/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.selected_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json
+
+Destroy: 1 deleted
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.sibling_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json
 
 Destroy: 1 deleted
