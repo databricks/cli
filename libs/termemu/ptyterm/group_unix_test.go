@@ -63,7 +63,11 @@ func TestCloseSignalsGroupOnlyWhileLeaderRuns(t *testing.T) {
 	t.Run("leader reaped, descendant running", func(t *testing.T) {
 		restore := SetDrainLimit(time.Second)
 		t.Cleanup(restore)
-		s, err := Start(t.Context(), []string{"/bin/sh", "-c", `sleep 30 & echo "child=$!"; exit 0`}, Options{})
+		// The kernel sends SIGHUP to the foreground group when the session leader
+		// exits. The shell ignores HUP and sleep inherits that disposition, so the
+		// descendant outlives its leader on every host, and the check below does not
+		// depend on whether init reaps the dead descendant.
+		s, err := Start(t.Context(), []string{"/bin/sh", "-c", `trap '' HUP; sleep 30 & echo "child=$!"; exit 0`}, Options{})
 		require.NoError(t, err)
 		var child int
 		require.Eventually(t, func() bool {
