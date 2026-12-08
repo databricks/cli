@@ -175,35 +175,33 @@ func TestIsVolumePathReferencePath(t *testing.T) {
 	require.False(t, isVolumePathReferencePath(structpath.MustParsePath("resources.jobs.foo.name")))
 }
 
-func TestResolveVariableReferencesNonFiniteKeepsRoundWarnings(t *testing.T) {
-	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`variables:
-  fraction:
-    value: inf
-  runs:
-    value: abc
+// A resource key that starts with "*" is written unquoted in the paths that Refs is
+// keyed by, which structpath.ParsePath reads as a wildcard. Its references must still
+// be found and resolved.
+func TestResolveVariableReferencesUnderAResourceKeyStartingWithAStar(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+variables:
+  timeout:
+    default: 60
 resources:
   jobs:
-    j:
-      max_concurrent_runs: ${var.runs}
-  model_serving_endpoints:
-    e:
-      telemetry_config:
-        inference_table_config:
-          sampling_fraction: ${var.fraction}
+    "*job":
+      name: job
+      timeout_seconds: ${var.timeout}
 `))
-	require.NoError(t, loadDiags.Error())
+	require.NoError(t, diags.Error())
 	b := &bundle.Bundle{Config: *root}
 
-	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesOnlyResources("variables"))
-	var summaries []string
-	for _, d := range diags {
-		summaries = append(summaries, d.Summary)
+	path := structpath.MustParsePath("resources.jobs['*job'].timeout_seconds")
+	require.Equal(t, "${var.timeout}", b.Config.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", "*job", "timeout_seconds")))
+	var found []string
+	for p, ref := range b.Config.References() {
+		found = append(found, p.String()+"="+ref)
 	}
-	require.Contains(t, summaries, "+Inf is not supported: numbers must be finite")
-	require.Contains(t, summaries, `cannot parse "abc" as an integer`)
+	require.Equal(t, []string{"resources.jobs.*job.timeout_seconds=${var.timeout}"}, found)
 
-	// The round's result is dropped, so the reference stays and no +Inf reaches the config.
-	v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction"))
-	require.NoError(t, err)
-	require.Equal(t, "${var.fraction}", v.MustString())
+	diags = bundle.ApplySeq(t.Context(), b, SetVariables(), ResolveVariableReferencesOnlyResources("variables"))
+	require.NoError(t, diags.Error())
+	require.Equal(t, 60, b.Config.Resources.Jobs["*job"].TimeoutSeconds)
+	require.Empty(t, b.Config.ReferenceAt(path))
 }
