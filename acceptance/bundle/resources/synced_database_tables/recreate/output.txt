@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "deploy-lakebase-synced-recreate-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-lakebase-synced-recreate-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-lakebase-synced-recreate-[UNIQUE_NAME]/default/files...
 Created database_catalogs.my_catalog
 Created database_instances.my_instance
@@ -8,6 +9,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change an immutable synced-table field: no update API, so the plan recreates it
+
 >>> [CLI] bundle plan
 recreate synced_database_tables.my_synced_table
 

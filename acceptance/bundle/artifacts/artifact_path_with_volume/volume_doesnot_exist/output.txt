@@ -3,19 +3,7 @@
 
 >>> [CLI] schemas create schema-[UNIQUE_NAME] main
 {
-  "browse_only": false,
-  "catalog_name": "main",
-  "catalog_type": "MANAGED_CATALOG",
-  "created_at": [UNIX_TIME_MILLIS][0],
-  "created_by": "[USERNAME]",
-  "enable_predictive_optimization": "INHERIT",
-  "full_name": "main.schema-[UNIQUE_NAME]",
-  "metastore_id": "[UUID]",
-  "name": "schema-[UNIQUE_NAME]",
-  "owner": "[USERNAME]",
-  "schema_id": "[UUID]",
-  "updated_at": [UNIX_TIME_MILLIS][0],
-  "updated_by": "[USERNAME]"
+  "full_name": "main.schema-[UNIQUE_NAME]"
 }
 
 >>> musterr [CLI] bundle deploy

@@ -17,6 +17,7 @@ delete jobs.job_b
 Plan: 0 to add, 0 to change, 1 to delete, 1 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
+Bundle "migrate-removed-test" path: /Workspace/Users/[USERNAME]/.bundle/migrate-removed-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-removed-test/default/files...
 Deleted jobs.job_b
 Files: 1 uploaded, 0 deleted
@@ -26,7 +27,7 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 {
   "headers": {
     "User-Agent": [
-      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none engine/direct lineage/InPa9XqlYQg auth/pat"
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none lineage/InPa9XqlYQg auth/pat"
     ]
   },
   "method": "POST",

@@ -8,7 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // LocationError is an error with a YAML source location that can be displayed
@@ -26,7 +26,7 @@ type loader struct {
 	path string
 
 	// Aliases currently being expanded. A self-referential anchor (e.g.
-	// "a: &x {b: *x}") makes the yaml.v3 node graph cyclic; without this
+	// "a: &x {b: *x}") makes the yaml node graph cyclic; without this
 	// bookkeeping, expansion would recurse until stack overflow.
 	activeAliases map[*yaml.Node]bool
 }
@@ -169,7 +169,7 @@ func (d *loader) loadMapping(node *yaml.Node, loc diag.Location) (dyn.Value, err
 	switch merge.Kind {
 	case yaml.SequenceNode:
 		mnodes = merge.Content
-	case yaml.AliasNode:
+	case yaml.MappingNode, yaml.AliasNode:
 		mnodes = []*yaml.Node{merge}
 	default:
 		return dyn.NilValue, merr
@@ -209,6 +209,20 @@ func newIntValue(i64 int64, loc diag.Location) dyn.Value {
 }
 
 func (d *loader) loadScalar(node *yaml.Node, loc diag.Location) (dyn.Value, error) {
+	v, err := d.resolveScalar(node, loc)
+	if err != nil {
+		return v, err
+	}
+	switch v.Kind() {
+	case dyn.KindInt, dyn.KindFloat:
+		// Keep the source text for string fields, e.g. a policy id "0012345678901234".
+		return v.WithSourceText(node.Value), nil
+	default:
+		return v, nil
+	}
+}
+
+func (d *loader) resolveScalar(node *yaml.Node, loc diag.Location) (dyn.Value, error) {
 	st := node.ShortTag()
 	switch st {
 	case "!!str":

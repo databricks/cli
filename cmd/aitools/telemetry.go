@@ -8,26 +8,18 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
-
-// tryConfigureAuth resolves auth config onto the context so telemetry can
-// upload at command exit. It does not fail if auth is not configured.
-func tryConfigureAuth(cmd *cobra.Command, args []string) error {
-	ctx := root.SkipPrompt(cmd.Context())
-	ctx = root.SkipLoadBundle(ctx)
-	cmd.SetContext(ctx)
-	_, _ = root.MustAnyClient(cmd, args)
-	return nil
-}
 
 // installOpts is the subset of install options telemetry records, kept narrow
 // so every field that leaves the machine is visible here.
 type installOpts struct {
 	Scope        string
 	Experimental bool
+	Trigger      protos.AitoolsInstallTrigger
 }
 
 // logInstallEvent buffers an install event; cmd/root uploads it at exit.
@@ -43,6 +35,7 @@ func logInstallEvent(ctx context.Context, plan []agentPlanItem, opts installOpts
 			Experimental:  opts.Experimental,
 			ErrorCategory: errCategory,
 			AgentResults:  agentResultsField(outcomes),
+			Trigger:       opts.Trigger,
 		},
 	})
 }
@@ -60,7 +53,7 @@ func agentResultsField(outcomes []agentOutcome) []protos.AitoolsAgentResult {
 			continue
 		}
 		out = append(out, protos.AitoolsAgentResult{
-			Agent:         agentType(o.agent.Name),
+			Agent:         agents.AgentType(o.agent.Name),
 			ErrorCategory: o.errorCategory,
 		})
 	}
@@ -73,16 +66,25 @@ func agentResultsField(outcomes []agentOutcome) []protos.AitoolsAgentResult {
 // agentsField returns the deduped agent enums from the plan, sorted so the
 // same set of agents always produces the same array on the analytics side.
 func agentsField(plan []agentPlanItem) []protos.AitoolsAgentType {
-	if len(plan) == 0 {
+	targets := make([]*agents.Agent, 0, len(plan))
+	for _, it := range plan {
+		targets = append(targets, it.agent)
+	}
+	return agentTypes(targets)
+}
+
+// agentTypes returns the deduped, sorted agent enums of targets.
+func agentTypes(targets []*agents.Agent) []protos.AitoolsAgentType {
+	if len(targets) == 0 {
 		return nil
 	}
-	out := make([]protos.AitoolsAgentType, 0, len(plan))
-	seen := make(map[protos.AitoolsAgentType]struct{}, len(plan))
-	for _, it := range plan {
-		if it.agent == nil {
+	out := make([]protos.AitoolsAgentType, 0, len(targets))
+	seen := make(map[protos.AitoolsAgentType]struct{}, len(targets))
+	for _, a := range targets {
+		if a == nil {
 			continue
 		}
-		t := agentType(it.agent.Name)
+		t := agents.AgentType(a.Name)
 		if _, ok := seen[t]; ok {
 			continue
 		}
@@ -91,37 +93,6 @@ func agentsField(plan []agentPlanItem) []protos.AitoolsAgentType {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// agentType maps a CLI agent registry name to its telemetry enum. Every agent
-// in agents.Registry must have a case here; TestAgentTypeCoversRegistry fails
-// if one is missing. The default maps genuinely unknown names to Unspecified
-// so an older proto never drops an install.
-func agentType(name string) protos.AitoolsAgentType {
-	switch name {
-	case agents.NameClaudeCode:
-		return protos.AitoolsAgentTypeClaudeCode
-	case agents.NameCursor:
-		return protos.AitoolsAgentTypeCursor
-	case agents.NameCodex:
-		return protos.AitoolsAgentTypeCodex
-	case agents.NameOpenCode:
-		return protos.AitoolsAgentTypeOpenCode
-	case agents.NameCopilot:
-		return protos.AitoolsAgentTypeCopilot
-	case agents.NameAntigravity:
-		return protos.AitoolsAgentTypeAntigravity
-	case agents.NamePi:
-		return protos.AitoolsAgentTypePi
-	case agents.NameGemini:
-		return protos.AitoolsAgentTypeGemini
-	case agents.NameGoose:
-		return protos.AitoolsAgentTypeGoose
-	case agents.NameKiro:
-		return protos.AitoolsAgentTypeKiro
-	default:
-		return protos.AitoolsAgentTypeUnspecified
-	}
 }
 
 // scopeType maps a resolved install scope to its telemetry enum.
@@ -134,4 +105,45 @@ func scopeType(scope string) protos.AitoolsInstallScope {
 	default:
 		return protos.AitoolsInstallScopeUnspecified
 	}
+}
+
+// instrumentCommand makes an aitools subcommand log its STARTED and FINISHED
+// funnel events, and resolves auth best-effort so they can upload at exit.
+// The end of a run does not wait for an unfinished resolution (the events
+// upload only if it has already finished) unless RunE calls
+// waitForTelemetryAuth, once the run gets past its cheap early exits.
+func instrumentCommand(cmd *cobra.Command, command protos.AitoolsCommand) *cobra.Command {
+	runE := cmd.RunE
+	// A command can resolve the skills release once per scope; one lookup of
+	// the latest release serves them all.
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cmd.SetContext(skills.WithLatestReleaseMemo(cmd.Context()))
+		return runE(cmd, args)
+	}
+	cmd.RunE = withCommandFunnel(command, cmd.RunE)
+	return uploadsTelemetry(cmd)
+}
+
+// uploadsTelemetry makes cmd resolve auth best-effort so the events it logs
+// can upload at exit. The end of a run does not wait for an unfinished
+// resolution unless RunE calls waitForTelemetryAuth.
+func uploadsTelemetry(cmd *cobra.Command) *cobra.Command {
+	runE := cmd.RunE
+	var auth *root.TelemetryAuth
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cmd.SetContext(context.WithValue(cmd.Context(), telemetryAuthKey{}, auth))
+		return runE(cmd, args)
+	}
+	auth = root.WithTelemetryAuth(cmd)
+	return cmd
+}
+
+type telemetryAuthKey struct{}
+
+// waitForTelemetryAuth makes the end of an instrumented run wait for the auth
+// resolution within root.TelemetryAuthBudget, as install does past its plan
+// confirmation. Only the RunE of a command wrapped by instrumentCommand or
+// uploadsTelemetry calls it.
+func waitForTelemetryAuth(ctx context.Context) {
+	ctx.Value(telemetryAuthKey{}).(*root.TelemetryAuth).WaitAtExit = true
 }

@@ -20,6 +20,7 @@ create pipelines.my
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "acc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
 Created pipelines.my
 Files: 4 uploaded, 0 deleted
@@ -95,6 +96,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 }
 
 === Fetch pipeline ID and verify remote state
+
 >>> [CLI] pipelines get [MY_ID_2]
 {
   "creator_user_name": "[USERNAME]",
@@ -125,10 +127,12 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 }
 
 === Verify that original pipeline is gone
+
 >>> musterr [CLI] pipelines get [MY_ID]
 Error: The specified pipeline [MY_ID] was not found.
 
 === Destroy the pipeline and verify that it's removed from the state and from remote
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.pipelines.my

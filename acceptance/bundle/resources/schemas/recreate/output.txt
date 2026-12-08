@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.schema1
 Files: 1 uploaded, 0 deleted
@@ -28,6 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Update catalog_name and re-deploy
+
 >>> update_file.py databricks.yml catalog_name: main catalog_name: newmain
 
 >>> [CLI] bundle plan
@@ -80,8 +82,8 @@ Error: Schema 'main.myschema' does not exist.
   },
   "enable_predictive_optimization": "INHERIT",
   "full_name": "newmain.myschema",
-  "metastore_id": "[UUID]",
+  "metastore_id": "[UUID][0]",
   "name": "myschema",
   "owner": "[USERNAME]",
-  "schema_id": "[UUID]"
+  "schema_id": "[UUID][1]"
 }

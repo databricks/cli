@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading dummy.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
@@ -110,7 +111,8 @@ Resource: resources.jobs.my_job
     "resource_job_ids": [
       "[MY_JOB_ID]"
     ]
-  }
+  },
+  "in_git_repo": false
 }
 
 >>> [CLI] bundle destroy --auto-approve

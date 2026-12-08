@@ -1,17 +1,22 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.ambiguous_rename_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === alpha (top-level) -> zzz and beta (target block) -> aaa, bodies identical
+
 === Sync
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.ambiguous_rename_job unapplied, listed below with their reasons.
+No changes could be synced.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.ambiguous_rename_job
-  tasks[task_key='aaa']: add
-  tasks[task_key='alpha']: remove
-  tasks[task_key='beta']: remove
-  tasks[task_key='zzz']: add
+  tasks[task_key='aaa']: skip (several elements with the same contents were renamed at once, in different blocks)
+  tasks[task_key='alpha']: skip (several elements with the same contents were renamed at once, in different blocks)
+  tasks[task_key='beta']: skip (several elements with the same contents were renamed at once, in different blocks)
+  tasks[task_key='zzz']: skip (several elements with the same contents were renamed at once, in different blocks)
 
 
 

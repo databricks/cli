@@ -10,6 +10,10 @@ from databricks.bundles.core._variable import (
     VariableOrList,
     VariableOrOptional,
 )
+from databricks.bundles.jobs._models.ai_function_task import (
+    AiFunctionTask,
+    AiFunctionTaskParam,
+)
 from databricks.bundles.jobs._models.ai_runtime_task import (
     AiRuntimeTask,
     AiRuntimeTaskParam,
@@ -62,10 +66,7 @@ from databricks.bundles.jobs._models.python_wheel_task import (
     PythonWheelTaskParam,
 )
 from databricks.bundles.jobs._models.run_if import RunIf, RunIfParam
-from databricks.bundles.jobs._models.run_job_task import (
-    RunJobTask,
-    RunJobTaskParam,
-)
+from databricks.bundles.jobs._models.run_job_task import RunJobTask, RunJobTaskParam
 from databricks.bundles.jobs._models.spark_jar_task import (
     SparkJarTask,
     SparkJarTaskParam,
@@ -111,6 +112,13 @@ class Task:
     On Update or Reset, this field is used to reference the tasks to be updated or reset.
     """
 
+    ai_function_task: VariableOrOptional[AiFunctionTask] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Applies an AI function to a set of input documents or rows.
+    """
+
     ai_runtime_task: VariableOrOptional[AiRuntimeTask] = None
     """
     [Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
@@ -148,9 +156,7 @@ class Task:
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTask] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTask] = None
@@ -226,7 +232,7 @@ class Task:
 
     health: VariableOrOptional[JobsHealthRules] = None
     """
-    An optional set of health rules that can be defined for this job.
+    An optional set of health rules that can be defined for this task.
     """
 
     job_cluster_key: VariableOrOptional[str] = None
@@ -279,7 +285,7 @@ class Task:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTask] = None
@@ -358,6 +364,13 @@ class TaskDict(TypedDict, total=False):
     On Update or Reset, this field is used to reference the tasks to be updated or reset.
     """
 
+    ai_function_task: VariableOrOptional[AiFunctionTaskParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Applies an AI function to a set of input documents or rows.
+    """
+
     ai_runtime_task: VariableOrOptional[AiRuntimeTaskParam]
     """
     [Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
@@ -395,9 +408,7 @@ class TaskDict(TypedDict, total=False):
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTaskParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTaskParam]
@@ -473,7 +484,7 @@ class TaskDict(TypedDict, total=False):
 
     health: VariableOrOptional[JobsHealthRulesParam]
     """
-    An optional set of health rules that can be defined for this job.
+    An optional set of health rules that can be defined for this task.
     """
 
     job_cluster_key: VariableOrOptional[str]
@@ -526,7 +537,7 @@ class TaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTaskParam]

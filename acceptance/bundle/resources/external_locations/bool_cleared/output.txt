@@ -1,0 +1,115 @@
+
+=== Deploy two read-only locations with fallback enabled
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created external_locations.kept
+Created external_locations.renamed
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove read_only and fallback from both, and rename one of them
+
+>>> [CLI] bundle plan
+update external_locations.kept
+update external_locations.renamed
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
+
+=== The UpdateExternalLocation payloads the deploy sends
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated external_locations.kept
+Updated external_locations.renamed
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --sort --method PATCH //external-locations
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/external-locations/kept_loc",
+  "body": {
+    "comment": "",
+    "credential_name": "test_storage_credential",
+    "fallback": false,
+    "read_only": false,
+    "url": "s3://test-bucket/kept"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/external-locations/old_loc",
+  "body": {
+    "comment": "",
+    "credential_name": "test_storage_credential",
+    "fallback": false,
+    "new_name": "new_loc",
+    "read_only": false,
+    "url": "s3://test-bucket/renamed"
+  }
+}
+
+=== The renamed location is tracked under its new name
+
+>>> [CLI] bundle summary --output json
+json.resources.external_locations.kept.id = "kept_loc";
+json.resources.external_locations.renamed.id = "new_loc";
+
+=== Both locations are writable with fallback off, and the next plan is empty
+
+>>> [CLI] api get /api/2.1/unity-catalog/external-locations/kept_loc
+{
+  "name": "kept_loc",
+  "read_only": false,
+  "fallback": false
+}
+
+>>> [CLI] api get /api/2.1/unity-catalog/external-locations/new_loc
+{
+  "name": "new_loc",
+  "read_only": false,
+  "fallback": false
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== read_only set outside the bundle, which no longer declares it, is reset by the next deploy
+
+>>> [CLI] bundle plan
+update external_locations.kept
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated external_locations.kept
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --method PATCH //external-locations
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/external-locations/kept_loc",
+  "body": {
+    "comment": "",
+    "credential_name": "test_storage_credential",
+    "fallback": false,
+    "read_only": false,
+    "url": "s3://test-bucket/kept"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.external_locations.kept
+  delete resources.external_locations.renamed
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted

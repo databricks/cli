@@ -1,12 +1,15 @@
 
 === Initial deployment with no default_endpoint_settings block
+
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add the whole default_endpoint_settings block and re-deploy
+
 >>> update_file.py databricks.yml #TO_ADD:  
 
 >>> [CLI] bundle destroy --auto-approve

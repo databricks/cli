@@ -2,6 +2,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   at resources.pipelines.my_pipeline.development
   in databricks.yml:34:20
 
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Created pipelines.my_pipeline
@@ -9,12 +10,16 @@ Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify pipeline environment dependencies
+
 === Add and replace parameters remotely
+
 === Detect and save changes
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.my_pipeline.development
   in databricks.yml:34:20
 
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 2 resource(s):
 
 Resource: resources.jobs.my_job
@@ -29,7 +34,7 @@ Resource: resources.jobs.my_job
   parameters[name='region']: add
   parameters[name='some_schema']: add
   tags['deployment']: add
-  tags['dev']: remove
+  tags['dev']: skip (the field is not written in the configuration)
   tasks[task_key='main'].notebook_task.base_parameters['source_path']: replace
   tasks[task_key='run_pipeline'].pipeline_task.full_refresh: replace
   tasks[task_key='run_pipeline_again']: add
@@ -142,6 +147,7 @@ Resource: resources.pipelines.my_pipeline
   ],
   "files_changed_count": 1,
   "files_written_count": 1,
+  "skipped_changes_count": 1,
   "refs_retargeted": 1,
   "refs_from_siblings": 7,
   "state_serial": [SERIAL],
@@ -155,7 +161,8 @@ Resource: resources.pipelines.my_pipeline
     "resource_pipeline_ids": [
       "[MY_PIPELINE_ID]"
     ]
-  }
+  },
+  "in_git_repo": false
 }
 
 >>> [CLI] bundle destroy --auto-approve

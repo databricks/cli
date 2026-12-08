@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle deploy -t dev
 Building test_artifact...
+Bundle "deploy-artifacts-variables" path: /Workspace/Users/[USERNAME]/.bundle/deploy-artifacts-variables/dev
 Uploading databricks.yml...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-artifacts-variables/dev/files...
 Created jobs.test-job
@@ -8,10 +9,12 @@ Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === No artifact metrics expected
+
 >>> cat [OUTPUT_DIR]/out.requests.txt
 
 >>> [CLI] bundle deploy -t prod
 Building test_artifact...
+Bundle "deploy-artifacts-variables" path: /Workspace/Users/[USERNAME]/.bundle/deploy-artifacts-variables/prod
 Uploading databricks.yml...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-artifacts-variables/prod/files...
 Created jobs.test-job
@@ -19,6 +22,7 @@ Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Artifact metrics expected
+
 >>> cat [OUTPUT_DIR]/out.requests.txt
 {
   "key": "artifacts_reference_used",

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "schema-grants-remove-all-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-grants-remove-all-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-remove-all-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
 Created schemas.grants_schema.grants
@@ -15,7 +16,7 @@ json.privilege_assignments[].privileges[] = "USE_SCHEMA";
 >>> [CLI] grants get schema main.schema_remove_all_[UNIQUE_NAME]
 json = {};
 
->>> errcode [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.grants_schema
 

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created volumes.volume1
 Files: 1 uploaded, 0 deleted
@@ -35,6 +36,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Update name
+
 >>> update_file.py databricks.yml myschema mynewschema
 
 >>> [CLI] bundle plan

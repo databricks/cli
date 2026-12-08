@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle deploy
 Building python_artifact...
+Bundle "wheel-task" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading .databricks/bundle/default/patched_wheels/python_artifact_my_test_code/my_test_code-0.0.1+[UNIX_TIME_NANOS]-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created clusters.test_cluster
@@ -18,6 +19,7 @@ Got arguments:
 ['my_test_code', 'one', 'two']
 
 === Make a change to code without version change and run the job again
+
 >>> [CLI] bundle deploy -qq
 
 >>> [CLI] bundle run some_other_job

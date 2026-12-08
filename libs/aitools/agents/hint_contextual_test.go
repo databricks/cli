@@ -1,0 +1,210 @@
+package agents
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// contextualManifest maps bundle to one skill, a more specific path under it to
+// another, and jobs to two skills, so it covers each resolution outcome.
+const contextualManifest = `{"version": "1.0.0", "skills": {
+	"databricks-dabs": {"version": "1.0.0", "description": "Bundles.", "files": ["SKILL.md"], "commands": ["bundle"]},
+	"databricks-dabs-bind": {"version": "1.0.0", "description": "Binding.", "files": ["SKILL.md"], "commands": ["bundle deployment bind"]},
+	"databricks-jobs": {"version": "1.0.0", "description": "Jobs.", "files": ["SKILL.md"], "commands": ["jobs"]},
+	"databricks-lakeflow": {"version": "1.0.0", "description": "Pipelines and jobs.", "files": ["SKILL.md"], "commands": ["jobs", "pipelines"]}}}`
+
+// withContextualSkills turns the skills preview, hints and the contextual
+// switch on, with the catalog read from dir.
+func withContextualSkills(ctx context.Context, dir string) context.Context {
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	return env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
+}
+
+// contextualHintOutput runs MaybeHint on the command at path as Claude Code,
+// with the contextual hint on. override, when set, replaces one variable
+// (empty value unsets it).
+func contextualHintOutput(t *testing.T, path string, override ...string) (string, []protos.AitoolsHintKind) {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+
+	setClaudeAgent(t)
+	ctx, stderr := claudeCtx(t, t.TempDir())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = withContextualSkills(ctx, dir)
+	if len(override) == 2 {
+		ctx = env.Set(ctx, override[0], override[1])
+	}
+	MaybeHint(ctx, commandAt(path), noPluginRecorded)
+	return stderr.String(), hintKinds(t, ctx)
+}
+
+func TestMaybeHint_ContextualNamesTheReadCommand(t *testing.T) {
+	skillsList := []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}
+	for _, tc := range []struct {
+		name string
+		path string
+		want string
+	}{
+		{
+			name: "mapped group",
+			path: "bundle",
+			want: "Before you work with Databricks, run: databricks skills read databricks-dabs\n",
+		},
+		{
+			name: "leaf inherits its group",
+			path: "bundle deploy",
+			want: "Before you work with Databricks, run: databricks skills read databricks-dabs\n",
+		},
+		{
+			name: "more specific mapping wins",
+			path: "bundle deployment bind",
+			want: "Before you work with Databricks, run: databricks skills read databricks-dabs-bind\n",
+		},
+		{
+			name: "unmapped command keeps the generic line",
+			path: "clusters list",
+			want: skillsHintText + "\n",
+		},
+		{
+			name: "ambiguous group keeps the generic line",
+			path: "jobs list",
+			want: skillsHintText + "\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, kinds := contextualHintOutput(t, tc.path)
+			assert.Equal(t, tc.want, got)
+			// Only the text differs from the generic arm.
+			assert.Equal(t, skillsList, kinds)
+		})
+	}
+}
+
+func TestMaybeHint_ContextualSwitchOffLeavesTheGenericLine(t *testing.T) {
+	for _, value := range []string{"", "0", "false", "maybe"} {
+		t.Run("value "+value, func(t *testing.T) {
+			got, kinds := contextualHintOutput(t, "bundle deploy", "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", value)
+			assert.Equal(t, skillsHintText+"\n", got)
+			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, kinds)
+		})
+	}
+}
+
+func TestMaybeHint_ContextualNeedsSkillHints(t *testing.T) {
+	// With skill hints off the switch has no effect: the install text prints.
+	for _, off := range []string{"DATABRICKS_SKILLS_PREVIEW", "DATABRICKS_SKILLS_HINTS"} {
+		t.Run(off+" unset", func(t *testing.T) {
+			got, kinds := contextualHintOutput(t, "bundle deploy", off, "")
+			assert.Equal(t, hintText+"\n", got)
+			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, kinds)
+		})
+	}
+}
+
+func TestMaybeHint_ContextualKeepsTheOptOutsAndExemptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path string
+		key  string
+	}{
+		{
+			name: "not an agent",
+			path: "bundle deploy",
+			key:  "DATABRICKS_NOT_AN_AGENT",
+		},
+		{
+			name: "agent features disabled",
+			path: "bundle deploy",
+			key:  "DATABRICKS_CLI_DISABLE_AGENT_FEATURES",
+		},
+		{
+			name: "credential helper",
+			path: "auth token",
+			key:  "",
+		},
+		{
+			name: "docker credential helper",
+			path: "auth docker token",
+			key:  "",
+		},
+		{
+			name: "self exec",
+			path: "bundle deploy",
+			key:  "DATABRICKS_CLI_SELF_EXEC",
+		},
+		{
+			name: "skills command",
+			path: "skills read",
+			key:  "",
+		},
+		{
+			name: "hint exempt command",
+			path: "version",
+			key:  "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var override []string
+			if tc.key != "" {
+				override = []string{tc.key, "1"}
+			}
+			got, kinds := contextualHintOutput(t, tc.path, override...)
+			assert.Empty(t, got)
+			assert.Empty(t, kinds)
+		})
+	}
+}
+
+func TestMaybeHint_ContextualNoOutputStreamStaysSilent(t *testing.T) {
+	// A bare context has no output stream, so nothing prints and nothing is logged.
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = withContextualSkills(ctx, dir)
+	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Empty(t, hintKinds(t, ctx))
+}
+
+func TestMaybeHint_ContextualThrottledLikeTheGenericHint(t *testing.T) {
+	// The throttle marker is the skills list one, so a second command in the
+	// same session prints nothing, whichever skill it maps to.
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+	setClaudeAgent(t)
+	ctx, stderr := claudeCtx(t, t.TempDir())
+	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
+	ctx = withContextualSkills(ctx, dir)
+	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+	stderr.Reset()
+	MaybeHint(ctx, commandAt("bundle deployment bind"), noPluginRecorded)
+	assert.Empty(t, stderr.String())
+}
+
+func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+	setClaudeAgent(t)
+	setInstallsFor(t, true)
+	ctx, stderr := claudeCtx(t, t.TempDir())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = withContextualSkills(ctx, dir)
+	deferred := MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	require.NotNil(t, deferred)
+	assert.Empty(t, stderr.String())
+	deferred()
+	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+}

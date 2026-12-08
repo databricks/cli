@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -19,6 +20,17 @@ import (
 // suppression for definition (see cluster_policies.yml).
 func policyFamilyDefinition(familyID string) string {
 	return fmt.Sprintf(`{"policy_family":{"type":"fixed","value":%q}}`, familyID)
+}
+
+// clusterPolicyNotFound is the backend's error for a policy ID that names no policy.
+func clusterPolicyNotFound(policyID string) Response {
+	return Response{
+		StatusCode: 404,
+		Body: map[string]string{
+			"error_code": "RESOURCE_DOES_NOT_EXIST",
+			"message":    fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID),
+		},
+	}
 }
 
 func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
@@ -50,6 +62,24 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	policy.PolicyId = id
 	s.ClusterPolicies[id] = policy
 
+	// The backend grants the creator CAN_USE on a new policy.
+	creatorName := userForToken(req.Token).UserName
+	creator := iam.AccessControlResponse{
+		DisplayName:    creatorName,
+		AllPermissions: []iam.Permission{{PermissionLevel: "CAN_USE", ForceSendFields: []string{"Inherited"}}},
+	}
+	if creatorName == TestUserSP.UserName {
+		creator.ServicePrincipalName = creatorName
+	} else {
+		creator.UserName = creatorName
+	}
+	objectID := "/cluster-policies/" + id
+	s.Permissions[objectID] = iam.ObjectPermissions{
+		ObjectId:          objectID,
+		ObjectType:        "cluster-policy",
+		AccessControlList: []iam.AccessControlResponse{creator},
+	}
+
 	return Response{Body: compute.CreatePolicyResponse{PolicyId: id}}
 }
 
@@ -75,7 +105,7 @@ func (s *FakeWorkspace) ClusterPoliciesGet(req Request, policyId string) any {
 
 	policy, ok := s.ClusterPolicies[policyId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(policyId)
 	}
 
 	return Response{Body: policy}
@@ -91,7 +121,7 @@ func (s *FakeWorkspace) ClusterPoliciesEdit(req Request) any {
 
 	policy, ok := s.ClusterPolicies[request.PolicyId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(request.PolicyId)
 	}
 
 	// Edit is a full replace of the writable fields; server-set fields
@@ -120,57 +150,12 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 	defer s.LockUnlock()()
 
 	if _, ok := s.ClusterPolicies[request.PolicyId]; !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(request.PolicyId)
 	}
 
 	delete(s.ClusterPolicies, request.PolicyId)
 
 	return Response{}
-}
-
-// policyElement is the part of a cluster policy element the fake applies. The backend
-// supports more element types, but only these two fields materialize a value:
-// "fixed" elements set Value, every limiting type ("allowlist", "blocklist", "regex",
-// "range", "unlimited") may carry DefaultValue. "forbidden" only rejects and is ignored here.
-type policyElement struct {
-	Type         string `json:"type"`
-	Value        any    `json:"value"`
-	DefaultValue any    `json:"defaultValue"`
-}
-
-// effectiveValue returns the value this element materializes into a spec that omits the
-// attribute, or nil if it materializes none. Mirrors the backend: "fixed" applies whether
-// or not the request sets apply_policy_default_values, "defaultValue" only when it does.
-// Pinned against a real workspace by
-// acceptance/bundle/resources/jobs/cluster_policy (fixed_addition, default_flag).
-func (e policyElement) effectiveValue(applyDefaults bool) any {
-	if e.Type == "fixed" {
-		return e.Value
-	}
-	if applyDefaults {
-		return e.DefaultValue
-	}
-	return nil
-}
-
-// clusterPolicyValues returns the values the policy supplies, keyed by the policy's
-// attribute path (e.g. "spark_version", "custom_tags.CostCenter").
-func (s *FakeWorkspace) clusterPolicyValues(policyID string, applyDefaults bool) map[string]any {
-	policy, ok := s.ClusterPolicies[policyID]
-	if !ok {
-		return nil
-	}
-	var elements map[string]policyElement
-	if err := json.Unmarshal([]byte(policy.Definition), &elements); err != nil {
-		return nil
-	}
-	values := make(map[string]any, len(elements))
-	for path, element := range elements {
-		if value := element.effectiveValue(applyDefaults); value != nil {
-			values[path] = value
-		}
-	}
-	return values
 }
 
 // applyClusterPolicy fills in attributes the request omitted from the policy attached via
@@ -185,8 +170,12 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	if policyID == "" {
 		return ""
 	}
-	values := s.clusterPolicyValues(policyID, applyDefaults)
-	if len(values) == 0 {
+	policy, ok := s.ClusterPolicies[policyID]
+	if !ok {
+		return ""
+	}
+	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
+	if err != nil || len(definition) == 0 {
 		return ""
 	}
 
@@ -207,13 +196,17 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	// every key present, which makes fields the backend omits (e.g. the Jobs API dropping
 	// apply_policy_default_values) serialize as explicit zeros.
 	patch := map[string]any{}
-	for _, path := range slices.Sorted(maps.Keys(values)) {
-		value := values[path]
+	for _, path := range slices.Sorted(maps.Keys(definition)) {
+		element := definition[path]
+		value := element.EffectiveValue(applyDefaults)
+		if value == nil {
+			continue
+		}
 		segments := strings.Split(path, ".")
 		if existing, ok := lookup(doc, segments); ok {
 			// A "fixed" element enforces its value as well as supplying it; anything else
 			// only supplies a default, which the request is free to override.
-			if s.isFixed(policyID, path) && !reflect.DeepEqual(existing, value) {
+			if element.Type == "fixed" && !clusterpolicy.ValueEquals(value, existing) {
 				// Message shape copied from the real backend for a nested attribute
 				// ("custom_tags, CostCenter must be ..."); the wording for a top-level
 				// attribute has not been observed, so it is only approximated here.
@@ -232,15 +225,6 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		_ = json.Unmarshal(raw, spec)
 	}
 	return ""
-}
-
-// isFixed reports whether the policy's element at path is a "fixed" element.
-func (s *FakeWorkspace) isFixed(policyID, path string) bool {
-	var elements map[string]policyElement
-	if err := json.Unmarshal([]byte(s.ClusterPolicies[policyID].Definition), &elements); err != nil {
-		return false
-	}
-	return elements[path].Type == "fixed"
 }
 
 // lookup returns the value at the given key path in doc.

@@ -1,0 +1,18 @@
+
+>>> [CLI] bundle deploy
+Bundle "dashboard watch error" path: /Workspace/Users/[USERNAME]/.bundle/dashboard watch error/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard watch error/default/files...
+Created dashboards.test_dashboard
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fault.py GET /api/2.0/workspace/get-status 404 0 1000 RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/lakeview/dashboards/* 404 3 1 RESOURCE_DOES_NOT_EXIST
+>>> musterr [CLI] bundle generate dashboard --resource test_dashboard --watch --force
+Writing dashboard to dash.lvdash.json
+Error: Fault injected by test. (404 RESOURCE_DOES_NOT_EXIST)
+
+>>> print_requests.py --get --oneline //api/2.0/lakeview //api/2.0/workspace/get-status
+{"method": "GET", "path": "/api/2.0/lakeview/dashboards/[DASHBOARD_ID]"}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Users/[USERNAME]/.bundle/dashboard watch error/default/resources/test dashboard.lvdash.json"}}

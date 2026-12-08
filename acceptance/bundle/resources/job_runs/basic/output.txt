@@ -1,5 +1,6 @@
 
 === deploy triggers exactly one run
+
 >>> [CLI] bundle validate
 Name: job-runs-basic
 Target: default
@@ -32,6 +33,7 @@ Resources:
       URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "job-runs-basic" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-basic/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-basic/default/files...
 Created jobs.my_job
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
@@ -65,6 +67,7 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[MY_JOB_ID]?w=[WORKSPACE_ID]
 
 === exactly one run-now request was made
+
 >>> print_requests.py //jobs/run-now
 {
   "method": "POST",
@@ -76,6 +79,7 @@ Resources:
 }
 
 === the triggered run id is stored in state, without result_state
+
 >>> read_state.py job_runs my_run id result_state
 job_runs my_run id='[MY_RUN_ID]' result_state=None
 

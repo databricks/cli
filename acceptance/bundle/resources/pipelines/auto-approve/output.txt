@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-pipeline-deploy-then-remove-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.foo
 Created pipelines.bar
@@ -7,6 +8,7 @@ Files: 6 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the pipeline is created
+
 >>> [CLI] pipelines get [UUID]
 {
   "spec": {
@@ -29,11 +31,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== Assert the job is created{
+=== Assert the job is created
+{
   "name": "test-bundle-job-[UNIQUE_NAME]"
 }
 
 === Remove resources from configuration.
+
 >>> rm resources.yml
 
 >>> [CLI] bundle plan
@@ -43,7 +47,8 @@ delete pipelines.bar
 Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged
 
 === Try to redeploy the bundle - should fail without --auto-approve
->>> errcode [CLI] bundle deploy
+
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 
 This action will result in the deletion or recreation of the following Lakeflow Spark Declarative Pipelines along with the
@@ -56,8 +61,6 @@ Deleting data assets such as schemas, pipelines, or volumes may cause permanent 
 To proceed, use --auto-approve after reviewing the plan above.
 
 Files: 0 uploaded, 1 deleted
-
-Exit code: 1
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

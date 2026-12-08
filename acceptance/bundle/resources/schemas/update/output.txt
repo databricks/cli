@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.schema1
 Files: 1 uploaded, 0 deleted
@@ -18,6 +19,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 schemas schema1 id='main.myschema' name='myschema' catalog_name='main' comment='COMMENT1'
 
 === Update comment and re-deploy
+
 >>> update_file.py databricks.yml COMMENT1 COMMENT2
 
 >>> [CLI] bundle deploy
@@ -33,6 +35,7 @@ json.body.comment = "COMMENT2";
 schemas schema1 id='main.myschema' name='myschema' catalog_name='main' comment='COMMENT2'
 
 === Restore comment to original value and re-deploy
+
 >>> update_file.py databricks.yml COMMENT2 COMMENT1
 
 >>> [CLI] bundle deploy

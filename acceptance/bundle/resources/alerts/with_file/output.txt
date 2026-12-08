@@ -32,6 +32,7 @@
 }
 
 >>> [CLI] bundle deploy
+Bundle "alerts-with-file-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-[UNIQUE_NAME]/default/files...
 Created alerts.myalert
 Files: 3 uploaded, 0 deleted
@@ -68,6 +69,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === assert that the uploaded alert file is the same as the local one
+
 >>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-[UNIQUE_NAME]/default/resources/myalert.dbalert.json
 
 >>> diff local_normalized.json exported_normalized.json

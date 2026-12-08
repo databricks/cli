@@ -1,6 +1,8 @@
 
 === deploy hashes the matched files
+
 >>> [CLI] bundle deploy
+Bundle "job-runs-on-file-change-glob" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-glob/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-glob/default/files...
 Created jobs.my_job
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
@@ -17,7 +19,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][0]",
     "job_id": [MY_JOB_ID]
   }
 }
@@ -55,7 +57,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }
@@ -127,10 +129,12 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 }
 
 === editing a gitignored file does not re-fire
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === removing one pattern does not re-fire
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 

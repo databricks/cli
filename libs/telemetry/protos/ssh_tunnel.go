@@ -27,7 +27,7 @@ const (
 // the tunnel was established: use is_success to separate a failed connection attempt from a
 // session that connected and was later cut short, and this field for the cause of either.
 //
-// IDE_SSH_EXTENSION_MISSING was retired in favour of the four IDE_SSH_EXTENSION_* categories
+// IDE_SSH_EXTENSION_MISSING was retired in favor of the four IDE_SSH_EXTENSION_* categories
 // below: it reported all four outcomes as one, and they call for different fixes. Rows written
 // before the split still carry it, so a query spanning that release has to accept both.
 type SshTunnelErrorCategory string
@@ -38,6 +38,11 @@ const (
 	// The IDE's shell command ("code"/"cursor") is not on PATH. A permanent per-machine
 	// condition rather than a transient failure, so it is distinguished from the rest.
 	SshTunnelErrorCategoryIDECommandNotOnPath SshTunnelErrorCategory = "IDE_COMMAND_NOT_ON_PATH"
+
+	// The IDE command override (DATABRICKS_SSH_IDE_COMMAND, set by the VS Code extension) names
+	// a command that can't be run. Distinct from IDE_COMMAND_NOT_ON_PATH because it points at
+	// whatever set the override rather than at the user's PATH.
+	SshTunnelErrorCategoryIDECommandOverrideInvalid SshTunnelErrorCategory = "IDE_COMMAND_OVERRIDE_INVALID"
 
 	// The IDE's installed-extension list could not be read, so whether the Remote SSH
 	// extension was present is unknown. Distinct from the install failures below because it
@@ -155,6 +160,11 @@ type SshTunnelEvent struct {
 
 	// Whether the connection was successful.
 	IsSuccess bool `json:"is_success"`
+
+	// Serverless environment version the SSH server job is submitted with: the
+	// --environment-version value or the CLI default. Unset for dedicated clusters and
+	// for a custom base environment, which carries its own version.
+	EnvironmentVersion int `json:"environment_version,omitempty"`
 
 	// Whether a serverless usage policy was set via --usage-policy-id.
 	// Only the presence is recorded, not the policy ID itself.

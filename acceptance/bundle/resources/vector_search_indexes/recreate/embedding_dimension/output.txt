@@ -1,6 +1,8 @@
 
 === Initial deployment
+
 >>> [CLI] bundle deploy
+Bundle "deploy-vs-index-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.my_endpoint
 Created vector_search_indexes.my_index
@@ -10,6 +12,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --get --unique //vector-search/indexes
 
 === Change embedding_dimension (should trigger recreation)
+
 >>> update_file.py databricks.yml embedding_dimension: 768 embedding_dimension: 384
 
 >>> [CLI] bundle plan

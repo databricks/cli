@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "config-remote-sync-recreate" path: /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-recreate/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-recreate/default/files...
 Created pipelines.foo
 Files: 1 uploaded, 0 deleted
@@ -35,5 +36,6 @@ Resource: resources.pipelines.foo
     "resource_pipeline_ids": [
       "[FOO_ID]"
     ]
-  }
+  },
+  "in_git_repo": false
 }

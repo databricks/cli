@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle deploy
 Building my_test_code...
+Bundle "environment_key_extras" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.some_other_job
@@ -8,6 +9,7 @@ Files: 13 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The environment dependency keeps its [train] extras suffix
+
 >>> [CLI] jobs get [SOME_OTHER_JOB_ID]
 [
   "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl[train]"

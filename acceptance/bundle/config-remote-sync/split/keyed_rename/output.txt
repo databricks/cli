@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.rename_job
 Created jobs.shift_job
@@ -5,6 +6,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename a task defined in both blocks and a target-only task
+
 === Sync
 Detected changes in 1 resource(s):
 
@@ -46,6 +48,7 @@ Resource: resources.jobs.rename_job
 1
 
 === Remove a task and rename a later one in the same run, single block
+
 === Sync
 Detected changes in 1 resource(s):
 
@@ -75,29 +78,22 @@ Resource: resources.jobs.shift_job
 1
 
 === Rename the two-block task AND edit one of its fields in the same run
+
 === Sync
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.rename_job unapplied, listed below with their reasons.
+No changes could be synced.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.rename_job
-  tasks[task_key='a_shared']: remove
-  tasks[task_key='b_shared']: add
-  tasks[task_key='z_solo']: replace
+  tasks[task_key='a_shared']: skip (a split element cannot be removed and recreated at once)
+  tasks[task_key='b_shared']: skip (a split element cannot be removed and recreated at once)
 
 
 
 === Left unapplied: the split is intact and timeout_seconds stays target-scoped
 
 >>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -37,5 +37,5 @@
-             - task_key: a_shared
-               timeout_seconds: 45
--            - task_key: z_solo
--              notebook_task:
-+            - notebook_task:
-                 notebook_path: /Users/{{workspace_user_name}}/solo
-+              task_key: z_solo
 
 >>> grep -c task_key: a_shared databricks.yml
 2

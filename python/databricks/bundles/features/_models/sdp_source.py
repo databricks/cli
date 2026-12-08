@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrList, VariableOrOptional
+from databricks.bundles.features._models.date_partition import (
+    DatePartition,
+    DatePartitionParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -28,6 +32,15 @@ class SdpSource:
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
     """
 
+    date_partition: VariableOrOptional[DatePartition] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration for the output table.
+    Exact event-time filters still apply. Retained even before the output table exists.
+    Partition/event-time skew must be within the source's settling delay.
+    """
+
     filter_condition: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
@@ -42,7 +55,7 @@ class SdpSource:
     [Private Preview] The full three-part names of the tables the pipeline reads from. Required to materialize this
     feature with a TableTrigger, which starts a run when these tables update. Each table must exist
     when the feature is created. Feature Store doesn't confirm that the pipeline reads from these
-    tables. At most 100 tables.
+    tables. At most 25 tables.
     """
 
     output_table: VariableOrOptional[str] = None
@@ -93,6 +106,15 @@ class SdpSourceDict(TypedDict, total=False):
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
     """
 
+    date_partition: VariableOrOptional[DatePartitionParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration for the output table.
+    Exact event-time filters still apply. Retained even before the output table exists.
+    Partition/event-time skew must be within the source's settling delay.
+    """
+
     filter_condition: VariableOrOptional[str]
     """
     :meta private: [EXPERIMENTAL]
@@ -107,7 +129,7 @@ class SdpSourceDict(TypedDict, total=False):
     [Private Preview] The full three-part names of the tables the pipeline reads from. Required to materialize this
     feature with a TableTrigger, which starts a run when these tables update. Each table must exist
     when the feature is created. Feature Store doesn't confirm that the pipeline reads from these
-    tables. At most 100 tables.
+    tables. At most 25 tables.
     """
 
     output_table: VariableOrOptional[str]

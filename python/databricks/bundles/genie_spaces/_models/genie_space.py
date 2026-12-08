@@ -7,10 +7,7 @@ from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrList, VariableOrOptional
-from databricks.bundles.genie_spaces._models.lifecycle import (
-    Lifecycle,
-    LifecycleParam,
-)
+from databricks.bundles.genie_spaces._models.lifecycle import Lifecycle, LifecycleParam
 from databricks.bundles.genie_spaces._models.permission import (
     Permission,
     PermissionParam,
@@ -53,7 +50,7 @@ class GenieSpace(Resource):
 
     serialized_space: VariableOrOptional[Any] = None
     """
-    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshalled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
+    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshaled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
     """
 
     title: VariableOrOptional[str] = None
@@ -106,7 +103,7 @@ class GenieSpaceDict(TypedDict, total=False):
 
     serialized_space: VariableOrOptional[Any]
     """
-    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshalled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
+    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshaled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
     """
 
     title: VariableOrOptional[str]

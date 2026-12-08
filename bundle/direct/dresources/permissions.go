@@ -21,6 +21,7 @@ var permissionResourceToObjectType = map[string]string{
 	"instance_pools":          "/instance-pools/",
 	"dashboards":              "/dashboards/",
 	"genie_spaces":            "/genie/",
+	"genie_agents":            "/genie/",
 	"database_instances":      "/database-instances/",
 	"postgres_projects":       "/database-projects/",
 	"jobs":                    "/jobs/",
@@ -234,6 +235,16 @@ func (r *ResourcePermissions) DoCreate(ctx context.Context, newState *Permission
 		return "", nil, retrySafe(err)
 	}
 
+	return newState.ObjectID, nil, nil
+}
+
+// DoUpdateWithID records the new ID when the parent is recreated under a new ID. Otherwise
+// DoRead keeps reading the permissions of the old object and every later plan reports an update.
+func (r *ResourcePermissions) DoUpdateWithID(ctx context.Context, id string, newState *PermissionsState, entry *PlanEntry) (string, *PermissionsState, error) {
+	_, err := r.DoUpdate(ctx, id, newState, entry)
+	if err != nil {
+		return "", nil, err
+	}
 	return newState.ObjectID, nil, nil
 }
 

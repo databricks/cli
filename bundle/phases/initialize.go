@@ -116,6 +116,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Resolves and sets values for bundle variables in the following order: from environment variables, from variable files and then defaults
 		mutator.SetVariables(),
 
+		// Reads (dynamic): * (strings) (searches for references to variables)
+		// Updates (dynamic): variables.*.sensitive (marks variables used as the value of a sensitive resource field)
+		// Rejects references to sensitive variables outside sensitive resource fields and other sensitive variables.
+		// Runs after SetVariables so values passed via --var, environment or file are checked too, and before
+		// any resolution while references are still visible.
+		validate.SensitiveVariableReferences(),
+
 		// Reads (dynamic): variables.*.lookup (checks for variable references in lookup fields)
 		// Updates (dynamic): variables.*.lookup (resolves variable references in lookup fields)
 		// Prevents circular references between lookup variables
@@ -158,6 +165,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),
+
+		// Store job_runs on_value_change values in triggers_state. Must run after
+		// PythonMutator: triggers_state is not declared by the PyDABs JobRunLifecycle
+		// model, so exposing it to Python would fail resource loading.
+		mutator.ResolveJobRunValueTriggers(),
 
 		// Compute resources.volumes.*.volume_path and resolve references to it. Must run after
 		// PythonMutator: volume_path is computed and read-only, not declared by the PyDABs Volume
@@ -202,6 +214,16 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Reject configured job_runs.idempotency_token; the CLI sets it on run-now.
 		validate.ValidateJobRunIdempotencyToken(),
+
+		// Reads (dynamic): resources.*.*
+		// Records in telemetry whether a resource key contains "*", which --select patterns
+		// match like any other character.
+		// Runs after PythonMutator so resources defined in Python are checked too.
+		mutator.CollectStarResourceKeyTelemetry(),
+
+		// Reads (dynamic): resources.postgres_data_apis.*
+		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
+		validate.PostgresDataApiSettings(),
 
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
@@ -268,4 +290,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Executes the post_init script hook defined in the bundle configuration
 		scripts.Execute(config.ScriptPostInit),
 	)
+
+	// Variables have their final values now; record them for the fields that
+	// were set through a ${var.*} reference.
+	b.Bitmap.ResolveVariables(b.Config.Value())
 }

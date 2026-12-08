@@ -11,12 +11,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/apps/manifest"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -27,16 +28,28 @@ const DefaultAppDescription = "A Databricks App powered by AppKit"
 
 // Brand palette — tuned for legibility on both light and dark terminals.
 var (
-	colorRed    = lipgloss.Color("#E84040") // Bright Databricks red
-	colorGray   = lipgloss.Color("#A1A1AA") // Light gray, legible on dark backgrounds
-	colorYellow = lipgloss.Color("#FFAB00") // Databricks yellow / amber
-	colorOrange = lipgloss.Color("#FF5F40") // Databricks orange (code blocks)
-	colorDimmed = lipgloss.AdaptiveColor{Light: "#A1A1AA", Dark: "#52525B"}
+	colorRed    cmdio.Color = lipgloss.Color("#E84040") // Bright Databricks red
+	colorGray   cmdio.Color = lipgloss.Color("#A1A1AA") // Light gray, legible on dark backgrounds
+	colorYellow cmdio.Color = lipgloss.Color("#FFAB00") // Databricks yellow / amber
+	colorOrange cmdio.Color = lipgloss.Color("#FF5F40") // Databricks orange (code blocks)
+
+	colorDimmedLight cmdio.Color = lipgloss.Color("#A1A1AA")
+	colorDimmedDark  cmdio.Color = lipgloss.Color("#52525B")
 )
 
+// Theme is the huh theme handed to appkit prompt forms and fields.
+type Theme = huh.Theme
+
 // AppkitTheme returns a custom theme for appkit prompts.
-func AppkitTheme() *huh.Theme {
-	t := huh.ThemeBase()
+func AppkitTheme() Theme {
+	return huh.ThemeFunc(appkitStyles)
+}
+
+// appkitStyles builds the appkit styles on top of huh's base theme for a known
+// background.
+func appkitStyles(isDark bool) *huh.Styles {
+	lightDark := cmdio.LightDark(isDark)
+	t := huh.ThemeBase(isDark)
 
 	t.Focused.Title = t.Focused.Title.Foreground(colorRed).Bold(true)
 	t.Focused.Description = t.Focused.Description.Foreground(colorGray)
@@ -52,7 +65,7 @@ func AppkitTheme() *huh.Theme {
 		BorderTop(false).BorderBottom(false).
 		BorderForeground(colorYellow)
 	t.Focused.BlurredButton = t.Focused.BlurredButton.
-		Foreground(colorDimmed).
+		Foreground(lightDark(colorDimmedLight, colorDimmedDark)).
 		Background(lipgloss.Color("")).
 		Bold(false)
 
@@ -296,7 +309,7 @@ func PromptForProjectName(ctx context.Context, outputDir string) (string, error)
 	theme := AppkitTheme()
 
 	var name string
-	err := huh.NewInput().
+	err := cmdio.RunHuhField(ctx, huh.NewInput().
 		Title("App name").
 		Description("lowercase letters, numbers, hyphens (max 26 chars)").
 		Placeholder("my-app").
@@ -304,8 +317,7 @@ func PromptForProjectName(ctx context.Context, outputDir string) (string, error)
 		Validate(func(s string) error {
 			return validateProjectNameForPrompt(s, outputDir)
 		}).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return "", err
 	}
@@ -317,7 +329,7 @@ func PromptForProjectName(ctx context.Context, outputDir string) (string, error)
 // PromptScaffoldLocation asks where the new app should be scaffolded when the
 // current directory is suitable for in-place use. Defaults to a new
 // subdirectory so users who hit Enter through the prompts get today's
-// behaviour. Returns true when the user opts in to in-place scaffolding.
+// behavior. Returns true when the user opts in to in-place scaffolding.
 func PromptScaffoldLocation(ctx context.Context, basename string) (bool, error) {
 	theme := AppkitTheme()
 
@@ -327,15 +339,14 @@ func PromptScaffoldLocation(ctx context.Context, basename string) (bool, error) 
 	)
 
 	choice := locSubdir
-	err := huh.NewSelect[string]().
+	err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 		Title("Where should we create the app?").
 		Options(
 			huh.NewOption("Create a new subdirectory", locSubdir),
 			huh.NewOption(fmt.Sprintf("Use the current directory (%q)", basename), locCurrent),
 		).
 		Value(&choice).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return false, err
 	}
@@ -353,12 +364,11 @@ func PromptForDeployAndRun(ctx context.Context) (deploy bool, runMode RunMode, e
 	theme := AppkitTheme()
 
 	// Deploy after creation?
-	err = huh.NewConfirm().
+	err = cmdio.RunHuhField(ctx, huh.NewConfirm().
 		Title("Deploy after creation?").
 		Description("Run 'databricks apps deploy' after setup").
 		Value(&deploy).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return false, RunModeNone, err
 	}
@@ -379,13 +389,12 @@ func PromptForDeployAndRun(ctx context.Context) (deploy bool, runMode RunMode, e
 
 	// Run the app?
 	runModeStr := string(RunModeNone)
-	err = huh.NewSelect[string]().
+	err = cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 		Title("Run the app after creation?").
 		Description("Choose how to start the development server").
 		Options(runOptions...).
 		Value(&runModeStr).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return false, RunModeNone, err
 	}
@@ -423,14 +432,13 @@ func promptFromListWithLabel(ctx context.Context, title, emptyMessage string, it
 		labels[it.ID] = it.Label
 	}
 	var selected string
-	err := huh.NewSelect[string]().
+	err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 		Title(title).
 		Description(fmt.Sprintf("%d available — / to filter", len(items))).
 		Options(options...).
 		Value(&selected).
 		Height(8).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return "", "", err
 	}
@@ -489,13 +497,12 @@ func getFetcherByKey(ctx context.Context, cacheKey, spinnerMsg string, fallbackC
 func promptManualInput(ctx context.Context, title string, prefetchedLabels []string) (string, error) {
 	theme := AppkitTheme()
 	var value string
-	err := huh.NewInput().
+	err := cmdio.RunHuhField(ctx, huh.NewInput().
 		Title(title).
 		Placeholder("Type a name or ID").
 		Suggestions(prefetchedLabels).
 		Value(&value).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return "", err
 	}
@@ -546,14 +553,13 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 		}
 
 		var selected string
-		err := huh.NewSelect[string]().
+		err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 			Title(title).
 			Description(desc).
 			Options(options...).
 			Value(&selected).
 			Height(8).
-			WithTheme(theme).
-			Run()
+			WithTheme(theme))
 		if err != nil {
 			return "", "", err
 		}
@@ -852,6 +858,39 @@ func PromptForUCFunction(ctx context.Context, r manifest.Resource, required bool
 	return promptUCResource(ctx, r, required, "UC Function", "Fetching functions...", ListFunctionsInSchema)
 }
 
+const browseCatalogsID = "__browse_catalogs__"
+
+// listSystemAIModelServices lists system.ai model services plus the browse entry; no access yields only the latter.
+func listSystemAIModelServices(ctx context.Context) (*PagedFetcher, error) {
+	items, err := ListModelServicesInSchema(ctx, "system", "ai")
+	if errors.Is(err, apierr.ErrPermissionDenied) || errors.Is(err, apierr.ErrNotFound) {
+		items, err = nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &PagedFetcher{Items: append(items, ListItem{ID: browseCatalogsID, Label: "Browse other catalogs..."})}, nil
+}
+
+// PromptForModelService opens on system.ai, since paging to the system catalog is slow in large workspaces.
+func PromptForModelService(ctx context.Context, r manifest.Resource, required bool) (map[string]string, error) {
+	f, err := getFetcherByKey(ctx, cacheKeySystemAIModels, "Fetching model services...", listSystemAIModelServices)
+	if err != nil {
+		return nil, err
+	}
+	value := browseCatalogsID
+	if len(f.Items) > 1 {
+		value, err = PromptFromList(ctx, resourceTitle("Select Model Service", r), "", f.Items, required)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if value == browseCatalogsID {
+		return promptUCResource(ctx, r, required, "Model Service", "Fetching model services...", ListModelServicesInSchema)
+	}
+	return singleValueResult(r, value), nil
+}
+
 // PromptForUCConnection shows a picker for UC connections.
 func PromptForUCConnection(ctx context.Context, r manifest.Resource, required bool) (map[string]string, error) {
 	title := resourceTitle("Select UC Connection", r)
@@ -1091,7 +1130,7 @@ func stripEllipsis(s string) string {
 
 // RunWithSpinnerCtx runs a function while showing a spinner with the given title.
 // On success, prints a styled checkmark completion line.
-// The spinner stops and the function returns early if the context is cancelled.
+// The spinner stops and the function returns early if the context is canceled.
 // Panics in the action are recovered and returned as errors.
 func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) error {
 	spinner := cmdio.NewSpinner(ctx)
@@ -1117,7 +1156,7 @@ func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) e
 	case <-ctx.Done():
 		spinner.Close()
 		// Wait for action goroutine to complete to avoid orphaned goroutines.
-		// For exec.CommandContext, the process is killed when context is cancelled.
+		// For exec.CommandContext, the process is killed when context is canceled.
 		<-done
 		return ctx.Err()
 	}
@@ -1135,7 +1174,7 @@ func ListAllApps(ctx context.Context) ([]apps.App, error) {
 }
 
 // PromptForAppSelection shows a picker to select an existing app.
-// Returns the selected app name or error if cancelled/no apps found.
+// Returns the selected app name or error if canceled/no apps found.
 func PromptForAppSelection(ctx context.Context, title string) (string, error) {
 	if !cmdio.IsPromptSupported(ctx) {
 		return "", errors.New("--name is required in non-interactive mode")
@@ -1173,14 +1212,13 @@ func PromptForAppSelection(ctx context.Context, title string) (string, error) {
 	}
 
 	var selected string
-	err = huh.NewSelect[string]().
+	err = cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 		Title(title).
 		Description(fmt.Sprintf("%d apps found — / to filter", len(existingApps))).
 		Options(options...).
 		Value(&selected).
 		Height(8).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return "", err
 	}

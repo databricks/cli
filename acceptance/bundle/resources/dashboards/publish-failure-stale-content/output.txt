@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "update-publish-failure-stale-content" path: /Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default/files...
 Created dashboards.dashboard1
 Files: 3 uploaded, 0 deleted
@@ -33,8 +34,6 @@ API error_code: INJECTED
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
-
-Exit code: 1
 
 >>> print_requests.py //lakeview/dashboards
 {
@@ -107,8 +106,6 @@ before proceeding with the deployment.
 To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
-
-Exit code: 1
 
 >>> print_requests.py //lakeview/dashboards
 

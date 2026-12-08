@@ -21,6 +21,7 @@ Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-generate-bind-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-generate-bind-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-generate-bind-[UNIQUE_NAME]/files...
 Updated jobs.test_job_key
 Files: 5 uploaded, 0 deleted
@@ -35,12 +36,12 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 === Check that job is bound and does not exist after bundle is destroyed:
->>> errcode [CLI] jobs get [JOB_ID] --output json
+
+>>> musterr [CLI] jobs get [JOB_ID] --output json
 Error: Job [JOB_ID] does not exist.
 
-Exit code: 1
-
 === Delete the tmp folder:
+
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/python-[UNIQUE_NAME]/test
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/python-[UNIQUE_NAME]

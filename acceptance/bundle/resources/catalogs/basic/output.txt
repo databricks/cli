@@ -1,12 +1,15 @@
 
 === Deploy bundle with catalog
+
 >>> [CLI] bundle deploy
+Bundle "uc-catalog-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created catalogs.test_catalog
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the catalog is created
+
 >>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
 {
   "name": "test_catalog_[UNIQUE_NAME]",
@@ -17,7 +20,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Update catalog comment
+
 === Redeploy with updated comment
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Updated catalogs.test_catalog
@@ -25,6 +30,7 @@ Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Assert the catalog comment is updated
+
 >>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
 {
   "name": "test_catalog_[UNIQUE_NAME]",
@@ -32,6 +38,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 }
 
 === Test cleanup
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.catalogs.test_catalog

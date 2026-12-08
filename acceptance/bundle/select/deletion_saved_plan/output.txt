@@ -2,6 +2,7 @@
 === Initial deploy
 
 >>> [CLI] bundle deploy
+Bundle "select-del-plan-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/select-del-plan-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-del-plan-[UNIQUE_NAME]/default/files...
 Created jobs.gone
 Created jobs.keep
@@ -29,6 +30,7 @@ Resources: 0 created, 0 changed, 1 deleted, 0 unchanged, 1 not selected
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.keep

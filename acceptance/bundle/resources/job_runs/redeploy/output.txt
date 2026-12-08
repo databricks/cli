@@ -1,6 +1,8 @@
 
 === initial deploy triggers the first run
+
 >>> [CLI] bundle deploy
+Bundle "job-runs-redeploy" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-redeploy/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-redeploy/default/files...
 Created jobs.my_job
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
@@ -33,7 +35,7 @@ Resources:
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][0]",
     "job_id": [MY_JOB_ID],
     "job_parameters": {
       "env": "dev"
@@ -42,6 +44,7 @@ Resources:
 }
 
 === change the run configuration and redeploy
+
 >>> update_file.py databricks.yml env: dev env: prod
 
 >>> [CLI] bundle plan -o json
@@ -119,6 +122,7 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[MY_JOB_ID]?w=[WORKSPACE_ID]
 
 === the config change triggered a second, different run and left the previous one alone
+
 >>> print_requests.py --keep //jobs/runs/delete
 
 >>> print_requests.py //jobs/run-now
@@ -126,7 +130,7 @@ Resources:
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID],
     "job_parameters": {
       "env": "prod"

@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	envlib "github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -124,6 +126,7 @@ func applyProfileAuthPrecedence(ctx context.Context, cfg *config.Config, hasProf
 
 // Helper function to create an account client or prompt once if the given configuration is not valid.
 func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.AccountClient, error) {
+	httptransport.RetryReads(cfg)
 	a, err := databricks.NewAccountClient((*databricks.Config)(cfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
@@ -173,7 +176,9 @@ func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt 
 	// The picked profile resolves into its own config, not the caller's cfg.
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
-	a, err = databricks.NewAccountClient(&databricks.Config{Profile: profile})
+	pickedCfg := &config.Config{Profile: profile}
+	httptransport.RetryReads(pickedCfg)
+	a, err = databricks.NewAccountClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
 	}
@@ -205,10 +210,40 @@ func MustAnyClient(cmd *cobra.Command, args []string) (bool, error) {
 	return true, aerr
 }
 
+// bindHostMetadataLogger makes cfg's host-metadata resolution log through
+// ctx's logger. The SDK's EnsureResolved hands the resolver
+// context.Background(), so without this its log lines bypass the command's
+// logger, including the one a background resolution (aitools telemetry auth)
+// sets to keep its warnings out of the command's output. Only the logger is
+// carried over: the request keeps the SDK's context (user agent, no
+// cancellation), as before. The resolver is built when the SDK asks for it,
+// as the SDK itself does, so configs that never resolve a host build none.
+func bindHostMetadataLogger(ctx context.Context, cfg *config.Config) {
+	// Only main.go registers the factory (blank import of libs/hostmetadata),
+	// so it is nil in test binaries and other programs that use this package.
+	factory := config.DefaultHostMetadataResolverFactory
+	if factory == nil {
+		return
+	}
+	logger := log.GetLogger(ctx)
+	cfg.HostMetadataResolver = func(sdkCtx context.Context, host string) (*config.HostMetadata, error) {
+		resolve := factory(cfg)
+		if resolve == nil {
+			// The factory contract allows nil to fall through to the SDK's fetch.
+			resolve = cfg.DefaultHostMetadataResolver()
+		}
+		return resolve(log.NewContext(sdkCtx, logger), host)
+	}
+}
+
 func MustAccountClient(cmd *cobra.Command, args []string) error {
 	cfg := &config.Config{}
 	ctx := cmd.Context()
+	if shouldSkipTokenRefresh(ctx) {
+		cfg.Credentials = auth.CredentialsWithoutRefresh()
+	}
 	liteswap.Apply(ctx, cfg)
+	bindHostMetadataLogger(ctx, cfg)
 
 	// The command-line profile flag takes precedence over DATABRICKS_CONFIG_PROFILE.
 	pr, hasProfileFlag := profileFlagValue(cmd)
@@ -258,6 +293,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
 func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
+	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err == nil && cfg.Profile != "" && cfg.AccountID != "" &&
 		(cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
@@ -325,7 +361,9 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	// The picked profile resolves into its own config, not the caller's cfg.
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
-	w, err = databricks.NewWorkspaceClient(&databricks.Config{Profile: profile})
+	pickedCfg := &config.Config{Profile: profile}
+	httptransport.RetryReads(pickedCfg)
+	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
@@ -337,7 +375,11 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	cmd.SetContext(ctx)
 
 	cfg := &config.Config{}
+	if shouldSkipTokenRefresh(ctx) {
+		cfg.Credentials = auth.CredentialsWithoutRefresh()
+	}
 	liteswap.Apply(ctx, cfg)
+	bindHostMetadataLogger(ctx, cfg)
 
 	// The command-line profile flag takes precedence over DATABRICKS_CONFIG_PROFILE.
 	profile, hasProfileFlag := profileFlagValue(cmd)

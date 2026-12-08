@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // This file implements the `--override KEY=VALUE` flag. Overrides are applied to
@@ -45,11 +44,10 @@ type overrideEntry struct {
 	raw  string
 }
 
-// validateOverridePaths checks every dotted path against the runConfig schema
+// validateOverridePaths checks every dotted path against a config schema
 // before mutation, so an error names the exact --override key rather than the
 // re-decode's Go-type language.
-func validateOverridePaths(entries []overrideEntry) error {
-	schema := configSchema()
+func validateOverridePaths(entries []overrideEntry, schema configField) error {
 	for _, e := range entries {
 		if err := checkOverridePath(strings.Split(e.path, "."), schema, e.path); err != nil {
 			return err
@@ -65,14 +63,7 @@ func checkOverridePath(parts []string, node configField, fullPath string) error 
 	name := parts[0]
 	child, ok := findConfigChild(node.children, name)
 	if !ok {
-		names := make([]string, 0, len(node.children))
-		for _, c := range node.children {
-			if c.hidden {
-				continue
-			}
-			names = append(names, configLeafName(c.path))
-		}
-		slices.Sort(names)
+		names := visibleConfigChildNames(node)
 		return fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
 			fullPath, name, strings.Join(names, ", "))
 	}
@@ -100,7 +91,7 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 		root = document.Content[0]
 	}
 	if root.Kind != yaml.MappingNode {
-		return errors.New("run config must be a YAML mapping")
+		return errors.New("config must be a YAML mapping")
 	}
 
 	for _, e := range entries {

@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -32,6 +33,11 @@ const defaultDlRuntimeImage = "CLIENT-GPU-6"
 // aiRuntimeEnvironmentKey ties the task to the serverless environment that
 // carries the runtime channel.
 const aiRuntimeEnvironmentKey = "default"
+
+// workspaceBaseEnvironmentPrefix is the name prefix of every workspace base
+// environment, for example the Databricks-provided databricks_ai_v6 or a custom
+// dbe_<uuid>.
+const workspaceBaseEnvironmentPrefix = "workspace-base-environments/"
 
 // dlRuntimeImage resolves the bare runtime channel (config version, else env,
 // else default), always stripping the CLIENT-GPU- prefix.
@@ -49,7 +55,7 @@ func dlRuntimeImage(ctx context.Context, runtimeVersion string) string {
 func buildRunEnvironment(dlImage string, deps []string) *compute.Environment {
 	environment := &compute.Environment{}
 	if strings.HasPrefix(dlImage, databricksAIPrefix) {
-		environment.BaseEnvironment = "workspace-base-environments/" + dlImage
+		environment.BaseEnvironment = workspaceBaseEnvironmentPrefix + dlImage
 	} else {
 		environment.EnvironmentVersion = dlImage
 	}
@@ -136,10 +142,8 @@ type submittedContainer struct {
 }
 
 func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer) (int64, error) {
-	// None of these fields are modeled by the SDK's AiRuntimeTask, so a run that
-	// sets any of them has to go through the raw /api/2.2 body. priority_class only
-	// ever appears alongside a pool (validation enforces it), but route on
-	// all of them so none can be silently dropped.
+	// Pool selection and other fields need the raw /api/2.2 body. Priority is
+	// also injected there instead of being set on the typed task.
 	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 {
 		wait, err := w.Jobs.Submit(ctx, payload)
 		if err != nil {
@@ -219,10 +223,10 @@ func injectContainers(body map[string]any, containers []submittedContainer) erro
 	return nil
 }
 
-// injectPoolFields sets the pool-only fields the SDK does not model onto the
-// decoded submit body: priority_class rides directly on the ai_runtime_task,
-// while provisioned_capacity_id (the wire name for the pool) rides on the
-// deployment's compute spec. Each is set only when non-empty.
+// injectPoolFields sets pool-only fields on the decoded submit body:
+// priority_class rides directly on the ai_runtime_task, while
+// accelerator_pool_id rides on the deployment's compute spec. Each is set only
+// when non-empty.
 func injectPoolFields(body map[string]any, poolID, priorityClass string) error {
 	aiRuntimeTask, err := aiRuntimeTaskFromSubmitBody(body)
 	if err != nil {
@@ -244,7 +248,7 @@ func injectPoolFields(body map[string]any, poolID, priorityClass string) error {
 		if !ok {
 			return errors.New("AIR submit payload is missing deployment compute")
 		}
-		computeSpec["provisioned_capacity_id"] = poolID
+		computeSpec["accelerator_pool_id"] = poolID
 	}
 	return nil
 }
@@ -269,10 +273,10 @@ func aiRuntimeTaskFromSubmitBody(body map[string]any) (map[string]any, error) {
 
 // effectiveIdempotencyToken resolves the token sent to validation and submit:
 // the --idempotency-key flag wins, then the config's token, else a generated one.
-func effectiveIdempotencyToken(flag string, cfg *runConfig) string {
+func effectiveIdempotencyToken(flag string, configured *string) string {
 	token := flag
-	if token == "" && cfg.IdempotencyToken != nil {
-		token = *cfg.IdempotencyToken
+	if token == "" && configured != nil {
+		token = *configured
 	}
 	if token == "" {
 		token = uuid.New().String()
@@ -327,11 +331,13 @@ func stageRunArtifacts(ctx context.Context, launchWriter fileWriter, items []upl
 	return snap, err
 }
 
-// submitWorkload runs the submit happy path: ensure the experiment directory,
-// upload the launch artifacts, assemble the Jobs payload, and submit it. It
-// returns the new run_id and its dashboard URL. showProgress enables the stderr
+// submitWorkload runs the submit happy path: validate the config while uploading
+// the launch artifacts, ensure the experiment directory, assemble the Jobs
+// payload, and submit it. It
+// returns the new run_id and its dashboard URL, which carries the ?o= workspace
+// hint only when the workspace ID could be resolved. showProgress enables the stderr
 // staging spinner (text mode only).
-func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, configPath, idempotencyKey string, showProgress bool) (runID int64, dashboardURL string, err error) {
+func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, configPath, idempotencyKey string, showProgress bool) (runID int64, runURL string, err error) {
 	start := time.Now()
 	var snap snapshotResult
 	defer func() { logRunEvent(ctx, cfg, snap, runID, time.Since(start), err) }()
@@ -342,43 +348,9 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		return 0, "", err
 	}
 	containers := submittedContainers(cfg, funcDir)
-	token := effectiveIdempotencyToken(idempotencyKey, cfg)
-
-	// Validate server-side before uploading, so invalid configs leave no artifacts.
-	if err := preflightValidate(ctx, w, cfg, commandPath, containers, token); err != nil {
-		return 0, "", err
-	}
-
-	// Retain the local guard after backend validation so an unavailable endpoint
-	// cannot let a bad key reach upload or submission.
-	if err := validateIdempotencyToken(token); err != nil {
-		return 0, "", err
-	}
-
-	// Resolve the usage policy to its id next, so a bad name fails fast with a
-	// clear (caller-fixable) message before we upload any artifacts. Validation
-	// guarantees name and id are mutually exclusive: a literal id is used as-is, a
-	// name is resolved against the workspace.
-	usagePolicyID := ""
-	if cfg.UsagePolicyID != nil {
-		usagePolicyID = strings.TrimSpace(*cfg.UsagePolicyID)
-	}
-	if cfg.UsagePolicyName != nil {
-		usagePolicyID, err = resolveUsagePolicyIDByName(ctx, w, *cfg.UsagePolicyName)
-		if err != nil {
-			return 0, "", err
-		}
-	}
+	token := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 
 	deps, _ := cfg.inlineDependencies()
-
-	experimentDir := ""
-	if cfg.MLflowExperimentDirectory != nil {
-		experimentDir = *cfg.MLflowExperimentDirectory
-	}
-	if err := ensureExperimentDirectory(ctx, w, experimentDir); err != nil {
-		return 0, "", err
-	}
 
 	fc, err := filer.NewWorkspaceFilesClient(w, funcDir)
 	if err != nil {
@@ -403,12 +375,62 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		}
 	}
 
-	err = withSpinner(ctx, showProgress, "Staging run artifacts…", func() error {
-		var stageErr error
-		snap, stageErr = stageRunArtifacts(ctx, fc, items, stageSnapshot)
-		return stageErr
+	// Validate server-side while the run artifacts upload. The backend check does
+	// not read the uploaded files, so the two can overlap; submission waits for
+	// both, so an invalid config is never submitted. The first failure cancels
+	// the other side and is the one reported.
+	group, stagingCtx := errgroup.WithContext(ctx)
+	var validationUnavailable bool
+	group.Go(func() (err error) {
+		validationUnavailable, err = preflightValidate(stagingCtx, w, cfg, commandPath, containers, token)
+		return err
 	})
-	if err != nil {
+	group.Go(func() error {
+		return withSpinner(ctx, showProgress, "Staging run artifacts…", func() error {
+			var stageErr error
+			snap, stageErr = stageRunArtifacts(stagingCtx, fc, items, stageSnapshot)
+			return stageErr
+		})
+	})
+	var workspaceID int64
+	group.Go(func() error {
+		workspaceID = workspaceIDForRunLink(stagingCtx, w)
+		return nil
+	})
+	if err := group.Wait(); err != nil {
+		return 0, "", err
+	}
+	// Warn only after staging so the warning doesn't interleave with the spinner.
+	if validationUnavailable && cmdio.HasIO(ctx) {
+		cmdio.LogString(ctx, "Warning: server-side config validation was unavailable; continuing with submission.")
+	}
+
+	// Retain the local guard after backend validation so an unavailable endpoint
+	// cannot let a bad key reach submission.
+	if err := validateIdempotencyToken(token); err != nil {
+		return 0, "", err
+	}
+
+	// Resolve the usage policy to its id next, so a bad name fails with a clear
+	// (caller-fixable) message before submission. Validation guarantees name and
+	// id are mutually exclusive: a literal id is used as-is, a name is resolved
+	// against the workspace.
+	usagePolicyID := ""
+	if cfg.UsagePolicyID != nil {
+		usagePolicyID = strings.TrimSpace(*cfg.UsagePolicyID)
+	}
+	if cfg.UsagePolicyName != nil {
+		usagePolicyID, err = resolveUsagePolicyIDByName(ctx, w, *cfg.UsagePolicyName)
+		if err != nil {
+			return 0, "", err
+		}
+	}
+
+	experimentDir := ""
+	if cfg.MLflowExperimentDirectory != nil {
+		experimentDir = *cfg.MLflowExperimentDirectory
+	}
+	if err := ensureExperimentDirectory(ctx, w, experimentDir); err != nil {
 		return 0, "", err
 	}
 
@@ -416,11 +438,9 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	payload := buildSubmitPayload(cfg, commandPath, dlRuntimeImage(ctx, runtimeVersion), usagePolicyID, snap, deps)
 	payload.IdempotencyToken = token
 
-	// The pool id is sent on the wire as provisioned_capacity_id (the backend's
-	// name for a GPU pool); only the user-facing YAML field is pool_id.
 	poolID := ""
-	if cfg.Compute.PoolID != nil {
-		poolID = *cfg.Compute.PoolID
+	if selectedPoolID := cfg.Compute.AcceleratorPoolID; selectedPoolID != nil {
+		poolID = *selectedPoolID
 	}
 	priorityClass := ""
 	if cfg.Compute.PriorityClass != nil {
@@ -434,8 +454,30 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		return 0, "", err
 	}
 
-	dashboardURL = strings.TrimRight(w.Config.Host, "/") + "/jobs/runs/" + strconv.FormatInt(runID, 10)
-	return runID, dashboardURL, nil
+	return runID, dashboardURL(w.Config.Host, runID, workspaceID), nil
+}
+
+// workspaceIDLookupTimeout caps workspaceIDForRunLink.
+const workspaceIDLookupTimeout = 10 * time.Second
+
+// workspaceIDForRunLink returns the workspace ID for the run link's ?o= hint,
+// or 0 when it cannot be resolved. The link is a convenience, so the lookup
+// never fails a submission; it is capped, and callers run it before creating
+// the run, so that it cannot hold back a new run's ID either.
+func workspaceIDForRunLink(ctx context.Context, w *databricks.WorkspaceClient) int64 {
+	ctx, cancel := context.WithTimeout(ctx, workspaceIDLookupTimeout)
+	defer cancel()
+	id, err := auth.ResolveWorkspaceID(ctx, w)
+	if err != nil {
+		log.Debugf(ctx, "could not resolve workspace ID for the run link: %v", err)
+		return 0
+	}
+	workspaceID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		log.Debugf(ctx, "workspace ID %q for the run link is not numeric", id)
+		return 0
+	}
+	return workspaceID
 }
 
 func submittedContainers(cfg *runConfig, funcDir string) []submittedContainer {

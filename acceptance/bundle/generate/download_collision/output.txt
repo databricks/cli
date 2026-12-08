@@ -1,0 +1,33 @@
+
+=== job: notebook paths with no common directory
+
+>>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID] --key j
+Error: /Users/[USERNAME]/etl/main and /Shared/etl/main would both be saved as src/main.py; rename one of them in the workspace and update the task or library that refers to it
+
+>>> find.py --expect 0 ^(src|resources)/
+
+=== pipeline: libraries with the same name in different directories
+
+>>> musterr [CLI] bundle generate pipeline --existing-pipeline-id [UUID] --key p
+Error: /Workspace/Users/[USERNAME]/pl/bronze/load and /Workspace/Users/[USERNAME]/pl/silver/load would both be saved as src/load.py; rename one of them in the workspace and update the task or library that refers to it
+
+>>> find.py --expect 0 ^(src|resources)/
+
+=== job: two tasks running the same notebook
+
+>>> [CLI] bundle generate job --existing-job-id [JOB_ID_SAME] --key same
+File successfully saved to src/main.py
+Job configuration successfully saved to resources/same.job.yml
+
+>>> grep notebook_path resources/same.job.yml
+            notebook_path: ../src/main.py
+            notebook_path: ../src/main.py
+
+>>> [CLI] bundle validate
+Name: download_collision
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/download_collision/default
+
+Validation OK!

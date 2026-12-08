@@ -2,6 +2,7 @@
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
+Bundle "acc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
 Created model_serving_endpoints.my_endpoint
 Files: 3 uploaded, 0 deleted
@@ -34,6 +35,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === verify there's no persistent drift
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 

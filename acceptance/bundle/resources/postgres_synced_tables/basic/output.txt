@@ -28,14 +28,15 @@ Resources:
       Name: Test Project for Synced Table
   Postgres synced tables:
     my_table:
-      Name: ${resources.postgres_catalogs.my_catalog.catalog_id}.public.trips_synced
-      URL:  (not deployed)
+      Name: lakebase_test_[UNIQUE_NAME].public.trips_synced
+      URL:  [DATABRICKS_URL]/explore/data/lakebase_test_[UNIQUE_NAME]/public/trips_synced
   Schemas:
     pipeline_storage:
       Name: pipeline_storage_[UNIQUE_NAME]
       URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-synced-table-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-synced-table-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-synced-table-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
@@ -44,7 +45,7 @@ Created schemas.pipeline_storage
 Files: 0 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-synced-table synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced
+>>> retry [CLI] postgres get-synced-table synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced
 {
   "name": "synced_tables/lakebase_test_[UNIQUE_NAME].public.trips_synced",
   "unity_catalog_provisioning_state": "ACTIVE"

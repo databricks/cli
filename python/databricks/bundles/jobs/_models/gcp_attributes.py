@@ -38,9 +38,7 @@ class GcpAttributes:
 
     confidential_compute_type: VariableOrOptional[ConfidentialComputeType] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The confidential computing technology for this cluster's instances.
+    The confidential computing technology for this cluster's instances.
     Currently only SEV_SNP is supported, and only on N2D instance types.
     When not set, no confidential computing is applied.
     """
@@ -114,9 +112,7 @@ class GcpAttributesDict(TypedDict, total=False):
 
     confidential_compute_type: VariableOrOptional[ConfidentialComputeTypeParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The confidential computing technology for this cluster's instances.
+    The confidential computing technology for this cluster's instances.
     Currently only SEV_SNP is supported, and only on N2D instance types.
     When not set, no confidential computing is applied.
     """

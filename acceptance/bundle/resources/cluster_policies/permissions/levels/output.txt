@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "cluster-policy-permission-levels-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-permission-levels-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-permission-levels-[UNIQUE_NAME]/default/files...
 Created cluster_policies.test_cluster_policy
 Created cluster_policies.test_cluster_policy.permissions
@@ -21,6 +22,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === CAN_MANAGE is rejected
+
 >>> [CLI] bundle destroy --auto-approve
 Warning: invalid value "CAN_MANAGE" for enum field. Valid values are [CAN_USE]
   at resources.cluster_policies.test_cluster_policy.permissions[0].level

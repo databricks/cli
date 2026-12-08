@@ -1,5 +1,6 @@
 
 === Initial summary before deploy
+
 >>> [CLI] bundle summary -o json
 {
   "comment": "COMMENT1",
@@ -9,10 +10,12 @@
 }
 
 === Verify it does not exist yet
+
 >>> musterr [CLI] ai-gateway get-mcp-service mcp-services/main.myschema.myservice
 Error: Resource catalog.McpService not found: main.myschema.myservice
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created mcp_services.mcp1
 Files: 1 uploaded, 0 deleted
@@ -32,6 +35,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Summary should show the id and the Catalog Explorer url
+
 >>> [CLI] bundle summary -o json
 {
   "id": "main.myschema.myservice",
@@ -39,6 +43,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Verify deployment
+
 >>> [CLI] ai-gateway get-mcp-service mcp-services/main.myschema.myservice
 {
   "name": "mcp-services/main.myschema.myservice",
@@ -46,6 +51,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Update comment (should update in place, not recreate)
+
 >>> update_file.py databricks.yml COMMENT1 COMMENT2
 
 >>> [CLI] bundle deploy
@@ -70,6 +76,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 "COMMENT2"
 
 === Change an immutable field (should plan a recreate)
+
 >>> update_file.py databricks.yml myservice myservice-renamed
 
 >>> [CLI] bundle plan

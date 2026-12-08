@@ -1,5 +1,6 @@
 
 === Deploy with a CAN_MANAGE permission entry
+
 >>> [CLI] bundle deploy
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
@@ -13,6 +14,7 @@ Consider using a adding a top-level permissions section such as the following:
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   in databricks.yml:8:3
 
+Bundle "test-bundle-immutable-can-manage-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-can-manage-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Created jobs.my_job.permissions
@@ -20,6 +22,7 @@ Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check can_manage_principals sent to the snapshot create API
+
 >>> print_requests.py //api/2.0/snapshots
 [
   {
