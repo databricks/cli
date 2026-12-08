@@ -45,7 +45,7 @@ html_theme = "alabaster"
 html_static_path = ["images", "_static"]
 html_css_files = ["pydabs.css"]
 html_favicon = "images/favicon.svg"
-html_title = "PyDABs — Python for Declarative Automation Bundles"
+html_title = "Bundle configuration in Python"
 html_sidebars = {"**": ["sidebar.html"]}
 html_theme_options = {"fixed_sidebar": "true"}
 

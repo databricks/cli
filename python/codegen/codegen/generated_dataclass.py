@@ -414,9 +414,21 @@ def _append_typed_dict(b: CodeBuilder, generated: GeneratedDataclass):
     b.indent().append_triple_quote().append_triple_quote().newline().newline()
 
 
+DOCUMENTATION_REPAIRS = {
+    "https://docs.databricks.com/jobs.html#parameter-variables": "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
+    "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+    "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto\n": "",
+    ":method:jobs/run\nNow": "``jobs/run-now``",
+}
+
+
 def _append_description(
     b: CodeBuilder, description: Optional[str], *, experimental: bool, deprecated: bool
 ):
+    if description:
+        for source, replacement in DOCUMENTATION_REPAIRS.items():
+            description = description.replace(source, replacement)
+
     if deprecated:
         description = "[DEPRECATED] " + (description or "")
 

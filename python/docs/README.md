@@ -1,4 +1,4 @@
-# PyDABs documentation
+# Bundle configuration in Python documentation
 
 The site uses Sphinx and Alabaster, as does
 [SDK-Python](https://github.com/databricks/databricks-sdk-py/blob/main/docs/conf.py).
@@ -64,6 +64,13 @@ has the same behavior.
 The documentation test suite compares the complete requirements file with this
 export, including transitive dependencies. Comment annotations are omitted so
 the pins do not depend on the installed uv version's annotation format.
+
+RTD also supports custom installation commands through
+[`build.jobs`](https://docs.readthedocs.com/platform/stable/build-customization.html).
+This configuration keeps its standard pip installer so the hosted build needs no
+additional package-manager bootstrap. The export check keeps its complete pinned
+dependency set aligned with the lock. A switch to direct uv installation should
+be validated in the activated RTD project before replacing this path.
 
 An authorized Databricks Read the Docs project owner must complete these steps;
 committing YAML does not create a hosted project or webhook:

@@ -990,16 +990,6 @@ resources:
             "disk_throughput":
               "description": |-
                 The disk throughput to provision for each attached disk, in MB per second.
-            "disk_type":
-              "$fields":
-                "azure_disk_volume_type":
-                  "description": |-
-                    All Azure Disk types that Databricks supports.
-                    See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
-                  "$type":
-                    "description": |-
-                      All Azure Disk types that Databricks supports.
-                      See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
@@ -1171,21 +1161,6 @@ resources:
                 "compute":
                   "description": |-
                     PLACEHOLDER
-            "notebook_task":
-              "$fields":
-                "base_parameters":
-                  "description": |-
-                    Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run
-                    Now with parameters specified, the two parameters maps are merged. If the same key is specified in
-                    `base_parameters` and in `run-now`, the value from `run-now` is used.
-                    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
-
-                    If the notebook takes a parameter that is not specified in the job’s `base_parameters` or the `run-now` override parameters,
-                    the default value from the notebook is used.
-
-                    Retrieve these parameters in a notebook using [dbutils.widgets.get](https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-widgets).
-
-                    The JSON representation of this field cannot exceed 1MB.
             "python_operator_task":
               "$fields":
                 "parameters":
@@ -1201,27 +1176,6 @@ resources:
                 "python_named_params":
                   "description": |-
                     PLACEHOLDER
-            "spark_jar_task":
-              "$fields":
-                "parameters":
-                  "description": |-
-                    Parameters passed to the main method.
-
-                    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
-            "spark_python_task":
-              "$fields":
-                "parameters":
-                  "description": |-
-                    Command line parameters passed to the Python file.
-
-                    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
-            "spark_submit_task":
-              "$fields":
-                "parameters":
-                  "description": |-
-                    Command-line parameters passed to spark submit.
-
-                    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
         "trigger":
           "$fields":
             "model":
@@ -1776,12 +1730,6 @@ resources:
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "schedule":
-          "$fields":
-            "pause_status":
-              "$type":
-                "description": |-
-                  Monitoring workflow schedule pause status.
         "table_name":
           "description": |-
             PLACEHOLDER

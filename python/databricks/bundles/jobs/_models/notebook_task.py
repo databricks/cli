@@ -29,8 +29,7 @@ class NotebookTask:
 
     base_parameters: VariableOrDict[str] = field(default_factory=dict)
     """
-    Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run
-    Now with parameters specified, the two parameters maps are merged. If the same key is specified in
+    Base parameters to be used for each run of this job. If the run is initiated by a call to ``jobs/run-now`` with parameters specified, the two parameters maps are merged. If the same key is specified in
     `base_parameters` and in `run-now`, the value from `run-now` is used.
     Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     
@@ -77,8 +76,7 @@ class NotebookTaskDict(TypedDict, total=False):
 
     base_parameters: VariableOrDict[str]
     """
-    Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run
-    Now with parameters specified, the two parameters maps are merged. If the same key is specified in
+    Base parameters to be used for each run of this job. If the run is initiated by a call to ``jobs/run-now`` with parameters specified, the two parameters maps are merged. If the same key is specified in
     `base_parameters` and in `run-now`, the value from `run-now` is used.
     Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     

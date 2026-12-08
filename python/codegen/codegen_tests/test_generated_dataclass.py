@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import codegen.packages as packages
 import pytest
 from codegen.generated_dataclass import (
@@ -103,6 +105,12 @@ def test_get_class_name_string():
     ]
     + [
         (
+            "jobs.NotebookTask",
+            "base_parameters",
+            ":method:jobs/run\nNow",
+            "``jobs/run-now``",
+        ),
+        (
             "compute.DiskType",
             "azure_disk_volume_type",
             "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
@@ -127,8 +135,21 @@ def test_generated_docstrings_use_public_documentation_links(
 ):
     schema = get_schemas()[schema_name]
     description = schema.properties[field].description if field else schema.description
-    assert expected in description
-    assert old not in description
+    upstream_description = (
+        f"New upstream introduction.\n{description}\nNew upstream conclusion."
+    )
+    if field:
+        schema = replace(
+            schema,
+            properties={
+                **schema.properties,
+                field: replace(
+                    schema.properties[field], description=upstream_description
+                ),
+            },
+        )
+    else:
+        schema = replace(schema, description=upstream_description)
 
     namespace = schema_name.split(".")[0]
     if field:
@@ -137,3 +158,9 @@ def test_generated_docstrings_use_public_documentation_links(
         code = get_enum_code(generate_enum(namespace, schema_name, schema))
     assert expected in code
     assert old not in code
+    assert "New upstream introduction." in code
+    assert "New upstream conclusion." in code
+    actual_description = (
+        schema.properties[field].description if field else schema.description
+    )
+    assert actual_description == upstream_description

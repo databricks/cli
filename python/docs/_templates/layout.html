@@ -4,9 +4,9 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="{{ pathto('index') }}" aria-label="PyDABs documentation home">
+    <a class="brand" href="{{ pathto('index') }}" aria-label="{{ docstitle }} documentation home">
       <img src="{{ pathto('_static/databricks-logo.svg', resource=True) }}" alt="Databricks" width="150" height="24">
-      <span>Python bundles</span>
+      <span>{{ docstitle }}</span>
     </a>
     <nav aria-label="Top navigation">
       <a href="{{ pathto('getting-started') }}">Get started</a>

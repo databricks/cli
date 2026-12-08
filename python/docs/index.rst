@@ -1,9 +1,9 @@
 .. rst-class:: eyebrow
 
-   Python for Declarative Automation Bundles
+   Declarative Automation Bundles
 
-Bundle configuration, in Python.
-================================
+Bundle configuration in Python
+==============================
 
 .. rst-class:: lead
 

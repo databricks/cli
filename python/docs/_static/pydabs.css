@@ -381,6 +381,27 @@ div.footer {
 }
 
 @media (max-width: 900px) {
+  html {
+    scroll-padding-top: 10rem;
+  }
+
+  .header-inner {
+    flex-wrap: wrap;
+    padding: 1rem 1.5rem;
+  }
+
+  .brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .brand span {
+    border-left: 0;
+    padding-left: 0;
+    font-size: 0.8rem;
+  }
+
   div.document {
     display: block;
   }
@@ -423,24 +444,6 @@ div.footer {
 }
 
 @media (max-width: 600px) {
-  html {
-    scroll-padding-top: 8rem;
-  }
-
-  .header-inner {
-    flex-wrap: wrap;
-    padding: 1rem 1.5rem;
-  }
-
-  .brand {
-    gap: 1rem;
-  }
-
-  .brand span {
-    padding-left: 1rem;
-    font-size: 0.8rem;
-  }
-
   div.body h1 {
     font-size: 2rem;
   }
