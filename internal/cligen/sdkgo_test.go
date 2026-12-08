@@ -372,6 +372,24 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
 }
 
+func TestResolveNeedsBothPromptPaths(t *testing.T) {
+	testCases := map[string]func(*ServiceListRefJSON){
+		"no named_id_fields": func(l *ServiceListRefJSON) { l.NamedIDFields = nil },
+		"no name_path":       func(l *ServiceListRefJSON) { l.NamedIDFields.NamePath = nil },
+		"no id_path":         func(l *ServiceListRefJSON) { l.NamedIDFields.IDPath = nil },
+	}
+	for name, change := range testCases {
+		t.Run(name, func(t *testing.T) {
+			s := testService()
+			change(s.List)
+			err := (&CommandsBlock{Services: []*ServiceJSON{s}}).Resolve()
+			assert.EqualError(t, err, "service Widgets: named_id_map WidgetNameToIdMap has "+
+				"no named_id_fields with a name_path and an id_path")
+		})
+	}
+	require.NoError(t, (&CommandsBlock{Services: []*ServiceJSON{testService()}}).Resolve())
+}
+
 // The classic item type has another name than sdk-go's, so only items_ref pairs them.
 func TestPlanPairsListItemsByItemsRef(t *testing.T) {
 	p := testPlanner()
