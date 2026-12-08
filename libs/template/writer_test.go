@@ -196,6 +196,11 @@ func TestWriteLocalBundleMarkers(t *testing.T) {
 			assert.ErrorIs(t, err, fs.ErrNotExist)
 
 			lookups.Store(0)
+			writer.WriteLocalBundleMarkers(cmdctx.SetWorkspaceClient(dbr.MockRuntime(t.Context(), dbr.Environment{}), w))
+			assert.Zero(t, lookups.Load(), "Git folder lookup off DBR")
+			_, err = writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
+			assert.ErrorIs(t, err, fs.ErrNotExist)
+
 			writer.WriteLocalBundleMarkers(ctx)
 			assert.Equal(t, tc.wantLookup, lookups.Load() > 0, "Git folder lookup")
 			assert.Equal(t, []string{"my_project/databricks.yml"}, writer.InitResult().Outputs)
