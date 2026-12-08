@@ -63,15 +63,11 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	// which tells apart the profiles of a host shared by several workspaces.
 	params := auth.ExtractHostQueryParams(host)
 	canonicalHost := (&config.Config{Host: params.Host}).CanonicalHostName()
-	matchHost := profile.WithHost(canonicalHost)
-	hostProfiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
-		return matchHost(p) &&
-			(params.AccountID == "" || p.AccountID == params.AccountID) &&
-			(params.WorkspaceID == "" || p.WorkspaceID == params.WorkspaceID)
-	})
+	hostProfiles, err := profiler.LoadProfiles(ctx, profile.WithHost(canonicalHost))
 	if err != nil {
 		return "", err
 	}
+	hostProfiles = filterByHostParams(hostProfiles, params)
 	hostProfiles = profile.PreferSameHostSpelling(hostProfiles, canonicalHost)
 
 	switch len(hostProfiles) {
@@ -113,4 +109,38 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 		names := strings.Join(hostProfiles.Names(), ", ")
 		return "", fmt.Errorf("multiple profiles found matching host %q: %s. Please specify the profile name directly", host, names)
 	}
+}
+
+// filterByHostParams keeps the profiles whose workspace and account IDs equal
+// the ones the URL names. When no profile records the ID, it keeps the
+// profiles that record none: a classic workspace profile has only a host, and
+// its URL from the browser still carries ?o=. An account profile (account_id
+// without workspace_id) never matches a workspace ID.
+func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
+	if params.WorkspaceID != "" {
+		profiles = filterByID(profiles, params.WorkspaceID,
+			func(p profile.Profile) string { return p.WorkspaceID },
+			func(p profile.Profile) bool { return p.WorkspaceID == "" && p.AccountID == "" })
+	}
+	if params.AccountID != "" {
+		profiles = filterByID(profiles, params.AccountID,
+			func(p profile.Profile) string { return p.AccountID },
+			func(p profile.Profile) bool { return p.AccountID == "" })
+	}
+	return profiles
+}
+
+func filterByID(profiles profile.Profiles, id string, idOf func(profile.Profile) string, unknown func(profile.Profile) bool) profile.Profiles {
+	var exact, fallback profile.Profiles
+	for _, p := range profiles {
+		if idOf(p) == id {
+			exact = append(exact, p)
+		} else if unknown(p) {
+			fallback = append(fallback, p)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return fallback
 }

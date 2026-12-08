@@ -242,3 +242,57 @@ func TestResolveHostToProfileCanonicalizesHost(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveHostToProfileHostParams(t *testing.T) {
+	// No default_profile, so a choice between several matches is an error.
+	cfgPath := filepath.Join(t.TempDir(), ".databrickscfg")
+	require.NoError(t, os.WriteFile(cfgPath, []byte(""), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", cfgPath)
+
+	spog := profile.Profiles{
+		{Name: "ws1", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: "1001"},
+		{Name: "ws2", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: "1002"},
+		{Name: "acct", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: profile.WorkspaceIDNone},
+		{Name: "other-acct", Host: "https://spog.test", AccountID: "acc-2"},
+	}
+	classic := profile.Profiles{
+		{Name: "classic", Host: "https://adb-1001.test"},
+	}
+	mixed := profile.Profiles{
+		{Name: "no-id", Host: "https://mixed.test"},
+		{Name: "with-id", Host: "https://mixed.test", WorkspaceID: "1002"},
+	}
+
+	cases := []struct {
+		name     string
+		profiles profile.Profiles
+		arg      string
+		want     string
+		wantErr  string
+	}{
+		{name: "workspace ID", profiles: spog, arg: "https://spog.test?o=1002", want: "ws2"},
+		{name: "workspace ID with trailing slash", profiles: spog, arg: "https://spog.test/?o=1001", want: "ws1"},
+		{name: "workspace and account ID", profiles: spog, arg: "https://spog.test?o=1002&a=acc-1", want: "ws2"},
+		{name: "workspace ID of another account", profiles: spog, arg: "https://spog.test?o=1002&a=acc-2", wantErr: "no profile found"},
+		{name: "unknown workspace ID skips account profiles", profiles: spog, arg: "https://spog.test?o=9999", wantErr: "no profile found"},
+		{name: "account ID", profiles: spog, arg: "https://spog.test?a=acc-2", want: "other-acct"},
+		{name: "account ID shared by several profiles", profiles: spog, arg: "https://spog.test?a=acc-1", wantErr: "multiple profiles found"},
+		{name: "profile without workspace ID", profiles: classic, arg: "https://adb-1001.test/?o=1001", want: "classic"},
+		{name: "profile without account ID", profiles: classic, arg: "https://adb-1001.test?a=acc-1", want: "classic"},
+		{name: "recorded workspace ID wins", profiles: mixed, arg: "https://mixed.test?o=1002", want: "with-id"},
+		{name: "profile without workspace ID when none records it", profiles: mixed, arg: "https://mixed.test?o=1001", want: "no-id"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			resolved, err := resolveHostToProfile(ctx, tc.arg, profile.InMemoryProfiler{Profiles: tc.profiles})
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, resolved)
+		})
+	}
+}
