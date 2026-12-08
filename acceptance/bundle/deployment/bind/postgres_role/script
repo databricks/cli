@@ -1,6 +1,16 @@
+$CLI postgres create-project test-project --json @project.json > LOG.project
+$CLI postgres create-branch projects/test-project main --ttl 3600s --json @branch.json > LOG.branch
+
 ROLE_NAME="projects/test-project/branches/main/roles/test-role"
 trace $CLI bundle deployment bind role1 "${ROLE_NAME}" --auto-approve
+$CLI bundle summary -o json > LOG.summary
+assert_workspace_urls.py build --add-replacements LOG.project LOG.branch --summary LOG.summary \
+    --url-field role_url=postgres_roles.role1 > LOG.url-contract.json
 trace $CLI bundle summary
+
+export BROWSER=echo_browser.py
+trace $CLI bundle open role1 | tee LOG.open
+trace assert_workspace_urls.py check LOG.url-contract.json LOG.open role_url
 
 trace $CLI bundle deployment unbind role1
 trace $CLI bundle summary

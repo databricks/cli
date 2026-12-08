@@ -15,7 +15,7 @@ Order = 1000
 
 [[Repls]]
 # Normalize endpoint UIDs (ep-xxx-yyy format, supports both word-based and hex-based UIDs)
-# Branch UIDs can contain an ep- suffix, so normalize the whole branch UID first.
+# Branch UIDs can contain an ep- substring, so normalize the whole branch UID first.
 Old = 'ep-[a-z0-9-]+'
 New = '[ENDPOINT_UID]'
 Order = 2

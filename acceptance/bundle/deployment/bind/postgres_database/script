@@ -1,6 +1,16 @@
+$CLI postgres create-project test-project --json @project.json > LOG.project
+$CLI postgres create-branch projects/test-project main --ttl 3600s --json @branch.json > LOG.branch
+
 DATABASE_NAME="projects/test-project/branches/main/databases/test-database"
 trace $CLI bundle deployment bind database1 "${DATABASE_NAME}" --auto-approve
+$CLI bundle summary -o json > LOG.summary
+assert_workspace_urls.py build --add-replacements LOG.project LOG.branch --summary LOG.summary \
+    --url-field database_url=postgres_databases.database1 > LOG.url-contract.json
 trace $CLI bundle summary
+
+export BROWSER=echo_browser.py
+trace $CLI bundle open database1 | tee LOG.open
+trace assert_workspace_urls.py check LOG.url-contract.json LOG.open database_url
 
 trace $CLI bundle deployment unbind database1
 trace $CLI bundle summary
