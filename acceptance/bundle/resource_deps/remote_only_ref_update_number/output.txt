@@ -1,5 +1,6 @@
 
 === Initial deployment
+Bundle "remote-only-ref-update-number" path: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default
 Created jobs.number_ref
 Created jobs.other
 Files: 1 uploaded, 0 deleted
