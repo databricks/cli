@@ -149,3 +149,17 @@ func (w *gatedRawWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// Insert mode is injected into the screen's copy of the stream only. The log keeps
+// the program's bytes, so a replay of it reaches the same insert mode itself.
+func TestRawLogKeepsInsertModeBytes(t *testing.T) {
+	stream := "abc\x1b[2D\x1b[4hXYZ\x1b[4l\x1b[1;4H\x1b[4hW世\x1b[4l"
+	var raw bytes.Buffer
+	s := NewScreen(6, 2, WithRawLog(&raw))
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte(stream))
+	require.NoError(t, err)
+	s.Flush()
+	assert.Equal(t, stream, raw.String())
+	assert.NotContains(t, raw.String(), "\x1b[2@")
+}

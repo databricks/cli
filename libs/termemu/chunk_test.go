@@ -300,3 +300,20 @@ func TestScreenConcurrentWriteObserveFlushSubscribe(t *testing.T) {
 		require.NoError(t, s.Close())
 	}
 }
+
+// insertStream puts insert mode through the middle of a line, a wide glyph, a
+// pending wrap at the margin and a reset, so the IRM sequences are split at every
+// byte as well as the text they affect.
+const insertStream = "abcd\x1b[2D\x1b[4hXY\x1b[31m世\x1b[4l\x1b[2;2H\x1b[4hZ\x1b[4lQ" +
+	"\x1b[1;4H\x1b[4hdd\x1b[4lW"
+
+// Insert mode must not depend on where the program's writes end, including a
+// write that ends inside a mode sequence.
+func TestChunkInvarianceInsertMode(t *testing.T) {
+	for _, cols := range chunkColumns {
+		want := snapshotAfterChunksSized(t, cols, 6, insertStream)
+		for i := 0; i <= len(insertStream); i++ {
+			requireSameSnapshot(t, want, snapshotAfterChunksSized(t, cols, 6, insertStream[:i], insertStream[i:]), "cols %d, split at byte %d", cols, i)
+		}
+	}
+}

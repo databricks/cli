@@ -896,3 +896,103 @@ func TestScreenCloseNotifiesFinalCommit(t *testing.T) {
 		}
 	}
 }
+
+// The reviewer's check: insert mode must shift the cells to the right, as a
+// real terminal does, and ICH is the sequence the screen sends for it.
+func TestScreenInsertModeShiftsCells(t *testing.T) {
+	assert.Equal(t, "aXYZbc", feed(t, 10, 1, "abc\x1b[2D\x1b[4hXYZ\x1b[4l").Text())
+	assert.Equal(t, "aXYbc", feed(t, 10, 1, "abc\x1b[2D\x1b[2@XY").Text())
+}
+
+// A wide glyph takes two cells, so the cells after the cursor move by two.
+func TestScreenInsertModeWideGlyph(t *testing.T) {
+	snap := feed(t, 10, 1, "abc\x1b[2D\x1b[4h世\x1b[4l")
+	assert.Equal(t, "a世bc", snap.Text())
+	assert.Equal(t, Position{Col: 3, Row: 0}, snap.Cursor)
+}
+
+// At the right margin the cell that moves off the row is lost, as in xterm, and
+// a grapheme that does not fit wraps to the next row before the cells there move.
+func TestScreenInsertModeAtRightMargin(t *testing.T) {
+	tests := []struct {
+		name, stream, want string
+	}{
+		{"last column, no pending wrap", "abcd\x1b[1;4H\x1b[4hX", "abcX"},
+		{"wraps inside the run", "abc\x1b[1;3H\x1b[4hXYZ", "abXY\nZ"},
+		{"pending wrap is honored", "abcd\x1b[4hX", "abcd\nX"},
+		{"pending wrap survives SGR", "abcd\x1b[31m\x1b[4hX", "abcd\nX"},
+		{"cursor move clears pending wrap", "abcd\x1b[4h\x1b[1;1HX", "Xabc"},
+		{"wide glyph wraps at the margin", "abc\x1b[1;4H\x1b[4h世", "abc\n世"},
+		{"wide glyph wraps after a pending wrap", "abcd\x1b[4h世", "abcd\n世"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := 1
+			if strings.Contains(tt.want, "\n") {
+				rows = 2
+			}
+			assert.Equal(t, tt.want, feed(t, 4, rows, tt.stream).Text())
+		})
+	}
+}
+
+// A pending wrap is held by x/vt in the last column, and only some escape
+// sequences leave it in place. The next row holds "wxyz", so an insert that
+// lands on the wrong row shows. The expected text is what x/vt does with each
+// sequence: a sequence that keeps the wrap moves the insert to the next row.
+func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
+	const prefix = "\x1b[2;1Hwxyz\x1b[1;1Habcd"
+	tests := []struct {
+		name, escape, want string
+	}{
+		{"SGR keeps it", "\x1b[31m", "abcd\nXwxy"},
+		{"DECTCEM keeps it", "\x1b[?25l", "abcd\nXwxy"},
+		{"DECSC keeps it", "\x1b7", "abcd\nXwxy"},
+		{"DSR keeps it", "\x1b[6n", "abcd\nXwxy"},
+		{"DA keeps it", "\x1b[c", "abcd\nXwxy"},
+		{"ICH keeps it", "\x1b[@", "abc\nXwxy"},
+		{"IL keeps it, and moves the row", "\x1b[L", "\nXabc\nwxyz"},
+		{"SU keeps it, and moves the row", "\x1b[S", "wxyz\nX"},
+		{"CR clears it", "\r", "Xabc\nwxyz"},
+		{"CUP to the same column clears it", "\x1b[1;4H", "abcX\nwxyz"},
+		{"ECH clears it", "\x1b[X", "abcX\nwxyz"},
+		{"EL 0 clears it", "\x1b[K", "abcX\nwxyz"},
+		{"BS clears it", "\b", "abXc\nwxyz"},
+		{"IND clears it", "\x1bD", "abcd\nwxyX"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, feed(t, 4, 3, prefix+tt.escape+"\x1b[4hX").Text())
+		})
+	}
+}
+
+// RIS resets the modes, insert mode included, though x/vt reports no change for
+// it. The screen must forget insert mode too, or the text after RIS would shift.
+func TestScreenResetClearsInsertMode(t *testing.T) {
+	assert.Equal(t, "Xb", feed(t, 4, 2, "ab\x1b[4h\x1bcab\x1b[1;1HX").Text())
+}
+
+// Insert mode follows the cursor across Flush and across a filter. A held run
+// committed in pieces opens exactly the cells that are printed, and a filter
+// that widens text widens the cells it opens.
+func TestScreenInsertModeAcrossFlushAndFilter(t *testing.T) {
+	s := NewScreen(10, 1)
+	t.Cleanup(func() { _ = s.Close() })
+	_, _ = s.Write([]byte("abc\x1b[2D\x1b[4hX"))
+	s.Flush()
+	_, _ = s.Write([]byte("YZ\x1b[4l"))
+	s.Flush()
+	assert.Equal(t, "aXYZbc", s.Snapshot().Text())
+
+	f := NewScreen(10, 1, WithTextFilter(func(text string) string {
+		if text == "x" {
+			return "XX"
+		}
+		return text
+	}))
+	t.Cleanup(func() { _ = f.Close() })
+	_, _ = f.Write([]byte("abc\x1b[2D\x1b[4hx"))
+	f.Flush()
+	assert.Equal(t, "aXXbc", f.Snapshot().Text())
+}

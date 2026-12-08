@@ -44,6 +44,12 @@ type Screen struct {
 	held   []byte
 	closed bool
 
+	// insert, autoWrap and wrapPending mirror the x/vt state that insert mode
+	// needs, see modeChanged and openCells.
+	insert      bool
+	autoWrap    bool
+	wrapPending bool
+
 	subs    map[int]func()
 	nextSub int
 	// wake holds at most one pending notification; a full channel means one is
@@ -161,8 +167,40 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		filter:  o.filter,
 		rawLog:  o.rawLog,
 	}
+	// x/vt reports every mode it sets or resets, so the screen follows insert mode
+	// and autowrap through the callbacks rather than parsing the mode parameters.
+	s.autoWrap = true
+	emu.SetCallbacks(vt.Callbacks{
+		EnableMode:  func(m ansi.Mode) { s.modeChanged(m, true) },
+		DisableMode: func(m ansi.Mode) { s.modeChanged(m, false) },
+		// Entering the alternate screen moves the cursor to the origin, which x/vt
+		// does by way of a cursor move, so it clears a pending wrap. Leaving it
+		// does not move the cursor.
+		AltScreen: func(on bool) {
+			if on {
+				s.wrapPending = false
+			}
+		},
+	})
+	// RIS resets x/vt's modes without reporting IRM, so the screen clears its copy
+	// here. The handler returns false, so x/vt still runs its own reset.
+	emu.RegisterEscHandler('c', func() bool {
+		s.insert, s.wrapPending = false, false
+		return false
+	})
 	go s.dispatch()
 	return s
+}
+
+// modeChanged records a mode that x/vt has set or reset. x/vt calls it from
+// inside Write, under s.mu, so it only stores the flag.
+func (s *Screen) modeChanged(m ansi.Mode, on bool) {
+	switch m {
+	case ansi.ModeInsertReplace:
+		s.insert = on
+	case ansi.ModeAutoWrap:
+		s.autoWrap = on
+	}
 }
 
 // Write feeds program output to the screen. It always consumes all of p and
@@ -200,7 +238,7 @@ func (s *Screen) Write(p []byte) (int, error) {
 		if cut > 0 {
 			s.last = lastCell{}
 		}
-		_, _ = s.emu.Write(buf[:cut])
+		s.commitTokens(buf[:cut], s.tok)
 		s.held = append([]byte(nil), buf[cut:]...)
 		s.tok = tok
 	}
@@ -361,6 +399,9 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 			run = run[:0]
 			// Output after an escape or control does not continue the last grapheme.
 			s.last = lastCell{}
+			if !keepsWrapPending(before, tokBytes, next) {
+				s.wrapPending = false
+			}
 			_, _ = s.emu.Write(tokBytes)
 		}
 		tok = next
@@ -370,20 +411,42 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 	return tok
 }
 
-// commitRun writes one printable run, filtered. The run's last grapheme is
-// remembered, as flushHeld does, so a combining mark that arrives after a flush
-// joins it. A run that continues the last committed grapheme joins it first.
+// commitRun writes one printable run, filtered when a filter is set. The run's
+// last grapheme is remembered, as flushHeld does, so a combining mark that
+// arrives after a flush joins it. A run that continues the last committed
+// grapheme joins it first.
 func (s *Screen) commitRun(run []byte) {
 	if len(run) == 0 {
 		return
 	}
-	out := s.extendLast([]byte(s.filter(string(run))))
+	out := run
+	if s.filter != nil {
+		out = []byte(s.filter(string(run)))
+	}
+	out = s.extendLast(out)
 	if len(out) == 0 {
 		return
 	}
 	cut := lastClusterStart(out)
-	_, _ = s.emu.Write(out[:cut])
+	s.writeClusters(out[:cut])
 	s.last = s.commitCluster(out[cut:])
+}
+
+// writeClusters writes all but the last grapheme of a run. In insert mode each
+// grapheme opens its own cells, so the run goes through commitCluster one
+// grapheme at a time.
+func (s *Screen) writeClusters(p []byte) {
+	for s.insert && len(p) > 0 {
+		cluster, _ := ansi.FirstGraphemeCluster(p, ansi.GraphemeWidth)
+		if len(cluster) == 0 {
+			break
+		}
+		s.commitCluster(cluster)
+		p = p[len(cluster):]
+	}
+	if len(p) > 0 {
+		_, _ = s.emu.Write(p)
+	}
 }
 
 // commitHeld commits the complete part of the held bytes, filtered. Flush and
@@ -526,10 +589,13 @@ func (s *Screen) flushHeld() {
 // not explain, or whose cell does not hold cluster, returns no cell, so a mark
 // that follows is written normally.
 func (s *Screen) commitCluster(cluster []byte) lastCell {
+	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
+	if s.insert {
+		s.openCells(width)
+	}
 	pre := s.emu.CursorPosition()
 	_, _ = s.emu.Write(cluster)
 	post := s.emu.CursorPosition()
-	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
 
 	var at uv.Position
 	switch post.Y {
@@ -545,13 +611,98 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 			at = uv.Position{X: 0, Y: pre.Y}
 		}
 	default:
+		s.wrapPending = false
 		return lastCell{}
 	}
+	// x/vt leaves a wrap pending when a character lands in the last column, and
+	// the next printed character then starts a new row.
+	s.wrapPending = s.autoWrap && at.X >= s.cols-1
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
 		return lastCell{}
 	}
 	return lastCell{ok: true, x: at.X, y: at.Y, width: cell.Width, content: cell.Content}
+}
+
+// openCells makes room for a grapheme of the given width before it is written,
+// as insert mode asks: the cells at the cursor move right. The move is done by
+// x/vt, which handles ICH; the screen only sends it. A pending wrap comes first,
+// as xterm does it: the grapheme starts the next row, and that row's cells move.
+// A wide grapheme that does not fit in the last columns wraps too.
+func (s *Screen) openCells(width int) {
+	if width <= 0 {
+		return
+	}
+	pos := s.emu.CursorPosition()
+	if s.autoWrap && (s.wrapPending || pos.X+width > s.cols) {
+		// CR then LF is the wrap x/vt makes when it prints: CR clears the pending
+		// wrap and LF moves down, scrolling at the bottom margin.
+		_, _ = s.emu.Write([]byte("\r\n"))
+		s.wrapPending = false
+	}
+	_, _ = s.emu.Write([]byte(ansi.InsertCharacter(width)))
+}
+
+// keepsWrapPending reports whether x/vt keeps a pending wrap when it handles
+// tok, which the decoder reads from before and leaves in after. x/vt acts on an
+// escape sequence when its final byte arrives, so a token that leaves the
+// decoder mid-sequence keeps the state, and the token that finishes it decides.
+//
+// Only the sequences that cannot move the cursor keep the state. The rest clear
+// it, which is the wrong answer for a sequence x/vt keeps but the screen does
+// not know about: the gap is listed in the README and pinned by a test.
+func keepsWrapPending(before escState, tok []byte, after escState) bool {
+	if len(tok) == 0 || after.state != ansi.NormalState {
+		return true
+	}
+	switch {
+	case before.state == ansi.StringState:
+		return true
+	case before.state == ansi.EscapeState:
+		return keepsWrapEsc(tok[0])
+	case before.state != ansi.NormalState:
+		return keepsWrapCSI(tok[len(tok)-1])
+	}
+	switch tok[0] {
+	case ansi.ESC:
+		if len(tok) < 2 {
+			return false
+		}
+		switch tok[1] {
+		case '[':
+			return keepsWrapCSI(tok[len(tok)-1])
+		case ']', 'P', 'X', '^', '_':
+			return true
+		}
+		return keepsWrapEsc(tok[1])
+	case 0x9b:
+		return keepsWrapCSI(tok[len(tok)-1])
+	case 0x90, 0x98, 0x9d, 0x9e, 0x9f:
+		return true
+	case ansi.BEL, ansi.SO, ansi.SI:
+		return true
+	}
+	return false
+}
+
+// keepsWrapCSI reports whether a CSI sequence with the given final byte leaves
+// the pending wrap in place. These are the finals x/vt leaves the cursor alone
+// for: SGR, mode set and reset (the alternate screen is handled by its callback),
+// the queries, the cell edits, and the line and scroll operations, which move
+// rows and not the cursor. EL is left out: x/vt clears the wrap only for
+// parameter 0, and the screen cannot read the parameter across writes.
+func keepsWrapCSI(final byte) bool {
+	switch final {
+	case 'm', 'h', 'l', 'n', 'c', 'u', '@', 'P', 'J', 'L', 'M', 'S', 'T':
+		return true
+	}
+	return false
+}
+
+// keepsWrapEsc reports whether a single-character escape leaves the pending
+// wrap in place: DECSC, DECRC and reverse index.
+func keepsWrapEsc(c byte) bool {
+	return c == '7' || c == '8' || c == 'M'
 }
 
 // extendLast appends to the last committed grapheme any leading bytes of buf
@@ -628,6 +779,7 @@ func (s *Screen) Resize(cols, rows int) {
 	// or remove. A mark after the resize must not reach for them, so the
 	// anchor is cleared on both paths, after any commit above has set it.
 	s.last = lastCell{}
+	s.wrapPending = false
 	s.emu.Resize(cols, rows)
 	s.cols, s.rows = cols, rows
 	s.gen++
@@ -788,8 +940,12 @@ func (s *Screen) Close() error {
 	// will arrive to complete an incomplete rune, so it is written as it is.
 	committed := false
 	if len(s.held) > 0 {
+		// Committed through the same path as Flush, so insert mode opens its cells.
+		// What is left is an incomplete UTF-8 sequence, which is written as it is.
 		if s.filter != nil {
 			s.commitHeld()
+		} else {
+			s.flushHeld()
 		}
 		_, _ = s.emu.Write(s.held)
 		s.held = nil
