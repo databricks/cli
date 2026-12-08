@@ -18,3 +18,25 @@ trace print_requests.py //genie/agents
 title "The recovered etag is saved and the next plan is clean"
 trace $CLI genie-agents get-genie-agent "$AGENT" | jq '{display_name, description, etag, definition}'
 trace $CLI bundle plan
+
+title "A lost 503 response makes the SDK retry the applied definition update with the original etag"
+ORIGINAL_ETAG=$($CLI genie-agents get-genie-agent "$AGENT" | jq -r '.etag')
+trace update_file.py databricks.yml 'Report average trip distance by month.' 'Report average trip distance by year.'
+trace update_file.py databricks.yml 'Test agent' 'Recovered after SDK retry'
+fault.py --after-handler "PATCH /api/2.0/genie/agents/*" 503 0 1 UNAVAILABLE
+trace $CLI --log-level=debug --log-file=LOG.sdk-retry bundle deploy
+trace contains.py "503 Service Unavailable" "ABORTED" < LOG.sdk-retry > LOG.sdk-retry.checked
+trace print_requests.py //genie/agents | jq -es --arg etag "$ORIGINAL_ETAG" '
+    . as $requests
+    | if length == 2 and all(.[]; .method == "PATCH" and .q.etag == $etag and .q.update_mask == "*" and .body == $requests[0].body)
+    then .[]
+    else error("expected exactly two PATCH requests with the same original etag and payload")
+    end'
+
+title "SDK retry recovery persisted the applied etag and leaves the next plan clean"
+RECOVERED_ETAG=$($CLI genie-agents get-genie-agent "$AGENT" | jq -r '.etag')
+test -n "$RECOVERED_ETAG"
+test "$RECOVERED_ETAG" != "$ORIGINAL_ETAG"
+trace print_state.py --no-dms | jq -e --arg etag "$RECOVERED_ETAG" '.state["resources.genie_agents.agent1"].state.etag == $etag'
+trace $CLI genie-agents get-genie-agent "$AGENT" | jq '{display_name, description, etag, definition}'
+trace $CLI bundle plan

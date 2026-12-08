@@ -1,6 +1,10 @@
 bundle:
   name: genie-agent-update-lost-response
 
+sync:
+  exclude:
+    - LOG.*
+
 resources:
   genie_agents:
     agent1:

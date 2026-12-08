@@ -91,6 +91,137 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
+=== A lost 503 response makes the SDK retry the applied definition update with the original etag
+
+>>> update_file.py databricks.yml Report average trip distance by month. Report average trip distance by year.
+
+>>> update_file.py databricks.yml Test agent Recovered after SDK retry
+
+>>> [CLI] --log-level=debug --log-file=LOG.sdk-retry bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/files...
+Updated genie_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> contains.py 503 Service Unavailable ABORTED
+
+>>> print_requests.py //genie/agents
+{
+  "method": "PATCH",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "q": {
+    "etag": "2",
+    "update_mask": "*"
+  },
+  "body": {
+    "definition": {
+      "config": {
+        "sample_questions": [
+          {
+            "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+            "question": "What was the average trip distance last month?"
+          }
+        ]
+      },
+      "instructions": {
+        "text_instruction": {
+          "content": "Report average trip distance by year.",
+          "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+        }
+      },
+      "resources": {
+        "tables": [
+          {
+            "description": "One row per taxi trip, with pickup and drop-off times.",
+            "identifier": "samples.nyctaxi.trips"
+          }
+        ]
+      }
+    },
+    "description": "Recovered after SDK retry",
+    "display_name": "my-agent",
+    "parent_path": "/Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/resources",
+    "warehouse_id": "test-warehouse-id"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "q": {
+    "etag": "2",
+    "update_mask": "*"
+  },
+  "body": {
+    "definition": {
+      "config": {
+        "sample_questions": [
+          {
+            "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+            "question": "What was the average trip distance last month?"
+          }
+        ]
+      },
+      "instructions": {
+        "text_instruction": {
+          "content": "Report average trip distance by year.",
+          "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+        }
+      },
+      "resources": {
+        "tables": [
+          {
+            "description": "One row per taxi trip, with pickup and drop-off times.",
+            "identifier": "samples.nyctaxi.trips"
+          }
+        ]
+      }
+    },
+    "description": "Recovered after SDK retry",
+    "display_name": "my-agent",
+    "parent_path": "/Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/resources",
+    "warehouse_id": "test-warehouse-id"
+  }
+}
+
+=== SDK retry recovery persisted the applied etag and leaves the next plan clean
+
+>>> print_state.py --no-dms
+true
+
+>>> [CLI] genie-agents get-genie-agent agents/01f0a1b2c3d4e5f60718293a4b5c6d7e
+{
+  "display_name": "my-agent",
+  "description": "Recovered after SDK retry",
+  "etag": "3",
+  "definition": {
+    "config": {
+      "sample_questions": [
+        {
+          "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+          "question": "What was the average trip distance last month?"
+        }
+      ]
+    },
+    "instructions": {
+      "text_instruction": {
+        "content": "Report average trip distance by year.",
+        "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+      }
+    },
+    "resources": {
+      "tables": [
+        {
+          "description": "One row per taxi trip, with pickup and drop-off times.",
+          "identifier": "samples.nyctaxi.trips"
+        }
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.genie_agents.agent1

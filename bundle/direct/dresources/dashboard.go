@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
@@ -370,9 +371,8 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	// Send the etag the plan read, so that an edit made after planning fails the
 	// API precondition, including when --force accepted earlier drift.
 	//
-	// State loading puts the last deployed etag in config.Etag. The plan's read
-	// is authoritative for a new write; only a token returned by a successful
-	// write in this apply can be used when resuming after publish failed.
+	// The first write uses the planned token. Only a successful write in this
+	// apply can supply a replacement token when resuming after publish failed.
 	if config.successfulUpdateEtag != "" {
 		dashboard.Etag = config.successfulUpdateEtag
 	} else {
@@ -436,12 +436,11 @@ func dashboardUpdateMatches(remote *dashboards.Dashboard, desired dashboards.Das
 }
 
 func dashboardSerializedContentMatches(remote, desired, datasetCatalog, datasetSchema string) bool {
-	var remoteContent any
-	var desiredContent any
-	if json.Unmarshal([]byte(remote), &remoteContent) != nil || json.Unmarshal([]byte(desired), &desiredContent) != nil {
+	remoteContent, ok := decodeDashboardContent(remote)
+	if !ok {
 		return false
 	}
-	desiredObject, ok := desiredContent.(map[string]any)
+	desiredObject, ok := decodeDashboardContent(desired)
 	if !ok {
 		return false
 	}
@@ -464,7 +463,21 @@ func dashboardSerializedContentMatches(remote, desired, datasetCatalog, datasetS
 			}
 		}
 	}
-	return structdiff.IsEqual(desiredContent, remoteContent)
+	return structdiff.IsEqual(desiredObject, remoteContent)
+}
+
+func decodeDashboardContent(serialized string) (map[string]any, bool) {
+	decoder := json.NewDecoder(strings.NewReader(serialized))
+	decoder.UseNumber()
+	var content map[string]any
+	if decoder.Decode(&content) != nil || content == nil {
+		return nil, false
+	}
+	var trailing any
+	if decoder.Decode(&trailing) != io.EOF {
+		return nil, false
+	}
+	return content, true
 }
 
 func (r *ResourceDashboard) DoDelete(ctx context.Context, id string, _ *DashboardState) error {

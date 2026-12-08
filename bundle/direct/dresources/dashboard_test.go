@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
@@ -60,6 +62,140 @@ func TestDashboardUpdateMatches(t *testing.T) {
 	changed = *remote
 	changed.SerializedDashboard = strings.ReplaceAll(changed.SerializedDashboard, "Page", "Concurrent edit")
 	assert.False(t, dashboardUpdateMatches(&changed, desired, "", ""))
+}
+
+func TestDashboardSerializedContentMatches(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		remote  string
+		desired string
+		want    bool
+	}{
+		{
+			name:    "formatting and key order preserve exact numbers",
+			remote:  "{\"large\":9007199254740993,\"value\":1}\n",
+			desired: `{ "value": 1, "large": 9007199254740993 }`,
+			want:    true,
+		},
+		{
+			name:    "distinct large integers",
+			remote:  `{"value":9007199254740993}`,
+			desired: `{"value":9007199254740992}`,
+		},
+		{
+			name:    "distinct negative large integers",
+			remote:  `{"value":-9007199254740993}`,
+			desired: `{"value":-9007199254740992}`,
+		},
+		{
+			name:    "distinct precise decimals",
+			remote:  `{"value":1.0000000000000000001}`,
+			desired: `{"value":1.0000000000000000002}`,
+		},
+		{
+			name:    "number spelling changes fail closed",
+			remote:  `{"value":1.0}`,
+			desired: `{"value":1}`,
+		},
+		{
+			name:    "empty input",
+			desired: `{}`,
+		},
+		{
+			name:    "invalid JSON",
+			remote:  `{"value":}`,
+			desired: `{}`,
+		},
+		{
+			name:    "invalid number",
+			remote:  `{"value":01}`,
+			desired: `{"value":1}`,
+		},
+		{
+			name:    "trailing object",
+			remote:  `{} {}`,
+			desired: `{}`,
+		},
+		{
+			name:    "trailing scalar",
+			remote:  `{} null`,
+			desired: `{}`,
+		},
+		{
+			name:    "trailing invalid input",
+			remote:  `{} invalid`,
+			desired: `{}`,
+		},
+		{
+			name:    "non-object",
+			remote:  `[]`,
+			desired: `[]`,
+		},
+		{
+			name:    "null",
+			remote:  `null`,
+			desired: `null`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, dashboardSerializedContentMatches(tc.remote, tc.desired, "", ""))
+			assert.Equal(t, tc.want, dashboardSerializedContentMatches(tc.desired, tc.remote, "", ""))
+		})
+	}
+}
+
+func TestDashboardDoUpdateDoesNotAdoptDifferentLargeInteger(t *testing.T) {
+	ctx := t.Context()
+	server, client := setupTestServerClient(t)
+	resource := (&ResourceDashboard{}).New(client)
+	desired := dashboards.Dashboard{
+		DisplayName:         "dashboard",
+		ParentPath:          "/Workspace",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: `{"value":9007199254740992}`,
+	}
+	created, err := client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{Dashboard: desired})
+	require.NoError(t, err)
+	concurrent := desired
+	concurrent.Etag = created.Etag
+	concurrent.SerializedDashboard = `{"value":9007199254740993}`
+	edited, err := client.Lakeview.Update(ctx, dashboards.UpdateDashboardRequest{
+		DashboardId: created.DashboardId,
+		Dashboard:   concurrent,
+	})
+	require.NoError(t, err)
+	require.NotEqual(t, created.Etag, edited.Etag)
+
+	var patches atomic.Int32
+	var publishes atomic.Int32
+	server.RequestCallback = func(request *testserver.Request) {
+		if request.Method == http.MethodPatch {
+			patches.Add(1)
+		}
+		if request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/published") {
+			publishes.Add(1)
+		}
+	}
+	config := &DashboardState{
+		DisplayName:         desired.DisplayName,
+		ParentPath:          desired.ParentPath,
+		WarehouseId:         desired.WarehouseId,
+		SerializedDashboard: desired.SerializedDashboard,
+		Etag:                created.Etag,
+		Published:           true,
+	}
+	entry := &PlanEntry{RemoteState: &DashboardState{Etag: created.Etag}}
+	remote, err := resource.DoUpdate(ctx, created.DashboardId, config, entry)
+	var apiError *apierr.APIError
+	require.ErrorAs(t, err, &apiError)
+	assert.Equal(t, http.StatusConflict, apiError.StatusCode)
+	assert.Equal(t, "ABORTED", apiError.ErrorCode)
+	assert.Equal(t, "The dashboard was modified. Fetch it again before updating.", apiError.Message)
+	assert.Nil(t, remote)
+	assert.Equal(t, int32(1), patches.Load())
+	assert.Zero(t, publishes.Load())
+	assert.Equal(t, created.Etag, config.Etag)
+	assert.Empty(t, config.successfulUpdateEtag)
 }
 
 func TestDashboardDoUpdateWithoutPlannedEtagFails(t *testing.T) {

@@ -45,3 +45,25 @@ title "The recovered update persisted its new etag and leaves the next plan clea
 retry --until "$((ETAG_1 + 3))" $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
 trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
 trace $CLI bundle plan
+
+title "A lost 503 response makes the SDK retry the applied update with the original etag"
+ETAG_4=$(retry --until "$((ETAG_1 + 3))" $CLI lakeview get $DASHBOARD_ID | jq -r '.etag')
+add_repl "$((ETAG_1 + 4))" ETAG_5
+export DISPLAY_NAME="my dashboard recovered after SDK retry"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace update_file.py dashboard.lvdash.json "Test Dashboard" "Updated after SDK retry"
+fault.py --after-handler "PATCH /api/2.0/lakeview/dashboards/*" 503 0 1 UNAVAILABLE
+trace $CLI --log-level=debug --log-file=LOG.sdk-retry bundle deploy
+trace contains.py "503 Service Unavailable" "ABORTED" < LOG.sdk-retry > LOG.sdk-retry.checked
+trace print_requests.py //lakeview/dashboards | jq -es --arg etag "$ETAG_4" '
+    [.[] | select(.method == "PATCH")] as $patches
+    | if ($patches | length) == 2 and all($patches[]; .body.etag == $etag and .body == $patches[0].body)
+      then .[]
+      else error("expected exactly two PATCH requests with the same original etag and payload")
+      end'
+
+title "SDK retry recovery persisted the applied etag and leaves the next plan clean"
+retry --until "$((ETAG_1 + 4))" $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
+trace print_state.py --no-dms | jq -e --arg etag "$((ETAG_1 + 4))" '.state["resources.dashboards.dashboard1"].state.etag == $etag'
+trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
+trace $CLI bundle plan

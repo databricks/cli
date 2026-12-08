@@ -111,6 +111,67 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
+=== A lost 503 response makes the SDK retry the applied update with the original etag
+
+>>> update_file.py dashboard.lvdash.json Test Dashboard Updated after SDK retry
+
+>>> [CLI] --log-level=debug --log-file=LOG.sdk-retry bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-504/default/files...
+Updated dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> contains.py 503 Service Unavailable ABORTED
+
+>>> print_requests.py //lakeview/dashboards
+{
+  "method": "PATCH",
+  "path": "/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]",
+  "body": {
+    "display_name": "my dashboard recovered after SDK retry",
+    "etag": "[ETAG_4]",
+    "parent_path": "/Workspace/Users/[USERNAME]/.bundle/update-504/default/resources",
+    "serialized_dashboard": "{\"pages\":[{\"name\":\"test-page\",\"displayName\":\"Updated after SDK retry\"}]}\n",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]",
+  "body": {
+    "display_name": "my dashboard recovered after SDK retry",
+    "etag": "[ETAG_4]",
+    "parent_path": "/Workspace/Users/[USERNAME]/.bundle/update-504/default/resources",
+    "serialized_dashboard": "{\"pages\":[{\"name\":\"test-page\",\"displayName\":\"Updated after SDK retry\"}]}\n",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]/published",
+  "body": {
+    "embed_credentials": false,
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+
+=== SDK retry recovery persisted the applied etag and leaves the next plan clean
+{
+  "display_name": "my dashboard recovered after SDK retry",
+  "etag": "[ETAG_5]"
+}
+
+>>> print_state.py --no-dms
+true
+
+>>> [CLI] lakeview get-published [DASHBOARD1_ID]
+{
+  "display_name": "my dashboard recovered after SDK retry"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.dashboards.dashboard1
