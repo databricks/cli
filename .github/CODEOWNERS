@@ -2,7 +2,7 @@
 # only the last matching rule, and any owner on that line can approve.
 *                                       @databricks/eng-deco-cli
 
-# Generated commands and Go SDK files. Narrower rules below keep their owners.
+# Paths the Go SDK migration changes. Narrower rules below keep their owners.
 /cmd/workspace/                         @databricks/eng-deco-cli @databricks/eng-deco-platform
 /cmd/account/                           @databricks/eng-deco-cli @databricks/eng-deco-platform
 /cmd/sdkgo_test.go                      @databricks/eng-deco-cli @databricks/eng-deco-platform
