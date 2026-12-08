@@ -1,0 +1,7 @@
+bundle:
+  name: test-bundle
+
+# The data directory only gives the repository a known size.
+sync:
+  exclude:
+    - data

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -20,21 +21,14 @@ import (
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/google/uuid"
 )
 
 // jobRunTimeout matches the timeout `bundle run` allows a run (bundle/run/job.go).
 const jobRunTimeout = 24 * time.Hour
 
-// JobRunTriggersState is the persisted fingerprint of lifecycle.triggers.
-type JobRunTriggersState struct {
-	// Fresh UUID each plan while armed so Old!=New forces recreate.
-	OnBundleDeploy string `json:"on_bundle_deploy,omitempty"`
-}
-
-// JobRunLifecycleState holds local-only lifecycle fields persisted in state.
+// JobRunLifecycleState is the local-only trigger fingerprint.
 type JobRunLifecycleState struct {
-	Triggers *JobRunTriggersState `json:"triggers,omitempty"`
+	TriggersState *resources.JobRunTriggersState `json:"triggers_state,omitempty"`
 }
 
 // JobRunState is the RunNow request plus the outcome required for planning.
@@ -44,8 +38,8 @@ type JobRunState struct {
 	// Always SUCCESS during planning and cleared before persistence.
 	ResultState jobs.RunResultState `json:"result_state,omitempty"`
 
-	// Local-only; listed in knownMissingInRemoteType. Nested under lifecycle to
-	// mirror config and avoid colliding with a future Jobs API field.
+	// Local-only fingerprint. Nested under lifecycle to avoid colliding with a
+	// future Jobs API field; nil when no trigger is armed so the key is omitted.
 	Lifecycle *JobRunLifecycleState `json:"lifecycle,omitempty"`
 }
 
@@ -57,8 +51,8 @@ func (s JobRunState) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(s)
 }
 
-// JobRunRemote embeds RunNow so every StateType path is a valid RemoteType path
-// (see TestRemoteSuperset), plus the run's output-only fields for a faithful view.
+// JobRunRemote is the RunNow request plus the run's output-only fields. It has no
+// lifecycle: GetRun never returns the fingerprints (see knownMissingInRemoteType).
 type JobRunRemote struct {
 	jobs.RunNow
 
@@ -99,10 +93,15 @@ func (*ResourceJobRun) PrepareState(input *resources.JobRun) *JobRunState {
 		ResultState: jobs.RunResultStateSuccess,
 		Lifecycle:   nil,
 	}
+	var ts resources.JobRunTriggersState
+	if input.Lifecycle != nil && input.Lifecycle.TriggersState != nil {
+		ts = *input.Lifecycle.TriggersState
+	}
 	if input.HasOnBundleDeploy() {
-		state.Lifecycle = &JobRunLifecycleState{
-			Triggers: &JobRunTriggersState{OnBundleDeploy: uuid.NewString()},
-		}
+		ts.OnBundleDeploy = uuid.New().String()
+	}
+	if !ts.IsEmpty() {
+		state.Lifecycle = &JobRunLifecycleState{TriggersState: &ts}
 	}
 	return state
 }
@@ -123,28 +122,27 @@ func makeJobRunRemote(run *jobs.Run) *JobRunRemote {
 		}
 	}
 	return &JobRunRemote{
-		RunNow: jobs.RunNow{
-			JobId:             run.JobId,
-			JobParameters:     jobParameters,
-			DbtCommands:       overriding.DbtCommands,
-			JarParams:         overriding.JarParams,
-			NotebookParams:    overriding.NotebookParams,
-			PipelineParams:    overriding.PipelineParams,
-			PythonNamedParams: overriding.PythonNamedParams,
-			PythonParams:      overriding.PythonParams,
-			SparkSubmitParams: overriding.SparkSubmitParams,
-			SqlParams:         overriding.SqlParams,
-			// Request-only fields GetRun never reports; listed so exhaustruct
-			// flags any new SDK field.
-			IdempotencyToken:  "",
-			Only:              nil,
-			PerformanceTarget: "",
-			Queue:             nil,
-			ForceSendFields:   nil,
-		},
-		ResultState: run.State.ResultState,
-		RunId:       run.RunId,
-		RunName:     run.RunName,
+		JobId:             run.JobId,
+		JobParameters:     jobParameters,
+		DurationTarget:    run.DurationTarget,
+		DbtCommands:       overriding.DbtCommands,
+		JarParams:         overriding.JarParams,
+		NotebookParams:    overriding.NotebookParams,
+		PipelineParams:    overriding.PipelineParams,
+		PythonNamedParams: overriding.PythonNamedParams,
+		PythonParams:      overriding.PythonParams,
+		SparkSubmitParams: overriding.SparkSubmitParams,
+		SqlParams:         overriding.SqlParams,
+		// Request-only fields GetRun never reports; listed so exhaustruct
+		// flags any new SDK field.
+		IdempotencyToken:  "",
+		Only:              nil,
+		PerformanceTarget: "",
+		Queue:             nil,
+		ForceSendFields:   nil,
+		ResultState:       run.State.ResultState,
+		RunId:             run.RunId,
+		RunName:           run.RunName,
 		// Rebuilt, not copied: the SDK records explicitly-sent fields in
 		// ForceSendFields, which makes zero values workspace-dependent.
 		State: &jobs.RunState{
@@ -178,13 +176,12 @@ func (r *ResourceJobRun) DoRead(ctx context.Context, id string) (*JobRunRemote, 
 }
 
 // RemapState extracts the fields used for diffing: the RunNow request and the
-// outcome the run reached.
+// outcome the run reached. Lifecycle has no remote counterpart.
 func (*ResourceJobRun) RemapState(remote *JobRunRemote) *JobRunState {
 	return &JobRunState{
 		RunNow:      remote.RunNow,
 		ResultState: remote.ResultState,
-		// Local-only lifecycle fingerprints stay unset on the remapped remote.
-		Lifecycle: nil,
+		Lifecycle:   nil,
 	}
 }
 
@@ -192,7 +189,7 @@ func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (str
 	// Mint a token so an SDK retry of a lost response returns the same run. Set it
 	// on a copy: recording it in state would drift from the empty config and recreate.
 	req := config.RunNow
-	req.IdempotencyToken = uuid.NewString()
+	req.IdempotencyToken = uuid.New().String()
 	// RunNow returns only the new run id, so we return a nil remote and let the
 	// framework read it back via DoRead.
 	wait, err := r.client.Jobs.RunNow(ctx, req)
@@ -250,7 +247,7 @@ func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemo
 		// The wait can end with the run still going (timeout, interrupt), so link
 		// the run page.
 		if ctx.Err() != nil {
-			// A cancelled context is reported as a timeout.
+			// A canceled context is reported as a timeout.
 			return nil, fmt.Errorf("interrupted while waiting for the run to finish: %w%s", ctx.Err(), runPageLine(pageURL))
 		}
 		return nil, fmt.Errorf("%w%s", err, runPageLine(pageURL))
@@ -309,7 +306,7 @@ func taskFailed(task jobs.RunTask) bool {
 			task.State.ResultState == jobs.RunResultStateFailed ||
 			task.State.ResultState == jobs.RunResultStateTimedout
 	}
-	// State is deprecated in favour of Status, so a workspace may stop setting it.
+	// State is deprecated in favor of Status, so a workspace may stop setting it.
 	if task.Status == nil || task.Status.TerminationDetails == nil {
 		return false
 	}
@@ -365,82 +362,66 @@ func reportRunLine(ctx context.Context, runID int64, msg string) {
 	cmdio.LogString(ctx, fmt.Sprintf("Output from %s: id=%d: %s", ResourceKey(ctx), runID, msg))
 }
 
-// DoUpdate rewrites state after a cleared trigger (no API call) or finishes the
-// wait an interrupted deploy abandoned.
-func (r *ResourceJobRun) DoUpdate(ctx context.Context, id string, config *JobRunState, entry *PlanEntry) (*JobRunRemote, error) {
-	// Clearing a trigger only drops its local-only fingerprint from state; wait on
-	// the run only when some other field changed.
-	if !entry.Changes.HasChangeExcept("lifecycle", "lifecycle.triggers", "lifecycle.triggers.on_bundle_deploy") {
-		config.ResultState = ""
-		return nil, nil
-	}
-	remote, err := r.waitForRun(ctx, id)
-	config.ResultState = ""
-	return remote, err
-}
-
-// OverrideChangeDesc downgrades result_state drift to an update while the run is
-// still going, so a run that may yet succeed is adopted and waited on. A run that
+// OverrideChangeDesc downgrades result_state drift to skip while the run is
+// still going, so a run that may yet succeed is not recreated. A run that
 // stopped without succeeding keeps its recreate. A SKIPPED run reports no
 // result_state either, so the lifecycle state is what tells the two apart.
-// Clearing a trigger downgrades the recreate to a state-only update so the
-// fingerprint is dropped from state without re-firing the run.
+// Removing a trigger drops the change and leaves the last fingerprint in state,
+// so re-adding the trigger only re-fires when the watched files or value changed
+// meanwhile. All other trigger changes recreate the run.
 func (*ResourceJobRun) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *JobRunRemote) error {
 	switch path.String() {
-	case "lifecycle", "lifecycle.triggers", "lifecycle.triggers.on_bundle_deploy":
-		// A cleared trigger sets New empty; structdiff may report it at lifecycle,
-		// lifecycle.triggers, or the leaf. DoUpdate treats these paths as no-ops.
-		if change.New == nil || change.New == "" {
-			change.Action = deployplan.Update
-			change.Reason = "trigger removed"
+	case "lifecycle":
+		// Dropped when the trigger is removed (New nil) and when both sides are
+		// present, where the trigger fields below classify the change instead.
+		// Arming from no lifecycle at all keeps its recreate.
+		if change.New == nil || change.Old != nil {
+			change.Reason = deployplan.ReasonDrop
 		}
-		return nil
+	case "lifecycle.triggers_state.on_bundle_deploy":
+		if change.New == nil || change.New == "" {
+			change.Reason = deployplan.ReasonDrop
+		}
+	case "lifecycle.triggers_state.on_file_change", "lifecycle.triggers_state.on_value_change":
+		// As above: an emptied map is a removal, and pattern or expression entries
+		// classify a map that still has both sides.
+		if isEmptyTriggerMap(change.New) || change.Old != nil {
+			change.Reason = deployplan.ReasonDrop
+		}
 	case "result_state":
 		// The planner passes no remote state when the run could not be read.
 		if remote == nil || runIsTerminal(remote.State.LifeCycleState) {
 			return nil
 		}
-		change.Action = deployplan.Update
+		change.Action = deployplan.Skip
 		change.Reason = "run in progress"
-		return nil
 	default:
-		return nil
-	}
-}
-
-// DoDelete deletes the run via jobs/runs/delete, on both destroy and the
-// recreate path. The API rejects a still-active run, which an interrupted wait
-// leaves behind, so cancel it first.
-func (r *ResourceJobRun) DoDelete(ctx context.Context, id string, _ *JobRunState) error {
-	runID, err := parseRunID(id)
-	if err != nil {
-		return err
-	}
-	remote, err := r.DoRead(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !runIsTerminal(remote.State.LifeCycleState) {
-		err = r.cancelRun(ctx, runID)
-		if err != nil {
-			return err
+		// A single on_file_change pattern or on_value_change expression entry, e.g.
+		// lifecycle.triggers_state.on_file_change['seed.txt']. Removing one entry
+		// drops its change and leaves the last fingerprint in state.
+		if parent := path.Parent(); parent != nil {
+			switch parent.String() {
+			case "lifecycle.triggers_state.on_file_change", "lifecycle.triggers_state.on_value_change":
+				if change.New == nil {
+					change.Reason = deployplan.ReasonDrop
+				}
+			}
 		}
 	}
-	return r.client.Jobs.DeleteRunByRunId(ctx, runID)
+	return nil
 }
 
-// cancelRun cancels a run and waits for it to settle, since cancellation is
-// asynchronous and the delete that follows needs a settled run.
-func (r *ResourceJobRun) cancelRun(ctx context.Context, runID int64) error {
-	waiter, err := r.client.Jobs.CancelRun(ctx, jobs.CancelRun{RunId: runID})
-	if err != nil {
-		return fmt.Errorf("cancelling run %d before deleting it: %w", runID, err)
+// ResourceJobRun intentionally implements no DoDelete: a run is a historical
+// record, so removing it from the bundle (or recreating it when a trigger
+// re-fires) leaves the run alone on the backend and only drops the state entry
+// (see PlanEntry.StateOnly). A recreate still triggers a fresh run.
+
+func isEmptyTriggerMap(v any) bool {
+	if v == nil {
+		return true
 	}
-	_, err = waiter.Get()
-	if err != nil {
-		return fmt.Errorf("waiting for run %d to be cancelled: %w", runID, err)
-	}
-	return nil
+	m, ok := v.(map[string]string)
+	return ok && len(m) == 0
 }
 
 func parseRunID(id string) (int64, error) {

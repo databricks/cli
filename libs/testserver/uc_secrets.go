@@ -32,13 +32,13 @@ func (s *FakeWorkspace) SecretsUcCreateSecret(req Request) Response {
 		inputSecret.SchemaName,
 		inputSecret.Name)
 
-	// Check if secret already exists
+	// UC answers 409 ALREADY_EXISTS (verified on AWS, Azure and GCP).
 	if _, exists := s.UCSecrets[fullName]; exists {
 		return Response{
 			StatusCode: 409,
 			Body: map[string]any{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Secret %s already exists", fullName),
+				"error_code": "ALREADY_EXISTS",
+				"message":    fmt.Sprintf("Secret '%s' already exists", fullName),
 			},
 		}
 	}
@@ -56,15 +56,15 @@ func (s *FakeWorkspace) SecretsUcCreateSecret(req Request) Response {
 		ExpireTime:     inputSecret.ExpireTime,
 		CreateTime:     now,
 		UpdateTime:     now,
-		CreatedBy:      "test-user@databricks.com",
-		UpdatedBy:      "test-user@databricks.com",
+		CreatedBy:      s.CurrentUser().UserName,
+		UpdatedBy:      s.CurrentUser().UserName,
 		EffectiveOwner: inputSecret.Owner,
 		MetastoreId:    "test-metastore-id",
 	}
 
 	if secret.Owner == "" {
-		secret.Owner = "test-user@databricks.com"
-		secret.EffectiveOwner = "test-user@databricks.com"
+		secret.Owner = s.CurrentUser().UserName
+		secret.EffectiveOwner = s.CurrentUser().UserName
 	}
 
 	s.UCSecrets[fullName] = secret
@@ -94,7 +94,7 @@ func (s *FakeWorkspace) SecretsUcGetSecret(req Request) Response {
 			StatusCode: 404,
 			Body: map[string]any{
 				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Secret %s not found", fullName),
+				"message":    fmt.Sprintf("Secret '%s' does not exist.", fullName),
 			},
 		}
 	}
@@ -133,13 +133,17 @@ func (s *FakeWorkspace) SecretsUcUpdateSecret(req Request) Response {
 		}
 	}
 
+	// Which fields the caller actually sent, so an explicit "comment": "" (the CLI force-sends it
+	// under update_mask=*) clears the value instead of being treated as "not provided".
+	fields, _ := parseUpdateFields(req.Body)
+
 	secret, exists := s.UCSecrets[fullName]
 	if !exists {
 		return Response{
 			StatusCode: 404,
 			Body: map[string]any{
 				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Secret %s not found", fullName),
+				"message":    fmt.Sprintf("Secret '%s' does not exist.", fullName),
 			},
 		}
 	}
@@ -148,19 +152,22 @@ func (s *FakeWorkspace) SecretsUcUpdateSecret(req Request) Response {
 	if updateSecret.Value != "" {
 		secret.Value = updateSecret.Value
 	}
-	if updateSecret.Comment != "" {
+	if _, ok := fields["comment"]; ok {
 		secret.Comment = updateSecret.Comment
 	}
 	if updateSecret.Owner != "" {
 		secret.Owner = updateSecret.Owner
 		secret.EffectiveOwner = updateSecret.Owner
 	}
+	// Verified against a real workspace: even with update_mask=*, an absent
+	// expire_time leaves the existing one in place rather than clearing it, so a
+	// removal never takes effect and the next plan asks for it again.
 	if updateSecret.ExpireTime != nil {
 		secret.ExpireTime = updateSecret.ExpireTime
 	}
 
 	secret.UpdateTime = sdktime.New(time.Now())
-	secret.UpdatedBy = "test-user@databricks.com"
+	secret.UpdatedBy = s.CurrentUser().UserName
 
 	s.UCSecrets[fullName] = secret
 
@@ -188,7 +195,7 @@ func (s *FakeWorkspace) SecretsUcDeleteSecret(req Request) Response {
 			StatusCode: 404,
 			Body: map[string]any{
 				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Secret %s not found", fullName),
+				"message":    fmt.Sprintf("Secret '%s' does not exist.", fullName),
 			},
 		}
 	}

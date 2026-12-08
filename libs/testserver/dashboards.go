@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"path"
 	"strconv"
 	"strings"
@@ -34,7 +35,7 @@ func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSc
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behaviour)
+	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {
@@ -141,6 +142,17 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 		dashboard.Path = dashboard.ParentPath + "/" + dashboard.DisplayName + ".lvdash.json"
 	}
 
+	workspacePath := path.Join("/Workspace", dashboard.Path)
+	if _, exists := s.files[workspacePath]; exists {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ALREADY_EXISTS",
+				"message":    fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName),
+			},
+		}
+	}
+
 	dashboard.CreateTime = nextTimestamp()
 	dashboard.UpdateTime = dashboard.CreateTime
 
@@ -163,7 +175,6 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 		InputSerializedDashboard: inputSerializedDashboard,
 	})
 
-	workspacePath := path.Join("/Workspace", dashboard.Path)
 	s.files[workspacePath] = FileEntry{
 		Info: workspace.ObjectInfo{
 			ObjectType: "DASHBOARD",
@@ -197,18 +208,9 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
-
-	// Bump etag on every write, matching cloud behavior.
-	prevEtag, err := strconv.Atoi(updated.Etag)
-	if err != nil {
-		return Response{
-			Body: map[string]string{
-				"message": "Invalid etag: " + updated.Etag,
-			},
-			StatusCode: 400,
-		}
+	if resp, ok := updated.bumpEtag(); !ok {
+		return resp
 	}
-	updated.Etag = strconv.Itoa(prevEtag + 1)
 
 	if updateReq.SerializedDashboard != updated.InputSerializedDashboard {
 		updated.InputSerializedDashboard = updateReq.SerializedDashboard
@@ -220,6 +222,7 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		updated.DisplayName = updateReq.DisplayName
 		dir := path.Dir(updated.Path)
 		base := updateReq.DisplayName + ".lvdash.json"
+		s.moveDashboardFile(updated.Path, path.Join(dir, base), dashboardId)
 		updated.Path = path.Join(dir, base)
 	}
 	if updateReq.SerializedDashboard != "" {
@@ -297,15 +300,24 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 			StatusCode: 404,
 		}
 	}
+	// The cloud answers a trash of an already-trashed dashboard with 404 NOT_FOUND (AWS, 2026-12).
+	if dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "NOT_FOUND",
+				"message":    fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId),
+			},
+		}
+	}
 
-	// The dashboard is marked as trashed and moved to the trash.
+	// The dashboard is marked as trashed and moved to the trash, which frees its path.
+	s.moveDashboardFile(dashboard.Path, "", dashboardId)
 	s.Dashboards.Put(dashboardId, &fakeDashboard{
-		Dashboard: dashboards.Dashboard{
-			Etag:           dashboard.Etag,
-			DashboardId:    dashboardId,
-			LifecycleState: dashboards.LifecycleStateTrashed,
-			ParentPath:     path.Join("/Users", s.CurrentUser().UserName, "Trash"),
-		},
+		Etag:           dashboard.Etag,
+		DashboardId:    dashboardId,
+		LifecycleState: dashboards.LifecycleStateTrashed,
+		ParentPath:     path.Join("/Users", s.CurrentUser().UserName, "Trash"),
 	})
 
 	// The published dashboard is deleted.
@@ -351,4 +363,90 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	return Response{
 		Body: publishedDashboard,
 	}
+}
+
+// moveDashboardFile moves the workspace file of dashboard dashboardId from oldPath to newPath, or
+// removes it if newPath is empty. Paths are as in Dashboard.Path, without the /Workspace prefix.
+func (s *FakeWorkspace) moveDashboardFile(oldPath, newPath, dashboardId string) {
+	oldWorkspacePath := path.Join("/Workspace", oldPath)
+	entry, ok := s.files[oldWorkspacePath]
+	if !ok || entry.Info.ResourceId != dashboardId {
+		return
+	}
+	delete(s.files, oldWorkspacePath)
+	if newPath != "" {
+		entry.Info.Path = path.Join("/Workspace", newPath)
+		s.files[entry.Info.Path] = entry
+	}
+}
+
+// dashboardEntry finds the workspace object of a dashboard by the path Lakeview returns for it
+// (Dashboard.Path, without the /Workspace prefix), which the real Workspace API accepts as well.
+// Only dashboards are resolved this way. The caller must hold the lock.
+func (s *FakeWorkspace) dashboardEntry(filePath string) (FileEntry, bool) {
+	if strings.HasPrefix(filePath, "/Workspace/") {
+		return FileEntry{}, false
+	}
+	entry, ok := s.files[path.Join("/Workspace", filePath)]
+	if !ok || entry.Info.ObjectType != workspace.ObjectTypeDashboard {
+		return FileEntry{}, false
+	}
+	return entry, true
+}
+
+// bumpEtag advances the etag, as the cloud does on every write. ok is false, with the response to
+// return, when the stored etag is not a number.
+func (d *fakeDashboard) bumpEtag() (Response, bool) {
+	prevEtag, err := strconv.Atoi(d.Etag)
+	if err != nil {
+		return Response{
+			Body: map[string]string{
+				"message": "Invalid etag: " + d.Etag,
+			},
+			StatusCode: 400,
+		}, false
+	}
+	d.Etag = strconv.Itoa(prevEtag + 1)
+	return Response{}, true
+}
+
+// WorkspaceImportOverDashboard serves an AUTO-format /workspace/import with overwrite onto the
+// .lvdash.json path of an existing dashboard. The real API updates that dashboard in place: the
+// path keeps the dashboard's identity (get-status resource_id), and the import sets its
+// serialized_dashboard, etag and update_time. ok is false when the request is not such an import.
+func (s *FakeWorkspace) WorkspaceImportOverDashboard(filePath string, body []byte, overwrite bool) (Response, bool) {
+	if !overwrite {
+		return Response{}, false
+	}
+	filePath = path.Clean("/" + filePath)
+
+	defer s.LockUnlock()()
+
+	entry, ok := s.files[filePath]
+	if !ok {
+		entry, ok = s.dashboardEntry(filePath)
+		filePath = entry.Info.Path
+	}
+	if !ok || entry.Info.ObjectType != workspace.ObjectTypeDashboard {
+		return Response{}, false
+	}
+	dashboard, ok := s.Dashboards.ReadStrong(entry.Info.ResourceId)
+	if !ok {
+		return Response{
+			StatusCode: http.StatusInternalServerError,
+			Body:       fmt.Sprintf("internal error: no dashboard %s for workspace object %s", entry.Info.ResourceId, filePath),
+		}, true
+	}
+	updated := *dashboard
+	if resp, ok := updated.bumpEtag(); !ok {
+		return resp, true
+	}
+	updated.InputSerializedDashboard = string(body)
+	updated.SerializedDashboard = transformSerializedDashboard(string(body), "", "")
+	updated.UpdateTime = nextTimestamp()
+	s.Dashboards.Write(updated.DashboardId, &updated)
+
+	entry.Data = []byte(updated.SerializedDashboard)
+	s.files[filePath] = entry
+	return Response{}, true
 }

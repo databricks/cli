@@ -3,6 +3,7 @@
 package consumer_fulfillments
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
@@ -16,20 +17,22 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "consumer-fulfillments",
-		Short: `*Public Preview* Fulfillments are entities that allow consumers to preview installations.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "consumer-fulfillments",
+	Short:   `Fulfillments are entities that allow consumers to preview installations.`,
+	GroupID: "marketplace",
+	Build:   buildCommand,
+}
 
-Fulfillments are entities that allow consumers to preview installations.`,
-		GroupID: "marketplace",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Fulfillments are entities that allow consumers to preview installations.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
 
 	// Add methods
 	cmd.AddCommand(newGet())
@@ -39,8 +42,6 @@ Fulfillments are entities that allow consumers to preview installations.`,
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get command
@@ -71,16 +72,14 @@ func newGet() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "get LISTING_ID"
-	cmd.Short = `*Public Preview* Get listing content metadata.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Get listing content metadata.
+	cmd.Short = `Get listing content metadata.`
+	cmd.Long = `Get listing content metadata.
 
   Get a high level preview of the metadata of listing installable content.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -145,10 +144,8 @@ func newList() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list LISTING_ID"
-	cmd.Short = `*Public Preview* List all listing fulfillments.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-List all listing fulfillments.
+	cmd.Short = `List all listing fulfillments.`
+	cmd.Long = `List all listing fulfillments.
 
   Get all listings fulfillments associated with a listing. A _fulfillment_ is a
   potential installation. Standard installations contain metadata about the
@@ -157,8 +154,8 @@ List all listing fulfillments.
   repo, as well as the Delta Sharing recipient type.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)

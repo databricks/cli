@@ -1,0 +1,2 @@
+# A duplicate key in a target override is reported too; the last one wins.
+trace $CLI bundle validate -t dev -o json | jq .variables.x

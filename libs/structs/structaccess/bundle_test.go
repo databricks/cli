@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,8 @@ func TestGet_ConfigRoot_JobTagsAccess(t *testing.T) {
 		Resources: config.Resources{
 			Jobs: map[string]*resources.Job{
 				"my_job": {
-					BaseResource: resources.BaseResource{ID: "jobid", URL: "joburl"},
+					ID:           "jobid",
+					BaseResource: resources.BaseResource{URL: "joburl"},
 					JobSettings: jobs.JobSettings{
 						Name: "example",
 						Tasks: []jobs.Task{
@@ -75,4 +77,61 @@ func TestGet_ConfigRoot_JobTagsAccess(t *testing.T) {
 	require.NoError(t, ValidateByString(reflect.TypeFor[config.Root](), "resources.apps.my_app.url"))
 	require.Error(t, ValidateByString(reflect.TypeFor[config.Root](), "resources.apps.my_app.url.inner"))
 	require.Error(t, ValidateByString(reflect.TypeFor[config.Root](), "resources.apps.my_app.url1"))
+}
+
+// A bundle resource embeds a config struct that embeds the SDK request struct, so its
+// fields sit two levels down. Get, Set and ValidatePath all have to reach them, and
+// ForceSendFields belongs to the struct that declares the field.
+func TestGetSet_DoublyEmbeddedField(t *testing.T) {
+	project := &resources.PostgresProject{} //exhaustruct:ignore
+	project.ProjectId = "p"
+
+	require.NoError(t, ValidateByString(reflect.TypeOf(project), "budget_policy_id"))
+
+	require.NoError(t, SetByString(project, "budget_policy_id", "abc"))
+	require.Equal(t, "abc", project.BudgetPolicyId)
+
+	value, err := GetByString(project, "budget_policy_id")
+	require.NoError(t, err)
+	require.Equal(t, "abc", value)
+
+	// An explicit empty value is recorded on ProjectSpec, which declares the field.
+	require.NoError(t, SetByString(project, "budget_policy_id", ""))
+	require.Contains(t, project.ForceSendFields, "BudgetPolicyId")
+
+	value, err = GetByString(project, "budget_policy_id")
+	require.NoError(t, err)
+	// The empty string, not nil: that is what separates an explicit "" from an absent field.
+	require.Equal(t, any(""), value)
+
+	// And dropping it again leaves the field absent.
+	require.NoError(t, SetByString(project, "budget_policy_id", nil))
+	require.NotContains(t, project.ForceSendFields, "BudgetPolicyId")
+	value, err = GetByString(project, "budget_policy_id")
+	require.NoError(t, err)
+	require.Nil(t, value)
+}
+
+func TestTypeAt_ConfigRoot(t *testing.T) {
+	root := reflect.TypeFor[config.Root]()
+	for path, kind := range map[string]reflect.Kind{
+		"resources.jobs.my_job.name":                                   reflect.String,
+		"resources.jobs.my_job.tags":                                   reflect.Map,
+		"resources.jobs.my_job.tags.env":                               reflect.String,
+		"resources.jobs.my_job.tasks":                                  reflect.Slice,
+		"resources.jobs.my_job.tasks[0]":                               reflect.Struct,
+		"resources.jobs.my_job.tasks[0].task_key":                      reflect.String,
+		"resources.jobs.my_job.email_notifications":                    reflect.Struct,
+		"resources.jobs.my_job.max_concurrent_runs":                    reflect.Int,
+		"resources.jobs.my_job.tasks[0].notebook_task":                 reflect.Struct,
+		"resources.cluster_policies.p.definition":                      reflect.Interface,
+		"resources.jobs.my_job.tasks[0].notebook_task.base_parameters": reflect.Map,
+	} {
+		typ, err := TypeAt(root, structpath.MustParsePath(path))
+		require.NoError(t, err, path)
+		require.Equal(t, kind, typ.Kind(), path)
+	}
+
+	_, err := TypeAt(root, structpath.MustParsePath("resources.jobs.my_job.tags1"))
+	require.Error(t, err)
 }

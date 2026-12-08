@@ -40,7 +40,7 @@ type Choice struct {
 }
 
 // AmbiguousKind is the typed enum for what an AmbiguousError refers to. A
-// typed enum (vs raw string) keeps producers and the pluralisation switch in
+// typed enum (vs raw string) keeps producers and the pluralization switch in
 // AmbiguousError.Error in sync.
 type AmbiguousKind string
 

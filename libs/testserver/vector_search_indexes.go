@@ -18,7 +18,7 @@ var indexNamePart = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 // indexNamePendingDeletion scopes the two-phase deletion simulation to the
 // pending-deletion recreate test. On the real backend every delete goes through
 // both phases, but the second phase usually completes before the CLI gets to
-// CREATE, so modelling it unconditionally would add a spurious retry to every
+// CREATE, so modeling it unconditionally would add a spurious retry to every
 // recreate test. Mirrors catalogNameManagedDefaults.
 const indexNamePendingDeletion = "vs_index_pending_deletion"
 
@@ -97,18 +97,16 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 
 	index := fakeVectorSearchIndex{
-		VectorIndex: vectorsearch.VectorIndex{
-			Creator:               s.CurrentUser().UserName,
-			EndpointName:          createReq.EndpointName,
-			IndexType:             createReq.IndexType,
-			IndexSubtype:          indexSubtype,
-			Name:                  createReq.Name,
-			PrimaryKey:            createReq.PrimaryKey,
-			DeltaSyncIndexSpec:    remapDeltaSyncSpec(createReq.DeltaSyncIndexSpec),
-			DirectAccessIndexSpec: createReq.DirectAccessIndexSpec,
-			Status: &vectorsearch.VectorIndexStatus{
-				Ready: true,
-			},
+		Creator:               s.CurrentUser().UserName,
+		EndpointName:          createReq.EndpointName,
+		IndexType:             createReq.IndexType,
+		IndexSubtype:          indexSubtype,
+		Name:                  createReq.Name,
+		PrimaryKey:            createReq.PrimaryKey,
+		DeltaSyncIndexSpec:    remapDeltaSyncSpec(createReq.DeltaSyncIndexSpec),
+		DirectAccessIndexSpec: createReq.DirectAccessIndexSpec,
+		Status: &vectorsearch.VectorIndexStatus{
+			Ready: true,
 		},
 		EndpointUuid: endpoint.Id,
 	}

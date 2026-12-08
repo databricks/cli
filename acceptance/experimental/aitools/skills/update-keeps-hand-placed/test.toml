@@ -1,0 +1,56 @@
+# Mock server replaces raw.githubusercontent.com for manifest + skill files.
+Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
+Env.DATABRICKS_SKILLS_REF = "test-ref"
+
+Ignore = [
+    "home",
+]
+
+# A moved entry goes to a new directory in the OS temp directory.
+[[Repls]]
+Old = '\S*databricks-skill-backup-gamma-[0-9]+'
+New = '[BACKUP_DIR]'
+
+# Initial release: alpha only.
+[[Server]]
+Pattern = "GET /test-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "1",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "alpha": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /test-ref/skills/alpha/SKILL.md"
+Response.Body = "alpha v1"
+
+# Next release: alpha is bumped, gamma and delta are new.
+[[Server]]
+Pattern = "GET /v2-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-02-01T00:00:00Z",
+  "skills": {
+    "alpha": {"version": "2.0.0", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "gamma": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "delta": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /v2-ref/skills/alpha/SKILL.md"
+Response.Body = "alpha v2"
+
+[[Server]]
+Pattern = "GET /v2-ref/skills/gamma/SKILL.md"
+Response.Body = "gamma v1"
+
+[[Server]]
+Pattern = "GET /v2-ref/skills/delta/SKILL.md"
+Response.Body = "delta v1"

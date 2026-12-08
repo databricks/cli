@@ -35,6 +35,22 @@ func TestCheckSingleStatement(t *testing.T) {
 		{name: "semi inside line comment then real semi", input: "SELECT 1 -- ; \n; SELECT 2", wantErr: true},
 		{name: "semi inside dollar then real semi", input: "SELECT $$a;b$$; SELECT 2", wantErr: true},
 
+		{name: "trailing line comment after semi", input: "SELECT 1; -- done", wantErr: false},
+		{name: "trailing block comment after semi", input: "SELECT 1; /* done */\n", wantErr: false},
+		{name: "comment line after semi", input: "SELECT 1;\n-- end\n", wantErr: false},
+		{name: "comment then second statement", input: "SELECT 1; -- x\nSELECT 2", wantErr: true},
+		{name: "block comment then second statement", input: "SELECT 1; /* x */ SELECT 2", wantErr: true},
+		{name: "CR ends line comment after semi", input: "SELECT 1; -- x\rSELECT 2", wantErr: true},
+		{name: "CR ends line comment before semi", input: "SELECT 1 -- x\r; SELECT 2", wantErr: true},
+		{name: "repeated trailing semicolons", input: "SELECT 1;;", wantErr: false},
+		{name: "spaced trailing semicolons", input: "SELECT 1; ;", wantErr: false},
+		{name: "semicolon after trailing comment", input: "SELECT 1; -- a\n;", wantErr: false},
+		{name: "form feed after semi", input: "SELECT 1;\f", wantErr: false},
+		{name: "nested block comment after semi", input: "SELECT 1; /* /* */ */", wantErr: false},
+		{name: "nested block comment hides line comment after semi", input: "SELECT 1; /* /* */--*/ SELECT 2", wantErr: true},
+		{name: "nested block comment hides line comment before semi", input: "SELECT 1 /* /* */--*/; SELECT 2", wantErr: true},
+		{name: "semicolon in nested block comment", input: "SELECT 1 /* a /* ; */ ; */", wantErr: false},
+
 		{name: "leading whitespace", input: "  ;", wantErr: false},
 		{name: "empty input", input: "", wantErr: false},
 		{name: "only whitespace", input: "  \n\t  ", wantErr: false},
@@ -52,10 +68,10 @@ func TestCheckSingleStatement(t *testing.T) {
 		{name: "dollar-tag with underscore", input: "SELECT $body_v2$a;b$body_v2$", wantErr: false},
 		{name: "dollar-tag mixed letters digits", input: "SELECT $tag1$a;b$tag1$", wantErr: false},
 
-		// E-string escape syntax: scanner doesn't honour \' escape, so a
+		// E-string escape syntax: scanner doesn't honor \' escape, so a
 		// backslash-escaped apostrophe terminates the literal early. We
 		// document the over-rejection rather than fix it (acceptable v1
-		// stance per the plan); pin the behaviour here so the next person
+		// stance per the plan); pin the behavior here so the next person
 		// touching the scanner has to update the test.
 		{name: "E-string with backslash-escape over-rejects", input: `SELECT E'foo\';bar'`, wantErr: true},
 	}

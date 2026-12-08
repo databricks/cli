@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 
@@ -16,6 +17,19 @@ import (
 type JsonFlag struct {
 	raw    []byte
 	source string
+
+	// "@-" defers reading stdin to the first use of the value, so flag
+	// parsing for --help and shell completion does not wait for EOF.
+	pendingStdin bool
+	stdinErr     error
+	// stdin is the stream "@-" reads; the root command sets it to the
+	// command's input stream. Nil means os.Stdin.
+	stdin io.Reader
+}
+
+// SetStdin sets the stream that "@-" reads.
+func (j *JsonFlag) SetStdin(r io.Reader) {
+	j.stdin = r
 }
 
 func (j *JsonFlag) String() string {
@@ -27,6 +41,9 @@ func (j *JsonFlag) Set(v string) error {
 	if v == "" {
 		return errors.New("expected inline JSON or @path/to/file, got an empty string")
 	}
+	// A later --json replaces an earlier "@-" that was not read yet.
+	j.pendingStdin = false
+	j.stdinErr = nil
 	// Load request from file if it starts with '@' (like curl).
 	if v[0] != '@' {
 		j.raw = []byte(v)
@@ -34,6 +51,14 @@ func (j *JsonFlag) Set(v string) error {
 		return nil
 	}
 	filePath := v[1:]
+	// "@-" reads standard input, as in curl. A file named "-" is still
+	// reachable as "@./-".
+	if filePath == "-" {
+		j.raw = nil
+		j.source = "(stdin)"
+		j.pendingStdin = true
+		return nil
+	}
 	buf, err := os.ReadFile(filePath)
 	j.source = filePath
 	if err != nil {
@@ -43,7 +68,28 @@ func (j *JsonFlag) Set(v string) error {
 	return nil
 }
 
+// readStdin reads the value of "@-" once and returns the read error, if any.
+func (j *JsonFlag) readStdin() error {
+	if j.pendingStdin {
+		j.pendingStdin = false
+		in := j.stdin
+		if in == nil {
+			in = os.Stdin
+		}
+		buf, err := io.ReadAll(in)
+		if err != nil {
+			j.stdinErr = fmt.Errorf("read stdin: %w", err)
+		} else {
+			j.raw = buf
+		}
+	}
+	return j.stdinErr
+}
+
 func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
+	if err := j.readStdin(); err != nil {
+		return diag.FromErr(err)
+	}
 	if j.raw == nil {
 		return nil
 	}
@@ -118,11 +164,36 @@ func (j *JsonFlag) Type() string {
 	return "JSON"
 }
 
-// Raw returns the raw JSON bytes the flag was set to (or nil when the flag
-// was not provided). Exposed so command overrides can do shape-level
-// validation before the generated Unmarshal call.
-func (j *JsonFlag) Raw() []byte {
-	return j.raw
+// Source is the name that diagnostics give the value's location: "(inline)",
+// "(stdin)" or the file path.
+func (j *JsonFlag) Source() string {
+	return j.source
+}
+
+// Raw returns the raw JSON bytes the flag was set to, or nil when the flag
+// was not provided. It returns the error when "@-" failed to read stdin, so
+// a failed read is not mistaken for an unset flag. Exposed so command
+// overrides can do shape-level validation before the generated Unmarshal call.
+func (j *JsonFlag) Raw() ([]byte, error) {
+	if err := j.readStdin(); err != nil {
+		return nil, err
+	}
+	return j.raw, nil
+}
+
+// Validate parses the JSON for well-formedness and returns the same positioned
+// error Unmarshal would (including the @file source in the location), without
+// decoding it into a value. Callers that send the raw bytes verbatim use this
+// to keep client-side validation. Returns nil when the flag was not set.
+func (j *JsonFlag) Validate() error {
+	if err := j.readStdin(); err != nil {
+		return err
+	}
+	if j.raw == nil {
+		return nil
+	}
+	_, err := jsonloader.LoadJSON(j.raw, j.source)
+	return err
 }
 
 // RejectWrappedJSON returns a clear client-side error when the --json body
@@ -130,7 +201,8 @@ func (j *JsonFlag) Raw() []byte {
 // of wrapping the body in '{"<outerKey>": ...}' when the flag binds to the
 // inner object (the SDK request type's JSON-tagged outer field). Returns
 // nil when the flag is unset, when the body isn't an object, or when no
-// outerKey is present at the top level.
+// outerKey is present at the top level. Returns the read error when "@-"
+// failed to read stdin.
 //
 // example, if non-empty, is appended to the error as a hint at the correct
 // shape. Callers typically construct it as a self-contained command line.
@@ -139,11 +211,15 @@ func (j *JsonFlag) Raw() []byte {
 // same inner-body --json shape exists across siblings like create-branch,
 // create-database, create-endpoint, and create-project.
 func (j *JsonFlag) RejectWrappedJSON(outerKey, example string) error {
-	if len(j.raw) == 0 {
+	raw, err := j.Raw()
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
 		return nil
 	}
 	var top map[string]json.RawMessage
-	if err := json.Unmarshal(j.raw, &top); err != nil {
+	if err := json.Unmarshal(raw, &top); err != nil {
 		// Defer non-object inputs to the generated unmarshal so its
 		// diagnostics render the original parse error.
 		return nil //nolint:nilerr

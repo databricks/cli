@@ -4,24 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/snapshot"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -36,107 +44,171 @@ import (
 
 var testConfig map[string]any = map[string]any{
 	"apps": &resources.App{
-		App: apps.App{
-			Name: "myapp",
-		},
+		Name: "myapp",
 	},
 
 	"catalogs": &resources.Catalog{
-		CreateCatalog: catalog.CreateCatalog{
-			Name:    "mycatalog",
-			Comment: "Test catalog",
-		},
-		// Note: EnablePredictiveOptimization and IsolationMode cannot be set during creation,
-		// only during updates. They are not included in the test config.
+		Name:    "mycatalog",
+		Comment: "Test catalog",
+		// Note: EnablePredictiveOptimization cannot be set during creation,
+		// only during updates. It is not included in the test config.
+		// IsolationMode has the same restriction but is applied by DoCreate with a
+		// follow-up update, so it is set here to cover that path.
+		IsolationMode: catalog.CatalogIsolationModeIsolated,
 	},
 
 	"external_locations": &resources.ExternalLocation{
-		CreateExternalLocation: catalog.CreateExternalLocation{
-			Name:           "myexternallocation",
-			Url:            "s3://mybucket/mypath",
-			CredentialName: "mycredential",
-			Comment:        "Test external location",
-		},
+		Name:           "myexternallocation",
+		Url:            "s3://mybucket/mypath",
+		CredentialName: "mycredential",
+		Comment:        "Test external location",
 	},
 
 	"schemas": &resources.Schema{
-		CreateSchema: catalog.CreateSchema{
-			CatalogName: "main",
-			Name:        "myschema",
-		},
+		CatalogName: "main",
+		Name:        "myschema",
+		Comment:     "Test schema",
 	},
 
 	"volumes": &resources.Volume{
-		CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{
-			CatalogName: "main",
-			SchemaName:  "myschema",
-			Name:        "myvolume",
-		},
+		CatalogName: "main",
+		SchemaName:  "myschema",
+		Name:        "myvolume",
+		Comment:     "Test volume",
 	},
 
 	"database_instances": &resources.DatabaseInstance{
-		DatabaseInstance: database.DatabaseInstance{
-			Name: "mydbinstance",
-		},
+		Name: "mydbinstance",
 	},
 
 	"instance_pools": &resources.InstancePool{
-		CreateInstancePool: compute.CreateInstancePool{
-			InstancePoolName: "my-instance-pool",
-			NodeTypeId:       "i3.xlarge",
-		},
+		InstancePoolName: "my-instance-pool",
+		NodeTypeId:       "i3.xlarge",
 	},
 
 	"synced_database_tables": &resources.SyncedDatabaseTable{
-		SyncedDatabaseTable: database.SyncedDatabaseTable{
-			Name: "main.myschema.my_synced_table",
-		},
+		Name: "main.myschema.my_synced_table",
+	},
+
+	"model_services": &resources.ModelService{
+		Parent:         "schemas/main.default",
+		ModelServiceId: "my_model_service",
+		Comment:        "Test model service",
+	},
+
+	"mcp_services": &resources.McpService{
+		Parent:       "schemas/main.default",
+		McpServiceId: "my_mcp_service",
+		Comment:      "Test mcp service",
+	},
+
+	"model_provider_services": &resources.ModelProviderService{
+		Parent:                 "schemas/main.default",
+		ModelProviderServiceId: "my_model_provider_service",
+		Comment:                "Test model provider service",
 	},
 
 	"registered_models": &resources.RegisteredModel{
-		CreateRegisteredModelRequest: catalog.CreateRegisteredModelRequest{
-			Name:            "my_registered_model",
-			Comment:         "Test registered model",
-			CatalogName:     "main",
-			SchemaName:      "default",
-			StorageLocation: "s3://my-bucket/my-path",
+		Name:            "my_registered_model",
+		Comment:         "Test registered model",
+		CatalogName:     "main",
+		SchemaName:      "default",
+		StorageLocation: "s3://my-bucket/my-path",
+	},
+
+	"features": &resources.Feature{
+		FullName:    "main.default.my_feature",
+		Description: "Test feature",
+		Source: ml.DataSource{
+			DeltaTableSource: &ml.DeltaTableSource{
+				FullName: "main.default.my_source",
+			},
 		},
+		Function: ml.Function{
+			ColumnSelection: &ml.ColumnSelection{Column: "amount"},
+		},
+		Entities:         []ml.EntityColumn{{Name: "id"}},
+		TimeseriesColumn: &ml.TimeseriesColumn{Name: "ts"},
+	},
+
+	// A feature materialized to both an offline table and one online store: the two members
+	// share a feature name, so they exercise the member key's online-store discriminator.
+	"materialization_sets": &resources.MaterializationSet{
+		MaterializedFeatures: []ml.MaterializedFeature{
+			{
+				FeatureName:         "main.default.my_feature",
+				CronScheduleTrigger: &ml.CronSchedule{CronExpression: "0 0 * * * ?"},
+				OfflineStoreConfig: &ml.OfflineStoreConfig{
+					CatalogName:     "main",
+					SchemaName:      "default",
+					TableNamePrefix: "offline",
+				},
+			},
+			{
+				FeatureName:         "main.default.my_feature",
+				CronScheduleTrigger: &ml.CronSchedule{CronExpression: "0 0 * * * ?"},
+				OnlineStoreConfig: &ml.OnlineStoreConfig{
+					CatalogName:     "main",
+					SchemaName:      "default",
+					OnlineStoreName: "my_store",
+				},
+			},
+		},
+	},
+
+	// The fake accepts a declarative feature alongside lookups and functions, which the real API
+	// rejects.
+	"feature_specs": &resources.FeatureSpec{
+		Name: "main.default.my_feature_spec",
+		Features: []ml.Features{
+			{FeatureLookup: &ml.FeatureLookup{
+				Table:               "main.default.my_table",
+				LookupKeys:          []string{"id"},
+				TimestampLookupKeys: []string{"ts"},
+				LookbackWindow:      duration.New(time.Hour),
+				FeatureNames:        []string{"amount", "country"},
+				RenameOutputs:       []ml.RenameOutput{{Feature: "amount", Output: "total_amount"}},
+				DefaultValues:       []ml.DefaultValue{{Feature: "country", DefaultValue: "unknown"}},
+			}},
+			{FeatureFunction: &ml.FeatureFunction{
+				Udf:           "main.default.my_udf",
+				Output:        "score",
+				InputBindings: []ml.FeatureFunctionInputBinding{{Parameter: "x", BoundFeature: "amount"}},
+			}},
+			{DeclarativeFeature: &ml.DeclarativeFeature{Feature: "main.default.my_feature"}},
+		},
+		ExcludeColumns:       []string{"country"},
+		ExtraPipRequirements: &ml.PipRequirements{Requirements: []string{"numpy==2.1.0"}},
 	},
 
 	"experiments": &resources.MlflowExperiment{
-		CreateExperiment: ml.CreateExperiment{
-			Name: "my-experiment",
-			Tags: []ml.ExperimentTag{
-				{
-					Key:   "my-tag",
-					Value: "my-value",
-				},
+		Name: "my-experiment",
+		Tags: []ml.ExperimentTag{
+			{
+				Key:   "my-tag",
+				Value: "my-value",
 			},
-			ArtifactLocation: "s3://my-bucket/my-experiment",
 		},
+		ArtifactLocation: "s3://my-bucket/my-experiment",
 	},
 
 	"models": &resources.MlflowModel{
-		CreateModelRequest: ml.CreateModelRequest{
-			Name:        "my_mlflow_model",
-			Description: "my_mlflow_model_description",
-			Tags: []ml.ModelTag{
-				{
-					Key:   "k1",
-					Value: "v1",
-				},
+		Name:        "my_mlflow_model",
+		Description: "my_mlflow_model_description",
+		Tags: []ml.ModelTag{
+			{
+				Key:   "k1",
+				Value: "v1",
 			},
 		},
 	},
 
 	"secrets": &resources.Secret{
-		Secret: catalog.Secret{
-			CatalogName: "main",
-			SchemaName:  "default",
-			Name:        "my_secret",
-			Value:       "my_secret_value",
-			Comment:     "Test secret",
-		},
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "my_secret",
+		Value:       "my_secret_value",
+		Comment:     "Test secret",
 	},
 
 	"secret_scopes": &resources.SecretScope{
@@ -155,44 +227,42 @@ var testConfig map[string]any = map[string]any{
 	},
 
 	"model_serving_endpoints": &resources.ModelServingEndpoint{
-		CreateServingEndpoint: serving.CreateServingEndpoint{
+		Name: "my-endpoint",
+		Config: &serving.EndpointCoreConfigInput{
 			Name: "my-endpoint",
-			Config: &serving.EndpointCoreConfigInput{
-				Name: "my-endpoint",
-				//nolint:staticcheck // SA1019: deprecated AutoCaptureConfigInput kept for bundle config compatibility
-				AutoCaptureConfig: &serving.AutoCaptureConfigInput{
-					CatalogName:     "main",
-					SchemaName:      "myschema",
-					TableNamePrefix: "my_table",
-					Enabled:         true,
-					ForceSendFields: nil,
+			//nolint:staticcheck // SA1019: deprecated AutoCaptureConfigInput kept for bundle config compatibility
+			AutoCaptureConfig: &serving.AutoCaptureConfigInput{
+				CatalogName:     "main",
+				SchemaName:      "myschema",
+				TableNamePrefix: "my_table",
+				Enabled:         true,
+				ForceSendFields: nil,
+			},
+			ServedModels: nil,
+			ServedEntities: []serving.ServedEntityInput{
+				{
+					EntityName:                "entity-name",
+					EntityVersion:             "1",
+					WorkloadSize:              "Small",
+					ScaleToZeroEnabled:        true,
+					WorkloadType:              serving.ServingModelWorkloadTypeCpu,
+					EnvironmentVars:           map[string]string{"key": "value"},
+					InstanceProfileArn:        "arn:aws:iam::123456789012:instance-profile/my-instance-profile",
+					MaxProvisionedConcurrency: 10,
+					MaxProvisionedThroughput:  100,
+					MinProvisionedConcurrency: 1,
+					MinProvisionedThroughput:  10,
+					Name:                      "entity-name",
+					ProvisionedModelUnits:     100,
+					ExternalModel:             nil,
+					ForceSendFields:           nil,
 				},
-				ServedModels: nil,
-				ServedEntities: []serving.ServedEntityInput{
+			},
+			TrafficConfig: &serving.TrafficConfig{
+				Routes: []serving.Route{
 					{
-						EntityName:                "entity-name",
-						EntityVersion:             "1",
-						WorkloadSize:              "Small",
-						ScaleToZeroEnabled:        true,
-						WorkloadType:              serving.ServingModelWorkloadTypeCpu,
-						EnvironmentVars:           map[string]string{"key": "value"},
-						InstanceProfileArn:        "arn:aws:iam::123456789012:instance-profile/my-instance-profile",
-						MaxProvisionedConcurrency: 10,
-						MaxProvisionedThroughput:  100,
-						MinProvisionedConcurrency: 1,
-						MinProvisionedThroughput:  10,
-						Name:                      "entity-name",
-						ProvisionedModelUnits:     100,
-						ExternalModel:             nil,
-						ForceSendFields:           nil,
-					},
-				},
-				TrafficConfig: &serving.TrafficConfig{
-					Routes: []serving.Route{
-						{
-							ServedModelName:   "model-name-1",
-							TrafficPercentage: 100,
-						},
+						ServedModelName:   "model-name-1",
+						TrafficPercentage: 100,
 					},
 				},
 			},
@@ -200,112 +270,125 @@ var testConfig map[string]any = map[string]any{
 	},
 
 	"postgres_projects": &resources.PostgresProject{
-		PostgresProjectConfig: resources.PostgresProjectConfig{
-			ProjectId: "test-project",
-			ProjectSpec: postgres.ProjectSpec{
-				DisplayName: "Test Project",
-				PgVersion:   16,
-			},
-		},
+		ProjectId:   "test-project",
+		DisplayName: "Test Project",
+		PgVersion:   16,
 	},
 
 	"postgres_catalogs": &resources.PostgresCatalog{
-		PostgresCatalogConfig: resources.PostgresCatalogConfig{
-			CatalogId: "test_catalog",
-		},
+		CatalogId: "test_catalog",
 	},
 
 	"postgres_synced_tables": &resources.PostgresSyncedTable{
-		PostgresSyncedTableConfig: resources.PostgresSyncedTableConfig{
-			SyncedTableId: "main.public.trips_synced",
-		},
+		SyncedTableId: "main.public.trips_synced",
 	},
 
 	"alerts": &resources.Alert{
-		AlertV2: sql.AlertV2{
-			DisplayName: "my-alert",
-			QueryText:   "SELECT 1",
-			WarehouseId: "test-warehouse-id",
-			Schedule: sql.CronSchedule{
-				QuartzCronSchedule: "0 0 12 * * ?",
-				TimezoneId:         "UTC",
+		DisplayName: "my-alert",
+		QueryText:   "SELECT 1",
+		WarehouseId: "test-warehouse-id",
+		Schedule: sql.CronSchedule{
+			QuartzCronSchedule: "0 0 12 * * ?",
+			TimezoneId:         "UTC",
+		},
+		Evaluation: sql.AlertV2Evaluation{
+			ComparisonOperator: sql.ComparisonOperatorGreaterThan,
+			Source: sql.AlertV2OperandColumn{
+				Name: "column1",
 			},
-			Evaluation: sql.AlertV2Evaluation{
-				ComparisonOperator: sql.ComparisonOperatorGreaterThan,
-				Source: sql.AlertV2OperandColumn{
-					Name: "column1",
-				},
-				Threshold: &sql.AlertV2Operand{
-					Column: &sql.AlertV2OperandColumn{
-						Name: "column2",
-					},
+			Threshold: &sql.AlertV2Operand{
+				Column: &sql.AlertV2OperandColumn{
+					Name: "column2",
 				},
 			},
 		},
 	},
 
 	"quality_monitors": &resources.QualityMonitor{
-		TableName: "main.myschema.mytable",
-		CreateMonitor: catalog.CreateMonitor{
-			AssetsDir:        "/Workspace/Users/user@example.com/assets",
-			OutputSchemaName: "main.myschema",
+		TableName:        "main.myschema.mytable",
+		AssetsDir:        "/Workspace/Users/user@example.com/assets",
+		OutputSchemaName: "main.myschema",
+	},
+
+	"data_quality_monitors": &resources.DataQualityMonitor{
+		ObjectType: "table",
+		ObjectId:   "11111111-2222-3333-4444-555555555555",
+		DataProfilingConfig: &dataquality.DataProfilingConfig{
+			AssetsDir:      "/Workspace/Users/user@example.com/assets",
+			OutputSchemaId: "66666666-7777-8888-9999-000000000000",
+			Snapshot:       &dataquality.SnapshotConfig{},
 		},
 	},
 
 	"dashboards": &resources.Dashboard{
-		DashboardConfig: resources.DashboardConfig{
-			DisplayName: "my-dashboard",
-			ParentPath:  "/Workspace/Users/user@example.com",
-			WarehouseId: "test-warehouse-id",
-			// Use []any/map[string]any to mirror how this any-typed field is
-			// populated in production (JSON/dyn decoding); a typed []map[string]any
-			// can never come out of that path.
-			SerializedDashboard: map[string]any{
-				"pages": []any{
-					map[string]any{
-						"name":        "page1",
-						"displayName": "Page 1",
-						"pageType":    "PAGE_TYPE_CANVAS",
-					},
-				},
-			},
+		DisplayName:         "my-dashboard",
+		ParentPath:          "/Workspace/Users/user@example.com",
+		WarehouseId:         "test-warehouse-id",
+		SerializedDashboard: `{"pages":[{"name":"page1","displayName":"Page 1","pageType":"PAGE_TYPE_CANVAS"}]}`,
 
-			DatasetCatalog: "main",
-			DatasetSchema:  "myschema",
-		},
+		DatasetCatalog: "main",
+		DatasetSchema:  "myschema",
 	},
 
 	"genie_spaces": &resources.GenieSpace{
-		GenieSpaceConfig: resources.GenieSpaceConfig{
-			Title:           "my-genie-space",
-			WarehouseId:     "test-warehouse-id",
-			ParentPath:      "/Workspace/Users/user@example.com",
-			SerializedSpace: "{}",
+		Title:           "my-genie-space",
+		WarehouseId:     "test-warehouse-id",
+		ParentPath:      "/Workspace/Users/user@example.com",
+		SerializedSpace: "{}",
+	},
+
+	"genie_agents": &resources.GenieAgent{
+		GenieAgentId: "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+		DisplayName:  "my-genie-agent",
+		Description:  "Test genie agent",
+		WarehouseId:  "test-warehouse-id",
+		ParentPath:   "/Workspace/Users/user@example.com",
+		Definition: genieagents.GenieAgentDefinition{
+			Config: &genieagents.GenieAgentConfig{
+				SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What was the average trip distance last month?"},
+				},
+			},
+			Resources: &genieagents.GenieAgentResources{
+				Tables: []genieagents.GenieAgentTable{
+					{Identifier: "samples.nyctaxi.trips", Description: "NYC taxi trip records"},
+				},
+				SqlFunctions: []genieagents.GenieAgentSqlFunction{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d70", Identifier: "main.default.trip_distance"},
+				},
+			},
+			Instructions: &genieagents.GenieAgentInstructions{
+				TextInstruction: &genieagents.GenieAgentTextInstruction{
+					Id: "01f0a1b2c3d4e5f60718293a4b5c6d7f", Content: "Report average trip distance.",
+				},
+			},
 		},
 	},
 
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
-		CreateEndpoint: vectorsearch.CreateEndpoint{
-			Name:         "my-endpoint",
-			EndpointType: vectorsearch.EndpointTypeStandard,
-		},
+		Name:         "my-endpoint",
+		EndpointType: vectorsearch.EndpointTypeStandard,
 	},
 
 	"vector_search_indexes": &resources.VectorSearchIndex{
-		CreateVectorIndexRequest: vectorsearch.CreateVectorIndexRequest{
-			Name:         "main.default.my_index",
-			EndpointName: "my-index-endpoint",
-			PrimaryKey:   "id",
-			IndexType:    vectorsearch.VectorIndexTypeDeltaSync,
-			DeltaSyncIndexSpec: &vectorsearch.DeltaSyncVectorIndexSpecRequest{
-				SourceTable:  "main.default.source_table",
-				PipelineType: vectorsearch.PipelineTypeTriggered,
-			},
+		Name:         "main.default.my_index",
+		EndpointName: "my-index-endpoint",
+		PrimaryKey:   "id",
+		IndexType:    vectorsearch.VectorIndexTypeDeltaSync,
+		DeltaSyncIndexSpec: &vectorsearch.DeltaSyncVectorIndexSpecRequest{
+			SourceTable:  "main.default.source_table",
+			PipelineType: vectorsearch.PipelineTypeTriggered,
 		},
 		Grants: []catalog.PrivilegeAssignment{{
 			Principal:  "user@example.com",
 			Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
 		}},
+	},
+
+	"internal_immutable_snapshots": &resources.Snapshot{
+		RemoteRoot: "/Workspace/Users/" + testserver.SnapshotRootUUID + "/.snapshots",
+		BundleID:   "test-bundle-id",
+		ACL:        []snapshot.ACLEntry{{UserName: "user@example.com", PermissionLevel: "CAN_READ"}},
 	},
 }
 
@@ -321,10 +404,8 @@ var testDeps = map[string]prepareWorkspace{
 		})
 
 		return &resources.DatabaseCatalog{
-			DatabaseCatalog: database.DatabaseCatalog{
-				Name:                 "mydbcatalog",
-				DatabaseInstanceName: "mydbinstance1",
-			},
+			Name:                 "mydbcatalog",
+			DatabaseInstanceName: "mydbinstance1",
 		}, err
 	},
 
@@ -358,9 +439,7 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return &resources.JobRun{
-			RunNow: jobs.RunNow{
-				JobId: resp.JobId,
-			},
+			JobId: resp.JobId,
 		}, nil
 	},
 
@@ -447,6 +526,16 @@ var testDeps = map[string]prepareWorkspace{
 			ObjectID: "/clusters/cluster-permissions",
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"cluster_policies.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &PermissionsState{
+			ObjectID: "/cluster-policies/cluster-policy-permissions",
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_USE",
 				UserName: "user@example.com",
 			}},
 		}, nil
@@ -572,6 +661,33 @@ var testDeps = map[string]prepareWorkspace{
 
 		return &PermissionsState{
 			ObjectID: "/genie/" + resp.SpaceId,
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"genie_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.GenieAgents.CreateGenieAgent(ctx, genieagents.CreateGenieAgentRequest{
+			GenieAgent: genieagents.GenieAgent{
+				DisplayName: "genie-agent-permissions",
+				WarehouseId: "test-warehouse-id",
+				Definition: genieagents.GenieAgentDefinition{
+					Config: &genieagents.GenieAgentConfig{
+						SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+							{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What were total sales?"},
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -710,6 +826,17 @@ var testDeps = map[string]prepareWorkspace{
 		}, nil
 	},
 
+	"feature_specs.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "function",
+			FullName:      "main.default.my_feature_spec",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeExecute},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
 	"vector_search_indexes.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
 		return &GrantsState{
 			SecurableType: "table",
@@ -727,6 +854,39 @@ var testDeps = map[string]prepareWorkspace{
 			FullName:      "main.default.my_secret",
 			EmbeddedSlice: []catalog.PrivilegeAssignment{{
 				Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
+	"model_services.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "model_service",
+			FullName:      "main.myschema.mymodelservice",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeApplyTag},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
+	"mcp_services.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "mcp_service",
+			FullName:      "main.myschema.mymcpservice",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeApplyTag},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
+	"model_provider_services.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "model_provider_service",
+			FullName:      "main.myschema.myproviderservice",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeApplyTag},
 				Principal:  "user@example.com",
 			}},
 		}, nil
@@ -772,11 +932,30 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return &resources.PostgresBranch{
-			PostgresBranchConfig: resources.PostgresBranchConfig{
-				Parent:     "projects/test-project-for-branch",
-				BranchId:   "test-branch",
-				BranchSpec: postgres.BranchSpec{},
+			Parent:     "projects/test-project-for-branch",
+			BranchId:   "test-branch",
+			BranchSpec: postgres.BranchSpec{},
+		}, nil
+	},
+
+	"postgres_snapshot_schedules": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		// Creating the project implicitly provisions the root "production"
+		// branch, the only branch a snapshot schedule may target.
+		_, err := client.Postgres.CreateProject(ctx, postgres.CreateProjectRequest{
+			ProjectId: "test-project-for-snapshot-schedule",
+			Project: postgres.Project{
+				Spec: &postgres.ProjectSpec{
+					DisplayName: "Test Project for Snapshot Schedule",
+					PgVersion:   16,
+				},
 			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &resources.PostgresSnapshotSchedule{
+			Branch: "projects/test-project-for-snapshot-schedule/branches/production",
 		}, nil
 	},
 
@@ -806,13 +985,9 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return &resources.PostgresEndpoint{
-			PostgresEndpointConfig: resources.PostgresEndpointConfig{
-				Parent:     "projects/test-project-for-endpoint/branches/test-branch-for-endpoint",
-				EndpointId: "test-endpoint",
-				EndpointSpec: postgres.EndpointSpec{
-					EndpointType: postgres.EndpointTypeEndpointTypeReadWrite,
-				},
-			},
+			Parent:       "projects/test-project-for-endpoint/branches/test-branch-for-endpoint",
+			EndpointId:   "test-endpoint",
+			EndpointType: postgres.EndpointTypeEndpointTypeReadWrite,
 		}, nil
 	},
 
@@ -842,14 +1017,50 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return &resources.PostgresDatabase{
-			PostgresDatabaseConfig: resources.PostgresDatabaseConfig{
-				Parent:     "projects/test-project-for-database/branches/test-branch-for-database",
-				DatabaseId: "test-database",
-				DatabaseDatabaseSpec: postgres.DatabaseDatabaseSpec{
-					PostgresDatabase: "app_db",
-					Role:             "projects/test-project-for-database/branches/test-branch-for-database/roles/owner",
+			Parent:           "projects/test-project-for-database/branches/test-branch-for-database",
+			DatabaseId:       "test-database",
+			PostgresDatabase: "app_db",
+			Role:             "projects/test-project-for-database/branches/test-branch-for-database/roles/owner",
+		}, nil
+	},
+
+	"postgres_data_apis": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		// Creating the project implicitly provisions the "production" branch and
+		// its primary read-write endpoint, which the Data API requires.
+		_, err := client.Postgres.CreateProject(ctx, postgres.CreateProjectRequest{
+			ProjectId: "test-project-for-data-api",
+			Project: postgres.Project{
+				Spec: &postgres.ProjectSpec{
+					DisplayName: "Test Project for Data API",
+					PgVersion:   16,
 				},
 			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		waiter, err := client.Postgres.CreateDatabase(ctx, postgres.CreateDatabaseRequest{
+			Parent:     "projects/test-project-for-data-api/branches/production",
+			DatabaseId: "test-database",
+			Database: postgres.Database{
+				Spec: &postgres.DatabaseDatabaseSpec{
+					PostgresDatabase: "app_db",
+					Role:             "projects/test-project-for-data-api/branches/production/roles/owner",
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		database, err := waiter.Wait(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &resources.PostgresDataApi{
+			Parent:    database.Name,
+			DbSchemas: []string{"public"},
 		}, nil
 	},
 
@@ -879,13 +1090,9 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return &resources.PostgresRole{
-			PostgresRoleConfig: resources.PostgresRoleConfig{
-				Parent: "projects/test-project-for-role/branches/test-branch-for-role",
-				RoleId: "test-role",
-				RoleRoleSpec: postgres.RoleRoleSpec{
-					PostgresRole: "test_role",
-				},
-			},
+			Parent:       "projects/test-project-for-role/branches/test-branch-for-role",
+			RoleId:       "test-role",
+			PostgresRole: "test_role",
 		}, nil
 	},
 }
@@ -910,21 +1117,27 @@ func TestAll(t *testing.T) {
 
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
-	ignoreFields map[string]bool
+	ignoreFields   map[string]bool
+	ignorePatterns []*structpath.PatternNode
+	adapter        *Adapter
 }
 
 // newTestIgnoreFilter creates a filter from the adapter's resource configs.
 // It also ignores fields that exist in StateType but not in RemoteType, because
 // those are automatically suppressed by the planner (reason: missing_in_remote)
 // and RemapState cannot populate them from remote state.
-func newTestIgnoreFilter(adapter *Adapter) *testIgnoreFilter {
+func newTestIgnoreFilter(adapter *Adapter, group string) *testIgnoreFilter {
 	ignoreFields := make(map[string]bool)
+	var ignorePatterns []*structpath.PatternNode
 	for _, cfg := range []*ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
 		if cfg == nil {
 			continue
 		}
 		for _, p := range cfg.IgnoreRemoteChanges {
 			ignoreFields[p.Field.String()] = true
+			if group == "materialization_sets" {
+				ignorePatterns = append(ignorePatterns, p.Field)
+			}
 		}
 	}
 	// Auto-include fields present in StateType but absent from RemoteType.
@@ -938,7 +1151,7 @@ func newTestIgnoreFilter(adapter *Adapter) *testIgnoreFilter {
 		}
 		return true
 	})
-	return &testIgnoreFilter{ignoreFields: ignoreFields}
+	return &testIgnoreFilter{ignoreFields: ignoreFields, ignorePatterns: ignorePatterns, adapter: adapter}
 }
 
 // shouldIgnore returns true if the field at the given path should be ignored.
@@ -951,7 +1164,25 @@ func (f *testIgnoreFilter) shouldIgnore(path string) bool {
 	if prefix, _, ok := strings.Cut(path, "."); ok {
 		topLevelField = prefix
 	}
-	return f.ignoreFields[topLevelField]
+
+	parts := strings.Split(topLevelField, "[")
+	if len(parts) > 1 {
+		topLevelField = parts[0]
+	}
+
+	if f.ignoreFields[topLevelField] {
+		return true
+	}
+
+	// Pattern rules are collected for materialization_sets alone, so this loop is empty for every
+	// other resource. A rule inside a slice (foo[*].bar) never matches the indexed path a walk
+	// produces (foo[0].bar); jobs, apps and database_instances carry such rules too, so widening
+	// the comparison to them is its own change.
+	parsed, err := structpath.ParsePath(path)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(f.ignorePatterns, parsed.HasPatternPrefix)
 }
 
 // filterChanges returns only the changes that should not be ignored.
@@ -976,7 +1207,9 @@ func (f *testIgnoreFilter) requireEqual(t *testing.T, expected, actual any, msgA
 	require.Empty(t, relevantChanges, msgAndArgs...)
 }
 
-func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+// prepareTestState creates the resources group depends on and returns the state DoCreate takes,
+// built from the group's fixture in testDeps or testConfig.
+func prepareTestState(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) any {
 	var inputConfig any
 	var err error
 
@@ -1000,6 +1233,28 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	newState, err := adapter.PrepareState(inputConfig)
 	require.NoError(t, err, "PrepareState failed")
+
+	// The snapshot is content-addressed: DoCreate reads a zip from disk and the server
+	// returns a path derived from that zip's hash. The generic fixture has no ZipPath, so
+	// stage a real zip and align RelativePath/FullPath with its hash; otherwise the
+	// create→read round-trip compares a fixture path against a hash-derived remote path
+	// and fails. This is inherent to content-addressed resources, not a missing hook.
+	if ss, ok := newState.(*SnapshotState); ok {
+		snap := inputConfig.(*resources.Snapshot)
+		content := []byte("test snapshot content")
+		hash := snapshot.HashFromContent(content)
+		zipPath := filepath.Join(t.TempDir(), hash+".zip")
+		require.NoError(t, os.WriteFile(zipPath, content, 0o600))
+		ss.ZipPath = filepath.ToSlash(zipPath)
+		ss.RelativePath = ss.BundleID + "/" + hash
+		ss.FullPath = snap.RemoteRoot + "/" + ss.RelativePath + "/" + snapshot.ContentSubdir
+	}
+
+	return newState
+}
+
+func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+	newState := prepareTestState(t, group, adapter, client)
 
 	ctx := t.Context()
 
@@ -1026,7 +1281,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.NotNil(t, remappedState)
 
 	// Create filter for fields that should be ignored based on ignore_remote_changes config.
-	ignoreFilter := newTestIgnoreFilter(adapter)
+	ignoreFilter := newTestIgnoreFilter(adapter, group)
 
 	if remoteStateFromCreate != nil {
 		remappedRemoteStateFromCreate, err := adapter.RemapState(remoteStateFromCreate)
@@ -1079,6 +1334,10 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	}
 
 	require.NoError(t, structwalk.Walk(newState, func(path *structpath.PathNode, val any, field *reflect.StructField) {
+		// Skip fields configured in ignore_remote_changes.
+		if ignoreFilter.shouldIgnore(path.String()) {
+			return
+		}
 		remoteValue, err := structaccess.Get(remappedState, path)
 		if err != nil {
 			t.Errorf("Failed to read %s from remapped remote state %#v", path.String(), remappedState)
@@ -1093,10 +1352,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			// testserver can set field to backend-generated value
 			return
 		}
-		// Skip fields configured in ignore_remote_changes.
-		if ignoreFilter.shouldIgnore(path.String()) {
-			return
-		}
 		// t.Logf("Testing %s v=%#v, remoteValue=%#v", path.String(), val, remoteValue)
 		// We expect fields set explicitly to be preserved by testserver, which is true for all resources as of today.
 		// If not true for your resource, add exception here:
@@ -1106,8 +1361,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	err = adapter.DoDelete(ctx, createdID, newState)
 	require.NoError(t, err)
 
+	// WaitAfterDelete polls until the resource reads back gone; a NotFound is that
+	// success and the caller (DeploymentUnit.waitDeleted) maps it to nil, so accept it here too.
 	err = adapter.WaitAfterDelete(ctx, createdID)
-	require.NoError(t, err)
+	if !apierr.IsMissing(err) {
+		require.NoError(t, err)
+	}
 
 	p, err := structpath.ParsePath("name")
 	require.NoError(t, err)
@@ -1117,7 +1376,13 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		require.NoError(t, err)
 	}
 
-	deleteIsNoop := strings.HasSuffix(group, "permissions") || strings.HasSuffix(group, "grants")
+	// A resource that implements no DoDelete (permissions, grants, job_runs)
+	// leaves the resource in place, so DoRead still succeeds afterwards.
+	// postgres_snapshot_schedules does implement DoDelete but has no delete
+	// endpoint: it disables the schedule by setting an empty cadence set, and the
+	// schedule remains readable (it is intrinsic to the branch).
+	deleteIsNoop := !adapter.HasDoDelete() || group == "postgres_snapshot_schedules"
+	isImmutable := strings.HasSuffix(group, "internal_immutable_snapshots")
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
@@ -1128,6 +1393,9 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
 	switch {
+	case isImmutable:
+		require.NoError(t, err)
+		assert.True(t, adapter.IsGone(remoteAfterDelete))
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.
@@ -1158,7 +1426,7 @@ func TestResourceConfig(t *testing.T) {
 		}
 
 		t.Run(resourceType, func(t *testing.T) {
-			validateResourceConfig(t, adapter.StateType(), cfg)
+			validateResourceConfig(t, adapter.StateType(), adapter.RemoteType(), cfg)
 		})
 	}
 }
@@ -1176,12 +1444,12 @@ func TestGeneratedResourceConfig(t *testing.T) {
 		}
 
 		t.Run(resourceType, func(t *testing.T) {
-			validateResourceConfig(t, adapter.StateType(), cfg)
+			validateResourceConfig(t, adapter.StateType(), adapter.RemoteType(), cfg)
 		})
 	}
 }
 
-func validateResourceConfig(t *testing.T, stateType reflect.Type, cfg *ResourceLifecycleConfig) {
+func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cfg *ResourceLifecycleConfig) {
 	for _, p := range cfg.RecreateOnChanges {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "RecreateOnChanges: %s", p.Field)
 	}
@@ -1191,11 +1459,21 @@ func validateResourceConfig(t *testing.T, stateType reflect.Type, cfg *ResourceL
 	for _, p := range cfg.UpdatableIDFields {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "UpdatableIDFields: %s", p.Field)
 	}
+	for _, p := range cfg.ParentIDFields {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "ParentIDFields: %s", p.Field)
+	}
 	for _, p := range cfg.IgnoreRemoteChanges {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "IgnoreRemoteChanges: %s", p.Field)
 	}
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
+	}
+	// stable_output_fields must be valid paths in RemoteType: the reference
+	// resolver reads their value from the remote cache. The backend owns the
+	// value, but the field may or may not also appear in StateType, so we only
+	// require presence in RemoteType.
+	for _, p := range cfg.StableOutputFields {
+		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
 	}
 }
 
@@ -1274,6 +1552,77 @@ func TestNoUpdateResourcesCoverAllFields(t *testing.T) {
 	}
 }
 
+// stableNameOptOut is the explicit escape hatch for TestNameStableOrOptedOut: a
+// resource whose `name` is backend-owned (so not auto-exempt) yet must still NOT
+// be declared stable_output_fields — e.g. the backend recomputes the name on
+// update, so its remote value is not stable. Empty today.
+var stableNameOptOut = map[string]string{}
+
+// nameIsUserProvided reports whether `name` is a plain user-set field: present in
+// StateType and touched by no ignore rule (so not output_only or otherwise
+// backend-owned). Such a name resolves from local config, so a ${...name}
+// reference is never delayed — and it must not be pinned stable, since a rename
+// must change the reference.
+func nameIsUserProvided(adapter *Adapter, path *structpath.PathNode) bool {
+	if structaccess.ValidatePath(adapter.StateType(), path) != nil {
+		return false
+	}
+	for _, cfg := range []*ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		for _, rules := range [][]FieldRule{cfg.IgnoreRemoteChanges, cfg.IgnoreLocalChanges} {
+			for _, r := range rules {
+				if path.HasPatternPrefix(r.Field) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// TestNameStableOrOptedOut guards against silently reintroducing ES-2202624: a
+// ${resources.X.name} reference delayed during X's in-place update recreates
+// every dependent that uses it as an immutable parent. To prevent that, a
+// backend-assigned `name` that can be referenced must be declared under
+// stable_output_fields so the reference resolves from the remote cache.
+//
+// For every resource that supports in-place update and has a `name` in RemoteType,
+// the name must be either auto-exempt (a plain user-provided field, which resolves
+// from local config), declared stable, or listed in stableNameOptOut. Resources
+// with no DoUpdate are skipped: they never take an in-place-update action, so the
+// reference is never delayed.
+func TestNameStableOrOptedOut(t *testing.T) {
+	namePath := structpath.MustParsePath("name")
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+
+		if !adapter.HasDoUpdate() {
+			continue
+		}
+		if structaccess.ValidatePath(adapter.RemoteType(), namePath) != nil {
+			continue
+		}
+
+		if nameIsUserProvided(adapter, namePath) {
+			t.Logf("%s: auto-exempt — name is user-provided (in StateType, not output_only or ignored); resolves from local config", resourceType)
+			continue
+		}
+
+		if reason, ok := stableNameOptOut[resourceType]; ok {
+			t.Logf("%s: exempt from the stable-name check: %s", resourceType, reason)
+			continue
+		}
+
+		t.Run(resourceType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(namePath),
+				"backend-assigned `name` must be declared under stable_output_fields in configs/%[1]s.yml, or listed in stableNameOptOut; otherwise ${resources.%[1]s.<key>.name} references recreate dependents on an in-place update (ES-2202624)", resourceType)
+		})
+	}
+}
+
 func setupTestServerClient(t *testing.T) (*testserver.Server, *databricks.WorkspaceClient) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
@@ -1292,4 +1641,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// A permissions object_id that references a backend-assigned parent field must
+// resolve during the parent's in-place update; otherwise the unchanged
+// permissions plan an update (a PUT of the same ACL) on every parent update.
+func TestPermissionIDFieldsStable(t *testing.T) {
+	for parentType, idField := range permissionIDFields {
+		resource, ok := SupportedResources[parentType]
+		require.True(t, ok, parentType)
+		adapter, err := NewAdapter(resource, parentType, nil)
+		require.NoError(t, err)
+
+		idPath := structpath.MustParsePath(idField)
+		if structaccess.ValidatePath(adapter.StateType(), idPath) == nil {
+			// In the config: resolves locally.
+			continue
+		}
+
+		t.Run(parentType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(idPath),
+				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
+		})
+	}
 }

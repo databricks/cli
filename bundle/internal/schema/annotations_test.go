@@ -1,8 +1,11 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/annotation"
 	"github.com/databricks/cli/internal/clijson"
 	"github.com/databricks/cli/libs/jsonschema"
@@ -151,37 +154,35 @@ func TestStalePlaceholderDoesNotShadowMergedDescription(t *testing.T) {
 }
 
 func TestAssignAnnotationLaunchStage(t *testing.T) {
-	t.Run("public preview prefixes description and stays suggestible", func(t *testing.T) {
-		s := &jsonschema.Schema{}
-		assignAnnotation(s, annotation.Descriptor{
-			Description: "Target QPS for the endpoint.",
-			LaunchStage: "PUBLIC_PREVIEW",
+	// Each stamped stage emits x-databricks-launch-stage and prefixes the
+	// description with its tag (GA renders no tag); only private preview also
+	// hides the field from autocomplete.
+	tests := []struct {
+		name         string
+		stage        clijson.LaunchStage
+		wantDesc     string
+		wantSuppress bool
+	}{
+		{"private preview", clijson.LaunchStagePrivatePreview, "[Private Preview] A field.", true},
+		{"public beta", clijson.LaunchStagePublicBeta, "[Beta] A field.", false},
+		{"public preview", clijson.LaunchStagePublicPreview, "[Public Preview] A field.", false},
+		{"GA", clijson.LaunchStageGA, "A field.", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &jsonschema.Schema{}
+			assignAnnotation(s, annotation.Descriptor{Description: "A field.", LaunchStage: tc.stage})
+			assert.Equal(t, tc.wantDesc, s.Description)
+			assert.Equal(t, tc.wantSuppress, s.DoNotSuggest)
+			assert.Equal(t, string(tc.stage), s.LaunchStage)
 		})
-		assert.Equal(t, "[Public Preview] Target QPS for the endpoint.", s.Description)
-		assert.False(t, s.DoNotSuggest)
+	}
+
+	t.Run("unstamped field emits no stage", func(t *testing.T) {
+		s := &jsonschema.Schema{}
+		assignAnnotation(s, annotation.Descriptor{Description: "A field."})
+		assert.Equal(t, "A field.", s.Description)
 		assert.Empty(t, s.LaunchStage)
-	})
-
-	t.Run("public beta prefixes description", func(t *testing.T) {
-		s := &jsonschema.Schema{}
-		assignAnnotation(s, annotation.Descriptor{
-			Description: "A field.",
-			LaunchStage: "PUBLIC_BETA",
-		})
-		assert.Equal(t, "[Beta] A field.", s.Description)
-	})
-
-	t.Run("private preview also hides from autocomplete", func(t *testing.T) {
-		s := &jsonschema.Schema{}
-		// The private-preview stage both prefixes the description and hides the
-		// field; it is also emitted as x-databricks-launch-stage for pydabs.
-		assignAnnotation(s, annotation.Descriptor{
-			Description: "Internal field.",
-			LaunchStage: "PRIVATE_PREVIEW",
-		})
-		assert.Equal(t, "[Private Preview] Internal field.", s.Description)
-		assert.True(t, s.DoNotSuggest)
-		assert.Equal(t, "PRIVATE_PREVIEW", s.LaunchStage)
 	})
 
 	t.Run("per-enum-value launch stages do not leak into description", func(t *testing.T) {
@@ -222,7 +223,8 @@ func TestBuildEnumDescriptions(t *testing.T) {
 	enum := []any{"STORAGE_OPTIMIZED", "STANDARD"}
 
 	t.Run("combines launch stage and description per value", func(t *testing.T) {
-		got := buildEnumDescriptions(enum,
+		got := buildEnumDescriptions(
+			enum,
 			map[string]clijson.LaunchStage{"STORAGE_OPTIMIZED": "PUBLIC_PREVIEW"},
 			map[string]string{
 				"STORAGE_OPTIMIZED": "Storage-optimized endpoint.",
@@ -236,7 +238,8 @@ func TestBuildEnumDescriptions(t *testing.T) {
 	})
 
 	t.Run("launch stage only emits bracketed label", func(t *testing.T) {
-		got := buildEnumDescriptions(enum,
+		got := buildEnumDescriptions(
+			enum,
 			map[string]clijson.LaunchStage{"STORAGE_OPTIMIZED": "PUBLIC_BETA"},
 			nil,
 		)
@@ -244,7 +247,8 @@ func TestBuildEnumDescriptions(t *testing.T) {
 	})
 
 	t.Run("description only is preserved verbatim", func(t *testing.T) {
-		got := buildEnumDescriptions(enum,
+		got := buildEnumDescriptions(
+			enum,
 			nil,
 			map[string]string{"STORAGE_OPTIMIZED": "Storage-optimized endpoint."},
 		)
@@ -253,7 +257,8 @@ func TestBuildEnumDescriptions(t *testing.T) {
 
 	t.Run("returns nil when neither stage nor description has content", func(t *testing.T) {
 		assert.Nil(t, buildEnumDescriptions(enum, nil, nil))
-		assert.Nil(t, buildEnumDescriptions(enum,
+		assert.Nil(t, buildEnumDescriptions(
+			enum,
 			map[string]clijson.LaunchStage{"STORAGE_OPTIMIZED": "GA"},
 			nil,
 		))
@@ -267,4 +272,49 @@ func TestBuildEnumDescriptions(t *testing.T) {
 		)
 		assert.Equal(t, []string{"[Public Preview]", "", "[Beta]"}, got)
 	})
+}
+
+const jobsDescription = "The job definitions for the bundle, where each key is the name of the job."
+
+// A new resource with no annotations gets the boilerplate descriptions for its
+// resource-level entry and its lifecycle field instead of the placeholder.
+func TestBoilerplateDescriptionsForNewResource(t *testing.T) {
+	h, err := newAnnotationHandler(annotation.File{}, annotation.File{})
+	require.NoError(t, err)
+
+	resourcesSchema := jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"jobs": {}}}
+	h.addAnnotations(reflect.TypeFor[config.Resources](), resourcesSchema)
+	assert.Equal(t, jobsDescription, resourcesSchema.Properties["jobs"].Description)
+	assert.Equal(t, jobsDescription, h.missingAnnotations[getPath(reflect.TypeFor[config.Resources]())].Fields["jobs"].Description)
+
+	jobSchema := jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"lifecycle": {}, "name": {}}}
+	h.addAnnotations(reflect.TypeFor[resources.Job](), jobSchema)
+	jobPath := getPath(reflect.TypeFor[resources.Job]())
+	assert.Equal(t, resourceLifecycleDescription, h.missingAnnotations[jobPath].Fields["lifecycle"].Description)
+	// Fields without boilerplate keep the placeholder.
+	assert.Equal(t, annotation.Placeholder, h.missingAnnotations[jobPath].Fields["name"].Description)
+}
+
+// The boilerplate replaces a placeholder left in the annotations file, but not
+// a description someone wrote or edited there.
+func TestBoilerplateDescriptionsKeepHandWrittenText(t *testing.T) {
+	resourcesPath := getPath(reflect.TypeFor[config.Resources]())
+	fromFile := annotation.File{
+		resourcesPath: {Fields: map[string]annotation.Descriptor{
+			"jobs":      {Description: annotation.Placeholder},
+			"pipelines": {Description: "Hand-written."},
+		}},
+	}
+	h, err := newAnnotationHandler(annotation.File{}, fromFile)
+	require.NoError(t, err)
+
+	s := jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"jobs": {}, "pipelines": {}}}
+	h.addAnnotations(reflect.TypeFor[config.Resources](), s)
+
+	// missingAnnotations is what the generator writes over the file's entries.
+	written := h.missingAnnotations[resourcesPath].Fields
+	assert.Equal(t, jobsDescription, s.Properties["jobs"].Description)
+	assert.Equal(t, jobsDescription, written["jobs"].Description)
+	assert.Equal(t, "Hand-written.", s.Properties["pipelines"].Description)
+	assert.NotContains(t, written, "pipelines")
 }

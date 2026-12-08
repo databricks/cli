@@ -1,0 +1,21 @@
+parent_id_fields:
+  - field: catalog_name
+    reason: parent
+  - field: schema_name
+    reason: parent
+recreate_on_changes:
+  - field: storage_location
+    reason: immutable
+  - field: volume_type
+    reason: immutable
+updatable_id_fields:
+  - field: name
+    reason: id_changes
+normalize_slash:
+  # UC strips trailing slashes on create; matches the Terraform provider's suppressLocationDiff.
+  # https://github.com/databricks/terraform-provider-databricks/blob/v1.65.1/catalog/resource_volume.go#L25
+  - field: storage_location
+    reason: uc_strips_trailing_slash
+# Assigned by the backend and kept across renames: lets the plan find a volume renamed outside the
+# bundle or by an interrupted deploy (see InternalIDField).
+internal_id_field: volume_id

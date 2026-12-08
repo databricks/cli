@@ -9,7 +9,7 @@ import (
 func TestSubsetDisabled(t *testing.T) {
 	var s subsetSelector
 	assert.Empty(t, s.skipReason("bundle/foo", nil))
-	assert.Empty(t, s.skipReason("bundle/foo", []string{"DATABRICKS_BUNDLE_ENGINE=direct"}))
+	assert.Empty(t, s.skipReason("bundle/foo", []string{"DMS=true"}))
 }
 
 func TestSubsetPctBoundaries(t *testing.T) {
@@ -30,7 +30,7 @@ func TestSubsetChangedAlwaysRuns(t *testing.T) {
 		seed:    "seed",
 		changed: map[string][]string{"bundle/changed": nil},
 	}
-	assert.Empty(t, s.skipReason("bundle/changed", []string{"DATABRICKS_BUNDLE_ENGINE=direct"}))
+	assert.Empty(t, s.skipReason("bundle/changed", []string{"DMS=true"}))
 	assert.NotEmpty(t, s.skipReason("bundle/other", nil))
 }
 
@@ -44,6 +44,20 @@ func TestSubsetChangedVariantFilter(t *testing.T) {
 	}
 	assert.Empty(t, s.skipReason("bundle/invariant/x", []string{"INPUT_CONFIG=job.yml.tmpl"}))
 	assert.NotEmpty(t, s.skipReason("bundle/invariant/x", []string{"INPUT_CONFIG=pipeline.yml.tmpl"}))
+}
+
+func TestSubsetChangedVariantFilterAlternatives(t *testing.T) {
+	// Filters naming the same key are alternatives, so the variants of both configs are
+	// kept rather than neither.
+	s := subsetSelector{
+		enabled: true,
+		pct:     0,
+		seed:    "seed",
+		changed: map[string][]string{"bundle/invariant/x": {"INPUT_CONFIG=job.yml.tmpl", "INPUT_CONFIG=pipeline.yml.tmpl"}},
+	}
+	assert.Empty(t, s.skipReason("bundle/invariant/x", []string{"INPUT_CONFIG=job.yml.tmpl"}))
+	assert.Empty(t, s.skipReason("bundle/invariant/x", []string{"INPUT_CONFIG=pipeline.yml.tmpl"}))
+	assert.NotEmpty(t, s.skipReason("bundle/invariant/x", []string{"INPUT_CONFIG=other.yml.tmpl"}))
 }
 
 func TestSubsetSeedDeterministic(t *testing.T) {
@@ -79,8 +93,8 @@ func TestSubsetVariantsIndependent(t *testing.T) {
 	sawDifferent := false
 	for i := range 50 {
 		dir := "bundle/d" + string(rune('a'+i%26))
-		a := s.skipReason(dir, []string{"DATABRICKS_BUNDLE_ENGINE=direct"}) == ""
-		b := s.skipReason(dir, []string{"DATABRICKS_BUNDLE_ENGINE=terraform"}) == ""
+		a := s.skipReason(dir, []string{"DMS=true"}) == ""
+		b := s.skipReason(dir, []string{"DMS="}) == ""
 		if a != b {
 			sawDifferent = true
 			break

@@ -15,7 +15,12 @@ import (
 
 type Catalog struct {
 	BaseResource
+	ID string `json:"id,omitempty" bundle:"readonly"`
 	catalog.CreateCatalog
+
+	// IsolationMode is declared here rather than taken from CreateCatalog because the
+	// Create API does not accept it; UC only takes it on update.
+	IsolationMode catalog.CatalogIsolationMode `json:"isolation_mode,omitempty"`
 
 	// List of grants to apply on this catalog.
 	Grants []catalog.PrivilegeAssignment `json:"grants,omitempty"`
@@ -49,10 +54,6 @@ func (c *Catalog) InitializeURL(baseURL url.URL) {
 		return
 	}
 	c.URL = workspaceurls.ResourceURL(baseURL, "catalogs", c.ID)
-}
-
-func (c *Catalog) GetURL() string {
-	return c.URL
 }
 
 func (c *Catalog) GetName() string {

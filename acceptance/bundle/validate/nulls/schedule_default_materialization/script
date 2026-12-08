@@ -1,0 +1,2 @@
+# An explicitly null block is treated as unset: no required-field warnings, and defaults are not applied (schedule stays null).
+trace $CLI bundle validate -o json | jq '.resources.jobs.j | {schedule}'

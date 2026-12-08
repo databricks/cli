@@ -2,10 +2,15 @@ package deployplan
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"iter"
+	"maps"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
@@ -16,11 +21,17 @@ import (
 const currentPlanVersion = 2
 
 type Plan struct {
-	PlanVersion int                   `json:"plan_version,omitempty"`
-	CLIVersion  string                `json:"cli_version,omitempty"`
-	Lineage     string                `json:"lineage,omitempty"`
-	Serial      int                   `json:"serial,omitempty"`
-	Plan        map[string]*PlanEntry `json:"plan,omitzero"`
+	PlanVersion int    `json:"plan_version,omitempty"`
+	CLIVersion  string `json:"cli_version,omitempty"`
+	Lineage     string `json:"lineage,omitempty"`
+	Serial      int    `json:"serial,omitempty"`
+
+	// Features are the state feature flags this plan was built against, mirroring the state
+	// file's own "features" field. The stamps above exist because of a feature being set, so
+	// deploy --plan rejects a plan whose features differ from the target's (see process.go).
+	Features map[string]struct{} `json:"features,omitempty"`
+
+	Plan map[string]*PlanEntry `json:"plan,omitzero"`
 
 	// NotSelected is the number of resources removed by FilterToSelected via the
 	// --select flag. Serialized so the summary survives a deploy from a plan file
@@ -49,8 +60,20 @@ func (p *Plan) CountActions() ActionCounts {
 		case Create:
 			c.Create++
 		case Update, UpdateWithID, Resize:
+			if entry.StateOnly {
+				// A re-key changes nothing in the backend.
+				c.Unchanged++
+				continue
+			}
 			c.Change++
 		case Delete:
+			// A state-only delete touches nothing in the backend and only drops the
+			// state entry, so it is not a real action: leave it out of the tally
+			// entirely rather than misreport it as deleted or unchanged. This matches
+			// how `bundle destroy` counts its own deletions.
+			if entry.IsStateOnly() {
+				continue
+			}
 			c.Delete++
 		case Recreate:
 			// A recreate counts as both a delete and a create.
@@ -70,15 +93,6 @@ func NewPlanDirect() *Plan {
 		CLIVersion:  build.GetInfo().Version,
 		Plan:        make(map[string]*PlanEntry),
 		lockmap:     newLockmap(),
-	}
-}
-
-// NewPlanTerraform creates a new Plan for terraform engine without plan_version.
-func NewPlanTerraform() *Plan {
-	return &Plan{
-		CLIVersion: build.GetInfo().Version,
-		Plan:       make(map[string]*PlanEntry),
-		lockmap:    newLockmap(),
 	}
 }
 
@@ -110,16 +124,41 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
+	// ID is set when the resource is at another ID than the one in state: a rename moved it there
+	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
+	// addParentMoves). Applying the entry addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// Gone is set on Delete entries when planning confirmed the resource no longer
-	// exists remotely. Applying such an entry only removes it from the state, without
-	// calling the delete API, and approval prompts do not list it as a deletion.
-	Gone        bool                     `json:"gone,omitempty"`
+	// Gone is set on Delete entries when the resource no longer exists remotely: planning
+	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
+	// an older CLI whose create step failed after the delete). Applying such an entry only
+	// removes it from the state, without calling the delete API, and approval prompts do
+	// not list it as a deletion.
+	Gone bool `json:"gone,omitempty"`
+	// StateOnly marks an entry whose apply has no backend effect and only changes the state:
+	//   - a Delete of a resource that implements no DoDelete. Like Gone, applying it only
+	//     removes it from the state and it is excluded from destructive-action prompts,
+	//     textual plan output and the deleted count — but unlike Gone it is a property of
+	//     the resource type, not of the current remote state, so planning skips the remote
+	//     read that Gone detection needs.
+	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
+	//     the backend already moved the resource, so applying it records the state under the
+	//     ID IDFromState gives it. It is left out of the textual plan and counted as unchanged.
+	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (recorded
+	//     before the ID was, or by bind): applying it records the ID from the remote state. It is
+	//     likewise left out of the textual plan and counted as unchanged.
+	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+}
+
+// IsStateOnly reports whether applying this entry makes no backend call and only changes the
+// state: a delete of a resource already gone remotely (Gone) or without a delete operation, or a
+// re-key (StateOnly). Such entries are omitted from human output and need no approval.
+func (e *PlanEntry) IsStateOnly() bool {
+	return e.Gone || e.StateOnly
 }
 
 type DependsOnEntry struct {
@@ -147,6 +186,27 @@ const (
 	// ReasonMissingInRemote: field is not present in RemoteType (write-only / input-only).
 	// Remote always appears nil, so treat the absence as a no-op when there is no local change.
 	ReasonMissingInRemote = "missing_in_remote"
+	// ReasonRemoteAddition: the field is a remote-only addition (absent from config, present
+	// in the remote) inside an object whose gate is set (e.g. a cluster with a policy_id). The
+	// backend may extend such an object beyond what the bundle declares, so the addition is not
+	// treated as drift. We do not attribute the value to any particular source.
+	ReasonRemoteAddition = "remote_addition"
+	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
+	// set but the backend populated (old and new nil, remote set). It is left in place rather
+	// than recreated - the user does not manage it and the value cannot be changed anyway.
+	ReasonImmutableBackendValue = "immutable_backend_value"
+	// ReasonUnmanaged: the config does not declare the field at all, so the bundle does not manage
+	// it and whatever the remote reports is not drift (e.g. cluster libraries without a libraries
+	// section, where job runs install their task libraries cluster-wide).
+	ReasonUnmanaged = "unmanaged"
+	// ReasonInternalID: the resource's internal ID field (see ResourceLifecycleConfig.InternalIDField),
+	// which config never sets.
+	ReasonInternalID = "internal_id"
+
+	// ReasonParentRenamed: an ID field that references the name of a parent being renamed in
+	// place. The backend moves the resource along with its parent, so it is re-keyed rather
+	// than recreated.
+	ReasonParentRenamed = "parent_renamed"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
@@ -194,6 +254,17 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	return false
 }
 
+// HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
+// when no change is actionable.
+func (c *Changes) HasOnlySingleReason(reason string) bool {
+	for _, change := range *c {
+		if change.Action != Skip && change.Reason != reason {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Plan) GetActions() []Action {
 	actions := make([]Action, 0, len(p.Plan))
 	for key, entry := range p.Plan {
@@ -201,6 +272,7 @@ func (p *Plan) GetActions() []Action {
 			ResourceKey: key,
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
+			StateOnly:   entry.StateOnly,
 		})
 	}
 
@@ -244,17 +316,143 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 	p.lockmap.RUnlock(resourceKey)
 }
 
-// FilterToSelected reduces the plan to the nodes in selected (format "type.name",
-// e.g. "jobs.my_job") plus their transitive dependencies as recorded in each
-// entry's DependsOn field. Nodes not reachable from the selected set are removed.
-func (p *Plan) FilterToSelected(selected []string) {
+// ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
+// against resourceKeys of that same form. A selector is a qualified "type.name", an
+// unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
+// on no match or, when an unqualified name, more than one. A selector containing "*" is
+// always a pattern, whatever keys exist: "*" matches a literal "*" in a key like any
+// other character, so "jobs.*" selects every job, one keyed "*" included. Each plan key
+// is returned once, in the order of the first selector that selects it.
+// Duplicate resourceKeys (a resource present in both config and state) collapse, so an
+// unqualified selector is never falsely ambiguous against itself.
+func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
+	// Index top-level resource keys by name and as qualified "type.name". Keys look like
+	// "resources.<type>.<name>" (names have no dots, see Action.IsChildResource), so
+	// sub-nodes (4 parts: grants/permissions) are skipped as not --select-addressable.
+	byName := map[string][]string{}
+	known := map[string]struct{}{}
+	for key := range resourceKeys {
+		parts := strings.Split(key, ".")
+		if len(parts) != 3 || parts[0] != "resources" {
+			continue
+		}
+		typeName, name := parts[1], parts[2]
+		// Internal resource types (e.g. internal_immutable_snapshots) are not user-
+		// addressable; skip them so they neither resolve a selector nor make an
+		// unqualified one ambiguous (nor leak an internal type into the error).
+		if strings.HasPrefix(typeName, "internal_") {
+			continue
+		}
+		qualified := typeName + "." + name
+		if _, alreadySeen := known[qualified]; !alreadySeen {
+			known[qualified] = struct{}{}
+			byName[name] = append(byName[name], qualified)
+		}
+	}
+
+	resolved := make([]string, 0, len(selectors))
+	seen := map[string]bool{}
+	for _, s := range selectors {
+		var matches []string
+		if strings.Contains(s, "*") {
+			for qualified := range known {
+				if matchSelectorPattern(s, qualified) {
+					matches = append(matches, qualified)
+				}
+			}
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no resources match %s", s)
+			}
+			slices.Sort(matches)
+		} else if strings.Contains(s, ".") {
+			if _, ok := known[s]; !ok {
+				return nil, fmt.Errorf("no such resource: %s", s)
+			}
+			matches = []string{s}
+		} else {
+			matches = byName[s]
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no such resource: %s", s)
+			}
+			if len(matches) > 1 {
+				slices.Sort(matches)
+				return nil, fmt.Errorf("ambiguous resource: %s (can resolve to %s); use a qualified name to disambiguate", s, strings.Join(matches, ", "))
+			}
+		}
+		for _, qualified := range matches {
+			if !seen[qualified] {
+				seen[qualified] = true
+				resolved = append(resolved, "resources."+qualified)
+			}
+		}
+	}
+	return resolved, nil
+}
+
+// matchSelectorPattern reports whether a --select pattern matches a qualified
+// "type.name". "*" matches any run of characters within a type or a name, never the
+// "." between them. A pattern with a dot is matched against "type.name" (e.g. "jobs.*",
+// "jobs.etl_*", "*.etl_*"); one without a dot against the name alone, across all
+// types (e.g. "etl_*" matches both jobs.etl_daily and pipelines.etl_raw).
+func matchSelectorPattern(pattern, qualified string) bool {
+	typePattern, namePattern, qualifiedPattern := strings.Cut(pattern, ".")
+	typeName, name, _ := strings.Cut(qualified, ".")
+	if !qualifiedPattern {
+		return matchStar(pattern, name)
+	}
+	return matchStar(typePattern, typeName) && matchStar(namePattern, name)
+}
+
+// matchStar reports whether s matches pattern, where "*" matches any run of
+// characters (including none) and every other character matches itself.
+func matchStar(pattern, s string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == s
+	}
+	first, last := parts[0], parts[len(parts)-1]
+	if len(s) < len(first)+len(last) || !strings.HasPrefix(s, first) || !strings.HasSuffix(s, last) {
+		return false
+	}
+	// Leftmost match of each middle part is optimal: it leaves the most room for the rest.
+	rest := s[len(first) : len(s)-len(last)]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	return true
+}
+
+// FilterToSelected reduces the plan to the resources named in selected (resolved via
+// ResolveSelectors) plus the others that must change with them. The closure follows
+// edges by action, like the apply graph (makeGraph): a deployed resource pulls in its
+// dependencies (forward), a deleted one its dependents (reverse) so they are removed
+// together. A delete selection errors if a live resource (not itself being deleted)
+// still references the resource to be deleted; removing it would break the live resource.
+func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	before := len(p.Plan)
 
-	// Convert "type.name" → "resources.type.name" (plan key format).
+	resolved, err := ResolveSelectors(maps.Keys(p.Plan), selected)
+	if err != nil {
+		return err
+	}
+
+	// Only build reverse edges when at least one selected resource is being deleted,
+	// since non-delete selections only follow forward DependsOn edges.
+	var dependents map[string][]string
+	for _, key := range resolved {
+		if e, ok := p.Plan[key]; ok && e.Action == Delete {
+			dependents = p.reverseEdges()
+			break
+		}
+	}
+
 	queue := make([]string, 0, len(selected))
 	reachable := make(map[string]struct{}, len(selected))
-	for _, s := range selected {
-		key := "resources." + s
+	for _, key := range resolved {
 		p.enqueueReachable(reachable, &queue, key)
 		// Grants and permissions are modeled as separate plan nodes for internal
 		// reasons, but the user cannot address them via --select. Pull them in as
@@ -265,13 +463,44 @@ func (p *Plan) FilterToSelected(selected []string) {
 		p.enqueueReachable(reachable, &queue, key+".permissions")
 	}
 
-	// BFS following DependsOn edges to include transitive dependencies.
+	// BFS: deleted nodes pull in their dependents (also being deleted); deployed
+	// nodes pull in their dependencies. Collect errors for live dependents of a
+	// delete selection before returning, so the user sees all conflicts at once.
+	var errs []string
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
-		for _, dep := range p.Plan[key].DependsOn {
-			p.enqueueReachable(reachable, &queue, dep.Node)
+		if p.Plan[key].Action == Delete {
+			for _, dependent := range dependents[key] {
+				// Sub-nodes (grants/permissions, 4-part key) are not user-facing dependents
+				// and never trigger the live-dependent error. If they are themselves being
+				// deleted, they must be pulled in alongside their parent.
+				if strings.Count(dependent, ".") >= 3 {
+					if p.Plan[dependent].Action == Delete {
+						p.enqueueReachable(reachable, &queue, dependent)
+					}
+					continue
+				}
+				if p.Plan[dependent].Action == Delete {
+					// Dependent is also being deleted: pull it in.
+					p.enqueueReachable(reachable, &queue, dependent)
+				} else {
+					// Dependent is live (still in config): deleting key would leave
+					// it broken. Report a user-facing error with both names.
+					deleted := strings.TrimPrefix(key, "resources.")
+					live := strings.TrimPrefix(dependent, "resources.")
+					errs = append(errs, fmt.Sprintf("cannot delete %s: %s still references it; remove the reference or also remove %s from the config", deleted, live, live))
+				}
+			}
+		} else {
+			for _, dep := range p.Plan[key].DependsOn {
+				p.enqueueReachable(reachable, &queue, dep.Node)
+			}
 		}
+	}
+	if len(errs) > 0 {
+		slices.Sort(errs)
+		return errors.New(strings.Join(errs, "\n"))
 	}
 
 	for key := range p.Plan {
@@ -281,6 +510,19 @@ func (p *Plan) FilterToSelected(selected []string) {
 	}
 
 	p.NotSelected = before - len(p.Plan)
+	return nil
+}
+
+// reverseEdges returns the reverse of the plan's DependsOn edges: for each node, the
+// nodes that depend on it.
+func (p *Plan) reverseEdges() map[string][]string {
+	dependents := map[string][]string{}
+	for key, entry := range p.Plan {
+		for _, dep := range entry.DependsOn {
+			dependents[dep.Node] = append(dependents[dep.Node], key)
+		}
+	}
+	return dependents
 }
 
 // enqueueReachable marks key as reachable and appends it to queue, if key exists

@@ -1,11 +1,14 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"crypto/md5"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,8 +16,10 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,15 +33,19 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/gorilla/websocket"
 )
@@ -46,12 +55,38 @@ var sshServerBootstrapScript string
 
 var errServerMetadata = errors.New("server metadata error")
 
-var connectionNameRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
+// portFwdServerlessSetting is the workspace setting an administrator turns off to disable port
+// forwarding to serverless compute, which the tunnel needs.
+const portFwdServerlessSetting = "port_fwd_serverless_enabled"
+
+var errPortForwardingDisabled = errors.New("port forwarding to serverless compute is disabled for this workspace " +
+	"(setting " + portFwdServerlessSetting + "), and the SSH tunnel needs it. " +
+	"Ask a workspace or account admin to enable it, or connect to a dedicated cluster with --cluster")
+
+// errDriverProxyForbidden is a 403 from the driver proxy. Unlike the other non-200 responses, which a
+// server that is still starting produces too, retrying cannot change it: the workspace forbids the
+// connection, e.g. because an administrator disabled port forwarding to serverless compute.
+var errDriverProxyForbidden = errors.New("the workspace refused the SSH tunnel connection")
+
+var (
+	connectionNameRegex  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
+	acceleratorNameRegex = regexp.MustCompile(`^GPU_[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+)
+
+// Serverless environment versions used when --environment-version is not set. GPU stays on 4
+// because the standard version 5 and 6 environments ship no torch on GPU.
+const (
+	DefaultCPUEnvironmentVersion = 5
+	DefaultGPUEnvironmentVersion = 4
+)
 
 const (
 	sshServerTaskKey         = "start_ssh_server"
 	serverlessEnvironmentKey = "ssh_tunnel_serverless"
 	minEnvironmentVersion    = 4
+
+	serverMetadataTimeout      = 5 * time.Minute
+	serverMetadataPollInterval = 2 * time.Second
 )
 
 // acceleratorProvisioningNotice maps a GPU accelerator type to the upfront notice
@@ -81,11 +116,16 @@ type ClientOptions struct {
 	ProxyMode bool
 	// Open remote IDE window with a specific ssh config (empty, 'vscode', or 'cursor')
 	IDE string
+	// Remote folder the IDE opens and the interactive shell starts in. Empty means the user's
+	// workspace home folder (/Workspace/Users/<user>/). Client-side only: not part of the ProxyCommand.
+	Folder string
 	// Expected format: "<user_name>,<port>,<cluster_id>".
 	// If present, the CLI won't attempt to start the server.
 	ServerMetadata string
 	// How often the CLI should reconnect to the server with new auth.
 	HandoverTimeout time.Duration
+	// How often the CLI pings the tunnel websocket to keep an idle session alive.
+	KeepaliveInterval time.Duration
 	// Max amount of time the server process is allowed to live
 	ServerTimeout time.Duration
 	// Max amount of time to wait for the SSH server task to reach RUNNING state
@@ -95,18 +135,24 @@ type ClientOptions struct {
 	ReleasesDir string
 	// Directory for local SSH keys. Defaults to ~/.databricks/ssh-tunnel-keys
 	SSHKeysDir string
+	// Directory for the known hosts files the CLI maintains for tunnel connections.
+	// Defaults to ~/.databricks/ssh-tunnel-known-hosts. The file within it is always named
+	// after the session, so this relocates a directory the CLI owns and rewrites; it never
+	// names a file to overwrite.
+	KnownHostsDir string
 	// Client public key name located in the ssh-tunnel secrets scope.
 	ClientPublicKeyName string
 	// Client private key name located in the ssh-tunnel secrets scope.
 	ClientPrivateKeyName string
+	// Server public key name located in the ssh-tunnel secrets scope. The server publishes
+	// its host key there; the client pins it so ssh can verify the server.
+	ServerPublicKeyName string
 	// If true, the CLI will attempt to start the cluster if it is not running.
 	AutoStartCluster bool
 	// Optional auth profile name. If present, will be added as --profile flag to the ProxyCommand while spawning ssh client.
 	Profile string
 	// Additional arguments to pass to the SSH client in the non proxy mode.
 	AdditionalArgs []string
-	// Optional path to the user known hosts file.
-	UserKnownHostsFile string
 	// Liteswap header value for traffic routing (dev/test only).
 	Liteswap string
 	// If true, skip checking and updating IDE settings.
@@ -121,6 +167,8 @@ type ClientOptions struct {
 	AutoApprove bool
 	// Id of the usage policy to use for the serverless SSH server job. Serverless only.
 	UsagePolicyID string
+	// Whether detached processes prevent idle shutdown of the SSH server. Bounded by --server-timeout.
+	KeepDetachedProcesses bool
 }
 
 func (o *ClientOptions) Validate() error {
@@ -133,8 +181,11 @@ func (o *ClientOptions) Validate() error {
 	if o.UsagePolicyID != "" && o.ClusterID != "" {
 		return errors.New("--usage-policy-id flag can only be used with serverless compute (--name flag)")
 	}
-	if o.Accelerator != "" && o.Accelerator != "GPU_1xA10" && o.Accelerator != "GPU_8xH100" {
-		return fmt.Errorf("invalid accelerator value: %q, expected %q or %q", o.Accelerator, "GPU_1xA10", "GPU_8xH100")
+	// The accelerator is interpolated into the ProxyCommand. Enforce
+	// a safe shape; the backend validates available GPU types and environment versions,
+	// so new GPU types need no CLI change.
+	if o.Accelerator != "" && !acceleratorNameRegex.MatchString(o.Accelerator) {
+		return fmt.Errorf("invalid accelerator value %q: expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)", o.Accelerator)
 	}
 	if o.ConnectionName != "" && !connectionNameRegex.MatchString(o.ConnectionName) {
 		return fmt.Errorf("connection name %q must consist of letters, numbers, dashes, and underscores", o.ConnectionName)
@@ -142,7 +193,17 @@ func (o *ClientOptions) Validate() error {
 	if o.IDE != "" && o.IDE != vscode.VSCodeOption && o.IDE != vscode.CursorOption {
 		return fmt.Errorf("invalid IDE value: %q, expected %q or %q", o.IDE, vscode.VSCodeOption, vscode.CursorOption)
 	}
-	if o.EnvironmentVersion > 0 && o.EnvironmentVersion < minEnvironmentVersion {
+	// The folder is a path on the Linux compute, so check it with path, not filepath: on a
+	// Windows client filepath.IsAbs rejects "/Workspace/...".
+	if o.Folder != "" && !path.IsAbs(o.Folder) {
+		return fmt.Errorf("--folder must be an absolute path on the remote compute, got %q", o.Folder)
+	}
+	// A remote command is passed to ssh verbatim and never changes directory, so --folder
+	// would be silently ignored. With --ide the remote command is unused and the folder applies.
+	if o.Folder != "" && len(o.AdditionalArgs) > 0 && o.IDE == "" {
+		return errors.New("--folder cannot be used with a remote command; it applies to the interactive shell and --ide")
+	}
+	if o.EnvironmentVersion != 0 && o.EnvironmentVersion < minEnvironmentVersion {
 		return fmt.Errorf("environment version must be >= %d, got %d", minEnvironmentVersion, o.EnvironmentVersion)
 	}
 	// base_environment and environment_version are mutually exclusive in the SDK,
@@ -153,33 +214,88 @@ func (o *ClientOptions) Validate() error {
 	if o.BaseEnvironment != "" && o.ClusterID != "" {
 		return errors.New("--base-environment can only be used with serverless compute")
 	}
+	if o.EnvironmentVersion > 0 && o.ClusterID != "" {
+		return errors.New("--environment-version can only be used with serverless compute")
+	}
+	// A server started with fewer than one client slot rejects every connection with an
+	// opaque websocket handshake failure, so catch it here instead.
+	if o.MaxClients < 1 {
+		return fmt.Errorf("--max-clients must be at least 1, got %d", o.MaxClients)
+	}
+	// The submitted job carries this as timeout_seconds, a whole number of seconds, and 0 means
+	// "no timeout" in the Jobs API. So every value below one second - not just zero - truncates
+	// to an unbounded run instead of the short-lived server that was asked for.
+	if o.ServerTimeout < time.Second {
+		return fmt.Errorf("--server-timeout must be at least 1s, got %s", o.ServerTimeout)
+	}
+	// The server only starts counting down the shutdown delay once the last client leaves, so a
+	// delay longer than the server's lifetime can never elapse.
+	if o.ShutdownDelay > o.ServerTimeout {
+		return fmt.Errorf("--shutdown-delay (%s) cannot be longer than --server-timeout (%s)", o.ShutdownDelay, o.ServerTimeout)
+	}
 	return nil
 }
 
 // GenerateDefaultConnectionName creates a deterministic connection name from
-// the workspace host, accelerator type, and base environment. The name includes
+// the workspace host, accelerator type, and environment. The name includes
 // a hash so that different workspaces produce different names (avoiding SSH
 // known_hosts conflicts). The environment is folded into the hash because a
 // serverless server bakes in its environment at startup: distinct environments
 // must map to distinct connection names so they don't reuse each other's server.
-func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string) string {
-	// Keep the hash host-only when no base environment is set so existing default
-	// connection names are preserved.
-	hashInput := host
-	if baseEnvironment != "" {
+// An environmentVersion of 0 stands for the default of the compute type.
+func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string, environmentVersion int) string {
+	// The version is hashed even when it is the default, so bumping
+	// DefaultCPUEnvironmentVersion or DefaultGPUEnvironmentVersion intentionally
+	// moves users of that compute type to a new server.
+	var hashInput string
+	switch {
+	case baseEnvironment != "":
 		hashInput = host + "\x00" + baseEnvironment
+	default:
+		// The key keeps a version from hashing like a base environment
+		// whose name is that number.
+		version := cmp.Or(environmentVersion, defaultEnvironmentVersion(accelerator))
+		hashInput = host + "\x00environment_version=" + strconv.Itoa(version)
+	}
+	// Keep the original CPU and GPU names so reconnects find existing servers.
+	var label string
+	switch accelerator {
+	case "":
+		label = "cpu"
+	case "GPU_1xA10":
+		label = "gpu-1xa10"
+	case "GPU_8xH100":
+		label = "gpu-8xh100"
+	default:
+		// Hash the exact spelling and keep the user-prefixed secret scope short.
+		h := sha256.Sum256([]byte(hashInput + "\x00" + accelerator))
+		return "databricks-gpu-" + hex.EncodeToString(h[:8])
 	}
 	h := md5.Sum([]byte(hashInput))
-	hashStr := hex.EncodeToString(h[:4])
-	if accelerator != "" {
-		acc := strings.ToLower(strings.ReplaceAll(accelerator, "_", "-"))
-		return fmt.Sprintf("databricks-%s-%s", acc, hashStr)
-	}
-	return "databricks-cpu-" + hashStr
+	return "databricks-" + label + "-" + hex.EncodeToString(h[:4])
 }
 
 func (o *ClientOptions) IsServerlessMode() bool {
 	return o.ClusterID == "" && o.ConnectionName != ""
+}
+
+// submittedEnvironmentVersion returns the serverless environment version the server job is
+// submitted with, or 0 when it sets none: dedicated clusters have no environment, and a custom
+// base environment carries its own version.
+func (o *ClientOptions) submittedEnvironmentVersion() int {
+	if !o.IsServerlessMode() || o.BaseEnvironment != "" {
+		return 0
+	}
+	return cmp.Or(o.EnvironmentVersion, defaultEnvironmentVersion(o.Accelerator))
+}
+
+// defaultEnvironmentVersion returns the serverless environment version used when
+// --environment-version is not set.
+func defaultEnvironmentVersion(accelerator string) int {
+	if accelerator != "" {
+		return DefaultGPUEnvironmentVersion
+	}
+	return DefaultCPUEnvironmentVersion
 }
 
 // SessionIdentifier returns the unique identifier for the session.
@@ -226,6 +342,21 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 		proxyCommand = fmt.Sprintf("%q ssh connect --proxy --cluster=%s --auto-start-cluster=%t --shutdown-delay=%s",
 			executablePath, o.ClusterID, o.AutoStartCluster, o.ShutdownDelay.String())
 	}
+	if o.KeepDetachedProcesses {
+		proxyCommand += " --keep-detached-processes"
+	}
+
+	// Both of these are fixed when the server job is submitted, and for a host configured by
+	// `ssh setup` the submitting invocation is always the ProxyCommand, so they have to be
+	// carried here or the user's choice is lost. Zero means "not set": the receiving command
+	// then applies its own flag default.
+	if o.MaxClients > 0 {
+		proxyCommand += " --max-clients=" + strconv.Itoa(o.MaxClients)
+	}
+
+	if o.ServerTimeout > 0 {
+		proxyCommand += " --server-timeout=" + o.ServerTimeout.String()
+	}
 
 	if o.ServerMetadata != "" {
 		proxyCommand += " --metadata=" + o.ServerMetadata
@@ -258,7 +389,7 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	return proxyCommand, nil
 }
 
-func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
+func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (retErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -270,6 +401,23 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cancel()
 	}()
 
+	// Report the outcome of every path below, so a failure is attributable to the step that
+	// caused it. Registered before the first early return -- in particular before the IDE
+	// preconditions, which fail fast on a permanent per-machine condition and are the failures
+	// most worth measuring. Each failing step sets outcome.errorCategory; the returned error is
+	// picked up here via the named return.
+	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
+	defer func() {
+		outcome.err = retErr
+		// A canceled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
+		// child and reports *exec.ExitError, which does not wrap context.Canceled, so a step
+		// that shells out cannot recognize the interruption itself. This defer is registered
+		// after `defer cancel()` and so runs before it (LIFO), which means ctx is canceled
+		// here only by the signal handler or the caller, never by Run's own cleanup.
+		outcome.ctxErr = ctx.Err()
+		logSshTunnelEvent(ctx, opts, outcome)
+	}()
+
 	sessionID := opts.SessionIdentifier()
 	if sessionID == "" {
 		return errors.New("either --cluster or --name must be provided")
@@ -279,11 +427,22 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cmdio.LogString(ctx, fmt.Sprintf("Connecting to %s...", sessionID))
 	}
 
+	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
+	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
+	if opts.IsServerlessMode() && opts.ServerMetadata == "" {
+		if err := checkPortForwardingToServerless(ctx, client); err != nil {
+			outcome.errorCategory = protos.SshTunnelErrorCategoryPortForwardingDisabled
+			return err
+		}
+	}
+
 	if opts.IDE != "" && !opts.ProxyMode {
-		if err := vscode.CheckIDECommand(opts.IDE); err != nil {
+		if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
+			outcome.errorCategory = ideCommandErrorCategory(err)
 			return err
 		}
 		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
+			outcome.errorCategory = sshExtensionErrorCategory(err)
 			return err
 		}
 	}
@@ -299,24 +458,20 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
 			cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
 			if opts.AutoApprove {
+				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
 				return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
 			}
 			shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
 			if promptErr != nil {
+				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
 				return fmt.Errorf("failed to prompt user: %w", promptErr)
 			}
 			if !shouldProceed {
+				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
 				return errors.New("aborted: IDE settings need to be updated manually, user declined to proceed")
 			}
 		}
 	}
-
-	isReconnect := opts.ServerMetadata != ""
-	var serverStartTimeMs int64
-	isSuccess := false
-	defer func() {
-		logSshTunnelEvent(ctx, opts, isSuccess, isReconnect, serverStartTimeMs)
-	}()
 
 	// A direct `connect --cluster` bypasses `ssh setup`, which is where the access mode is
 	// normally validated, so validate it here too. Proxy mode is skipped because its
@@ -324,6 +479,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// Clusters.Get on every (re)connection. Serverless has no cluster to inspect.
 	if !opts.ProxyMode && !opts.IsServerlessMode() {
 		if err := ValidateClusterAccess(ctx, client, opts.ClusterID); err != nil {
+			outcome.errorCategory = protos.SshTunnelErrorCategoryClusterAccessDenied
 			return err
 		}
 	}
@@ -333,27 +489,32 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cmdio.LogString(ctx, "Checking cluster state...")
 		err := checkClusterState(ctx, client, opts.ClusterID, opts.AutoStartCluster)
 		if err != nil {
+			outcome.errorCategory = protos.SshTunnelErrorCategoryClusterStartFailed
 			return err
 		}
 	}
 
-	secretScopeName, err := keys.CreateKeysSecretScope(ctx, client, sessionID)
+	secretScopeName, err := keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
 	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
 		return fmt.Errorf("failed to create secret scope: %w", err)
 	}
 
 	privateKeyBytes, publicKeyBytes, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
 	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
 		return fmt.Errorf("failed to get or generate SSH key pair from secrets: %w", err)
 	}
 
 	keyPath, err := keys.GetLocalSSHKeyPath(ctx, sessionID, opts.SSHKeysDir)
 	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
 		return fmt.Errorf("failed to get local keys folder: %w", err)
 	}
 
 	err = keys.SaveSSHKeyPair(keyPath, privateKeyBytes, publicKeyBytes)
 	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
 		return fmt.Errorf("failed to save SSH key pair locally: %w", err)
 	}
 	log.Infof(ctx, "Using SSH key: %s", keyPath)
@@ -372,15 +533,29 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		err := UploadTunnelReleases(ctx, client, version, opts.ReleasesDir)
 		sp.Close()
 		if err != nil {
+			outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
 			return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
 		}
 		serverStartTime := time.Now()
 		userName, serverPort, clusterID, err = ensureSSHServerIsRunning(ctx, client, version, secretScopeName, opts)
 		if err != nil {
+			switch {
+			case errors.Is(err, errDriverProxyForbidden):
+				outcome.errorCategory = protos.SshTunnelErrorCategoryDriverProxyForbidden
+			case errors.Is(err, errServerEnvironmentMismatch):
+				// Left as UNKNOWN on purpose: the server is up and reachable, the request just
+				// conflicts with it, so an environment mismatch is not a server start timeout.
+			default:
+				outcome.errorCategory = protos.SshTunnelErrorCategoryServerStartTimeout
+			}
 			return fmt.Errorf("failed to ensure that ssh server is running: %w", err)
 		}
-		serverStartTimeMs = time.Since(serverStartTime).Milliseconds()
+		outcome.serverStartTimeMs = time.Since(serverStartTime).Milliseconds()
 	} else {
+		// The failures below are left to fall through to UNKNOWN on purpose: --metadata is a
+		// hidden flag whose value we generated ourselves in ToProxyCommand, so a parse failure
+		// here is a CLI bug rather than a per-environment blocker. Attributing them to
+		// SERVER_START_TIMEOUT would pollute the bucket that tracks unreachable servers.
 		// Metadata format: "<user_name>,<port>,<cluster_id>"
 		metadata := strings.Split(opts.ServerMetadata, ",")
 		if len(metadata) < 2 {
@@ -412,32 +587,79 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		log.Infof(ctx, "Cluster ID (from serverless job): %s", clusterID)
 	}
 
+	// Pin the running server's host key for this session name. In proxy mode this happens
+	// before the tunnel carries a single byte, so it is in place well before the ssh client
+	// that spawned us verifies the key during the key exchange.
+	knownHostsPath, err := pinServerHostKey(ctx, client, sessionID, secretScopeName, opts)
+	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
+		return err
+	}
+
 	if !opts.ProxyMode {
 		cmdio.LogString(ctx, "Connected!")
 	}
 
-	isSuccess = true
+	// The tunnel is up from here on. A later non-zero exit belongs to the SSH client or the
+	// user's own remote command, so it is not counted as a connection failure.
+	outcome.isSuccess = true
 
 	if opts.ProxyMode {
-		return runSSHProxy(ctx, client, serverPort, clusterID, opts)
+		proxyErr := runSSHProxy(ctx, client, serverPort, clusterID, opts)
+		// isSuccess stays true - the tunnel was established - so the category is what says
+		// whether the session ran to completion or was cut short, and why. Without it a
+		// mid-session drop is indistinguishable from a clean exit in telemetry.
+		outcome.errorCategory = proxySessionEndCategory(proxyErr)
+		return proxyErr
 	} else if opts.IDE != "" {
-		return runIDE(ctx, client, userName, keyPath, serverPort, clusterID, opts)
+		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		return spawnSSHClient(ctx, client, userName, keyPath, serverPort, clusterID, opts)
+		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	}
 }
 
-func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, keyPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// pinServerHostKey records the running server's host key as the entry ssh accepts for this
+// session, and returns the path of the known_hosts file it wrote.
+//
+// The server publishes its host key to the session's secret scope when it starts and reuses
+// it for every sshd it launches, which makes the scope the authority on the key. Reading it
+// here replaces whatever was recorded for this session name before, so a key left by an
+// earlier instance - or by the same name in another workspace, since a name is unique only
+// within one - can no longer fail an otherwise valid connection.
+func pinServerHostKey(ctx context.Context, client *databricks.WorkspaceClient, sessionID, secretScopeName string, opts ClientOptions) (string, error) {
+	knownHostsPath, err := sshconfig.GetKnownHostsPath(ctx, sessionID, opts.KnownHostsDir)
+	if err != nil {
+		return "", err
+	}
+
+	publicKey, err := keys.GetSecret(ctx, client, secretScopeName, opts.ServerPublicKeyName)
+	if err != nil {
+		return "", fmt.Errorf("failed to read the SSH server host key: %w", err)
+	}
+
+	if err := sshconfig.PinHostKey(knownHostsPath, sessionID, publicKey); err != nil {
+		return "", err
+	}
+
+	log.Infof(ctx, "Pinned the SSH server host key for %s in %s", sessionID, knownHostsPath)
+	return knownHostsPath, nil
+}
+
+func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, keyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
 	connectionName := opts.SessionIdentifier()
 	if connectionName == "" {
 		return errors.New("connection name is required for IDE integration")
 	}
 
-	// Get Databricks user name for the workspace path
-	currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
-	if err != nil {
-		return fmt.Errorf("failed to get current user: %w", err)
+	// Open the workspace home folder unless --folder names another one.
+	remotePath := opts.Folder
+	if remotePath == "" {
+		currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+		if err != nil {
+			return fmt.Errorf("failed to get current user: %w", err)
+		}
+		remotePath = "/Workspace/Users/" + currentUser.UserName + "/"
 	}
 
 	// Ensure SSH config entry exists
@@ -446,15 +668,15 @@ func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, k
 		return fmt.Errorf("failed to get SSH config path: %w", err)
 	}
 
-	err = ensureSSHConfigEntry(ctx, configPath, connectionName, userName, keyPath, serverPort, clusterID, opts)
+	err = ensureSSHConfigEntry(ctx, configPath, connectionName, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	if err != nil {
 		return fmt.Errorf("failed to ensure SSH config entry: %w", err)
 	}
 
-	return vscode.LaunchIDE(ctx, opts.IDE, connectionName, userName, currentUser.UserName)
+	return vscode.LaunchIDE(ctx, opts.IDE, connectionName, remotePath)
 }
 
-func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, keyPath string, serverPort int, clusterID string, opts ClientOptions) error {
+func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, keyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
 	// Ensure the Include directive exists in the main SSH config
 	err := sshconfig.EnsureIncludeDirective(ctx, configPath)
 	if err != nil {
@@ -470,7 +692,10 @@ func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, k
 		return fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
-	hostConfig := sshconfig.GenerateHostConfig(hostName, userName, keyPath, proxyCommand)
+	// The host key is pinned under the session ID (see pinServerHostKey), so emit it as
+	// HostKeyAlias to keep the key lookup matching the pinned entry (DECO-27882). Here the
+	// host alias already is the session ID, but passing it explicitly keeps the two in step.
+	hostConfig := sshconfig.GenerateHostConfig(hostName, userName, keyPath, knownHostsPath, opts.SessionIdentifier(), proxyCommand)
 
 	_, err = sshconfig.CreateOrUpdateHostConfig(ctx, hostName, hostConfig, true)
 	if err != nil {
@@ -490,6 +715,16 @@ type serverMetadata struct {
 	ClusterID string
 	// UsagePolicyID the server was started with, used to decide whether a running server can be reused.
 	UsagePolicyID string
+	// KeepDetachedProcesses the server's run was submitted with, used the same way as UsagePolicyID.
+	KeepDetachedProcesses bool
+	// BaseEnvironment, EnvironmentVersion and Accelerator the serverless run was submitted with,
+	// used to reject a connection that asks for a different environment than the running server has.
+	BaseEnvironment    string
+	EnvironmentVersion int
+	Accelerator        string
+	// EnvironmentRecorded reports whether the server recorded the three fields above. When it
+	// did not, their empty values say nothing about the server's environment.
+	EnvironmentRecorded bool
 }
 
 // getServerMetadata retrieves the server metadata from the workspace and validates it via Driver Proxy.
@@ -518,7 +753,7 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 		return serverMetadata{}, err
 	}
 	log.Debugf(ctx, "Metadata URL: %s", req.URL)
-	httpClient := &http.Client{Transport: client.Config.HTTPTransport}
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport)}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return serverMetadata{}, err
@@ -533,15 +768,67 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 	log.Debugf(ctx, "Metadata response status code: %d", resp.StatusCode)
 
 	if resp.StatusCode != http.StatusOK {
-		return serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("server is not ok, status code %d", resp.StatusCode))
+		return serverMetadata{}, metadataResponseError(resp.StatusCode, bodyBytes)
 	}
 
 	return serverMetadata{
-		Port:          wsMetadata.Port,
-		UserName:      string(bodyBytes),
-		ClusterID:     effectiveClusterID,
-		UsagePolicyID: wsMetadata.UsagePolicyID,
+		Port:                  wsMetadata.Port,
+		UserName:              string(bodyBytes),
+		ClusterID:             effectiveClusterID,
+		UsagePolicyID:         wsMetadata.UsagePolicyID,
+		KeepDetachedProcesses: wsMetadata.KeepDetachedProcesses,
+		BaseEnvironment:       wsMetadata.BaseEnvironment,
+		EnvironmentVersion:    wsMetadata.EnvironmentVersion,
+		Accelerator:           wsMetadata.Accelerator,
+		EnvironmentRecorded:   wsMetadata.EnvironmentRecorded,
 	}, nil
+}
+
+// metadataResponseError classifies a non-200 response from the server's /metadata endpoint. A 403
+// is final and carries the driver proxy's own explanation; anything else is errServerMetadata,
+// which callers treat as a server that is not running yet.
+func metadataResponseError(statusCode int, body []byte) error {
+	if statusCode != http.StatusForbidden {
+		return errors.Join(errServerMetadata, fmt.Errorf("server is not ok, status code %d", statusCode))
+	}
+	// The driver proxy writes its error as a JSON string ("CODE: message") rather than the usual
+	// {"error_code", "message"} object.
+	var message string
+	if json.Unmarshal(body, &message) != nil {
+		message = string(body)
+	}
+	message = strings.TrimSpace(message)
+	if message == "" {
+		message = fmt.Sprintf("status code %d", statusCode)
+	}
+	return fmt.Errorf("%w: %s", errDriverProxyForbidden, message)
+}
+
+// checkPortForwardingToServerless refuses a serverless connection before any compute is started when
+// the workspace setting that the driver proxy enforces for the tunnel is off. The proxy's gate
+// (PortForwardingToServerlessGate in data-plane-router) also depends on an enforcement flag and a port
+// allow-list that the CLI cannot see, and the setting is not readable through the public API in every
+// environment. A read that fails therefore lets the connection go ahead, and the proxy's own 403
+// (errDriverProxyForbidden) remains the backstop. The read goes through a client with retries turned
+// off, so a throttled or unavailable settings service cannot hold up the connection for the SDK's
+// retry budget.
+func checkPortForwardingToServerless(ctx context.Context, client *databricks.WorkspaceClient) error {
+	apiClient, err := newProbeAPIClient(client.Config)
+	if err != nil {
+		log.Debugf(ctx, "Could not build a client to read the %s setting, continuing: %v", portFwdServerlessSetting, err)
+		return nil
+	}
+	setting, err := settingsv2.NewWorkspaceSettingsV2(apiClient).GetPublicWorkspaceSetting(ctx, settingsv2.GetPublicWorkspaceSettingRequest{
+		Name: portFwdServerlessSetting,
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not read the %s setting, continuing: %v", portFwdServerlessSetting, err)
+		return nil
+	}
+	if setting.EffectiveBooleanVal != nil && !setting.EffectiveBooleanVal.Value {
+		return errPortForwardingDisabled
+	}
+	return nil
 }
 
 // newDriverProxyRequest builds an authenticated GET request to one of the SSH server's
@@ -574,7 +861,7 @@ func fetchServerErrorLogs(ctx context.Context, client *databricks.WorkspaceClien
 		log.Debugf(ctx, "Failed to build server logs request: %v", err)
 		return ""
 	}
-	httpClient := &http.Client{Transport: client.Config.HTTPTransport}
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport)}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Debugf(ctx, "Failed to fetch server logs: %v", err)
@@ -609,6 +896,17 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 		// Recorded in the server's metadata.json so reconnects can tell which usage policy
 		// the running server was started under.
 		"usagePolicyId": opts.UsagePolicyID,
+		// The bootstrap only needs to know whether to hold the run open. How long it ends up
+		// holding it is decided by the work itself, bounded by the run's own timeout.
+		"keepDetachedProcesses": strconv.FormatBool(opts.KeepDetachedProcesses),
+		// Recorded in the server's metadata.json so a reconnect can tell which environment the
+		// running server has.
+		"baseEnvironment":    baseEnvironment,
+		"environmentVersion": "",
+		"accelerator":        opts.Accelerator,
+	}
+	if v := opts.submittedEnvironmentVersion(); v > 0 {
+		baseParams["environmentVersion"] = strconv.Itoa(v)
 	}
 
 	task := jobs.SubmitTask{
@@ -645,7 +943,7 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 		if baseEnvironment != "" {
 			spec.BaseEnvironment = baseEnvironment
 		} else {
-			spec.EnvironmentVersion = strconv.Itoa(max(opts.EnvironmentVersion, minEnvironmentVersion))
+			spec.EnvironmentVersion = strconv.Itoa(opts.submittedEnvironmentVersion())
 		}
 		submitRequest.Environments = []jobs.JobEnvironment{
 			{
@@ -661,7 +959,8 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 // submitSSHTunnelJob submits the bootstrap job and waits for the SSH server task to start.
 // It returns the job run ID (when known) so callers can fetch and surface the run's error
 // details if the server never comes up.
-func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (int64, error) {
+// baseEnvironment is the value resolved by resolveBaseEnvironment, empty when none was requested.
+func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName, baseEnvironment string, opts ClientOptions) (int64, error) {
 	sessionID := opts.SessionIdentifier()
 	contentDir, err := sshWorkspace.GetWorkspaceContentDir(ctx, client, version, sessionID)
 	if err != nil {
@@ -693,14 +992,6 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 		log.Infof(ctx, "Using accelerator: %s", opts.Accelerator)
 	}
 
-	var baseEnvironment string
-	if opts.IsServerlessMode() && opts.BaseEnvironment != "" {
-		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment)
-		if err != nil {
-			return 0, err
-		}
-	}
-
 	submitRequest := buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvironment, opts)
 
 	waiter, err := client.Jobs.Submit(ctx, submitRequest)
@@ -715,12 +1006,32 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 }
 
 // resolveBaseEnvironment maps the user-provided --base-environment value to a
-// compute.Environment.BaseEnvironment string. A leading "/" is an env.yaml path and a
-// "workspace-base-environments/" prefix is a resource ID; both are passed through
-// verbatim. Anything else is treated as a display name and resolved to its resource ID
-// via the workspace base environments listing.
-func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceClient, input string) (string, error) {
-	if strings.HasPrefix(input, "/") || strings.HasPrefix(input, "workspace-base-environments/") {
+// compute.Environment.BaseEnvironment string and validates it before the job is submitted.
+// A leading "/" is an env.yaml path: it is passed through verbatim after checking that the
+// file exists. Its CPU/GPU type can't be determined, so it isn't checked against the
+// accelerator. A "workspace-base-environments/" prefix is a resource ID and is passed through
+// verbatim after fetching it. Anything else is treated as a display name and resolved to its
+// resource ID via the workspace base environments listing. For resource IDs and display
+// names, the environment's CPU/GPU type must match whether an accelerator is requested.
+func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceClient, input, accelerator string) (string, error) {
+	if strings.HasPrefix(input, "/") {
+		if err := checkBaseEnvironmentPath(ctx, client, input); err != nil {
+			return "", err
+		}
+		return input, nil
+	}
+
+	if strings.HasPrefix(input, "workspace-base-environments/") {
+		env, err := client.Environments.GetWorkspaceBaseEnvironment(ctx, environments.GetWorkspaceBaseEnvironmentRequest{Name: input})
+		if errors.Is(err, apierr.ErrNotFound) {
+			return "", fmt.Errorf("no workspace base environment found with ID %q", input)
+		}
+		if err != nil {
+			return "", fmt.Errorf("failed to get workspace base environment %q: %w", input, err)
+		}
+		if err := checkBaseEnvironmentType(input, env.BaseEnvironmentType, accelerator); err != nil {
+			return "", err
+		}
 		return input, nil
 	}
 
@@ -729,20 +1040,75 @@ func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceCli
 		return "", fmt.Errorf("failed to list workspace base environments: %w", err)
 	}
 
-	var matches []string
+	var matches []environments.WorkspaceBaseEnvironment
 	for _, e := range envs {
 		if e.DisplayName == input {
-			matches = append(matches, e.Name)
+			matches = append(matches, e)
 		}
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("no workspace base environment found with display name %q", input)
+		if len(envs) == 0 {
+			return "", fmt.Errorf("no workspace base environment found with display name %q; the workspace has no base environments", input)
+		}
+		quoted := make([]string, 0, len(envs))
+		for _, e := range envs {
+			quoted = append(quoted, strconv.Quote(e.DisplayName))
+		}
+		slices.Sort(quoted)
+		quoted = slices.Compact(quoted)
+		return "", fmt.Errorf("no workspace base environment found with display name %q; available display names: %s", input, strings.Join(quoted, ", "))
 	case 1:
-		return matches[0], nil
+		if err := checkBaseEnvironmentType(input, matches[0].BaseEnvironmentType, accelerator); err != nil {
+			return "", err
+		}
+		return matches[0].Name, nil
 	default:
 		return "", fmt.Errorf("multiple workspace base environments found with display name %q", input)
 	}
+}
+
+// checkBaseEnvironmentPath checks that the env.yaml file at path exists. Paths under
+// /Volumes/ are checked with the Files API; any other path with the Workspace API, which
+// must report a file rather than a directory, notebook or other object.
+func checkBaseEnvironmentPath(ctx context.Context, client *databricks.WorkspaceClient, path string) error {
+	if strings.HasPrefix(path, "/Volumes/") {
+		_, err := client.Files.GetMetadata(ctx, files.GetMetadataRequest{FilePath: path})
+		return baseEnvironmentPathError(path, err)
+	}
+
+	info, err := client.Workspace.GetStatusByPath(ctx, path)
+	if err != nil {
+		return baseEnvironmentPathError(path, err)
+	}
+	if info.ObjectType != workspace.ObjectTypeFile {
+		return fmt.Errorf("base environment path %q is a %s, not an env.yaml file", path, strings.ToLower(string(info.ObjectType)))
+	}
+	return nil
+}
+
+// baseEnvironmentPathError wraps the error from looking up the env.yaml file at path.
+func baseEnvironmentPathError(path string, err error) error {
+	if errors.Is(err, apierr.ErrNotFound) {
+		return fmt.Errorf("base environment file %q does not exist", path)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check base environment file %q: %w", path, err)
+	}
+	return nil
+}
+
+// checkBaseEnvironmentType checks that a base environment of type t matches whether an
+// accelerator is requested: GPU environments need --accelerator and CPU environments reject
+// it. An empty type is treated as CPU, which is the API's documented default.
+func checkBaseEnvironmentType(label string, t environments.BaseEnvironmentType, accelerator string) error {
+	if t == environments.BaseEnvironmentTypeGpu && accelerator == "" {
+		return fmt.Errorf("base environment %q is a GPU environment; pass --accelerator with a GPU type (for example --accelerator=GPU_1xA10) to use it", label)
+	}
+	if t != environments.BaseEnvironmentTypeGpu && accelerator != "" {
+		return fmt.Errorf("base environment %q is a CPU environment and cannot be used with --accelerator=%s; remove --accelerator or choose a GPU base environment", label, accelerator)
+	}
+	return nil
 }
 
 // shellSingleQuote wraps s in single quotes for safe inclusion in a shell
@@ -763,7 +1129,7 @@ func shellSingleQuote(s string) string {
 // -i avoids that reset; the server's ~/.bashrc snippet (see seedEnvActivation) then
 // re-prepends the environment bin after /etc/bash.bashrc runs, so bare `python`/`pip`
 // resolve to the environment interpreter. When wsHome is set, the shell first changes
-// into the user's workspace home folder; if that directory is missing the cd is
+// into wsHome (the --folder value or the user's workspace home folder); if that directory is missing the cd is
 // ignored and the shell still launches from $HOME.
 //
 // For the non-interactive case (e.g. `databricks ssh connect ... -- ls -la`),
@@ -788,17 +1154,20 @@ func buildRemoteShellArgs(opts ClientOptions, wsHome string) []string {
 // allocation (-t) for the interactive case is added before the host: ssh stops
 // parsing options at the destination, so a -t placed after the host would be
 // treated as part of the remote command rather than as ssh's force-PTY flag.
-func buildSSHArgs(userName, privateKeyPath, proxyCommand, hostName, wsHome string, opts ClientOptions) []string {
+//
+// Host key checking is strict rather than accept-new because the caller has already
+// pinned the server's key in knownHostsPath (see pinServerHostKey), so there is nothing
+// left to accept on trust.
+func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostName, wsHome string, opts ClientOptions) []string {
 	sshArgs := []string{
 		"-l", userName,
 		"-i", privateKeyPath,
 		"-o", "IdentitiesOnly=yes",
-		"-o", "StrictHostKeyChecking=accept-new",
+		"-o", "StrictHostKeyChecking=yes",
+		"-o", "UserKnownHostsFile=" + knownHostsPath,
 		"-o", "ConnectTimeout=360",
+		"-o", "ServerAliveInterval=" + strconv.Itoa(sshconfig.ServerAliveIntervalSeconds),
 		"-o", "ProxyCommand=" + proxyCommand,
-	}
-	if opts.UserKnownHostsFile != "" {
-		sshArgs = append(sshArgs, "-o", "UserKnownHostsFile="+opts.UserKnownHostsFile)
 	}
 	if len(opts.AdditionalArgs) == 0 {
 		sshArgs = append(sshArgs, "-t")
@@ -808,7 +1177,11 @@ func buildSSHArgs(userName, privateKeyPath, proxyCommand, hostName, wsHome strin
 	return sshArgs
 }
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// runSSHClient runs the local ssh client. It is a variable so tests can record the command
+// spawnSSHClient builds instead of running a real ssh.
+var runSSHClient = (*exec.Cmd).Run
+
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
@@ -821,18 +1194,21 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	hostName := opts.SessionIdentifier()
 
 	// For an interactive session (no remote command supplied), land the shell in
-	// the user's workspace home folder (/Workspace/Users/<email>) instead of the
-	// OS home. Only needed for an interactive session; skip the lookup otherwise.
+	// the --folder value, or else the user's workspace home folder
+	// (/Workspace/Users/<email>), instead of the OS home. Only needed for an
+	// interactive session; skip the lookup otherwise.
 	var wsHome string
 	if len(opts.AdditionalArgs) == 0 {
-		if currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{}); err != nil {
-			log.Warnf(ctx, "Failed to resolve current user for workspace home directory: %v", err)
+		if opts.Folder != "" {
+			wsHome = opts.Folder
+		} else if homeDir, err := sshWorkspace.GetWorkspaceHomeDir(ctx, client); err != nil {
+			log.Warnf(ctx, "Failed to resolve workspace home directory: %v", err)
 		} else {
-			wsHome = "/Workspace/Users/" + currentUser.UserName
+			wsHome = homeDir
 		}
 	}
 
-	sshArgs := buildSSHArgs(userName, privateKeyPath, proxyCommand, hostName, wsHome, opts)
+	sshArgs := buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostName, wsHome, opts)
 
 	log.Debugf(ctx, "Launching SSH client: ssh %s", strings.Join(sshArgs, " "))
 	sshCmd := exec.CommandContext(ctx, "ssh", sshArgs...)
@@ -844,14 +1220,14 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	stderrTail := &tailWriter{maxBytes: hostKeyStderrTailBytes}
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
-	err = sshCmd.Run()
+	err = runSSHClient(sshCmd)
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
 	// own logs — fetch them from the /logs endpoint and show them instead of leaving the user
 	// with ssh's opaque "Connection closed" message.
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 255 {
-		if hint := hostKeyChangedHint(stderrTail.String(), hostName, opts.UserKnownHostsFile); hint != "" {
+		if hint := hostKeyChangedHint(stderrTail.String(), hostName, knownHostsPath); hint != "" {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, hint))
 		} else if logs := fetchServerErrorLogs(ctx, client, clusterID, serverPort, opts.Liteswap); logs != "" {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, "The SSH connection closed unexpectedly. Recent SSH server errors:"))
@@ -866,13 +1242,54 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 }
 
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
-	createConn := func(ctx context.Context, connID string) (*websocket.Conn, error) {
-		return createWebsocketConnection(ctx, client, connID, clusterID, serverPort, opts.Liteswap)
+	resumable := serverSupportsResume(ctx, client, clusterID, serverPort, opts.Liteswap)
+	if !resumable {
+		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
+	}
+	createConn := func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
+		req.ResumeCapable = resumable
+		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Liteswap)
 	}
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
 	}
-	return proxy.RunClientProxy(ctx, os.Stdin, os.Stdout, requestHandoverTick, createConn)
+	return proxy.RunClientProxy(ctx, os.Stdin, os.Stdout, requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
+}
+
+// capabilitiesProbeTimeout caps the pre-connect capabilities probe. The endpoint returns a small,
+// fixed response, so a slow probe should not delay a connection that can still run without resume.
+// A var so tests can shorten it.
+var capabilitiesProbeTimeout = 10 * time.Second
+
+// serverSupportsResume reports whether the running SSH server speaks the resume protocol.
+func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) bool {
+	req, err := newDriverProxyRequest(ctx, client, clusterID, serverPort, "capabilities", liteswap)
+	if err != nil {
+		log.Debugf(ctx, "Failed to build the server capabilities request: %v", err)
+		return false
+	}
+	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
+	// optimization, so a driver proxy that accepts the request and never answers must cost a
+	// bounded wait rather than the whole connect path.
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport), Timeout: capabilitiesProbeTimeout}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		log.Debugf(ctx, "Failed to query the server capabilities: %v", err)
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Debugf(ctx, "The server does not serve /capabilities (status %d)", resp.StatusCode)
+		return false
+	}
+	var capabilities struct {
+		ResumeVersion int `json:"resume_version"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&capabilities); err != nil {
+		log.Debugf(ctx, "Failed to decode the server capabilities: %v", err)
+		return false
+	}
+	return capabilities.ResumeVersion == proxy.ResumeProtocolVersion
 }
 
 // accessModeUILabel maps a cluster's access mode to the name shown in the Databricks UI.
@@ -1073,6 +1490,15 @@ func describeRunFailure(ctx context.Context, client *databricks.WorkspaceClient,
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// cancelSSHServerRun cancels the bootstrap run this connection submitted once no client can reach
+// its server. Best effort: the server also shuts itself down after its no-client delay, so a
+// failure here must not hide the error that made the connection give up.
+func cancelSSHServerRun(ctx context.Context, client *databricks.WorkspaceClient, runID int64) {
+	if _, err := client.Jobs.CancelRun(ctx, jobs.CancelRun{RunId: runID}); err != nil {
+		log.Debugf(ctx, "Failed to cancel the ssh server job run %d: %v", runID, err)
+	}
+}
+
 // runFailureIfTerminated reports whether the bootstrap run has reached a terminal state (so the
 // SSH server will never come up), returning a formatted failure description when it has.
 func runFailureIfTerminated(ctx context.Context, client *databricks.WorkspaceClient, runID int64) (string, bool) {
@@ -1126,10 +1552,11 @@ func (w *tailWriter) String() string {
 	return string(w.buf)
 }
 
-// hostKeyChangedHint returns advice for clearing a stale known_hosts entry when ssh's stderr
-// shows a host-key-verification failure, or "" if the failure was something else. A cluster that
-// has been recreated keeps the same connection name but gets a new host key, so the old entry no
-// longer matches and ssh aborts the connection.
+// hostKeyChangedHint returns advice when ssh's stderr shows a host-key-verification failure,
+// or "" if the failure was something else. The CLI pins the key the workspace published for
+// this session into knownHostsFile immediately before connecting, so the entry ssh rejected
+// is not a leftover from an earlier session: the server that answered is presenting a
+// different key than the one the workspace recorded for it.
 func hostKeyChangedHint(stderr, hostName, knownHostsFile string) string {
 	// "Host key verification failed." is OpenSSH's fixed message for this case; matching it is the
 	// only signal ssh gives (the "don't branch on err.Error()" rule is about Go errors, not the
@@ -1137,17 +1564,143 @@ func hostKeyChangedHint(stderr, hostName, knownHostsFile string) string {
 	if !strings.Contains(stderr, "Host key verification failed") {
 		return ""
 	}
-	cmd := "ssh-keygen -R " + hostName
-	if knownHostsFile != "" {
-		// ssh-keygen -R defaults to ~/.ssh/known_hosts, so name the custom file explicitly.
-		cmd += " -f " + knownHostsFile
-	}
-	return "The host key for " + hostName + " has changed. " +
-		"Remove the stale entry and reconnect:\n  " + cmd
+	return "The SSH server answering for " + hostName + " presented a host key that does not match the one " +
+		"the workspace published for it.\nThe CLI refreshed that key in " + knownHostsFile +
+		" just before connecting, so this is not a stale local entry: the tunnel reached a server " +
+		"the workspace does not know about"
 }
 
 func usagePolicyMatches(storedPolicy, requestedPolicy string) bool {
 	return requestedPolicy == "" || storedPolicy == requestedPolicy
+}
+
+// keepDetachedMatches reports whether a running server holds its run open for detached
+// processes when this connection asked it to. The mode is fixed when the run is submitted, so
+// asking for it needs a server that has it; a connection that does not ask takes whatever is
+// already running.
+func keepDetachedMatches(stored, requested bool) bool {
+	return !requested || stored
+}
+
+// errServerEnvironmentMismatch reports that the server running for this session cannot be
+// shown to have the environment or accelerator the connection asked for: it was started with
+// a different one, or it did not record its own. Both are fixed when the server job is
+// submitted, so the running server cannot honor the request.
+var errServerEnvironmentMismatch = errors.New("the running SSH server cannot serve the requested environment")
+
+// environmentRequest is one environment flag set on the connection, checked against the
+// running server's metadata.
+type environmentRequest struct {
+	flag  string
+	value string
+	// wanted describes what the flag asks for, running what the server recorded.
+	wanted  string
+	running string
+	matches bool
+}
+
+// checkServerEnvironment returns errServerEnvironmentMismatch when the connection asks for a
+// base environment, environment version or accelerator that the running server was not
+// started with, or that cannot be verified because the server did not record its environment.
+// A flag that is not set accepts whatever is running.
+func checkServerEnvironment(meta serverMetadata, connectionName, requestedBaseEnvironment string, requestedEnvironmentVersion int, requestedAccelerator string) error {
+	var requests []environmentRequest
+	if requestedBaseEnvironment != "" {
+		requests = append(requests, environmentRequest{
+			flag:    "--base-environment",
+			value:   requestedBaseEnvironment,
+			wanted:  fmt.Sprintf("base environment %q", requestedBaseEnvironment),
+			running: describeServerEnvironment(meta),
+			matches: meta.BaseEnvironment == requestedBaseEnvironment,
+		})
+	}
+	if requestedEnvironmentVersion > 0 {
+		value := strconv.Itoa(requestedEnvironmentVersion)
+		requests = append(requests, environmentRequest{
+			flag:    "--environment-version",
+			value:   value,
+			wanted:  "environment version " + value,
+			running: describeServerEnvironment(meta),
+			matches: meta.BaseEnvironment == "" && meta.EnvironmentVersion == requestedEnvironmentVersion,
+		})
+	}
+	if requestedAccelerator != "" {
+		requests = append(requests, environmentRequest{
+			flag:    "--accelerator",
+			value:   requestedAccelerator,
+			wanted:  fmt.Sprintf("accelerator %q", requestedAccelerator),
+			running: describeServerAccelerator(meta.Accelerator),
+			matches: meta.Accelerator == requestedAccelerator,
+		})
+	}
+
+	for _, r := range requests {
+		var problem string
+		switch {
+		case !meta.EnvironmentRecorded:
+			// Metadata from before the environment was recorded: an empty value there can't
+			// be told apart from, say, CPU, so compatibility can't be verified.
+			problem = fmt.Sprintf("did not record its environment, so it cannot be verified that it has the %s that %s=%s requests",
+				r.wanted, r.flag, r.value)
+		case !r.matches:
+			problem = fmt.Sprintf("was started with %s, but %s=%s was requested, and a server keeps its environment for its lifetime",
+				r.running, r.flag, r.value)
+		default:
+			continue
+		}
+		return fmt.Errorf("%w: the server for connection %q %s. Connect with a different --name to start a server with %s, or connect "+
+			"without %s to use the running server. The running server shuts down --shutdown-delay after its last client disconnects",
+			errServerEnvironmentMismatch, connectionName, problem, r.wanted, r.flag)
+	}
+	return nil
+}
+
+// describeServerEnvironment names the environment a running server records in its metadata.
+func describeServerEnvironment(meta serverMetadata) string {
+	switch {
+	case meta.BaseEnvironment != "":
+		return fmt.Sprintf("base environment %q", meta.BaseEnvironment)
+	case meta.EnvironmentVersion > 0:
+		return fmt.Sprintf("environment version %d", meta.EnvironmentVersion)
+	default:
+		return "no base environment or environment version"
+	}
+}
+
+// describeServerAccelerator names the accelerator a running server records in its metadata.
+func describeServerAccelerator(accelerator string) string {
+	if accelerator == "" {
+		return "no accelerator (CPU)"
+	}
+	return fmt.Sprintf("accelerator %q", accelerator)
+}
+
+// needNewServerFor reports whether the connection must start a new server. running reports
+// whether meta describes a server running for this session. baseEnvironment is the value
+// resolved by resolveBaseEnvironment, empty when none was requested.
+//
+// A new server is started when none is running, or when the running one was started under a
+// different usage policy or without keeping detached processes. Both are fixed at submission,
+// so we can't retarget the existing server; the new server overwrites metadata.json, and its
+// bootstrap terminates the running server on the cluster before starting (see cleanup() in
+// ssh-server-bootstrap.py), which ends the previous run. The new server is submitted with the
+// requested environment, so a server being replaced anyway is not checked for one.
+//
+// Unlike those, an environment mismatch alone does not replace the running server: other
+// clients may be connected to it, and the request is better served by a different connection
+// name. It returns errServerEnvironmentMismatch instead.
+func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string, opts ClientOptions) (bool, error) {
+	if !running ||
+		!usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) ||
+		!keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses) {
+		return true, nil
+	}
+	if opts.IsServerlessMode() {
+		if err := checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (string, int, string, error) {
@@ -1155,20 +1708,31 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 	// For dedicated clusters, use clusterID; for serverless, it will be read from metadata
 	clusterID := opts.ClusterID
 
+	// Resolved up front so the reuse check below compares the same canonical value the server
+	// recorded when it was submitted.
+	var baseEnvironment string
+	if opts.IsServerlessMode() && opts.BaseEnvironment != "" {
+		var err error
+		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment, opts.Accelerator)
+		if err != nil {
+			return "", 0, "", err
+		}
+	}
+
 	meta, err := getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
+	// This includes errDriverProxyForbidden: a new server would be refused the same way.
 	if err != nil && !errors.Is(err, errServerMetadata) {
 		return "", 0, "", err
 	}
 
-	// Start a new server when none is running, or when the running one was started under a
-	// different usage policy. A job's usage policy is fixed at submission, so we can't retarget
-	// the existing server; the new server overwrites metadata.json and the old one idles out via
-	// shutdownDelay.
-	needNewServer := err != nil || !usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID)
+	needNewServer, err := needNewServerFor(meta, err == nil, baseEnvironment, opts)
+	if err != nil {
+		return "", 0, "", err
+	}
 	if needNewServer {
 		cmdio.LogString(ctx, "Starting SSH server...")
 
-		runID, submitErr := submitSSHTunnelJob(ctx, client, version, secretScopeName, opts)
+		runID, submitErr := submitSSHTunnelJob(ctx, client, version, secretScopeName, baseEnvironment, opts)
 		if submitErr != nil {
 			return "", 0, "", fmt.Errorf("failed to submit and start ssh server job: %w", submitErr)
 		}
@@ -1176,48 +1740,169 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		sp.Update("Waiting for the SSH server to start...")
-		maxRetries := 30
-		for retries := range maxRetries {
-			if ctx.Err() != nil {
-				return "", 0, "", ctx.Err()
-			}
-			meta, err = getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
-			// Accept only once metadata reflects the requested usage policy, so we don't latch
-			// onto a server a previous connection started under a different policy before our new
-			// server has overwritten metadata.json.
-			if err == nil && !usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) {
-				err = fmt.Errorf("found a running SSH server with usage policy %q, waiting for the one with %q", meta.UsagePolicyID, opts.UsagePolicyID)
-			}
-			if err == nil {
-				cmdio.LogString(ctx, "Health check successful, starting ssh WebSocket connection...")
-				break
-			}
-			// The metadata never appears if the bootstrap job dies after reaching RUNNING.
-			// Surface the job's actual error instead of waiting out the full timeout with a
-			// generic "metadata.json doesn't exist" message.
-			if failure, terminated := runFailureIfTerminated(ctx, client, runID); terminated {
-				return "", 0, "", fmt.Errorf("ssh server bootstrap job failed:\n%s", failure)
-			}
-			if retries < maxRetries-1 {
-				time.Sleep(2 * time.Second)
-			} else {
-				return "", 0, "", fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID))
-			}
+		lookup := func() (serverMetadata, error) {
+			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
+		}
+		meta, err = waitForSubmittedServer(ctx, client, runID, baseEnvironment, opts, lookup)
+		if err != nil {
+			return "", 0, "", err
 		}
 	}
 
 	return meta.UserName, meta.Port, meta.ClusterID, nil
 }
 
-func logSshTunnelEvent(ctx context.Context, opts ClientOptions, isSuccess, isReconnect bool, serverStartTimeMs int64) {
+// waitForSubmittedServer polls lookup until the server submitted as runID publishes metadata
+// that the connection accepts, or until the run fails or serverMetadataTimeout passes.
+// baseEnvironment is the value resolved by resolveBaseEnvironment, empty when none was requested.
+func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceClient, runID int64, baseEnvironment string, opts ClientOptions, lookup func() (serverMetadata, error)) (serverMetadata, error) {
+	maxRetries := int(serverMetadataTimeout / serverMetadataPollInterval)
+	for retries := range maxRetries {
+		if ctx.Err() != nil {
+			return serverMetadata{}, ctx.Err()
+		}
+		meta, err := lookup()
+		if errors.Is(err, errDriverProxyForbidden) {
+			cancelSSHServerRun(ctx, client, runID)
+			return serverMetadata{}, err
+		}
+		// Accept only once metadata reflects the requested usage policy, so we don't latch
+		// onto a server a previous connection started under a different policy before our new
+		// server has overwritten metadata.json.
+		if err == nil && !usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) {
+			err = fmt.Errorf("found a running SSH server with usage policy %q, waiting for the one with %q", meta.UsagePolicyID, opts.UsagePolicyID)
+		}
+		if err == nil && !keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses) {
+			err = errors.New("found a running SSH server that does not keep detached processes, waiting for the one that does")
+		}
+		// The same goes for the environment: metadata.json can still describe a server another
+		// connection started with a different environment. Treated as stale rather than as
+		// errServerEnvironmentMismatch, since the server just submitted will replace it.
+		if err == nil && opts.IsServerlessMode() && checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator) != nil {
+			err = errors.New("found a running SSH server with a different environment, waiting for the one just submitted")
+		}
+		if err == nil {
+			cmdio.LogString(ctx, "Health check successful, starting ssh WebSocket connection...")
+			return meta, nil
+		}
+		// The metadata never appears if the bootstrap job dies after reaching RUNNING.
+		// Surface the job's actual error instead of waiting out the full timeout with a
+		// generic "metadata.json doesn't exist" message.
+		if failure, terminated := runFailureIfTerminated(ctx, client, runID); terminated {
+			return serverMetadata{}, fmt.Errorf("ssh server bootstrap job failed:\n%s", failure)
+		}
+		if retries < maxRetries-1 {
+			time.Sleep(serverMetadataPollInterval)
+		} else {
+			return serverMetadata{}, fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID))
+		}
+	}
+	return serverMetadata{}, errors.New("failed to start the ssh server")
+}
+
+// connectOutcome is the observed result of a connection attempt, collected by Run for telemetry.
+type connectOutcome struct {
+	// isSuccess reports whether the tunnel was established. It stays true when the SSH client
+	// itself later exits non-zero, since by then the tunnel was up.
+	isSuccess         bool
+	isReconnect       bool
+	serverStartTimeMs int64
+	// errorCategory is set at the failure site. Empty means the failure was not attributed.
+	errorCategory protos.SshTunnelErrorCategory
+	err           error
+	// ctxErr is the connect context's error when the outcome is logged. Tracked apart from err
+	// because a step that shells out reports a killed child as *exec.ExitError, which carries no
+	// trace of the cancellation. Only a cancellation counts as the user giving up: a deadline
+	// would be a timeout, so category() matches the cause rather than testing for non-nil.
+	ctxErr error
+}
+
+// ideCommandErrorCategory tells a broken IDE command override apart from a command missing on
+// PATH: the first points at whatever set the override, the second at the user's machine.
+func ideCommandErrorCategory(err error) protos.SshTunnelErrorCategory {
+	if errors.Is(err, vscode.ErrIDECommandOverrideInvalid) {
+		return protos.SshTunnelErrorCategoryIDECommandOverrideInvalid
+	}
+	return protos.SshTunnelErrorCategoryIDECommandNotOnPath
+}
+
+// sshExtensionErrorCategory attributes a Remote SSH extension check failure to the outcome that
+// caused it. The four are kept apart because they imply different fixes, and because only the
+// first two can occur under --auto-approve, which the IDE button always passes -- so a shift
+// between them and the consent outcomes distinguishes button traffic from direct CLI use.
+func sshExtensionErrorCategory(err error) protos.SshTunnelErrorCategory {
+	switch {
+	case errors.Is(err, vscode.ErrSSHExtensionListFailed):
+		return protos.SshTunnelErrorCategoryIDESSHExtensionListFailed
+	case errors.Is(err, vscode.ErrSSHExtensionInstallFailed):
+		return protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed
+	case errors.Is(err, vscode.ErrSSHExtensionInstallDeclined):
+		return protos.SshTunnelErrorCategoryIDESSHExtensionInstallDeclined
+	case errors.Is(err, vscode.ErrSSHExtensionInstallUnavailable):
+		return protos.SshTunnelErrorCategoryIDESSHExtensionInstallUnavailable
+	}
+	// CheckIDESSHExtension wraps a sentinel on every failure path, so this is only reachable if
+	// a new one is added without a category. UNKNOWN keeps it countable; see category() below.
+	return protos.SshTunnelErrorCategoryUnknown
+}
+
+// category returns the error category to report. Once the tunnel is up nothing that follows is a
+// connection failure, so an established session reports only how it ended, and only the proxy can
+// say that. For a connection attempt, an interruption means the user gave up, whichever call
+// happened to observe it first, so it wins over the category recorded at the failure site; an
+// unattributed attempt is reported as UNKNOWN so that it stays countable.
+func (o connectOutcome) category() protos.SshTunnelErrorCategory {
+	if o.err == nil {
+		return protos.SshTunnelErrorCategoryUnspecified
+	}
+	if o.isSuccess {
+		// proxySessionEndCategory is the only thing that sets a category this late, so an empty
+		// one means the session simply ended: an interruption, an ordinary exit, or a non-zero
+		// exit from the ssh client or the user's own remote command. None is a tunnel failure.
+		if o.errorCategory != "" {
+			return o.errorCategory
+		}
+		return protos.SshTunnelErrorCategoryUnspecified
+	}
+	if errors.Is(o.ctxErr, context.Canceled) || errors.Is(o.err, context.Canceled) {
+		return protos.SshTunnelErrorCategoryUserAborted
+	}
+	if o.errorCategory == "" {
+		return protos.SshTunnelErrorCategoryUnknown
+	}
+	return o.errorCategory
+}
+
+// proxySessionEndCategory attributes how a proxy-mode session ended. A dropped websocket is
+// checked first on purpose: a drop that lands during a handover surfaces from either the
+// receiving loop or the handover goroutine, whichever the errgroup records first, and it
+// should be counted as a drop in both cases. HANDOVER_FAILED is then only the handover's own
+// failures. An unrecognized error is left unattributed - normalizeProxyError already maps a
+// clean finish and a user interrupt to nil.
+func proxySessionEndCategory(err error) protos.SshTunnelErrorCategory {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, proxy.ErrWebsocketDropped):
+		return protos.SshTunnelErrorCategoryWebsocketDropped
+	case errors.Is(err, proxy.ErrHandoverFailed):
+		return protos.SshTunnelErrorCategoryHandoverFailed
+	case errors.Is(err, proxy.ErrConnectFailed):
+		return protos.SshTunnelErrorCategoryWebsocketConnectFailed
+	default:
+		return ""
+	}
+}
+
+func logSshTunnelEvent(ctx context.Context, opts ClientOptions, outcome connectOutcome) {
 	telemetry.Log(ctx, protos.DatabricksCliLog{
-		SshTunnelEvent: buildSshTunnelEvent(opts, isSuccess, isReconnect, serverStartTimeMs),
+		SshTunnelEvent: buildSshTunnelEvent(opts, outcome),
 	})
 }
 
 // buildSshTunnelEvent maps the connection options and outcome onto the telemetry
 // event. It is separated from logSshTunnelEvent so the field mapping can be unit tested.
-func buildSshTunnelEvent(opts ClientOptions, isSuccess, isReconnect bool, serverStartTimeMs int64) *protos.SshTunnelEvent {
+func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.SshTunnelEvent {
 	computeType := protos.SshTunnelComputeTypeDedicated
 	if opts.IsServerlessMode() {
 		computeType = protos.SshTunnelComputeTypeServerless
@@ -1238,11 +1923,16 @@ func buildSshTunnelEvent(opts ClientOptions, isSuccess, isReconnect bool, server
 		AcceleratorType:    opts.Accelerator,
 		IdeType:            opts.IDE,
 		ClientMode:         clientMode,
-		IsReconnect:        isReconnect,
+		IsReconnect:        outcome.isReconnect,
 		AutoStartCluster:   opts.AutoStartCluster,
-		ServerStartTimeMs:  serverStartTimeMs,
-		IsSuccess:          isSuccess,
+		ServerStartTimeMs:  outcome.serverStartTimeMs,
+		IsSuccess:          outcome.isSuccess,
 		HasBaseEnvironment: opts.BaseEnvironment != "",
+		EnvironmentVersion: opts.submittedEnvironmentVersion(),
 		HasUsagePolicy:     opts.UsagePolicyID != "",
+		// The connect side can only report that the knob was asked for. Whether any detached
+		// process was there to keep is reported by the server, at teardown.
+		KeepDetachedRequested: opts.KeepDetachedProcesses,
+		ErrorCategory:         outcome.category(),
 	}
 }

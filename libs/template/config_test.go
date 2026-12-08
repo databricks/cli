@@ -1,13 +1,18 @@
 package template
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 	"text/template"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -213,33 +218,25 @@ func TestTemplateValidateSchema(t *testing.T) {
 func TestTemplateValidateSchemaVersion(t *testing.T) {
 	version := latestSchemaVersion
 	schema := jsonschema.Schema{
-		Extension: jsonschema.Extension{
-			Version: &version,
-		},
+		Version: &version,
 	}
 	assert.NoError(t, validateSchema(&schema))
 
 	version = latestSchemaVersion + 1
 	schema = jsonschema.Schema{
-		Extension: jsonschema.Extension{
-			Version: &version,
-		},
+		Version: &version,
 	}
 	assert.EqualError(t, validateSchema(&schema), fmt.Sprintf("template schema version %d is not supported by this version of the CLI. Please upgrade your CLI to the latest version", version))
 
 	version = 5000
 	schema = jsonschema.Schema{
-		Extension: jsonschema.Extension{
-			Version: &version,
-		},
+		Version: &version,
 	}
 	assert.EqualError(t, validateSchema(&schema), "template schema version 5000 is not supported by this version of the CLI. Please upgrade your CLI to the latest version")
 
 	version = 0
 	schema = jsonschema.Schema{
-		Extension: jsonschema.Extension{
-			Version: &version,
-		},
+		Version: &version,
 	}
 	assert.NoError(t, validateSchema(&schema))
 }
@@ -562,4 +559,49 @@ func TestPromptIsSkippedAnyOf(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, skip)
 	assert.Equal(t, "hello-world", c.values["xyz"])
+}
+
+func TestPromptOnceWithUnhandledFormat(t *testing.T) {
+	var prompts bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("\n7\n"), io.Discard, &prompts))
+	c, err := newConfigFromSchema(ctx, &jsonschema.Schema{
+		Properties: map[string]*jsonschema.Schema{
+			"email": {Type: "string", Format: "email", Description: "Email", Default: "a@example.com"},
+			"count": {Type: "integer", Format: "int32", Description: "Count", Default: 3},
+		},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, c.promptOnce(c.schema.Properties["email"], "email", "a@example.com", "Email"))
+	require.NoError(t, c.promptOnce(c.schema.Properties["count"], "count", "3", "Count"))
+
+	assert.Equal(t, "Email [a@example.com]: Count [3]: ", prompts.String())
+	assert.Equal(t, map[string]any{"email": "a@example.com", "count": int64(7)}, c.values)
+}
+
+// A skip_prompt_if const read from the schema file is a float64, while an
+// integer entered at a prompt is an int64; the condition must still match.
+func TestPromptIsSkippedIntegerConstFromSchemaFile(t *testing.T) {
+	schema := &jsonschema.Schema{}
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"properties": {
+			"count": {"type": "integer"},
+			"name": {
+				"type": "string",
+				"default": "x",
+				"skip_prompt_if": {"properties": {"count": {"const": 3}}, "required": ["count"]}
+			}
+		}
+	}`), schema))
+	c := config{ctx: t.Context(), values: map[string]any{"count": int64(3)}, schema: schema}
+
+	skip, err := c.skipPrompt(jsonschema.Property{Name: "name", Schema: schema.Properties["name"]}, testRenderer())
+	require.NoError(t, err)
+	assert.True(t, skip)
+	assert.Equal(t, "x", c.values["name"])
+
+	c.values = map[string]any{"count": int64(4)}
+	skip, err = c.skipPrompt(jsonschema.Property{Name: "name", Schema: schema.Properties["name"]}, testRenderer())
+	require.NoError(t, err)
+	assert.False(t, skip)
 }

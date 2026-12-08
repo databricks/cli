@@ -1,16 +1,34 @@
 package flags
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestJsonFlagValidate(t *testing.T) {
+	var unset JsonFlag
+	assert.NoError(t, unset.Validate())
+
+	var valid JsonFlag
+	require.NoError(t, valid.Set(`{"job_id": 18000000000000000123}`))
+	assert.NoError(t, valid.Validate())
+
+	var invalid JsonFlag
+	require.NoError(t, invalid.Set(`{"a": 1,}`))
+	assert.EqualError(t, invalid.Validate(), "error decoding JSON at (inline):1:8: invalid character ',' looking for beginning of value")
+}
 
 func TestJsonFlagEmpty(t *testing.T) {
 	var body JsonFlag
@@ -114,6 +132,76 @@ const jsonData = `
 }
 `
 
+// countingReader counts reads, to show when "@-" reads its input.
+type countingReader struct {
+	io.Reader
+	reads int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
+}
+
+func TestJsonFlagStdin(t *testing.T) {
+	in := &countingReader{Reader: strings.NewReader(`{"foo": "bar"}`)}
+	var body JsonFlag
+	require.NoError(t, body.Set("@-"))
+	body.SetStdin(in)
+	// Reading is deferred to the first use, so --help and completion don't
+	// wait for EOF.
+	assert.Zero(t, in.reads)
+
+	var request any
+	diags := body.Unmarshal(&request)
+	assert.NoError(t, diags.Error())
+	assert.Equal(t, map[string]any{"foo": "bar"}, request)
+	raw, err := body.Raw()
+	require.NoError(t, err)
+	assert.Equal(t, []byte(`{"foo": "bar"}`), raw)
+	assert.NoError(t, body.Validate())
+}
+
+func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(strings.NewReader(`{"from": "stdin"}`))
+	require.NoError(t, body.Set("@-"))
+	require.NoError(t, body.Set(`{"from": "inline"}`))
+	raw, err := body.Raw()
+	require.NoError(t, err)
+	assert.Equal(t, []byte(`{"from": "inline"}`), raw)
+}
+
+func TestJsonFlagStdinReadError(t *testing.T) {
+	in := &countingReader{Reader: iotest.ErrReader(errors.New("boom"))}
+	var body JsonFlag
+	body.SetStdin(in)
+	require.NoError(t, body.Set("@-"))
+	assert.EqualError(t, body.Validate(), "read stdin: boom")
+	// The failed read is sticky: Raw and Unmarshal report it without reading again.
+	_, err := body.Raw()
+	assert.EqualError(t, err, "read stdin: boom")
+	var request any
+	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
+	assert.Equal(t, 1, in.reads)
+}
+
+func TestJsonFlagStdinReadErrorFromRaw(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, body.Set("@-"))
+	raw, err := body.Raw()
+	assert.EqualError(t, err, "read stdin: boom")
+	assert.Nil(t, raw)
+}
+
+func TestRejectWrappedJSONStdinReadError(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, body.Set("@-"))
+	assert.EqualError(t, body.RejectWrappedJSON("role", ""), "read stdin: boom")
+}
+
 func TestJsonUnmarshalForRequest(t *testing.T) {
 	var body JsonFlag
 
@@ -181,14 +269,14 @@ func TestJsonUnmarshalRequestMismatch(t *testing.T) {
 	assert.Contains(t, diags, diag.Diagnostic{
 		Severity: diag.Warning,
 		Summary:  "unknown field: settings",
-		Locations: []dyn.Location{
+		Locations: []diag.Location{
 			{
 				File:   "(inline)",
 				Line:   3,
 				Column: 6,
 			},
 		},
-		Paths: []dyn.Path{{}},
+		Paths: dyn.ToStructPaths(dyn.EmptyPath),
 	})
 }
 
@@ -239,14 +327,14 @@ func TestJsonUnmarshalWrongTypeReportsCorrectLocation(t *testing.T) {
 	assert.Contains(t, diags, diag.Diagnostic{
 		Severity: diag.Warning,
 		Summary:  "expected int, found sequence",
-		Locations: []dyn.Location{
+		Locations: []diag.Location{
 			{
 				File:   "(inline)",
 				Line:   2,
 				Column: 15,
 			},
 		},
-		Paths: []dyn.Path{dyn.NewPath(dyn.Key("job_id"))},
+		Paths: structpath.NewPathSlice("job_id"),
 	})
 }
 
@@ -264,14 +352,14 @@ func TestJsonUnmarshalArrayInsteadOfIntReportsCorrectLocation(t *testing.T) {
 	assert.Contains(t, diags, diag.Diagnostic{
 		Severity: diag.Warning,
 		Summary:  "cannot parse \"wrong_type\" as an integer",
-		Locations: []dyn.Location{
+		Locations: []diag.Location{
 			{
 				File:   "(inline)",
 				Line:   14,
 				Column: 40,
 			},
 		},
-		Paths: []dyn.Path{dyn.NewPath(dyn.Key("new_settings"), dyn.Key("timeout_seconds"))},
+		Paths: structpath.NewPathSlice("new_settings", "timeout_seconds"),
 	})
 }
 

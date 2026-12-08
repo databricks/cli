@@ -6,14 +6,36 @@ Acceptance tests are blackbox tests that are run against compiled binary.
 
 A test can *additionally* opt into running against a real workspace by setting `Cloud = true` in its `test.toml`. That is an extra run, not a different one: `Cloud = true` never means "this test does not run locally". Related settings:
 
-- `CloudSlow = true` implies `Cloud = true`, but the cloud run is skipped when `-short` is passed.
-- `CloudEnvs` and `RequiresUnityCatalog` / `RequiresCluster` / `RequiresWarehouse` only narrow the cloud run further. They are ignored locally.
+- `CloudSlow = true` only narrows a `Cloud = true` test: its cloud run is skipped when `-short` is passed. On its own (without `Cloud = true`) it does not enable the cloud run.
+- `CloudEnvs` only narrows the cloud run further. It is ignored locally.
+- `RunsOnDbr` only applies to DBR runs (`-workspace-tmp-dir`, see `acceptance/dbr_test.go`). There, cloud runs are opt-in (`RunsOnDbr = true`) and local runs are opt-out (`RunsOnDbr = false`).
 - `Cloud` is inherited from parent `test.toml` files, so a whole subtree can be opted in at once. The root `acceptance/test.toml` defaults it to `Cloud = false`, i.e. local only.
 - Each test's effective settings are visible in its generated `out.test.toml`.
 
-The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/acceptance_test.go` for the exact gating. What skips a test *locally* is a different set of settings entirely: `GOOS`, `RunsOnDbr`, and `DATABRICKS_TEST_SKIPLOCAL` (used by cloud CI runs to skip tests that already ran locally).
+The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/acceptance_test.go` for the exact gating. What skips a test *locally* is a different set of settings entirely: `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found), and `DATABRICKS_TEST_SELECT_CHANGED` (used by cloud PR runs to cover only the tests the branch touches).
 
 To run tests against a real workspace: `deco env run -i -n aws-prod-ucws -- <go test command>` (requires the `deco` tool and access to a test env).
+
+### Running named tests on a PR
+
+PR runs select only the tests the branch changed. To run more, name them in the **last** commit message of the PR, each line starting with a cloud prefix and listing one or more whitespace-separated test names:
+
+```
+empty commit to run tests
+
+aws: TestAccept/bundle/resources/jobs
+cloud: TestAccept/bundle/resources/pipelines TestAccept/cmd/fs/cp/file-to-file
+gcp: TestAccept/bundle/validate/enum/DMS=true
+```
+
+- `aws:`, `azure:`, `gcp:` run the test on that cloud only; `cloud:` runs it on every cloud. Prefixes are lowercase and must start the line (surrounding whitespace is ignored). Lines with any other prefix are ignored. A line with a word that does not start with `Test` is not read either (so `aws: fix flaky TestAccept retries` is prose, not a request to run the suite), and is logged as a warning, as is ``aws: `TestAccept/x` ``.
+- Every named test is also selected for the local (testserver) runs, whatever its prefix.
+- `TestAccept/<path>` selects every test dir that is `<path>` or under `<path>/`, with all its variants. `TestAccept/<dir>/KEY=value[/KEY=value...]` selects only the matching variants of test dir `<dir>`, as `go test` names them; each `KEY=value` must be in one of the dir's variants (per its `out.test.toml`). `TestAccept` alone selects every test. A name that matches no acceptance test (including non-acceptance test names) is logged as a warning and otherwise ignored.
+- The named tests are added to the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`, used by the PR cloud run and `./task local-select`) and to the windows/macOS PR subset (`TESTS_SELECT_SUBSET_PCT`), without counting toward their limits. Runs with neither selection (Linux PR cell, nightly) do not read the commit message: they run every test.
+- On cloud, a named test still needs `Cloud = true` (and a matching `CloudEnvs`), but it runs even if it is `CloudSlow` when it is named by its own dir or variant name (naming any variant of a dir lifts this for the dir). A path above the dir (or a bare `TestAccept`) does not lift `CloudSlow`, so a whole subtree stays within the PR run's `-short` budget.
+- On pull requests, such a line makes `tools/testmask` select the tests and the cloud run even if the changed files alone would not. The merge queue ignores it.
+- On the merge commit GitHub creates for a PR (`refs/pull/N/merge`), the message of the PR's head commit is used. The parser is in `acceptance/internal/selection/commit.go`.
+- To see what a commit message selects without running the suite: `go run ./acceptance/internal/selection/cmd [-cloud aws|azure|gcp]` prints the named tests and the warnings after the changed ones.
 
 ## Authoring
 
@@ -29,8 +51,8 @@ In order to write `output.txt` for the first time or overwrite it with the curre
 The scripts are run with `bash -e` so any errors will be propagated. They are captured in `output.txt` by appending `Exit code: N` line at the end.
 
 For more complex tests one can also use:
-- `errcode` helper: if the command fails with non-zero code, it appends `Exit code: N` to the output but returns success to caller (bash), allowing continuation of script.
-- `musterr` helper: runs the command and fails the test if it *succeeds*; on the expected failure the script continues. Use it to assert a command must error.
+- `musterr` helper: runs the command and fails the test if it *succeeds*, also inside a pipeline (scripts run with `pipefail`); on the expected failure the script continues. Use it for every command that must error; commands expected to succeed run without a wrapper. The exit code is saved in `MUSTERR_EXIT_CODE` (not set in a subshell); print it only when the exact code is what the test checks: `printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"`.
+- `cmd || true` is only for best-effort cleanup (inside cleanup functions and EXIT traps), or where the exit code legitimately differs (e.g. local test server vs. cloud) and the next command asserts on the output, with a comment saying why.
 - `trace` helper: prints the arguments before executing the command.
 - `title` helper: prints a `=== <text>` section header to label a phase of the script.
 - custom output files: redirect output to custom file (it must start with `out`), e.g. `$CLI bundle validate > out.txt 2> out.error.txt`.

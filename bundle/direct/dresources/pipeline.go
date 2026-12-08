@@ -40,17 +40,18 @@ type PipelineRemote struct {
 	pipelines.CreatePipeline
 
 	// Remote-specific fields from pipelines.GetPipelineResponse
-	Cause                   string                              `json:"cause,omitempty"`
-	ClusterId               string                              `json:"cluster_id,omitempty"`
-	CreatorUserName         string                              `json:"creator_user_name,omitempty"`
-	EffectiveBudgetPolicyId string                              `json:"effective_budget_policy_id,omitempty"`
-	EffectivePublishingMode pipelines.PublishingMode            `json:"effective_publishing_mode,omitempty"`
-	Health                  pipelines.GetPipelineResponseHealth `json:"health,omitempty"`
-	LastModified            int64                               `json:"last_modified,omitempty"`
-	LatestUpdates           []pipelines.UpdateStateInfo         `json:"latest_updates,omitempty"`
-	PipelineId              string                              `json:"pipeline_id,omitempty"`
-	RunAsUserName           string                              `json:"run_as_user_name,omitempty"`
-	State                   pipelines.PipelineState             `json:"state,omitempty"`
+	Cause                        string                              `json:"cause,omitempty"`
+	ClusterId                    string                              `json:"cluster_id,omitempty"`
+	CreatorUserName              string                              `json:"creator_user_name,omitempty"`
+	EffectiveBudgetPolicyId      string                              `json:"effective_budget_policy_id,omitempty"`
+	EffectivePublishingMode      pipelines.PublishingMode            `json:"effective_publishing_mode,omitempty"`
+	EffectiveServerlessComputeId string                              `json:"effective_serverless_compute_id,omitempty"`
+	Health                       pipelines.GetPipelineResponseHealth `json:"health,omitempty"`
+	LastModified                 int64                               `json:"last_modified,omitempty"`
+	LatestUpdates                []pipelines.UpdateStateInfo         `json:"latest_updates,omitempty"`
+	PipelineId                   string                              `json:"pipeline_id,omitempty"`
+	RunAsUserName                string                              `json:"run_as_user_name,omitempty"`
+	State                        pipelines.PipelineState             `json:"state,omitempty"`
 }
 
 // Custom marshaler needed because embedded CreatePipeline has its own MarshalJSON
@@ -109,9 +110,9 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Channel:             spec.Channel,
 			Clusters:            spec.Clusters,
 			Configuration:       spec.Configuration,
-			Continuous:          spec.Continuous,
+			Continuous:          spec.Continuous, //nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 			Deployment:          spec.Deployment,
-			Development:         spec.Development,
+			Development:         spec.Development, //nolint:staticcheck // SA1019: pipeline development is deprecated in the SDK but remains a supported bundle config field
 			DryRun:              false,
 			Edition:             spec.Edition,
 			Environment:         spec.Environment,
@@ -124,6 +125,7 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Name:                spec.Name,
 			Notifications:       spec.Notifications,
 			Parameters:          p.Parameters,
+			ParentPath:          spec.ParentPath,
 			Photon:              spec.Photon,
 			RestartWindow:       spec.RestartWindow,
 			RootPath:            spec.RootPath,
@@ -134,24 +136,26 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 			Storage:             spec.Storage,
 			Tags:                spec.Tags,
 			Target:              spec.Target,
+			Testing:             spec.Testing,
 			Trigger:             spec.Trigger,
 			UsagePolicyId:       spec.UsagePolicyId,
 			ForceSendFields:     utils.FilterFields[pipelines.CreatePipeline](spec.ForceSendFields, "AllowDuplicateNames", "DryRun", "Parameters", "RunAs"),
 		}
 	}
 	return &PipelineRemote{
-		CreatePipeline:          createPipeline,
-		Cause:                   p.Cause,
-		ClusterId:               p.ClusterId,
-		CreatorUserName:         p.CreatorUserName,
-		EffectiveBudgetPolicyId: p.EffectiveBudgetPolicyId,
-		EffectivePublishingMode: p.EffectivePublishingMode,
-		Health:                  p.Health,
-		LastModified:            p.LastModified,
-		LatestUpdates:           p.LatestUpdates,
-		PipelineId:              p.PipelineId,
-		RunAsUserName:           p.RunAsUserName,
-		State:                   p.State,
+		CreatePipeline:               createPipeline,
+		Cause:                        p.Cause,
+		ClusterId:                    p.ClusterId,
+		CreatorUserName:              p.CreatorUserName,
+		EffectiveBudgetPolicyId:      p.EffectiveBudgetPolicyId,
+		EffectivePublishingMode:      p.EffectivePublishingMode,
+		EffectiveServerlessComputeId: p.EffectiveServerlessComputeId,
+		Health:                       p.Health,
+		LastModified:                 p.LastModified,
+		LatestUpdates:                p.LatestUpdates,
+		PipelineId:                   p.PipelineId,
+		RunAsUserName:                p.RunAsUserName,
+		State:                        p.State,
 	}
 }
 
@@ -177,9 +181,9 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Channel:              config.Channel,
 		Clusters:             config.Clusters,
 		Configuration:        config.Configuration,
-		Continuous:           config.Continuous,
+		Continuous:           config.Continuous, //nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 		Deployment:           config.Deployment,
-		Development:          config.Development,
+		Development:          config.Development, //nolint:staticcheck // SA1019: pipeline development is deprecated in the SDK but remains a supported bundle config field
 		Edition:              config.Edition,
 		Environment:          config.Environment,
 		EventLog:             config.EventLog,
@@ -192,6 +196,7 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Name:                 config.Name,
 		Notifications:        config.Notifications,
 		Parameters:           config.Parameters,
+		ParentPath:           config.ParentPath,
 		Photon:               config.Photon,
 		RestartWindow:        config.RestartWindow,
 		RootPath:             config.RootPath,
@@ -202,6 +207,7 @@ func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *Pipe
 		Storage:              config.Storage,
 		Tags:                 config.Tags,
 		Target:               config.Target,
+		Testing:              config.Testing,
 		Trigger:              config.Trigger,
 		UsagePolicyId:        config.UsagePolicyId,
 		PipelineId:           id,
@@ -241,4 +247,4 @@ func (*ResourcePipeline) OverrideChangeDesc(_ context.Context, path *structpath.
 // Note, terraform provider either
 // a) reads back state at least once and fails create if state is "failed"
 // b) repeatededly reads state until state is "running" (if spec.Contionous is set).
-// TODO: investigate if we need to mimic this behaviour or can rely on Create status code.
+// TODO: investigate if we need to mimic this behavior or can rely on Create status code.

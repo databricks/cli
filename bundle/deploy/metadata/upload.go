@@ -9,12 +9,13 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/retry/retryfiler"
 )
 
-const metadataFileName = "metadata.json"
+const MetadataFileName = "metadata.json"
 
 func metadataFilePath(b *bundle.Bundle) string {
-	return path.Join(b.Config.Workspace.StatePath, metadataFileName)
+	return path.Join(b.Config.Workspace.StatePath, MetadataFileName)
 }
 
 type upload struct{}
@@ -28,15 +29,16 @@ func (m *upload) Name() string {
 }
 
 func (m *upload) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	f, err := filer.NewWorkspaceFilesClient(b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+	workspaceFiler, err := filer.NewWorkspaceFilesClient(b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	f := retryfiler.New(workspaceFiler)
 
 	metadata, err := json.MarshalIndent(b.Metadata, "", "  ")
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	return diag.FromErr(f.Write(ctx, metadataFileName, bytes.NewReader(metadata), filer.CreateParentDirectories, filer.OverwriteIfExists))
+	return diag.FromErr(f.Write(ctx, MetadataFileName, bytes.NewReader(metadata), filer.CreateParentDirectories, filer.OverwriteIfExists))
 }

@@ -6,6 +6,11 @@ type ExecutionContext struct {
 	// with the http_access_log table.
 	CmdExecID string `json:"cmd_exec_id,omitempty"`
 
+	// Hash of the lineage of the bundle state the command read (see libs/shortid). This is
+	// also set in the HTTP user agent under the key "lineage". Unset for commands that do not
+	// read bundle state, and when the state has no lineage yet (nothing deployed).
+	StateLineageHash string `json:"state_lineage_hash,omitempty"`
+
 	// Version of the Databricks CLI used.
 	Version string `json:"version,omitempty"`
 
@@ -30,6 +35,9 @@ type ExecutionContext struct {
 	// Exit code of the CLI command.
 	// We want to serialize the zero value as well so the omitempty tag is not set.
 	ExitCode int64 `json:"exit_code"`
+
+	// Coding agent that ran this command. Only the skills commands set it; every other command leaves it unset.
+	CallingAgent AitoolsAgentType `json:"calling_agent,omitempty"`
 }
 
 type CliTestEvent struct {

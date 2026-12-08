@@ -88,20 +88,18 @@ func (r *ResourceSecretScopeAcls) DoRead(ctx context.Context, id string) (*Secre
 	}, nil
 }
 
-func (r *ResourceSecretScopeAcls) RemapState(remote *SecretScopeAclsState) *SecretScopeAclsState {
-	return remote
-}
-
 func (r *ResourceSecretScopeAcls) DoCreate(ctx context.Context, state *SecretScopeAclsState) (string, *SecretScopeAclsState, error) {
 	err := r.setACLs(ctx, state.ScopeName, state.Acls)
 	if err != nil {
-		return "", nil, err
+		// setACLs reads the current ACLs and puts or deletes only the ones that differ, so
+		// repeating it after a failed request is safe.
+		return "", nil, retrySafe(err)
 	}
 	return state.ScopeName, nil, nil
 }
 
 // We implement DoUpdateWithId to ensure that the updated ID gets recorded in state.
-func (r *ResourceSecretScopeAcls) DoUpdateWithID(ctx context.Context, id string, state *SecretScopeAclsState) (string, *SecretScopeAclsState, error) {
+func (r *ResourceSecretScopeAcls) DoUpdateWithID(ctx context.Context, id string, state *SecretScopeAclsState, _ *PlanEntry) (string, *SecretScopeAclsState, error) {
 	err := r.setACLs(ctx, state.ScopeName, state.Acls)
 	if err != nil {
 		return "", nil, err
@@ -109,15 +107,14 @@ func (r *ResourceSecretScopeAcls) DoUpdateWithID(ctx context.Context, id string,
 	return state.ScopeName, nil, nil
 }
 
-func (r *ResourceSecretScopeAcls) DoUpdate(ctx context.Context, id string, state *SecretScopeAclsState, _ *PlanEntry) (*SecretScopeAclsState, error) {
-	_, _, err := r.DoUpdateWithID(ctx, id, state)
+func (r *ResourceSecretScopeAcls) DoUpdate(ctx context.Context, id string, state *SecretScopeAclsState, entry *PlanEntry) (*SecretScopeAclsState, error) {
+	_, _, err := r.DoUpdateWithID(ctx, id, state, entry)
 	return nil, err
 }
 
-// Removing ACLs is a no-op, to match the behavior for permissions and grants.
-func (r *ResourceSecretScopeAcls) DoDelete(ctx context.Context, id string, _ *SecretScopeAclsState) error {
-	return nil
-}
+// ResourceSecretScopeAcls intentionally implements no DoDelete: removing ACLs is a
+// no-op, to match the behavior for permissions and grants. Deleting the resource is a
+// state-only cleanup (see PlanEntry.StateOnly).
 
 // setACLs reconciles the desired ACLs with the current state
 func (r *ResourceSecretScopeAcls) setACLs(ctx context.Context, scopeName string, desiredAcls []workspace.AclItem) error {

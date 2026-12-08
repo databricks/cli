@@ -43,10 +43,6 @@ func TestJobRunURL(t *testing.T) {
 	assert.Equal(t, "https://host.com/jobs/123/runs/456?w=789", JobRunURL(withWorkspace, "123", "456"))
 }
 
-func TestPipelineUpdatePath(t *testing.T) {
-	assert.Equal(t, "https://host.com/pipelines/abc/updates/def", PipelineUpdatePath("https://host.com", "abc", "def"))
-}
-
 func TestResourceTypes(t *testing.T) {
 	types := ResourceTypes()
 	assert.NotEmpty(t, types)
@@ -98,8 +94,21 @@ func TestBuildResourceURL(t *testing.T) {
 	}{
 		{"simple path", "https://host.com", "jobs", "123", "", "https://host.com/jobs/123"},
 		{"path with workspace ID", "https://host.com", "jobs", "123", "456", "https://host.com/jobs/123?w=456"},
-		{"notebook path", "https://host.com", "notebooks", "12345", "", "https://host.com/editor/notebooks/12345"},
-		{"notebook path with workspace ID", "https://host.com", "notebooks", "12345", "789", "https://host.com/editor/notebooks/12345?w=789"},
+		{
+			name:         "notebook path",
+			host:         "https://host.test",
+			resourceType: "notebooks",
+			id:           "12345",
+			expected:     "https://host.test/editor/notebooks/12345",
+		},
+		{
+			name:         "notebook path with workspace ID",
+			host:         "https://host.test/",
+			resourceType: "notebooks",
+			id:           "12345",
+			workspaceID:  "789",
+			expected:     "https://host.test/editor/notebooks/12345?w=789",
+		},
 		{"registered model normalizes dots", "https://host.com", "registered_models", "catalog.schema.model", "", "https://host.com/explore/data/models/catalog/schema/model"},
 	}
 
@@ -124,23 +133,82 @@ func TestResourceURL(t *testing.T) {
 		id           string
 		expected     string
 	}{
-		{"jobs", "jobs", "123", "https://host.com/jobs/123"},
-		{"experiments", "experiments", "exp-1", "https://host.com/ml/experiments/exp-1"},
-		{"dashboards", "dashboards", "d-1", "https://host.com/dashboardsv3/d-1/published"},
-		{"genie_spaces", "genie_spaces", "space-1", "https://host.com/genie/rooms/space-1"},
-		{"notebooks", "notebooks", "12345", "https://host.com/editor/notebooks/12345"},
-		{"notebooks with path", "notebooks", "/Users/u/nb", "https://host.com/editor/notebooks//Users/u/nb"},
-		{"registered_models normalizes dots", "registered_models", "cat.sch.model", "https://host.com/explore/data/models/cat/sch/model"},
-		{"sql_warehouses alias resolves to warehouses", "sql_warehouses", "wh-1", "https://host.com/sql/warehouses/wh-1"},
-		{"warehouses canonical still works", "warehouses", "wh-1", "https://host.com/sql/warehouses/wh-1"},
+		{"jobs", "jobs", "123", "https://host.test/jobs/123"},
+		{"experiments", "experiments", "exp-1", "https://host.test/ml/experiments/exp-1"},
+		{"dashboards", "dashboards", "d-1", "https://host.test/dashboardsv3/d-1/published"},
+		{"genie_spaces", "genie_spaces", "space-1", "https://host.test/genie/rooms/space-1"},
+		{
+			name:         "notebooks",
+			resourceType: "notebooks",
+			id:           "12345",
+			expected:     "https://host.test/editor/notebooks/12345",
+		},
+		{
+			name:         "notebook identifier is URL-escaped",
+			resourceType: "notebooks",
+			id:           "12?34#56",
+			expected:     "https://host.test/editor/notebooks/12%3F34%2356",
+		},
+		{"registered_models normalizes dots", "registered_models", "cat.sch.model", "https://host.test/explore/data/models/cat/sch/model"},
+		{"sql_warehouses alias resolves to warehouses", "sql_warehouses", "wh-1", "https://host.test/sql/warehouses/wh-1"},
+		{"warehouses canonical still works", "warehouses", "wh-1", "https://host.test/sql/warehouses/wh-1"},
 		{"unknown returns empty", "nonexistent", "123", ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			base := url.URL{Scheme: "https", Host: "host.com"}
+			base := url.URL{Scheme: "https", Host: "host.test"}
 			got := ResourceURL(base, tt.resourceType, tt.id)
 			assert.Equal(t, tt.expected, got)
+		})
+	}
+}
+
+func TestDeploymentURL(t *testing.T) {
+	tests := []struct {
+		name         string
+		deploymentID string
+		version      int
+		base         url.URL
+		expected     string
+	}{
+		{
+			name:         "id and version",
+			deploymentID: "996980114684409",
+			version:      2,
+			base:         url.URL{Scheme: "https", Host: "host.com"},
+			expected:     "https://host.com/deployments/996980114684409?version=2",
+		},
+		{
+			// The version is only known once CreateVersion has run, so link to the
+			// deployment itself rather than emitting version=0.
+			name:         "zero version omits the query",
+			deploymentID: "996980114684409",
+			version:      0,
+			base:         url.URL{Scheme: "https", Host: "host.com"},
+			expected:     "https://host.com/deployments/996980114684409",
+		},
+		{
+			// A base URL carrying ?w=<workspace id> keeps it, so a vanity or legacy
+			// host still addresses the right workspace.
+			name:         "preserves an existing query",
+			deploymentID: "42",
+			version:      7,
+			base:         url.URL{Scheme: "https", Host: "host.com", RawQuery: "w=123"},
+			expected:     "https://host.com/deployments/42?version=7&w=123",
+		},
+		{
+			name:         "empty id returns empty",
+			deploymentID: "",
+			version:      1,
+			base:         url.URL{Scheme: "https", Host: "host.com"},
+			expected:     "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, DeploymentURL(tt.base, tt.deploymentID, tt.version))
 		})
 	}
 }

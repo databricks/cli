@@ -12,6 +12,7 @@ import (
 	configresources "github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
+	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
@@ -22,25 +23,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Copied from cmd/bundle/run.go
 // promptResource prompts the user to select a pipeline.
 // If filter is provided, only resources that pass the filter will be included.
 func promptResource(ctx context.Context, b *bundle.Bundle, filters ...resources.Filter) (string, error) {
-	// Compute map of "Human readable name of resource" -> "resource key".
-	inv := make(map[string]string)
-	completions := resources.Completions(b, filters...)
-
-	for k, ref := range completions {
-		title := fmt.Sprintf("%s: %s", ref.Description.SingularTitle, ref.Resource.GetName())
-		inv[title] = k
-	}
-
-	key, err := cmdio.Select(ctx, inv, "Select a pipeline")
-	if err != nil {
-		return "", err
-	}
-
-	return key, nil
+	return utils.PromptResource(ctx, b, "Select a pipeline", nil, filters...)
 }
 
 // autoSelectSinglePipeline checks if there's exactly one pipeline resource in the bundle and returns its key.
@@ -105,14 +91,9 @@ func resolvePipelineArgument(ctx context.Context, b *bundle.Bundle, args []strin
 // resolvePipelineIdFromKey resolves a pipeline KEY to its actual pipeline ID.
 // This function handles the bundle initialization, resource lookup, and pipeline ID extraction.
 func resolvePipelineIdFromKey(ctx context.Context, b *bundle.Bundle, key string) (string, error) {
-	ref, err := resources.Lookup(b, key)
+	ref, pipeline, err := lookupPipeline(b, key)
 	if err != nil {
 		return "", err
-	}
-
-	pipeline, ok := ref.Resource.(*configresources.Pipeline)
-	if !ok {
-		return "", fmt.Errorf("resource %s is not a pipeline", key)
 	}
 
 	pipelineId := pipeline.ID
@@ -121,6 +102,21 @@ func resolvePipelineIdFromKey(ctx context.Context, b *bundle.Bundle, key string)
 	}
 
 	return pipelineId, nil
+}
+
+// lookupPipeline finds the pipeline with the given KEY in the bundle config.
+func lookupPipeline(b *bundle.Bundle, key string) (resources.Reference, *configresources.Pipeline, error) {
+	ref, err := resources.Lookup(b, key)
+	if err != nil {
+		return resources.Reference{}, nil, err
+	}
+
+	pipeline, ok := ref.Resource.(*configresources.Pipeline)
+	if !ok {
+		return resources.Reference{}, nil, fmt.Errorf("resource %s is not a pipeline", key)
+	}
+
+	return ref, pipeline, nil
 }
 
 // Copied from cmd/bundle/run.go
@@ -279,6 +275,10 @@ func updatesAfter(updates []pipelines.UpdateInfo, ts int64) []pipelines.UpdateIn
 // assuming updates are in descending order, largest CreationTime first.
 // Time is in milliseconds since epoch. If time is nil, it is ignored.
 func filterUpdates(updates []pipelines.UpdateInfo, startTime, endTime *int64) ([]pipelines.UpdateInfo, error) {
+	if len(updates) == 0 {
+		return updates, nil
+	}
+
 	if (endTime == nil || updates[0].CreationTime <= *endTime) && (startTime == nil || updates[len(updates)-1].CreationTime >= *startTime) {
 		return updates, nil
 	}

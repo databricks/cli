@@ -1,0 +1,106 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Multi-line quoted and plain values with blank lines, before the sync
+
+>>> [CLI] bundle validate -o json
+json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
+json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
+json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-quoted last";
+
+=== Syncing another field keeps those values
+
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] --save -o json
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.my_job": {
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 2
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -6,12 +6,10 @@
+     my_job:
+       name: test-job-[UNIQUE_NAME]
+-      description: "double-quoted first
+-
+-        double-quoted last"
+-      max_concurrent_runs: 1
++      description: "double-quoted first\ndouble-quoted last"
++      max_concurrent_runs: 2
+       parameters:
+         - name: greeting
+-          default: plain first
+-
++          default: |-
++            plain first
+             plain last
+       tasks:
+
+>>> [CLI] bundle validate -o json
+json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
+json.resources.jobs.my_job.max_concurrent_runs = 2;
+json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
+json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-quoted last";
+
+=== The next sync finds no changes
+
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] -o json
+{
+  "status": "success",
+  "changes": {},
+  "skippedChanges": null
+}
+
+=== A later sync rewrites only the changed field
+
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] --save -o json
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.my_job": {
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 3
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -7,5 +7,5 @@
+       name: test-job-[UNIQUE_NAME]
+       description: "double-quoted first\ndouble-quoted last"
+-      max_concurrent_runs: 2
++      max_concurrent_runs: 3
+       parameters:
+         - name: greeting
+
+>>> [CLI] bundle validate -o json
+json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
+json.resources.jobs.my_job.max_concurrent_runs = 3;
+json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
+json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-quoted last";
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

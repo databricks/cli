@@ -1,0 +1,15 @@
+# A scalar targets section is an error at its location.
+musterr trace $CLI bundle validate
+
+# A malformed variables block in another target: an error under targets (also in a sequence),
+# a warning under environments, as before.
+title malformed-targets
+withdir malformed-targets musterr trace $CLI bundle validate -t dev
+title malformed-environments
+withdir malformed-environments trace $CLI bundle validate -t dev
+title sequence-targets
+withdir sequence-targets musterr trace $CLI bundle validate -t dev
+
+# environments that is not a map, next to targets: a warning, and the targets override applies.
+title toplevel
+withdir toplevel trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'

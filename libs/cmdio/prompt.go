@@ -6,15 +6,18 @@ import (
 	"io"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
 // Glyphs drawn into the prompt's rendered output. cursorBlock stands in for
-// the (hidden) OS cursor at the current edit position.
+// the (hidden) OS cursor at the current edit position. The glyphs must all be
+// one column wide so the label does not shift when the glyph changes.
 const (
 	cursorBlock  = "█"
 	glyphValid   = "✔"
 	glyphInvalid = "✗"
+	glyphBlank   = " "
 )
 
 // PromptOptions configures a single-line text prompt shown by [RunPrompt].
@@ -33,7 +36,9 @@ type PromptOptions struct {
 	// Validate, when set, is called on every keystroke. While it returns a
 	// non-nil error the leading glyph flips from "✔" to "✗" and Enter is
 	// inert; pressing Enter while invalid surfaces the returned error
-	// below the prompt until the next edit.
+	// below the prompt until the next edit. Until the first edit or Enter,
+	// an invalid input shows a blank glyph instead, so an empty prompt does
+	// not open as an error.
 	Validate func(input string) error
 }
 
@@ -44,7 +49,7 @@ func RunPrompt(ctx context.Context, opts PromptOptions) (string, error) {
 	if !c.capabilities.SupportsPrompt() {
 		return "", fmt.Errorf("expected to have %s", opts.Label)
 	}
-	return c.runPromptModel(newPromptModel(opts))
+	return c.runPromptModel(ctx, newPromptModel(opts, c.capabilities.termColor && c.capabilities.stderrIsTTY))
 }
 
 // Secret prompts the user for a value while masking input with '*' and
@@ -59,6 +64,7 @@ func Secret(ctx context.Context, label string) (string, error) {
 }
 
 type promptModel struct {
+	color       bool // emit color codes (bold etc. apply regardless)
 	label       string
 	mask        rune
 	hideEntered bool
@@ -69,17 +75,22 @@ type promptModel struct {
 	runes  []rune
 	cursor int
 
-	cancelled bool
+	canceled  bool
 	deleted   bool
 	submitted bool
+
+	// touched is set by the first edit or Enter. Until then an invalid input
+	// shows a blank glyph, so a required field does not open as an error.
+	touched bool
 
 	// submitErr is the error from the last failed Enter attempt. Rendered
 	// below the prompt and cleared on the next edit.
 	submitErr error
 }
 
-func newPromptModel(opts PromptOptions) *promptModel {
+func newPromptModel(opts PromptOptions, color bool) *promptModel {
 	return &promptModel{
+		color:       color,
 		label:       opts.Label,
 		mask:        opts.Mask,
 		hideEntered: opts.HideEntered,
@@ -92,29 +103,38 @@ func (m *promptModel) value() string {
 }
 
 // glyph returns the leading status indicator: bold-green ✔ when valid,
-// bold-red ✗ when validate rejects the buffer.
+// bold-red ✗ when validate rejects the buffer after an edit or Enter, and a
+// blank before that.
 func (m *promptModel) glyph() string {
-	if m.validate != nil && m.validate(m.value()) != nil {
-		return ansiBold + ansiRed + glyphInvalid + ansiReset
+	if m.validate == nil || m.validate(m.value()) == nil {
+		return ansiBold + colorCode(m.color, ansiGreen) + glyphValid + ansiReset
 	}
-	return ansiBold + ansiGreen + glyphValid + ansiReset
+	if !m.touched {
+		return glyphBlank
+	}
+	return ansiBold + colorCode(m.color, ansiRed) + glyphInvalid + ansiReset
 }
 
 func (m *promptModel) Init() tea.Cmd { return nil }
 
 func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	key, ok := msg.(tea.KeyMsg)
+	in, ok := teainput.Decode(msg)
 	if !ok {
 		return m, nil
 	}
+	if in.Paste {
+		m.insert([]rune(in.Text))
+		return m, nil
+	}
 
-	switch key.Type {
-	case tea.KeyCtrlC:
-		m.cancelled = true
+	switch in.Key {
+	case "ctrl+c":
+		m.canceled = true
 		return m, tea.Quit
 
-	case tea.KeyEnter, tea.KeyCtrlJ:
+	case "enter", "ctrl+j":
 		// Enter sends CR, Ctrl+J sends LF; treat both as submit.
+		m.touched = true
 		if m.validate != nil {
 			if err := m.validate(m.value()); err != nil {
 				m.submitErr = err
@@ -124,7 +144,7 @@ func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.submitted = true
 		return m, tea.Quit
 
-	case tea.KeyDelete, tea.KeyCtrlD:
+	case "delete", "ctrl+d":
 		// Delete and Ctrl+D both exit the prompt with EOF, even on a
 		// non-empty buffer. Surprising at first glance, but it matches the
 		// previous prompt library and is pinned by a baseline test —
@@ -132,23 +152,20 @@ func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.deleted = true
 		return m, tea.Quit
 
-	case tea.KeyLeft, tea.KeyCtrlB:
+	case "left", "ctrl+b":
 		if m.cursor > 0 {
 			m.cursor--
 		}
 
-	case tea.KeyRight, tea.KeyCtrlF:
+	case "right", "ctrl+f":
 		if m.cursor < len(m.runes) {
 			m.cursor++
 		}
 
-	case tea.KeyBackspace, tea.KeyCtrlH:
+	case "backspace", "ctrl+h":
 		// Backspace sends DEL, Ctrl+H sends BS; treat both as backspace.
-		// Alt+Backspace (the word-delete combo) is dropped rather than
-		// falling through as a plain backspace.
-		if key.Alt {
-			return m, nil
-		}
+		// Alt+Backspace (the word-delete combo) is named "alt+backspace" and
+		// falls to the default branch rather than acting as a plain backspace.
 		if m.cursor == 0 {
 			return m, nil
 		}
@@ -156,33 +173,36 @@ func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cursor--
 		m.submitErr = nil
 
-	case tea.KeyRunes, tea.KeySpace:
-		// Alt+<rune> (e.g. Alt+f, Alt+b) are word-nav combos we do not
-		// support. Drop them rather than inserting the rune literally —
-		// the baseline tests pin this as a no-op, and silently typing
-		// "f" when the user pressed Alt+f would be a regression.
-		if key.Alt {
-			return m, nil
-		}
-		typed := key.Runes
-		if key.Type == tea.KeySpace {
-			typed = []rune{' '}
-		}
-		tail := append([]rune{}, m.runes[m.cursor:]...)
-		m.runes = append(m.runes[:m.cursor], typed...)
-		m.runes = append(m.runes, tail...)
-		m.cursor += len(typed)
-		m.submitErr = nil
-
 	default:
-		// All other key types are intentionally inert (Home/End,
-		// Ctrl+W/Ctrl+U, Ctrl+P/N, function keys, etc.).
+		// Printable input carries Text. Alt+<rune> (e.g. Alt+f, Alt+b) are
+		// word-nav combos we do not support and carry no Text, so they are
+		// dropped rather than inserting the rune literally — the baseline
+		// tests pin this as a no-op. All other keys (Home/End, Ctrl+W/Ctrl+U,
+		// Ctrl+P/N, function keys, etc.) are intentionally inert too.
+		m.insert([]rune(in.Text))
 	}
 
 	return m, nil
 }
 
-func (m *promptModel) View() string {
+// insert types runes at the cursor. Some terminals send an empty bracketed
+// paste when the clipboard is empty; nothing changes, so it must not count as
+// an edit or clear the error line.
+func (m *promptModel) insert(typed []rune) {
+	if len(typed) == 0 {
+		return
+	}
+	tail := append([]rune{}, m.runes[m.cursor:]...)
+	m.runes = append(m.runes[:m.cursor], typed...)
+	m.runes = append(m.runes, tail...)
+	m.cursor += len(typed)
+	m.touched = true
+	m.submitErr = nil
+}
+
+func (m *promptModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *promptModel) render() string {
 	// HideEntered: empty final frame so the masked value isn't left in
 	// scrollback after the user presses Enter.
 	if m.submitted && m.hideEntered {
@@ -226,20 +246,20 @@ func (m *promptModel) View() string {
 	if m.submitErr != nil {
 		// Validation error line captured at the failed Enter; cleared on
 		// the next edit.
-		line += "\n" + ansiRed + ">> " + m.submitErr.Error() + ansiReset
+		line += "\n" + colorCode(m.color, ansiRed) + ">> " + m.submitErr.Error() + ansiReset
 	}
 	return line
 }
 
-func (c *cmdIO) runPromptModel(m *promptModel) (string, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runPromptModel(ctx context.Context, m *promptModel) (string, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return "", err
 	}
 	pm := final.(*promptModel)
 	switch {
-	case pm.cancelled:
-		return "", errCtrlC
+	case pm.canceled:
+		return "", ErrCtrlC
 	case pm.deleted:
 		return "", io.EOF
 	}

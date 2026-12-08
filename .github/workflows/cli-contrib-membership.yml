@@ -1,0 +1,52 @@
+name: Fork Contribution Notice
+
+# WARNING:
+# THIS WORKFLOW ALWAYS RUNS FOR EXTERNAL CONTRIBUTORS WITHOUT ANY APPROVAL.
+# THIS WORKFLOW RUNS FROM MAIN BRANCH, NOT FROM THE PR BRANCH.
+# DO NOT PULL THE PR OR EXECUTE ANY CODE FROM THE PR.
+
+on:
+  pull_request_target:
+    # Not `reopened`: a maintainer who reopens a fork PR has decided to keep
+    # it, so it must not be closed again.
+    types: [opened]
+    branches:
+      - main
+
+jobs:
+  fork-contribution-notice:
+    runs-on:
+      group: databricks-deco-testing-runner-group
+      labels: ubuntu-latest-deco
+
+    permissions:
+      pull-requests: write
+
+    # Only run this job for PRs from forks. Fork PRs are not reviewed (see
+    # CONTRIBUTING.md); Databricks org members should contribute from a branch
+    # in this repository instead (see the notice).
+    if: "${{ github.event.pull_request.head.repo.fork }}"
+
+    # No checkout: the job only talks to the GitHub API via gh, so it never
+    # pulls or runs code from the PR. GH_REPO gives gh the repo context that a
+    # checkout would otherwise provide.
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      # Close before commenting, so a failed close can't leave behind a notice
+      # that says the PR was closed.
+      - name: Close pull request
+        run: gh pr close ${{ github.event.pull_request.number }}
+
+      - name: Post contribution notice
+        run: |-
+          gh pr comment ${{ github.event.pull_request.number }} --body \
+          "<!-- CLI_CONTRIB_FORK_NOTICE -->
+          Thanks for your interest in the Databricks CLI! This pull request was opened from a fork. Pull requests from forks are no longer reviewed, so it has been closed automatically.
+
+          If you're an external contributor, please open an issue instead, as described in [CONTRIBUTING.md](https://github.com/databricks/cli/blob/main/CONTRIBUTING.md). An issue with enough detail lets the maintainers triage it and, if accepted, implement the change themselves.
+
+          If you work at Databricks, please request access to the [\`cli-contrib\` team](https://github.com/orgs/databricks/teams/cli-contrib) and open your pull request from a branch in this repository instead of a fork.
+          "

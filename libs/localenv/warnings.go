@@ -3,6 +3,7 @@ package localenv
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -87,6 +88,12 @@ type userPyprojectTOML struct {
 				EnvironmentVersion string `toml:"environment_version"`
 			} `toml:"environment"`
 		} `toml:"databricks"`
+		// Uv.ConstraintDependencies is read only to warn when the merge keeps or
+		// replaces the user's pins (see memberConstraintsWarnings and
+		// userConstraintsReplacedWarnings).
+		Uv struct {
+			ConstraintDependencies any `toml:"constraint-dependencies"`
+		} `toml:"uv"`
 	} `toml:"tool"`
 }
 
@@ -141,7 +148,7 @@ func retainedRequirements(p userPyprojectTOML, replacedPin string) []string {
 // [project.optional-dependencies], then each dependency group — all of them, not
 // just dev.
 //
-// Scanning every group is what makes the conflict warning match uv's behaviour:
+// Scanning every group is what makes the conflict warning match uv's behavior:
 // constraint-dependencies applies to the whole resolution, so a pin in any declared
 // group fails `uv sync` with "requirements are unsatisfiable" just as a [project]
 // one does. Restricting the scan to dev would stay silent on exactly that failure.
@@ -159,6 +166,57 @@ func resolutionRequirements(p userPyprojectTOML) []string {
 	return out
 }
 
+// memberConstraintsWarnings returns W_UV_MEMBER_CONSTRAINTS_IGNORED when the
+// merged pyproject.toml of a uv workspace member still has constraint-dependencies.
+// The member merge removes only its own managed block, so these pins are the
+// user's. uv reads constraint-dependencies only from the workspace root
+// (https://docs.astral.sh/uv/reference/settings/#constraint-dependencies).
+// Like detectMergeWarnings, an unparseable file yields no warning.
+func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []Warning {
+	var p userPyprojectTOML
+	if err := toml.Unmarshal(merged, &p); err != nil || len(stringEntries(p.Tool.Uv.ConstraintDependencies)) == 0 {
+		return nil
+	}
+	return []Warning{{
+		Code:    WarnUvMemberConstraintsIgnored,
+		Message: fmt.Sprintf("the constraint-dependencies in %s have no effect: uv lock/sync/run read them only from the workspace root %s, where this command manages them; remove them from the member", filepath.ToSlash(memberPath), filepath.ToSlash(rootPath)),
+	}}
+}
+
+// userConstraintsReplacedWarnings returns W_UV_USER_CONSTRAINTS_REPLACED when the
+// standalone merge of base into merged drops pins the user wrote: without the
+// current managed markers, constraint-dependencies are the user's (see
+// removeManagedToolUv), and mergeToolUv replaces them. The removed pins are read
+// from merged, so a pin the merge kept is not named. Like detectMergeWarnings, an
+// unparseable file yields no warning.
+func userConstraintsReplacedWarnings(base, merged []byte, path string) []Warning {
+	protected, _, err := ProtectMultilineStrings(string(base))
+	if err != nil {
+		return nil
+	}
+	if _, _, found := markerBounds(strings.Split(protected, "\n")); found {
+		return nil
+	}
+	var before, after userPyprojectTOML
+	if toml.Unmarshal(base, &before) != nil || toml.Unmarshal(merged, &after) != nil {
+		return nil
+	}
+	kept := stringEntries(after.Tool.Uv.ConstraintDependencies)
+	var removed []string
+	for _, pin := range stringEntries(before.Tool.Uv.ConstraintDependencies) {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.TrimSpace(k) == strings.TrimSpace(pin) }) {
+			removed = append(removed, strconv.Quote(pin))
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	return []Warning{{
+		Code:    WarnUvUserConstraintsReplaced,
+		Message: fmt.Sprintf("the environment's list replaces constraint-dependencies in %s, which removes these pins: %s (a real run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", filepath.ToSlash(path), strings.Join(removed, ", ")),
+	}}
+}
+
 // detectMergeWarnings compares a user's existing pyproject.toml against the
 // fetched env constraints and returns the categorical warnings the merge phase
 // surfaces (spec §6 warnings[]). It is a read-only comparison run alongside the
@@ -173,7 +231,9 @@ func resolutionRequirements(p userPyprojectTOML) []string {
 // deterministic and ordered (requires-python, then databricks-connect, then the
 // standalone-pyspark collision, then constraint conflicts in the order uv would
 // encounter them) so goldens are stable.
-func detectMergeWarnings(userPyproject []byte, c Constraints, plan dbconnectPlan) []Warning {
+// opts suppresses the warnings for whichever axes are left unmanaged: a skipped
+// axis is not written, so there is nothing on it to warn about.
+func detectMergeWarnings(userPyproject []byte, c Constraints, plan dbconnectPlan, opts MergeOptions) []Warning {
 	if len(userPyproject) == 0 {
 		return nil
 	}
@@ -188,8 +248,9 @@ func detectMergeWarnings(userPyproject []byte, c Constraints, plan dbconnectPlan
 	var warnings []Warning
 
 	// The user pinned a requires-python that differs from the env's pin; the merge
-	// replaces it with the managed value.
-	if up := strings.TrimSpace(p.Project.RequiresPython); up != "" && c.RequiresPython != "" && up != strings.TrimSpace(c.RequiresPython) {
+	// replaces it with the managed value. Skipped under --no-constraints, where the
+	// merge leaves the user's requires-python untouched.
+	if up := strings.TrimSpace(p.Project.RequiresPython); !opts.SkipConstraints && up != "" && c.RequiresPython != "" && up != strings.TrimSpace(c.RequiresPython) {
 		warnings = append(warnings, Warning{
 			Code:    WarnRequiresPythonOverridden,
 			Message: fmt.Sprintf("requires-python %q is replaced by the environment's %q", up, c.RequiresPython),
@@ -202,24 +263,28 @@ func detectMergeWarnings(userPyproject []byte, c Constraints, plan dbconnectPlan
 	// survive it, so excluding both keeps the conflict scan honest.
 	survivors := removeDBConnectPins(retainedRequirements(p, plan.replacedDevPin), plan.removed)
 
-	// The user's databricks-connect pins differ from the env's. Only meaningful in
-	// default mode (c.DatabricksConnect is empty in constraints-only, where
-	// databricks-connect is left untouched).
-	if c.DatabricksConnect != "" {
+	// The user's databricks-connect pins differ from the env's. Only meaningful when
+	// databricks-connect is managed: skipped under --no-dbconnect / --constraints-only,
+	// and a no-op when the artifact carries no pin.
+	managesDBConnect := !opts.SkipDBConnect && c.DatabricksConnect != ""
+	if managesDBConnect {
 		warnings = append(warnings, dbconnectWarnings(plan, survivors, c.DatabricksConnect)...)
 	}
 
 	// A standalone pyspark collides with databricks-connect's vendored pyspark whenever
-	// databricks-connect ends up in the environment — whether the env manages it (default
-	// mode, c.DatabricksConnect set) or the user's own pyproject pins it (kept as-is in
-	// constraints-only mode, since mergeDatabricksConnect is a no-op on an empty managed
-	// value). Gate on its presence by either route, not on the mode, so this agrees with
-	// the validate hard-fail, which keys on the installed venv rather than the mode.
-	if c.DatabricksConnect != "" || len(dbconnectPins(survivors)) > 0 {
+	// databricks-connect ends up in the environment — whether the env manages it (a pin
+	// is managed) or the user's own pyproject pins it (kept as-is when databricks-connect
+	// is skipped). Gate on its presence by either route, not on the mode, so this agrees
+	// with the validate hard-fail, which keys on the installed venv rather than the mode.
+	if managesDBConnect || len(dbconnectPins(survivors)) > 0 {
 		warnings = append(warnings, standalonePysparkWarnings(survivors)...)
 	}
 
-	warnings = append(warnings, constraintConflicts(survivors, c.ConstraintDeps)...)
+	// Skipped under --no-constraints: no constraint block is written, so the user's
+	// requirements cannot conflict with a managed one.
+	if !opts.SkipConstraints {
+		warnings = append(warnings, constraintConflicts(survivors, c.ConstraintDeps)...)
+	}
 
 	// A cluster target leaves c.EnvironmentVersion empty and does not manage the
 	// serverless environment section, so an environment_version left over from an

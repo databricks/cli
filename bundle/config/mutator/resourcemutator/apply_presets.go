@@ -9,11 +9,10 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/metrics"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -47,7 +46,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	t := b.Config.Presets
 	prefix := t.NamePrefix
 
-	b.Metrics.AddBoolValue(metrics.PresetsNamePrefixIsSet, prefix != "")
+	b.Telemetry.PresetsNamePrefixIsSet = new(prefix != "")
 
 	tags := toTagArray(t.Tags)
 
@@ -90,6 +89,11 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			if j.Trigger != nil && j.Trigger.PauseStatus == "" {
 				j.Trigger.PauseStatus = paused
 			}
+			for i := range j.Triggers {
+				if j.Triggers[i].PauseStatus == "" {
+					j.Triggers[i].PauseStatus = paused
+				}
+			}
 		}
 	}
 
@@ -100,9 +104,11 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		}
 		p.Name = prefix + p.Name
 		if config.IsExplicitlyEnabled(t.PipelinesDevelopment) {
+			//nolint:staticcheck // SA1019: pipeline development is deprecated in the SDK but remains a supported bundle config field
 			p.Development = true
 		}
 		if t.TriggerPauseStatus == config.Paused {
+			//nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
 			p.Continuous = false
 		}
 
@@ -196,11 +202,22 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				q.Schedule = nil
 			}
 		}
+		// Same as quality monitors: the schedule's pause_status is read-only, so a
+		// paused preset can only drop the schedule.
+		for _, m := range r.DataQualityMonitors {
+			if m == nil || m.DataProfilingConfig == nil {
+				continue
+			}
+			s := m.DataProfilingConfig.Schedule
+			if s != nil && s.PauseStatus != dataquality.CronSchedulePauseStatusCronSchedulePauseStatusUnpaused {
+				m.DataProfilingConfig.Schedule = nil
+			}
+		}
 	}
 
 	// Schemas: Prefix
 	for _, s := range r.Schemas {
-		if b.Config.Experimental != nil && b.Config.Experimental.SkipNamePrefixForSchema {
+		if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.SkipNamePrefixForSchema) {
 			break
 		}
 
@@ -223,10 +240,10 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				c.CustomTags = make(map[string]string, len(tags))
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
-				if _, ok := c.CustomTags[normalisedKey]; !ok {
-					c.CustomTags[normalisedKey] = normalisedValue
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
+				if _, ok := c.CustomTags[normalizedKey]; !ok {
+					c.CustomTags[normalizedKey] = normalizedValue
 				}
 			}
 		}
@@ -268,6 +285,14 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		genieSpace.Title = prefix + genieSpace.Title
 	}
 
+	// Genie Agents: Prefix
+	for _, genieAgent := range r.GenieAgents {
+		if genieAgent == nil {
+			continue
+		}
+		genieAgent.DisplayName = prefix + genieAgent.DisplayName
+	}
+
 	// Apps: No presets
 
 	// Alerts: Prefix, TriggerPauseStatus
@@ -299,13 +324,13 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				w.Tags = &sql.EndpointTags{}
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
 
 				// Check if the tag already exists
 				exists := false
 				for _, t := range w.Tags.CustomTags {
-					if t.Key == normalisedKey {
+					if t.Key == normalizedKey {
 						exists = true
 						break
 					}
@@ -313,12 +338,22 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 				if !exists {
 					w.Tags.CustomTags = append(w.Tags.CustomTags, sql.EndpointTagPair{
-						Key:   normalisedKey,
-						Value: normalisedValue,
+						Key:   normalizedKey,
+						Value: normalizedValue,
 					})
 				}
 			}
 		}
+	}
+
+	// Cluster Policies: Prefix. The policy name is a user-facing display name
+	// (unique, 1-100 chars), not the API id (policy_id), so prefixing it in dev
+	// mode avoids collisions between developers without changing identity.
+	for _, cp := range r.ClusterPolicies {
+		if cp == nil {
+			continue
+		}
+		cp.Name = prefix + cp.Name
 	}
 
 	// Vector Search Endpoints: no prefix. The endpoint name is the primary key
@@ -341,7 +376,7 @@ func validatePauseStatus(b *bundle.Bundle) diag.Diagnostics {
 	return diag.Diagnostics{{
 		Summary:   "Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED",
 		Severity:  diag.Error,
-		Locations: []dyn.Location{b.Config.GetLocation("presets.trigger_pause_status")},
+		Locations: []diag.Location{b.Config.GetLocation("presets.trigger_pause_status")},
 	}}
 }
 

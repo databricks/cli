@@ -1,8 +1,8 @@
 Cloud = true
-RequiresWarehouse = true
 RecordRequests = false
 RunsOnDbr = true
 
 Ignore = [
     "databricks.yml",
+    "plan_raw.json",
 ]

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -51,11 +52,11 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	s.Volumes[volume.FullName] = volume
+	s.Volumes[volumeKey(volume.FullName)] = volume
 
 	// Register the volume path as a directory so that fs cp works without
 	// requiring an explicit mkdir.
-	volumePath := fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
+	volumePath := volumeRootPath(volume)
 	s.directories[volumePath] = workspace.ObjectInfo{
 		ObjectType: "DIRECTORY",
 		Path:       volumePath,
@@ -64,6 +65,89 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	return Response{
 		Body: volume,
 	}
+}
+
+// VolumesDelete removes the volume and what is stored under its path: the Files API no
+// longer finds the volume, whatever directories were created in it.
+func (s *FakeWorkspace) VolumesDelete(key string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.Volumes[key]; !ok {
+		return Response{StatusCode: 404}
+	}
+	s.removeVolume(key)
+	return Response{}
+}
+
+// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
+// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
+// location again starts empty here. The caller must hold the lock.
+func (s *FakeWorkspace) removeVolume(key string) {
+	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
+	delete(s.Volumes, key)
+}
+
+// moveVolumePaths moves the paths below a renamed volume's root (renamed itself, or through its
+// schema or catalog) to its new root. The caller must hold the lock.
+func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
+	for p, entry := range s.files {
+		if isAtOrUnder(p, oldRoot) {
+			delete(s.files, p)
+			entry.Info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.files[entry.Info.Path] = entry
+		}
+	}
+	for p, info := range s.directories {
+		if isAtOrUnder(p, oldRoot) {
+			delete(s.directories, p)
+			info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.directories[info.Path] = info
+		}
+	}
+}
+
+// isVolumeRoot reports whether p, clean and absolute, is /Volumes/<catalog>/<schema>/<volume>.
+func isVolumeRoot(p string) bool {
+	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	return len(parts) == 4 && parts[0] == "Volumes"
+}
+
+// volumeRootOf returns the volume root of a path split into its parts, at least
+// ["Volumes", catalog, schema, volume].
+func volumeRootOf(parts []string) string {
+	return "/" + path.Join(parts[:4]...)
+}
+
+func volumeRootPath(volume catalog.VolumeInfo) string {
+	return fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
+}
+
+// missingVolume returns the Files API's answer for a path at or inside /Volumes/<catalog>/<schema>/<volume>
+// when that volume's root doesn't exist (never created, or deleted). The caller must hold the lock.
+//
+// Tests also make a volume root without UC, with a Files API mkdir of the root itself, which is
+// why the root's directory decides and that mkdir doesn't call this.
+func (s *FakeWorkspace) missingVolume(filePath string) (Response, bool) {
+	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
+	if len(parts) < 4 || parts[0] != "Volumes" {
+		return Response{}, false
+	}
+	if _, ok := s.directories[volumeRootOf(parts)]; ok {
+		return Response{}, false
+	}
+	return Response{
+		StatusCode: http.StatusNotFound,
+		Body: map[string]string{
+			"error_code": "NOT_FOUND",
+			"message":    fmt.Sprintf("Volume '%s' does not exist.", strings.Join(parts[1:4], ".")),
+		},
+	}, true
+}
+
+// volumeKey is the key a volume is stored under. UC looks a full name up case-insensitively
+// (checked on AWS: a volume re-keyed as main.s.MyVolume is still read at that path).
+func volumeKey(fullName string) string {
+	return strings.ToLower(fullName)
 }
 
 func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
@@ -76,6 +160,11 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		}
 	}
 
+	fields, errResponse := parseUCUpdate(req.Body, "UpdateVolume")
+	if errResponse != nil {
+		return *errResponse
+	}
+
 	var request catalog.UpdateVolumeRequestContent
 
 	if err := json.Unmarshal(req.Body, &request); err != nil {
@@ -85,24 +174,21 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		}
 	}
 
-	if request.Comment != "" {
-		existing.Comment = request.Comment
-	}
-
-	if request.Owner != "" {
-		existing.Owner = request.Owner
-	}
+	applyUpdatedFields(&existing, request, fields)
 
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
-		existing.Name = request.NewName
-		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + request.NewName
+		oldRoot := volumeRootPath(existing)
+		// UC lowercases the new name, as on create.
+		existing.Name = strings.ToLower(request.NewName)
+		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
+		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 	}
 
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
-	s.Volumes[existing.FullName] = existing
+	s.Volumes[volumeKey(existing.FullName)] = existing
 	return Response{
 		Body: existing,
 	}

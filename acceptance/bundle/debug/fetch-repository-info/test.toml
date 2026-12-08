@@ -1,7 +1,6 @@
 Cloud = true
 
 # This exercises git.FetchRepositoryInfo, which is independent of the deploy engine.
-EnvMatrix.DATABRICKS_BUNDLE_ENGINE = ["direct"]
 
 # Keep Git Bash from rewriting the /Workspace paths passed to --path.
 Env.MSYS_NO_PATHCONV = "1"
@@ -11,3 +10,8 @@ Env.MSYS_NO_PATHCONV = "1"
 [[Repls]]
 Old = '\b[0-9a-f]{40}\b'
 New = '[COMMIT_SHA]'
+
+# The fake workspace reports "main"; the real repo's default branch is "ide".
+[[Repls]]
+Old = '"current_branch": "(main|ide)"'
+New = '"current_branch": "[BRANCH]"'
