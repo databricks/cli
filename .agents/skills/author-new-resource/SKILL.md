@@ -77,6 +77,8 @@ description does not repeat them):
    - server-assigned id and early create response: adapter `bundle/direct/dresources/instance_pool.go`,
      config `bundle/config/resources/instance_pools.go`, fake `libs/testserver/instance_pools.go`;
    - user-chosen full-name identity and a static partial update mask: `feature.go`;
+   - redacted secret input with a readable effective value: `secret.go` with `configs/secrets.yml`,
+     following the [comparison exception](../../../bundle/direct/dresources/README.md#overridechangedesc);
    - parent plus leaf AIP name: `mcp_service.go` with `configs/mcp_services.yml`;
    - composed id from two user fields, no UI page: `data_quality_monitor.go` with
      `configs/data_quality_monitors.yml`;
@@ -84,7 +86,9 @@ description does not repeat them):
      from the create response and polls in `WaitAfterCreate`).
    If one of these does not exist at your base commit, choose another applicable resource that
    follows the phase 2 contract: wait hooks when possible, a static or `*` mask, and a focused fake.
-   Prefer YAML classification; a documented etag comparison is the established override exception.
+   Prefer YAML classification; use the
+   [documented override exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc)
+   only where applicable.
    Never copy an adapter because it is recent; copy it because its shape fits.
    These are precedents for the named parts, not exceptions to the contract. The instance-pool
    config embeds a create request rather than the GET message and uses `RemapState`; choose the
@@ -135,13 +139,16 @@ Rules that review enforces on the adapter:
 - No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return the
   id from the API response or operation metadata; the framework rejects an empty id before saving
   state. Add an adapter check only if a more specific error would add useful context.
-- Prefer YAML classification; a documented etag comparison is an established
-  `OverrideChangeDesc` exception. For any other override, go back to phase 0.
+- Prefer YAML classification. Use `OverrideChangeDesc` only for the
+  [documented exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc);
+  for any other override, go back to phase 0.
 - Update mask `*` when the API accepts it, otherwise a static list with a comment.
 - Write-only secrets need `sensitive_fields` in the resource YAML as well as `INPUT_ONLY`.
-  The annotation controls diffing, not plan/state redaction; follow `configs/secrets.yml` and
-  verify saved plans, displayed changes, and state do not retain the value. A saved plan currently
-  cannot recover those stripped inputs. Add a commented `READPLAN=1` exclusion for its invariant
+  The annotation controls diffing, not plan/state redaction. Follow `configs/secrets.yml` for
+  redaction and `secret.go` for comparing a redacted input with its readable effective value,
+  under the documented override exception. Verify saved plans, displayed changes, and state do
+  not retain the value. A saved plan currently cannot recover those stripped inputs. Add a
+  commented `READPLAN=1` exclusion for its invariant
   template in `invariant/no_drift/test.toml`, following `secret.yml.tmpl`, until plan reload can
   supply them. Exercise secret-value creation through the ordinary deploy path.
 

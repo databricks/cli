@@ -136,7 +136,10 @@ described below until the generated rule covers them.
 
 For secret values, also declare `sensitive_fields` in `configs/<plural>.yml`, including any
 readable effective-value field. `INPUT_ONLY` does not enable redaction. Follow
-`configs/secrets.yml` and verify displayed and saved plans plus persisted state omit the secret.
+`configs/secrets.yml` for redaction and `secret.go` when a readable effective value must be
+compared with a redacted input, under the
+[documented override exception](../../../../bundle/direct/dresources/README.md#overridechangedesc).
+Verify displayed and saved plans plus persisted state omit the secret.
 Saved-plan reload currently cannot recover stripped write-only inputs; add a commented
 `READPLAN=1` invariant exclusion following `secret.yml.tmpl` until that path can supply them,
 and test value creation through ordinary deploy.

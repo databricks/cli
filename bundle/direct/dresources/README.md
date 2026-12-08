@@ -60,7 +60,7 @@ Existing adapters such as `postgres_project.go` and `materialization_set.go` wai
 
 ## No update, or a partial update
 
-If the API has no update call, do not implement `DoUpdate`; declare every settable field under `recreate_on_changes` (or `provided_id_fields`) so any change plans a recreate. `TestNoUpdateResourcesCoverAllFields` enforces this.
+If the API has no update call, do not implement `DoUpdate`. Use `recreate_on_changes` (or `provided_id_fields`) for changes that must reach the backend; an intentional ignore needs its documented ignore rule. `TestNoUpdateResourcesCoverAllFields` checks adapters with neither `DoUpdate` nor `OverrideChangeDesc` for unclassified fields; see `all_test.go` for its full set of accepted rules.
 
 If the API's update can change only a subset of what create accepts, fields that truly cannot change need `IMMUTABLE` upstream, or a commented `recreate_on_changes` bridge while the annotation is pending. Remove the bridge when generated rules cover it. Conditional immutability needs its documented condition, not an unconditional annotation or recreate rule. For a new resource, code that decides which changes an update can apply points to missing annotations or an unsupported API shape; resolve that upstream before adding plan classification in Go.
 
@@ -142,7 +142,12 @@ in normal drift detection and is no longer subject to the `missing_in_remote` su
 
 Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` settings cannot express the needed logic. Skipping an action with `change.Action = deployplan.Skip` in `OverrideChangeDesc` creates a silent no-op: the plan shows no change even if the user's config differs from remote. Document the skip reason clearly in both the comment and `change.Reason`.
 
-Comparing a persisted etag with the remote etag, as dashboards do, is a documented exception: YAML classification alone does not express that comparison. Preserve the existing materialization-set exceptions described in [partial updates](#no-update-or-a-partial-update) and [keyed slices](#slice-ordering-keyedslices). For a new resource, other needs often point upstream to a missing `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` annotation, an update endpoint that cannot replace the resource, or list elements without a key field. Raise those with the API team before writing an override. Its comment must explain why YAML alone cannot express the behavior and name a replaced rule when one exists.
+Comparisons that YAML classification alone cannot express are documented exceptions:
+
+ - Compare a persisted etag with the remote etag, as dashboards do.
+ - Compare a redacted sensitive input with its readable effective value, as `secret.go` does. Persisted `value` is empty after redaction, so comparing old with new would report an update on every plan. `DoRead` requests the effective value and maps it into the input's shape; the override compares `ChangeDesc.New` with `ChangeDesc.Remote`, skipping equality and updating on inequality. This applies when the API exposes that effective value. It does not recover a value the API never returns or restore inputs stripped from a saved plan.
+
+Preserve the existing materialization-set exceptions described in [partial updates](#no-update-or-a-partial-update) and [keyed slices](#slice-ordering-keyedslices). For a new resource, other needs often point upstream to a missing `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` annotation, an update endpoint that cannot replace the resource, or list elements without a key field. Raise those with the API team before writing an override. Its comment must explain why YAML alone cannot express the behavior and name a replaced rule when one exists.
 
 ## Nice to have
  - Add link to corresponding API documentation before each method.

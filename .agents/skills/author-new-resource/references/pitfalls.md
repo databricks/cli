@@ -21,8 +21,9 @@ they are not onboarding precedents.
 express. In a new resource it almost always means one of: the key problem above, an update endpoint
 that supports only part of the resource, or a rule that belongs in the proto. Each of those is an API
 conversation. If you still need it, explain why YAML alone cannot express the behavior and name
-the replaced rule when one exists. Comparing a persisted etag against the remote etag, as
-dashboards do, is an established exception; YAML ignore rules alone do not implement that check.
+the replaced rule when one exists. Follow the engine contract's
+[documented comparison exceptions](../../../../bundle/direct/dresources/README.md#overridechangedesc)
+for etags and redacted inputs with readable effective values.
 Preserve the existing materialization-set override described in the engine contract's
 [partial-update](../../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update)
 and [keyed-slice](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices) sections.

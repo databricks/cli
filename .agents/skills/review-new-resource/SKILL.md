@@ -98,10 +98,10 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   `libraryKey` exceptions in the [engine contract](../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices)
   during maintenance.
 - `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
-  and names the replaced rule when one exists. Comparing a saved etag with the remote etag, as
-  dashboards do, is an existing justified exception. Preserve the materialization-set exceptions
-  linked from the engine contract's [override section](../../../bundle/direct/dresources/README.md#overridechangedesc).
-  Copying those mechanisms into a new resource needs the API-readiness discussion.
+  and names the replaced rule when one exists. Check the engine contract's
+  [documented comparison and maintenance exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc).
+  Preserve the existing materialization-set behavior during maintenance. Other new overrides need
+  the API-readiness discussion.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
   the annotation the proto lacks. Whether the upstream request was filed is a question to the
@@ -300,7 +300,7 @@ a size or pattern alone does not establish a problem.
 | Seen in the diff | Means |
 |---|---|
 | New `KeyedSlices` key assembled from several fields or a non-field name | Ask the API for a key field; preserve the existing materialization-set and cluster-library exceptions when maintaining them |
-| `OverrideChangeDesc` in a new resource, apart from an established etag comparison | A yml rule or an API annotation is missing |
+| `OverrideChangeDesc` in a new resource outside the [documented exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc) | Inspect for a missing yml rule or API annotation, or an unsupported API shape |
 | New `DoUpdate` leaves mutable config fields without update or recreate behavior, or only removes members | Ask for supported update semantics and classification; a static partial mask with immutable remaining fields is valid, and materialization-set's existing removal-only behavior is an exception |
 | Hand-written `recreate_on_changes` or `ignore_remote_changes` without a comment and upstream ask | Annotation missing in the proto |
 | A mirror config struct rather than the embedded SDK type | Schema drifts from the API |
