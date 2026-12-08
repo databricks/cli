@@ -15,5 +15,5 @@ Generated commands move from the classic Go SDK to the modular one (`github.com/
 **RULE: Before you report, fix or test a difference between the legacy and the modular Go SDK, look it up in `libs/sdkgo/KNOWN_DIFFERENCES.md`.**
 
 - A difference in Accepted is settled: don't report it as a finding, don't propose a fix and don't reopen it. Only the migration's owner reopens one.
-- A difference that isn't in either table is new: add it to Open, with a case under `acceptance/sdkgo/<group>/`.
+- A difference that isn't in either table is new: add it to Open under the file's next ID, with a case under `acceptance/sdkgo/<group>/`.
 - A PR that changes the output of an accepted difference says so in its description.
