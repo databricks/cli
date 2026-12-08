@@ -518,7 +518,8 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
-			name:        "served entity with a secret reference credential added in the UI",
+			// The access key ID is a secret reference, but the secret access key can be plaintext.
+			name:        "served entity with an external model added in the UI with a secret reference",
 			resourceKey: "resources.model_serving_endpoints.my_endpoint",
 			path:        "config.served_entities",
 			cd: &deployplan.ChangeDesc{
@@ -526,18 +527,16 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true}},
 				Remote: []any{
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
-					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "claude", "provider": "amazon-bedrock", "amazon_bedrock_config": map[string]any{"aws_access_key_id": "{{secrets/s/id}}"}}},
 				},
 			},
 			want: &ConfigChangeDesc{
 				Operation: OperationReplace,
 				Value: []any{
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
-					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "claude", "provider": "amazon-bedrock", "amazon_bedrock_config": map[string]any{"aws_access_key_id": "{{secrets/s/id}}"}}},
 				},
-				elements: []elementChange{
-					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}}}},
-				},
+				dropsConfigOnlyFields: true,
 			},
 		},
 		{

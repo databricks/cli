@@ -144,7 +144,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			i++
 		default:
 			addedIndices = append(addedIndices, j)
-			if missesPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
+			if holdsPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
 				return nil, false, nil
 			}
 			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
@@ -214,14 +214,12 @@ func sameElement(config, remote any, edits elementEdits) bool {
 	return configMap["name"] != nil && reflect.DeepEqual(configMap["name"], remoteMap["name"])
 }
 
-// missesPlaintextCredential reports whether value, a remote element at path, holds an object
-// whose credential can only have been set in a *_plaintext field, which the API never returns:
-// it holds none of the fields such a field stands in for, as openai_api_key for
-// openai_api_key_plaintext. Written as the API returns it, the element could not be deployed.
-func missesPlaintextCredential(resourceKey string, path *structpath.PathNode, value any) bool {
+// holdsPlaintextCredential reports whether value, a remote element at path, holds an object
+// that takes a credential in a *_plaintext field, such as an external model's openai_config. The
+// API never returns such a field, and which credentials the object needs depends on how it
+// authenticates, so whether it can be deployed as the API returns it cannot be told.
+func holdsPlaintextCredential(resourceKey string, path *structpath.PathNode, value any) bool {
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
-	parents := map[string]*structpath.PatternNode{}
-	alternatives := map[string][]string{}
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
@@ -231,16 +229,10 @@ func missesPlaintextCredential(resourceKey string, path *structpath.PathNode, va
 			if !ok || !strings.HasSuffix(key, "_plaintext") || !isNestedPattern(path, rule.Field) {
 				continue
 			}
-			parent := rule.Field.Parent()
-			parents[parent.String()] = parent
-			alternatives[parent.String()] = append(alternatives[parent.String()], strings.TrimSuffix(key, "_plaintext"))
-		}
-	}
-	for key, parent := range parents {
-		for _, object := range valuesAt(value, parent.AsSlice()[path.Len():]) {
-			m, ok := object.(map[string]any)
-			if ok && !slices.ContainsFunc(alternatives[key], func(field string) bool { return m[field] != nil }) {
-				return true
+			for _, object := range valuesAt(value, rule.Field.Parent().AsSlice()[path.Len():]) {
+				if _, ok := object.(map[string]any); ok {
+					return true
+				}
 			}
 		}
 	}
