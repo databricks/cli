@@ -1,4 +1,5 @@
 bundle:
+  name: first
   name: for_each_inputs_array_reference
 
 variables:
@@ -12,6 +13,7 @@ resources:
         - task_key: array_reference
           for_each_task:
             inputs:
+              - literal
               - name: ${var.item}
             task:
               task_key: inner

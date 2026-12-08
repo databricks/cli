@@ -71,11 +71,34 @@ func TestLoadForEachTaskInputsRejectsArrayReferences(t *testing.T) {
 		name   string
 		inputs string
 		prefix string
+		suffix string
 		target bool
 	}{
-		{name: "root element", inputs: `["${var.item}_x", y]`, prefix: "resources.jobs.fan"},
-		{name: "nested object value", inputs: `[{name: "${var.item}"}]`, prefix: "resources.jobs.fan"},
-		{name: "target override", inputs: `["${var.item}"]`, prefix: "targets.dev.resources.jobs.fan", target: true},
+		{
+			name:   "root element",
+			inputs: `["${var.item}_x", y]`,
+			prefix: "resources.jobs.fan",
+			suffix: "[0]",
+		},
+		{
+			name:   "nested object value",
+			inputs: `[{name: "${var.item}"}]`,
+			prefix: "resources.jobs.fan",
+			suffix: "[0].name",
+		},
+		{
+			name:   "object key",
+			inputs: `[{"${var.item}": value}]`,
+			prefix: "resources.jobs.fan",
+			suffix: "[0]['${var.item}']",
+		},
+		{
+			name:   "target override",
+			inputs: `["${var.item}"]`,
+			prefix: "targets.dev.resources.jobs.fan",
+			suffix: "[0]",
+			target: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var config string
@@ -87,10 +110,30 @@ func TestLoadForEachTaskInputsRejectsArrayReferences(t *testing.T) {
 			root, diags := LoadFromBytes("databricks.yml", []byte(config))
 			require.Nil(t, root)
 			require.ErrorContains(t, diags.Error(), "variable reference ${var.item} in a YAML array")
-			assert.ErrorContains(t, diags.Error(), tc.prefix+".tasks[0].for_each_task.inputs")
-			assert.ErrorContains(t, diags.Error(), "databricks.yml:")
+			require.Len(t, diags, 1)
+			require.Len(t, diags[0].Paths, 1)
+			assert.Equal(t, tc.prefix+".tasks[0].for_each_task.inputs"+tc.suffix, diags[0].Paths[0].String())
+			require.Len(t, diags[0].Locations, 1)
+			assert.Equal(t, "databricks.yml", diags[0].Locations[0].File)
 		})
 	}
+}
+
+func TestLoadForEachTaskInputsReferenceLocation(t *testing.T) {
+	config := `resources:
+  jobs:
+    fan:
+      tasks:
+        - task_key: fan
+          for_each_task:
+            inputs:
+              - literal
+              - name: ${var.item}
+`
+	root, diags := LoadFromBytes("databricks.yml", []byte(config))
+	require.Nil(t, root)
+	require.Len(t, diags, 1)
+	assert.Equal(t, []diag.Location{{File: "databricks.yml", Line: 9, Column: 23}}, diags[0].Locations)
 }
 
 func TestLoadForEachTaskInputsInTarget(t *testing.T) {
@@ -507,6 +550,16 @@ func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
 			name:  "rewrite of target variables",
 			input: duplicate + "targets:\n  dev:\n    variables: foo\n",
 			error: "failed to rewrite",
+		},
+		{
+			name:  "for-each array reference",
+			input: duplicate + "resources:\n  jobs:\n    fan:\n      tasks:\n        - for_each_task:\n            inputs: [\"${var.item}\"]\n",
+			error: "variable reference ${var.item} in a YAML array",
+		},
+		{
+			name:  "for-each JSON encoding",
+			input: duplicate + "resources:\n  jobs:\n    fan:\n      tasks:\n        - for_each_task:\n            inputs: [.nan]\n",
+			error: "json: unsupported value: NaN",
 		},
 	}
 	for _, tc := range tests {
