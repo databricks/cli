@@ -767,11 +767,13 @@ func (s *Screen) restoreWideGlyphs(x, y, width int, glyphs []wideGlyph) {
 	}
 }
 
-// wrapLine moves the cursor to the start of the next row, as a grapheme printed
-// with a pending wrap does. CR then LF is the wrap x/vt makes when it prints: CR
-// clears the pending wrap and LF moves down, scrolling at the bottom margin.
+// wrapLine moves the cursor to column 0 of the next row, as x/vt does when a
+// grapheme is printed with a pending wrap. It is the index, which scrolls at the
+// bottom margin, and then an absolute column. CR is not used: under origin mode
+// it moves the cursor to the top margin again, and the row here is already
+// absolute, so the wrap would land a row too low.
 func (s *Screen) wrapLine() {
-	_, _ = s.emu.Write([]byte("\r\n"))
+	_, _ = s.emu.Write([]byte("\x1bD" + ansi.CursorHorizontalAbsolute(1)))
 	s.wrapPending = false
 }
 
