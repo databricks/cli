@@ -82,8 +82,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		opts := utils.ProcessOptions{
 			AlwaysPull: true,
 			// Same options as regular deploy, to ensure bundle config is in the same state
-			FastValidate: true,
-			Build:        true,
+			FastValidate:             true,
+			FastValidateForMigration: true,
+			Build:                    true,
 		}
 
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, opts)
