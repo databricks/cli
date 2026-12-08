@@ -150,8 +150,8 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
+	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	deleted := d.Adapter.HasDoDelete() && err == nil
 	managedByParent := isManagedByParent(err)

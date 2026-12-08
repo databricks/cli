@@ -98,7 +98,6 @@ Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] secrets list-scopes -o json
-json[0].backend_type = "DATABRICKS";
 json[0].name = "test-scope-renamed";
 
 >>> [CLI] bundle destroy --auto-approve

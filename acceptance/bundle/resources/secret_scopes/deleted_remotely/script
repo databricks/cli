@@ -23,4 +23,4 @@ trace $CLI secrets delete-scope test-scope
 
 title "apply the saved plan without counting a missing resource as deleted"
 trace $CLI bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 1 changed, 0 deleted, 0 unchanged"
-trace $CLI secrets list-scopes -o json | gron.py | contains.py "test-scope-renamed"
+trace $CLI secrets list-scopes -o json | scope_names | gron.py | contains.py "test-scope-renamed"

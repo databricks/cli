@@ -146,6 +146,8 @@ func (p *Plan) CountApplied() AppliedCounts {
 	return c
 }
 
+// HasAttempted reports whether Apply reached any plan entry, including skipped entries.
+// It returns false for an empty plan or an error before graph processing begins.
 func (p *Plan) HasAttempted() bool {
 	for _, entry := range p.Plan {
 		if entry.Attempted {
