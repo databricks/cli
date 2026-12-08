@@ -44,6 +44,12 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 
 	currentUser := currentUserName(b)
 	for resourceKey, permissions := range remote {
+		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action != deployplan.Delete {
+			if err := addUndeployedPermissionsChanges(changes, b, resourceKey, permissions); err != nil {
+				return err
+			}
+			continue
+		}
 		permissions = withoutCurrentUserDefaults(slices.Clone(permissions), currentUser, config.GetResourceTypeFromKey(resourceKey))
 		if len(permissions) == 0 {
 			continue
@@ -208,7 +214,7 @@ func permissionsReadSkip(resourceKey string, err error) SkippedChange {
 }
 
 // unreadPermissionsAdapters returns the permissions adapter of every deployed resource whose
-// config declares no permissions. A state-only
+// ACL the plan has not read, including declared permissions never recorded in state. A state-only
 // permissions entry is deleted on the next deploy without changing the ACL, so it does not count.
 func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[string]*dresources.Adapter {
 	result := make(map[string]*dresources.Adapter)
@@ -218,7 +224,12 @@ func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[stri
 		}
 		permissionsKey := resourceKey + ".permissions"
 		if permissions := plan.Plan[permissionsKey]; permissions != nil && permissions.Action != deployplan.Delete {
-			continue
+			if permissions.Action != deployplan.Update || permissions.Import || permissions.RemoteState != nil {
+				continue
+			}
+			if _, managed := b.DeploymentBundle.StateDB.GetResourceEntry(permissionsKey); managed {
+				continue
+			}
 		}
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(permissionsKey)]
 		if adapter != nil && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {

@@ -41,6 +41,18 @@ rm databricks.yml.backup
 title "Sync again: the permissions are now in the config"
 $CLI bundle config-remote-sync
 
+title "Unreadable first permissions do not block syncing other fields"
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated remotely"
+EOF
+fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 3 PERMISSION_DENIED
+trace musterr $CLI bundle plan 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
 title "Grant access remotely before the saved permissions are deployed"
 $CLI permissions set pipelines $pipeline_id --json '{"access_control_list":[
   {"permission_level":"IS_OWNER","user_name":"owner@example.com"},
@@ -79,3 +91,9 @@ rm databricks.yml.backup
 title "Deploy and sync again"
 $CLI bundle deploy
 $CLI bundle config-remote-sync
+
+title "Managed permissions and resource read errors still fail sync"
+fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+fault.py "GET /api/2.2/jobs/get" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job" "Fault injected by test."

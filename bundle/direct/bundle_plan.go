@@ -183,6 +183,16 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+	return b.calculatePlan(ctx, client, configRoot, false)
+}
+
+// CalculatePlanForConfigSync defers reads of unrecorded resource permissions so config sync can
+// report unreadable ACLs as skipped changes without blocking other fields. StateDB must be open for read.
+func (b *DeploymentBundle) CalculatePlanForConfigSync(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+	return b.calculatePlan(ctx, client, configRoot, true)
+}
+
+func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, deferUnmanagedPermissions bool) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
 	err := b.init(client)
@@ -334,6 +344,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 			entry.Action = deployplan.Update
+			if deferUnmanagedPermissions && !hasEntry && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
+				return true
+			}
 			if hasUnresolvedIDField(adapter, sv) {
 				return true
 			}

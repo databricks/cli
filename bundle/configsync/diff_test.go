@@ -2,6 +2,7 @@ package configsync
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -910,6 +912,9 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	require.NoError(t, err)
 	b := &bundle.Bundle{}
 	b.DeploymentBundle.Adapters = adapters
+	b.DeploymentBundle.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
+		"resources.jobs.managed.permissions": {ID: "/jobs/123"},
+	}})
 
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.unmanaged":                {Action: deployplan.Skip},
@@ -919,6 +924,10 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 		"resources.jobs.removed.permissions":      {Action: deployplan.Delete},
 		"resources.jobs.undeployed":               {Action: deployplan.Skip},
 		"resources.jobs.undeployed.permissions":   {Action: deployplan.Update, Import: true},
+		"resources.jobs.deferred":                 {Action: deployplan.Skip},
+		"resources.jobs.deferred.permissions":     {Action: deployplan.Update},
+		"resources.jobs.managed":                  {Action: deployplan.Skip},
+		"resources.jobs.managed.permissions":      {Action: deployplan.Update},
 		"resources.jobs.not_deployed":             {Action: deployplan.Create},
 		"resources.jobs.not_deployed.permissions": {Action: deployplan.Update},
 		"resources.pipelines.unmanaged":           {Action: deployplan.Skip},
@@ -928,7 +937,7 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	}}
 
 	assert.ElementsMatch(t,
-		[]string{"resources.jobs.unmanaged", "resources.jobs.removed", "resources.pipelines.unmanaged"},
+		[]string{"resources.jobs.unmanaged", "resources.jobs.removed", "resources.jobs.deferred", "resources.pipelines.unmanaged"},
 		slices.Collect(maps.Keys(unreadPermissionsAdapters(b, plan))),
 	)
 }
@@ -967,30 +976,38 @@ resources:
 		}},
 	})
 
-	changes := make(Changes)
-	err = addPermissionsChanges(changes, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.my_job.permissions": {
-			Action: deployplan.Update,
-			Import: true,
-			RemoteState: &dresources.PermissionsState{EmbeddedSlice: []dresources.StatePermission{
-				{Level: iam.PermissionLevelCanManage, UserName: "me@example.com"},
-				{Level: iam.PermissionLevelCanView, UserName: "viewer@example.com"},
-				{Level: iam.PermissionLevelCanView, GroupName: "users"},
-				{Level: iam.PermissionLevelCanManageRun, UserName: "late@example.com"},
-			}},
-		},
-	}}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, Changes{
-		"resources.jobs.my_job": {
-			"permissions[user_name='viewer@example.com'].level": {Operation: OperationReplace, Value: "CAN_VIEW", LocalEdit: true},
-			"permissions[user_name='gone@example.com']":         {Operation: OperationRemove, LocalEdit: true},
-			"permissions[user_name='late@example.com']": {
-				Operation: OperationAdd,
-				Value:     map[string]any{"level": "CAN_MANAGE_RUN", "user_name": "late@example.com"},
-			},
-		},
-	}, changes)
+	remotePermissions := []dresources.StatePermission{
+		{Level: iam.PermissionLevelCanManage, UserName: "me@example.com"},
+		{Level: iam.PermissionLevelCanView, UserName: "viewer@example.com"},
+		{Level: iam.PermissionLevelCanView, GroupName: "users"},
+		{Level: iam.PermissionLevelCanManageRun, UserName: "late@example.com"},
+	}
+	for _, fromPlan := range []bool{false, true} {
+		t.Run(fmt.Sprintf("from_plan=%t", fromPlan), func(t *testing.T) {
+			entry := &deployplan.PlanEntry{Action: deployplan.Update}
+			remote := map[string][]dresources.StatePermission{"resources.jobs.my_job": remotePermissions}
+			if fromPlan {
+				entry.Import = true
+				entry.RemoteState = &dresources.PermissionsState{EmbeddedSlice: remotePermissions}
+				remote = nil
+			}
+			changes := make(Changes)
+			err := addPermissionsChanges(changes, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+				"resources.jobs.my_job.permissions": entry,
+			}}, remote)
+			require.NoError(t, err)
+			assert.Equal(t, Changes{
+				"resources.jobs.my_job": {
+					"permissions[user_name='viewer@example.com'].level": {Operation: OperationReplace, Value: "CAN_VIEW", LocalEdit: true},
+					"permissions[user_name='gone@example.com']":         {Operation: OperationRemove, LocalEdit: true},
+					"permissions[user_name='late@example.com']": {
+						Operation: OperationAdd,
+						Value:     map[string]any{"level": "CAN_MANAGE_RUN", "user_name": "late@example.com"},
+					},
+				},
+			}, changes)
+		})
+	}
 }
 
 func TestLookupDeployedFieldReadsRemoteState(t *testing.T) {
