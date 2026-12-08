@@ -1,0 +1,16 @@
+
+=== --profile whose host differs from --host is rejected
+
+>>> musterr [CLI] auth token --profile two --host https://one.test
+Error: --profile "two" has host "https://two.test", which conflicts with --host "https://one.test". Use --profile only to select a profile
+
+=== DATABRICKS_CONFIG_PROFILE whose host differs from --host
+
+>>> DATABRICKS_CONFIG_PROFILE=two [CLI] auth token --host https://one.test
+Warn: [hostmetadata] failed to fetch host metadata for https://one.test, will skip for 1m0s
+two-token
+
+=== DATABRICKS_CONFIG_PROFILE whose host matches --host
+
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test
+one-token

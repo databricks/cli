@@ -1,0 +1,42 @@
+sethome "./home"
+unset DATABRICKS_HOST
+unset DATABRICKS_TOKEN
+unset DATABRICKS_CONFIG_PROFILE
+
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[one]
+host = https://one.test
+auth_type = databricks-cli
+
+[two]
+host = https://two.test
+auth_type = databricks-cli
+ENDCFG
+
+mkdir -p "./home/.databricks"
+cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
+{
+  "version": 1,
+  "tokens": {
+    "one": {
+      "access_token": "one-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "two": {
+      "access_token": "two-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "--profile whose host differs from --host is rejected"
+trace musterr $CLI auth token --profile two --host https://one.test
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from --host"
+trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test | jq -r .access_token
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host"
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test | jq -r .access_token
