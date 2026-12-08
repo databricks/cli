@@ -130,8 +130,9 @@ type PlanEntry struct {
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// Import marks a resource found remotely without a state entry. A matching resource
-	// uses a state-only update so apply records its adoption without a backend call.
+	// Import is the machine-readable adoption marker for a resource found remotely
+	// without a state entry. A matching resource uses a state-only update so apply
+	// records its adoption without a backend call.
 	Import bool `json:"import,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in

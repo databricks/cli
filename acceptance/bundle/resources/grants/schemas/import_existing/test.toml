@@ -3,7 +3,6 @@ EnvMatrix.DMS = ["false", "true"]
 EnvVaryOutput = "DMS"
 
 Ignore = [
-    ".databricks",
     "databricks.yml",
     "update.rendered.json",
     "plan.json",

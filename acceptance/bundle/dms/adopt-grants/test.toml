@@ -2,7 +2,6 @@ Cloud = false
 EnvMatrix.READPLAN = ["", "1"]
 
 Ignore = [
-    ".databricks",
     "databricks.yml",
     "plan.json",
     "seed_grants.rendered.json",
