@@ -26,9 +26,9 @@ func LogString(ctx context.Context, str string) {
 }
 
 // LogRawString writes str to the error writer as is, followed by a newline,
-// through the same writer as [LogString]: escape sequences other than colors
-// and styles pass unchanged, and colors and styles are removed whenever stderr
-// has no color. It is for two kinds of text:
+// through the same writer as [LogString]: when stderr has color, escape
+// sequences pass unchanged, and when it has none, every escape sequence is
+// removed, colors and cursor movement alike. It is for two kinds of text:
 //   - output passed through from a local process, such as a bundle script,
 //     where escape sequences (a progress bar, cursor movement) are the
 //     process's own;
