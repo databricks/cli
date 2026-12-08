@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/testproxy"
 	"github.com/databricks/cli/libs/testserver"
@@ -123,7 +124,10 @@ func cloudWorkspace(t *testing.T) (*databricks.WorkspaceClient, iam.User, string
 		return s.client, s.user, s.workspaceID
 	}
 
-	w, err := databricks.NewWorkspaceClient()
+	// The retries bundle clients have: GetCurrentUser leaves a 500 on /Me to them.
+	cfg := &sdkconfig.Config{}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	require.NoError(t, err)
 
 	user, err := iamutil.GetCurrentUser(t.Context(), w)
