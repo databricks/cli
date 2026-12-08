@@ -35,6 +35,18 @@ func TestPortableResourceValue(test *testing.T) {
 			expected: `{"display_name":"example","file_path":"../src/example.dbalert.json"}`,
 		},
 		{
+			name:     "Genie space uses the target resource folder",
+			group:    "genie_spaces",
+			value:    `{"title":"example","parent_path":"/Workspace/Users/developer","file_path":"../src/example.geniespace.json"}`,
+			expected: `{"title":"example","file_path":"../src/example.geniespace.json"}`,
+		},
+		{
+			name:     "Genie agent uses the target resource folder",
+			group:    "genie_agents",
+			value:    `{"display_name":"example","parent_path":"/Workspace/Users/developer"}`,
+			expected: `{"display_name":"example"}`,
+		},
+		{
 			name:     "creator ownership does not transfer to another target",
 			group:    "jobs",
 			value:    `{"name":"example","permissions":[{"user_name":"developer@example.test","level":"IS_OWNER"},{"group_name":"users","level":"CAN_VIEW"}]}`,

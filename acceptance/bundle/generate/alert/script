@@ -22,3 +22,6 @@ title "Invalid forced generation preserves existing sidecar and configuration"
 cp -R preserved LOG.preserved
 trace musterr $CLI bundle generate alert --existing-id "$alert_id" --key preserved --source-dir preserved --config-dir preserved --force --input-only-fields '{"display_name":"replacement"}'
 trace diff -r preserved LOG.preserved
+
+title "Conflicting YAML and sidecar folders identify the YAML location"
+trace musterr withdir conflict $CLI bundle validate

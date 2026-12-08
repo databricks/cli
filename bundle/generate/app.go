@@ -4,7 +4,9 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 )
 
@@ -30,7 +32,24 @@ func ConvertAppToValue(app *dresources.AppRemote, sourceCodePath string) (dyn.Va
 		return dyn.NilValue, err
 	}
 	value, _, err := resourceToValue("apps", adapter, state)
-	return value, err
+	if err != nil {
+		return dyn.InvalidValue, err
+	}
+	orders := map[string]*yamlsaver.Order{
+		"":               yamlsaver.NewOrder([]string{"name", "description", "git_repository", "git_source", "source_code_path", "resources"}),
+		"git_repository": yamlsaver.NewOrder([]string{"url", "provider", "auto_deploy"}),
+		"git_source":     yamlsaver.NewOrder([]string{"branch", "tag", "commit", "source_code_path"}),
+	}
+	return dyn.Walk(value, func(path dyn.Path, current dyn.Value) (dyn.Value, error) {
+		if len(path) == 0 {
+			return current, nil
+		}
+		order, ok := orders[path[:len(path)-1].String()]
+		if !ok {
+			return current, nil
+		}
+		return current.WithLocations([]diag.Location{{Line: order.Get(path[len(path)-1].Key())}}), nil
+	})
 }
 
 // generationGitSource returns the reference the app deploys from (branch, tag, or

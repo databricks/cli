@@ -142,7 +142,10 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 		}
 		if alert.ParentPath != "" {
 			if dbalertFromFile.ParentPath != "" && dbalertFromFile.ParentPath != alert.ParentPath {
-				return diag.Errorf("parent_path for alert %s conflicts with parent_path in %s; specify the same path or remove one setting", alertKey, alert.FilePath)
+				diags := diag.Errorf("parent_path for alert %s conflicts with parent_path in %s; specify the same path or remove one setting", alertKey, alert.FilePath)
+				diags[0].Paths = structpath.NewPathSlice("resources", "alerts", alertKey, "parent_path")
+				diags[0].Locations = alertV.Get("parent_path").Locations()
+				return diags
 			}
 			dbalertFromFile.ParentPath = alert.ParentPath
 		}

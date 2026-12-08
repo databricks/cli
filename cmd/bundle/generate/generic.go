@@ -101,7 +101,7 @@ Example:
 		var secretFile *secretValueFile
 		variables := dyn.InvalidValue
 		if group == "secrets" {
-			value, variables, secretFile, err = prepareSecretValue(bundle.BundleRootPath, bundle.Config.Bundle.Target, key, value)
+			value, variables, secretFile, err = prepareSecretValue(bundle.BundleRootPath, bundle.Config.Bundle.Target, key, value, bundle.Config.Value().Get("variables"), force)
 			if err != nil {
 				return err
 			}

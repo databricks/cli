@@ -18,7 +18,7 @@ type secretValueFile struct {
 	data []byte
 }
 
-func prepareSecretValue(root, target, key string, value dyn.Value) (dyn.Value, dyn.Value, *secretValueFile, error) {
+func prepareSecretValue(root, target, key string, value, existingVariables dyn.Value, force bool) (dyn.Value, dyn.Value, *secretValueFile, error) {
 	secret, ok := value.Get("value").AsString()
 	if !ok {
 		return dyn.InvalidValue, dyn.InvalidValue, nil, errors.New("the secret read API did not return its value")
@@ -37,6 +37,10 @@ func prepareSecretValue(root, target, key string, value dyn.Value) (dyn.Value, d
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return dyn.InvalidValue, dyn.InvalidValue, nil, err
+	}
+	_, exists := values[variable]
+	if !force && (exists || existingVariables.Get(variable).IsValid()) {
+		return dyn.InvalidValue, dyn.InvalidValue, nil, fmt.Errorf("variable %q already exists in the bundle configuration or local overrides; choose a different --key or use --force to overwrite it", variable)
 	}
 	values[variable], err = json.Marshal(secret)
 	if err != nil {

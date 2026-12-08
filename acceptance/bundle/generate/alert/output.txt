@@ -34,6 +34,21 @@ Error: --input-only-fields path "display_name" is not an input-only field of ale
 
 >>> diff -r preserved LOG.preserved
 
+=== Conflicting YAML and sidecar folders identify the YAML location
+
+>>> musterr withdir conflict [CLI] bundle validate
+Error: parent_path for alert conflicting conflicts with parent_path in alert.dbalert.json; specify the same path or remove one setting
+  at resources.alerts.conflicting.parent_path
+  in databricks.yml:10:20
+
+Name: alert-folder-conflict
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/alert-folder-conflict/default
+
+Found 1 error
+
 >>> [CLI] alerts-v2 trash-alert [ALERT_ID] --purge
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

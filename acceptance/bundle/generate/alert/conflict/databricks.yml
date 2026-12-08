@@ -1,0 +1,10 @@
+bundle:
+  name: alert-folder-conflict
+
+resources:
+  alerts:
+    conflicting:
+      display_name: Conflicting alert folders
+      warehouse_id: test-warehouse
+      file_path: alert.dbalert.json
+      parent_path: /Workspace/Shared/yaml-folder

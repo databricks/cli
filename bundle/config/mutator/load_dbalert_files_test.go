@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -167,9 +168,14 @@ func TestLoadDBAlertFilesParentPath(test *testing.T) {
 				}}},
 			}
 			bundletest.SetLocation(current, "resources.alerts.my_alert", []diag.Location{{File: filepath.Join(directory, "databricks.yml")}})
+			location := diag.Location{File: filepath.Join(directory, "databricks.yml"), Line: 8, Column: 20}
+			bundletest.SetLocation(current, "resources.alerts.my_alert.parent_path", []diag.Location{location})
 			diags := bundle.Apply(test.Context(), current, mutator.LoadDBAlertFiles())
 			if item.conflict {
 				require.ErrorContains(test, diags.Error(), "parent_path for alert my_alert conflicts with parent_path")
+				require.Len(test, diags, 1)
+				assert.Equal(test, structpath.NewPathSlice("resources", "alerts", "my_alert", "parent_path"), diags[0].Paths)
+				assert.Equal(test, []diag.Location{location}, diags[0].Locations)
 				return
 			}
 			require.NoError(test, diags.Error())

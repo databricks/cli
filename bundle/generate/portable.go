@@ -20,7 +20,7 @@ func PortableResourceValue(group string, value dyn.Value) (dyn.Value, error) {
 		if group == "pipelines" && slices.Contains([]string{"storage", "edition", "development"}, field) {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}
-		if (group == "dashboards" || group == "alerts") && field == "parent_path" {
+		if slices.Contains([]string{"dashboards", "alerts", "genie_spaces", "genie_agents"}, group) && field == "parent_path" {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}
 		if group == "apps" && field == "lifecycle" {

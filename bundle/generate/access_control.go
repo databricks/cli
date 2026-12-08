@@ -2,7 +2,6 @@ package generate
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -21,7 +20,6 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -60,26 +58,25 @@ func AddResourceAccessControl(ctx context.Context, client *databricks.WorkspaceC
 			return dyn.InvalidValue, err
 		}
 		access, err := adapter.DoRead(ctx, subID)
-		if err != nil {
-			if !preserveExisting && errors.Is(err, apierr.ErrPermissionDenied) {
-				logdiag.LogDiag(ctx, diag.Warningf("Omitting %s because access was denied. Obtain permission to read the access controls, or use --preserve-existing to require a complete export.", subgroup)[0])
-				continue
-			}
-			return dyn.InvalidValue, fmt.Errorf("reading %s: %w", subgroup, err)
-		}
 		var entries any
-		switch access := access.(type) {
-		case *dresources.PermissionsState:
-			entries = access.EmbeddedSlice
-		case *dresources.GrantsState:
-			entries = access.EmbeddedSlice
-		case *dresources.SecretScopeAclsState:
-			entries, err = secretScopePermissions(ctx, client, access.Acls)
-			if err != nil {
-				return dyn.InvalidValue, err
+		if err == nil {
+			switch access := access.(type) {
+			case *dresources.PermissionsState:
+				entries = access.EmbeddedSlice
+			case *dresources.GrantsState:
+				entries = access.EmbeddedSlice
+			case *dresources.SecretScopeAclsState:
+				entries, err = secretScopePermissions(ctx, client, access.Acls)
+			default:
+				return dyn.InvalidValue, fmt.Errorf("unexpected access control state %T", access)
 			}
-		default:
-			return dyn.InvalidValue, fmt.Errorf("unexpected access control state %T", access)
+		}
+		if err != nil {
+			if preserveExisting {
+				return dyn.InvalidValue, fmt.Errorf("reading %s: %w", subgroup, err)
+			}
+			logdiag.LogDiag(ctx, diag.Warningf("Omitting %s because its access controls could not be read: %s\n\nResolve the read error and regenerate, or use --preserve-existing to require a complete export.", subgroup, err)[0])
+			continue
 		}
 		accessValue, err := convert.FromTyped(entries, dyn.NilValue)
 		if err != nil {
