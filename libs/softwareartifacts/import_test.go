@@ -374,38 +374,56 @@ func TestPushErrors(t *testing.T) {
 	}
 }
 
-func TestPushOmitsTheLimitsLinkWhenCanceled(t *testing.T) {
+func TestPushEndsWithTheCancelCause(t *testing.T) {
 	const limitsURL = "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
-	isolateHome(t)
-	srcRef := newSourceImage(t)
-	uploading := make(chan struct{})
-	startUpload := sync.OnceFunc(func() { close(uploading) })
-	authorize := acceptBasic("oauthtoken", darToken)
-	dar := newTestRegistry(t, func(req *http.Request) bool {
-		if req.Method == http.MethodPatch {
-			// The server sees that the client went away only after it reads the body.
-			_, _ = io.Copy(io.Discard, req.Body)
-			startUpload()
-			<-req.Context().Done()
-		}
-		return authorize(req)
-	})
-	ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
-	defer cancel(nil)
-	// Cancel during the upload, as a Ctrl-C does.
-	go func() {
-		select {
-		case <-uploading:
-			cancel(errors.New("interrupt signal received"))
-		case <-ctx.Done():
-		}
-	}()
+	for _, tt := range []struct {
+		name   string
+		tokens func(cancel context.CancelCauseFunc) sdkauth.TokenSource
+		newDAR func(t *testing.T, cancel context.CancelCauseFunc) string
+	}{
+		{
+			// The test server speaks HTTP/1.1, whose canceled request reports the cause.
+			name:   "cancel during an upload",
+			tokens: func(context.CancelCauseFunc) sdkauth.TokenSource { return staticTokens(darToken) },
+			newDAR: func(t *testing.T, cancel context.CancelCauseFunc) string {
+				authorize := acceptBasic("oauthtoken", darToken)
+				return newTestRegistry(t, func(req *http.Request) bool {
+					if req.Method == http.MethodPatch {
+						// The server sees that the client went away only after it reads the body.
+						_, _ = io.Copy(io.Discard, req.Body)
+						cancel(errors.New("interrupt signal received"))
+						<-req.Context().Done()
+					}
+					return authorize(req)
+				}).host
+			},
+		},
+		{
+			// A canceled HTTP/2 request, as to DAR, and a token source both fail with ctx.Err(), which does not say why.
+			name: "a request that fails with context canceled",
+			tokens: func(cancel context.CancelCauseFunc) sdkauth.TokenSource {
+				return sdkauth.TokenSourceFn(func(ctx context.Context) (*oauth2.Token, error) {
+					cancel(errors.New("interrupt signal received"))
+					return nil, ctx.Err()
+				})
+			},
+			newDAR: func(t *testing.T, _ context.CancelCauseFunc) string {
+				return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			srcRef := newSourceImage(t)
+			ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
+			defer cancel(nil)
+			darHost := tt.newDAR(t, cancel)
 
-	_, err := push(ctx, srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken), limitsURL: limitsURL}, nil, progressInterval)
+			_, err := push(ctx, srcRef, testNames, destination{host: darHost, tokens: tt.tokens(cancel), limitsURL: limitsURL}, nil, progressInterval)
 
-	require.ErrorContains(t, err, "push image "+dar.host+"/main.training.cuda:13.4.1: ")
-	assert.ErrorContains(t, err, "interrupt signal received")
-	assert.NotContains(t, err.Error(), limitsURL)
+			assert.EqualError(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: interrupt signal received")
+		})
+	}
 }
 
 func TestPushRedactsSignedQueryWhenStorageClosesConnection(t *testing.T) {
