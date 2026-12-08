@@ -63,6 +63,11 @@ host = ${DATABRICKS_HOST}
 cloud = Azure
 azure_use_msi = true
 
+[azure-msi-account-only]
+account_id = azure-account-only
+azure_workspace_resource_id = /subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test
+azure_use_msi = true
+
 [conflicting-credentials]
 host = ${DATABRICKS_HOST}
 token = dapi-fake

@@ -82,8 +82,8 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 		for _, v := range iniFile.Sections() {
 			hash := v.KeysHash()
 			cfg := &config.Config{}
-			// As before, incomplete profiles remain discoverable even if an
-			// unrelated config attribute cannot be parsed.
+			// Ignore attribute parse errors so a profile with one malformed key
+			// is still listed with the attributes that did parse.
 			_ = config.ConfigAttributes.ResolveFromStringMap(cfg, hash)
 			host := cfg.CanonicalHostName()
 			var cloud string

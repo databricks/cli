@@ -87,6 +87,12 @@
       "auth_type": "azure-msi"
     },
     {
+      "name": "azure-msi-account-only",
+      "account_id": "azure-account-only",
+      "cloud": "azure",
+      "auth_type": "azure-msi"
+    },
+    {
       "name": "conflicting-credentials",
       "host": "[DATABRICKS_URL]",
       "cloud": "aws",
@@ -124,6 +130,7 @@ azure-resource-id-profile  https://private-workspace.example.test
 gcp-cloud-profile          [DATABRICKS_URL]
 azure-client-secret        [DATABRICKS_URL]
 azure-msi                  [DATABRICKS_URL]
+azure-msi-account-only     
 conflicting-credentials    [DATABRICKS_URL]
 invalid-attribute-profile  [DATABRICKS_URL]
 account-only-profile       
@@ -146,6 +153,7 @@ azure-resource-id-profile  https://private-workspace.example.test
 gcp-cloud-profile          [DATABRICKS_URL]
 azure-client-secret        [DATABRICKS_URL]
 azure-msi                  [DATABRICKS_URL]
+azure-msi-account-only     
 conflicting-credentials    [DATABRICKS_URL]
 invalid-attribute-profile  [DATABRICKS_URL]
 account-only-profile       

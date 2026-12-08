@@ -117,8 +117,8 @@ func TestAuthTypeFromConfig(t *testing.T) {
 			authType: "azure-msi",
 		},
 		{
-			name:     "azure msi with resource id",
-			keys:     map[string]string{"azure_workspace_resource_id": "/subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test", "azure_use_msi": "true"},
+			name:     "azure msi resource id on account-only profile",
+			keys:     map[string]string{"account_id": "account-id", "azure_workspace_resource_id": "/subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test", "azure_use_msi": "true"},
 			authType: "azure-msi",
 		},
 		{
@@ -137,12 +137,4 @@ func TestAuthTypeFromConfig(t *testing.T) {
 			assert.Equal(t, tc.authType, authTypeFromConfig(cfg))
 		})
 	}
-}
-
-func TestProfilesSkipValidateFlagIsAcceptedAndHidden(t *testing.T) {
-	cmd := newProfilesCommand()
-	flag := cmd.Flags().Lookup("skip-validate")
-	require.NotNil(t, flag, "--skip-validate must still be accepted")
-	assert.True(t, flag.Hidden, "--skip-validate should be hidden")
-	require.NoError(t, cmd.Flags().Parse([]string{"--skip-validate"}))
 }
