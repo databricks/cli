@@ -1,1 +1,1 @@
-* Show the bundle name and workspace path (`workspace.root_path`) when the deployment state file (`deployment.json`) is absent from `workspace.state_path`, unless quiet output is requested. ([#8554](https://github.com/databricks/cli/pull/8554))
+* Show the bundle name and workspace path (`workspace.root_path`) on deploy when the deployment state file (`deployment.json`) is absent from `workspace.state_path`, unless quiet output is requested. ([#8554](https://github.com/databricks/cli/pull/8554))
