@@ -421,10 +421,16 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	// Stopped before cancel runs, so after an in-process Attach returns, Ctrl-C ends the CLI
+	// again during the caller's own cleanup.
+	defer signal.Stop(sigCh)
 	go func() {
-		<-sigCh
-		cmdio.LogString(ctx, "Received termination signal, cleaning up...")
-		cancel()
+		select {
+		case <-sigCh:
+			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
+			cancel()
+		case <-ctx.Done():
+		}
 	}()
 
 	// Report the outcome of every path below, so a failure is attributable to the step that
@@ -639,6 +645,11 @@ func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceCl
 	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
 	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
 		err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
+		// A Ctrl-C at the settings prompt: the abandoned prompt still reads stdin, so asking again
+		// below would wait for Enter.
+		if err != nil && ctx.Err() != nil {
+			return protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined, ctx.Err()
+		}
 		if err != nil {
 			cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
 			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
@@ -1747,6 +1758,8 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 	// For dedicated clusters, use clusterID; for serverless, it will be read from metadata
 	clusterID := opts.ClusterID
 
+	// TODO (v.chen): the only planned check is a Jobs GetRun; an external run id could reuse
+	// waitForSubmittedServer and runFailureIfTerminated instead of a callback and a second wait.
 	if opts.ExternalServerCheck != nil {
 		fetch := func(ctx context.Context) (serverMetadata, error) {
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
@@ -2029,6 +2042,8 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 
 // sshRan reports whether ssh ran. Then its exit status is the session's, even 255: ssh also exits
 // 255 when a session that ran drops, and that run may hold the user's work.
+// TODO (v.chen): a ProxyCommand failure also exits 255 with no session, so its caller keeps the
+// compute run up until its time limit; have the proxy report whether the tunnel opened.
 func sshRan(err error) bool {
 	_, exited := errors.AsType[*exec.ExitError](err)
 	return err == nil || exited
@@ -2038,6 +2053,11 @@ func sshRan(err error) bool {
 type notConnectedError struct{ error }
 
 func (e notConnectedError) Unwrap() error { return e.error }
+
+// NotConnected marks err as a failure before a session started, for an external server's caller.
+func NotConnected(err error) error {
+	return notConnectedError{err}
+}
 
 // IsNotConnected reports whether err ended an external-server connection before a session started.
 func IsNotConnected(err error) bool {
@@ -2062,6 +2082,8 @@ func CheckExternalServerPreconditions(ctx context.Context, client *databricks.Wo
 }
 
 // LogExternalServerFailure logs a prepare step's failure under the category Run gives that step.
+// TODO (v.chen): give external-server events their own categories: an ended run reads as
+// SERVER_START_TIMEOUT, a missing ssh has none, and the start time includes compute queueing.
 func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
 	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }

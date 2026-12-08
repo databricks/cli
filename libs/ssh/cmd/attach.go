@@ -17,6 +17,9 @@ import (
 
 // The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
 // `ssh connect` uses. The caller decides the order of the steps and what to clean up.
+// TODO (v.chen): each attach needs a new name and leaves a secret scope, key pair, known_hosts
+// file and ~/.ssh/config host per name; decide who removes them, and when, without breaking an
+// IDE's reconnects.
 
 const scopeCleanupTimeout = 30 * time.Second
 
@@ -95,7 +98,7 @@ func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions)
 	opts, err := attachOptions(w.Config.Profile, a)
 	if err != nil {
 		// The caller already started the server, which nobody will use.
-		return notConnected{err}
+		return client.NotConnected(err)
 	}
 	return client.Run(ctx, w, opts)
 }
@@ -104,13 +107,8 @@ func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions)
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func IsNotConnected(err error) bool {
-	_, ok := errors.AsType[notConnected](err)
-	return ok || client.IsNotConnected(err)
+	return client.IsNotConnected(err)
 }
-
-type notConnected struct{ error }
-
-func (e notConnected) Unwrap() error { return e.error }
 
 func logAttachFailure(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, category protos.SshTunnelErrorCategory, err error) {
 	opts, _ := attachOptions(w.Config.Profile, a)

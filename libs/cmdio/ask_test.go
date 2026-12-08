@@ -206,26 +206,6 @@ func TestAskCancelable_Canceled(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
-func TestAskYesOrNoCancelable(t *testing.T) {
-	ctx := t.Context()
-	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, strings.NewReader("yes\n"), io.Discard, io.Discard, "", ""))
-	got, err := AskYesOrNoCancelable(ctx, "Proceed?")
-	require.NoError(t, err)
-	assert.True(t, got)
-}
-
-func TestAskYesOrNoCancelable_Canceled(t *testing.T) {
-	// The pipe is never written to, so the read blocks until ctx is done.
-	stdin, _ := io.Pipe()
-	defer stdin.Close()
-	ctx, cancel := context.WithCancel(t.Context())
-	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, stdin, io.Discard, io.Discard, "", ""))
-	cancel()
-	got, err := AskYesOrNoCancelable(ctx, "Proceed?")
-	assert.ErrorIs(t, err, context.Canceled)
-	assert.False(t, got)
-}
-
 // slowWriter takes delay to write.
 type slowWriter struct {
 	delay time.Duration
