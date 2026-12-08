@@ -16,9 +16,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/localenv"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/patchwheel"
 	"golang.org/x/net/html"
 )
 
@@ -114,10 +112,19 @@ func httpsPort(u *url.URL) string {
 	return "443"
 }
 
-// wheelMachines maps a release architecture to the machine in the Linux wheel platform tags.
-var wheelMachines = map[string]string{
-	"amd64": "x86_64",
-	"arm64": "aarch64",
+// wheelPlatforms maps a release architecture to the platform tag set of the CLI's Linux
+// wheel (PLATFORMS in tools/build_cli_wheels.py).
+var wheelPlatforms = map[string]string{
+	"amd64": "manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64",
+	"arm64": "manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64",
+}
+
+// linuxWheelName returns the file name the release workflow gives the CLI's Linux wheel.
+// The name is matched exactly: PyPI never lets a file name be used twice, so the file with
+// this name is the one the release uploaded, while a match on version and platform alone
+// would also take a file added to the release later.
+func linuxWheelName(version, architecture string) string {
+	return pypiProject + "-" + version + "-py3-none-" + wheelPlatforms[architecture] + ".whl"
 }
 
 // getPyPIRelease builds the release archive for linux/<architecture> from the CLI's wheel
@@ -146,19 +153,29 @@ func getPyPIRelease(ctx context.Context, architecture, version, releasesDir stri
 	return io.NopCloser(bytes.NewReader(archive)), nil
 }
 
-// pypiIndexURL returns the package index to download the CLI wheels from: PIP_INDEX_URL,
-// else index-url in the per-user pip config that localenv.PipConfIndexURL reads, else PyPI.
-// Networks that block PyPI point pip at a mirror of it there. PIP_CONFIG_FILE,
-// XDG_CONFIG_HOME, UV_INDEX_URL and system-wide pip config files are not read.
+// envSSHIndexURL names an HTTPS package index to download the CLI wheels from instead of PyPI,
+// for networks that reach neither GitHub nor PyPI.
+const envSSHIndexURL = "DATABRICKS_SSH_PYPI_INDEX_URL"
+
+// pypiIndexURL returns the package index to download the CLI wheels from: envSSHIndexURL,
+// else PyPI. pip's own settings (PIP_INDEX_URL, pip config) are not read: they are made for
+// installing Python packages and often name an index that is not a PyPI mirror. The wheel
+// from this index runs as the SSH server on the user's compute and is checked only against
+// the digest the same index lists, so the index has to be named for this purpose.
 func pypiIndexURL(ctx context.Context) string {
-	// https://pip.pypa.io/en/stable/topics/configuration/#environment-variables
-	if indexURL := env.Get(ctx, "PIP_INDEX_URL"); indexURL != "" {
-		return indexURL
-	}
-	if indexURL := localenv.PipConfIndexURL(ctx); indexURL != "" {
+	if indexURL := env.Get(ctx, envSSHIndexURL); indexURL != "" {
 		return indexURL
 	}
 	return defaultPyPIIndexURL
+}
+
+// pypiIndexHost returns the host of the package index, for messages: the URL can carry credentials.
+func pypiIndexHost(ctx context.Context) string {
+	indexURL, err := url.Parse(pypiIndexURL(ctx))
+	if err != nil || indexURL.Host == "" {
+		return "the configured package index"
+	}
+	return indexURL.Host
 }
 
 // findLinuxWheel returns the URL and SHA-256 digest of the CLI's Linux wheel for the
@@ -197,13 +214,13 @@ func findLinuxWheel(ctx context.Context, indexURL *url.URL, architecture, versio
 		return nil, "", fmt.Errorf("failed to read the databricks package page from %s: %w", indexURL.Host, err)
 	}
 
-	machine := wheelMachines[architecture]
+	wheelName := linuxWheelName(version, architecture)
 	// The page can list a wheel more than once; any copy with a digest can be verified.
 	undigested := ""
 	for _, href := range hrefs {
 		// Links are relative to the page, which redirects may have moved.
 		wheelURL, err := resp.Request.URL.Parse(href)
-		if err != nil || !isLinuxWheel(path.Base(wheelURL.Path), version, machine) {
+		if err != nil || path.Base(wheelURL.Path) != wheelName {
 			continue
 		}
 		digest, ok := strings.CutPrefix(wheelURL.Fragment, "sha256=")
@@ -224,25 +241,7 @@ func findLinuxWheel(ctx context.Context, indexURL *url.URL, architecture, versio
 	if undigested != "" {
 		return nil, "", fmt.Errorf("%s lists no SHA-256 digest for %s, so it cannot be verified", indexURL.Host, undigested)
 	}
-	return nil, "", fmt.Errorf("%s has no Linux %s wheel of databricks %s", indexURL.Host, machine, version)
-}
-
-// isLinuxWheel reports whether fileName is the CLI wheel for the version and Linux machine.
-// Its platform part is a compressed tag set, such as
-// manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64 (see tools/build_cli_wheels.py).
-// https://packaging.python.org/en/latest/specifications/binary-distribution-format/#file-name-convention
-func isLinuxWheel(fileName, version, machine string) bool {
-	info, err := patchwheel.ParseWheelFilename(fileName)
-	if err != nil || info.Distribution != pypiProject || info.Version != version {
-		return false
-	}
-	platforms := info.Tags[len(info.Tags)-1]
-	for tag := range strings.SplitSeq(platforms, ".") {
-		if (strings.HasPrefix(tag, "manylinux") || strings.HasPrefix(tag, "musllinux")) && strings.HasSuffix(tag, "_"+machine) {
-			return true
-		}
-	}
-	return false
+	return nil, "", fmt.Errorf("%s does not list %s", indexURL.Host, wheelName)
 }
 
 // anchorHrefs returns the href of every anchor on an index page.

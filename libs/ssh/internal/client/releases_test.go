@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -294,7 +296,7 @@ func TestWithPyPIFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var calls []string
 			getRelease := withPyPIFallback(provider("github", tt.githubErr, &calls), provider("pypi", tt.pypiErr, &calls))
-			ctx, cancel := context.WithCancel(pipConfigContext(t, "", ""))
+			ctx, cancel := context.WithCancel(sshIndexContext(t, ""))
 			defer cancel()
 			if tt.canceled {
 				cancel()
@@ -335,35 +337,60 @@ func TestWithPyPIFallbackSkipsGitHubOnceItFails(t *testing.T) {
 	assert.Equal(t, []string{"github amd64", "pypi amd64", "pypi arm64"}, calls)
 }
 
+// The fallback is announced once, at the default log level, with the host of the index and
+// without the GitHub error, which can quote the signed URL of a redirect.
+func TestWithPyPIFallbackWarnsWhichIndexIsUsed(t *testing.T) {
+	github := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return nil, errors.New("failed to download https://release-assets.test/cli.zip?sig=signed-token: HTTP 403")
+	}
+	pypi := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(architecture)), nil
+	}
+
+	var logs bytes.Buffer
+	ctx := sshIndexContext(t, "https://user:secret@pypi-mirror.test/simple")
+	ctx = log.NewContext(ctx, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	getRelease := withPyPIFallback(github, pypi)
+	for _, arch := range []string{"amd64", "arm64"} {
+		release, err := getRelease(ctx, arch, testWheelVersion, "")
+		require.NoError(t, err)
+		require.NoError(t, release.Close())
+	}
+
+	assert.Equal(t, 1, strings.Count(logs.String(), "Taking the SSH server binary from the Python package index at pypi-mirror.test instead"), logs.String())
+	assert.NotContains(t, logs.String(), "signed-token")
+	assert.NotContains(t, logs.String(), "secret")
+}
+
 func TestWithPyPIFallbackNamesWhatToAllow(t *testing.T) {
 	failing := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 		return nil, errors.New("blocked")
 	}
 
 	tests := []struct {
-		name        string
-		pipIndexURL string
-		wantErr     string
+		name     string
+		indexURL string
+		wantErr  string
 	}{
 		{
 			name: "no index configured",
 			wantErr: "Downloading it from the Python package index failed too: blocked\n\n" +
 				"The SSH tunnel uploads the Linux build of the Databricks CLI to your workspace. " +
 				"Allow access to GitHub (github.com, release-assets.githubusercontent.com) or PyPI " +
-				"(pypi.org, files.pythonhosted.org), or set PIP_INDEX_URL, or index-url in your per-user pip config, " +
-				"to an HTTPS PyPI mirror that serves the databricks package",
+				"(pypi.org, files.pythonhosted.org), or set DATABRICKS_SSH_PYPI_INDEX_URL " +
+				"to an HTTPS PyPI mirror that you trust to serve the databricks package",
 		},
 		{
-			name:        "mirror configured",
-			pipIndexURL: "https://pypi-mirror.test/simple",
+			name:     "mirror configured",
+			indexURL: "https://pypi-mirror.test/simple",
 			wantErr: "Allow access to GitHub (github.com, release-assets.githubusercontent.com), or check that the " +
-				"HTTPS package index set by PIP_INDEX_URL, or index-url in your per-user pip config, serves the databricks package",
+				"HTTPS package index set by DATABRICKS_SSH_PYPI_INDEX_URL serves the databricks package",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := pipConfigContext(t, tt.pipIndexURL, "")
+			ctx := sshIndexContext(t, tt.indexURL)
 			_, err := withPyPIFallback(failing, failing)(ctx, "amd64", testWheelVersion, "")
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
@@ -376,7 +403,7 @@ func TestWithPyPIFallbackNamesWhatToAllow(t *testing.T) {
 func TestUploadReleasesFromPyPI(t *testing.T) {
 	binaries := testBinaries()
 	index := newTestIndex(t, testIndexFiles(t, binaries), testIndexOptions{})
-	ctx := pipConfigContext(t, index.URL+"/simple", "")
+	ctx := sshIndexContext(t, index.URL+"/simple")
 
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
