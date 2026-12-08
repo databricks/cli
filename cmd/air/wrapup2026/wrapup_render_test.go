@@ -162,7 +162,7 @@ func TestWrapCardsUseReadableNames(t *testing.T) {
 					expected = card.kicker
 				}
 				if tc.fallback {
-					expected = "Your longest run"
+					expected = "on 64 × H100"
 					if card.kind == cardTitle {
 						expected = "Hey, here's your"
 					}

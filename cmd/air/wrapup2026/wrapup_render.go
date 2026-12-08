@@ -462,7 +462,7 @@ func renderWrapCard(card wrapCard, page, total int) (*canvas, error) {
 		card.kicker = "Hey, here's your"
 	}
 	if card.kind == cardLongestRun && !fontSupportsText(fonts.display, card.label) {
-		card.label = "Your longest run"
+		card.label = card.hardwareLabel
 	}
 	cb := &cardBuilder{c: newCanvas(cardSize, cardSize), fonts: fonts, style: cardStyles[card.kind], card: card}
 	cb.avoid = []image.Rectangle{image.Rect(0, 0, cardSize, 160), image.Rect(0, 950, cardSize, cardSize)}

@@ -275,17 +275,25 @@ func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 	p, out, colorOn := airio.NewPalette(ctx, out)
 	s := r.Stats
 
-	fmt.Fprintln(out, p.Border.Bold(true).Render(fmt.Sprintf("Your %d in a wrap, %s", s.Year, s.UserDisplayName)))
+	title := fmt.Sprintf("Your %d in a wrap", s.Year)
+	if name := strings.TrimSpace(s.UserDisplayName); name != "" {
+		title += ", " + name
+	}
+	fmt.Fprintln(out, p.Border.Bold(true).Render(title))
 	fmt.Fprintln(out)
 	rows := [][2]string{{"Workloads launched", formatCount(s.TotalRuns)}}
 	if h := s.TotalGPUHours; h != nil {
 		rows = append(rows, [2]string{"GPU hours (est.)", formatGPUHours(*h)}, [2]string{"GPU types tried", strconv.Itoa(s.DistinctGPUTypes)})
 	}
-	if g := s.FavoriteGPU; g != nil {
+	if g := s.FavoriteGPU; g != nil && g.GPUType != "" {
 		rows = append(rows, [2]string{"Favorite GPU", fmt.Sprintf("%s (%.0f%% of GPU hours)", g.GPUType, g.GPUHoursShare*100)})
 	}
 	if l := s.LongestRun; l != nil {
-		rows = append(rows, [2]string{"Longest run", formatRunLength(l.DurationSeconds) + ", " + longestRunLabel(l.Name, l)})
+		value := formatRunLength(l.DurationSeconds)
+		if label := longestRunLabel(l.Name, l); label != "" {
+			value += ", " + label
+		}
+		rows = append(rows, [2]string{"Longest run", value})
 	}
 	if peak := s.PeakConcurrent; peak != nil {
 		rows = append(rows, [2]string{"Peak GPUs at once", formatCount(*peak)})

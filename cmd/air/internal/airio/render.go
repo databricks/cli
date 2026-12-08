@@ -8,8 +8,8 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 )
 
-// Palette holds the lipgloss styles for the single-run view. Two layers: a
-// neutral ramp for chrome and text, and an accent palette for syntax and data.
+// Palette holds the shared air terminal styles, with neutrals for labels and
+// content and accents for syntax, status and recap results.
 // Styles emit full color; write them through the writer returned by NewPalette
 // to honor the target's color profile (--no-color / non-TTY strips escapes).
 type Palette struct {

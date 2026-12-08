@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
@@ -269,8 +270,14 @@ func TestWrapSummaryColorProfile(t *testing.T) {
 			assert.Contains(t, out.String(), "Open the folder:")
 			assert.Contains(t, out.String(), "https://workspace.test/browse/folders/42?o=7")
 			if tc.color {
-				assert.Contains(t, out.String(), "\x1b[")
-				assert.Contains(t, out.String(), "\x1b]8;;https://workspace.test/browse/folders/42?o=7")
+				p, _, _ := airio.NewPalette(ctx, target)
+				renderer, _ := cmdio.NewRenderer(ctx, target)
+				title := "Your 2026 in a wrap, " + s.UserDisplayName
+				styledTitle := renderer.Render(p.Border.Bold(true).Render(title))
+				require.NotEqual(t, title, styledTitle)
+				assert.Contains(t, out.String(), styledTitle)
+				url := "https://workspace.test/browse/folders/42?o=7"
+				assert.Contains(t, out.String(), renderer.Render(airio.Link(true, p.Blue, url, url)))
 			} else {
 				assert.NotContains(t, out.String(), "\x1b", "the entire summary must pass through the profile writer")
 			}

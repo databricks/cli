@@ -76,6 +76,42 @@ func TestLongestRunCopyAtOneHour(t *testing.T) {
 	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", buildWrapCards(&s, fallbackPersona)[4].subline)
 }
 
+func TestLongestRunLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  longestRun
+		want string
+	}{
+		{
+			name: "no name or hardware",
+		},
+		{
+			name: "hardware without a name",
+			run:  longestRun{GPUType: "H100", GPUCount: 8},
+			want: "on 8 × H100",
+		},
+		{
+			name: "whitespace name",
+			run:  longestRun{Name: " \t", GPUType: "H100", GPUCount: 8},
+			want: "on 8 × H100",
+		},
+		{
+			name: "name and hardware",
+			run:  longestRun{Name: "train", GPUType: "H100", GPUCount: 8},
+			want: "train on 8 × H100",
+		},
+		{
+			name: "incomplete hardware",
+			run:  longestRun{Name: "train", GPUCount: 8},
+			want: "train",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, longestRunLabel(tc.run.Name, &tc.run))
+		})
+	}
+}
+
 func TestWrapFormatting(t *testing.T) {
 	assert.Equal(t, "1,234,567", formatCount(1234567))
 	assert.Equal(t, "18,433", formatGPUHours(18432.5))

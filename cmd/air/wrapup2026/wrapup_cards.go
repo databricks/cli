@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -49,6 +50,8 @@ type wrapCard struct {
 	value   string
 	label   string
 	subline string
+	// hardwareLabel keeps known hardware when the run name cannot be rendered.
+	hardwareLabel string
 	// persona is the persona ID, which picks the persona card's illustration.
 	persona string
 }
@@ -116,22 +119,31 @@ func runsQuip(m *busiestMonth) string {
 
 // longestRunLabel names the run and, when known, its hardware.
 func longestRunLabel(name string, r *longestRun) string {
-	if r.GPUCount == 0 {
+	name = strings.TrimSpace(name)
+	if r.GPUCount == 0 || r.GPUType == "" {
 		return name
 	}
-	return fmt.Sprintf("%s on %d × %s", name, r.GPUCount, r.GPUType)
+	hardware := fmt.Sprintf("on %d × %s", r.GPUCount, r.GPUType)
+	if name == "" {
+		return hardware
+	}
+	return name + " " + hardware
 }
 
 // buildWrapCards lays out the deck: a title card, one card per stat, and the
 // persona card last. A stat the recap has no data for gets no card, so no card
 // shows a made-up value.
 func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
+	greeting := "Hey, here's your"
+	if name := strings.TrimSpace(s.UserDisplayName); name != "" {
+		greeting = "Hey " + name + ", here's your"
+	}
 	cards := []wrapCard{
 		{
 			kind:    cardTitle,
 			slug:    "title",
 			header:  wrapTitleHeader,
-			kicker:  "Hey " + s.UserDisplayName + ", here's your",
+			kicker:  greeting,
 			value:   strconv.Itoa(s.Year),
 			label:   "IN A WRAP",
 			subline: "Your AI Runtime highlights. Let's go.",
@@ -155,7 +167,7 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			subline: gpuTimeQuip(*h),
 		})
 	}
-	if g := s.FavoriteGPU; g != nil {
+	if g := s.FavoriteGPU; g != nil && g.GPUType != "" {
 		cards = append(cards, wrapCard{
 			kind:    cardFavoriteGPU,
 			slug:    "favorite-gpu",
@@ -172,13 +184,14 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			subline = "Big ideas on powerful compute"
 		}
 		cards = append(cards, wrapCard{
-			kind:    cardLongestRun,
-			slug:    "longest-run",
-			header:  wrapCardHeader,
-			kicker:  "Your longest run",
-			value:   formatRunLength(r.DurationSeconds),
-			label:   longestRunLabel(ansi.Truncate(r.Name, maxCardRunNameRunes, "…"), r),
-			subline: subline,
+			kind:          cardLongestRun,
+			slug:          "longest-run",
+			header:        wrapCardHeader,
+			kicker:        "Your longest run",
+			value:         formatRunLength(r.DurationSeconds),
+			label:         longestRunLabel(ansi.Truncate(r.Name, maxCardRunNameRunes, "…"), r),
+			hardwareLabel: longestRunLabel("", r),
+			subline:       subline,
 		})
 	}
 	if peak := s.PeakConcurrent; peak != nil {

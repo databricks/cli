@@ -50,3 +50,7 @@ musterr trace $CLI air run --open
 title "missing run names and GPU labels still render a recap"
 trace $CLI air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json > LOG.empty-labels.json
 gron.py --noindex LOG.empty-labels.json | grep '\.data\.cards\[\]\.name = '
+
+title "unnamed longest runs have clean text summaries"
+trace $CLI air run --wrap-up-2026 --wrap-stats-file empty-labels.json
+trace $CLI air run --wrap-up-2026 --wrap-stats-file unnamed-hardware.json

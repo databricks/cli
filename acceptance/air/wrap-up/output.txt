@@ -152,6 +152,39 @@ Error: --open only applies with --wrap-up-2026
 >>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json
 json.data.cards[].name = "01-title.png";
 json.data.cards[].name = "02-runs.png";
-json.data.cards[].name = "03-favorite-gpu.png";
-json.data.cards[].name = "04-longest-run.png";
-json.data.cards[].name = "05-persona.png";
+json.data.cards[].name = "03-longest-run.png";
+json.data.cards[].name = "04-persona.png";
+
+=== unnamed longest runs have clean text summaries
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json
+Rendering your recap cards...
+Saving cards to your workspace...
+Your 2026 in a wrap
+
+  Workloads launched   1
+  Longest run          1h
+
+These stats come from a stats file.
+
+You are a Rising Trailblazer
+  Every frontier model started with a first run. Explore what you can build next with databricks air.
+
+Saved 4 recap cards and an overview to your workspace
+Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file unnamed-hardware.json
+Rendering your recap cards...
+Saving cards to your workspace...
+Your 2026 in a wrap
+
+  Workloads launched   1
+  Longest run          1h, on 8 × H100
+
+These stats come from a stats file.
+
+You are a Rising Trailblazer
+  Every frontier model started with a first run. Explore what you can build next with databricks air.
+
+Saved 4 recap cards and an overview to your workspace
+Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
