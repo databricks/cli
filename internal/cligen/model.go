@@ -258,8 +258,8 @@ type EntityJSON struct {
 	RequiredRequestBodyFields []*FieldJSON `json:"required_request_body_fields,omitempty"`
 }
 
-// PaginationJSON backs .Pagination. Pagination fields are matched against
-// AllFields by Name in the template, so no pointer identity is required.
+// PaginationJSON backs .Pagination. MethodJSON.isPaginationField matches pagination
+// fields against AllFields by Name, so no pointer identity is required.
 type PaginationJSON struct {
 	Token      *TokenJSON `json:"token,omitempty"`
 	Offset     *FieldJSON `json:"offset,omitempty"`

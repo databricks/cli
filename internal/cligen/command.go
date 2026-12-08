@@ -153,8 +153,8 @@ func (m *MethodJSON) isPaginationField(f *FieldJSON) bool {
 		m.Path == clusterEvents && (f.Name == "offset" || f.Name == "limit")
 }
 
-// flagRequest returns the message whose fields the command's flags and positional
-// arguments set: the request, or the message of its request body field.
+// flagRequest returns the message that service.go.tmpl calls $request: that of m's
+// request body field, or else m's request.
 func (m *MethodJSON) flagRequest() *EntityJSON {
 	if m.RequestBodyField != nil {
 		return m.RequestBodyField.Entity

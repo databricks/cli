@@ -299,14 +299,12 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			{{- range $arg, $field := .RequiredPositionalArguments}}
 				{{- template "args-scan" (dict "Arg" $arg "Field" $field "Method" $method "HasIdPrompt" $hasIdPrompt)}}
 			{{- end -}}
-			{{- range .AllFields -}}
-			{{- if and (not .Required) (not .IsComputed) (not .IsOutputOnly)}}
-				{{if or .Entity.IsDuration .Entity.IsTimestamp .Entity.IsFieldMask}}
-			        if {{.CamelName}}Param != "" {
-						{{template "parse-well-known-type" (dict "Method" $method "Field" . "SourceValue" (printf "%sParam" .CamelName))}}
+			{{- range .FieldFlags}}
+				{{if .Param}}
+			        if {{.Field.CamelName}}Param != "" {
+						{{template "parse-well-known-type" (dict "Method" $method "Field" .Field "SourceValue" (printf "%sParam" .Field.CamelName))}}
 				    }
 				{{- end -}}
-			{{- end -}}
 			{{- end -}}
 			{{- if and $canUseJson $hasSingleRequiredRequestBodyFieldWithPrompt }}
 			}
