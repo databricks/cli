@@ -80,9 +80,13 @@ For every new type, function, flag, env var, config field, or code path:
   the comment lists, and check that the parity test has an input that
   exercises the change.
 - When the change deletes or renames something comments refer to by name
-  (a `Badness` entry in `test.toml`, a TODO, an issue link), grep for the
-  comments that point at it ("see the test's Badness note"). The pointer
-  is outside the diff, and the change leaves it dangling.
+  (a `Badness` entry in `test.toml`, a `Cloud = false` line or an
+  `EnvMatrixExclude` entry that disables a test, a TODO, an issue link),
+  grep for the comments that point at it ("see the test's Badness note").
+  Pointers often name the test instead ("tracked by
+  bundle/dms/empty-grants"), so also grep the test's directory path
+  outside that directory. The pointer is outside the diff, and the change
+  leaves it dangling.
 - For every new option, flag or branch, find the concrete input that makes
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
