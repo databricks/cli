@@ -22,6 +22,10 @@ import (
 
 func TestCheckResourcesModifiedRemotely(t *testing.T) {
 	for _, resourceType := range []string{"dashboards", "genie_agents"} {
+		kind := "dashboard"
+		if resourceType == "genie_agents" {
+			kind = "genie agent"
+		}
 		for _, testCase := range []struct {
 			name         string
 			baseline     string
@@ -95,7 +99,7 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				name:         "remote omits etag",
 				baseline:     "v1",
 				wantSeverity: diag.Error,
-				wantSummary:  "failed to read remote etag",
+				wantSummary:  "failed to get",
 			},
 		} {
 			t.Run(resourceType+"/"+testCase.name, func(t *testing.T) {
@@ -126,8 +130,6 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 					if resourceType == "dashboards" {
 						client.GetMockLakeviewAPI().EXPECT().Get(mock.Anything, dashboards.GetDashboardRequest{DashboardId: "id1"}).
 							Return(&dashboards.Dashboard{Etag: testCase.remoteEtag}, testCase.getError).Once()
-						client.GetMockLakeviewAPI().EXPECT().GetPublished(mock.Anything, dashboards.GetPublishedDashboardRequest{DashboardId: "id1"}).
-							Return(nil, apierr.ErrResourceDoesNotExist).Once()
 					} else {
 						client.GetMockGenieAgentsAPI().EXPECT().GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/id1"}).
 							Return(&genieagents.GenieAgent{Etag: testCase.remoteEtag}, testCase.getError).Once()
@@ -140,7 +142,12 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				} else {
 					require.Len(t, diagnostics, 1)
 					assert.Contains(t, diagnostics[0].Summary, testCase.wantSummary)
-					assert.Contains(t, diagnostics[0].Summary, key)
+					assert.Contains(t, diagnostics[0].Summary, kind+` "resource"`)
+					if testCase.wantSummary == "has been modified remotely" {
+						assert.Equal(t, kind+` "resource" has been modified remotely`, diagnostics[0].Summary)
+						assert.Contains(t, diagnostics[0].Detail, "These modifications are untracked and will be overwritten on deploy.")
+						assert.Contains(t, diagnostics[0].Detail, "The remote modifications will be lost.")
+					}
 					assert.Equal(t, testCase.wantSeverity, diagnostics[0].Severity)
 					assert.Equal(t, key, diagnostics[0].Paths[0].String())
 				}

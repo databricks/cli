@@ -59,6 +59,10 @@ type IResource interface {
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
 
+	// [Required for require_etag] DoReadEtag reads the current nonempty etag without
+	// fetching unrelated state needed only by planning, such as published content.
+	DoReadEtag(ctx context.Context, id string) (string, error)
+
 	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
 	// _ to satisfy the interface.
@@ -138,6 +142,7 @@ type Adapter struct {
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
+	doReadEtag         *calladapt.BoundCaller
 	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
@@ -182,6 +187,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		prepareState:            nil,
 		remapState:              nil,
 		doRefresh:               nil,
+		doReadEtag:              nil,
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
@@ -256,6 +262,12 @@ func (a *Adapter) initMethods(resource any) error {
 	a.doRefresh, err = prepareCallRequired(resource, "DoRead")
 	if err != nil {
 		return err
+	}
+	if a.resourceConfig.RequireEtag {
+		a.doReadEtag, err = prepareCallRequired(resource, "DoReadEtag")
+		if err != nil {
+			return fmt.Errorf("require_etag: %w", err)
+		}
 	}
 
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
@@ -589,6 +601,14 @@ func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+func (a *Adapter) DoReadEtag(ctx context.Context, id string) (string, error) {
+	outs, err := a.doReadEtag.Call(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // HasDoDelete reports whether the resource implements DoDelete. When false, the

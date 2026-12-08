@@ -18,6 +18,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/atomicfile"
@@ -1046,7 +1047,7 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 		resourceType := config.GetResourceTypeFromKey(key)
 
 		var etag string
-		if len(entry.State) > 0 {
+		if dresources.GetResourceConfig(resourceType).RequireEtag && len(entry.State) > 0 {
 			var holder struct {
 				Etag string `json:"etag"`
 			}

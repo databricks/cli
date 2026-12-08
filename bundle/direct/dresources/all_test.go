@@ -1115,6 +1115,11 @@ func TestAll(t *testing.T) {
 	require.Len(t, m, len(SupportedResources))
 }
 
+func TestRequireEtagRequiresEtagReader(t *testing.T) {
+	_, err := NewAdapter((*ResourceJob)(nil), "dashboards", nil)
+	assert.EqualError(t, err, "require_etag: DoReadEtag method not found")
+}
+
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
 	ignoreFields   map[string]bool

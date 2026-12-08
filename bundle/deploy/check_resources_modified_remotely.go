@@ -2,10 +2,13 @@ package deploy
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/diag"
@@ -30,13 +33,21 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 		return nil
 	}
 
-	var diags diag.Diagnostics
+	var groups []config.ResourceGroup
 	for _, group := range b.Config.Resources.AllResources() {
 		resourceType := group.Description.PluralName
-		if len(group.Resources) == 0 || !dresources.GetResourceConfig(resourceType).RequireEtag {
-			continue
+		if len(group.Resources) > 0 && dresources.GetResourceConfig(resourceType).RequireEtag {
+			groups = append(groups, group)
 		}
-		state := b.DeploymentBundle.ExportState(ctx)
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+
+	state := b.DeploymentBundle.ExportState(ctx)
+	var diags diag.Diagnostics
+	for _, group := range groups {
+		resourceType := group.Description.PluralName
 		adapter, err := dresources.NewAdapter(dresources.SupportedResources[resourceType], resourceType, b.WorkspaceClient(ctx))
 		if err != nil {
 			diags = diags.Extend(diag.FromErr(err))
@@ -49,20 +60,14 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 			if baseline.ETag == "" {
 				continue
 			}
-			remote, err := adapter.DoRead(ctx, baseline.ID)
+			etag, err := adapter.DoReadEtag(ctx, baseline.ID)
 			if apierr.IsMissing(err) {
 				continue
 			}
 			if err != nil {
-				diagnostic := diag.Errorf("failed to get %s: %v", key, err)
-				diagnostic[0].Paths = []*structpath.PathNode{path}
-				diagnostic[0].Locations = b.Config.GetLocationsOf(path)
-				diags = diags.Extend(diagnostic)
-				continue
-			}
-			etag, err := dresources.RemoteEtag(remote)
-			if err != nil {
-				diagnostic := diag.Errorf("failed to read remote etag for %s: %v", key, err)
+				kind := strings.ReplaceAll(group.Description.SingularName, "_", " ")
+				diagnostic := diag.Errorf("failed to get %s %q", kind, name)
+				diagnostic[0].Detail = err.Error()
 				diagnostic[0].Paths = []*structpath.PathNode{path}
 				diagnostic[0].Locations = b.Config.GetLocationsOf(path)
 				diags = diags.Extend(diagnostic)
@@ -78,13 +83,24 @@ func checkEtagConsent(b *bundle.Bundle, path *structpath.PathNode, baseline, eta
 	if b.Config.Bundle.Force || baseline == "" || baseline == etag {
 		return nil
 	}
+	resourceType := config.GetResourceTypeFromKey(path.String())
+	kind := strings.ReplaceAll(config.SupportedResources()[resourceType].SingularName, "_", " ")
+	name, _ := path.StringKey()
 	var diagnostic diag.Diagnostics
 	if isPlan {
-		diagnostic = diag.Warningf("%s has been modified remotely since the last bundle deployment", path)
+		diagnostic = diag.Warningf("%s %q has been modified remotely", kind, name)
 	} else {
-		diagnostic = diag.Errorf("%s has been modified remotely since the last bundle deployment", path)
+		diagnostic = diag.Errorf("%s %q has been modified remotely", kind, name)
 	}
-	diagnostic[0].Detail = "Review the remote changes before deploying. To overwrite them with the planned configuration, use --force." + agent.AgentNotice()
+	diagnostic[0].Detail = fmt.Sprintf(""+
+		"This %s has been modified remotely since the last bundle deployment.\n"+
+		"These modifications are untracked and will be overwritten on deploy.\n"+
+		"\n"+
+		"Make sure that the local %s definition matches what you intend to deploy\n"+
+		"before proceeding with the deployment.\n"+
+		"\n"+
+		"To overwrite the remote changes with your local version, use --force.\n"+
+		"The remote modifications will be lost.", kind, kind) + agent.AgentNotice()
 	diagnostic[0].Paths = []*structpath.PathNode{path}
 	diagnostic[0].Locations = b.Config.GetLocationsOf(path)
 	return diagnostic

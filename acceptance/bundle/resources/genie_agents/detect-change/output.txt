@@ -32,49 +32,84 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Repeated plans keep warning about the remote edit
 
 >>> [CLI] bundle plan
-Warning: resources.genie_agents.agent has been modified remotely since the last bundle deployment
+Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 update genie_agents.agent
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan
-Warning: resources.genie_agents.agent has been modified remotely since the last bundle deployment
+Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 update genie_agents.agent
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> musterr [CLI] bundle deploy
-Error: resources.genie_agents.agent has been modified remotely since the last bundle deployment
+Error: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 >>> [CLI] bundle plan -o json
-Warning: resources.genie_agents.agent has been modified remotely since the last bundle deployment
+Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 >>> musterr [CLI] bundle deploy --plan plan.json
-Error: resources.genie_agents.agent has been modified remotely since the last bundle deployment
+Error: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:13:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 === Explicit overwrite restores the bundle definition

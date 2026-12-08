@@ -82,7 +82,18 @@ func (*ResourceDashboard) PrepareState(input *resources.Dashboard) *DashboardSta
 	}
 }
 
-func (r *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardState, error) {
+func (resource *ResourceDashboard) DoReadEtag(ctx context.Context, id string) (string, error) {
+	dashboard, err := resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: id})
+	if err != nil {
+		return "", err
+	}
+	if dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return "", apierr.ErrNotFound
+	}
+	return RemoteEtag(dashboard)
+}
+
+func (resource *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardState, error) {
 	var dashboard *dashboards.Dashboard
 	var publishedDashboard *dashboards.PublishedDashboard
 	var publishedErr error
@@ -91,7 +102,7 @@ func (r *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardSt
 
 	g.Go(func() error {
 		var err error
-		dashboard, err = r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{
+		dashboard, err = resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{
 			DashboardId: id,
 		})
 		return err
@@ -99,7 +110,7 @@ func (r *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardSt
 
 	g.Go(func() error {
 		var err error
-		publishedDashboard, err = r.client.Lakeview.GetPublished(ctx, dashboards.GetPublishedDashboardRequest{
+		publishedDashboard, err = resource.client.Lakeview.GetPublished(ctx, dashboards.GetPublishedDashboardRequest{
 			DashboardId: id,
 		})
 		// Store error but don't fail - dashboard might be unpublished
@@ -210,7 +221,7 @@ func prepareDashboardRequest(config *DashboardState) (dashboards.Dashboard, erro
 	return dashboard, nil
 }
 
-func (r *ResourceDashboard) publishDashboard(ctx context.Context, id string, config *DashboardState) (*dashboards.PublishedDashboard, error) {
+func (resource *ResourceDashboard) publishDashboard(ctx context.Context, id string, config *DashboardState) (*dashboards.PublishedDashboard, error) {
 	// embed_credentials as a zero valued default in resourcemutator/resource_mutator.go.
 	// Thus we always need to include it in the ForceSendFields list to ensure that it is sent to the server.
 	forceSendFields := utils.FilterFields[dashboards.PublishRequest](config.ForceSendFields)
@@ -218,7 +229,7 @@ func (r *ResourceDashboard) publishDashboard(ctx context.Context, id string, con
 		forceSendFields = append(forceSendFields, "EmbedCredentials")
 	}
 
-	return r.client.Lakeview.Publish(ctx, dashboards.PublishRequest{
+	return resource.client.Lakeview.Publish(ctx, dashboards.PublishRequest{
 		DashboardId:      id,
 		EmbedCredentials: config.EmbedCredentials,
 		WarehouseId:      config.WarehouseId,
@@ -262,14 +273,14 @@ func responseToState(createOrUpdateResp *dashboards.Dashboard, publishResp *dash
 	}
 }
 
-func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState) (string, *DashboardState, error) {
+func (resource *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState) (string, *DashboardState, error) {
 	dashboard, err := prepareDashboardRequest(config)
 	if err != nil {
 		return "", nil, err
 	}
 
 	create := func(ctx context.Context) (*dashboards.Dashboard, error) {
-		return r.client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{
+		return resource.client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{
 			Dashboard:      dashboard,
 			DatasetCatalog: config.DatasetCatalog,
 			DatasetSchema:  config.DatasetSchema,
@@ -283,14 +294,14 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	// The API returns 404 if the parent directory doesn't exist.
 	// If the parent directory doesn't exist, create it and try again.
 	if err != nil && apierr.IsMissing(err) {
-		err = r.client.Workspace.MkdirsByPath(ctx, config.ParentPath)
+		err = resource.client.Workspace.MkdirsByPath(ctx, config.ParentPath)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to create parent directory: %w", err)
 		}
 		createResp, err = create(ctx)
 	}
 	if err != nil && config.ParentPath != "" {
-		createResp, err = r.recoverFailedCreate(ctx, config, start, create, err)
+		createResp, err = resource.recoverFailedCreate(ctx, config, start, create, err)
 	}
 	if err != nil {
 		return "", nil, err
@@ -306,14 +317,14 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		// publish here instead of trashing the new dashboard. Publishing the same draft again is
 		// harmless, so a publish that landed despite the error can be repeated.
 		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
-			return r.publishDashboard(ctx, createResp.DashboardId, config)
+			return resource.publishDashboard(ctx, createResp.DashboardId, config)
 		})
 		if err != nil {
 			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
 			// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
 			// would fail with ALREADY_EXISTS on its path.
 			deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
-				return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
+				return resource.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
 					DashboardId: createResp.DashboardId,
 				})
 			})
@@ -337,20 +348,20 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 // stored as the workspace file <parent_path>/<display_name>.lvdash.json, so the API rejects a
 // second dashboard with the same display name in the same folder, and the file names the
 // dashboard to look up.
-func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *DashboardState, start time.Time, create func(context.Context) (*dashboards.Dashboard, error), createErr error) (*dashboards.Dashboard, error) {
+func (resource *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *DashboardState, start time.Time, create func(context.Context) (*dashboards.Dashboard, error), createErr error) (*dashboards.Dashboard, error) {
 	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
 	return recoverCreate(ctx, createRecovery[dashboards.Dashboard, *dashboards.Dashboard]{
 		name:  "dashboard " + filePath,
 		start: start,
 		get: func(ctx context.Context) (*dashboards.Dashboard, error) {
-			info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
+			info, err := resource.client.Workspace.GetStatusByPath(ctx, filePath)
 			if err != nil {
 				return nil, err
 			}
 			if info.ObjectType != workspace.ObjectTypeDashboard || info.ResourceId == "" {
 				return nil, fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
 			}
-			return r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
+			return resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
 		},
 		createTime: func(found *dashboards.Dashboard) (time.Time, bool) {
 			created, err := time.Parse(time.RFC3339, found.CreateTime)
@@ -363,7 +374,7 @@ func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *Das
 	}, createErr)
 }
 
-func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, entry *PlanEntry) (*DashboardState, error) {
+func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, entry *PlanEntry) (*DashboardState, error) {
 	dashboard, err := prepareDashboardRequest(config)
 	if err != nil {
 		return nil, err
@@ -376,11 +387,7 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	if config.successfulUpdateEtag != "" {
 		dashboard.Etag = config.successfulUpdateEtag
 	} else {
-		var remoteState any
-		if entry != nil {
-			remoteState = entry.RemoteState
-		}
-		dashboard.Etag, err = RemoteEtag(remoteState)
+		dashboard.Etag, err = RemoteEtag(entry.RemoteState)
 		if err != nil {
 			return nil, fmt.Errorf("cannot update dashboard without a planned etag: %w", err)
 		}
@@ -388,7 +395,7 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 
 	// TODO: if the only thing that changed was "published", we can skip Update()?
 
-	updateResp, err := r.client.Lakeview.Update(ctx, dashboards.UpdateDashboardRequest{
+	updateResp, err := resource.client.Lakeview.Update(ctx, dashboards.UpdateDashboardRequest{
 		DashboardId:    id,
 		Dashboard:      dashboard,
 		DatasetCatalog: config.DatasetCatalog,
@@ -399,9 +406,9 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	if err != nil {
 		var recovered bool
 		updateResp, recovered = recoverEtagWrite(ctx, dashboard.Etag, err, func(ctx context.Context) (*dashboards.Dashboard, error) {
-			return r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: id})
+			return resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: id})
 		}, func(remote *dashboards.Dashboard) bool {
-			return remote != nil && remote.Etag != dashboard.Etag && dashboardUpdateMatches(remote, dashboard, config.DatasetCatalog, config.DatasetSchema)
+			return remote.Etag != dashboard.Etag && dashboardUpdateMatches(remote, dashboard, config.DatasetCatalog, config.DatasetSchema)
 		})
 		if !recovered {
 			return nil, err
@@ -415,7 +422,7 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = r.publishDashboard(ctx, id, config)
+		publishResp, err = resource.publishDashboard(ctx, id, config)
 		if err != nil {
 			// TODO: store partial state with published=false?
 			return nil, err
@@ -426,9 +433,6 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 }
 
 func dashboardUpdateMatches(remote *dashboards.Dashboard, desired dashboards.Dashboard, datasetCatalog, datasetSchema string) bool {
-	if remote == nil {
-		return false
-	}
 	return remote.DisplayName == desired.DisplayName &&
 		ensureWorkspacePrefix(remote.ParentPath) == ensureWorkspacePrefix(desired.ParentPath) &&
 		remote.WarehouseId == desired.WarehouseId &&
@@ -444,13 +448,17 @@ func dashboardSerializedContentMatches(remote, desired, datasetCatalog, datasetS
 	if !ok {
 		return false
 	}
+	// Lakeview's undocumented page default applies only when pageType is absent.
 	if pages, ok := desiredObject["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageObject, ok := page.(map[string]any); ok {
-				pageObject["pageType"] = "PAGE_TYPE_CANVAS"
+				if _, exists := pageObject["pageType"]; !exists {
+					pageObject["pageType"] = "PAGE_TYPE_CANVAS"
+				}
 			}
 		}
 	}
+	// Lakeview stores request-level catalog/schema overrides on every dataset (undocumented).
 	if datasets, ok := desiredObject["datasets"].([]any); ok {
 		for _, dataset := range datasets {
 			if datasetObject, ok := dataset.(map[string]any); ok {
@@ -480,13 +488,13 @@ func decodeDashboardContent(serialized string) (map[string]any, bool) {
 	return content, true
 }
 
-func (r *ResourceDashboard) DoDelete(ctx context.Context, id string, _ *DashboardState) error {
-	return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
+func (resource *ResourceDashboard) DoDelete(ctx context.Context, id string, _ *DashboardState) error {
+	return resource.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
 		DashboardId: id,
 	})
 }
 
-func (r *ResourceDashboard) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *DashboardState) error {
+func (resource *ResourceDashboard) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *DashboardState) error {
 	switch path.String() {
 	case "etag":
 		// change.New is always nil for etag because it's not present in the config

@@ -279,7 +279,7 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 	result := ExportStateFromData(data)
 
 	assert.Equal(t, "v1", result["resources.dashboards.my_dash"].ETag)
-	assert.Equal(t, "v2", result["resources.dashboards.my_dash.permissions"].ETag)
+	assert.Empty(t, result["resources.dashboards.my_dash.permissions"].ETag)
 }
 
 func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
@@ -288,36 +288,52 @@ func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
 	data.State["resources.genie_agents.agent.permissions"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v2"}`)}
 	result := ExportStateFromData(data)
 	assert.Equal(t, "v1", result["resources.genie_agents.agent"].ETag)
-	assert.Equal(t, "v2", result["resources.genie_agents.agent.permissions"].ETag)
+	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
 }
 
 func TestExportStateFromDataEtag(t *testing.T) {
 	for _, testCase := range []struct {
-		name  string
-		state json.RawMessage
-		etag  string
+		name         string
+		resourceType string
+		state        json.RawMessage
+		etag         string
 	}{
 		{
-			name:  "new resource type",
-			state: json.RawMessage(`{"etag":"v1"}`),
-			etag:  "v1",
+			name:         "opted-in resource type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+			etag:         "v1",
 		},
 		{
-			name:  "nested field is not a resource token",
-			state: json.RawMessage(`{"settings":{"etag":"nested"}}`),
+			name:         "opted-out resource type",
+			resourceType: "genie_spaces",
+			state:        json.RawMessage(`{"etag":"v1"}`),
 		},
 		{
-			name:  "invalid token type",
-			state: json.RawMessage(`{"etag":42}`),
+			name:         "unknown resource type",
+			resourceType: "future_resource",
+			state:        json.RawMessage(`{"etag":"v1"}`),
 		},
 		{
-			name: "empty state",
+			name:         "nested field is not a resource token",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"settings":{"etag":"nested"}}`),
+		},
+		{
+			name:         "invalid token type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":42}`),
+		},
+		{
+			name:         "empty state",
+			resourceType: "dashboards",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			data := NewDatabase("lineage", 1)
-			data.State["resources.future_resource.resource"] = ResourceEntry{ID: "id", State: testCase.state}
-			assert.Equal(t, testCase.etag, ExportStateFromData(data)["resources.future_resource.resource"].ETag)
+			key := "resources." + testCase.resourceType + ".resource"
+			data.State[key] = ResourceEntry{ID: "id", State: testCase.state}
+			assert.Equal(t, testCase.etag, ExportStateFromData(data)[key].ETag)
 		})
 	}
 }

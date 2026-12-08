@@ -103,6 +103,8 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// RequireEtag protects unacknowledged remote edits and requires DoReadEtag,
+	// persisted deployment etags, and conditional updates using the planned etag.
 	RequireEtag bool `yaml:"require_etag,omitempty"`
 
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).

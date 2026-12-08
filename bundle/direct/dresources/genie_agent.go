@@ -65,8 +65,8 @@ func responseToGenieAgentConfig(agent *genieagents.GenieAgent) *resources.GenieA
 	return config
 }
 
-func (r *ResourceGenieAgent) DoRead(ctx context.Context, id string) (*resources.GenieAgentConfig, error) {
-	agent, err := r.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{
+func (resource *ResourceGenieAgent) DoRead(ctx context.Context, id string) (*resources.GenieAgentConfig, error) {
+	agent, err := resource.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{
 		Name: genieAgentNamePrefix + id,
 	})
 	if err != nil {
@@ -75,23 +75,31 @@ func (r *ResourceGenieAgent) DoRead(ctx context.Context, id string) (*resources.
 	return responseToGenieAgentConfig(agent), nil
 }
 
+func (resource *ResourceGenieAgent) DoReadEtag(ctx context.Context, id string) (string, error) {
+	agent, err := resource.DoRead(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return RemoteEtag(agent)
+}
+
 // DoCreate retries once after creating the default parent folder
 // (${workspace.resource_path}), which does not exist on a first deploy.
 // ResourceGenieSpace.DoCreate handles the same condition the same way.
-func (r *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.GenieAgentConfig) (string, *resources.GenieAgentConfig, error) {
+func (resource *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.GenieAgentConfig) (string, *resources.GenieAgentConfig, error) {
 	req := genieagents.CreateGenieAgentRequest{
 		GenieAgent:      config.GenieAgent,
 		GenieAgentId:    config.GenieAgentId,
 		ForceSendFields: nil,
 	}
 
-	resp, err := r.client.GenieAgents.CreateGenieAgent(ctx, req)
+	resp, err := resource.client.GenieAgents.CreateGenieAgent(ctx, req)
 	if err != nil && isMissingGenieParentPathError(err) {
-		err = r.client.Workspace.MkdirsByPath(ctx, config.ParentPath)
+		err = resource.client.Workspace.MkdirsByPath(ctx, config.ParentPath)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to create parent directory: %w", err)
 		}
-		resp, err = r.client.GenieAgents.CreateGenieAgent(ctx, req)
+		resp, err = resource.client.GenieAgents.CreateGenieAgent(ctx, req)
 	}
 	if err != nil {
 		return "", nil, err
@@ -112,17 +120,13 @@ func (r *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.Gen
 // fails if the definition was edited after planning instead of overwriting it.
 // Metadata edits do not change the etag, so they never trigger this. Drift is
 // otherwise detected on read by comparing the full config against the GET response.
-func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *resources.GenieAgentConfig, planEntry *PlanEntry) (*resources.GenieAgentConfig, error) {
-	var remoteState any
-	if planEntry != nil {
-		remoteState = planEntry.RemoteState
-	}
-	plannedEtag, err := RemoteEtag(remoteState)
+func (resource *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *resources.GenieAgentConfig, planEntry *PlanEntry) (*resources.GenieAgentConfig, error) {
+	plannedEtag, err := RemoteEtag(planEntry.RemoteState)
 	if err != nil {
 		return nil, fmt.Errorf("cannot update Genie Agent without a planned etag: %w", err)
 	}
 
-	resp, err := r.client.GenieAgents.UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+	resp, err := resource.client.GenieAgents.UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
 		GenieAgent:      config.GenieAgent,
 		Name:            genieAgentNamePrefix + id,
 		UpdateMask:      fieldmask.FieldMask{Paths: []string{"*"}},
@@ -132,7 +136,7 @@ func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *re
 	if err != nil {
 		var recovered bool
 		resp, recovered = recoverEtagWrite(ctx, plannedEtag, err, func(ctx context.Context) (*genieagents.GenieAgent, error) {
-			return r.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: genieAgentNamePrefix + id})
+			return resource.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: genieAgentNamePrefix + id})
 		}, func(remote *genieagents.GenieAgent) bool {
 			return genieAgentUpdateMatches(remote, config)
 		})
@@ -146,9 +150,6 @@ func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *re
 }
 
 func genieAgentUpdateMatches(remote *genieagents.GenieAgent, desired *resources.GenieAgentConfig) bool {
-	if remote == nil {
-		return false
-	}
 	actual := responseToGenieAgentConfig(remote)
 	return actual.DisplayName == desired.DisplayName &&
 		actual.Description == desired.Description &&
@@ -159,10 +160,10 @@ func genieAgentUpdateMatches(remote *genieagents.GenieAgent, desired *resources.
 
 // DoDelete sends no etag: using the last deployment's etag would prevent destroy
 // after a remote definition edit.
-func (r *ResourceGenieAgent) DoDelete(ctx context.Context, id string, _ *resources.GenieAgentConfig) error {
+func (resource *ResourceGenieAgent) DoDelete(ctx context.Context, id string, _ *resources.GenieAgentConfig) error {
 	// Delete moves the agent to trash; NOT_FOUND afterwards means it is gone
 	// (the trash is not readable through this API).
-	return r.client.GenieAgents.DeleteGenieAgent(ctx, genieagents.DeleteGenieAgentRequest{
+	return resource.client.GenieAgents.DeleteGenieAgent(ctx, genieagents.DeleteGenieAgentRequest{
 		Name:            genieAgentNamePrefix + id,
 		Etag:            "",
 		ForceSendFields: nil,

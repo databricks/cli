@@ -40,7 +40,7 @@ opt in. Genie Spaces do not: backend migrations can change their etag without a
 user edit. An etag field alone is not a reason to enable the policy.
 
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
-successful deployment's etag with `DoRead` before scripts or uploads. `bundle plan`
+successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
 warns about a change; `bundle deploy` rejects it unless the user passes `--force`.
 Resources removed from config and legacy state without a recorded etag are not
 treated as unacknowledged edits. Missing remote resources follow normal planning
@@ -54,14 +54,17 @@ to detect edits made between predeploy validation and planning.
 
 When onboarding another compatible resource:
 
-1. Return a nonempty top-level `etag` from `DoRead`. The shared `RemoteEtag` helper
-   accepts typed state and saved-plan maps. State export copies top-level etags
-   without a resource-name list.
+1. Return a nonempty top-level `etag` from `DoRead` and implement `DoReadEtag` for
+   the predeploy check. Read only what is needed for the token, not related state
+   such as a dashboard's published content. The shared `RemoteEtag` helper accepts
+   typed state and saved-plan maps. State export copies top-level etags for opted-in
+   resources without a resource-name list.
 2. Preserve the etag returned by a successful create or update in the state that
    the engine persists. Do not replace the deployment baseline during a later
    read-only plan. Mark server-derived etags as output-only; they are not bundle
    inputs or local configuration changes.
-3. Set `require_etag: true` in the hand-written lifecycle config. No new predeploy
+3. Set `require_etag: true` in the hand-written lifecycle config. Adapter validation
+   requires `DoReadEtag`; there is no fallback to a full `DoRead`. No new predeploy
    mutator or resource-name switch is needed.
 4. Pass the plan snapshot's etag to every conditional update. `--force` acknowledges
    changes observed before planning; it must never remove this API precondition.

@@ -55,30 +55,51 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Try to redeploy the bundle and confirm that the out of band modification is detected:
 
 >>> [CLI] bundle plan
-Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
+Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:16:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 update dashboards.file_reference
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
-Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
+Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:16:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 >>> musterr [CLI] bundle deploy
-Error: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
+Error: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:16:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 === Redeploy the bundle with the --force flag and confirm that the out of band modification is ignored:
@@ -92,19 +113,33 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 === A saved plan still requires consent to overwrite drift since the last deployment
 
 >>> [CLI] bundle plan -o json
-Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
+Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:16:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 >>> musterr [CLI] bundle deploy --plan plan_raw.json
-Error: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
+Error: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:16:7
 
-Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
 
 
 >>> [CLI] bundle deploy --plan plan_raw.json --force

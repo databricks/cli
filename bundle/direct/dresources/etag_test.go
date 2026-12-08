@@ -38,6 +38,11 @@ func TestRemoteEtag(t *testing.T) {
 			fail: true,
 		},
 		{
+			name:  "typed nil",
+			state: (*resources.GenieAgentConfig)(nil),
+			fail:  true,
+		},
+		{
 			name:  "empty",
 			state: map[string]any{"etag": ""},
 			fail:  true,
@@ -101,6 +106,12 @@ func TestRecoverEtagWrite(t *testing.T) {
 			wantReads: 1,
 		},
 		{
+			name:      "unmatched payload with unchanged etag is bounded",
+			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout},
+			remote:    map[string]any{"etag": "etag-1", "value": "concurrent"},
+			wantReads: 3,
+		},
+		{
 			name:      "permanent error is not read or adopted",
 			updateErr: &apierr.APIError{StatusCode: http.StatusBadRequest},
 			remote:    map[string]any{"etag": "etag-2", "value": "desired"},
@@ -147,4 +158,41 @@ func TestRecoverEtagWrite(t *testing.T) {
 		return map[string]any{"etag": "etag-2", "value": "desired"}, nil
 	}, func(map[string]any) bool { return true })
 	require.False(t, adopted)
+}
+
+func TestRecoverEtagWriteRejectsInvalidRemoteBeforeMatching(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		remote any
+	}{
+		{
+			name:   "nil dashboard",
+			remote: (*DashboardState)(nil),
+		},
+		{
+			name:   "nil Genie Agent",
+			remote: (*resources.GenieAgentConfig)(nil),
+		},
+		{
+			name:   "empty etag",
+			remote: &resources.GenieAgentConfig{},
+		},
+		{
+			name:   "malformed etag",
+			remote: map[string]any{"etag": 42},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			matched := false
+			remote, adopted := recoverEtagWrite(t.Context(), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (any, error) {
+				return tc.remote, nil
+			}, func(any) bool {
+				matched = true
+				return true
+			})
+			require.False(t, adopted)
+			require.Nil(t, remote)
+			require.False(t, matched)
+		})
+	}
 }

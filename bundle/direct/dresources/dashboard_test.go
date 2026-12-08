@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -29,6 +30,63 @@ func TestDashboardState_JSONSerialization_PublishedField(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(data), `"published":true`)
+}
+
+func TestDashboardDoReadEtag(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		remote    *dashboards.Dashboard
+		readErr   error
+		want      string
+		wantErr   error
+		wantError string
+	}{
+		{
+			name:   "active dashboard needs only the draft GET",
+			remote: &dashboards.Dashboard{Etag: "etag-1", LifecycleState: dashboards.LifecycleStateActive},
+			want:   "etag-1",
+		},
+		{
+			name:    "trashed dashboard is missing",
+			remote:  &dashboards.Dashboard{Etag: "etag-1", LifecycleState: dashboards.LifecycleStateTrashed},
+			wantErr: apierr.ErrNotFound,
+		},
+		{
+			name:      "missing etag fails closed",
+			remote:    &dashboards.Dashboard{LifecycleState: dashboards.LifecycleStateActive},
+			wantError: "remote state etag must be a non-empty string",
+		},
+		{
+			name:    "missing dashboard error is preserved",
+			readErr: apierr.ErrNotFound,
+			wantErr: apierr.ErrNotFound,
+		},
+		{
+			name:    "read failure is preserved",
+			readErr: apierr.ErrPermissionDenied,
+			wantErr: apierr.ErrPermissionDenied,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			clientMock := mocks.NewMockWorkspaceClient(t)
+			lakeview := clientMock.GetMockLakeviewAPI()
+			lakeview.EXPECT().Get(ctx, dashboards.GetDashboardRequest{DashboardId: "dashboard-id"}).Return(tc.remote, tc.readErr).Once()
+			resource := (&ResourceDashboard{}).New(clientMock.WorkspaceClient)
+
+			etag, err := resource.DoReadEtag(ctx, "dashboard-id")
+			assert.Equal(t, tc.want, etag)
+			switch {
+			case tc.wantErr != nil:
+				require.ErrorIs(t, err, tc.wantErr)
+			case tc.wantError != "":
+				require.ErrorContains(t, err, tc.wantError)
+			default:
+				require.NoError(t, err)
+			}
+			assert.Len(t, lakeview.Calls, 1)
+		})
+	}
 }
 
 func TestDashboardUpdateMatches(t *testing.T) {
@@ -144,6 +202,217 @@ func TestDashboardSerializedContentMatches(t *testing.T) {
 	}
 }
 
+func TestDashboardSerializedContentMatchesNormalizations(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		remote         string
+		desired        string
+		datasetCatalog string
+		datasetSchema  string
+		want           bool
+	}{
+		{
+			name:    "missing page type defaults to canvas",
+			remote:  `{"pages":[{"name":"page","pageType":"PAGE_TYPE_CANVAS"}]}`,
+			desired: `{"pages":[{"name":"page"}]}`,
+			want:    true,
+		},
+		{
+			name:    "explicit canvas page",
+			remote:  `{"pages":[{"name":"page","pageType":"PAGE_TYPE_CANVAS"}]}`,
+			desired: `{"pages":[{"name":"page","pageType":"PAGE_TYPE_CANVAS"}]}`,
+			want:    true,
+		},
+		{
+			name:    "explicit global filters page",
+			remote:  `{"pages":[{"name":"filters","pageType":"PAGE_TYPE_GLOBAL_FILTERS"}]}`,
+			desired: `{"pages":[{"name":"filters","pageType":"PAGE_TYPE_GLOBAL_FILTERS"}]}`,
+			want:    true,
+		},
+		{
+			name:    "other explicit page type",
+			remote:  `{"pages":[{"name":"page","pageType":"PAGE_TYPE_FUTURE"}]}`,
+			desired: `{"pages":[{"name":"page","pageType":"PAGE_TYPE_FUTURE"}]}`,
+			want:    true,
+		},
+		{
+			name:    "explicit empty page type is not defaulted",
+			remote:  `{"pages":[{"pageType":""}]}`,
+			desired: `{"pages":[{"pageType":""}]}`,
+			want:    true,
+		},
+		{
+			name:    "explicit null page type is not defaulted",
+			remote:  `{"pages":[{"pageType":null}]}`,
+			desired: `{"pages":[{"pageType":null}]}`,
+			want:    true,
+		},
+		{
+			name:    "different explicit page type is not adopted",
+			remote:  `{"pages":[{"name":"filters","pageType":"PAGE_TYPE_CANVAS"}]}`,
+			desired: `{"pages":[{"name":"filters","pageType":"PAGE_TYPE_GLOBAL_FILTERS"}]}`,
+		},
+		{
+			name:    "missing page type does not match global filters",
+			remote:  `{"pages":[{"name":"page","pageType":"PAGE_TYPE_GLOBAL_FILTERS"}]}`,
+			desired: `{"pages":[{"name":"page"}]}`,
+		},
+		{
+			name:           "catalog and schema overrides replace authored values on every dataset",
+			remote:         `{"datasets":[{"name":"first","catalog":"cat","schema":"sch"},{"name":"second","catalog":"cat","schema":"sch"}]}`,
+			desired:        `{"datasets":[{"name":"first","catalog":"old-cat","schema":"old-sch"},{"name":"second"}]}`,
+			datasetCatalog: "cat",
+			datasetSchema:  "sch",
+			want:           true,
+		},
+		{
+			name:           "catalog override preserves authored schema",
+			remote:         `{"datasets":[{"name":"data","catalog":"cat","schema":"authored"}]}`,
+			desired:        `{"datasets":[{"name":"data","catalog":"old-cat","schema":"authored"}]}`,
+			datasetCatalog: "cat",
+			want:           true,
+		},
+		{
+			name:          "schema override preserves authored catalog",
+			remote:        `{"datasets":[{"name":"data","catalog":"authored","schema":"sch"}]}`,
+			desired:       `{"datasets":[{"name":"data","catalog":"authored","schema":"old-sch"}]}`,
+			datasetSchema: "sch",
+			want:          true,
+		},
+		{
+			name:    "dataset fields without overrides remain authored",
+			remote:  `{"datasets":[{"name":"data","catalog":"other","schema":"sch"}]}`,
+			desired: `{"datasets":[{"name":"data","catalog":"cat","schema":"sch"}]}`,
+		},
+		{
+			name:           "other dataset changes are not adopted",
+			remote:         `{"datasets":[{"name":"other","catalog":"cat","schema":"sch"}]}`,
+			desired:        `{"datasets":[{"name":"data"}]}`,
+			datasetCatalog: "cat",
+			datasetSchema:  "sch",
+		},
+		{
+			name:    "page defaults preserve exact large numbers",
+			remote:  `{"pages":[{"pageType":"PAGE_TYPE_CANVAS","value":9007199254740993}]}`,
+			desired: `{"pages":[{"value":9007199254740993}]}`,
+			want:    true,
+		},
+		{
+			name:    "page defaults do not hide different large numbers",
+			remote:  `{"pages":[{"pageType":"PAGE_TYPE_CANVAS","value":9007199254740992}]}`,
+			desired: `{"pages":[{"value":9007199254740993}]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, dashboardSerializedContentMatches(tc.remote, tc.desired, tc.datasetCatalog, tc.datasetSchema))
+		})
+	}
+}
+
+func TestDashboardDoUpdateRecoversNormalizedPageTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		status      int
+		wantPatches int32
+		wantAborted int32
+	}{
+		{
+			name:        "lost 504 response",
+			status:      http.StatusGatewayTimeout,
+			wantPatches: 1,
+		},
+		{
+			name:        "SDK retries 503 with the original etag",
+			status:      http.StatusServiceUnavailable,
+			wantPatches: 2,
+			wantAborted: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			server, client := setupTestServerClient(t)
+			resource := (&ResourceDashboard{}).New(client)
+			created, err := client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{Dashboard: dashboards.Dashboard{
+				DisplayName:         "dashboard",
+				ParentPath:          "/Workspace",
+				WarehouseId:         "warehouse-1",
+				SerializedDashboard: "{}",
+			}})
+			require.NoError(t, err)
+
+			faultBody, err := json.Marshal(map[string]any{
+				"pattern":       "PATCH /api/2.0/lakeview/dashboards/*",
+				"status_code":   tc.status,
+				"body":          `{"error_code":"DEADLINE_EXCEEDED","message":"Fault injected by test."}`,
+				"after_handler": true,
+				"times":         1,
+			})
+			require.NoError(t, err)
+			faultRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/__testserver/fault", bytes.NewReader(faultBody))
+			require.NoError(t, err)
+			faultRequest.Header.Set("Authorization", "Bearer testtoken")
+			faultResponse, err := http.DefaultClient.Do(faultRequest)
+			require.NoError(t, err)
+			require.NoError(t, faultResponse.Body.Close())
+			require.Equal(t, http.StatusOK, faultResponse.StatusCode)
+
+			const desired = `{"datasets":[{"name":"data","catalog":"old-cat","schema":"old-sch"}],"pages":[{"name":"canvas","value":9007199254740993},{"name":"filters","pageType":"PAGE_TYPE_GLOBAL_FILTERS"}]}`
+			var patches, publishes, aborted atomic.Int32
+			server.RequestCallback = func(request *testserver.Request) {
+				if request.Method == http.MethodPatch {
+					patches.Add(1)
+					var body dashboards.Dashboard
+					assert.NoError(t, json.Unmarshal(request.Body, &body))
+					assert.Equal(t, created.Etag, body.Etag)
+					assert.Equal(t, desired, body.SerializedDashboard)
+					assert.Equal(t, "cat", request.URL.Query().Get("dataset_catalog"))
+					assert.Equal(t, "sch", request.URL.Query().Get("dataset_schema"))
+				}
+				if request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/published") {
+					publishes.Add(1)
+				}
+			}
+			server.ResponseCallback = func(request *testserver.Request, response *testserver.EncodedResponse) {
+				if request.Method == http.MethodPatch && response.StatusCode == http.StatusConflict {
+					aborted.Add(1)
+					var apiError struct {
+						ErrorCode string `json:"error_code"`
+					}
+					assert.NoError(t, json.Unmarshal(response.Body, &apiError))
+					assert.Equal(t, "ABORTED", apiError.ErrorCode)
+				}
+			}
+			config := &DashboardState{
+				DisplayName:         "dashboard",
+				ParentPath:          "/Workspace",
+				WarehouseId:         "warehouse-1",
+				SerializedDashboard: desired,
+				DatasetCatalog:      "cat",
+				DatasetSchema:       "sch",
+				Etag:                created.Etag,
+				Published:           true,
+			}
+			entry := &PlanEntry{RemoteState: &DashboardState{Etag: created.Etag}}
+			remote, err := resource.DoUpdate(ctx, created.DashboardId, config, entry)
+			require.NoError(t, err)
+			require.NotNil(t, remote)
+			assert.Equal(t, tc.wantPatches, patches.Load())
+			assert.Equal(t, tc.wantAborted, aborted.Load())
+			assert.Equal(t, int32(1), publishes.Load())
+			assert.NotEqual(t, created.Etag, config.Etag)
+			assert.Equal(t, config.Etag, config.successfulUpdateEtag)
+			assert.Equal(t, config.Etag, remote.Etag)
+			assert.Equal(t, desired, remote.SerializedDashboard)
+			assert.True(t, remote.Published)
+
+			stored, err := client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: created.DashboardId})
+			require.NoError(t, err)
+			assert.Equal(t, config.Etag, stored.Etag)
+			assert.Equal(t, "{\"datasets\":[{\"catalog\":\"cat\",\"name\":\"data\",\"schema\":\"sch\"}],\"pages\":[{\"name\":\"canvas\",\"pageType\":\"PAGE_TYPE_CANVAS\",\"value\":9007199254740993},{\"name\":\"filters\",\"pageType\":\"PAGE_TYPE_GLOBAL_FILTERS\"}]}\n", stored.SerializedDashboard)
+		})
+	}
+}
+
 func TestDashboardDoUpdateDoesNotAdoptDifferentLargeInteger(t *testing.T) {
 	ctx := t.Context()
 	server, client := setupTestServerClient(t)
@@ -205,7 +474,7 @@ func TestDashboardDoUpdateWithoutPlannedEtagFails(t *testing.T) {
 		SerializedDashboard: "{}",
 		Etag:                "loaded-baseline",
 	}
-	_, err := r.DoUpdate(t.Context(), "dashboard-id", config, nil)
+	_, err := r.DoUpdate(t.Context(), "dashboard-id", config, &PlanEntry{})
 	require.ErrorContains(t, err, "cannot update dashboard without a planned etag")
 }
 

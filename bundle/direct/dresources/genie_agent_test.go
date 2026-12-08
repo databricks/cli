@@ -11,8 +11,61 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGenieAgentDoReadEtag(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		remote    *genieagents.GenieAgent
+		readErr   error
+		want      string
+		wantErr   error
+		wantError string
+	}{
+		{
+			name:   "one GET returns the definition etag",
+			remote: &genieagents.GenieAgent{Name: "agents/agent-id", Etag: "etag-1"},
+			want:   "etag-1",
+		},
+		{
+			name:      "missing etag fails closed",
+			remote:    &genieagents.GenieAgent{Name: "agents/agent-id"},
+			wantError: "remote state etag must be a non-empty string",
+		},
+		{
+			name:    "missing agent error is preserved",
+			readErr: apierr.ErrNotFound,
+			wantErr: apierr.ErrNotFound,
+		},
+		{
+			name:    "read failure is preserved",
+			readErr: apierr.ErrPermissionDenied,
+			wantErr: apierr.ErrPermissionDenied,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			clientMock := mocks.NewMockWorkspaceClient(t)
+			agents := clientMock.GetMockGenieAgentsAPI()
+			agents.EXPECT().GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).Return(tc.remote, tc.readErr).Once()
+			resource := (&ResourceGenieAgent{}).New(clientMock.WorkspaceClient)
+
+			etag, err := resource.DoReadEtag(ctx, "agent-id")
+			assert.Equal(t, tc.want, etag)
+			switch {
+			case tc.wantErr != nil:
+				require.ErrorIs(t, err, tc.wantErr)
+			case tc.wantError != "":
+				require.ErrorContains(t, err, tc.wantError)
+			default:
+				require.NoError(t, err)
+			}
+			assert.Len(t, agents.Calls, 1)
+		})
+	}
+}
 
 // The plan-time token guards updates; the deployed token is saved separately.
 func TestGenieAgentDoUpdateSendsPlannedEtag(t *testing.T) {
