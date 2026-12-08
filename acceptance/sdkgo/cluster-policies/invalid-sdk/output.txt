@@ -1,0 +1,21 @@
+
+=== each command on the modular Go SDK rejects an invalid DATABRICKS_CLI_GO_SDK
+
+>>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies create --name bogus
+Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
+
+>>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies delete 1234
+Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
+
+>>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies edit 1234 --name bogus
+Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
+
+>>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies get 1234
+Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
+
+>>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies list
+Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
+
+=== no request was sent
+
+>>> test ! -e [OUTPUT_DIR]/out.requests.txt

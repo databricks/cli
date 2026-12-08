@@ -1,0 +1,3 @@
+# The error names both valid values, so replacing the variant's own value would make
+# the variants' outputs differ.
+EnvRepl.DATABRICKS_CLI_GO_SDK = false
