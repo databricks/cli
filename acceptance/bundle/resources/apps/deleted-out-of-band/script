@@ -18,7 +18,7 @@ title "Plan is a no-op after the deploy"
 trace $CLI bundle plan
 
 title "Save a recreate plan before another actor deletes the app"
-add_repl "$($CLI apps get test-app-deleted-out-of-band -o json | jq -r .service_principal_id)" SERVICE_PRINCIPAL_ID
+add_repl "$($CLI apps get test-app-deleted-out-of-band -o json | app_service_principal_id)" SERVICE_PRINCIPAL_ID
 trace update_file.py databricks.yml "name: test-app-deleted-out-of-band" "name: test-app-replacement"
 trace $CLI bundle plan -o json > .databricks/recreate-plan.json
 trace plan_filter.py < .databricks/recreate-plan.json
