@@ -141,7 +141,7 @@ func (resource *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, con
 			return genieAgentUpdateMatches(remote, config)
 		})
 		if !recovered {
-			return nil, err
+			return nil, etagUpdateError(err)
 		}
 	}
 	// Remember the deployed definition, not a later plan's GET.

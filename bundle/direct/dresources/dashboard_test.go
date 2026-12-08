@@ -3,6 +3,7 @@ package dresources
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -476,6 +477,72 @@ func TestDashboardDoUpdateWithoutPlannedEtagFails(t *testing.T) {
 	}
 	_, err := r.DoUpdate(t.Context(), "dashboard-id", config, &PlanEntry{})
 	require.ErrorContains(t, err, "cannot update dashboard without a planned etag")
+}
+
+func TestDashboardDoUpdateReportsUnrecoveredError(test *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		updateErr    *apierr.APIError
+		recoveryRead bool
+		wantAdvice   bool
+	}{
+		{
+			name:         "etag conflict",
+			updateErr:    &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"},
+			recoveryRead: true,
+			wantAdvice:   true,
+		},
+		{
+			name:         "unrecovered transient error",
+			updateErr:    &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "DEADLINE_EXCEEDED"},
+			recoveryRead: true,
+		},
+		{
+			name:      "permanent error",
+			updateErr: &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			ctx := test.Context()
+			clientMock := mocks.NewMockWorkspaceClient(test)
+			lakeview := clientMock.GetMockLakeviewAPI()
+			resource := (&ResourceDashboard{}).New(clientMock.WorkspaceClient)
+			config := &DashboardState{
+				DisplayName:         "new",
+				SerializedDashboard: "{}",
+				Etag:                "deployed-etag",
+				Published:           true,
+			}
+			entry := &PlanEntry{RemoteState: &DashboardState{Etag: "planned-etag"}}
+			lakeview.EXPECT().Update(ctx, dashboards.UpdateDashboardRequest{
+				DashboardId: "dashboard-id",
+				Dashboard: dashboards.Dashboard{
+					DisplayName:         "new",
+					SerializedDashboard: "{}",
+					Etag:                "planned-etag",
+				},
+			}).Return(nil, testCase.updateErr).Once()
+			if testCase.recoveryRead {
+				lakeview.EXPECT().Get(ctx, dashboards.GetDashboardRequest{DashboardId: "dashboard-id"}).
+					Return(&dashboards.Dashboard{DisplayName: "concurrent", Etag: "other-etag"}, nil).Once()
+			}
+
+			remote, err := resource.DoUpdate(ctx, "dashboard-id", config, entry)
+			require.ErrorIs(test, err, testCase.updateErr)
+			apiErr, ok := errors.AsType[*apierr.APIError](err)
+			require.True(test, ok)
+			assert.Same(test, testCase.updateErr, apiErr)
+			if testCase.wantAdvice {
+				assert.ErrorContains(test, err, "inspect the remote resource")
+				assert.ErrorContains(test, err, "run 'bundle plan' to create a fresh plan")
+			} else {
+				assert.Same(test, testCase.updateErr, err)
+			}
+			assert.Nil(test, remote)
+			assert.Equal(test, "deployed-etag", config.Etag)
+			assert.Empty(test, config.successfulUpdateEtag)
+		})
+	}
 }
 
 func TestDashboardDoUpdateUsesPlannedEtagInsteadOfLoadedEtag(t *testing.T) {

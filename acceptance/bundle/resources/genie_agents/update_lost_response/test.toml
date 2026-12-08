@@ -1,4 +1,6 @@
-Cloud = false
+Cloud = true
+Proxy = true
 RecordRequests = true
+Env.DATABRICKS_DEBUG_TRUNCATE_BYTES = "65536"
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 Ignore = [".databricks"]

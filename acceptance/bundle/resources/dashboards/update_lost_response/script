@@ -29,34 +29,17 @@ for STATUS in 504 503; do
         trace update_file.py dashboard.lvdash.json "SELECT 2" "SELECT 3"
     fi
     trace $CLI bundle plan -o json > "LOG.plan-$STATUS.json"
-    ORIGINAL_ETAG=$(jq -er '.plan["resources.dashboards.dashboard1"].remote_state.etag | select(type == "string" and length > 0)' "LOG.plan-$STATUS.json")
     ERROR_CODE=DEADLINE_EXCEEDED
     if [ "$STATUS" = 503 ]; then
         ERROR_CODE=UNAVAILABLE
     fi
     fault.py --after-handler "PATCH /api/2.0/lakeview/dashboards/*" "$STATUS" 0 1 "$ERROR_CODE"
     trace $CLI --log-level=debug --log-format=json --log-file="LOG.sdk-$STATUS.json" bundle deploy --plan "LOG.plan-$STATUS.json"
-    trace python3 assert_recovery.py "$STATUS"
-
     retry --until "$DASHBOARD_DISPLAY_NAME" $CLI lakeview get "$DASHBOARD_ID" > "LOG.remote-$STATUS.json"
     retry --until "$DASHBOARD_DISPLAY_NAME" $CLI lakeview get-published "$DASHBOARD_ID" > "LOG.published-$STATUS.json"
-    APPLIED_ETAG=$(jq -er '.etag | select(type == "string" and length > 0)' "LOG.remote-$STATUS.json")
-    test "$APPLIED_ETAG" != "$ORIGINAL_ETAG"
-    MSYS_NO_PATHCONV=1 jq -e --arg name "$DASHBOARD_DISPLAY_NAME" --arg warehouse "$TEST_DEFAULT_WAREHOUSE_ID" --arg parent "/Users/$CURRENT_USER_NAME" --slurpfile desired dashboard.lvdash.json '
-        ($desired[0] | .pages[0].pageType = "PAGE_TYPE_CANVAS" | .datasets[] |= (.catalog = "main" | .schema = "default")) as $expected
-        | .display_name == $name and .warehouse_id == $warehouse
-          and (.parent_path | ltrimstr("/Workspace")) == $parent
-          and (.serialized_dashboard | fromjson) == $expected
-    ' "LOG.remote-$STATUS.json" > "LOG.remote-$STATUS.checked"
-    jq -e --arg name "$DASHBOARD_DISPLAY_NAME" --arg warehouse "$TEST_DEFAULT_WAREHOUSE_ID" '
-        .display_name == $name and .warehouse_id == $warehouse and .embed_credentials == true
-    ' "LOG.published-$STATUS.json" > "LOG.published-$STATUS.checked"
-    print_state.py --no-dms | jq -e --arg etag "$APPLIED_ETAG" --arg name "$DASHBOARD_DISPLAY_NAME" '
-        .state["resources.dashboards.dashboard1"].state
-        | .etag == $etag and .display_name == $name and .published == true
-    ' > "LOG.state-$STATUS.checked"
-    print_requests.py --method POST //published > "LOG.requests-$STATUS.json"
-    jq -es 'length == 1' "LOG.requests-$STATUS.json" > "LOG.publication-$STATUS.checked"
+    print_state.py --no-dms > "LOG.state-$STATUS.json"
+    print_requests.py --method POST //published --oneline > "LOG.requests-$STATUS.json"
+    trace python3 assert_recovery.py "$STATUS"
     trace $CLI bundle plan -o json > "LOG.next-plan-$STATUS.json"
     trace verify_no_drift.py "LOG.next-plan-$STATUS.json"
     echo "Fresh etag persisted; normalized draft and publication match; next plan is clean."

@@ -137,30 +137,62 @@ func TestGenieAgentDoUpdateRecoversAppliedWrite(t *testing.T) {
 	require.Equal(t, "etag-4", remote.Etag)
 }
 
-func TestGenieAgentDoUpdateDoesNotAdoptConcurrentEdit(t *testing.T) {
-	ctx := t.Context()
-	m := mocks.NewMockWorkspaceClient(t)
-	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
-	config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh"}
-	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
-	updateErr := &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
+func TestGenieAgentDoUpdateDoesNotAdoptConcurrentEdit(test *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		updateErr    *apierr.APIError
+		recoveryRead bool
+		wantAdvice   bool
+	}{
+		{
+			name:         "etag conflict",
+			updateErr:    &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"},
+			recoveryRead: true,
+			wantAdvice:   true,
+		},
+		{
+			name:         "unrecovered transient error",
+			updateErr:    &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "DEADLINE_EXCEEDED"},
+			recoveryRead: true,
+		},
+		{
+			name:      "permanent error",
+			updateErr: &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			ctx := test.Context()
+			clientMock := mocks.NewMockWorkspaceClient(test)
+			agents := clientMock.GetMockGenieAgentsAPI()
+			resource := (&ResourceGenieAgent{}).New(clientMock.WorkspaceClient)
+			config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh", Etag: "deployed-etag"}
+			entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "planned-etag"}}
+			agents.EXPECT().UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+				Etag:       "planned-etag",
+				GenieAgent: config.GenieAgent,
+				Name:       "agents/agent-id",
+				UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
+			}).Return(nil, testCase.updateErr).Once()
+			if testCase.recoveryRead {
+				agents.EXPECT().GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+					Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "other", WarehouseId: "wh", Etag: "other-etag"}, nil).Once()
+			}
 
-	m.GetMockGenieAgentsAPI().EXPECT().
-		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
-			Etag:       "etag-3",
-			GenieAgent: config.GenieAgent,
-			Name:       "agents/agent-id",
-			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
-		}).
-		Return(nil, updateErr).
-		Once()
-	m.GetMockGenieAgentsAPI().EXPECT().
-		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
-		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "other", WarehouseId: "wh", Etag: "etag-4"}, nil).
-		Once()
-
-	_, err := r.DoUpdate(ctx, "agent-id", config, entry)
-	require.ErrorIs(t, err, updateErr)
+			remote, err := resource.DoUpdate(ctx, "agent-id", config, entry)
+			require.ErrorIs(test, err, testCase.updateErr)
+			apiErr, ok := errors.AsType[*apierr.APIError](err)
+			require.True(test, ok)
+			assert.Same(test, testCase.updateErr, apiErr)
+			if testCase.wantAdvice {
+				assert.ErrorContains(test, err, "inspect the remote resource")
+				assert.ErrorContains(test, err, "run 'bundle plan' to create a fresh plan")
+			} else {
+				assert.Same(test, testCase.updateErr, err)
+			}
+			assert.Nil(test, remote)
+			assert.Equal(test, "deployed-etag", config.Etag)
+		})
+	}
 }
 
 func TestGenieAgentDoUpdatePreservesOriginalErrorWhenRecoveryReadFails(t *testing.T) {

@@ -3,13 +3,65 @@ package dresources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestEtagUpdateError(test *testing.T) {
+	conflict := &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED", Message: "etag changed"}
+	for _, testCase := range []struct {
+		name       string
+		err        error
+		wantAdvice bool
+	}{
+		{
+			name:       "etag conflict",
+			err:        conflict,
+			wantAdvice: true,
+		},
+		{
+			name:       "wrapped etag conflict",
+			err:        fmt.Errorf("update: %w", conflict),
+			wantAdvice: true,
+		},
+		{
+			name: "other conflict",
+			err:  &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ALREADY_EXISTS"},
+		},
+		{
+			name: "validation error",
+			err:  &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "ABORTED"},
+		},
+		{
+			name: "transient error",
+			err:  &apierr.APIError{StatusCode: http.StatusServiceUnavailable, ErrorCode: "UNAVAILABLE"},
+		},
+		{
+			name: "non API error",
+			err:  errors.New("read failed"),
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			got := etagUpdateError(testCase.err)
+			require.ErrorIs(test, got, testCase.err)
+			if testCase.wantAdvice {
+				assert.ErrorContains(test, got, "inspect the remote resource")
+				assert.ErrorContains(test, got, "run 'bundle plan' to create a fresh plan")
+				apiErr, ok := errors.AsType[*apierr.APIError](got)
+				require.True(test, ok)
+				assert.Same(test, conflict, apiErr)
+			} else {
+				assert.Same(test, testCase.err, got)
+			}
+		})
+	}
+}
 
 func TestRemoteEtag(t *testing.T) {
 	for _, tc := range []struct {

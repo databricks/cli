@@ -411,7 +411,7 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 			return remote.Etag != dashboard.Etag && dashboardUpdateMatches(remote, dashboard, config.DatasetCatalog, config.DatasetSchema)
 		})
 		if !recovered {
-			return nil, err
+			return nil, etagUpdateError(err)
 		}
 	}
 

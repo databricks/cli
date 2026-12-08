@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "dashboard-lost-response-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default/files...
 Created dashboards.dashboard1
 Files: 4 uploaded, 0 deleted
@@ -21,6 +22,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> python3 assert_recovery.py 504
 504: 1 SDK PATCH attempt(s), all using the original CAS and identical complete payload.
+Verified normalized draft, metadata, persisted fresh etag, and exactly one matching publication.
 
 >>> [CLI] bundle plan -o json
 
@@ -43,6 +45,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> python3 assert_recovery.py 503
 503: 2 SDK PATCH attempt(s), all using the original CAS and identical complete payload.
+Verified normalized draft, metadata, persisted fresh etag, and exactly one matching publication.
 
 >>> [CLI] bundle plan -o json
 

@@ -70,3 +70,11 @@ func isAmbiguousEtagWriteError(ctx context.Context, err error) bool {
 	}
 	return retry.IsTransientRead(ctx, err) || httptransport.IsStreamError(err)
 }
+
+func etagUpdateError(err error) error {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict || apiErr.ErrorCode != "ABORTED" {
+		return err
+	}
+	return fmt.Errorf("%w; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again", err)
+}
