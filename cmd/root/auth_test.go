@@ -311,6 +311,9 @@ func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 	err = MustAccountClient(cmd, []string{})
 	require.NoError(t, err)
+	// The account client retries reads answered with 500, like the workspace client.
+	_, ok := cmdctx.AccountClient(cmd.Context()).Config.HTTPTransport.(interface{ Unwrap() http.RoundTripper })
+	assert.True(t, ok)
 }
 
 func TestMustAccountClientWorksWithNoDatabricksCfgButEnvironmentVariables(t *testing.T) {

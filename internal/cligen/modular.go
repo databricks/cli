@@ -79,7 +79,9 @@ type ModularFlagJSON struct {
 	EnumType   string
 	EnumValues []string
 
+	// Hidden and Usage are FlagPlan's.
 	Hidden bool
+	Usage  string
 }
 
 // ModularListJSON is how a command iterates over the items of a list method.
@@ -193,6 +195,7 @@ func newModularJSON(
 			EnumType:         f.EnumType,
 			EnumValues:       f.EnumValues,
 			Hidden:           f.Hidden,
+			Usage:            f.Usage,
 		}
 		switch f.Kind {
 		case FlagPtr:
