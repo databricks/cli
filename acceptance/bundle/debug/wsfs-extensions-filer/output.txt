@@ -27,6 +27,10 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 >>> filer write nb.py --file nb-v2.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.py
 
+>>> filer read nb.py
+# Databricks notebook source
+print("notebook")
+
 >>> filer write nb.py --file nb-v2.py --overwrite
 
 >>> filer read nb.py
@@ -46,8 +50,11 @@ print("file")
 >>> filer stat file
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file
 
->>> filer write file.py --file file.py
+>>> filer write file.py --file file-v2.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file.py
+
+>>> filer read file.py
+print("file")
 
 === a file without a notebook extension is not found under one
 
@@ -117,6 +124,11 @@ foo.ipynb NOTEBOOK
 >>> filer write missing/a.txt --file file.py
 Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/missing
 
+>>> filer write made/deeper/a.txt --file file.py --parents
+
+>>> filer read made/deeper/a.txt
+print("file")
+
 >>> filer ls missing
 Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]
 
@@ -145,12 +157,17 @@ Error: directory not empty: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 dir DIRECTORY
 file.py FILE
 foo.ipynb NOTEBOOK
+made DIRECTORY
 nb.py NOTEBOOK
 pretender FILE
 s.scala NOTEBOOK
 
 >>> filer ls dir/sub
 a.txt FILE
+
+>>> filer mkdir empty
+
+>>> filer ls empty
 
 === a notebook and a file that would resolve to the same name
 
@@ -195,6 +212,8 @@ Error: unable to delete filer root
 
 >>> filer ls
 conflict DIRECTORY
+empty DIRECTORY
+made DIRECTORY
 pretender FILE
 s.scala NOTEBOOK
 
@@ -208,3 +227,9 @@ Error: --overwrite does not apply to operation ls
 
 >>> filer copy a
 Error: unknown operation "copy", expected one of: write, read, stat, delete, mkdir, ls
+
+>>> [CLI] bundle debug wsfs-extensions-filer relative/root ls
+Error: ROOT must be an absolute workspace path, got "relative/root"
+
+>>> filer write x.txt --file 
+Error: open : no such file or directory

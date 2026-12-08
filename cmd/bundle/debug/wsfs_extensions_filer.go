@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"slices"
 
 	"github.com/databricks/cli/cmd/root"
@@ -25,13 +26,20 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 		Use:    "wsfs-extensions-filer ROOT OP [PATH]",
 		Short:  "Run one operation of the extension-aware workspace files filer",
 		Long:   "Run one operation of the extension-aware workspace files filer rooted at ROOT.\n\nOP is one of: write (content from stdin or --file), read, stat, delete, mkdir, ls.",
-		Args:   cobra.RangeArgs(2, 3),
 		Hidden: true,
 	}
+	// Validated before the workspace client is built, so usage errors don't need credentials.
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if err := cobra.RangeArgs(2, 3)(cmd, args); err != nil {
+			return err
+		}
+		return validateFilerArgs(cmd, args[0], args[1], len(args) == 3)
+	}
 
-	var overwrite, recursive bool
+	var overwrite, parents, recursive bool
 	var file string
 	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "write: overwrite an existing file")
+	cmd.Flags().BoolVar(&parents, "parents", false, "write: create missing parent directories")
 	cmd.Flags().StringVar(&file, "file", "", "write: read the content from this local file instead of stdin")
 	cmd.Flags().BoolVar(&recursive, "recursive", false, "delete: delete a directory and its contents")
 
@@ -39,9 +47,6 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		op := args[1]
-		if err := validateFilerArgs(cmd, op, len(args) == 3); err != nil {
-			return err
-		}
 		name := "."
 		if len(args) == 3 {
 			name = args[2]
@@ -56,7 +61,7 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 		switch op {
 		case "write":
 			r := cmd.InOrStdin()
-			if file != "" {
+			if cmd.Flags().Changed("file") {
 				fh, err := os.Open(file)
 				if err != nil {
 					return err
@@ -67,6 +72,9 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 			var modes []filer.WriteMode
 			if overwrite {
 				modes = append(modes, filer.OverwriteIfExists)
+			}
+			if parents {
+				modes = append(modes, filer.CreateParentDirectories)
 			}
 			return f.Write(ctx, name, r, modes...)
 		case "read":
@@ -115,11 +123,15 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 	return cmd
 }
 
-// validateFilerArgs rejects a missing PATH (only ls defaults to the root) and
-// flags the operation doesn't use.
-func validateFilerArgs(cmd *cobra.Command, op string, hasPath bool) error {
+// validateFilerArgs rejects a relative ROOT, which the workspace APIs resolve
+// inconsistently, a missing PATH (only ls defaults to the root) and flags the
+// operation doesn't use.
+func validateFilerArgs(cmd *cobra.Command, root, op string, hasPath bool) error {
+	if !path.IsAbs(root) {
+		return fmt.Errorf("ROOT must be an absolute workspace path, got %q", root)
+	}
 	opFlags := map[string][]string{
-		"write":  {"overwrite", "file"},
+		"write":  {"overwrite", "parents", "file"},
 		"read":   nil,
 		"stat":   nil,
 		"delete": {"recursive"},
@@ -133,7 +145,7 @@ func validateFilerArgs(cmd *cobra.Command, op string, hasPath bool) error {
 	if !hasPath && op != "ls" {
 		return fmt.Errorf("operation %s needs a PATH", op)
 	}
-	for _, flag := range []string{"overwrite", "file", "recursive"} {
+	for _, flag := range []string{"overwrite", "parents", "file", "recursive"} {
 		if cmd.Flags().Changed(flag) && !slices.Contains(allowed, flag) {
 			return fmt.Errorf("--%s does not apply to operation %s", flag, op)
 		}

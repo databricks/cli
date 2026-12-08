@@ -569,6 +569,13 @@ func TestWorkspaceImportNotebookOverFileNameTaken(t *testing.T) {
 	_, body = workspaceExport(t, server.URL, "/d/x.py", "SOURCE")
 	assert.Equal(t, "print(0)", body)
 	assert.Equal(t, 404, getStatus(t, server.URL, "/d/x"))
+
+	// Any other occupied upload path, here a different extension case, is still a 409.
+	status, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/y.PY?overwrite=false", "print(0)")
+	require.Equal(t, 200, status, body)
+	status, _ = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/y.PY?overwrite=false", notebookSource)
+	assert.Equal(t, 409, status)
+	assert.Equal(t, 404, getStatus(t, server.URL, "/d/y"))
 }
 
 // A Jupyter notebook's object info reports PYTHON, while its export uses the

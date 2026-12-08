@@ -1,10 +1,11 @@
 root="/Workspace/Users/$CURRENT_USER_NAME/wsfs-extensions-filer-$UNIQUE_NAME"
-$CLI workspace mkdirs "$root"
 
+# Set before mkdirs, so a root created by a failed mkdirs is removed too.
 cleanup() {
-    $CLI workspace delete --recursive "$root" 2>>LOG.cleanup
+    $CLI workspace delete --recursive "$root" 2>>LOG.cleanup || true
 }
 trap cleanup EXIT
+$CLI workspace mkdirs "$root"
 
 filer() {
     $CLI bundle debug wsfs-extensions-filer "$root" "$@"
@@ -21,6 +22,7 @@ musterr trace filer stat nb.ipynb
 
 title "a second write of the notebook needs --overwrite"
 musterr trace filer write nb.py --file nb-v2.py
+trace filer read nb.py
 trace filer write nb.py --file nb-v2.py --overwrite
 trace filer read nb.py
 
@@ -29,7 +31,8 @@ trace filer write file.py --file file.py
 trace filer stat file.py
 trace filer read file.py
 musterr trace filer stat file
-musterr trace filer write file.py --file file.py
+musterr trace filer write file.py --file file-v2.py
+trace filer read file.py
 
 title "a file without a notebook extension is not found under one"
 trace filer write pretender --file pretender
@@ -59,6 +62,8 @@ trace filer stat foo.ipynb
 
 title "directories"
 musterr trace filer write missing/a.txt --file file.py
+trace filer write made/deeper/a.txt --file file.py --parents
+trace filer read made/deeper/a.txt
 musterr trace filer ls missing
 musterr trace filer ls file.py
 trace filer mkdir dir/sub
@@ -71,10 +76,13 @@ musterr trace filer delete dir
 title "listing shows notebooks with their extensions"
 trace filer ls
 trace filer ls dir/sub
+trace filer mkdir empty
+trace filer ls empty
 
 title "a notebook and a file that would resolve to the same name"
-# The workspace refuses the second object in either order, so the filer's
-# duplicate-name error in ls has no real-workspace setup; its unit test covers it.
+# The workspace refuses the second of a Python notebook dup and a file dup.py in
+# either order, so this setup can't reach the filer's duplicate-name error in ls;
+# its unit test covers it.
 trace filer mkdir conflict
 trace filer write conflict/dup.py --file nb.py
 musterr trace filer write conflict/dup.py --file file.py
@@ -98,3 +106,5 @@ title "usage errors"
 musterr trace filer delete
 musterr trace filer ls --overwrite
 musterr trace filer copy a
+musterr trace $CLI bundle debug wsfs-extensions-filer relative/root ls
+musterr trace filer write x.txt --file ""
