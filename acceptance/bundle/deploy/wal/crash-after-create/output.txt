@@ -50,21 +50,43 @@ Exit code: [KILLED]
   }
 }
 
-=== Renaming a YAML root cannot silently abandon its WAL
+=== JSON conversion cannot abandon a recorded YAML root's WAL
 
->>> mv databricks.yml databricks.yaml
+>>> mv databricks.yml databricks.saved
 
->>> DATABRICKS_BUNDLE_ROOT=databricks.yaml [CLI] bundle plan
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state, or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+>>> [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> assert_exists.py .databricks/bundle/default/resources.json.wal
 
->>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
 
->>> mv databricks.yaml databricks.yml
+=== An older CLI's unmarked WAL also prevents JSON and custom conversion
 
-=== An exact file selection recovers the discovered root's WAL
+>>> mv .databricks/bundle/entrypoints/.bundle-root/databricks.yml .databricks/owner.saved
+
+>>> [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=converted.json [CLI] --profile DEFAULT bundle deploy --force-lock
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> assert_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints/converted.json.d
+
+>>> mv .databricks/owner.saved .databricks/bundle/entrypoints/.bundle-root/databricks.yml
+
+=== A YAML rename and exact file selection retain the discovered root's WAL
+
+>>> mv databricks.saved databricks.yaml
 
 >>> assert_exists.py .databricks/bundle/default/resources.json
 
@@ -72,6 +94,8 @@ Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML roo
 
 >>> test [JOB_A_ID] = [JOB_A_ID]
 
->>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml.d
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
 
->>> assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yml
+>>> assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yaml
+
+>>> mv databricks.yaml databricks.yml

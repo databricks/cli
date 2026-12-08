@@ -3,10 +3,12 @@ package bundle
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/env"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,4 +111,66 @@ func TestRootLookupError(t *testing.T) {
 	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Unable to locate the bundle root")
+}
+
+func TestResolveConfigFileActualCase(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "project")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	for _, name := range []string{"databricks.yml", "custom.JSON", "custom.YAML"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(dir, name)
+			require.NoError(t, os.WriteFile(path, nil, 0o600))
+			want, err := resolveConfigFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, name, filepath.Base(want))
+			assert.Equal(t, "project", filepath.Base(filepath.Dir(want)))
+			alias := filepath.Join(root, "PROJECT", strings.ToUpper(name))
+			if _, err := os.Stat(alias); err != nil {
+				t.Skip("filesystem is case sensitive")
+			}
+			got, err := resolveConfigFile(alias)
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	want, err := resolveConfigFile(filepath.Join(dir, "databricks.yml"))
+	require.NoError(t, err)
+	got, err := resolveConfigFile(dir)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func TestResolveConfigFilePreservesSymlinks(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "project")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.yaml"), nil, 0o600))
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	path := filepath.Join(link, "custom.yml")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "source.yaml"), path))
+	got, err := resolveConfigFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "custom.yml", filepath.Base(got))
+	assert.Equal(t, "linked", filepath.Base(filepath.Dir(got)))
+}
+
+func TestResolveConfigFilePreservesDistinctCase(t *testing.T) {
+	root := t.TempDir()
+	lower := filepath.Join(root, "custom.json")
+	upper := filepath.Join(root, "CUSTOM.JSON")
+	require.NoError(t, os.WriteFile(lower, nil, 0o600))
+	if _, err := os.Stat(upper); err == nil {
+		t.Skip("filesystem is case insensitive")
+	}
+	require.NoError(t, os.WriteFile(upper, nil, 0o600))
+	for _, path := range []string{lower, upper} {
+		got, err := resolveConfigFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Base(path), filepath.Base(got))
+	}
 }

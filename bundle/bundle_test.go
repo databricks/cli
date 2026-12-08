@@ -101,7 +101,10 @@ func TestBundleMustLoadSuccess(t *testing.T) {
 	b, diags := mustLoad(t)
 	require.NotNil(t, b)
 	assert.Empty(t, diags, "expected no diagnostics")
-	assert.Equal(t, "tests/basic", filepath.ToSlash(b.BundleRootPath))
+	want, err := filepath.Abs("tests/basic")
+	require.NoError(t, err)
+	assert.Equal(t, want, b.BundleRootPath)
+	assert.Equal(t, filepath.Join(want, "databricks.yml"), b.ConfigFilePath)
 }
 
 func TestBundleMustLoadFailureWithEnv(t *testing.T) {
@@ -127,7 +130,10 @@ func TestBundleTryLoadSuccess(t *testing.T) {
 	b, diags := tryLoad(t)
 	require.NotNil(t, b)
 	assert.Empty(t, diags, "expected no diagnostics")
-	assert.Equal(t, "tests/basic", filepath.ToSlash(b.BundleRootPath))
+	want, err := filepath.Abs("tests/basic")
+	require.NoError(t, err)
+	assert.Equal(t, want, b.BundleRootPath)
+	assert.Equal(t, filepath.Join(want, "databricks.yml"), b.ConfigFilePath)
 }
 
 func TestBundleTryLoadFailureWithEnv(t *testing.T) {

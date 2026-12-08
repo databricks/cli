@@ -89,7 +89,7 @@ Error: failed to load [TEST_TMP_DIR]/invalid-yaml/databricks.yml: yaml: line 2: 
 
 
 >>> DATABRICKS_BUNDLE_ROOT=invalid-yaml [CLI] --profile DEFAULT bundle debug list-targets
-Error: failed to load invalid-yaml/databricks.yml: yaml: line 2: did not find expected node content
+Error: failed to load [TEST_TMP_DIR]/invalid-yaml/databricks.yml: yaml: line 2: did not find expected node content
 
 
 >>> DATABRICKS_BUNDLE_ROOT=invalid-yaml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets

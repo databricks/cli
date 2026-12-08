@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
@@ -32,7 +33,7 @@ var ErrConfigFileNotFound = errors.New("bundle configuration file not found")
 
 // IsConfigFile reports whether path has a supported bundle configuration extension.
 func IsConfigFile(path string) bool {
-	switch filepath.Ext(path) {
+	switch strings.ToLower(filepath.Ext(path)) {
 	case ".yml", ".yaml", ".json":
 		return true
 	}

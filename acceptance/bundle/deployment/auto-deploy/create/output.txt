@@ -243,6 +243,29 @@ Trigger ID: [UUID][6]
   }
 }
 
+=== A case alias keeps the repository's directory and filename spelling
+
+>>> [CLI] --profile DEFAULT bundle deployment auto-deploy create
+Pushes to branch main now deploy target default as you.
+Trigger ID: [UUID][6]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "sub/databricks.yml",
+        "deployment_mode": "default"
+      }
+    }
+  }
+}
+
 === An explicit JSON entrypoint wins over a conventional sibling
 
 >>> DATABRICKS_BUNDLE_ROOT=sub/custom.json [CLI] --profile DEFAULT bundle deployment auto-deploy create
@@ -266,11 +289,34 @@ Trigger ID: [UUID][7]
   }
 }
 
+=== An uppercase JSON extension retains its actual repository spelling
+
+>>> [CLI] --profile DEFAULT bundle deployment auto-deploy create
+Pushes to branch main now deploy target default as you.
+Trigger ID: [UUID][8]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "sub/custom.JSON",
+        "deployment_mode": "default"
+      }
+    }
+  }
+}
+
 === An explicit entrypoint works without a conventional sibling
 
 >>> DATABRICKS_BUNDLE_ROOT=sub/custom.yml [CLI] --profile DEFAULT bundle deployment auto-deploy create
 Pushes to branch main now deploy target default as you.
-Trigger ID: [UUID][8]
+Trigger ID: [UUID][9]
 {
   "method": "PUT",
   "path": "/api/2.0/git-webhooks",
@@ -304,7 +350,7 @@ Error: --git-provider gitea is not supported. Supported values: gitHub, gitHubEn
 
 >>> [CLI] bundle deployment auto-deploy create --git-provider gitlabenterpriseedition
 Pushes to branch main now deploy target dev as you.
-Trigger ID: [UUID][9]
+Trigger ID: [UUID][10]
 {
   "method": "PUT",
   "path": "/api/2.0/git-webhooks",

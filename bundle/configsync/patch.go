@@ -59,7 +59,7 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
 		var normalized []byte
 		var err error
-		if filepath.Ext(filePath) == ".json" {
+		if strings.EqualFold(filepath.Ext(filePath), ".json") {
 			normalized, err = formatPatchedJSON(doc)
 		} else {
 			for _, fieldChange := range fileFieldChanges[filePath] {

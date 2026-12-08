@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/env"
@@ -19,12 +20,59 @@ func resolveConfigFile(path string) (string, error) {
 		return "", err
 	}
 	if info.IsDir() {
-		return config.FileNames.FindInPath(path)
-	}
-	if !info.Mode().IsRegular() || !config.IsConfigFile(path) {
+		path, err = config.FileNames.FindInPath(path)
+		if err != nil {
+			return "", err
+		}
+	} else if !info.Mode().IsRegular() || !config.IsConfigFile(path) {
 		return "", errors.New("expected a .yml, .yaml, or .json configuration file")
 	}
-	return filepath.Abs(path)
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return configPathWithActualCase(path)
+}
+
+// Keep symlink entries, but use their on-disk spelling: repository paths sent to
+// auto-deploy must also work in a case-sensitive checkout.
+func configPathWithActualCase(path string) (string, error) {
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path, nil
+	}
+	dir, err := configPathWithActualCase(parent)
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Base(path)
+	for _, entry := range entries {
+		if entry.Name() == name {
+			return filepath.Join(dir, name), nil
+		}
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	match := ""
+	for _, entry := range entries {
+		other, err := entry.Info()
+		if err == nil && os.SameFile(info, other) {
+			match = entry.Name()
+			if strings.EqualFold(match, name) {
+				break
+			}
+		}
+	}
+	if match == "" {
+		return "", &os.PathError{Op: "stat", Path: path, Err: os.ErrNotExist}
+	}
+	return filepath.Join(dir, match), nil
 }
 
 // ConfigFileFromEnv resolves DATABRICKS_BUNDLE_ROOT as a configuration file or
@@ -95,6 +143,6 @@ func FindConfigFile(ctx context.Context, required bool) (string, diag.Diagnostic
 		}
 		return "", nil
 	}
-	file, err = config.FileNames.FindInPath(dir)
+	file, err = resolveConfigFile(dir)
 	return file, diag.FromErr(err)
 }

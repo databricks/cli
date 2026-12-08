@@ -89,6 +89,14 @@ for order in yaml-first json-first; do
     trace $CLI --profile DEFAULT -o json jobs get "$yaml_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $yaml_id;" "\"yaml-$order\""
     trace $CLI --profile DEFAULT -o json jobs get "$json_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $json_id;" "\"json-$order\""
 
+    title "An independently selected YAML sibling cannot inherit a missing owner's state ($order)"
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
+    trace mv cache-paths/databricks.yml cache-paths/databricks.saved
+    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
+    recovered_id=$(read_id.py --state-file "$yaml_state" yaml_job)
+    trace test "$yaml_id" = "$recovered_id"
+    trace mv cache-paths/databricks.saved cache-paths/databricks.yml
+
     title "Destroying target entrypoints preserves the YAML cache owner ($order)"
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle deploy
     retained_state="project/.databricks/$order/retained/resources.json"
@@ -102,3 +110,29 @@ for order in yaml-first json-first; do
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json $CLI --profile DEFAULT bundle destroy --auto-approve
 done
 unset DATABRICKS_BUNDLE_TMP BUNDLE_VAR_order
+
+for location in default custom; do
+    title "YAML renames retain an empty cache and deployed state ($location)"
+    if [ "$location" = custom ]; then
+        export DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/rename/.databricks/shared"
+        state="rename/.databricks/shared/default/resources.json"
+    else
+        state="rename/.databricks/bundle/default/resources.json"
+    fi
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
+    trace mv rename/databricks.yml rename/databricks.yaml
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
+    created_id=$(read_id.py --state-file "$state" my_job)
+    trace mv rename/databricks.yaml rename/bundle.yml
+    trace DATABRICKS_BUNDLE_ROOT=rename/bundle.yml $CLI --profile DEFAULT bundle plan
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
+    recovered_id=$(read_id.py --state-file "$state" my_job)
+    trace test "$created_id" = "$recovered_id"
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle destroy --auto-approve
+
+    title "A YAML rename after destroy keeps stateful commands usable ($location)"
+    trace mv rename/bundle.yml rename/databricks.yml
+    trace assert_not_exists.py "$state"
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
+    unset DATABRICKS_BUNDLE_TMP
+done

@@ -45,9 +45,29 @@ title "A bundle in a subdirectory of the repository"
 trace withdir sub $CLI bundle deployment auto-deploy create
 print_requests.py //git-webhooks
 
+title "A case alias keeps the repository's directory and filename spelling"
+export DATABRICKS_BUNDLE_ROOT=sub/databricks.yml
+if [ -f SUB/DATABRICKS.YML ]; then
+    export DATABRICKS_BUNDLE_ROOT=SUB/DATABRICKS.YML
+fi
+trace $CLI --profile DEFAULT bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+unset DATABRICKS_BUNDLE_ROOT
+
 title "An explicit JSON entrypoint wins over a conventional sibling"
 trace DATABRICKS_BUNDLE_ROOT=sub/custom.json $CLI --profile DEFAULT bundle deployment auto-deploy create
 print_requests.py //git-webhooks
+
+title "An uppercase JSON extension retains its actual repository spelling"
+mv sub/custom.json sub/custom.JSON
+export DATABRICKS_BUNDLE_ROOT=sub/custom.JSON
+if [ -f SUB/CUSTOM.json ]; then
+    export DATABRICKS_BUNDLE_ROOT=SUB/CUSTOM.json
+fi
+trace $CLI --profile DEFAULT bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+unset DATABRICKS_BUNDLE_ROOT
+mv sub/custom.JSON sub/custom.json
 
 title "An explicit entrypoint works without a conventional sibling"
 mv sub/databricks.yml sub/custom.yml
