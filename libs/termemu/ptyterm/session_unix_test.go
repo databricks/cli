@@ -647,12 +647,13 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 	assert.Equal(t, syscall.SIGTERM, status.Signal)
 }
 
-// The leader exits on TERM at once, but a member is still in its TERM handler
-// when the leader is reaped. The grace period runs from the TERM, not from the
-// reap, so the member finishes its handler and writes the marker before any KILL.
-// The member ignores HUP, which the kernel sends to the foreground group when the
-// session leader exits; without that it would die before its handler runs.
-func TestCloseGivesMembersTheGraceAfterLeaderExits(t *testing.T) {
+// The leader exits on TERM at once, while a member is still in its TERM handler.
+// Close sent TERM while the leader ran, and the member's handler then writes the
+// marker. Close does not signal the group once the leader is reaped, so the member
+// is not KILLed and the marker appears after Close has returned. The member ignores
+// HUP, which the kernel sends to the foreground group when the session leader
+// exits; without that it would die before its handler runs.
+func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	marker := filepath.Join(t.TempDir(), "marker")
 	script := fmt.Sprintf(`(trap '' HUP; trap "sleep 0.3; echo done > '%s'; exit 0" TERM; echo member-ready; while :; do sleep 0.05 & wait; done) & exec sleep 100`, marker)
@@ -660,9 +661,10 @@ func TestCloseGivesMembersTheGraceAfterLeaderExits(t *testing.T) {
 	ptytermtest.WaitFor(t, s, "member-ready")
 
 	require.NoError(t, s.Close())
-	data, err := os.ReadFile(marker)
-	require.NoError(t, err, "the member was KILLed before its TERM handler finished")
-	assert.Equal(t, "done\n", string(data))
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(marker)
+		return err == nil && string(data) == "done\n"
+	}, 5*time.Second, 10*time.Millisecond, "the member must finish its TERM handler, not be KILLed")
 }
 
 // Cancellation kills the whole process group, as Signal(os.Kill) does. The

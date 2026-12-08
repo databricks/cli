@@ -133,6 +133,9 @@ type Session struct {
 	// is stale, see timeoutResumes.
 	deadline time.Time
 	stopping bool
+	// leaderReaped is set once reap has collected the child. From then on the
+	// child's group ID is not the child's to signal; see signalGroup.
+	leaderReaped bool
 
 	// pumpDone is closed when the output pump has finished, at the PTY's end or
 	// when the drain gave up. truncated is written before it is closed.

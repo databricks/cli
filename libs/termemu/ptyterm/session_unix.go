@@ -26,9 +26,9 @@ import (
 // termGrace is how long Close gives the process group to exit after SIGTERM.
 const termGrace = time.Second
 
-// termPoll is how often Close checks during the grace period whether the group
-// has emptied, so a group that exits early does not wait out the whole grace.
-const termPoll = 10 * time.Millisecond
+// groupKill sends a signal to a process group. It is a variable so that a test
+// can record the signals Close sends.
+var groupKill = syscall.Kill
 
 // drainIdle is how long output may stay silent after the child exits before
 // the drain gives up. A grandchild that inherited the terminal (a telemetry
@@ -411,7 +411,15 @@ func waitErrFor(err error) error {
 // caller never calls Wait, so the child never stays a zombie. It does not join
 // the pump: Wait must not wait for output, and Drain does that.
 func (s *Session) reap() {
-	s.waitErr = waitErrFor(s.cmd.Wait())
+	waitErr := s.cmd.Wait()
+	// The group ID is the leader's PID, which the kernel can give to another group
+	// once Wait collects the leader. The flag is set as soon as Wait returns, so no
+	// signal by ID is sent after it. Between the collection and that return a Close
+	// can still signal by ID; that window is the residual risk noted at signalGroup.
+	s.readMu.Lock()
+	s.leaderReaped = true
+	s.readMu.Unlock()
+	s.waitErr = waitErrFor(waitErr)
 	// The parent's slave stays open until the child has exited. A child that
 	// closes its stdio and reopens /dev/tty while it runs would otherwise leave no
 	// slave open, so the master would report EIO and the pump would end before the
@@ -466,20 +474,9 @@ func (s *Session) Kill() error {
 }
 
 // killGroup sends SIGKILL to the child's process group, whose ID is the leader's
-// PID. Nothing is sent once the leader is reaped, since the ID may then name an
-// unrelated group. The residual risk of naming a group by its ID is at groupAlive.
+// PID. Once the leader is reaped nothing is sent, see signalGroup.
 func (s *Session) killGroup() error {
-	select {
-	case <-s.exited:
-		return os.ErrProcessDone
-	default:
-	}
-	err := syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
-		// The group is already empty, which is what the caller wanted.
-		return os.ErrProcessDone
-	}
-	return err
+	return s.signalGroup(syscall.SIGKILL)
 }
 
 // cancelGroup is exec's Cancel: the run's context ended, so the harness kills the
@@ -490,51 +487,54 @@ func (s *Session) cancelGroup() error {
 	return sendMarked(&s.harnessKill, s.killGroup)
 }
 
-// groupAlive reports whether a member of the child's process group still runs.
-// Close checks it before each signal to the group, so no late signal is sent to
-// an empty group. Once the leader is reaped, its PID can be reused, so a positive
-// probe may then describe a different group. That is the residual risk: the
-// group can empty and its ID be reused between the probe and the signal. The
-// kernel reuses an ID only after the PID space wraps, which a low pid_max or a
-// busy host can reach, so the window is small but not closed. EPERM means a
-// member exists that this process may not signal.
-func (s *Session) groupAlive() bool {
-	err := syscall.Kill(-s.cmd.Process.Pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
+// signalGroup sends sig to the child's process group, but only while the leader
+// is not reaped. A leader that has exited but not been collected still holds its
+// PID, so the group ID is still the child's. Once it is collected the ID can name
+// an unrelated group, and a signal by it would hit that group. The result is
+// os.ErrProcessDone when nothing was sent for that reason, or when the kernel
+// reports the group empty (ESRCH).
+//
+// The residual risk is the window in reap between the kernel collecting the leader
+// and the flag being set. Closing it needs a wait that observes the exit without
+// collecting the leader, such as waitid with WNOWAIT, which x/sys/unix does not
+// provide on darwin.
+func (s *Session) signalGroup(sig syscall.Signal) error {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if s.leaderReaped {
+		return os.ErrProcessDone
+	}
+	err := groupKill(-s.cmd.Process.Pid, sig)
+	if errors.Is(err, syscall.ESRCH) {
+		return os.ErrProcessDone
+	}
+	return err
 }
 
-// Close stops the child and its process group, then releases the PTY. It sends
-// SIGTERM to the group while a member runs, and SIGKILL if one still runs after
-// termGrace. Output still in flight is discarded, and Close returns once the
-// pump has stopped. Calling Close again returns the first result. The group is
-// named by its ID, so the residual risk described at groupAlive applies.
+// Close stops the child and releases the PTY. While the child runs, it sends
+// SIGTERM to the child's process group, and SIGKILL to the group if the child is
+// still running after termGrace. Output still in flight is discarded, and Close
+// returns once the pump has stopped. Calling Close again returns the first result.
+//
+// Once the child is reaped, Close sends nothing: see signalGroup. A process that
+// outlives the child is then not signaled, and the drain bounds decide when its
+// output stops being read.
 func (s *Session) Close() error {
 	return s.closeFn()
 }
 
 func (s *Session) teardown() error {
-	group := -s.cmd.Process.Pid
-	// Signal the group only while a member runs. Once the leader is reaped with
-	// no member left, its group ID can belong to an unrelated group, so a late
-	// Close must not signal it. ESRCH means the group is already gone, which is
-	// the outcome we want.
-	if s.groupAlive() {
-		s.harnessTerm.Store(true)
-		_ = syscall.Kill(group, syscall.SIGTERM)
-	}
-	// The grace runs from the TERM, not from the reap: a member can outlive the
-	// leader while it is still in its TERM handler, and KILL must not reach it
-	// before the grace is over. Only the group shows that the members are gone.
-	grace := time.Now().Add(termGrace)
-	for s.groupAlive() && time.Now().Before(grace) {
-		time.Sleep(termPoll)
-	}
-	// A member that ignores SIGTERM keeps the group alive, and waiting for exited
-	// below would hang on it, so KILL follows the grace period. It is sent only
-	// while a member runs, for the reason in groupAlive.
-	if s.groupAlive() {
-		s.harnessKill.Store(true)
-		_ = syscall.Kill(group, syscall.SIGKILL)
+	_ = sendMarked(&s.harnessTerm, func() error { return s.signalGroup(syscall.SIGTERM) })
+	// The grace runs from the TERM. A leader that exits within it needs no KILL,
+	// and the members it leaves are not signaled after that, see signalGroup.
+	grace := time.NewTimer(termGrace)
+	defer grace.Stop()
+	select {
+	case <-s.exited:
+	case <-grace.C:
+		// A leader that ignores TERM keeps running, and waiting for it below would
+		// hang, so KILL follows the grace period.
+		_ = sendMarked(&s.harnessKill, s.killGroup)
 	}
 	<-s.exited
 
