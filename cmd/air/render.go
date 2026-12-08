@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -60,18 +60,17 @@ type palette struct {
 // the returned writer rather than out: lipgloss v2 styles always emit SGR, and
 // only the writer strips them under --no-color / NO_COLOR / piped stdout.
 func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
-	r, colorOn := cmdio.NewRenderer(ctx, out)
-	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
+	p, out, colorOn := airio.NewPalette(ctx, out)
 	return palette{
-		n7:     fg("#6E6E70"),
-		n8:     fg("#8C8A86"),
-		n12:    fg("#F9F7F4"), // Oat Light
-		border: fg("#B7A8E8"), // light purple (box borders and titles)
-		blue:   fg("#8FB3DC"),
-		green:  fg("#74C39A"),
-		amber:  fg("#DCAA5C"),
-		red:    fg("#D9756B"),
-	}, r.Writer(out), colorOn
+		n7:     p.N7,
+		n8:     p.N8,
+		n12:    p.N12,
+		border: p.Border,
+		blue:   p.Blue,
+		green:  p.Green,
+		amber:  p.Amber,
+		red:    p.Red,
+	}, out, colorOn
 }
 
 // runView is the resolved, display-ready data the renderer draws. It is built
@@ -531,18 +530,8 @@ func field(p palette, label, value string) string {
 	return p.n8.Render(label+strings.Repeat(" ", fieldLabelWidth-len(label))) + "  " + value
 }
 
-// link renders label as an OSC 8 terminal hyperlink to url in the given style
-// (underlined). With color off (or no url) it is just the styled label so the
-// box stays aligned; the URLs remain available in JSON output.
 func link(colorOn bool, style lipgloss.Style, label, url string) string {
-	if !colorOn || url == "" {
-		return style.Render(label)
-	}
-	// Wrap the already-styled label in the hyperlink. Passing the OSC 8 escape
-	// through lipgloss.Render instead corrupts it: lipgloss re-styles each rune
-	// and splits the "\x1b]8;;" introducer, so the terminal can't parse the
-	// sequence and prints it literally.
-	return cmdio.Hyperlink(url, style.Underline(true).Render(label))
+	return airio.Link(colorOn, style, label, url)
 }
 
 // statusStyle maps terminal success, failure, and preemption to distinct colors.
