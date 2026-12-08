@@ -415,6 +415,8 @@ def _append_typed_dict(b: CodeBuilder, generated: GeneratedDataclass):
     b.indent().append_triple_quote().append_triple_quote().newline().newline()
 
 
+# Keep presentation repairs Python-only rather than freezing complete upstream
+# descriptions in CLI schema annotations.
 DOCUMENTATION_LINK_REPLACEMENTS = {
     "https://docs.databricks.com/jobs.html#parameter-variables": "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
     "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",

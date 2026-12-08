@@ -40,7 +40,7 @@ The generated project separates bundle settings from Python definitions:
 
 .. code-block:: text
 
-   databricks.yml          Bundle settings, targets, and Python entry points
+   databricks.yml         Bundle settings, targets, and Python entry points
    pyproject.toml         Python version and dependencies
    resources/
      __init__.py          Resource loader called by the CLI

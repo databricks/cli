@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import codegen.packages as packages
 import pytest
 from codegen.code_builder import CodeBuilder
@@ -17,7 +15,7 @@ from codegen.generated_dataclass import (
 )
 from codegen.generated_enum import generate_enum
 from codegen.generated_enum import get_code as get_enum_code
-from codegen.jsonschema import Property, Schema, SchemaType, get_schemas
+from codegen.jsonschema import Property, Schema, SchemaType
 
 
 def test_generate_type_string():
@@ -128,30 +126,29 @@ def test_get_class_name_string():
             "catalog.MonitorCronSchedulePauseStatus",
             None,
             "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto",
-            "Monitoring workflow schedule pause status.",
+            "New upstream introduction.",
         ),
     ],
 )
 def test_generated_docstrings_use_public_documentation_links(
     schema_name, field, old, expected
 ):
-    schema = get_schemas()[schema_name]
-    description = schema.properties[field].description if field else schema.description
     upstream_description = (
-        f"New upstream introduction.\n{description}\nNew upstream conclusion."
+        f"New upstream introduction.\n{old}\nNew upstream conclusion."
     )
     if field:
-        schema = replace(
-            schema,
+        schema = Schema(
+            type=SchemaType.OBJECT,
             properties={
-                **schema.properties,
-                field: replace(
-                    schema.properties[field], description=upstream_description
-                ),
+                field: Property(ref="#/$defs/string", description=upstream_description),
             },
         )
     else:
-        schema = replace(schema, description=upstream_description)
+        schema = Schema(
+            type=SchemaType.STRING,
+            enum=["ACTIVE"],
+            description=upstream_description,
+        )
 
     namespace = schema_name.split(".")[0]
     if field:

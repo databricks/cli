@@ -82,9 +82,10 @@ committing YAML does not create a hosted project or webhook:
    [pull request previews](https://docs.readthedocs.com/platform/stable/pull-requests.html).
    RTD supplies a check and preview URL on PRs after activation. PR builds must not
    receive secrets or run deployments.
-3. Build `main` as `latest`. Activate supported release tags, verify the matching
-   package version is shown by the built API, and select the intended default
-   version. The project owner controls version activation and retention in RTD.
+3. Build `main` as `latest`. Activate supported release tags, verify each build's
+   selected tag and commit in RTD, and select the intended default version. The
+   site does not display a package version; the project owner controls version
+   activation and retention in RTD.
 4. Check the home page, both guides, resource reference, search, nested-page
    assets, keyboard/mobile navigation, and favicon at the actual RTD URL. Compare
    against the CI artifact from the same commit before changing public links.
