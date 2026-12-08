@@ -53,5 +53,10 @@ def test_write_docs_preserves_authored_pages_and_tracks_public_packages(tmp_path
 
 def test_docs_sphinx_pin_matches_development_dependency():
     python_root = Path(__file__).resolve().parents[2]
-    sphinx_pin = (python_root / "docs" / "requirements.txt").read_text().strip()
+    requirements = (python_root / "docs" / "requirements.txt").read_text().splitlines()
+    sphinx_pin = next(
+        requirement
+        for requirement in requirements
+        if requirement.startswith("sphinx==")
+    )
     assert f'"{sphinx_pin}"' in (python_root / "pyproject.toml").read_text()
