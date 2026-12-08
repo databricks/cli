@@ -603,6 +603,10 @@ func (p *modularPlanner) planList(
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
 	fields := s.List.NamedIDFields
+	if fields == nil || len(fields.NamePath) == 0 || len(fields.IDPath) == 0 {
+		return nil, classicOnlyf(
+			"cli.json gives no name_path and id_path for the %s prompt", mapName)
+	}
 	for _, path := range [][]string{fields.NamePath, fields.IDPath} {
 		if len(path) != 1 {
 			return nil, classicOnlyf(

@@ -350,15 +350,6 @@ func (c *CommandsBlock) Resolve() error {
 				return fmt.Errorf("service %s: unknown parent service id %q", s.Name, s.ParentServiceID)
 			}
 		}
-		// genkit sets named_id_fields, with both paths, exactly when it sets
-		// named_id_map, and the modular name prompt reads it.
-		if l := s.List; l != nil && l.NamedIdMap != nil {
-			f := l.NamedIDFields
-			if f == nil || len(f.NamePath) == 0 || len(f.IDPath) == 0 {
-				return fmt.Errorf("service %s: named_id_map %s has no named_id_fields "+
-					"with a name_path and an id_path", s.Name, l.NamedIdMap.PascalName)
-			}
-		}
 		s.Subservices = s.Subservices[:0]
 		for _, id := range s.SubserviceIDs {
 			sub := c.byID[id]
