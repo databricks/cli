@@ -5,8 +5,11 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -141,6 +144,9 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			i++
 		default:
 			addedIndices = append(addedIndices, j)
+			if missesPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
+				return nil, false, nil
+			}
 			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
 			if err != nil {
 				return nil, false, err
@@ -206,6 +212,63 @@ func sameElement(config, remote any, edits elementEdits) bool {
 	configMap, _ := config.(map[string]any)
 	remoteMap, _ := remote.(map[string]any)
 	return configMap["name"] != nil && reflect.DeepEqual(configMap["name"], remoteMap["name"])
+}
+
+// missesPlaintextCredential reports whether value, a remote element at path, holds an object
+// whose credential can only have been set in a *_plaintext field, which the API never returns:
+// it holds none of the fields such a field stands in for, as openai_api_key for
+// openai_api_key_plaintext. Written as the API returns it, the element could not be deployed.
+func missesPlaintextCredential(resourceKey string, path *structpath.PathNode, value any) bool {
+	resourceType := config.GetResourceTypeFromKey(resourceKey)
+	parents := map[string]*structpath.PatternNode{}
+	alternatives := map[string][]string{}
+	for _, rc := range []*dresources.ResourceLifecycleConfig{
+		dresources.GetResourceConfig(resourceType),
+		dresources.GetGeneratedResourceConfig(resourceType),
+	} {
+		for _, rule := range rc.IgnoreRemoteChanges {
+			key, ok := rule.Field.StringKey()
+			if !ok || !strings.HasSuffix(key, "_plaintext") || !isNestedPattern(path, rule.Field) {
+				continue
+			}
+			parent := rule.Field.Parent()
+			parents[parent.String()] = parent
+			alternatives[parent.String()] = append(alternatives[parent.String()], strings.TrimSuffix(key, "_plaintext"))
+		}
+	}
+	for key, parent := range parents {
+		for _, object := range valuesAt(value, parent.AsSlice()[path.Len():]) {
+			m, ok := object.(map[string]any)
+			if ok && !slices.ContainsFunc(alternatives[key], func(field string) bool { return m[field] != nil }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// valuesAt returns the values that pattern, the components of a pattern below value, names in
+// value, a normalized value.
+func valuesAt(value any, pattern []*structpath.PatternNode) []any {
+	if len(pattern) == 0 {
+		return []any{value}
+	}
+	var values []any
+	switch v := value.(type) {
+	case map[string]any:
+		if key, ok := pattern[0].StringKey(); ok {
+			if child, ok := v[key]; ok {
+				values = valuesAt(child, pattern[1:])
+			}
+		}
+	case []any:
+		if pattern[0].BracketStar() {
+			for _, element := range v {
+				values = append(values, valuesAt(element, pattern[1:])...)
+			}
+		}
+	}
+	return values
 }
 
 // named reports whether every element of list, a normalized list, has a name.

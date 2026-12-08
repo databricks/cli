@@ -489,6 +489,58 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			name:        "app env var renamed in the UI in an app whose key holds a dot",
+			resourceKey: "resources.apps.my.app",
+			path:        "config.env[0].name",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "A", New: "A", Remote: "C"},
+			want:        &ConfigChangeDesc{Operation: OperationReplace, Value: "C", dropsConfigOnlyFields: true},
+		},
+		{
+			// The API does not return openai_api_key_plaintext, so b would be written without a key.
+			name:        "served entity with a plaintext credential added in the UI",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true}},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_type": "openai"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_type": "openai"}}},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "served entity with a secret reference credential added in the UI",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true}},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}},
+				},
+				elements: []elementChange{
+					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}}}},
+				},
+			},
+		},
+		{
 			// Shifting every trigger up one would take fewer edits, and move each condition to
 			// another trigger.
 			name:        "first trigger removed in the UI while the config sets input-only conditions",

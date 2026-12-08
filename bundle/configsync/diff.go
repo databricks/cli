@@ -230,26 +230,30 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
-	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(fullPath, change.Value))
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(resourceKey, path, change.Value))
 	change.elements = elements
 	return change, nil
 }
 
-// unwritableAppEnv reports whether value, the normalized value written at fullPath, holds an
-// app env var with neither value nor value_from, or renames one. The Apps API returns env vars
-// with their name only, so one added in the UI would be written without them, which deploy
-// rejects, and a renamed one would keep the value of the env var it replaces.
-func unwritableAppEnv(fullPath string, value any) bool {
+// unwritableAppEnv reports whether value, the normalized value written at path in resourceKey,
+// holds an app env var with neither value nor value_from, or renames one. The Apps API returns
+// env vars with their name only, so one added in the UI would be written without them, which
+// deploy rejects, and a renamed one would keep the value of the env var it replaces. The path is
+// matched apart from the resource key, which can hold dots.
+func unwritableAppEnv(resourceKey, path string, value any) bool {
+	if !strings.HasPrefix(resourceKey, "resources.apps.") {
+		return false
+	}
 	var env []any
 	switch {
-	case matchPattern("resources.apps.*.config.env[*].name", fullPath):
+	case matchPattern("config.env[*].name", path):
 		return true
-	case matchPattern("resources.apps.*.config", fullPath):
-		config, _ := value.(map[string]any)
-		env, _ = config["env"].([]any)
-	case matchPattern("resources.apps.*.config.env", fullPath):
+	case matchPattern("config", path):
+		appConfig, _ := value.(map[string]any)
+		env, _ = appConfig["env"].([]any)
+	case matchPattern("config.env", path):
 		env, _ = value.([]any)
-	case matchPattern("resources.apps.*.config.env[*]", fullPath):
+	case matchPattern("config.env[*]", path):
 		env = []any{value}
 	}
 	for _, element := range env {
