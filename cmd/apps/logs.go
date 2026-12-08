@@ -294,8 +294,8 @@ func newLogStreamDialer(cfg *config.Config) *websocket.Dialer {
 		return dialer
 	}
 
-	// Unwrap skips the CLI's DELETE rewrite (httptransport.RetriedDelete) to reach the *http.Transport.
-	if transport, ok := httptransport.Unwrap(cfg.HTTPTransport).(*http.Transport); ok && transport != nil {
+	// Look past the CLI's wrappers (httptransport.RetriedDelete and RetryReads) to the *http.Transport.
+	if transport, ok := httptransport.ConfiguredTransport(httptransport.Unwrap(cfg.HTTPTransport)).(*http.Transport); ok && transport != nil {
 		clone := transport.Clone()
 		dialer.Proxy = clone.Proxy
 		dialer.NetDialContext = clone.DialContext

@@ -126,6 +126,7 @@ func applyProfileAuthPrecedence(ctx context.Context, cfg *config.Config, hasProf
 
 // Helper function to create an account client or prompt once if the given configuration is not valid.
 func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.AccountClient, error) {
+	httptransport.RetryReads(cfg)
 	a, err := databricks.NewAccountClient((*databricks.Config)(cfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
@@ -177,6 +178,7 @@ func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt 
 	// that config rather than the original, otherwise-empty one.
 	pickedCfg := &config.Config{Profile: profile}
 	setRetriedDeleteTransport(pickedCfg)
+	httptransport.RetryReads(pickedCfg)
 	a, err = databricks.NewAccountClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
@@ -299,6 +301,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
 func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
+	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err == nil && cfg.Profile != "" && cfg.AccountID != "" &&
 		(cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
@@ -368,6 +371,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	// that config rather than the original, otherwise-empty one.
 	pickedCfg := &config.Config{Profile: profile}
 	setRetriedDeleteTransport(pickedCfg)
+	httptransport.RetryReads(pickedCfg)
 	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))

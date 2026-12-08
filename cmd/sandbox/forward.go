@@ -170,11 +170,10 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
-	// (httptransport.RetriedDelete); the app's own responses must pass through unchanged.
-	base := httptransport.Unwrap(clientCfg.Transport)
-	if base != nil {
-		return base, nil
+	// The sandbox app's own client decides whether to retry its failing reads, and its responses
+	// must pass through unchanged, without the CLI's rewrite of retried API DELETEs.
+	if configured := httptransport.ConfiguredTransport(httptransport.Unwrap(clientCfg.Transport)); configured != nil {
+		return configured, nil
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Use HTTP/1.1 only: over HTTP/2, concurrent forwarded requests share one

@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -312,7 +313,7 @@ func TestMustWorkspaceClientPickedProfileGetsRetriedDeleteTransport(t *testing.T
 	require.NoError(t, MustWorkspaceClient(cmd, []string{}))
 	w := cmdctx.WorkspaceClient(cmd.Context())
 	assert.Equal(t, "only-workspace", w.Config.Profile)
-	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), w.Config.HTTPTransport)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(w.Config.HTTPTransport))
 }
 
 func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
@@ -337,7 +338,9 @@ func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
 	err = MustAccountClient(cmd, []string{})
 	require.NoError(t, err)
 	a := cmdctx.AccountClient(cmd.Context())
-	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), a.Config.HTTPTransport)
+	// The account client retries reads answered with 500, like the workspace client, on top of
+	// the transport that rewrites retried DELETEs.
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(a.Config.HTTPTransport))
 }
 
 // The account picker builds the picked profile's config itself, so it must install the transport
@@ -359,7 +362,7 @@ func TestAccountClientPickedProfileGetsRetriedDeleteTransport(t *testing.T) {
 	a, _ := accountClientOrPrompt(ctx, &config.Config{Host: "https://workspace.test", Token: "x"}, true)
 	require.NotNil(t, a)
 	assert.Equal(t, "only-account", a.Config.Profile)
-	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), a.Config.HTTPTransport)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(a.Config.HTTPTransport))
 }
 
 func TestMustAccountClientWorksWithNoDatabricksCfgButEnvironmentVariables(t *testing.T) {

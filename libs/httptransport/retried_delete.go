@@ -29,7 +29,13 @@ import (
 //
 // If base is nil, the transport uses [HealthChecked] with the value insecureSkipVerify returns at
 // request time, which is after the config is resolved.
+//
+// If base has the retries of [RetryReads], the rewrite goes beneath them, so that the retries stay
+// outermost and a later RetryReads on the same config sees them and adds no second layer.
 func RetriedDelete(base http.RoundTripper, insecureSkipVerify func() bool) http.RoundTripper {
+	if r, ok := base.(*readRetrier); ok {
+		return &readRetrier{cfg: r.cfg, base: RetriedDelete(r.base, insecureSkipVerify)}
+	}
 	return &retriedDeleteTransport{
 		base:               base,
 		insecureSkipVerify: insecureSkipVerify,
@@ -52,12 +58,16 @@ func (t *retriedDeleteTransport) Unwrap() http.RoundTripper {
 	return t.base
 }
 
-// Unwrap returns the transport a [RetriedDelete] transport wraps, which is nil when it uses
-// [HealthChecked], and rt itself otherwise. Code that sends non-API traffic over the config's
-// transport, such as a reverse proxy, uses it to skip the DELETE rewrite.
+// Unwrap returns rt without the DELETE rewrite of [RetriedDelete], keeping the retries of
+// [RetryReads] when it wraps the rewrite: nil when the rewrite uses [HealthChecked], and rt itself
+// when it has no rewrite. Code that sends non-API traffic over the config's transport, such as a
+// reverse proxy, uses it to skip the DELETE rewrite.
 func Unwrap(rt http.RoundTripper) http.RoundTripper {
-	if wrapper, ok := rt.(interface{ Unwrap() http.RoundTripper }); ok {
-		return wrapper.Unwrap()
+	switch t := rt.(type) {
+	case *readRetrier:
+		return &readRetrier{cfg: t.cfg, base: Unwrap(t.base)}
+	case *retriedDeleteTransport:
+		return t.base
 	}
 	return rt
 }

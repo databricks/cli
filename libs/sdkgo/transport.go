@@ -26,10 +26,6 @@ import (
 // classicSDKSegment is the User-Agent segment that names the classic SDK.
 const classicSDKSegment = "databricks-sdk-go/" + version.Version
 
-// defaultHTTPTimeout is the classic client's per-request timeout when the config sets none
-// (httpclient.defaultHTTPTimeout, which is unexported).
-const defaultHTTPTimeout = 60 * time.Second
-
 // newHTTPClient returns the HTTP client for sdk-go. It hands each request to a classic API
 // client built from cfg exactly as a classic WorkspaceClient builds its own, so the classic
 // code decides the retries, timeouts and rate limit, authenticates each attempt and writes
@@ -77,7 +73,7 @@ func otherHostTransport(base http.RoundTripper, timeout time.Duration) http.Roun
 		return base
 	}
 	if timeout == 0 {
-		timeout = defaultHTTPTimeout
+		timeout = httptransport.DefaultHTTPTimeout
 	}
 	t = t.Clone()
 	t.ResponseHeaderTimeout = timeout

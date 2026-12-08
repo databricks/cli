@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
@@ -476,20 +477,9 @@ func TestOptionsTimeOutOtherHosts(t *testing.T) {
 	require.ErrorContains(t, err, "timeout awaiting response headers")
 }
 
-// wrappingTransport stands in for httptransport.RetriedDelete without a transport of its own.
-type wrappingTransport struct{}
-
-func (wrappingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return http.DefaultTransport.RoundTrip(req)
-}
-
-func (wrappingTransport) Unwrap() http.RoundTripper {
-	return nil
-}
-
 func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
 	server := newTestServer(t)
-	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: wrappingTransport{}})
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false })})
 	httpClient, err := newHTTPClient(w.Config)
 	require.NoError(t, err)
 

@@ -1,4 +1,6 @@
-package retry
+// Package retryfiler wraps a filer so that its calls retry on transient errors. It is separate
+// from libs/retry so that libs/filer can use libs/retry without an import cycle.
+package retryfiler
 
 import (
 	"bytes"
@@ -9,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/retry"
 )
 
 // retryingFiler retries calls that fail with a transient server error and are safe to repeat.
@@ -19,19 +22,19 @@ type retryingFiler struct {
 	skipWrites bool
 }
 
-// Filer wraps f so that Write, Read, ReadDir, Stat and Delete retry on transient errors.
+// New wraps f so that Write, Read, ReadDir, Stat and Delete retry on transient errors.
 // Only writes with [filer.OverwriteIfExists] are retried: they are idempotent, whereas repeating
 // a write that does not overwrite could fail on the file its own earlier attempt created.
 // A retried Delete treats a missing file as success, since the earlier attempt may have removed it.
 // Mkdir is passed through.
-func Filer(f filer.Filer) filer.Filer {
+func New(f filer.Filer) filer.Filer {
 	return &retryingFiler{Filer: f}
 }
 
-// FilerExceptWrites is like [Filer] but passes Write through without retrying.
+// NewExceptWrites is like [New] but passes Write through without retrying.
 // It suits callers that stream arbitrarily large bodies to Write: retrying those would mean
 // buffering each non-seekable body in memory to replay it.
-func FilerExceptWrites(f filer.Filer) filer.Filer {
+func NewExceptWrites(f filer.Filer) filer.Filer {
 	return &retryingFiler{Filer: f, skipWrites: true}
 }
 
@@ -64,8 +67,8 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 		rewind = func() (io.Reader, error) { return bytes.NewReader(body), nil }
 	}
 
-	// An overwrite is idempotent, so it can also retry the transport errors that IsTransientRead covers.
-	_, err := With(ctx, IsTransientRead, func() (struct{}, error) {
+	// An overwrite is idempotent, so it can also retry the transport errors that retry.IsTransientRead covers.
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		attempt, err := rewind()
 		if err != nil {
 			return struct{}{}, err
@@ -76,25 +79,25 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 }
 
 func (r *retryingFiler) Read(ctx context.Context, path string) (io.ReadCloser, error) {
-	return With(ctx, IsTransientRead, func() (io.ReadCloser, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (io.ReadCloser, error) {
 		return r.Filer.Read(ctx, path)
 	})
 }
 
 func (r *retryingFiler) ReadDir(ctx context.Context, path string) ([]fs.DirEntry, error) {
-	return With(ctx, IsTransientRead, func() ([]fs.DirEntry, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]fs.DirEntry, error) {
 		return r.Filer.ReadDir(ctx, path)
 	})
 }
 
 func (r *retryingFiler) Stat(ctx context.Context, path string) (fs.FileInfo, error) {
-	return With(ctx, IsTransientRead, func() (fs.FileInfo, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (fs.FileInfo, error) {
 		return r.Filer.Stat(ctx, path)
 	})
 }
 
 func (r *retryingFiler) Delete(ctx context.Context, path string, mode ...filer.DeleteMode) error {
-	return Delete(ctx, isNotExist, func() error {
+	return retry.Delete(ctx, isNotExist, func() error {
 		return r.Filer.Delete(ctx, path, mode...)
 	})
 }

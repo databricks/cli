@@ -10,11 +10,12 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// Statuses that scriptedTransport answers with an error instead of a response.
+// Statuses that scriptedDeleteTransport answers with an error instead of a response.
 const (
 	statusReset   = 0
 	statusRefused = -1
@@ -32,12 +33,12 @@ const (
 	statusThrottledBadRequest = -5
 )
 
-// scriptedTransport answers each request with the next of its responses.
-type scriptedTransport struct {
+// scriptedDeleteTransport answers each request with the next of its responses.
+type scriptedDeleteTransport struct {
 	statuses []int
 }
 
-func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (s *scriptedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	status := s.statuses[0]
 	s.statuses = s.statuses[1:]
 	switch status {
@@ -68,7 +69,7 @@ func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 }
 
 // roundTrip sends a request through rt and returns its status, or statusReset for an error.
-func roundTrip(t *testing.T, rt http.RoundTripper, method, url string) int {
+func roundTripDelete(t *testing.T, rt http.RoundTripper, method, url string) int {
 	req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
 	require.NoError(t, err)
 	resp, err := rt.RoundTrip(req)
@@ -192,10 +193,10 @@ func TestRetriedDelete(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rt := RetriedDelete(&scriptedTransport{statuses: tc.statuses}, nil)
+			rt := RetriedDelete(&scriptedDeleteTransport{statuses: tc.statuses}, nil)
 			var got []int
 			for range tc.statuses {
-				got = append(got, roundTrip(t, rt, tc.method, "https://host/api/2.0/repos/1"))
+				got = append(got, roundTripDelete(t, rt, tc.method, "https://host/api/2.0/repos/1"))
 			}
 			assert.Equal(t, tc.want, got)
 		})
@@ -203,14 +204,14 @@ func TestRetriedDelete(t *testing.T) {
 }
 
 func TestRetriedDeleteKeysByURL(t *testing.T) {
-	rt := RetriedDelete(&scriptedTransport{statuses: []int{0, 404}}, nil)
-	assert.Equal(t, 0, roundTrip(t, rt, http.MethodDelete, "https://host/api/2.0/repos/1"))
-	assert.Equal(t, 404, roundTrip(t, rt, http.MethodDelete, "https://host/api/2.0/repos/2"))
+	rt := RetriedDelete(&scriptedDeleteTransport{statuses: []int{0, 404}}, nil)
+	assert.Equal(t, 0, roundTripDelete(t, rt, http.MethodDelete, "https://host/api/2.0/repos/1"))
+	assert.Equal(t, 404, roundTripDelete(t, rt, http.MethodDelete, "https://host/api/2.0/repos/2"))
 }
 
 func TestRetriedDeleteSuccessBody(t *testing.T) {
-	rt := RetriedDelete(&scriptedTransport{statuses: []int{504, 404}}, nil)
-	assert.Equal(t, 504, roundTrip(t, rt, http.MethodDelete, "https://host/api/2.0/repos/1"))
+	rt := RetriedDelete(&scriptedDeleteTransport{statuses: []int{504, 404}}, nil)
+	assert.Equal(t, 504, roundTripDelete(t, rt, http.MethodDelete, "https://host/api/2.0/repos/1"))
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, "https://host/api/2.0/repos/1", nil)
 	require.NoError(t, err)
@@ -221,4 +222,38 @@ func TestRetriedDeleteSuccessBody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.JSONEq(t, `{}`, string(body))
+}
+
+func TestUnwrapKeepsReadRetriesAndDropsTheDeleteRewrite(t *testing.T) {
+	base := &http.Transport{}
+	// The order MustWorkspaceClient wraps them in.
+	cfg := &config.Config{HTTPTransport: RetriedDelete(base, nil)}
+	RetryReads(cfg)
+
+	unwrapped := Unwrap(cfg.HTTPTransport)
+	retrier, ok := unwrapped.(*readRetrier)
+	require.True(t, ok, "read retries must stay")
+	assert.Same(t, base, retrier.base)
+	assert.Same(t, base, ConfiguredTransport(unwrapped))
+
+	// Without a transport of its own, the rewrite unwraps to nil under the read retries too.
+	cfg = &config.Config{HTTPTransport: RetriedDelete(nil, func() bool { return false })}
+	RetryReads(cfg)
+	assert.Nil(t, ConfiguredTransport(Unwrap(cfg.HTTPTransport)))
+}
+
+func TestRetriedDeleteGoesBeneathReadRetries(t *testing.T) {
+	base := &http.Transport{}
+	// A bundle's config gets read retries first; the CLI adds the DELETE rewrite and then calls
+	// RetryReads again on the same config.
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+	cfg.HTTPTransport = RetriedDelete(cfg.HTTPTransport, nil)
+	RetryReads(cfg)
+
+	retrier, ok := cfg.HTTPTransport.(*readRetrier)
+	require.True(t, ok)
+	rewrite, ok := retrier.base.(*retriedDeleteTransport)
+	require.True(t, ok, "one layer of read retries, over the rewrite")
+	assert.Same(t, base, rewrite.base)
 }

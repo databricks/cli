@@ -168,7 +168,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 	if opts.NoWait {
 		// The run has started, so failing here would leave the user without its URL and a rerun
 		// would start a second run.
-		details, err := retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+		details, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*jobs.Run, error) {
 			return w.Jobs.GetRun(ctx, jobs.GetRunRequest{
 				RunId: waiter.RunId,
 			})

@@ -335,7 +335,10 @@ func startTLSForward(t *testing.T, upstream *httptest.Server) *httptest.Server {
 	// Skip the well-known config fetch: it would fail certificate verification
 	// against the test server, and the SDK may retry it for minutes.
 	noMetadata := func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
-	transport, err := newForwardTransport(&config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata})
+	cfg := &config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata}
+	// As for the root workspace client, which wraps the transport even when it sets none.
+	httptransport.RetryReads(cfg)
+	transport, err := newForwardTransport(cfg)
 	require.NoError(t, err)
 	tlsConfig := transport.(*http.Transport).TLSClientConfig
 	tlsConfig.RootCAs = x509.NewCertPool()
@@ -513,6 +516,8 @@ func TestNewForwardTransportSkipsRetriedDeleteWrapper(t *testing.T) {
 		Token:         "token",
 		HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false }),
 	}
+	// The order MustWorkspaceClient wraps them in.
+	httptransport.RetryReads(cfg)
 
 	transport, err := newForwardTransport(cfg)
 	require.NoError(t, err)

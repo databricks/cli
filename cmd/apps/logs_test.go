@@ -54,6 +54,24 @@ func TestNewLogStreamDialerConfiguresProxyAndTLS(t *testing.T) {
 		assert.Equal(t, proxyURL.String(), actualProxy.String())
 	})
 
+	t.Run("clones HTTP transport beneath read retries and the retried DELETE wrapper", func(t *testing.T) {
+		proxyURL, err := url.Parse("http://localhost:8080")
+		require.NoError(t, err)
+
+		// The order MustWorkspaceClient wraps them in.
+		cfg := &config.Config{
+			HTTPTransport: httptransport.RetriedDelete(&http.Transport{Proxy: http.ProxyURL(proxyURL)}, nil),
+		}
+		httptransport.RetryReads(cfg)
+
+		dialer := newLogStreamDialer(cfg)
+		req := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
+		actualProxy, err := dialer.Proxy(req)
+		require.NoError(t, err)
+		require.NotNil(t, actualProxy)
+		assert.Equal(t, proxyURL.String(), actualProxy.String())
+	})
+
 	t.Run("honors insecure skip verify when no transport is supplied", func(t *testing.T) {
 		cfg := &config.Config{
 			InsecureSkipVerify: true,
