@@ -1,6 +1,9 @@
 
 === get
 
+>>> musterr [CLI] cluster-policies get a-policy
+Error: response body: unexpected EOF
+
 === Recorded requests
 
 >>> print_requests.py --get //policies/clusters/get
