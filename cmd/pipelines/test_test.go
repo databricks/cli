@@ -316,7 +316,7 @@ func TestBundleJUnitFolder(t *testing.T) {
 		},
 	})
 	assert.Empty(t, bundleFilesRoot(b))
-	folder := bundleJUnitFolder(b)
+	folder := bundleJUnitFolder(t.Context(), b)
 	assert.Equal(t, "/Workspace/Users/u/.snapshots/abc/snapshot/files", folder)
 	target := testTarget{projectFolder: bundleFilesRoot(b), junitFolder: folder}
 	id := "/Workspace/Users/u/.snapshots/abc/snapshot/files/tests/test_orders.py::test_backfill"
@@ -330,12 +330,12 @@ func TestBundleJUnitFolder(t *testing.T) {
 	empty.Config.Workspace.SyncMode = config.SyncModeImmutable
 	empty.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
 	empty.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{})
-	assert.Empty(t, bundleJUnitFolder(empty))
+	assert.Empty(t, bundleJUnitFolder(t.Context(), empty))
 
 	// Non-immutable deployment returns workspace.file_path directly.
 	regular := &bundle.Bundle{}
 	regular.Config.Workspace.FilePath = "/Workspace/Users/someone/.bundle/orders/dev/files"
-	assert.Equal(t, "/Workspace/Users/someone/.bundle/orders/dev/files", bundleJUnitFolder(regular))
+	assert.Equal(t, "/Workspace/Users/someone/.bundle/orders/dev/files", bundleJUnitFolder(t.Context(), regular))
 }
 
 // The wait reads events from the last timestamp, where a later event can share that timestamp,
