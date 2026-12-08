@@ -200,8 +200,13 @@ func TestResizeIsObservedByChild(t *testing.T) {
 // a second line. Drawn at the old 120 and then resized, the row is cut to 60 and
 // 40 x are lost. So the number of x on screen shows which geometry the redraw
 // was ingested into.
+//
+// The child runs a short foreground sleep rather than `sleep 100 & wait`. A
+// shell that gets the signal while it forks a background job defers the trap
+// until that job ends, which here is 100 s. The window is wider on darwin, so
+// the trap fired in 0.04 s on one run and never within 10 s on others.
 func TestResizeScreenBeforeChildRedraws(t *testing.T) {
-	script := `trap 'printf "%0100d\n" 0 | tr 0 x; echo DONE' WINCH; echo ready; while :; do sleep 100 & wait; done`
+	script := `trap 'printf "%0100d\n" 0 | tr 0 x; echo DONE' WINCH; echo ready; while :; do sleep 0.1; done`
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
 	ptytermtest.WaitFor(t, s, "ready")
 
