@@ -59,6 +59,11 @@ def input_only_fields(group, resource):
         for index, trigger in enumerate(resource.get("triggers", [])):
             if "condition" in trigger.get("table_update", {}):
                 inputs[f"triggers[{index}].table_update.condition"] = trigger["table_update"]["condition"]
+    if group == "apps":
+        for index, entry in enumerate(resource.get("config", {}).get("env", [])):
+            for field in ("value", "value_from"):
+                if field in entry:
+                    inputs[f"config.env[{index}].{field}"] = entry[field]
     if group == "model_provider_services":
         for path in (
             "config.amazon_bedrock.direct.aws_access_key.secret_access_key",
@@ -301,7 +306,7 @@ def main():
 
     for node, resource_id in sorted(identities.items()):
         group, key = node.split(".", 1)
-        args = ["bundle", "generate", group, "--existing-id", resource_id, "--key", key]
+        args = ["bundle", "generate", group, "--existing-id", resource_id, "--key", key, "--preserve-existing"]
         inputs = input_only_fields(group, resolve(expected[node], original, state))
         if inputs:
             args += ["--input-only-fields", json.dumps(inputs)]

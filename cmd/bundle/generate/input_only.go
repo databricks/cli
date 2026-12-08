@@ -16,6 +16,7 @@ type inputOnlyOptions struct {
 
 func (options *inputOnlyOptions) addFlag(command *cobra.Command) {
 	command.Flags().Var(&options.flag, "input-only-fields", "JSON object mapping input-only field paths to actual values (inline or @file.json)")
+	command.Flags().Lookup("input-only-fields").DefValue = ""
 }
 
 func (options *inputOnlyOptions) load(command *cobra.Command) error {

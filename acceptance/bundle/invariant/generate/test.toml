@@ -3,6 +3,7 @@ Env.INVARIANT_NOTEBOOK_PATH = "./notebook.py"
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",
+    "app_config.yml.tmpl",
     "catalog.yml.tmpl",
     "cluster.yml.tmpl",
     "cluster_policy.yml.tmpl",

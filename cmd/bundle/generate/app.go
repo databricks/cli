@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
@@ -12,7 +13,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
 
@@ -22,7 +22,7 @@ func NewGenerateAppCommand() *cobra.Command {
 	var appName string
 	var force bool
 	var bind bool
-	var inputOnly inputOnlyOptions
+	var options generationOptions
 
 	cmd := &cobra.Command{
 		Use:   "app",
@@ -61,10 +61,10 @@ per target environment.`,
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `Force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated app config to the existing app`)
 	cmd.Flags().MarkHidden("bind")
-	inputOnly.addFlag(cmd)
+	options.addFlags(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if err := inputOnly.load(cmd); err != nil {
+		if err := options.load(cmd); err != nil {
 			return err
 		}
 		ctx := logdiag.InitContext(cmd.Context())
@@ -77,7 +77,7 @@ per target environment.`,
 
 		w := b.WorkspaceClient(ctx)
 		cmdio.LogString(ctx, fmt.Sprintf("Loading app '%s' configuration", appName))
-		app, err := w.Apps.Get(ctx, apps.GetAppRequest{Name: appName})
+		app, err := new(dresources.ResourceApp).New(w).DoRead(ctx, appName)
 		if err != nil {
 			return err
 		}
@@ -114,11 +114,11 @@ per target environment.`,
 		if err != nil {
 			return err
 		}
-		v, err = generate.PrepareResourceValue(ctx, w, "apps", appName, app, v)
+		v, err = generate.AddResourceAccessControl(ctx, w, "apps", appName, app, v)
 		if err != nil {
 			return err
 		}
-		v, err = generate.CompleteResourceValue("apps", v, inputOnly.value)
+		v, err = options.complete("apps", v)
 		if err != nil {
 			return err
 		}

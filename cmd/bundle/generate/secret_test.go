@@ -46,10 +46,18 @@ func TestPrepareSecretValueRejectsMalformedOverride(test *testing.T) {
 	assert.ErrorContains(test, err, "expected a JSON object")
 }
 
+func TestPrepareSecretValueUsesReadableVariableName(test *testing.T) {
+	value := dyn.V(map[string]dyn.Value{"value": dyn.V("test-value")})
+	actual, variables, _, err := prepareSecretValue(test.TempDir(), "production", "db_password", value)
+	require.NoError(test, err)
+	assert.Equal(test, "${var.db_password_value}", actual.Get("value").MustString())
+	assert.True(test, variables.Get("db_password_value").IsValid())
+}
+
 func TestPrepareSecretValueKeysDoNotCollide(test *testing.T) {
 	root := test.TempDir()
 	value := dyn.V(map[string]dyn.Value{"value": dyn.V("test-value")})
-	keys := []string{"with.dots", "with_dots", "with-dots", "with[dots]", "with dots", "变量"}
+	keys := []string{"with.dots", "with_dots", "with-dots", "with[dots]", "with dots", "变量", "123", "_123", "generated_secret_776974682e646f7473"}
 	seen := make(map[string]bool)
 	for _, key := range keys {
 		actual, _, _, err := prepareSecretValue(root, "production", key, value)

@@ -30,7 +30,7 @@ import (
 const genieSpaceWatchInterval = 1 * time.Second
 
 type genieSpace struct {
-	inputOnly inputOnlyOptions
+	options generationOptions
 
 	// Lookup flag for one-time generate.
 	existingID string
@@ -129,7 +129,7 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 	if err != nil {
 		return err
 	}
-	v, err = generate.CompleteResourceValue("genie_spaces", v, g.inputOnly.value)
+	v, err = g.options.complete("genie_spaces", v)
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (g *genieSpace) runForExisting(ctx context.Context, b *bundle.Bundle) {
 }
 
 func (g *genieSpace) RunE(cmd *cobra.Command, args []string) error {
-	if err := g.inputOnly.load(cmd); err != nil {
+	if err := g.options.load(cmd); err != nil {
 		return err
 	}
 	ctx := logdiag.InitContext(cmd.Context())
@@ -418,12 +418,13 @@ bundle files automatically, useful during active Genie space development.`,
 	}
 
 	g := &genieSpace{}
-	g.inputOnly.addFlag(cmd)
+	g.options.addFlags(cmd)
 
 	// Lookup flags.
 	cmd.Flags().StringVar(&g.existingID, "existing-id", "", `ID of the Genie space to generate configuration for`)
 	cmd.Flags().StringVar(&g.resource, "resource", "", `resource key of Genie space to watch for changes`)
 	cmd.MarkFlagsMutuallyExclusive("input-only-fields", "resource")
+	cmd.MarkFlagsMutuallyExclusive("preserve-existing", "resource")
 
 	// Output flags.
 	cmd.Flags().StringVarP(&g.resourceDir, "resource-dir", "d", "resources", `directory to write the configuration to`)

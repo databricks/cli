@@ -34,7 +34,7 @@ import (
 )
 
 type dashboard struct {
-	inputOnly inputOnlyOptions
+	options generationOptions
 
 	// Lookup flags for one-time generate.
 	existingPath string
@@ -214,7 +214,7 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 	if err != nil {
 		return err
 	}
-	v, err = generate.CompleteResourceValue("dashboards", v, d.inputOnly.value)
+	v, err = d.options.complete("dashboards", v)
 	if err != nil {
 		return err
 	}
@@ -418,7 +418,7 @@ func (d *dashboard) runForExisting(ctx context.Context, b *bundle.Bundle) {
 }
 
 func (d *dashboard) RunE(cmd *cobra.Command, args []string) error {
-	if err := d.inputOnly.load(cmd); err != nil {
+	if err := d.options.load(cmd); err != nil {
 		return err
 	}
 	ctx := logdiag.InitContext(cmd.Context())
@@ -507,13 +507,14 @@ bundle files automatically, useful during active dashboard development.`,
 		out: cmd.OutOrStdout(),
 		err: cmd.ErrOrStderr(),
 	}
-	d.inputOnly.addFlag(cmd)
+	d.options.addFlags(cmd)
 
 	// Lookup flags.
 	cmd.Flags().StringVar(&d.existingPath, "existing-path", "", `workspace path of the dashboard to generate configuration for`)
 	cmd.Flags().StringVar(&d.existingID, "existing-id", "", `ID of the dashboard to generate configuration for`)
 	cmd.Flags().StringVar(&d.resource, "resource", "", `resource key of dashboard to watch for changes`)
 	cmd.MarkFlagsMutuallyExclusive("input-only-fields", "resource")
+	cmd.MarkFlagsMutuallyExclusive("preserve-existing", "resource")
 
 	// Output flags.
 	cmd.Flags().StringVarP(&d.resourceDir, "resource-dir", "d", "resources", `directory to write the configuration to`)

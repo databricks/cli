@@ -7,6 +7,14 @@ done
 title "Reject ignored input-only fields for existing resource updates"
 trace musterr $CLI bundle generate dashboard --resource existing --input-only-fields '{}'
 trace musterr $CLI bundle generate genie-space --resource existing --input-only-fields '{}'
+trace musterr $CLI bundle generate dashboard --resource existing --preserve-existing
+trace musterr $CLI bundle generate genie-space --resource existing --preserve-existing
+
+title "App generation requires actual deployment env values before writing output"
+trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app
+trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields '{"config.env[0].name":"replacement"}'
+trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields '{"config.env[0].value":"actual-authored-greeting"}'
+trace find.py --expect 0 '^(resources|src)/'
 
 job_id=$($CLI jobs create --json @job.json | jq -r .job_id)
 add_repl "$job_id" JOB_ID
@@ -17,5 +25,11 @@ trace find.py --expect 0 '^(resources|src)/'
 
 title "Complete the actual authored job trigger condition"
 trace $CLI bundle generate job --existing-id "$job_id" --key generated_job --input-only-fields @inputs.json
+trace $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json
 $CLI bundle validate -o json > LOG.config
-trace python3 verify.py
+trace python3 verify.py portable
+
+title "Explicit adoption preserves the existing app start state"
+trace $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json --preserve-existing --force
+$CLI bundle validate -o json > LOG.config
+trace python3 verify.py preserve

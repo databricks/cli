@@ -73,13 +73,17 @@ func newResourceCommand(group string, description resources.ResourceDescription)
 	var configDir string
 	var force bool
 	var bind bool
-	var inputOnly inputOnlyOptions
+	var options generationOptions
 
 	name := strings.ReplaceAll(description.SingularName, "_", "-")
-	title := strings.ToLower(description.SingularTitle)
+	title := description.SingularTitle
+	article := "a"
+	if strings.ContainsAny(title[:1], "AEIOUaeiou") || strings.HasPrefix(title, "MCP ") {
+		article = "an"
+	}
 	command := &cobra.Command{
 		Use:   name,
-		Short: "Generate bundle configuration for " + title,
+		Short: "Generate bundle configuration for " + article + " " + title,
 		Long: fmt.Sprintf(`Generate bundle configuration for an existing %s.
 
 Read the resource from the workspace and write its bundle configuration to
@@ -100,13 +104,13 @@ Example:
 	command.Flags().BoolVarP(&force, "force", "f", false, "Force overwrite existing files in the output directory")
 	command.Flags().BoolVarP(&bind, "bind", "b", false, "automatically bind the generated resource to the existing resource")
 	command.Flags().MarkHidden("bind")
-	inputOnly.addFlag(command)
+	options.addFlags(command)
 
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		if existingID == "" {
 			return errors.New("--existing-id must not be empty")
 		}
-		if err := inputOnly.load(command); err != nil {
+		if err := options.load(command); err != nil {
 			return err
 		}
 		ctx := logdiag.InitContext(command.Context())
@@ -130,7 +134,7 @@ Example:
 		if strings.ContainsAny(key, `./\[]`) {
 			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
 		}
-		value, err = generate.CompleteResourceValue(group, value, inputOnly.value)
+		value, err = options.complete(group, value)
 		if err != nil {
 			return err
 		}

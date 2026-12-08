@@ -27,7 +27,7 @@ func NewGenerateAlertCommand() *cobra.Command {
 	var configDir string
 	var sourceDir string
 	var force bool
-	var inputOnly inputOnlyOptions
+	var options generationOptions
 
 	cmd := &cobra.Command{
 		Use:   "alert",
@@ -60,10 +60,10 @@ After generation, you can deploy this alert to other targets using:
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `directory to write the configuration to`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src", `directory to write the alert definition to`)
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `force overwrite existing files in the output directory`)
-	inputOnly.addFlag(cmd)
+	options.addFlags(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if err := inputOnly.load(cmd); err != nil {
+		if err := options.load(cmd); err != nil {
 			return err
 		}
 		ctx := logdiag.InitContext(cmd.Context())
@@ -136,7 +136,7 @@ After generation, you can deploy this alert to other targets using:
 		if err != nil {
 			return err
 		}
-		v, err = generate.CompleteResourceValue("alerts", v, inputOnly.value)
+		v, err = options.complete("alerts", v)
 		if err != nil {
 			return err
 		}

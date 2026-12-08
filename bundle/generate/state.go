@@ -5,12 +5,23 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 )
 
 func generationState(state, remote any) any {
 	switch remote := remote.(type) {
+	case *compute.Policy:
+		if remote.PolicyFamilyId == "" {
+			return state
+		}
+		result := *state.(*compute.CreatePolicy)
+		result.Definition = ""
+		result.ForceSendFields = slices.DeleteFunc(slices.Clone(result.ForceSendFields), func(field string) bool {
+			return field == "Definition"
+		})
+		return &result
 	case *database.DatabaseInstance:
 		result := *remote
 		result.EnablePgNativeLogin = remote.EffectiveEnablePgNativeLogin

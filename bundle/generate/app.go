@@ -1,84 +1,63 @@
 package generate
 
 import (
-	"github.com/databricks/cli/libs/diag"
+	"slices"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 )
 
-func ConvertAppToValue(app *apps.App, sourceCodePath string) (dyn.Value, error) {
-	ar, err := convert.FromTyped(app.Resources, dyn.NilValue)
-	if err != nil {
-		return dyn.NilValue, err
-	}
-
-	// The majority of fields of the app struct are read-only.
-	// We copy the relevant fields manually.
-	dv := map[string]dyn.Value{
-		"name":        dyn.NewValue(app.Name, []diag.Location{{Line: 1}}),
-		"description": dyn.NewValue(app.Description, []diag.Location{{Line: 2}}),
-	}
-
+func ConvertAppToValue(app *dresources.AppRemote, sourceCodePath string) (dyn.Value, error) {
+	state := new(dresources.ResourceApp).RemapState(app)
 	// For a git-backed app, emit git_repository + git_source instead of a
 	// workspace source_code_path. Otherwise the generated bundle would silently
 	// down-convert the app to workspace source and point source_code_path at a
 	// local directory that has nothing downloaded into it.
 	if app.GitRepository != nil {
-		dv["git_repository"] = gitRepositoryValue(app.GitRepository)
-		if gs := gitSourceValue(app); gs.Kind() != dyn.KindNil {
-			dv["git_source"] = gs
-		}
+		state.SourceCodePath = ""
+		state.ForceSendFields = slices.DeleteFunc(slices.Clone(state.ForceSendFields), func(field string) bool {
+			return field == "SourceCodePath"
+		})
+		state.GitSource = generationGitSource(&app.App)
 	} else {
-		dv["source_code_path"] = dyn.NewValue(sourceCodePath, []diag.Location{{Line: 4}})
+		state.SourceCodePath = sourceCodePath
+		state.GitSource = nil
 	}
 
-	if ar.Kind() != dyn.KindNil {
-		dv["resources"] = ar.WithLocations([]diag.Location{{Line: 5}})
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["apps"], "apps", nil)
+	if err != nil {
+		return dyn.NilValue, err
 	}
-
-	return dyn.V(dv), nil
+	value, _, err := resourceToValue("apps", adapter, state)
+	return value, err
 }
 
-func gitRepositoryValue(r *apps.GitRepository) dyn.Value {
-	m := map[string]dyn.Value{
-		"url":      dyn.NewValue(r.Url, []diag.Location{{Line: 1}}),
-		"provider": dyn.NewValue(r.Provider, []diag.Location{{Line: 2}}),
-	}
-	if r.AutoDeploy {
-		m["auto_deploy"] = dyn.NewValue(r.AutoDeploy, []diag.Location{{Line: 3}})
-	}
-	return dyn.NewValue(m, []diag.Location{{Line: 3}})
-}
-
-// gitSourceValue returns the reference the app deploys from (branch, tag, or
+// generationGitSource returns the reference the app deploys from (branch, tag, or
 // commit, plus an optional repo-relative source_code_path). It prefers the
 // configured git_source and falls back to the default source of the app's most
 // recent deployment. System-populated fields (resolved_commit and the nested
 // git_repository) are intentionally omitted.
-func gitSourceValue(app *apps.App) dyn.Value {
+func generationGitSource(app *apps.App) *apps.GitSource {
 	src := app.GitSource
 	if src == nil {
 		src = app.DefaultGitSource
 	}
 	if src == nil {
-		return dyn.NilValue
+		return nil
 	}
 
-	m := map[string]dyn.Value{}
+	source := &apps.GitSource{SourceCodePath: src.SourceCodePath}
 	switch {
 	case src.Branch != "":
-		m["branch"] = dyn.NewValue(src.Branch, []diag.Location{{Line: 1}})
+		source.Branch = src.Branch
 	case src.Tag != "":
-		m["tag"] = dyn.NewValue(src.Tag, []diag.Location{{Line: 1}})
+		source.Tag = src.Tag
 	case src.Commit != "":
-		m["commit"] = dyn.NewValue(src.Commit, []diag.Location{{Line: 1}})
+		source.Commit = src.Commit
 	}
-	if src.SourceCodePath != "" {
-		m["source_code_path"] = dyn.NewValue(src.SourceCodePath, []diag.Location{{Line: 2}})
+	if source.Branch == "" && source.Tag == "" && source.Commit == "" && source.SourceCodePath == "" {
+		return nil
 	}
-	if len(m) == 0 {
-		return dyn.NilValue
-	}
-	return dyn.NewValue(m, []diag.Location{{Line: 4}})
+	return source
 }

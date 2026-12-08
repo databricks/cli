@@ -28,3 +28,7 @@ trace find.py --expect 0 '^(resources|src)/'
 trace $CLI bundle generate cluster-policy --existing-id "$POLICY_ID" --key rocket
 trace $CLI bundle validate -o json | jq -c '.resources.cluster_policies | keys'
 rm -rf resources
+
+title "Postgres resources derive their key from the real hierarchical identity"
+trace $CLI bundle generate postgres-branch --existing-id projects/p/branches/b
+trace $CLI bundle validate -o json | jq -c '.resources.postgres_branches'

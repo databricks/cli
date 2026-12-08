@@ -7,6 +7,9 @@ rm dashboard.json
 
 trace $CLI bundle generate dashboard --existing-id $dashboard_id --dashboard-dir out/dashboard --resource-dir out/resource
 
+title "Explicit adoption preserves the existing dashboard folder"
+trace $CLI bundle generate dashboard --existing-id "$dashboard_id" --key adoption --dashboard-dir out/adoption/dashboard --resource-dir out/adoption/resource --preserve-existing
+
 title "Invalid forced generation preserves existing sidecar and configuration"
 cp -R preserved LOG.preserved
 trace musterr $CLI bundle generate dashboard --existing-id "$dashboard_id" --key preserved --dashboard-dir preserved --resource-dir preserved --force --input-only-fields '{"display_name":"replacement"}'

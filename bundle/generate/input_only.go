@@ -54,7 +54,22 @@ func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, er
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
-		value, err = dyn.SetByPath(value, fieldPath, input)
+		for depth := 1; depth < len(fieldPath); depth++ {
+			parent, _ := dyn.GetByPath(value, fieldPath[:depth])
+			if parent.IsValid() && parent.Kind() != dyn.KindNil {
+				continue
+			}
+			if fieldPath[depth-1].Key() == "" || fieldPath[depth].Key() == "" {
+				break
+			}
+			value, err = dyn.SetByPath(value, fieldPath[:depth], dyn.V(map[string]dyn.Value{}))
+			if err != nil {
+				break
+			}
+		}
+		if err == nil {
+			value, err = dyn.SetByPath(value, fieldPath, input)
+		}
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("setting --input-only-fields path %q: %w", path, err)
 		}
@@ -129,6 +144,16 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 			online := member.Get("online_store_config")
 			if (!offline.IsValid() || offline.Kind() == dyn.KindNil) && (!online.IsValid() || online.Kind() == dyn.KindNil) {
 				missing = append(missing, fmt.Sprintf("materialized_features[%d].offline_store_config or materialized_features[%d].online_store_config", index, index))
+			}
+		}
+	}
+	if group == "apps" {
+		entries, _ := value.Get("config").Get("env").AsSequence()
+		for index, entry := range entries {
+			text, _ := entry.Get("value").AsString()
+			reference, _ := entry.Get("value_from").AsString()
+			if text == "" && reference == "" {
+				missing = append(missing, fmt.Sprintf("config.env[%d].value or config.env[%d].value_from", index, index))
 			}
 		}
 	}

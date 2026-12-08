@@ -1,0 +1,7 @@
+resources:
+  dashboards:
+    adoption:
+      parent_path: /Users/[USERNAME]/test-[UNIQUE_NAME]
+      display_name: "test dashboard"
+      warehouse_id: ""
+      file_path: ../dashboard/adoption.lvdash.json

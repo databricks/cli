@@ -105,6 +105,18 @@ assert input_only_fields(
     "materialization_sets",
     {"materialized_features": [{"feature_name": "feature", "offline_store_config": {"catalog_name": "cat"}}]},
 ) == {"materialized_features[0].offline_store_config": {"catalog_name": "cat"}}
+assert input_only_fields(
+    "apps",
+    {
+        "config": {
+            "command": ["python", "app.py"],
+            "env": [
+                {"name": "GREETING", "value": "actual-authored-greeting"},
+                {"name": "API_TOKEN", "value_from": "authored-resource"},
+            ],
+        }
+    },
+) == {"config.env[0].value": "actual-authored-greeting", "config.env[1].value_from": "authored-resource"}
 print("Input-only selection passed")
 
 dashboard = "resources.dashboards.foo.file_path"

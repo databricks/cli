@@ -1,16 +1,123 @@
 package generate
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGenerationPolicyDefinition(test *testing.T) {
+	tests := []struct {
+		name     string
+		remote   compute.Policy
+		expected map[string]any
+	}{
+		{
+			name: "family overrides and explicit zero values",
+			remote: compute.Policy{
+				Name:                            "example",
+				PolicyFamilyId:                  "personal-vm",
+				Definition:                      `{"spark_version":{"type":"unlimited"},"autotermination_minutes":{"type":"fixed","value":0}}`,
+				PolicyFamilyDefinitionOverrides: `{"autotermination_minutes":{"type":"fixed","value":0}}`,
+				ForceSendFields:                 []string{"Definition", "Description", "MaxClustersPerUser"},
+			},
+			expected: map[string]any{
+				"name":                               "example",
+				"policy_family_id":                   "personal-vm",
+				"policy_family_definition_overrides": `{"autotermination_minutes":{"type":"fixed","value":0}}`,
+				"description":                        "",
+				"max_clusters_per_user":              int64(0),
+			},
+		},
+		{
+			name: "default family with empty overrides document",
+			remote: compute.Policy{
+				Name:                            "example",
+				PolicyFamilyId:                  "personal-vm",
+				IsDefault:                       true,
+				Definition:                      `{"spark_version":{"type":"unlimited"}}`,
+				PolicyFamilyDefinitionOverrides: `{}`,
+			},
+			expected: map[string]any{
+				"name":                               "example",
+				"policy_family_id":                   "personal-vm",
+				"policy_family_definition_overrides": `{}`,
+			},
+		},
+		{
+			name: "family without overrides",
+			remote: compute.Policy{
+				Name:           "example",
+				PolicyFamilyId: "personal-vm",
+				Definition:     `{"spark_version":{"type":"unlimited"}}`,
+			},
+			expected: map[string]any{
+				"name":             "example",
+				"policy_family_id": "personal-vm",
+			},
+		},
+		{
+			name: "family with forced empty definition and overrides",
+			remote: compute.Policy{
+				Name:            "example",
+				PolicyFamilyId:  "personal-vm",
+				ForceSendFields: []string{"Definition", "PolicyFamilyDefinitionOverrides"},
+			},
+			expected: map[string]any{
+				"name":                               "example",
+				"policy_family_id":                   "personal-vm",
+				"policy_family_definition_overrides": "",
+			},
+		},
+		{
+			name: "standalone definition",
+			remote: compute.Policy{
+				Name:       "example",
+				Definition: `{"autotermination_minutes":{"type":"fixed","value":0}}`,
+			},
+			expected: map[string]any{
+				"name":       "example",
+				"definition": `{"autotermination_minutes":{"type":"fixed","value":0}}`,
+			},
+		},
+		{
+			name: "standalone forced empty definition",
+			remote: compute.Policy{
+				Name:            "example",
+				ForceSendFields: []string{"Definition"},
+			},
+			expected: map[string]any{
+				"name":       "example",
+				"definition": "",
+			},
+		},
+	}
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["cluster_policies"], "cluster_policies", nil)
+	require.NoError(test, err)
+	for _, entry := range tests {
+		test.Run(entry.name, func(test *testing.T) {
+			state, err := adapter.RemapState(&entry.remote)
+			require.NoError(test, err)
+			original := *state.(*compute.CreatePolicy)
+			original.ForceSendFields = slices.Clone(original.ForceSendFields)
+			value, name, err := resourceToValue("cluster_policies", adapter, generationState(state, &entry.remote))
+			require.NoError(test, err)
+			assert.Equal(test, "example", name)
+			assert.Equal(test, entry.expected, value.AsAny())
+			assert.Equal(test, &original, state)
+			assert.Equal(test, entry.remote.Definition, original.Definition)
+			assert.Equal(test, entry.remote.ForceSendFields, original.ForceSendFields)
+		})
+	}
+}
 
 func TestDatabaseGenerationUsesEffectiveInputs(test *testing.T) {
 	remote := &database.DatabaseInstance{

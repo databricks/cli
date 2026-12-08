@@ -3,4 +3,3 @@ resources:
     out:
       name: my_pipeline
       root_path: src/pl
-      storage: dbfs:/pipelines/[UUID]

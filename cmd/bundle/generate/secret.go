@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
 type secretValueFile struct {
@@ -22,7 +23,11 @@ func prepareSecretValue(root, target, key string, value dyn.Value) (dyn.Value, d
 	if !ok {
 		return dyn.InvalidValue, dyn.InvalidValue, nil, errors.New("the secret read API did not return its value")
 	}
-	variable := fmt.Sprintf("generated_secret_%x", key)
+	variable := key + "_value"
+	reference, ok := dynvar.PureReferenceToPath("${var." + variable + "}")
+	if !ok || !reference.Equal(dyn.NewPath(dyn.Key("var"), dyn.Key(variable))) {
+		variable = fmt.Sprintf("generated_secret_%x", key)
+	}
 	overridesPath := filepath.Join(root, mutator.VariableOverridesPath(target))
 	values := make(map[string]json.RawMessage)
 	existing, err := os.ReadFile(overridesPath)

@@ -45,6 +45,28 @@ Error: if any flags in the group [input-only-fields resource] are set none of th
 >>> musterr [CLI] bundle generate genie-space --resource existing --input-only-fields {}
 Error: if any flags in the group [input-only-fields resource] are set none of the others can be; [input-only-fields resource] were all set
 
+>>> musterr [CLI] bundle generate dashboard --resource existing --preserve-existing
+Error: if any flags in the group [preserve-existing resource] are set none of the others can be; [preserve-existing resource] were all set
+
+>>> musterr [CLI] bundle generate genie-space --resource existing --preserve-existing
+Error: if any flags in the group [preserve-existing resource] are set none of the others can be; [preserve-existing resource] were all set
+
+=== App generation requires actual deployment env values before writing output
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app
+Loading app 'completion-app' configuration
+Error: the apps read API did not return required generation inputs: config.env[0].value or config.env[0].value_from, config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields {"config.env[0].name":"replacement"}
+Loading app 'completion-app' configuration
+Error: --input-only-fields path "config.env[0].name" is not an input-only field of apps
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields {"config.env[0].value":"actual-authored-greeting"}
+Loading app 'completion-app' configuration
+Error: the apps read API did not return required generation inputs: config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
+
+>>> find.py --expect 0 ^(resources|src)/
+
 === Reject readable field overrides without writing configuration
 
 >>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --input-only-fields {"name":"different"}
@@ -57,5 +79,20 @@ Error: --input-only-fields path "name" is not an input-only field of jobs
 >>> [CLI] bundle generate job --existing-id [JOB_ID] --key generated_job --input-only-fields @inputs.json
 Job configuration successfully saved to resources/generated_job.job.yml
 
->>> python3 verify.py
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json
+Loading app 'completion-app' configuration
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py portable
 Generated job preserves the actual authored trigger, including its input-only condition.
+Generated app preserves the command and actual authored env inputs with the requested start-state policy.
+
+=== Explicit adoption preserves the existing app start state
+
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json --preserve-existing --force
+Loading app 'completion-app' configuration
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py preserve
+Generated job preserves the actual authored trigger, including its input-only condition.
+Generated app preserves the command and actual authored env inputs with the requested start-state policy.

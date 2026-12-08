@@ -36,7 +36,18 @@ func ReadResource(ctx context.Context, client *databricks.WorkspaceClient, group
 		return dyn.InvalidValue, "", err
 	}
 	value, err = AddResourceAccessControl(ctx, client, group, id, remote, value)
-	return value, name, err
+	return value, generationResourceName(group, id, name), err
+}
+
+func generationResourceName(group, id, name string) string {
+	if name != "" {
+		return name
+	}
+	switch group {
+	case "postgres_branches", "postgres_databases", "postgres_endpoints", "postgres_roles", "postgres_data_apis", "postgres_snapshot_schedules":
+		return id
+	}
+	return name
 }
 
 func resourceToValue(group string, adapter *dresources.Adapter, state any) (dyn.Value, string, error) {

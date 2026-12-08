@@ -13,6 +13,20 @@ include:
   - out/resource/*.yml
 
 
+=== Explicit adoption preserves the existing alert folder
+
+>>> [CLI] bundle generate alert --existing-id [ALERT_ID] --key adoption --source-dir out/adoption/alert --config-dir out/adoption/resource --preserve-existing
+Alert configuration successfully saved to [TEST_TMP_DIR]/out/adoption/resource/adoption.alert.yml
+Serialized alert definition to [TEST_TMP_DIR]/out/adoption/alert/adoption.dbalert.json
+Warning: Generated configuration is not included in the bundle
+
+The file out/adoption/resource/adoption.alert.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - out/adoption/resource/*.yml
+
+
 === Invalid forced generation preserves existing sidecar and configuration
 
 >>> musterr [CLI] bundle generate alert --existing-id [ALERT_ID] --key preserved --source-dir preserved --config-dir preserved --force --input-only-fields {"display_name":"replacement"}

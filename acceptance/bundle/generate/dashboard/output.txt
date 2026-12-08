@@ -13,6 +13,20 @@ include:
   - out/resource/*.yml
 
 
+=== Explicit adoption preserves the existing dashboard folder
+
+>>> [CLI] bundle generate dashboard --existing-id [DASHBOARD_ID] --key adoption --dashboard-dir out/adoption/dashboard --resource-dir out/adoption/resource --preserve-existing
+Writing dashboard to out/adoption/dashboard/adoption.lvdash.json
+Writing configuration to out/adoption/resource/adoption.dashboard.yml
+Warning: Generated configuration is not included in the bundle
+
+The file out/adoption/resource/adoption.dashboard.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - out/adoption/resource/*.yml
+
+
 === Invalid forced generation preserves existing sidecar and configuration
 
 >>> musterr [CLI] bundle generate dashboard --existing-id [DASHBOARD_ID] --key preserved --dashboard-dir preserved --resource-dir preserved --force --input-only-fields {"display_name":"replacement"}

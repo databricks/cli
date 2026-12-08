@@ -1,6 +1,7 @@
 resources:
   apps:
     out:
+      compute_size: MEDIUM
+      forward_user_access_token: true
       name: my_app
-      description: ""
       source_code_path: src/custom
