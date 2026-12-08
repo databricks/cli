@@ -249,6 +249,15 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
+		// Host discovery fills in the account and workspace IDs that the host
+		// reports, but profiles saved by hand or by older CLI versions have
+		// only the host. Such a profile is still the one for this host.
+		if len(matchingProfiles) == 0 && (args.authArguments.AccountID != "" || args.authArguments.WorkspaceID != "") {
+			matchingProfiles, err = args.profiler.LoadProfiles(ctx, withHostAndNoConflictingIDs(args.authArguments))
+			if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
+				return nil, err
+			}
+		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
 		if len(matchingProfiles) > 1 {
 			configPath, _ := args.profiler.GetPath(ctx)
@@ -394,6 +403,17 @@ func profileHostConflicts(p *profile.Profile, host string) bool {
 	}
 	profileHost := profile.CanonicalHost(strings.TrimSpace(p.Host))
 	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
+}
+
+// withHostAndNoConflictingIDs matches profiles on the host whose account and
+// workspace IDs are either unset or equal to the given ones.
+func withHostAndNoConflictingIDs(a *auth.AuthArguments) profile.ProfileMatchFunction {
+	matchHost := profile.WithHost(a.Host)
+	return func(p profile.Profile) bool {
+		return matchHost(p) &&
+			(p.AccountID == "" || p.AccountID == a.AccountID) &&
+			(p.WorkspaceID == "" || p.WorkspaceID == a.WorkspaceID)
+	}
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked

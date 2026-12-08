@@ -1,0 +1,1 @@
+* `databricks auth token --host` (which SDKs run when no profile name is configured) finds the profile for the host again when the profile has no `account_id` or `workspace_id`, such as profiles written by hand or by CLI versions before v0.296.0. ([#PR_FIX](https://github.com/databricks/cli/pull/PR_FIX))
