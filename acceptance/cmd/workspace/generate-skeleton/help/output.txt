@@ -1,0 +1,42 @@
+
+=== Help advertises the single option beside --json
+
+>>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --help
+Create an endpoint.
+
+  Create a new endpoint.
+
+  Arguments:
+    NAME: Name of the AI Search endpoint. The name must be unique within the
+      workspace, have at most 50 characters, contain only lowercase letters,
+      digits, hyphens, underscores and periods, and start and end with a letter
+      or digit.
+    ENDPOINT_TYPE: Type of endpoint to create. STANDARD endpoints are optimized for
+      low-latency queries and support Target QPS scaling. STORAGE_OPTIMIZED
+      endpoints hold much larger indexes and index faster, with higher query
+      latency. See
+      https://docs.databricks.com/aws/en/ai-search/ai-search#endpoint-options.
+      Supported values: [STANDARD, STORAGE_OPTIMIZED]
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a fillable JSON request body and exit without authentication (full or required; required excludes omitempty/omitzero fields).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== No requests were made
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

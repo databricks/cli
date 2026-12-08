@@ -1,0 +1,23 @@
+title "A bare flag prints the full body without authentication"
+trace $CLI vector-search-endpoints create-endpoint --generate-skeleton
+
+title "Required mode keeps only serialization-required fields"
+trace $CLI vector-search-endpoints create-endpoint --generate-skeleton=required
+
+title "A nested request body does not require path arguments"
+trace $CLI entity-tag-assignments create --generate-skeleton=full
+
+title "Required mode recurses into the nested request body"
+trace $CLI entity-tag-assignments create --generate-skeleton=required
+
+title "Account commands work without an account profile"
+trace $CLI account storage create --generate-skeleton=required
+
+title "Maps have no example keys"
+trace $CLI --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
+
+title "Recursive jobs tasks expand twice before stopping"
+trace $CLI jobs create --generate-skeleton | gron.py | grep -E '^json\.tasks\[0\]\.for_each_task\.task\.(task_key|for_each_task\.task) ='
+
+title "No requests were made"
+trace test ! -s "$OUT_REQUESTS"

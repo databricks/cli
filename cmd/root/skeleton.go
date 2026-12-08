@@ -29,7 +29,7 @@ const flagGenerateSkeleton = "generate-skeleton"
 func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	var mode string
 	flags.EnumVar(cmd.Flags(), &mode, flagGenerateSkeleton, "mode",
-		`Print a fillable JSON request body and exit without authentication (full or required).`,
+		`Print a fillable JSON request body and exit without authentication (full or required; required excludes omitempty/omitzero fields).`,
 		"full", "required")
 	cmd.Flags().Lookup(flagGenerateSkeleton).NoOptDefVal = "full"
 
@@ -116,6 +116,9 @@ func jsonSkeleton(typ reflect.Type, requiredOnly bool) (any, error) {
 		var descend bool
 		switch typ.Kind() {
 		case reflect.Struct:
+			// These are the known string-valued structs used in SDK request bodies.
+			// Walking their fields would expose their Go representation, not their
+			// scalar JSON shape, so use the same placeholder as a string.
 			switch typ {
 			case reflect.TypeFor[time.Time](), reflect.TypeFor[sdktime.Time](),
 				reflect.TypeFor[duration.Duration](), reflect.TypeFor[fieldmask.FieldMask]():

@@ -1,0 +1,64 @@
+
+=== A bare flag prints the full body without authentication
+
+>>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton
+{
+  "budget_policy_id": "",
+  "endpoint_type": "",
+  "name": "",
+  "target_qps": 0,
+  "usage_policy_id": ""
+}
+
+=== Required mode keeps only serialization-required fields
+
+>>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton=required
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+=== A nested request body does not require path arguments
+
+>>> [CLI] entity-tag-assignments create --generate-skeleton=full
+{
+  "entity_name": "",
+  "entity_type": "",
+  "source_type": "",
+  "tag_key": "",
+  "tag_value": "",
+  "update_time": "",
+  "updated_by": ""
+}
+
+=== Required mode recurses into the nested request body
+
+>>> [CLI] entity-tag-assignments create --generate-skeleton=required
+{
+  "entity_name": "",
+  "entity_type": "",
+  "tag_key": ""
+}
+
+=== Account commands work without an account profile
+
+>>> [CLI] account storage create --generate-skeleton=required
+{
+  "root_bucket_info": {},
+  "storage_configuration_name": ""
+}
+
+=== Maps have no example keys
+
+>>> [CLI] --output json instance-pools create --generate-skeleton=full
+json.custom_tags = {};
+
+=== Recursive jobs tasks expand twice before stopping
+
+>>> [CLI] jobs create --generate-skeleton
+json.tasks[0].for_each_task.task.for_each_task.task = {};
+json.tasks[0].for_each_task.task.task_key = "";
+
+=== No requests were made
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

@@ -14,8 +14,8 @@ databricks entity-tag-assignments create --generate-skeleton > body.json
 The bare option is equivalent to `--generate-skeleton=full`. Use `=required`,
 not a separate argument, to select the smaller body. Full mode includes optional
 fields. Required mode recursively includes fields whose SDK JSON tags do not
-allow omission. It does not discover conditional API requirements or validate a
-request against the service.
+allow omission (`omitempty` or `omitzero`). It does not discover conditional API
+requirements or validate a request against the service.
 
 The skeleton describes the same JSON input for either supported Go SDK. For
 commands whose JSON body is a nested request field, only that body is printed;

@@ -48,9 +48,6 @@ func TestJSONSkeletonMapIsEmptyObject(t *testing.T) {
 }
 
 func TestJSONSkeletonScalarWrapperTypesAreEmptyString(t *testing.T) {
-	// The SDK marshals these to a single JSON string, not an object. Reflecting
-	// into their (unexported) fields would render them as {}, so the skeleton must
-	// special-case them to "".
 	cases := []struct {
 		name string
 		val  any
