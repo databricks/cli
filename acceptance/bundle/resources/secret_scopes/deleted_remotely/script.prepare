@@ -1,0 +1,3 @@
+scope_names() {
+    jq '[.[] | {name}]'
+}
