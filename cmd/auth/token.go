@@ -186,13 +186,26 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// env var. This handles the case where downstream tools (like the Terraform
 	// provider) pass --host but not --profile, while DATABRICKS_CONFIG_PROFILE
 	// is set.
+	profileFromEnv := false
 	if args.profileName == "" {
 		args.profileName = env.Get(ctx, "DATABRICKS_CONFIG_PROFILE")
+		profileFromEnv = args.profileName != ""
 	}
 
 	existingProfile, err := loadProfileByName(ctx, args.profileName, args.profiler)
 	if err != nil {
 		return nil, err
+	}
+
+	// The --profile flag gets the same check in PreRunE. Without it, the token
+	// of a profile for another host would be returned for --host.
+	if profileFromEnv && existingProfile != nil && existingProfile.Host != "" && args.authArguments.Host != "" {
+		profileHost := (&config.Config{Host: existingProfile.Host}).CanonicalHostName()
+		flagHost := (&config.Config{Host: args.authArguments.Host}).CanonicalHostName()
+		if profileHost != flagHost {
+			return nil, fmt.Errorf("DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with --host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+				args.profileName, existingProfile.Host, args.authArguments.Host)
+		}
 	}
 
 	// When no explicit profile, host, or positional args are provided, attempt to

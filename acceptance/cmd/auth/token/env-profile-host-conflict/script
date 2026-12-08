@@ -12,10 +12,10 @@ title "--profile whose host differs from --host is rejected"
 trace musterr $CLI auth token --profile two --host https://one.test -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose host differs from --host"
-trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test -o text
+trace musterr env DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose host differs from a positional host"
-trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token https://one.test -o text
+trace musterr env DATABRICKS_CONFIG_PROFILE=two $CLI auth token https://one.test -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose host differs from --host, M2M profile"
 trace musterr env DATABRICKS_CONFIG_PROFILE=two-m2m $CLI auth token --host https://one.test -o text
