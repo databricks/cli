@@ -626,10 +626,8 @@ func TestSendFailingBeforeConnectingIsNotSent(t *testing.T) {
 
 // The SDK fetches tokens with context.Background(), so Send must stop waiting
 // for a token when its context ends. The test ends it once the fetch has
-// started, not with a timeout: a deadline that passes during client setup
-// fails the request in the SDK's rate limiter before the fetch, with an error
-// that does not wrap the context's error.
-func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
+// started, not with a timeout, which can also end during client setup.
+func TestSendContextBoundsTokenAcquisition(t *testing.T) {
 	server := testserver.New(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
@@ -656,6 +654,35 @@ func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
 	case <-time.After(uploadWatchdog):
 		t.Fatal("Send did not return after its context ended")
 	}
+}
+
+// pastDeadlineContext reports a deadline that has passed while it is not done
+// yet, as a context is between its deadline and its timer firing.
+type pastDeadlineContext struct {
+	context.Context
+}
+
+func (pastDeadlineContext) Deadline() (time.Time, bool) {
+	return time.Now().Add(-time.Millisecond), true
+}
+
+// A request made after the deadline fails in the SDK's rate limiter before it
+// is sent, with an error of its own. Send and Upload report it as a timeout.
+func TestRequestAfterDeadlineIsTimeout(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	cfg := &config.Config{Host: server.URL, Token: "token"}
+	ctx := pastDeadlineContext{t.Context()}
+
+	err := Send(ctx, cfg, testFeedbackLog())
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.True(t, NotSent(err))
+
+	uploadCtx := WithNewLogger(ctx)
+	Log(uploadCtx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
+	uploadCtx = cmdctx.SetConfigUsed(uploadCtx, cfg)
+	err = Upload(uploadCtx, protos.ExecutionContext{})
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 // TestUploadUsesConfigSetByCommand checks that the upload authenticates with the config the command set, in place of the

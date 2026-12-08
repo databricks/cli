@@ -495,6 +495,20 @@ func marshalLogs(logs []protos.FrontendLog) ([]string, error) {
 	return protoLogs, nil
 }
 
+// errAfterDeadline marks err as a timeout when ctx's deadline has passed. The
+// SDK's rate limiter fails a request whose deadline has passed with its own
+// error, which does not wrap context.DeadlineExceeded, while ctx is not done
+// yet because its timer has not fired.
+func errAfterDeadline(ctx context.Context, err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
+	}
+	return err
+}
+
 func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs []string) (*ResponseBody, error) {
 	// Without the workspace routing header, telemetry on unified hosts is
 	// recorded in a central shard instead of the user's workspace.
@@ -508,7 +522,7 @@ func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs 
 		ProtoLogs: protoLogs,
 	}, resp)
 	if err != nil {
-		return nil, err
+		return nil, errAfterDeadline(ctx, err)
 	}
 
 	if len(resp.Errors) > 0 {
