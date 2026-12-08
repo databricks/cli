@@ -28,7 +28,7 @@ musterr trace MSYS_NO_PATHCONV=1 $CLI experimental open --url notebooks "$DIR"
 
 title "report notebook lookup failures without printing a URL"
 trace MSYS_NO_PATHCONV=1 musterr $CLI experimental open --url notebooks "$DIR/missing" > LOG.missing-notebook 2>&1
-contains.py "cannot open notebook" < LOG.missing-notebook > LOG.missing-notebook-assertion
+contains.py "cannot open notebook" "!/editor/notebooks/" < LOG.missing-notebook > LOG.missing-notebook-assertion
 
 title "unknown resource type"
 musterr trace $CLI experimental open --url unknown 123
