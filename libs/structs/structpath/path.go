@@ -172,6 +172,25 @@ func NewStringKey(prev *PathNode, fieldName string) *PathNode {
 	return NewBracketString(prev, fieldName)
 }
 
+// AppendKeyString returns the [PathNode.String] of the path prefix (given as its
+// String) followed by the key k, as [NewStringKey] would add it, without building the
+// path.
+func AppendKeyString(prefix, k string) string {
+	switch {
+	case !isValidField(k):
+		return prefix + "[" + EncodeMapKey(k) + "]"
+	case prefix == "":
+		return k
+	default:
+		return prefix + "." + k
+	}
+}
+
+// AppendIndexString is [AppendKeyString] for the index i.
+func AppendIndexString(prefix string, i int) string {
+	return prefix + "[" + strconv.Itoa(i) + "]"
+}
+
 // NewPath appends parts to prev: a string is a key (see [NewStringKey]) and an int is
 // an index. Other types panic.
 func NewPath(prev *PathNode, parts ...any) *PathNode {

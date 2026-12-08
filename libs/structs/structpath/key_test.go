@@ -52,3 +52,12 @@ func TestParseKeyBrackets(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, 1, idx)
 }
+
+func TestAppendKeyStringMatchesString(t *testing.T) {
+	for _, prefix := range []*PathNode{nil, NewPath(nil, "resources", "jobs"), NewPath(nil, "a", 0)} {
+		for _, k := range []string{"x", "*job", "*", "daily job", "it's", "a.b", "a[0]", "{x}", ""} {
+			assert.Equal(t, NewStringKey(prefix, k).String(), AppendKeyString(prefix.String(), k), "%s + %q", prefix, k)
+		}
+		assert.Equal(t, NewIndex(prefix, 7).String(), AppendIndexString(prefix.String(), 7))
+	}
+}
