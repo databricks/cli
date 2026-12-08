@@ -226,9 +226,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      run a scratch positive control to see the check fire, and compare the
      check with the walker or helper the repo already uses for that
      traversal.
-   - When the change adds several branches, guards or wrapped returns, or a
-     new mechanism (batching, a lookup by index), break each one in turn in
-     a scratch copy and rerun the package and the nearest acceptance
+   - When the change adds a branch, guard or wrapped return, or a new
+     mechanism (batching, a lookup by index), break each one in turn in a
+     scratch copy and rerun the package and the nearest acceptance
      directory. The Coverage comment's changed lines that no test ran say
      where to look first: break each of them too, and ask for a test only
      when that mutation stays green. Its line numbers are those of GitHub's
