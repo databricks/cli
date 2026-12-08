@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -58,8 +59,16 @@ func resolvePositionalArg(ctx context.Context, arg string, profiler profile.Prof
 // profiles match the host, it prompts the user to select one (or errors in
 // non-interactive mode). If no profiles match, it returns an error.
 func resolveHostToProfile(ctx context.Context, host string, profiler profile.Profiler) (string, error) {
-	canonicalHost := (&config.Config{Host: host}).CanonicalHostName()
-	hostProfiles, err := profiler.LoadProfiles(ctx, profile.WithHost(canonicalHost))
+	// A URL copied from the browser names the workspace (?o=) or account (?a=),
+	// which tells apart the profiles of a host shared by several workspaces.
+	params := auth.ExtractHostQueryParams(host)
+	canonicalHost := (&config.Config{Host: params.Host}).CanonicalHostName()
+	matchHost := profile.WithHost(canonicalHost)
+	hostProfiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
+		return matchHost(p) &&
+			(params.AccountID == "" || p.AccountID == params.AccountID) &&
+			(params.WorkspaceID == "" || p.WorkspaceID == params.WorkspaceID)
+	})
 	if err != nil {
 		return "", err
 	}

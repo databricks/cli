@@ -1,0 +1,1 @@
+* `databricks auth logout <URL>` and `databricks auth describe --host <URL>` select the profile of the workspace or account that the URL names with `?o=` or `?a=`, instead of the default profile of the host. ([#PR_FIX](https://github.com/databricks/cli/pull/PR_FIX))
