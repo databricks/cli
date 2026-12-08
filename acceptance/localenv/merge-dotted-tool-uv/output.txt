@@ -9,6 +9,6 @@ Re-run with --debug for details, or --output json for a structured report.
 >>> musterr [CLI] environments setup-local --serverless-version 4 --dry-run
 ✗ Setup failed while updating pyproject.toml.
 
-  merge managed regions failed: merged pyproject.toml is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: Key 'tool.uv' has already been defined.
+  merge managed regions failed: merged pyproject.toml is not valid TOML; write requires-python, [dependency-groups] and [tool.uv] as plain table headers and keys, without quotes, spaces or dotted keys: Key 'tool.uv' has already been defined.
 
 Re-run with --debug for details, or --output json for a structured report.

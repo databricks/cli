@@ -11,7 +11,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// errMultilineString and errNoProjectTable are the conditions under which
+// errMultilineString and errNoProjectTable are conditions under which
 // MergeManaged refuses to merge rather than risk corrupting the file. The caller
 // surfaces both as E_MERGE.
 var (
@@ -130,6 +130,9 @@ type MergeOptions struct {
 // back in produces identical bytes. opts selects which axes are managed; the
 // environment region is always reconciled.
 func MergeManaged(target []byte, c Constraints, opts MergeOptions) (merged []byte, regions []string, err error) {
+	if err := inputParseError("pyproject.toml", target); err != nil {
+		return nil, nil, err
+	}
 	merged, err = transformLines(target, func(lines []string) ([]string, error) {
 		// requires-python needs a [project] table to hold it; without one the merge
 		// would silently drop the pin, so fail loudly instead. Only enforced when
@@ -194,6 +197,13 @@ func MergeManaged(target []byte, c Constraints, opts MergeOptions) (merged []byt
 	if err != nil {
 		return nil, nil, err
 	}
+	// The line-based merges match only plain spellings. Another valid one (a
+	// quoted "requires-python", [ tool.uv ], a dotted dependency-groups.dev) can
+	// make a merge define a table or key twice, so never return one that does
+	// not parse.
+	if err := mergedParseError(merged); err != nil {
+		return nil, nil, fmt.Errorf("merged pyproject.toml is not valid TOML; %s: %w", managedSpellingAdvice, err)
+	}
 	return merged, regions, nil
 }
 
@@ -204,9 +214,8 @@ func MergeManaged(target []byte, c Constraints, opts MergeOptions) (merged []byt
 // reports whether that change replaces constraint-dependencies the file already
 // had (from an earlier run or from the user).
 func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, replaced bool, err error) {
-	// Name the user's own syntax error, whose position points at their line.
-	if _, err := toml.Decode(string(target), &map[string]any{}); err != nil {
-		return nil, false, false, fmt.Errorf("workspace root pyproject.toml is not valid TOML: %w", err)
+	if err := inputParseError("workspace root pyproject.toml", target); err != nil {
+		return nil, false, false, err
 	}
 	merged, err = transformLines(target, func(lines []string) ([]string, error) {
 		if definesToolUvWithoutHeader(lines) {
@@ -229,14 +238,38 @@ func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, rep
 	return merged, changed, replaced, nil
 }
 
-// invalidMergeAdvice names the spellings the line-based merge matches. Other
-// valid spellings ([ tool.uv ], [tool."uv"], a quoted key) can make it define a
-// table or key twice.
+// invalidMergeAdvice names the spellings the root's line-based merge matches.
+// Other valid spellings ([ tool.uv ], [tool."uv"], a quoted key) can make it
+// define a table or key twice.
 const invalidMergeAdvice = "write [tool.uv] and constraint-dependencies without quotes or spaces"
 
-// mergedParseError returns why merged does not parse, or nil. Callers report it
-// only for an input that parses, so its position, which points into merged text
-// the user never sees, is dropped.
+// managedSpellingAdvice is invalidMergeAdvice for MergeManaged, which also
+// edits [project] and [dependency-groups].
+const managedSpellingAdvice = "write requires-python, [dependency-groups] and [tool.uv] as plain table headers and keys, without quotes, spaces or dotted keys"
+
+// inputParseError returns an error when target, the file as the user has it,
+// does not parse. Its position points at the user's line. When only the block an
+// earlier run wrote breaks the file, the error says to delete that block.
+func inputParseError(name string, target []byte) error {
+	_, err := toml.Decode(string(target), &map[string]any{})
+	if err == nil {
+		return nil
+	}
+	protected, _, perr := ProtectMultilineStrings(strings.ReplaceAll(string(target), "\r\n", "\n"))
+	if perr == nil {
+		lines := strings.Split(protected, "\n")
+		if _, _, managed := markerBounds(lines); managed {
+			if user, _ := removeManagedToolUv(lines); mergedParseError([]byte(strings.Join(user, "\n"))) == nil {
+				return fmt.Errorf("%s is not valid TOML (%w); %s", name, err, deleteManagedBlockAdvice())
+			}
+		}
+	}
+	return fmt.Errorf("%s is not valid TOML: %w", name, err)
+}
+
+// mergedParseError returns why merged does not parse, or nil. Callers check the
+// input first, so its position, which points into merged text the user never
+// sees, is dropped.
 func mergedParseError(merged []byte) error {
 	_, err := toml.Decode(string(merged), &map[string]any{})
 	if perr, ok := errors.AsType[toml.ParseError](err); ok {
@@ -252,33 +285,17 @@ func deleteManagedBlockAdvice() string {
 	return fmt.Sprintf("delete the lines from %q to %q, which an earlier run wrote, and run again", managedMarkerStart, managedMarkerEnd)
 }
 
-// mergeStandaloneToolUv is mergeToolUv with the guards of MergeToolUvBlock. The
-// header guard comes first because the decoder accepts some tables that the TOML
-// spec forbids to define twice. A file whose own part (all but the managed
-// block) does not parse is merged as before, and uv reports its syntax error.
+// mergeStandaloneToolUv is mergeToolUv behind the header guard of
+// MergeToolUvBlock. The decoder accepts some tables that the TOML spec forbids
+// to define twice, so MergeManaged's parse check alone would miss them.
 func mergeStandaloneToolUv(lines, deps []string) ([]string, bool, error) {
-	_, _, managed := markerBounds(lines)
 	if definesToolUvWithoutHeader(lines) {
-		if managed {
+		if _, _, managed := markerBounds(lines); managed {
 			return nil, false, fmt.Errorf("%w; then %s", errDottedToolUv, deleteManagedBlockAdvice())
 		}
 		return nil, false, errDottedToolUv
 	}
 	out, changed := mergeToolUv(lines, deps)
-	// Checked even when nothing changed, because an earlier run may have appended
-	// the block that breaks the file. The protected lines decode like the file:
-	// their placeholders are plain strings.
-	err := mergedParseError([]byte(strings.Join(out, "\n")))
-	if err == nil {
-		return out, changed, nil
-	}
-	user, _ := removeManagedToolUv(lines)
-	if mergedParseError([]byte(strings.Join(user, "\n"))) == nil {
-		if managed {
-			return nil, false, fmt.Errorf("merged pyproject.toml is not valid TOML (%w); %s", err, deleteManagedBlockAdvice())
-		}
-		return nil, false, fmt.Errorf("merged pyproject.toml is not valid TOML; %s: %w", invalidMergeAdvice, err)
-	}
 	return out, changed, nil
 }
 

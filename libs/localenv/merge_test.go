@@ -1106,7 +1106,7 @@ description = """
 unterminated
 `)
 	_, _, err := MergeManaged(in, testConstraints(), MergeOptions{})
-	require.ErrorIs(t, err, errMultilineString)
+	require.ErrorContains(t, err, "pyproject.toml is not valid TOML: ")
 }
 
 func TestMergePreservesMultilineStringDelimiterEdgeCases(t *testing.T) {
@@ -1459,12 +1459,6 @@ func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
 			name: "quoted constraint key",
 			in:   project + "\n[tool.uv]\n\"constraint-dependencies\" = [\"foo==1\"]\n",
 		},
-		{
-			// An earlier run appended its block; the file no longer parses, but
-			// the user's part of it does.
-			name: "header with spaces beside a managed block",
-			in:   project + "\n[ tool.uv ]\npackage = false\n\n" + managedBlock,
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1539,13 +1533,19 @@ func TestMergeManagedStandaloneStaleManagedBlockError(t *testing.T) {
 		"\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n\n",
 		// A table between them makes the block's own [tool.uv] header the duplicate.
 		"\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n\n[tool.ruff]\nline-length = 88\n\n",
+		"\n[ tool.uv ]\npackage = false\n\n",
 	} {
 		_, _, err := MergeManaged([]byte(project+user+block), c, MergeOptions{SkipDBConnect: true})
-		require.ErrorContains(t, err, "merged pyproject.toml is not valid TOML")
+		require.ErrorContains(t, err, "pyproject.toml is not valid TOML")
 		assert.ErrorContains(t, err, "delete the lines from \""+managedMarkerStart+"\" to \""+managedMarkerEnd+"\"")
 		assert.NotContains(t, err.Error(), "without quotes or spaces")
 
 		out, _, err := MergeManaged([]byte(project+user), c, MergeOptions{SkipDBConnect: true})
+		if strings.Contains(user, "[ tool.uv ]") {
+			// The next run names the spelling to fix.
+			assert.ErrorContains(t, err, "without quotes, spaces or dotted keys")
+			continue
+		}
 		require.NoError(t, err)
 		requireValidTOML(t, out)
 	}
@@ -1556,12 +1556,29 @@ func TestMergeManagedStandaloneStaleManagedBlockError(t *testing.T) {
 	assert.ErrorContains(t, err, "delete the lines from")
 }
 
-func TestMergeManagedStandaloneKeepsUnparseableInput(t *testing.T) {
-	// The merge did not break a file that already does not parse, so it is merged
-	// as before, even with a header spelling the merge does not match.
+func TestMergeManagedRefusesUnparseableInput(t *testing.T) {
+	// Every merge refuses a file that does not parse, and names the user's own
+	// line, like the workspace root merge.
 	in := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\nbroken =\n\n[ tool.uv ]\npackage = false\n"
+	for _, opts := range []MergeOptions{
+		{SkipDBConnect: true},
+		{SkipDBConnect: true, ConstraintsAtWorkspaceRoot: true},
+		{SkipDBConnect: true, SkipConstraints: true},
+	} {
+		_, _, err := MergeManaged([]byte(in), Constraints{RequiresPython: ">=3.12"}, opts)
+		require.ErrorContains(t, err, "pyproject.toml is not valid TOML: ")
+		assert.ErrorContains(t, err, "line 4")
+	}
+}
+
+func TestMergeManagedRefusesOutputThatDoesNotParse(t *testing.T) {
+	// The line-based merges match only plain spellings. A quoted "requires-python"
+	// gets a second, plain one, so the merge refuses instead of writing it.
+	in := "[project]\nname = \"a\"\n\"requires-python\" = \">=3.10\"\n"
 	_, _, err := MergeManaged([]byte(in), Constraints{RequiresPython: ">=3.12"}, MergeOptions{SkipDBConnect: true})
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "merged pyproject.toml is not valid TOML; ")
+	assert.ErrorContains(t, err, "Key 'project.requires-python' has already been defined.")
+	assert.NotContains(t, err.Error(), "line ")
 }
 
 func TestMergeToolUvBlockNamesTheUsersSyntaxError(t *testing.T) {
