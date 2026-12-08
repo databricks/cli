@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -49,6 +50,9 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 	adoptingGrants := false
 	for _, action := range actions {
+		if !strings.HasSuffix(action.ResourceKey, ".grants") {
+			continue
+		}
 		entry := plan.Plan[action.ResourceKey]
 		if !entry.Import {
 			continue

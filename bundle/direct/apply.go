@@ -56,10 +56,13 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			return err
 		}
 		planEntry.ID = oldID
-		if err := d.refreshRemoteState(ctx, oldID); err != nil {
-			return err
+		if db.RecordsHistory() {
+			if err := d.refreshRemoteState(ctx, oldID); err != nil {
+				return err
+			}
+			planEntry.RemoteState = d.RemoteState
+			d.RemoteState = nil
 		}
-		planEntry.RemoteState = d.RemoteState
 	}
 	if oldID == "" {
 		return errors.New("state entry not found")

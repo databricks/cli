@@ -4,11 +4,104 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGrantsUpdateReadsMissingRemoteState(t *testing.T) {
+	tests := []struct {
+		name       string
+		withID     bool
+		hasRemote  bool
+		transient  bool
+		readDenied bool
+	}{
+		{
+			name: "first update reads existing assignments",
+		},
+		{
+			name:      "read retries transient failures",
+			transient: true,
+		},
+		{
+			name:   "renamed parent uses resolved identity",
+			withID: true,
+		},
+		{
+			name:      "planned snapshot needs no extra read",
+			hasRemote: true,
+		},
+		{
+			name:       "failed read prevents grants update",
+			readDenied: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			client := mocks.NewMockWorkspaceClient(t)
+			resource := (&ResourceGrants{}).New(client.WorkspaceClient)
+			remote := &GrantsState{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}}},
+			}
+			entry := &PlanEntry{}
+			if test.hasRemote {
+				entry.RemoteState = remote
+			} else {
+				request := catalog.GetGrantRequest{SecurableType: remote.SecurableType, FullName: remote.FullName}
+				if test.transient {
+					client.GetMockGrantsAPI().EXPECT().Get(mock.Anything, request).
+						Return(nil, &apierr.APIError{StatusCode: 504, ErrorCode: "TEMPORARILY_UNAVAILABLE"}).Once()
+				}
+				if test.readDenied {
+					client.GetMockGrantsAPI().EXPECT().Get(mock.Anything, request).Return(nil, apierr.ErrPermissionDenied).Once()
+				} else {
+					client.GetMockGrantsAPI().EXPECT().Get(mock.Anything, request).
+						Return(&catalog.GetPermissionsResponse{PrivilegeAssignments: remote.EmbeddedSlice}, nil).Once()
+				}
+			}
+			if !test.readDenied {
+				client.GetMockGrantsAPI().EXPECT().Update(ctx, catalog.UpdatePermissions{
+					SecurableType: "schema",
+					FullName:      "main.resolved",
+					Changes: []catalog.PermissionsChange{
+						{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+						{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
+					},
+				}).Return(&catalog.UpdatePermissionsResponse{}, nil).Once()
+			}
+			desired := &GrantsState{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}},
+			}
+			var err error
+			if test.withID {
+				var id string
+				id, _, err = resource.DoUpdateWithID(ctx, "schema/main.old", desired, entry)
+				assert.Equal(t, "schema/main.resolved", id)
+			} else {
+				_, err = resource.DoUpdate(ctx, "schema/main.resolved", desired, entry)
+			}
+			if test.readDenied {
+				require.ErrorIs(t, err, apierr.ErrPermissionDenied)
+				assert.Nil(t, entry.RemoteState)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, remote, entry.RemoteState)
+			}
+		})
+	}
+}
 
 func TestGrantsHaveRevocations(test *testing.T) {
 	tests := []struct {

@@ -161,6 +161,102 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	assert.Equal(t, "old-id", db.GetResourceID(d.ResourceKey))
 }
 
+type lateIDResource struct {
+	updated   bool
+	readCalls int
+	readError error
+}
+
+func (resource *lateIDResource) New(_ *databricks.WorkspaceClient) any {
+	return resource
+}
+
+func (*lateIDResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (*lateIDResource) IDFromState(state *emptyIDState) string {
+	return state.Name
+}
+
+func (resource *lateIDResource) DoRead(_ context.Context, _ string) (*emptyIDState, error) {
+	resource.readCalls++
+	if resource.readError != nil {
+		return nil, resource.readError
+	}
+	if resource.updated {
+		return &emptyIDState{Name: "after"}, nil
+	}
+	return &emptyIDState{Name: "before"}, nil
+}
+
+func (resource *lateIDResource) DoUpdate(_ context.Context, _ string, _ *emptyIDState, _ *dresources.PlanEntry) (*emptyIDState, error) {
+	resource.updated = true
+	return nil, nil
+}
+
+func TestDeployLateIDRefreshesPostUpdateReferences(t *testing.T) {
+	for name, mode := range map[string]dstate.Mode{"file": dstate.WritingFile, "history": dstate.WritingDeploymentHistoryShadow} {
+		t.Run(name, func(t *testing.T) {
+			resource := &lateIDResource{}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(t, err)
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), filepath.Join(t.TempDir(), "resources.json"), mode, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+			defer finalizeEmptyIDState(t, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+			entry := &deployplan.PlanEntry{Action: deployplan.Update}
+
+			require.NoError(t, unit.Deploy(t.Context(), db, &emptyIDState{Name: "resolved-id"}, entry.Action, entry))
+			assert.Equal(t, "resolved-id", entry.ID)
+			if db.RecordsHistory() {
+				assert.Equal(t, &emptyIDState{Name: "before"}, entry.RemoteState)
+				assert.Equal(t, 1, resource.readCalls)
+			} else {
+				assert.Nil(t, entry.RemoteState)
+				assert.Zero(t, resource.readCalls)
+			}
+			require.NoError(t, unit.refreshRemoteState(t.Context(), entry.ID))
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[unit.ResourceKey] = entry
+			deployment := &DeploymentBundle{Plan: plan}
+			deployment.RemoteStateCache.Store(unit.ResourceKey, unit.RemoteState)
+			path, err := structpath.ParsePath(unit.ResourceKey + ".name")
+			require.NoError(t, err)
+			value, err := deployment.LookupReferencePostDeploy(t.Context(), path)
+			require.NoError(t, err)
+			assert.Equal(t, "after", value)
+		})
+	}
+}
+
+func TestDeployLateIDReadFailure(t *testing.T) {
+	for name, mode := range map[string]dstate.Mode{"file": dstate.WritingFile, "history": dstate.WritingDeploymentHistoryShadow} {
+		t.Run(name, func(t *testing.T) {
+			resource := &lateIDResource{readError: apierr.ErrPermissionDenied}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(t, err)
+			db := &dstate.DeploymentState{}
+			require.NoError(t, db.Open(t.Context(), filepath.Join(t.TempDir(), "resources.json"), mode, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+			defer finalizeEmptyIDState(t, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+			entry := &deployplan.PlanEntry{Action: deployplan.Update}
+
+			err = unit.Deploy(t.Context(), db, &emptyIDState{Name: "resolved-id"}, entry.Action, entry)
+			if db.RecordsHistory() {
+				require.ErrorIs(t, err, apierr.ErrPermissionDenied)
+				assert.False(t, resource.updated)
+				assert.Empty(t, db.GetResourceID(unit.ResourceKey))
+			} else {
+				require.NoError(t, err)
+				assert.True(t, resource.updated)
+				assert.Equal(t, "resolved-id", db.GetResourceID(unit.ResourceKey))
+			}
+			assert.Nil(t, entry.RemoteState)
+		})
+	}
+}
+
 // goneAfterDeleteResource is a fake resource whose delete fails with a 400 and whose read reports
 // the resource as gone. On UC secrets, a retry of an applied delete failed with a 400 "Path
 // resolution failed" instead of a NotFound.
