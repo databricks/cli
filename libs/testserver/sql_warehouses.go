@@ -169,6 +169,12 @@ func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
 		return strings.Compare(a.Id, b.Id)
 	})
 
+	// The API pages only when page_size is set, and listUsableWarehouses in
+	// libs/databrickscfg/cfgpickers relies on that.
+	if req.URL.Query().Get("page_size") == "" {
+		resp := sql.ListWarehousesResponse{Warehouses: warehouses}
+		return Response{StatusCode: 200, Body: resp}
+	}
 	page, nextPageToken, invalid := pageByOffset(req, warehouses)
 	if invalid != nil {
 		return *invalid
