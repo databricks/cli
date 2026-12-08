@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
@@ -38,6 +39,10 @@ Useful after deployment to see what was created and where to find it.`,
 		})
 		if err != nil {
 			return err
+		}
+		bundle.ApplyContext(cmd.Context(), b, mutator.InitializeURLs())
+		if logdiag.HasError(cmd.Context()) {
+			return root.ErrAlreadyPrinted
 		}
 		err = showSummary(cmd, b)
 		if err != nil {

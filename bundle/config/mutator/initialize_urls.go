@@ -11,19 +11,27 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	bundleresources "github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/workspaceurls"
 )
 
-type initializeURLs struct{}
+type initializeURLs struct {
+	resourceKey string
+}
 
 // InitializeURLs makes sure the URL field of each resource is configured.
-// NOTE: since this depends on an extra API call, this mutator adds some extra
-// latency. As such, it should only be used when needed.
-// This URL field is used for the output of the 'bundle summary' CLI command.
+// It resolves the workspace ID and Postgres UIDs through API calls, so callers
+// should only run it when all resource URLs are needed, such as bundle summary.
 func InitializeURLs() bundle.Mutator {
 	return &initializeURLs{}
+}
+
+// InitializeResourceURL resolves only the selected resource's URL. Lookup failures
+// are errors, unlike the per-resource warnings returned by InitializeURLs.
+func InitializeResourceURL(key string) bundle.Mutator {
+	return &initializeURLs{resourceKey: key}
 }
 
 func (m *initializeURLs) Name() string {
@@ -31,6 +39,15 @@ func (m *initializeURLs) Name() string {
 }
 
 func (m *initializeURLs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	resourceKey := ""
+	if m.resourceKey != "" {
+		ref, err := bundleresources.Lookup(b, m.resourceKey)
+		if err != nil {
+			return diag.FromErr(err)
+		}
+		resourceKey = ref.KeyWithType
+	}
+
 	client := b.WorkspaceClient(ctx)
 	host := client.Config.CanonicalHostName()
 	resolver := workspaceurls.NewResolver(client.Postgres)
@@ -42,7 +59,7 @@ func (m *initializeURLs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	cfgID := client.Config.WorkspaceID
 	if cfgID != "" && cfgID != profile.WorkspaceIDNone {
 		if _, err := strconv.ParseInt(cfgID, 10, 64); err != nil {
-			return initializeForWorkspace(ctx, b, resolver, cfgID, host)
+			return initializeForWorkspace(ctx, b, resolver, cfgID, host, resourceKey)
 		}
 	}
 
@@ -66,10 +83,10 @@ func (m *initializeURLs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		)
 	}
 
-	return initializeForWorkspace(ctx, b, resolver, orgID, host)
+	return initializeForWorkspace(ctx, b, resolver, orgID, host, resourceKey)
 }
 
-func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *workspaceurls.Resolver, workspaceID, host string) diag.Diagnostics {
+func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *workspaceurls.Resolver, workspaceID, host, resourceKey string) diag.Diagnostics {
 	baseURL, err := url.Parse(host)
 	if err != nil {
 		return diag.FromErr(err)
@@ -89,8 +106,13 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 	}
 
 	var diags diag.Diagnostics
+	b.ResourceURLErrors = make(map[string]error)
 	for _, group := range b.Config.Resources.AllResources() {
 		for _, key := range slices.Sorted(maps.Keys(group.Resources)) {
+			qualifiedKey := group.Description.PluralName + "." + key
+			if resourceKey != "" && qualifiedKey != resourceKey {
+				continue
+			}
 			resource := group.Resources[key]
 			resource.InitializeURL(*baseURL)
 			id, target := postgresURLTarget(resource)
@@ -103,7 +125,12 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			}
 			resolved, err := resolver.ResourceURL(ctx, *baseURL, group.Description.PluralName, id)
 			if err != nil {
-				diags = diags.Extend(diag.Warningf("Cannot determine workspace URL for resources.%s.%s: %v", group.Description.PluralName, key, err))
+				b.ResourceURLErrors[qualifiedKey] = err
+				resourceDiags := diag.Warningf("Cannot determine workspace URL for resources.%s: %v", qualifiedKey, err)
+				if resourceKey != "" {
+					resourceDiags[0].Severity = diag.Error
+				}
+				diags = diags.Extend(resourceDiags)
 				continue
 			}
 			*target = resolved

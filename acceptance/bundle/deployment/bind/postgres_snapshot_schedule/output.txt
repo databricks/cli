@@ -15,7 +15,7 @@ Resources:
   Postgres snapshot schedules:
     schedule1:
       Name: projects/test-project/branches/main/snapshot-schedule
-      URL:  (not deployed)
+      URL:  (URL unavailable)
 
 >>> [CLI] bundle deployment unbind schedule1
 

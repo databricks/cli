@@ -22,7 +22,21 @@ trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
 trace $CLI bundle summary
 
 export BROWSER=echo_browser.py
-trace $CLI bundle open custom
+trace $CLI bundle open custom | tee LOG.open
+
+title "Assert workspace URL path matches API UIDs"
+project_uid=$(retry $CLI postgres get-project "$project_name" | jq -er '.uid | select(length > 0)')
+branch_uid=$(retry $CLI postgres get-branch "$branch_name" | jq -er '.uid | select(length > 0)')
+$CLI bundle summary -o json | jq --arg project_uid "$project_uid" --arg branch_uid "$branch_uid" '{
+  api_project_uid: $project_uid,
+  api_branch_uid: $branch_uid,
+  endpoint_url: .resources.postgres_endpoints.custom.url
+}' > LOG.url-contract.json
+jq -e '
+  ("/lakebase/projects/" + .api_project_uid + "/branches/" + .api_branch_uid + "/computes") as $expected_path
+  | .endpoint_url | split("?")[0] | endswith($expected_path)
+' LOG.url-contract.json
+grep -Fx "$(jq -r .endpoint_url LOG.url-contract.json)" LOG.open > /dev/null
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json

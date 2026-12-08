@@ -165,7 +165,8 @@ func parseLegacyRunFragment(fragment string) (jobID, runID string, ok bool) {
 	return parts[1], parts[3], true
 }
 
-// ResourceURL constructs a workspace URL for a named resource type and ID.
+// ResourceURL formats a workspace URL without API calls. UID-backed Postgres
+// resource types require Resolver.ResourceURL instead.
 func ResourceURL(baseURL url.URL, resourceType, id string) string {
 	resourceType = resolveAlias(resourceType)
 	pattern, ok := resourceURLPatterns[resourceType]
@@ -178,9 +179,9 @@ func ResourceURL(baseURL url.URL, resourceType, id string) string {
 
 // BuildResourceURL constructs a full workspace URL from a host string, resource
 // type name, ID, and workspace ID. It parses the host, appends ?w=<workspace-id>
-// when needed, and formats the resource path. An empty workspaceID skips the
-// query parameter (use when the workspace ID is unknown or already encoded in
-// the hostname).
+// when needed, and resolves the resource path, including Postgres metadata reads
+// through this command-scoped resolver. An empty workspaceID skips the query
+// parameter (use when the workspace ID is unknown or already in the hostname).
 func (resolver *Resolver) BuildResourceURL(ctx context.Context, host, resourceType, id, workspaceID string) (string, error) {
 	baseURL, err := workspaceBaseURL(host, workspaceID)
 	if err != nil {
@@ -190,6 +191,8 @@ func (resolver *Resolver) BuildResourceURL(ctx context.Context, host, resourceTy
 	return resolver.ResourceURL(ctx, *baseURL, resourceType, id)
 }
 
+// SupportsResourceType reports whether the formatter or resolver supports a
+// resource type, including aliases; required metadata may still be unavailable.
 func SupportsResourceType(resourceType string) bool {
 	resourceType = resolveAlias(resourceType)
 	_, static := resourceURLPatterns[resourceType]

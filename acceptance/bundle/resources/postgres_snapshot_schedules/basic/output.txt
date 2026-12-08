@@ -41,6 +41,9 @@ Resources:
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/restore
 [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/restore
 
+=== Assert restore URL path matches API UIDs
+true
+
 === Update the schedule cadence
 
 >>> [CLI] bundle deploy --auto-approve

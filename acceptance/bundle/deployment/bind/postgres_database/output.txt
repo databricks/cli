@@ -15,7 +15,7 @@ Resources:
   Postgres databases:
     database1:
       Name: projects/test-project/branches/main/databases/test-database
-      URL:  (not deployed)
+      URL:  (URL unavailable)
 
 >>> [CLI] bundle deployment unbind database1
 

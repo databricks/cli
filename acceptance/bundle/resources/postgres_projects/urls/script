@@ -11,9 +11,14 @@ trace $CLI bundle summary
 musterr trace $CLI bundle open project
 
 trace $CLI bundle deploy
+read_id.py job > /dev/null
 
-title "permission failures are warnings for summary"
+export BROWSER=echo_browser.py
+title "opening an unrelated job skips Postgres metadata"
 fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle open jobs.job
+
+title "summary still sees the unused metadata-read fault"
 trace $CLI bundle summary
 
 title "missing UID metadata does not fail summary"
@@ -26,7 +31,6 @@ musterr trace $CLI bundle open project
 
 title "a later command retries the metadata lookup"
 trace $CLI bundle summary
-export BROWSER=echo_browser.py
 trace $CLI bundle open project
 
 print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt

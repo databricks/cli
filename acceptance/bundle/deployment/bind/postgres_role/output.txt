@@ -15,7 +15,7 @@ Resources:
   Postgres roles:
     role1:
       Name: projects/test-project/branches/main/roles/test-role
-      URL:  (not deployed)
+      URL:  (URL unavailable)
 
 >>> [CLI] bundle deployment unbind role1
 

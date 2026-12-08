@@ -8,6 +8,10 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  (not deployed)
   Postgres projects:
     project:
       Name: Workspace URL test
@@ -18,11 +22,18 @@ Error: resource does not have a URL associated with it (has it been deployed?)
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default/files...
+Created jobs.job
 Created postgres_projects.project
 Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== permission failures are warnings for summary
+=== opening an unrelated job skips Postgres metadata
+
+>>> [CLI] bundle open jobs.job
+Opening browser at [DATABRICKS_URL]/jobs/[JOB_ID]
+[DATABRICKS_URL]/jobs/[JOB_ID]
+
+=== summary still sees the unused metadata-read fault
 
 >>> [CLI] bundle summary
 Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
@@ -33,10 +44,14 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres projects:
     project:
       Name: Workspace URL test
-      URL:  (not deployed)
+      URL:  (URL unavailable)
 
 === missing UID metadata does not fail summary
 
@@ -49,17 +64,20 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres projects:
     project:
       Name: Workspace URL test
-      URL:  (not deployed)
+      URL:  (URL unavailable)
 
 === unavailable metadata does not open a guessed URL
 
 >>> [CLI] bundle open project
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Error: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
 
-Error: resource does not have a URL associated with it (has it been deployed?)
 
 === a later command retries the metadata lookup
 
@@ -70,6 +88,10 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres projects:
     project:
       Name: Workspace URL test
@@ -81,6 +103,7 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.job
   delete resources.postgres_projects.project
 
 This action will result in the deletion of the following Lakebase projects along with
@@ -89,4 +112,4 @@ all their branches, databases, and endpoints. All data stored in them will be pe
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 
-Destroy: 1 deleted
+Destroy: 2 deleted

@@ -22,7 +22,29 @@ trace retry $CLI postgres get-database "${database_name}" | database_fields
 trace $CLI bundle summary
 
 export BROWSER=echo_browser.py
-trace $CLI bundle open my_database
+trace $CLI bundle open my_database | tee LOG.open
+
+title "Assert workspace URL paths match API UIDs"
+project_uid=$(retry $CLI postgres get-project "$project_name" | jq -er '.uid | select(length > 0)')
+branch_uid=$(retry $CLI postgres get-branch "$branch_name" | jq -er '.uid | select(length > 0)')
+$CLI bundle summary -o json | jq --arg project_uid "$project_uid" --arg branch_uid "$branch_uid" '{
+  api_project_uid: $project_uid,
+  api_branch_uid: $branch_uid,
+  project_url: .resources.postgres_projects.my_project.url,
+  branch_url: .resources.postgres_branches.main.url,
+  role_url: .resources.postgres_roles.owner.url,
+  database_url: .resources.postgres_databases.my_database.url
+}' > LOG.url-contract.json
+jq -e '
+  .api_project_uid as $project_uid
+  | ("/lakebase/projects/" + $project_uid) as $project_path
+  | ($project_path + "/branches/" + .api_branch_uid) as $branch_path
+  | (.project_url | split("?")[0] | endswith($project_path))
+    and (.branch_url | split("?")[0] | endswith($branch_path))
+    and (.role_url | split("?")[0] | endswith($branch_path + "/roles-and-databases"))
+    and (.database_url | split("?")[0] | endswith($branch_path + "/roles-and-databases"))
+' LOG.url-contract.json
+grep -Fx "$(jq -r .database_url LOG.url-contract.json)" LOG.open > /dev/null
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json

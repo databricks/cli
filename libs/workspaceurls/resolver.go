@@ -49,12 +49,16 @@ type resolvedUID struct {
 	err error
 }
 
+// Resolver caches successful and failed Postgres ancestor UID lookups for one
+// command. It is not safe for concurrent use.
 type Resolver struct {
 	postgres postgres.PostgresInterface
 	projects map[string]resolvedUID
 	branches map[string]resolvedUID
 }
 
+// NewResolver creates a command-scoped resolver. The API may be nil only when
+// resolving resource types that do not need Postgres metadata.
 func NewResolver(api postgres.PostgresInterface) *Resolver {
 	return &Resolver{
 		postgres: api,
@@ -63,6 +67,8 @@ func NewResolver(api postgres.PostgresInterface) *Resolver {
 	}
 }
 
+// ResourceURL resolves a workspace URL, reading project/branch UIDs and snapshot
+// metadata from Postgres when needed. Other resource types use the pure formatter.
 func (resolver *Resolver) ResourceURL(ctx context.Context, baseURL url.URL, resourceType, id string) (string, error) {
 	resourceType = resolveAlias(resourceType)
 	resource, ok := postgresURLResources[resourceType]

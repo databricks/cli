@@ -126,7 +126,7 @@ func TestInitializeURLs(t *testing.T) {
 		"dashboard1":         "https://mycompany.databricks.com/dashboardsv3/01ef8d56871e1d50ae30ce7375e42478/published?w=123456",
 	}
 
-	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://mycompany.databricks.com/")
+	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://mycompany.databricks.com/", "")
 	require.Empty(t, diags)
 
 	for _, group := range b.Config.Resources.AllResources() {
@@ -151,7 +151,7 @@ func TestInitializeURLsWithoutOrgId(t *testing.T) {
 		},
 	}
 
-	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://adb-123456.azuredatabricks.net/")
+	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://adb-123456.azuredatabricks.net/", "")
 	require.Empty(t, diags)
 
 	require.Equal(t, "https://adb-123456.azuredatabricks.net/jobs/1", b.Config.Resources.Jobs["job1"].URL)
@@ -170,7 +170,7 @@ func TestInitializeURLsUndeployedPostgres(t *testing.T) {
 			},
 		},
 	}
-	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(nil), "42", "https://workspace.test")
+	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(nil), "42", "https://workspace.test", "")
 	require.Empty(t, diags)
 	for _, group := range bundle.Config.Resources.AllResources() {
 		for _, resource := range group.Resources {
@@ -209,7 +209,7 @@ func TestInitializeURLsPostgresExternalParents(t *testing.T) {
 			},
 		},
 	}
-	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test")
+	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
 	require.Empty(t, diags)
 	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/computes?w=42", bundle.Config.Resources.PostgresEndpoints["endpoint"].URL)
 	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases?w=42", bundle.Config.Resources.PostgresRoles["role"].URL)
