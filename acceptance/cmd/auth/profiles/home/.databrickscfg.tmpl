@@ -76,7 +76,25 @@ client_secret = client-secret
 
 [invalid-attribute-profile]
 host = ${DATABRICKS_HOST}
-debug_truncate_bytes = not-a-number
+token = dapi-fake
+oauth_callback_port = not-a-number
+auth_type = databricks-cli
+
+[invalid-implicit-profile]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+oauth_callback_port = not-a-number
+
+[group-pat]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+group_id = group-id
+
+[group-m2m]
+host = ${DATABRICKS_HOST}
+client_id = client-id
+client_secret = client-secret
+group_id = group-id
 
 [account-only-profile]
 account_id = test-account-only

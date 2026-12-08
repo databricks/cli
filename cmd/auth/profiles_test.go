@@ -61,6 +61,16 @@ func TestAuthTypeFromConfig(t *testing.T) {
 			authType: "oauth-m2m",
 		},
 		{
+			name:     "oauth m2m supports group role assumption",
+			keys:     map[string]string{"host": host, "client_id": "c", "client_secret": "s", "group_id": "group-id"},
+			authType: "oauth-m2m",
+		},
+		{
+			name:     "explicit auth type is retained with group role assumption",
+			keys:     map[string]string{"host": host, "token": "dapi", "group_id": "group-id", "auth_type": "pat"},
+			authType: "pat",
+		},
+		{
 			name:     "explicit auth_type wins over client credentials",
 			keys:     map[string]string{"host": host, "client_id": "c", "client_secret": "s", "auth_type": "azure-cli"},
 			authType: "azure-cli",
@@ -135,6 +145,43 @@ func TestAuthTypeFromConfig(t *testing.T) {
 			cfg := &config.Config{}
 			require.NoError(t, config.ConfigAttributes.ResolveFromStringMap(cfg, tc.keys))
 			assert.Equal(t, tc.authType, authTypeFromConfig(cfg))
+		})
+	}
+}
+
+func TestAuthTypeFromConfigGroupRoleAssumption(t *testing.T) {
+	const host = "https://workspace.example.test"
+	cases := []struct {
+		strategy config.CredentialsStrategy
+		keys     map[string]string
+	}{
+		{
+			strategy: config.PatCredentials{},
+			keys:     map[string]string{"host": host, "token": "dapi"},
+		},
+		{
+			strategy: config.BasicCredentials{},
+			keys:     map[string]string{"host": host, "username": "u", "password": "p"},
+		},
+		{
+			strategy: config.AzureMsiCredentials{},
+			keys:     map[string]string{"host": host, "cloud": "Azure", "azure_use_msi": "true"},
+		},
+		{
+			strategy: config.AzureClientSecretCredentials{},
+			keys:     map[string]string{"host": host, "cloud": "Azure", "azure_client_id": "c", "azure_client_secret": "s", "azure_tenant_id": "t"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.strategy.Name(), func(t *testing.T) {
+			cfg := &config.Config{}
+			require.NoError(t, config.ConfigAttributes.ResolveFromStringMap(cfg, tc.keys))
+			assert.Equal(t, tc.strategy.Name(), authTypeFromConfig(cfg))
+			cfg.GroupID = "group-id"
+			// These SDK strategies reject the group before authentication.
+			_, err := tc.strategy.Configure(t.Context(), cfg)
+			require.ErrorContains(t, err, "does not support group role assumption")
+			assert.Empty(t, authTypeFromConfig(cfg))
 		})
 	}
 }

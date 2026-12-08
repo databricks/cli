@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -25,9 +26,10 @@ func (c *profileMetadata) IsEmpty() bool {
 }
 
 // authTypeFromConfig reports explicit auth types and methods identifiable from
-// local keys. Runtime-dependent methods remain empty without an explicit auth_type.
-// Use the SDK's conflict check and credential priority order without authenticating:
+// local keys. Ordering matches the SDK among these methods; runtime-dependent
+// strategies can still take precedence when authenticating.
 // https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_default.go.
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_rbac.go.
 func authTypeFromConfig(cfg *config.Config) string {
 	if cfg.AuthType != "" {
 		return cfg.AuthType
@@ -36,16 +38,16 @@ func authTypeFromConfig(cfg *config.Config) string {
 		return ""
 	}
 	switch {
-	case cfg.Host != "" && cfg.Token != "":
-		return "pat"
-	case cfg.Host != "" && cfg.Username != "" && cfg.Password != "":
-		return "basic"
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Token != "":
+		return auth.AuthTypePat
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Username != "" && cfg.Password != "":
+		return auth.AuthTypeBasic
 	case cfg.Host != "" && cfg.ClientID != "" && cfg.ClientSecret != "":
-		return "oauth-m2m"
-	case cfg.IsAzure() && cfg.AzureUseMSI && (cfg.Host != "" || cfg.AzureResourceID != ""):
-		return "azure-msi"
-	case cfg.IsAzure() && cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "":
-		return "azure-client-secret"
+		return auth.AuthTypeOAuthM2M
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureUseMSI && (cfg.Host != "" || cfg.AzureResourceID != ""):
+		return auth.AuthTypeAzureMSI
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "":
+		return auth.AuthTypeAzureSecret
 	}
 	return ""
 }
@@ -64,7 +66,7 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 		},
 	}
 
-	// VS Code and older integrations still pass this flag when listing profiles.
+	// Older VS Code versions and other integrations still pass this flag.
 	// https://github.com/databricks/databricks-vscode/blob/1dc1c4a4c53c3117242cabee77358c37d0101707/packages/databricks-vscode/src/cli/CliWrapper.ts#L701
 	var skipValidate bool
 	cmd.Flags().BoolVar(&skipValidate, "skip-validate", false, "Deprecated. No longer has any effect; profiles are never validated.")
@@ -82,9 +84,12 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 		for _, v := range iniFile.Sections() {
 			hash := v.KeysHash()
 			cfg := &config.Config{}
-			// Ignore attribute parse errors so a profile with one malformed key
-			// is still listed with the attributes that did parse.
-			_ = config.ConfigAttributes.ResolveFromStringMap(cfg, hash)
+			authType := hash["auth_type"]
+			// Parsing can stop at a malformed attribute. Keep listing the profile,
+			// but only infer a method from a fully parsed config.
+			if err := config.ConfigAttributes.ResolveFromStringMap(cfg, hash); err == nil {
+				authType = authTypeFromConfig(cfg)
+			}
 			host := cfg.CanonicalHostName()
 			var cloud string
 			switch {
@@ -101,7 +106,7 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 				AccountID:   hash["account_id"],
 				WorkspaceID: hash["workspace_id"],
 				Cloud:       cloud,
-				AuthType:    authTypeFromConfig(cfg),
+				AuthType:    authType,
 				Default:     v.Name() == defaultProfile,
 			}
 			if profile.IsEmpty() {

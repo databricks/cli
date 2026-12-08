@@ -102,7 +102,25 @@
       "name": "invalid-attribute-profile",
       "host": "[DATABRICKS_URL]",
       "cloud": "aws",
+      "auth_type": "databricks-cli"
+    },
+    {
+      "name": "invalid-implicit-profile",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
       "auth_type": ""
+    },
+    {
+      "name": "group-pat",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "group-m2m",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "oauth-m2m"
     },
     {
       "name": "account-only-profile",
@@ -133,6 +151,9 @@ azure-msi                  [DATABRICKS_URL]
 azure-msi-account-only     
 conflicting-credentials    [DATABRICKS_URL]
 invalid-attribute-profile  [DATABRICKS_URL]
+invalid-implicit-profile   [DATABRICKS_URL]
+group-pat                  [DATABRICKS_URL]
+group-m2m                  [DATABRICKS_URL]
 account-only-profile       
 
 === Legacy --skip-validate flag
@@ -156,6 +177,9 @@ azure-msi                  [DATABRICKS_URL]
 azure-msi-account-only     
 conflicting-credentials    [DATABRICKS_URL]
 invalid-attribute-profile  [DATABRICKS_URL]
+invalid-implicit-profile   [DATABRICKS_URL]
+group-pat                  [DATABRICKS_URL]
+group-m2m                  [DATABRICKS_URL]
 account-only-profile       
 
 === No HTTP requests
