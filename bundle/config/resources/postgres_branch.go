@@ -78,5 +78,6 @@ func (b *PostgresBranch) GetName() string {
 	return b.ID
 }
 
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (b *PostgresBranch) InitializeURL(_ url.URL) {
 }

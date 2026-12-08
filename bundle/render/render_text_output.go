@@ -159,7 +159,7 @@ func RenderSummary(ctx context.Context, out io.Writer, b *bundle.Bundle) error {
 				Name:           resource.GetName(),
 				URL:            url,
 				SupportsURL:    supportsURL,
-				URLUnavailable: b.ResourceURLErrors[group.Description.PluralName+"."+key] != nil,
+				URLUnavailable: b.ResourceURLUnavailable[group.Description.PluralName+"."+key],
 			})
 		}
 

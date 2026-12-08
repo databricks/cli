@@ -120,8 +120,8 @@ func TestSupportedResources(t *testing.T) {
 }
 
 // All bundle resources must have a workspace URL, except those listed in noURL.
-// When a pattern key or a bundle plural name drifts, ResourceURL returns "" and
-// this test fails loudly instead of silently producing empty URLs in bundle summary.
+// Verify support in either the pure formatter or the metadata-backed resolver;
+// the mutator's URL-target test separately checks resolver wiring.
 // When adding a new resource, add a URL pattern in libs/workspaceurls or add the
 // plural name to noURL with a comment explaining why no URL exists.
 func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {

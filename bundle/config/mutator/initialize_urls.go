@@ -110,7 +110,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		newDiagnostic = diag.Errorf
 	}
 	var diags diag.Diagnostics
-	b.ResourceURLErrors = make(map[string]error)
+	b.ResourceURLUnavailable = make(map[string]bool)
 	for _, group := range b.Config.Resources.AllResources() {
 		for _, key := range slices.Sorted(maps.Keys(group.Resources)) {
 			qualifiedKey := group.Description.PluralName + "." + key
@@ -123,13 +123,14 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if target == nil {
 				continue
 			}
+			// Discard a previous URL so failed lookups cannot leave a stale link.
 			*target = ""
 			if id == "" {
 				continue
 			}
 			resolved, err := resolver.ResourceURL(ctx, *baseURL, group.Description.PluralName, id)
 			if err != nil {
-				b.ResourceURLErrors[qualifiedKey] = err
+				b.ResourceURLUnavailable[qualifiedKey] = true
 				diags = diags.Extend(newDiagnostic("Cannot determine workspace URL for resources.%s: %v", qualifiedKey, err))
 				continue
 			}

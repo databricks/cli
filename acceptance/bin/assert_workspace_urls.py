@@ -1,8 +1,38 @@
 #!/usr/bin/env python3
+import argparse
 import json
 import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+
+if sys.argv[1] == "--build-contract":
+    parser = argparse.ArgumentParser(prog=f"{sys.argv[0]} --build-contract")
+    parser.add_argument("--add-replacements", action="store_true")
+    parser.add_argument("project_file")
+    parser.add_argument("branch_file")
+    parser.add_argument("summary_file", nargs="?")
+    parser.add_argument("url_fields", nargs="*")
+    args = parser.parse_args(sys.argv[2:])
+    contract = {}
+    for resource_type, response_file in (("project", args.project_file), ("branch", args.branch_file)):
+        uid = json.loads(Path(response_file).read_text()).get("uid")
+        if not isinstance(uid, str) or not uid:
+            sys.exit(f"{response_file}: uid: expected a nonempty API UID, got {uid!r}")
+        contract[f"api_{resource_type}_uid"] = uid
+    if args.summary_file:
+        summary = json.loads(Path(args.summary_file).read_text())["resources"]
+        for url_field in args.url_fields:
+            field_name, resource_name = url_field.split("=", 1)
+            resource_type, resource_key = resource_name.split(".", 1)
+            contract[field_name] = summary[resource_type][resource_key]["url"]
+    if args.add_replacements:
+        sys.path.insert(0, str(Path(__file__).parent))
+        from add_repl import add_repl
+
+        add_repl(contract["api_project_uid"], "PROJECT_UID")
+        add_repl(contract["api_branch_uid"], "BRANCH_UID")
+    print(json.dumps(contract, indent=2))
+    sys.exit(0)
 
 contract_file, open_file, selected_key = sys.argv[1:]
 contract = json.loads(Path(contract_file).read_text())

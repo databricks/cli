@@ -72,5 +72,6 @@ func (e *PostgresEndpoint) GetName() string {
 	return e.ID
 }
 
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (e *PostgresEndpoint) InitializeURL(_ url.URL) {
 }

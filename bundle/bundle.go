@@ -155,7 +155,10 @@ type Bundle struct {
 	// It is loaded from the bundle configuration files and mutators may update it.
 	Config config.Root
 
-	ResourceURLErrors map[string]error
+	// ResourceURLUnavailable records command-local URL lookup failures for summary
+	// rendering, keyed by <plural>.<key> without the resources. prefix.
+	// InitializeURLs and InitializeResourceURL replace it on every run.
+	ResourceURLUnavailable map[string]bool
 
 	// includePatterns holds the raw (unexpanded) 'include' patterns from the root
 	// databricks.yml. ProcessRootIncludes overwrites Config.Include with the

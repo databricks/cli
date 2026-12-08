@@ -1,5 +1,12 @@
+title "Build the contract from retained API and summary responses"
+assert_workspace_urls.py --build-contract project.json branch.json summary.json \
+    project_url=postgres_projects.project branch_url=postgres_branches.branch \
+    database_url=postgres_databases.database role_url=postgres_roles.role \
+    endpoint_url=postgres_endpoints.endpoint schedule_url=postgres_snapshot_schedules.schedule > LOG.contract
+trace diff.py contract.json LOG.contract
+
 title "Exact UID paths for every supported URL field"
-trace assert_workspace_urls.py contract.json open.txt database_url
+trace assert_workspace_urls.py LOG.contract open.txt database_url
 
 title "Escape each UID path segment"
 trace assert_workspace_urls.py contract.escaped.json open.escaped.txt branch_url
@@ -15,3 +22,9 @@ trace musterr assert_workspace_urls.py contract.empty-url.json open.txt endpoint
 
 title "Opening must preserve the entire summary URL"
 trace musterr assert_workspace_urls.py contract.json open.mismatch.txt database_url
+
+title "Read API UIDs without a summary"
+trace assert_workspace_urls.py --build-contract project.json branch.json
+
+title "Reject missing UIDs when building a contract"
+trace musterr assert_workspace_urls.py --build-contract project.missing-uid.json branch.json

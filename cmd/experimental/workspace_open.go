@@ -38,7 +38,8 @@ and it will be converted to the correct URL path automatically.
 For Postgres resources, use the full API resource name, such as
 projects/my-project/branches/production. Project and branch UIDs are resolved
 from the API before opening the Lakebase page. Endpoints, roles, databases,
-and snapshots open their branch's corresponding collection page.
+snapshot schedules and snapshots open the matching page of their branch;
+a snapshot whose source branch was deleted opens its project.
 
 Examples:
   databricks experimental open jobs 123456789

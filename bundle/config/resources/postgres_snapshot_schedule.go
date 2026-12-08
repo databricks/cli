@@ -73,5 +73,6 @@ func (b *PostgresSnapshotSchedule) GetName() string {
 	return b.ID
 }
 
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (b *PostgresSnapshotSchedule) InitializeURL(_ url.URL) {
 }

@@ -12,7 +12,7 @@ musterr trace $CLI bundle open project
 
 title "pipelines deploy skips unavailable URLs but keeps other hints"
 trace $CLI pipelines deploy 2>&1 | contains.py "View your job job here: $DATABRICKS_HOST/jobs/" "!View your postgres_project project here:"
-read_id.py job > /dev/null
+read_id.py job > LOG.read_id
 
 export BROWSER=echo_browser.py
 title "opening an unrelated job skips Postgres metadata"

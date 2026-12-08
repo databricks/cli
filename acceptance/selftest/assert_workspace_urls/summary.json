@@ -1,0 +1,22 @@
+{
+  "resources": {
+    "postgres_projects": {
+      "project": {"url":"https://workspace.test/lakebase/projects/project-uid?w=123"}
+    },
+    "postgres_branches": {
+      "branch": {"url":"https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy?w=123"}
+    },
+    "postgres_databases": {
+      "database": {"url":"https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123"}
+    },
+    "postgres_roles": {
+      "role": {"url":"https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123"}
+    },
+    "postgres_endpoints": {
+      "endpoint": {"url":"https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/computes?w=123"}
+    },
+    "postgres_snapshot_schedules": {
+      "schedule": {"url":"https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/restore?w=123"}
+    }
+  }
+}

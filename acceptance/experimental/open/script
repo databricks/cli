@@ -6,8 +6,7 @@ trace $CLI experimental open --url notebooks 12345
 
 $CLI postgres create-project project-slug --json @project.json > LOG.project
 $CLI postgres create-branch projects/project-slug branch-slug --ttl 3600s --json @branch.json > LOG.branch
-add_repl "$(jq -r .uid LOG.project)" PROJECT_UID
-add_repl "$(jq -r .uid LOG.branch)" BRANCH_UID
+assert_workspace_urls.py --build-contract --add-replacements LOG.project LOG.branch > LOG.url-contract.json
 rm -f "$OUT_REQUESTS"
 
 title "Postgres API names resolve to UI UIDs"

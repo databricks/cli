@@ -1,7 +1,11 @@
 
+=== Build the contract from retained API and summary responses
+
+>>> diff.py contract.json LOG.contract
+
 === Exact UID paths for every supported URL field
 
->>> assert_workspace_urls.py contract.json open.txt database_url
+>>> assert_workspace_urls.py LOG.contract open.txt database_url
 branch_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy?w=123
 database_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
 endpoint_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/computes?w=123
@@ -41,3 +45,16 @@ project_url: https://workspace.test/lakebase/projects/project-uid?w=123
 role_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
 schedule_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/restore?w=123
 open.mismatch.txt: expected opened URL 'https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123', got 'https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=456\n'
+
+=== Read API UIDs without a summary
+
+>>> assert_workspace_urls.py --build-contract project.json branch.json
+{
+  "api_project_uid": "project-uid",
+  "api_branch_uid": "br-steep-glade-g4nt6ufy"
+}
+
+=== Reject missing UIDs when building a contract
+
+>>> musterr assert_workspace_urls.py --build-contract project.missing-uid.json branch.json
+project.missing-uid.json: uid: expected a nonempty API UID, got None
