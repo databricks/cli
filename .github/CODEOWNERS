@@ -39,6 +39,7 @@
 # Sandbox
 /cmd/sandbox/                           @databricks/eng-deco-cli @databricks/eng-sandbox
 /acceptance/cmd/sandbox/                @databricks/eng-deco-cli @databricks/eng-sandbox
+/.nextchanges/cli/sandbox-*.md          @databricks/eng-deco-cli @databricks/eng-sandbox
 
 # Auth
 /cmd/auth/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
