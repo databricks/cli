@@ -134,7 +134,7 @@ go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&
 # the invariant suite actually selected your config
 go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 2>&1 | grep -F -- '--- PASS:' | grep -F 'INPUT_CONFIG=<singular>.yml.tmpl'
 
-# the DMS leg runs (or is deliberately excluded); counts passing subtests, not log lines
+# supported DMS legs pass; counts passing subtests, not log lines
 go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -c -- '--- PASS.*DMS=true'
 
 # materialized eligibility and matrix settings after inheritance (a subset; see below)
@@ -145,6 +145,11 @@ A successful proof requires a zero pipeline exit status and a PASS line for the 
 filename. RUN, SKIP and FAIL lines do not prove execution passed; matching only the singular can
 select a sibling such as `secret_scope.yml.tmpl` for `secret`. `pipefail` also preserves a failing
 `go test` exit status even if another selected subtest passed.
+
+For a deliberate DMS exclusion, retain the reason in the inherited `test.toml`'s
+`EnvMatrixExclude` entry and record the actual selected variant results. The DMS count command
+applies only to supported legs: require a positive count and a zero pipeline exit status.
+Zero matches exits 1 and does not prove successful DMS execution.
 
 `out.test.toml` is a selected view of effective settings. It includes eligibility and `EnvMatrix`,
 but omits options such as `RecordRequests`; multi-condition matrix exclusions are also evaluated
