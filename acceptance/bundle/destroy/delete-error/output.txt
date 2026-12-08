@@ -50,3 +50,52 @@ json.settings.name = "foo-[UNIQUE_NAME]";
 
 >>> print_state.py
 json.state.resources.jobs.foo.__id__ = "[FOO_ID]";
+
+=== destroy: permission denial removes foo from state without deleting it
+
+>>> fault.py POST /api/2.2/jobs/delete 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default
+
+Warn: destroying resources.jobs.foo: Ignoring permission error when deleting resources.jobs.foo id=[FOO_ID]: Fault injected by test.
+Destroy: 0 deleted, 1 removed from state
+
+>>> print_state.py
+
+>>> [CLI] jobs get [FOO_ID]
+json.settings.name = "foo-[UNIQUE_NAME]";
+
+=== destroy: unexpected errors without history retain foo and its state
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fault.py POST /api/2.2/jobs/delete 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default
+
+Error: cannot delete resources.jobs.foo: deleting id=[FOO_ID_2]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/delete
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Destroy: 0 deleted, 1 failed
+
+>>> print_state.py
+json.state.resources.jobs.foo.__id__ = "[FOO_ID_2]";
+
+>>> [CLI] jobs get [FOO_ID_2]
+json.settings.name = "foo-[UNIQUE_NAME]";
