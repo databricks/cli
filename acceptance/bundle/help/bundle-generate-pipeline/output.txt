@@ -35,6 +35,7 @@ Flags:
       --existing-pipeline-id string   ID of the pipeline to generate config for
   -f, --force[=true|false]            Force overwrite existing files in the output directory
   -h, --help[=true|false]             help for pipeline
+      --input-only-fields JSON        JSON object mapping input-only field paths to actual values (inline or @file.json) (default JSON (0 bytes))
   -s, --source-dir string             Dir path where the downloaded files will be stored (default "src")
 
 Global Flags:

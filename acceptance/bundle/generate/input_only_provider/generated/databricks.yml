@@ -1,0 +1,6 @@
+bundle:
+  name: generate-input-only-provider-copy
+  engine: direct
+
+include:
+  - resources/*.yml

@@ -27,6 +27,7 @@ func NewGenerateJobCommand() *cobra.Command {
 	var force bool
 	var bind bool
 	var downloadSparkPythonFiles bool
+	var inputOnly inputOnlyOptions
 
 	cmd := &cobra.Command{
 		Use:   "job",
@@ -66,8 +67,12 @@ After generation, you can deploy this job to other targets using:
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated resource to the existing resource`)
 	cmd.Flags().MarkHidden("bind")
 	cmd.Flags().BoolVar(&downloadSparkPythonFiles, "download-spark-python-files", false, `download workspace files referenced by spark_python_task and rewrite them to a relative path`)
+	inputOnly.addFlag(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := inputOnly.load(cmd); err != nil {
+			return err
+		}
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -117,6 +122,10 @@ After generation, you can deploy this job to other targets using:
 			return err
 		}
 		v, err = generate.PrepareResourceValue(ctx, w, "jobs", strconv.FormatInt(jobId, 10), job, v)
+		if err != nil {
+			return err
+		}
+		v, err = generate.CompleteResourceValue("jobs", v, inputOnly.value)
 		if err != nil {
 			return err
 		}

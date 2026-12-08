@@ -1,0 +1,1 @@
+Ignore = ["LOG.config", "generated/resources", "generated/.databricks"]

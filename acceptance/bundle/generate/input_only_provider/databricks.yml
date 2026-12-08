@@ -1,0 +1,15 @@
+bundle:
+  name: generate-input-only-provider
+  engine: direct
+
+resources:
+  model_provider_services:
+    source:
+      parent: schemas/main.default
+      model_provider_service_id: input-only-provider
+      config:
+        provider_type: EXTERNAL_MODEL_PROVIDER_TYPE_OPENAI
+        openai:
+          direct:
+            api_key:
+              plaintext: actual-authored-provider-credential

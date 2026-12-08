@@ -25,6 +25,7 @@ func NewGeneratePipelineCommand() *cobra.Command {
 	var pipelineId string
 	var force bool
 	var bind bool
+	var inputOnly inputOnlyOptions
 
 	cmd := &cobra.Command{
 		Use:   "pipeline",
@@ -62,8 +63,12 @@ like catalogs, schemas, and compute configurations per target.`,
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `Force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated resource to the existing resource`)
 	cmd.Flags().MarkHidden("bind")
+	inputOnly.addFlag(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := inputOnly.load(cmd); err != nil {
+			return err
+		}
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -114,6 +119,10 @@ like catalogs, schemas, and compute configurations per target.`,
 			return err
 		}
 		v, err = generate.PrepareResourceValue(ctx, w, "pipelines", pipelineId, pipeline, v)
+		if err != nil {
+			return err
+		}
+		v, err = generate.CompleteResourceValue("pipelines", v, inputOnly.value)
 		if err != nil {
 			return err
 		}

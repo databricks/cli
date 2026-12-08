@@ -22,6 +22,7 @@ func NewGenerateAppCommand() *cobra.Command {
 	var appName string
 	var force bool
 	var bind bool
+	var inputOnly inputOnlyOptions
 
 	cmd := &cobra.Command{
 		Use:   "app",
@@ -60,8 +61,12 @@ per target environment.`,
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `Force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated app config to the existing app`)
 	cmd.Flags().MarkHidden("bind")
+	inputOnly.addFlag(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := inputOnly.load(cmd); err != nil {
+			return err
+		}
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -110,6 +115,10 @@ per target environment.`,
 			return err
 		}
 		v, err = generate.PrepareResourceValue(ctx, w, "apps", appName, app, v)
+		if err != nil {
+			return err
+		}
+		v, err = generate.CompleteResourceValue("apps", v, inputOnly.value)
 		if err != nil {
 			return err
 		}

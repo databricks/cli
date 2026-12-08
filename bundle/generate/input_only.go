@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/bundle/internal/validation/generated"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
 func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, error) {
@@ -78,6 +80,7 @@ func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, er
 
 func validateGenerationInputs(group string, value dyn.Value) error {
 	root := dyn.V(map[string]dyn.Value{"resources": dyn.V(map[string]dyn.Value{group: dyn.V(map[string]dyn.Value{"generated": value})})})
+	filePath, _ := value.Get("file_path").AsString()
 	trie := &dyn.TrieNode{}
 	for pattern := range generated.RequiredFields {
 		if !strings.HasPrefix(pattern, "resources."+group+".*") {
@@ -98,6 +101,9 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 			return nil
 		}
 		for _, field := range generated.RequiredFields[pattern.String()] {
+			if group == "alerts" && filePath != "" && len(path) == 3 && slices.Contains([]string{"evaluation", "query_text", "schedule"}, field) {
+				continue
+			}
 			child := current.Get(field)
 			if !child.IsValid() || child.Kind() == dyn.KindNil {
 				missing = append(missing, path[3:].Append(dyn.Key(field)).String())
@@ -124,9 +130,44 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 			}
 		}
 	}
+	if group == "model_provider_services" {
+		secretFields, err := missingProviderSecrets(value)
+		if err != nil {
+			return err
+		}
+		missing = append(missing, secretFields...)
+	}
 	if len(missing) > 0 {
 		slices.Sort(missing)
 		return fmt.Errorf("the %s read API did not return required generation inputs: %s; supply their actual values with --input-only-fields '{\"field.path\": value}' (or @file.json)", group, strings.Join(slices.Compact(missing), ", "))
 	}
 	return nil
+}
+
+func missingProviderSecrets(value dyn.Value) ([]string, error) {
+	var missing []string
+	err := dyn.WalkReadOnly(value, func(path dyn.Path, current dyn.Value) error {
+		if current.Kind() != dyn.KindMap {
+			return nil
+		}
+		fieldType, err := structaccess.TypeAt(config.ResourcesTypes()["model_provider_services"], dyn.ToStructPath(path))
+		if err != nil {
+			return err
+		}
+		if fieldType != reflect.TypeFor[catalog.ModelProviderServiceConfigProviderSecret]() {
+			return nil
+		}
+		plaintext, _ := current.Get("plaintext").AsString()
+		reference, _ := current.Get("secret_reference").Get("name").AsString()
+		plaintextField := current.Get("plaintext")
+		referenceField := current.Get("secret_reference")
+		if plaintextField.IsValid() && plaintextField.Kind() != dyn.KindNil && referenceField.IsValid() && referenceField.Kind() != dyn.KindNil {
+			return fmt.Errorf("generated model_provider_services credential %s must set exactly one of plaintext or secret_reference", path)
+		}
+		if plaintext == "" && reference == "" {
+			missing = append(missing, path.Append(dyn.Key("plaintext")).String())
+		}
+		return nil
+	})
+	return missing, err
 }

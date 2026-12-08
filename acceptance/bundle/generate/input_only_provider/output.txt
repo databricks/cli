@@ -1,0 +1,22 @@
+
+=== Reject a redacted credential placeholder without writing configuration
+
+>>> musterr withdir generated [CLI] bundle generate model-provider-service --existing-id [SOURCE_ID]
+Error: the model_provider_services read API did not return required generation inputs: config.openai.direct.api_key.plaintext; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
+
+>>> withdir generated find.py --expect 0 ^resources/
+
+=== Reject readable provider configuration overrides
+
+>>> musterr withdir generated [CLI] bundle generate model-provider-service --existing-id [SOURCE_ID] --input-only-fields {"config.provider_type":"EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM"}
+Error: --input-only-fields path "config.provider_type" is not an input-only field of model_provider_services
+
+>>> withdir generated find.py --expect 0 ^resources/
+
+=== Complete the placeholder with the actual authored credential
+
+>>> withdir generated [CLI] bundle generate model-provider-service --existing-id [SOURCE_ID] --key generated_provider --input-only-fields @../inputs.json
+Model provider service configuration successfully saved to resources/generated_provider.model_provider_service.yml
+
+>>> python3 verify.py
+Generated provider preserves its identity and the actual authored credential.

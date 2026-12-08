@@ -1,0 +1,5 @@
+bundle:
+  name: generate-input-only-specialized
+
+include:
+  - resources/*.yml

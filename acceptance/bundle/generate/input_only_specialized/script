@@ -1,0 +1,21 @@
+title "Every specialized generator validates inputs before reading the resource"
+for resource in job pipeline app alert dashboard genie-space; do
+    trace musterr $CLI bundle generate "$resource" --existing-id 1 --input-only-fields '[]'
+    trace musterr $CLI bundle generate "$resource" --existing-id 1 --input-only-fields '['
+done
+
+title "Reject ignored input-only fields for existing resource updates"
+trace musterr $CLI bundle generate dashboard --resource existing --input-only-fields '{}'
+trace musterr $CLI bundle generate genie-space --resource existing --input-only-fields '{}'
+
+job_id=$($CLI jobs create --json @job.json | jq -r .job_id)
+add_repl "$job_id" JOB_ID
+
+title "Reject readable field overrides without writing configuration"
+trace musterr $CLI bundle generate job --existing-id "$job_id" --input-only-fields '{"name":"different"}'
+trace find.py --expect 0 '^(resources|src)/'
+
+title "Complete the actual authored job trigger condition"
+trace $CLI bundle generate job --existing-id "$job_id" --key generated_job --input-only-fields @inputs.json
+$CLI bundle validate -o json > LOG.config
+trace python3 verify.py

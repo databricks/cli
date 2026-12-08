@@ -38,6 +38,7 @@ func TestCommandsCoverDeclarativeResources(t *testing.T) {
 		require.NotEmpty(t, group, command.Name())
 		assert.Equal(t, strings.ReplaceAll(descriptions[group].SingularName, "_", "-"), command.Name())
 		assert.NotNil(t, command.Flags().Lookup("existing-id"), group)
+		assert.NotNil(t, command.Flags().Lookup("input-only-fields"), group)
 		actual = append(actual, group)
 	}
 	assert.ElementsMatch(t, expected, actual)

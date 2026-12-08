@@ -4,3 +4,4 @@ Reference resolution passed
 JSON comparison passed
 Input-only selection passed
 Source comparison passed
+Plan coverage passed

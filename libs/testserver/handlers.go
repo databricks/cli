@@ -1159,7 +1159,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return req.Workspace.ModelProviderServicesGet(req.Vars["name"])
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {

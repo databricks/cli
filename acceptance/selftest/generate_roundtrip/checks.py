@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(os.environ["TESTROOT"]) / "bin"))
-from generate_roundtrip import compare, input_only_fields, resolve
+from generate_roundtrip import check_plan_resources, compare, input_only_fields, resolve
 
 config = {
     "workspace": {"root_path": "/Workspace/root", "file_path": "/Workspace/root/files"},
@@ -84,6 +84,24 @@ assert input_only_fields("postgres_branches", {"parent": "projects/project", "re
 }
 assert input_only_fields("catalogs", {"name": "catalog", "comment": "readable"}) == {}
 assert input_only_fields(
+    "jobs",
+    {
+        "trigger": {"table_update": {"condition": "ALL_UPDATED", "table_names": ["source"]}},
+        "triggers": [{"table_update": {"condition": "ANY_UPDATED", "table_names": ["other"]}}],
+    },
+) == {"trigger.table_update.condition": "ALL_UPDATED", "triggers[0].table_update.condition": "ANY_UPDATED"}
+assert input_only_fields(
+    "model_provider_services",
+    {"config": {"custom": {"direct": {"api_key": {"plaintext": "actual-authored-value"}}}}},
+) == {"config.custom.direct.api_key.plaintext": "actual-authored-value"}
+assert (
+    input_only_fields(
+        "model_provider_services",
+        {"config": {"custom": {"direct": {"api_key": {"secret_reference": {"name": "secrets/main.default.key"}}}}}},
+    )
+    == {}
+)
+assert input_only_fields(
     "materialization_sets",
     {"materialized_features": [{"feature_name": "feature", "offline_store_config": {"catalog_name": "cat"}}]},
 ) == {"materialized_features[0].offline_store_config": {"catalog_name": "cat"}}
@@ -101,3 +119,11 @@ rejects(
     lambda: check("/Workspace/root/files/app", "/Workspace/root/files/missing-app", app), "changes source inventory"
 )
 print("Source comparison passed")
+
+check_plan_resources({"resources.jobs.foo": {"action": "skip"}}, ["jobs.foo"])
+rejects(lambda: check_plan_resources({}, ["jobs.foo"]), "omits declared resources")
+rejects(
+    lambda: check_plan_resources({"resources.jobs.foo": {"action": "skip"}}, ["jobs.foo", "jobs.bar"]),
+    "resources.jobs.bar",
+)
+print("Plan coverage passed")

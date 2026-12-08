@@ -1,0 +1,3 @@
+{
+  "trigger.table_update.condition": "ALL_UPDATED"
+}

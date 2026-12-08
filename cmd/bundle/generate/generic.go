@@ -17,9 +17,7 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -75,7 +73,7 @@ func newResourceCommand(group string, description resources.ResourceDescription)
 	var configDir string
 	var force bool
 	var bind bool
-	var inputOnlyFields flags.JsonFlag
+	var inputOnly inputOnlyOptions
 
 	name := strings.ReplaceAll(description.SingularName, "_", "-")
 	title := strings.ToLower(description.SingularTitle)
@@ -102,23 +100,14 @@ Example:
 	command.Flags().BoolVarP(&force, "force", "f", false, "Force overwrite existing files in the output directory")
 	command.Flags().BoolVarP(&bind, "bind", "b", false, "automatically bind the generated resource to the existing resource")
 	command.Flags().MarkHidden("bind")
-	command.Flags().Var(&inputOnlyFields, "input-only-fields", "JSON object mapping input-only field paths to actual values (inline or @file.json)")
+	inputOnly.addFlag(command)
 
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		if existingID == "" {
 			return errors.New("--existing-id must not be empty")
 		}
-		inputOnlyFields.SetStdin(command.InOrStdin())
-		raw, err := inputOnlyFields.Raw()
-		if err != nil {
+		if err := inputOnly.load(command); err != nil {
 			return err
-		}
-		inputs := dyn.V(map[string]dyn.Value{})
-		if raw != nil {
-			inputs, err = jsonloader.LoadJSON(raw, inputOnlyFields.Source())
-			if err != nil {
-				return err
-			}
 		}
 		ctx := logdiag.InitContext(command.Context())
 		command.SetContext(ctx)
@@ -141,7 +130,7 @@ Example:
 		if strings.ContainsAny(key, `./\[]`) {
 			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
 		}
-		value, err = generate.CompleteResourceValue(group, value, inputs)
+		value, err = generate.CompleteResourceValue(group, value, inputOnly.value)
 		if err != nil {
 			return err
 		}

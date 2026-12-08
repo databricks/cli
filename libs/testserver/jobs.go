@@ -240,8 +240,11 @@ func jobFixUps(jobSettings *jobs.JobSettings) {
 
 	// The real Jobs API accepts trigger.table_update.condition on create/update but
 	// does not return it in GET responses; clear it so testserver matches cloud.
-	if jobSettings.Trigger != nil && jobSettings.Trigger.TableUpdate != nil {
-		jobSettings.Trigger.TableUpdate.Condition = ""
+	if jobSettings.Trigger != nil {
+		clearTableUpdateCondition(jobSettings.Trigger.TableUpdate)
+	}
+	for _, trigger := range jobSettings.Triggers {
+		clearTableUpdateCondition(trigger.TableUpdate)
 	}
 
 	// Add task-level defaults that match AWS cloud behavior
@@ -309,6 +312,16 @@ func jobFixUps(jobSettings *jobs.JobSettings) {
 		// Same as above: not returned in GET responses.
 		clearApplyPolicyDefaultValues(jobSettings.JobClusters[i].NewCluster)
 	}
+}
+
+func clearTableUpdateCondition(trigger *jobs.TableUpdateTriggerConfiguration) {
+	if trigger == nil {
+		return
+	}
+	trigger.Condition = ""
+	trigger.ForceSendFields = slices.DeleteFunc(trigger.ForceSendFields, func(field string) bool {
+		return field == "Condition"
+	})
 }
 
 // clearApplyPolicyDefaultValues drops apply_policy_default_values from a job's cluster spec.

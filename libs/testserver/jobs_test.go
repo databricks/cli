@@ -101,6 +101,33 @@ func createJob(t *testing.T, workspace *FakeWorkspace, tasks ...jobs.Task) int64
 	return response.Body.(jobs.CreateResponse).JobId
 }
 
+func TestJobFixUpsOmitsInputOnlyTableUpdateConditions(test *testing.T) {
+	for _, item := range []struct {
+		name     string
+		settings string
+	}{
+		{
+			name:     "legacy trigger",
+			settings: `{"trigger":{"table_update":{"condition":"ALL_UPDATED","table_names":["main.default.source"],"wait_after_last_change_seconds":0}}}`,
+		},
+		{
+			name:     "indexed trigger",
+			settings: `{"triggers":[{"table_update":{"condition":"ALL_UPDATED","table_names":["main.default.source"],"wait_after_last_change_seconds":0}}]}`,
+		},
+	} {
+		test.Run(item.name, func(test *testing.T) {
+			var settings jobs.JobSettings
+			require.NoError(test, json.Unmarshal([]byte(item.settings), &settings))
+			jobFixUps(&settings)
+			encoded, err := json.Marshal(settings)
+			require.NoError(test, err)
+			assert.NotContains(test, string(encoded), `"condition"`)
+			assert.Contains(test, string(encoded), `"table_names":["main.default.source"]`)
+			assert.Contains(test, string(encoded), `"wait_after_last_change_seconds":0`)
+		})
+	}
+}
+
 func runNow(t *testing.T, workspace *FakeWorkspace, request jobs.RunNow) Response {
 	t.Helper()
 	body, err := json.Marshal(request)

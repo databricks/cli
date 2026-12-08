@@ -13,6 +13,9 @@ Ignore = [
 
 Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 Env.INVARIANT_NOTEBOOK_PATH = "/Shared/notebook"
+# Preserve workspace paths passed to native Python by Git Bash.
+# https://www.msys2.org/docs/filesystem-paths/#environment-variables
+Env.MSYS2_ENV_CONV_EXCL = "INVARIANT_NOTEBOOK_PATH"
 
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",

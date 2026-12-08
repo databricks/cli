@@ -52,6 +52,32 @@ def input_only_fields(group, resource):
         ],
     }.get(group, [])
     inputs = {field: resource[field] for field in fields if field in resource}
+    if group == "jobs":
+        table_update = resource.get("trigger", {}).get("table_update", {})
+        if "condition" in table_update:
+            inputs["trigger.table_update.condition"] = table_update["condition"]
+        for index, trigger in enumerate(resource.get("triggers", [])):
+            if "condition" in trigger.get("table_update", {}):
+                inputs[f"triggers[{index}].table_update.condition"] = trigger["table_update"]["condition"]
+    if group == "model_provider_services":
+        for path in (
+            "config.amazon_bedrock.direct.aws_access_key.secret_access_key",
+            "config.anthropic.direct.api_key",
+            "config.azure_openai.direct.api_key",
+            "config.azure_openai.direct.entra_service_principal.client_secret",
+            "config.bedrock_mantle.direct.aws_access_key.secret_access_key",
+            "config.custom.direct.api_key",
+            "config.custom.direct.header_auth.api_key_value",
+            "config.gemini_enterprise.direct.api_key",
+            "config.microsoft_foundry.direct.api_key",
+            "config.microsoft_foundry.direct.entra_service_principal.client_secret",
+            "config.openai.direct.api_key",
+        ):
+            secret = resource
+            for part in path.split("."):
+                secret = secret.get(part, {})
+            if "plaintext" in secret:
+                inputs[f"{path}.plaintext"] = secret["plaintext"]
     if group == "materialization_sets":
         for index, feature in enumerate(resource["materialized_features"]):
             if "offline_store_config" in feature:
@@ -247,6 +273,12 @@ def compare(expected, actual, path, original_dir, generated_dir, original, gener
         raise AssertionError(f"Generated configuration changes {path}")
 
 
+def check_plan_resources(plan, resources):
+    missing = sorted({f"resources.{node}" for node in resources} - plan.keys())
+    if missing:
+        raise AssertionError(f"Generated plan omits declared resources: {missing}")
+
+
 def main():
     original_dir = Path.cwd()
     original = json.loads(run("bundle", "validate", "-o", "json"))
@@ -295,15 +327,23 @@ def main():
     for node, resource_id in sorted(identities.items()):
         run("bundle", "deployment", "bind", node, resource_id, "--auto-approve", cwd=generated_dir)
     run("bundle", "deploy", cwd=generated_dir)
-    plan_file = original_dir / "LOG.generated-plan.json"
+    plan_file = original_dir / "LOG.generated-plan"
     plan_file.write_text(run("bundle", "plan", "-o", "json", cwd=generated_dir))
     check_plan(plan_file)
+    plan = json.loads(plan_file.read_text())["plan"]
+    check_plan_resources(plan, identities)
 
     os.chdir(generated_dir)
     generated_state = get_file_resources(None)
     actual_identities = {node: generated_state[node]["id"] for node in identities}
     if identities != actual_identities:
         raise AssertionError("Generated deployment replaces resource identities")
+    receipt = {
+        "compared_resources": sorted(expected),
+        "preserved_identities": actual_identities,
+        "plan_actions": {key: entry["action"] for key, entry in sorted(plan.items())},
+    }
+    (original_dir / "LOG.generation-assertions").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
 if __name__ == "__main__":

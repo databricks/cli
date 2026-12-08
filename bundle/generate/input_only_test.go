@@ -1,6 +1,8 @@
 package generate
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/dyn"
@@ -31,6 +33,27 @@ func TestCompleteResourceValue(test *testing.T) {
 			remote:   `{"name":"example","database_instance_name":"instance","database_name":"database"}`,
 			inputs:   `{"create_database_if_not_exists":false}`,
 			expected: `{"name":"example","database_instance_name":"instance","database_name":"database","create_database_if_not_exists":false}`,
+		},
+		{
+			name:     "specialized alert keeps definition fields in its sidecar",
+			group:    "alerts",
+			remote:   `{"display_name":"example","warehouse_id":"warehouse","file_path":"../src/example.dbalert.json"}`,
+			inputs:   `{}`,
+			expected: `{"display_name":"example","warehouse_id":"warehouse","file_path":"../src/example.dbalert.json"}`,
+		},
+		{
+			name:   "alert sidecar still requires YAML identity",
+			group:  "alerts",
+			remote: `{"display_name":"example","file_path":"../src/example.dbalert.json"}`,
+			inputs: `{}`,
+			error:  "required generation inputs: warehouse_id;",
+		},
+		{
+			name:   "inline alert still requires its definition fields",
+			group:  "alerts",
+			remote: `{"display_name":"example","warehouse_id":"warehouse"}`,
+			inputs: `{}`,
+			error:  "required generation inputs: evaluation, query_text, schedule;",
 		},
 		{
 			name:     "annotated create-only replacement flag",
@@ -89,6 +112,20 @@ func TestCompleteResourceValue(test *testing.T) {
 			expected: `{"materialized_features":[{"feature_name":"catalog.schema.feature","offline_store_config":{"catalog_name":"catalog","schema_name":"schema","table_name_prefix":"prefix"}}]}`,
 		},
 		{
+			name:     "specialized job input-only trigger condition",
+			group:    "jobs",
+			remote:   `{"name":"example","trigger":{"table_update":{"table_names":["main.default.source"]}}}`,
+			inputs:   `{"trigger.table_update.condition":"ALL_UPDATED"}`,
+			expected: `{"name":"example","trigger":{"table_update":{"table_names":["main.default.source"],"condition":"ALL_UPDATED"}}}`,
+		},
+		{
+			name:     "specialized job input-only indexed trigger condition",
+			group:    "jobs",
+			remote:   `{"name":"example","triggers":[{"table_update":{"table_names":["main.default.source"]}}]}`,
+			inputs:   `{"triggers[0].table_update.condition":"ALL_UPDATED"}`,
+			expected: `{"name":"example","triggers":[{"table_update":{"table_names":["main.default.source"],"condition":"ALL_UPDATED"}}]}`,
+		},
+		{
 			name:   "unknown nested supplement rejected",
 			group:  "materialization_sets",
 			remote: `{"materialized_features":[{"feature_name":"catalog.schema.feature"}]}`,
@@ -119,6 +156,122 @@ func TestCompleteResourceValue(test *testing.T) {
 			expected, err := jsonloader.LoadJSON([]byte(item.expected), "expected.json")
 			require.NoError(test, err)
 			assert.Equal(test, expected.AsAny(), actual.AsAny())
+		})
+	}
+}
+
+func TestCompleteResourceValueProviderSecrets(test *testing.T) {
+	paths := []string{
+		"config.amazon_bedrock.direct.aws_access_key.secret_access_key",
+		"config.anthropic.direct.api_key",
+		"config.azure_openai.direct.api_key",
+		"config.azure_openai.direct.entra_service_principal.client_secret",
+		"config.bedrock_mantle.direct.aws_access_key.secret_access_key",
+		"config.custom.direct.api_key",
+		"config.custom.direct.header_auth.api_key_value",
+		"config.gemini_enterprise.direct.api_key",
+		"config.microsoft_foundry.direct.api_key",
+		"config.microsoft_foundry.direct.entra_service_principal.client_secret",
+		"config.openai.direct.api_key",
+	}
+	cases := []struct {
+		name   string
+		secret string
+		input  string
+		error  string
+	}{
+		{
+			name:   "redacted placeholder requires actual input",
+			secret: `{}`,
+			error:  "read API did not return required generation inputs",
+		},
+		{
+			name:   "empty plaintext is not a credential",
+			secret: `{"plaintext":""}`,
+			error:  "read API did not return required generation inputs",
+		},
+		{
+			name:   "nonempty plaintext",
+			secret: `{"plaintext":"dummy-credential"}`,
+		},
+		{
+			name:   "readable secret reference",
+			secret: `{"secret_reference":{"name":"secrets/main.default.provider_key"}}`,
+		},
+		{
+			name:   "conflicting credential arms",
+			secret: `{"plaintext":"dummy-credential","secret_reference":{"name":"secrets/main.default.provider_key"}}`,
+			error:  "must set exactly one of plaintext or secret_reference",
+		},
+		{
+			name:   "empty plaintext still conflicts with a secret reference",
+			secret: `{"plaintext":"","secret_reference":{"name":"secrets/main.default.provider_key"}}`,
+			error:  "must set exactly one of plaintext or secret_reference",
+		},
+		{
+			name:   "empty reference still conflicts with plaintext",
+			secret: `{"plaintext":"dummy-credential","secret_reference":{"name":""}}`,
+			error:  "must set exactly one of plaintext or secret_reference",
+		},
+		{
+			name:   "actual input completes redacted placeholder",
+			secret: `{}`,
+			input:  "dummy-credential",
+		},
+	}
+	for _, path := range paths {
+		for _, item := range cases {
+			test.Run(path+"/"+item.name, func(test *testing.T) {
+				secret, err := jsonloader.LoadJSON([]byte(item.secret), "secret.json")
+				require.NoError(test, err)
+				fieldPath, err := dyn.NewPathFromString(path)
+				require.NoError(test, err)
+				nested := secret
+				for _, part := range slices.Backward(strings.Split(path, ".")) {
+					nested = dyn.V(map[string]dyn.Value{part: nested})
+				}
+				remote := dyn.V(map[string]dyn.Value{
+					"parent":                    dyn.V("schemas/main.default"),
+					"model_provider_service_id": dyn.V("example"),
+					"config":                    nested.Get("config"),
+				})
+				inputs := map[string]dyn.Value{}
+				if item.input != "" {
+					inputs[path+".plaintext"] = dyn.V(item.input)
+				}
+				actual, err := CompleteResourceValue("model_provider_services", remote, dyn.V(inputs))
+				if item.error != "" {
+					require.ErrorContains(test, err, item.error)
+					assert.ErrorContains(test, err, path)
+					assert.NotContains(test, err.Error(), "dummy-credential")
+					assert.Equal(test, dyn.InvalidValue, actual)
+					return
+				}
+				require.NoError(test, err)
+				actualSecret, err := dyn.GetByPath(actual, fieldPath)
+				require.NoError(test, err)
+				if item.input != "" {
+					assert.Equal(test, item.input, actualSecret.Get("plaintext").MustString())
+				} else {
+					assert.Equal(test, secret.AsAny(), actualSecret.AsAny())
+				}
+			})
+		}
+	}
+}
+
+func TestCompleteResourceValueProviderCredentialAlternatives(test *testing.T) {
+	for _, config := range []string{
+		`{"anthropic":{"relayed":{}}}`,
+		`{"azure_openai":{"direct":{"service_credential":{"name":"credential"}}}}`,
+		`{"amazon_bedrock":{"direct":{"service_credential":{"name":"credential"}}}}`,
+	} {
+		test.Run(config, func(test *testing.T) {
+			remote, err := jsonloader.LoadJSON([]byte(`{"parent":"schemas/main.default","model_provider_service_id":"example","config":`+config+`}`), "remote.json")
+			require.NoError(test, err)
+			actual, err := CompleteResourceValue("model_provider_services", remote, dyn.V(map[string]dyn.Value{}))
+			require.NoError(test, err)
+			assert.Equal(test, remote.AsAny(), actual.AsAny())
 		})
 	}
 }

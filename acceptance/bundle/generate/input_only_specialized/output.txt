@@ -1,0 +1,61 @@
+
+=== Every specialized generator validates inputs before reading the resource
+
+>>> musterr [CLI] bundle generate job --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate job --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate pipeline --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate pipeline --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate app --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate app --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate alert --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate alert --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate dashboard --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate dashboard --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate genie-space --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate genie-space --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+=== Reject ignored input-only fields for existing resource updates
+
+>>> musterr [CLI] bundle generate dashboard --resource existing --input-only-fields {}
+Error: if any flags in the group [input-only-fields resource] are set none of the others can be; [input-only-fields resource] were all set
+
+>>> musterr [CLI] bundle generate genie-space --resource existing --input-only-fields {}
+Error: if any flags in the group [input-only-fields resource] are set none of the others can be; [input-only-fields resource] were all set
+
+=== Reject readable field overrides without writing configuration
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --input-only-fields {"name":"different"}
+Error: --input-only-fields path "name" is not an input-only field of jobs
+
+>>> find.py --expect 0 ^(resources|src)/
+
+=== Complete the actual authored job trigger condition
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key generated_job --input-only-fields @inputs.json
+Job configuration successfully saved to resources/generated_job.job.yml
+
+>>> python3 verify.py
+Generated job preserves the actual authored trigger, including its input-only condition.
