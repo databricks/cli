@@ -59,16 +59,17 @@ Build resources with a factory
 ------------------------------
 
 Return a :class:`~databricks.bundles.core.Resources` collection when you need to
-choose resource keys dynamically. This factory creates one job for each notebook:
+choose resource keys dynamically. Save this factory, which creates one job for
+each notebook, as ``resources/report_factory.py``:
 
-.. testcode:: factory
+.. testcode:: resources
 
    from databricks.bundles.core import Bundle, Resources
    from databricks.bundles.jobs import Job, NotebookTask, Task
 
    def load_reports(bundle: Bundle) -> Resources:
        resources = Resources()
-       notebooks = {"daily_report": "src/sample_notebook.ipynb"}
+       notebooks = {"generated_report": "src/sample_notebook.ipynb"}
        for resource_key, notebook_path in notebooks.items():
            resources.add_job(
                resource_key,
@@ -84,25 +85,33 @@ choose resource keys dynamically. This factory creates one job for each notebook
            )
        return resources
 
-.. testcode:: factory
+.. testcode:: resources
    :hide:
 
    generated = load_reports(Bundle(target="dev"))
-   assert list(generated.jobs) == ["daily_report"]
-   assert generated.jobs["daily_report"].tasks[0].task_key == "report"
+   assert list(generated.jobs) == ["generated_report"]
+   assert generated.jobs["generated_report"].tasks[0].task_key == "report"
+   combined = Resources()
+   combined.add_job("daily_report", daily_report)
+   combined.add_resources(generated)
+   assert not combined.diagnostics.has_error()
+   assert sorted(combined.jobs) == ["daily_report", "generated_report"]
 
-Save the factory as ``resources/reports.py`` and register its entry point in
-``databricks.yml``:
+Add the factory to the existing ``python.resources`` list in ``databricks.yml``,
+keeping the other bundle settings and loader entries unchanged:
 
 .. code-block:: yaml
 
    python:
      venv_path: .venv
      resources:
-       - "resources.reports:load_reports"
+       - "resources:load_resources"
+       - "resources.report_factory:load_reports"
 
-This example replaces the template's ``resources:load_resources`` entry. Do not
-register two loaders that return the same resource key.
+Keep ``resources:load_resources`` so it still collects the template's sample job
+and pipeline, as well as the typed ``daily_report`` resource. The factory returns
+a separate ``generated_report`` job. Resource keys must be unique across all
+loaders for each resource type.
 
 Factories run while the CLI loads bundle configuration, not when a deployed job
 runs. Keep workload execution in the notebooks, Python packages, or other tasks

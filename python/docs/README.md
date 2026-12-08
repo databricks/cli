@@ -32,7 +32,7 @@ to the live site.
 To check external links, from `python/` run:
 
 ```sh
-uv run --python 3.12 --frozen sphinx-build -b linkcheck docs docs/_output/linkcheck --keep-going -W
+uv run --python 3.12 --frozen sphinx-build -b linkcheck -d docs/_build/doctrees/linkcheck docs docs/_build/linkcheck --keep-going -W
 ```
 
 Review failures rather than ignoring whole domains: an HTTP error can mean a dead
