@@ -32,7 +32,7 @@ func createTestPostgresCatalog(t *testing.T, created time.Time) (string, int, er
 	require.NoError(t, err)
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	id, _, err := (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, &PostgresCatalogState{CatalogId: "cat"})
+	id, _, err := (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, nil, &PostgresCatalogState{CatalogId: "cat"})
 	return id, creates, err
 }
 

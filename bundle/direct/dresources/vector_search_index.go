@@ -126,7 +126,7 @@ func (r *ResourceVectorSearchIndex) DoRead(ctx context.Context, id string) (*Vec
 	}, nil
 }
 
-func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *VectorSearchIndexState) (string, *VectorSearchIndexRemote, error) {
+func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, saver *StateSaver, config *VectorSearchIndexState) (string, *VectorSearchIndexRemote, error) {
 	index, err := r.createIndex(ctx, config.CreateVectorIndexRequest)
 	if err != nil {
 		return "", nil, err
@@ -140,7 +140,17 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 		return "", nil, err
 	}
 	config.EndpointUuid = endpointUuid
-	return config.Name, &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}, nil
+
+	if err := saver.SaveState(ctx, config.Name, config); err != nil {
+		return "", nil, err
+	}
+	remote, err := waitAfterCreate(ctx, saver, config.Name, func(ctx context.Context) (*VectorSearchIndexRemote, error) {
+		return r.waitForIndexReady(ctx, config.Name, endpointUuid)
+	})
+	if remote == nil {
+		remote = &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}
+	}
+	return config.Name, remote, err
 }
 
 // createIndex calls CreateIndex, retrying while the backend still reports the
@@ -189,11 +199,11 @@ func (r *ResourceVectorSearchIndex) DoDelete(ctx context.Context, id string, _ *
 	return r.client.VectorSearchIndexes.DeleteIndexByIndexName(ctx, id)
 }
 
-// WaitAfterCreate polls GetIndex until Status.Ready=true. CreateIndex returns
+// waitForIndexReady polls GetIndex until Status.Ready=true. CreateIndex returns
 // immediately with metadata of an index whose embedding pipeline is still
 // provisioning; queries against an index that isn't ready fail. Blocking here
 // lets dependent resources (and the next plan) see a usable index.
-func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id string, config *VectorSearchIndexState) (*VectorSearchIndexRemote, error) {
+func (r *ResourceVectorSearchIndex) waitForIndexReady(ctx context.Context, id, endpointUuid string) (*VectorSearchIndexRemote, error) {
 	index, err := retries.Poll(ctx, createIndexTimeout, func() (*vectorsearch.VectorIndex, *retries.Err) {
 		idx, getErr := r.client.VectorSearchIndexes.GetIndexByIndexName(ctx, id)
 		if getErr != nil {
@@ -211,7 +221,7 @@ func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id stri
 	if err != nil {
 		return nil, err
 	}
-	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: config.EndpointUuid}, nil
+	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}, nil
 }
 
 // WaitAfterDelete polls GetIndex until the index is gone. The DELETE call is

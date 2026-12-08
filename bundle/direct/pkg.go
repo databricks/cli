@@ -42,7 +42,7 @@ type DeploymentUnit struct {
 	// cap meaning "do not wait at all". See resourceMaxWait and unitMaxWait.
 	MaxWait time.Duration
 
-	// createNotWaited is set by Create when MaxWait skipped or cut short WaitAfterCreate.
+	// createNotWaited is set by Create when MaxWait skipped or cut short the wait in DoCreate.
 	createNotWaited bool
 }
 
@@ -64,7 +64,7 @@ type DeploymentBundle struct {
 	DeployDurations sync.Map
 
 	// CreatedNotWaited holds the keys of the resources in DeployDurations whose create or
-	// recreate returned without WaitAfterCreate completing, because
+	// recreate returned without the wait in DoCreate completing, because
 	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
 	CreatedNotWaited sync.Map
 }

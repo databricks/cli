@@ -320,6 +320,17 @@ func NewDatabase(lineage string, serial int) Database {
 
 // SaveState records the resource's state after an operation was applied to it.
 func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+	return db.saveState(ctx, key, newID, state, dependsOn, false)
+}
+
+// SavePendingState records the resource's state while the operation on it is still running (a
+// create waiting for the resource to become ready). Local state treats it as any other save;
+// DMS records the operation as pending, so an interrupted deploy does not report it finished.
+func (db *DeploymentState) SavePendingState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+	return db.saveState(ctx, key, newID, state, dependsOn, true)
+}
+
+func (db *DeploymentState) saveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry, inProgress bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -353,7 +364,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 
@@ -368,7 +379,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			if err != nil {
 				return err
 			}
-			buf.RecordOperation(ctx, key, false, newID, recorded)
+			buf.RecordOperation(ctx, key, inProgress, newID, recorded)
 		}
 		return nil
 

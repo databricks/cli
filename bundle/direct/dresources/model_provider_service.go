@@ -90,7 +90,7 @@ func (r *ResourceModelProviderService) DoRead(ctx context.Context, id string) (*
 	return responseToModelProviderServiceConfig(ms)
 }
 
-func (r *ResourceModelProviderService) DoCreate(ctx context.Context, config *resources.ModelProviderServiceConfig) (string, *resources.ModelProviderServiceConfig, error) {
+func (r *ResourceModelProviderService) DoCreate(ctx context.Context, _ *StateSaver, config *resources.ModelProviderServiceConfig) (string, *resources.ModelProviderServiceConfig, error) {
 	create := func(ctx context.Context) (*catalog.ModelProviderService, error) {
 		return r.client.AiGateway.CreateModelProviderService(ctx, catalog.CreateModelProviderServiceRequest{
 			Parent:                 config.Parent,
@@ -136,7 +136,7 @@ func (r *ResourceModelProviderService) DoCreate(ctx context.Context, config *res
 // If-Match precondition (last-write-wins), matching the Terraform provider,
 // which also does not send etag. We deliberately do not do optimistic
 // concurrency on these resources.
-func (r *ResourceModelProviderService) DoUpdate(ctx context.Context, id string, config *resources.ModelProviderServiceConfig, _ *PlanEntry) (*resources.ModelProviderServiceConfig, error) {
+func (r *ResourceModelProviderService) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *resources.ModelProviderServiceConfig, _ *PlanEntry) (*resources.ModelProviderServiceConfig, error) {
 	resp, err := r.client.AiGateway.UpdateModelProviderService(ctx, catalog.UpdateModelProviderServiceRequest{
 		Etag:                 "",
 		Name:                 modelProviderServiceNamePrefix + id,

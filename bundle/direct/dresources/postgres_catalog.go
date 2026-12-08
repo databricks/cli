@@ -92,7 +92,7 @@ func (r *ResourcePostgresCatalog) DoRead(ctx context.Context, id string) (*Postg
 	return makePostgresCatalogRemote(catalog), nil
 }
 
-func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *PostgresCatalogState) (string, *PostgresCatalogRemote, error) {
+func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresCatalogState) (string, *PostgresCatalogRemote, error) {
 	req := postgres.CreateCatalogRequest{
 		CatalogId: config.CatalogId,
 		Catalog: postgres.Catalog{
@@ -111,7 +111,14 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.CatalogId != "" {
+		if err := saver.SaveState(ctx, "catalogs/"+req.CatalogId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -132,7 +139,7 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog
 // creates are answered with 500 INTERNAL_ERROR now and then (observed on AWS and GCP, 2026-11),
 // and the request may have created the catalog anyway, so look for it before repeating the request.
-func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
+func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresCatalogState, req postgres.CreateCatalogRequest, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
 	if req.CatalogId == "" {
 		return "", nil, createErr
 	}
@@ -153,6 +160,9 @@ func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req p
 		create: func(ctx context.Context) (func() (*PostgresCatalogRemote, error), error) {
 			waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 			if err != nil {
+				return nil, err
+			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
 				return nil, err
 			}
 			return func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, waiter) }, nil

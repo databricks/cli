@@ -45,7 +45,7 @@ func TestPostgresDatabaseCreateRecoveryLooksAgainAfterAlreadyExists(t *testing.T
 	require.NoError(t, err)
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	id, _, err := (*ResourcePostgresDatabase)(nil).New(client).DoCreate(ctx, &PostgresDatabaseState{DatabaseId: "d", Parent: "projects/p/branches/b"})
+	id, _, err := (*ResourcePostgresDatabase)(nil).New(client).DoCreate(ctx, nil, &PostgresDatabaseState{DatabaseId: "d", Parent: "projects/p/branches/b"})
 	require.NoError(t, err)
 	assert.Equal(t, name, id)
 	assert.Equal(t, 2, createCount)

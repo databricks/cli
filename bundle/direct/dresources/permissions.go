@@ -227,9 +227,9 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 }
 
 // DoCreate calls https://docs.databricks.com/api/workspace/jobs/setjobpermissions.
-func (r *ResourcePermissions) DoCreate(ctx context.Context, newState *PermissionsState) (string, *PermissionsState, error) {
+func (r *ResourcePermissions) DoCreate(ctx context.Context, _ *StateSaver, newState *PermissionsState) (string, *PermissionsState, error) {
 	// should we remember the default here?
-	_, err := r.DoUpdate(ctx, newState.ObjectID, newState, nil)
+	_, err := r.DoUpdate(ctx, nil, newState.ObjectID, newState, nil)
 	if err != nil {
 		// Permissions Set is idempotent (PUT), so retrying on transient errors is safe.
 		return "", nil, retrySafe(err)
@@ -241,7 +241,7 @@ func (r *ResourcePermissions) DoCreate(ctx context.Context, newState *Permission
 // DoUpdateWithID records the new ID when the parent is recreated under a new ID. Otherwise
 // DoRead keeps reading the permissions of the old object and every later plan reports an update.
 func (r *ResourcePermissions) DoUpdateWithID(ctx context.Context, id string, newState *PermissionsState, entry *PlanEntry) (string, *PermissionsState, error) {
-	_, err := r.DoUpdate(ctx, id, newState, entry)
+	_, err := r.DoUpdate(ctx, nil, id, newState, entry)
 	if err != nil {
 		return "", nil, err
 	}
@@ -249,7 +249,7 @@ func (r *ResourcePermissions) DoUpdateWithID(ctx context.Context, id string, new
 }
 
 // DoUpdate calls https://docs.databricks.com/api/workspace/jobs/setjobpermissions.
-func (r *ResourcePermissions) DoUpdate(ctx context.Context, _ string, newState *PermissionsState, _ *PlanEntry) (*PermissionsState, error) {
+func (r *ResourcePermissions) DoUpdate(ctx context.Context, _ *StateSaver, _ string, newState *PermissionsState, _ *PlanEntry) (*PermissionsState, error) {
 	extractedType, extractedID, err := parsePermissionsID(newState.ObjectID)
 	if err != nil {
 		return nil, err

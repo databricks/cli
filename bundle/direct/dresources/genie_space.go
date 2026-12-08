@@ -124,7 +124,7 @@ func isMissingGenieParentPathError(err error) bool {
 		strings.Contains(apiErr.Message, "does not exist")
 }
 
-func (r *ResourceGenieSpace) DoCreate(ctx context.Context, config *resources.GenieSpaceConfig) (string, *resources.GenieSpaceConfig, error) {
+func (r *ResourceGenieSpace) DoCreate(ctx context.Context, _ *StateSaver, config *resources.GenieSpaceConfig) (string, *resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {
 		return "", nil, err
@@ -171,7 +171,7 @@ func (r *ResourceGenieSpace) DoCreate(ctx context.Context, config *resources.Gen
 // every plan. Verified against a real workspace: UpdateSpace accepts {"description": ""} as a clear.
 var genieSpaceForceSend = []string{"Description"}
 
-func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, _ *PlanEntry) (*resources.GenieSpaceConfig, error) {
+func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *resources.GenieSpaceConfig, _ *PlanEntry) (*resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {
 		return nil, err

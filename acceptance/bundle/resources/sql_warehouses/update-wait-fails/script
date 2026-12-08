@@ -1,0 +1,19 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+WAREHOUSE_ID=$(read_id.py mywarehouse)
+rm -f "$OUT_REQUESTS"
+
+# The plan reads the warehouse once; every read of the wait for RUNNING after it fails with a 500,
+# so the wait retries it and gives up.
+title "The wait after the start fails; the start is sent once"
+trace update_file.py databricks.yml "started: false" "started: true"
+trace fault.py "GET /api/2.0/sql/warehouses/*" 500 1 3
+musterr trace $CLI bundle deploy
+trace print_requests.py //sql/warehouses --get | jq -r '.method + " " + .path' | sort | uniq -c | sed 's/^ *//'

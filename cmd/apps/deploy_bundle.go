@@ -238,7 +238,7 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 
 // deployStepDeployedApp reports whether this run's deploy step deployed the started app.
 // DeployDurations records the app once its create or update returned without error; both
-// deploy it, but a create deploys it in WaitAfterCreate, which a max wait can skip or cut
+// deploy it, but a create deploys it in the wait after the create, which a max wait can skip or cut
 // short without an error. The app's active deployment can't tell either: creating an app
 // with compute can deploy it from its source_code_path, without its config (command, env).
 func deployStepDeployedApp(b *bundle.Bundle, appKey string) bool {

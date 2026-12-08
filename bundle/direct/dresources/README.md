@@ -48,11 +48,15 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
-## Async APIs: WaitAfterCreate / WaitAfterUpdate
+## Async APIs: waiting inside DoCreate / DoUpdate
 
-For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
+For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), wait inside `DoCreate`/`DoUpdate`, after the call that creates or changes the resource:
 
-If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
+- Call `saver.SaveState(ctx, id, config)` before the wait and return its error, so a wait that fails or is interrupted leaves the resource in state. If a field is applied only after the wait and the next plan would not see it missing in the remote state (dashboard `published`), save it at its current value with `SaveStateWith`.
+- Run the wait through `waitAfterCreate` / `waitAfterUpdate`: they retry transient read errors, mark the error so the framework does not repeat the update, and `waitAfterCreate` honors `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT`.
+- Skip the save when there is nothing to wait for: in DMS mode every save is a request.
+
+If the wait does work that the state describes, rather than only waiting for the resource to become ready, save the state before the wait without the fields only the wait makes true (`SaveStateWith`), and leave them out of the state DoCreate returns when `saver.CreateWaitSkipped()` reports that the max wait skipped or cut short the wait. A wait that fails, is interrupted or is cut short then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.DoCreate` leaves out `source_code_digest`, because the app deployment it describes is made in the wait.
 
 ## Slice ordering: KeyedSlices
 

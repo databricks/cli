@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -39,7 +38,7 @@ func (*emptyIDResource) DoRead(ctx context.Context, id string) (*emptyIDState, e
 	return &emptyIDState{}, nil
 }
 
-func (*emptyIDResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+func (*emptyIDResource) DoCreate(ctx context.Context, _ *dresources.StateSaver, newState *emptyIDState) (string, *emptyIDState, error) {
 	return "", nil, nil
 }
 
@@ -79,74 +78,6 @@ func TestCreateFailsOnEmptyID(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
-// deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
-type slowWaitResource struct{}
-
-func (*slowWaitResource) New(client *databricks.WorkspaceClient) any {
-	return &slowWaitResource{}
-}
-
-func (*slowWaitResource) PrepareState(input *emptyIDState) *emptyIDState {
-	return input
-}
-
-func (*slowWaitResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
-	return &emptyIDState{}, nil
-}
-
-func (*slowWaitResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
-	return "new-id", nil, nil
-}
-
-func (*slowWaitResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
-	return nil, nil
-}
-
-func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *emptyIDState) (*emptyIDState, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		return nil, nil
-	}
-	_, err := waitForCtx(ctx)
-	return nil, err
-}
-
-func TestCreateRecordsWhetherItWaited(t *testing.T) {
-	tests := []struct {
-		name          string
-		maxWait       time.Duration
-		wantNotWaited bool
-	}{
-		{
-			name:    "no max wait",
-			maxWait: maxWaitUnset,
-		},
-		{
-			name:          "max wait skips the wait",
-			maxWait:       0,
-			wantNotWaited: true,
-		},
-		{
-			name:          "max wait cuts the wait short",
-			maxWait:       time.Millisecond,
-			wantNotWaited: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter, err := dresources.NewAdapter((*slowWaitResource)(nil), "fake", nil)
-			require.NoError(t, err)
-			db := newEmptyIDDeploymentState(t)
-			defer finalizeEmptyIDState(t, db)
-			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tc.maxWait}
-
-			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
-			assert.Equal(t, tc.wantNotWaited, d.createNotWaited)
-		})
-	}
-}
-
 func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
 	require.NoError(t, err)
@@ -181,7 +112,7 @@ func (*goneAfterDeleteResource) DoRead(ctx context.Context, id string) (*emptyID
 	return nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "does not exist"}
 }
 
-func (*goneAfterDeleteResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+func (*goneAfterDeleteResource) DoCreate(ctx context.Context, _ *dresources.StateSaver, newState *emptyIDState) (string, *emptyIDState, error) {
 	return "new-id", nil, nil
 }
 

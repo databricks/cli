@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The create records the warehouse as pending before it waits for it to start; the wait
+# fails, so the failure is recorded on top of that state rather than leaving it out.
+title "The create is recorded as pending before the wait, and failed when the wait fails"
+trace fault.py "GET /api/2.0/sql/warehouses/*" 400 0 1
+musterr trace $CLI bundle deploy
+trace print_requests.py --dms //operations | jq -c '{status: .body.status, resource_id: .body.resource_id, has_state: (.body.state != null), error: .body.error_message}'
+
+title "The next deploy finds the warehouse tracked"
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+
+title "A create whose wait succeeds is recorded as pending, then succeeded"
+trace $CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py --dms //operations | jq -c '{status: .body.status, resource_id: .body.resource_id, has_state: (.body.state != null)}'

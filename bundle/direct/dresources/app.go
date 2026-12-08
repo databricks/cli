@@ -146,7 +146,7 @@ func appUpdateBody(config *AppState) apps.App {
 	return appRequestBody(app)
 }
 
-func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *AppRemote, error) {
+func (r *ResourceApp) DoCreate(ctx context.Context, saver *StateSaver, config *AppState) (string, *AppRemote, error) {
 	// Start app compute only when lifecycle.started=true is explicit.
 	// For nil (omitted) or false, use no_compute=true (do not start compute).
 	noCompute := config.Lifecycle == nil || config.Lifecycle.Started == nil || !*config.Lifecycle.Started
@@ -193,7 +193,21 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		}
 	}
 
-	return app.Name, nil, nil
+	// source_code_digest describes the app deployment, which is only made in the wait below
+	// (manageLifecycle). It is left out until that deployment is made, so a wait that fails, is
+	// interrupted or is cut short by the max wait leaves the next deploy with the same files to
+	// deploy the app again.
+	if err := SaveStateWith(ctx, saver, app.Name, config, &config.SourceCodeDigest, ""); err != nil {
+		return "", nil, err
+	}
+
+	remote, err := waitAfterCreate(ctx, saver, app.Name, func(ctx context.Context) (*AppRemote, error) {
+		return r.waitAfterCreate(ctx, config)
+	})
+	if saver.CreateWaitSkipped() {
+		config.SourceCodeDigest = ""
+	}
+	return app.Name, remote, withMissingServicePrincipalHint(err, config.Name)
 }
 
 func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {
@@ -242,7 +256,7 @@ func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 	return strings.Join(fields, ",")
 }
 
-func (r *ResourceApp) DoUpdate(ctx context.Context, id string, config *AppState, entry *PlanEntry) (*AppRemote, error) {
+func (r *ResourceApp) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *AppState, entry *PlanEntry) (*AppRemote, error) {
 	return nil, withMissingServicePrincipalHint(r.doUpdate(ctx, id, config, entry), id)
 }
 
@@ -539,11 +553,6 @@ func (*ResourceApp) IsGone(remote *AppRemote) bool {
 	return remote.ComputeStatus != nil && remote.ComputeStatus.State == apps.ComputeStateDeleting
 }
 
-func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {
-	remote, err := r.waitAfterCreate(ctx, config)
-	return remote, withMissingServicePrincipalHint(err, config.Name)
-}
-
 func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*AppRemote, error) {
 	remote, err := r.waitForApp(ctx, r.client, config.Name)
 	if err != nil {
@@ -554,18 +563,6 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 		return nil, err
 	}
 	return remote, nil
-}
-
-// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
-// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
-// fails or is cut short, the next deploy with the same files deploys the app again.
-func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
-	if state.SourceCodeDigest == "" {
-		return state
-	}
-	s := *state
-	s.SourceCodeDigest = ""
-	return &s
 }
 
 // waitForApp waits for the app to reach the target state. The target state is either ACTIVE or STOPPED.

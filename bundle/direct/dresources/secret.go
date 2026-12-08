@@ -73,7 +73,7 @@ func (r *ResourceSecret) DoRead(ctx context.Context, id string) (*catalog.Secret
 }
 
 // DoCreate creates a new UC secret.
-func (r *ResourceSecret) DoCreate(ctx context.Context, state *catalog.Secret) (string, *catalog.Secret, error) {
+func (r *ResourceSecret) DoCreate(ctx context.Context, _ *StateSaver, state *catalog.Secret) (string, *catalog.Secret, error) {
 	create := func(ctx context.Context) (*catalog.Secret, error) {
 		return r.client.SecretsUc.CreateSecret(ctx, catalog.CreateSecretRequest{
 			Secret: *state,
@@ -115,7 +115,7 @@ func (r *ResourceSecret) DoCreate(ctx context.Context, state *catalog.Secret) (s
 var secretForceSend = []string{"Comment"}
 
 // DoUpdate updates the secret in place and returns remote state.
-func (r *ResourceSecret) DoUpdate(ctx context.Context, id string, state *catalog.Secret, _ *PlanEntry) (*catalog.Secret, error) {
+func (r *ResourceSecret) DoUpdate(ctx context.Context, _ *StateSaver, id string, state *catalog.Secret, _ *PlanEntry) (*catalog.Secret, error) {
 	secret := *state
 	secret.ForceSendFields = utils.FilterFields[catalog.Secret](append(slices.Clone(secretForceSend), state.ForceSendFields...))
 	response, err := r.client.SecretsUc.UpdateSecret(ctx, catalog.UpdateSecretRequest{
@@ -141,7 +141,7 @@ func (*ResourceSecret) IDFromState(state *catalog.Secret) string {
 // way its ID changes.
 func (r *ResourceSecret) DoUpdateWithID(ctx context.Context, _ string, state *catalog.Secret, entry *PlanEntry) (string, *catalog.Secret, error) {
 	newID := r.IDFromState(state)
-	remote, err := r.DoUpdate(ctx, newID, state, entry)
+	remote, err := r.DoUpdate(ctx, nil, newID, state, entry)
 	return newID, remote, err
 }
 

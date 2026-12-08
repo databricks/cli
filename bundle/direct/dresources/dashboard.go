@@ -255,7 +255,7 @@ func responseToState(createOrUpdateResp *dashboards.Dashboard, publishResp *dash
 	}
 }
 
-func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState) (string, *DashboardState, error) {
+func (r *ResourceDashboard) DoCreate(ctx context.Context, _ *StateSaver, config *DashboardState) (string, *DashboardState, error) {
 	dashboard, err := prepareDashboardRequest(config)
 	if err != nil {
 		return "", nil, err
@@ -356,7 +356,7 @@ func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *Das
 	}, createErr)
 }
 
-func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {
+func (r *ResourceDashboard) DoUpdate(ctx context.Context, saver *StateSaver, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {
 	dashboard, err := prepareDashboardRequest(config)
 	if err != nil {
 		return nil, err
@@ -382,9 +382,14 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
+		// The update changed the draft, so record its etag before publishing, as unpublished: if
+		// the publish fails, the next deploy republishes instead of reporting the update's own
+		// etag change as a remote modification.
+		if err := SaveStateWith(ctx, saver, id, config, &config.Published, false); err != nil {
+			return nil, err
+		}
 		publishResp, err = r.publishDashboard(ctx, id, config)
 		if err != nil {
-			// TODO: store partial state with published=false?
 			return nil, err
 		}
 	}
