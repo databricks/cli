@@ -174,3 +174,34 @@ func TestIsVolumePathReferencePath(t *testing.T) {
 	require.False(t, isVolumePathReferencePath(structpath.MustParsePath("resources.volumes.foo.name")))
 	require.False(t, isVolumePathReferencePath(structpath.MustParsePath("resources.jobs.foo.name")))
 }
+
+// A resource key that starts with "*" is written unquoted in the paths that Refs is
+// keyed by, which structpath.ParsePath reads as a wildcard. Its references must still
+// be found and resolved.
+func TestResolveVariableReferencesUnderAResourceKeyStartingWithAStar(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+variables:
+  timeout:
+    default: 60
+resources:
+  jobs:
+    "*job":
+      name: job
+      timeout_seconds: ${var.timeout}
+`))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	path := structpath.MustParsePath("resources.jobs['*job'].timeout_seconds")
+	require.Equal(t, "${var.timeout}", b.Config.ReferenceAt(structpath.NewPath(nil, "resources", "jobs", "*job", "timeout_seconds")))
+	var found []string
+	for p, ref := range b.Config.References() {
+		found = append(found, p.String()+"="+ref)
+	}
+	require.Equal(t, []string{"resources.jobs.*job.timeout_seconds=${var.timeout}"}, found)
+
+	diags = bundle.ApplySeq(t.Context(), b, SetVariables(), ResolveVariableReferencesOnlyResources("variables"))
+	require.NoError(t, diags.Error())
+	require.Equal(t, 60, b.Config.Resources.Jobs["*job"].TimeoutSeconds)
+	require.Empty(t, b.Config.ReferenceAt(path))
+}
