@@ -50,6 +50,20 @@ Exit code: [KILLED]
   }
 }
 
+=== Renaming a YAML root cannot silently abandon its WAL
+
+>>> mv databricks.yml databricks.yaml
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.yaml [CLI] bundle plan
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state, or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> assert_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
+
+>>> mv databricks.yaml databricks.yml
+
 === An exact file selection recovers the discovered root's WAL
 
 >>> assert_exists.py .databricks/bundle/default/resources.json
@@ -58,7 +72,6 @@ Exit code: [KILLED]
 
 >>> test [JOB_A_ID] = [JOB_A_ID]
 
->>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml.d
 
->>> cat .databricks/bundle/entrypoints/.bundle-root
-databricks.yml
+>>> assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yml

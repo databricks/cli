@@ -3,6 +3,7 @@ package loader
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,7 +46,8 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	b.SetIncludePatterns(patterns)
 
 	// Map with files we've already seen to avoid loading them twice.
-	seen := map[string]bool{filepath.Base(b.ConfigFilePath): true}
+	rootName := filepath.Base(b.ConfigFilePath)
+	seen := map[string]bool{rootName: true}
 	// Legacy YAML roots are never fragments. JSON remains includable unless selected.
 	for _, name := range config.YAMLFileNames {
 		seen[name] = true
@@ -104,6 +106,19 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 			}
 			if _, ok := seen[rel]; ok {
 				continue
+			}
+			if strings.EqualFold(rel, rootName) {
+				selected, err := os.Stat(b.ConfigFilePath)
+				if err != nil {
+					return diag.FromErr(err)
+				}
+				matched, err := os.Stat(match)
+				if err != nil {
+					return diag.FromErr(err)
+				}
+				if os.SameFile(selected, matched) {
+					continue
+				}
 			}
 			seen[rel] = true
 			if !config.IsConfigFile(rel) {

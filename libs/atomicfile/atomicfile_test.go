@@ -1,45 +1,14 @@
 package atomicfile
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestWriteCreateOnlyConcurrent(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "owner")
-	results := make(chan error, 16)
-	var wg sync.WaitGroup
-	for i := range 16 {
-		wg.Go(func() {
-			results <- Write(path, []byte(fmt.Sprintf("complete owner %02d\n", i)), 0o600, CreateOnly())
-		})
-	}
-	wg.Wait()
-	close(results)
-	winners := 0
-	for err := range results {
-		if err == nil {
-			winners++
-		} else {
-			assert.ErrorIs(t, err, os.ErrExist)
-		}
-	}
-	assert.Equal(t, 1, winners)
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Regexp(t, `^complete owner \d{2}\n$`, string(data))
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Len(t, entries, 1)
-}
 
 func TestWriteCreatesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.json")

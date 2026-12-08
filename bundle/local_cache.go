@@ -9,10 +9,12 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/atomicfile"
 )
 
-const localCacheOwnerFile = ".bundle-root"
+const (
+	localCacheOwnerDir         = ".bundle-root"
+	localCacheEntrypointSuffix = ".d"
+)
 
 // ScopeLocalCacheDir gives each entrypoint a stable cache, before target selection.
 // Conventional YAML keeps its existing recovery files through a persistent owner
@@ -33,8 +35,16 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 		if owner == name {
 			return base, nil
 		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(b.ConfigFilePath), owner)); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return "", fmt.Errorf("local cache %s belongs to missing YAML root %s; restore that filename to recover its state, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner)
+			}
+			return "", err
+		}
 	}
-	return filepath.Join(base, "entrypoints", name), nil
+	// A legacy target named "entrypoints" also stores resources.json here.
+	// Keep namespace directories distinct from that target's state files.
+	return filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix), nil
 }
 
 func localCacheConfigName(path string) (string, error) {
@@ -76,15 +86,24 @@ func localCacheConfigName(path string) (string, error) {
 }
 
 func readLocalCacheOwner(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return "", err
 	}
-	owner := strings.TrimSpace(string(data))
-	if !slices.Contains(config.YAMLFileNames, owner) {
-		return "", fmt.Errorf("invalid local cache owner in %s; restore the YAML filename that owns this cache", filepath.ToSlash(path))
+	if info.IsDir() {
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return "", err
+		}
+		if len(entries) == 0 {
+			// Initialization may have stopped after creating the metadata directory.
+			return "", os.ErrNotExist
+		}
+		if len(entries) == 1 && entries[0].IsDir() && slices.Contains(config.YAMLFileNames, entries[0].Name()) {
+			return entries[0].Name(), nil
+		}
 	}
-	return owner, nil
+	return "", fmt.Errorf("invalid local cache owner in %s; restore the directory named for the YAML filename that owns this cache", filepath.ToSlash(path))
 }
 
 func hasUnmarkedLocalCache(base string) (bool, error) {
@@ -99,10 +118,10 @@ func hasUnmarkedLocalCache(base string) (bool, error) {
 				return false, err
 			}
 			for _, child := range nested {
-				if child.Name() == localCacheOwnerFile || (strings.HasPrefix(child.Name(), "."+localCacheOwnerFile+".") && strings.HasSuffix(child.Name(), ".tmp")) {
+				if child.Name() == localCacheOwnerDir {
 					continue
 				}
-				if child.IsDir() && config.IsConfigFile(child.Name()) {
+				if child.IsDir() && strings.HasSuffix(child.Name(), localCacheEntrypointSuffix) && config.IsConfigFile(strings.TrimSuffix(child.Name(), localCacheEntrypointSuffix)) {
 					continue
 				}
 				// "entrypoints" itself can also be a preexisting target name.
@@ -116,7 +135,7 @@ func hasUnmarkedLocalCache(base string) (bool, error) {
 }
 
 func localCacheOwner(base, root string) (string, error) {
-	path := filepath.Join(base, "entrypoints", localCacheOwnerFile)
+	path := filepath.Join(base, "entrypoints", localCacheOwnerDir)
 	owner, err := readLocalCacheOwner(path)
 	if !errors.Is(err, os.ErrNotExist) {
 		return owner, err
@@ -141,13 +160,16 @@ func localCacheOwner(base, root string) (string, error) {
 			if owner, err := readLocalCacheOwner(path); !errors.Is(err, os.ErrNotExist) {
 				return owner, err
 			}
-			return "", fmt.Errorf("multiple YAML roots could own existing local cache %s; restore %s with the original YAML filename, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), filepath.ToSlash(path))
+			return "", fmt.Errorf("multiple YAML roots could own existing local cache %s; keep only the original YAML root to initialize ownership, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base))
 		}
 	}
 
-	// A hard link publishes complete contents exclusively. Losing concurrent
-	// initializers read the winner instead of overwriting or guessing ownership.
-	err = atomicfile.Write(path, []byte(candidates[0]+"\n"), 0o600, atomicfile.MkDir(0o700), atomicfile.CreateOnly())
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return "", err
+	}
+	// The directory name is the complete record: mkdir publishes it atomically
+	// without requiring hard links. Never overwrite or reassign an existing owner.
+	err = os.Mkdir(filepath.Join(path, candidates[0]), 0o700)
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return "", err
 	}

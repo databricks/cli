@@ -609,7 +609,7 @@ func TestCreateCacheDir(t *testing.T) {
 
 			cacheDir, cleanup, err := createCacheDir(ctx, b)
 			require.NoError(t, err)
-			assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename, "default", "python"), cacheDir)
+			assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename+".d", "default", "python"), cacheDir)
 			cleanup()
 			assert.DirExists(t, cacheDir)
 		}
@@ -642,7 +642,7 @@ func TestCreateCacheDir(t *testing.T) {
 			if filename == "databricks.yml" {
 				assert.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
 			} else {
-				assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename, "default", "python"), cacheDir)
+				assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename+".d", "default", "python"), cacheDir)
 			}
 			cleanup()
 		}

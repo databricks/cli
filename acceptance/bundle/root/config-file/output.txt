@@ -30,6 +30,12 @@ create jobs.selected_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
+=== A root matched through a case alias is included only once
+
+>>> [CLI] --profile DEFAULT bundle validate -o json
+json.sync.include[0] = "custom.json";
+json.sync.include[1] = "fragment.json";
+
 === Independent entrypoints in one directory and target have separate state
 
 >>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle deploy --auto-approve
@@ -69,9 +75,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 json[0].settings.name = "selected job";
 json[1].settings.name = "independent job";
 
->>> withdir project find.py --dirs ^.databricks/bundle/entrypoints/(custom.json|independent.yaml)/from_json$ --expect 2
-.databricks/bundle/entrypoints/custom.json/from_json
-.databricks/bundle/entrypoints/independent.yaml/from_json
+>>> withdir project find.py --dirs ^.databricks/bundle/entrypoints/(custom.json|independent.yaml).d/from_json$ --expect 2
+.databricks/bundle/entrypoints/custom.json.d/from_json
+.databricks/bundle/entrypoints/independent.yaml.d/from_json
 
 === A shared temporary directory still isolates exact entrypoints
 
@@ -81,9 +87,121 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> withdir project find.py --dirs ^.databricks/shared/entrypoints/(custom.json|independent.yaml)/from_json$ --expect 2
-.databricks/shared/entrypoints/custom.json/from_json
-.databricks/shared/entrypoints/independent.yaml/from_json
+>>> withdir project find.py --dirs ^.databricks/shared/entrypoints/(custom.json|independent.yaml).d/from_json$ --expect 2
+.databricks/shared/entrypoints/custom.json.d/from_json
+.databricks/shared/entrypoints/independent.yaml.d/from_json
+
+=== Target entrypoints and configuration resources.json coexist (yaml-first)
+
+>>> assert_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints/files...
+Created jobs.json_job
+Created jobs.json_next
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Recover the first entrypoint's WAL without changing either job ID (yaml-first)
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/entrypoints/files...
+Created jobs.yaml_next
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> assert_not_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal
+
+>>> test [YAML_JOB_ID] = [YAML_JOB_ID]
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [JSON_JOB_ID] = [JSON_JOB_ID]
+
+>>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID]
+json.job_id = [YAML_JOB_ID];
+json.settings.name = "yaml-yaml-first";
+
+>>> [CLI] --profile DEFAULT -o json jobs get [JSON_JOB_ID]
+json.job_id = [JSON_JOB_ID];
+json.settings.name = "json-yaml-first";
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.yaml_job
+  delete resources.jobs.yaml_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/entrypoints
+
+Destroy: 2 deleted
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.json_job
+  delete resources.jobs.json_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints
+
+Destroy: 2 deleted
+
+=== Target entrypoints and configuration resources.json coexist (json-first)
+
+>>> assert_exists.py project/.databricks/json-first/entrypoints/resources.json.d/entrypoints/resources.json.wal
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints/files...
+Created jobs.yaml_job
+Created jobs.yaml_next
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Recover the first entrypoint's WAL without changing either job ID (json-first)
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-json-json-first/entrypoints/files...
+Created jobs.json_next
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> assert_not_exists.py project/.databricks/json-first/entrypoints/resources.json.d/entrypoints/resources.json.wal
+
+>>> test [JSON_JOB_ID_4] = [JSON_JOB_ID_4]
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [YAML_JOB_ID_4] = [YAML_JOB_ID_4]
+
+>>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID_4]
+json.job_id = [YAML_JOB_ID_4];
+json.settings.name = "yaml-json-first";
+
+>>> [CLI] --profile DEFAULT -o json jobs get [JSON_JOB_ID_4]
+json.job_id = [JSON_JOB_ID_4];
+json.settings.name = "json-json-first";
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.yaml_job
+  delete resources.jobs.yaml_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints
+
+Destroy: 2 deleted
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.json_job
+  delete resources.jobs.json_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-json-json-first/entrypoints
+
+Destroy: 2 deleted
 
 >>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:

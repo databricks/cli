@@ -1,0 +1,21 @@
+bundle:
+  name: cache-yaml
+
+variables:
+  order:
+    description: Deployment creation order
+
+targets:
+  entrypoints:
+    default: true
+
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}-${var.order}/${bundle.target}
+
+resources:
+  jobs:
+    yaml_job:
+      name: yaml-${var.order}
+    yaml_next:
+      name: yaml-next-${var.order}
+      description: Depends on ${resources.jobs.yaml_job.id}

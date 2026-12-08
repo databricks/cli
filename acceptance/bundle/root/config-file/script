@@ -8,6 +8,15 @@ musterr trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT 
 musterr trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT --target missing apps logs
 trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle plan
 
+title "A root matched through a case alias is included only once"
+export DATABRICKS_BUNDLE_ROOT=case-alias/custom.json
+# Windows and default macOS filesystems accept this spelling of the same file.
+if [ -f case-alias/Custom.json ]; then
+    export DATABRICKS_BUNDLE_ROOT=case-alias/Custom.json
+fi
+trace $CLI --profile DEFAULT bundle validate -o json | gron.py | grep -F 'json.sync.include['
+unset DATABRICKS_BUNDLE_ROOT
+
 cleanup() {
     trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle destroy --auto-approve
     trace DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle destroy --auto-approve
@@ -30,9 +39,57 @@ title "Alternating entrypoints keeps both deployments usable"
 trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle deploy --auto-approve
 trace DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle plan
 trace $CLI --profile DEFAULT -o json jobs list --name 'independent job' | gron.py | grep settings.name | contains.py '"independent job"'
-trace withdir project find.py --dirs '^.databricks/bundle/entrypoints/(custom.json|independent.yaml)/from_json$' --expect 2
+trace withdir project find.py --dirs '^.databricks/bundle/entrypoints/(custom.json|independent.yaml).d/from_json$' --expect 2
 
 title "A shared temporary directory still isolates exact entrypoints"
 trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle plan
 trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle plan
-trace withdir project find.py --dirs '^.databricks/shared/entrypoints/(custom.json|independent.yaml)/from_json$' --expect 2
+trace withdir project find.py --dirs '^.databricks/shared/entrypoints/(custom.json|independent.yaml).d/from_json$' --expect 2
+
+for order in yaml-first json-first; do
+    title "Target entrypoints and configuration resources.json coexist ($order)"
+    export BUNDLE_VAR_order="$order"
+    export DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/$order"
+    yaml_state="project/.databricks/$order/entrypoints/resources.json"
+    json_state="project/.databricks/$order/entrypoints/resources.json.d/entrypoints/resources.json"
+    if [ "$order" = yaml-first ]; then
+        first=databricks.yml
+        first_job=yaml_job
+        first_state="$yaml_state"
+        second=resources.json
+        second_job=json_job
+        second_state="$json_state"
+    else
+        first=resources.json
+        first_job=json_job
+        first_state="$json_state"
+        second=databricks.yml
+        second_job=yaml_job
+        second_state="$yaml_state"
+    fi
+
+    kill_after.py "POST /api/2.2/jobs/create" 1 1
+    musterr trace DATABRICKS_CLI_TEST_PID=1 DATABRICKS_BUNDLE_ROOT="cache-paths/$first" $CLI --profile DEFAULT bundle deploy -q > "LOG.crash-$order" 2>&1
+    trace assert_exists.py "$first_state.wal"
+    created_id=$(read_id.py --state-file "$first_state.wal" "$first_job")
+
+    trace DATABRICKS_BUNDLE_ROOT="cache-paths/$second" $CLI --profile DEFAULT bundle deploy
+    second_id=$(read_id.py --state-file "$second_state" "$second_job")
+
+    title "Recover the first entrypoint's WAL without changing either job ID ($order)"
+    trace DATABRICKS_BUNDLE_ROOT="cache-paths/$first" $CLI --profile DEFAULT bundle deploy --force-lock
+    trace assert_not_exists.py "$first_state.wal"
+    recovered_id=$(read_id.py --state-file "$first_state" "$first_job")
+    trace test "$created_id" = "$recovered_id"
+    trace DATABRICKS_BUNDLE_ROOT="cache-paths/$second" $CLI --profile DEFAULT bundle deploy
+    recovered_id=$(read_id.py --state-file "$second_state" "$second_job")
+    trace test "$second_id" = "$recovered_id"
+    yaml_id=$(read_id.py --state-file "$yaml_state" yaml_job)
+    json_id=$(read_id.py --state-file "$json_state" json_job)
+    trace $CLI --profile DEFAULT -o json jobs get "$yaml_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $yaml_id;" "\"yaml-$order\""
+    trace $CLI --profile DEFAULT -o json jobs get "$json_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $json_id;" "\"json-$order\""
+
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT bundle destroy --auto-approve
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json $CLI --profile DEFAULT bundle destroy --auto-approve
+done
+unset DATABRICKS_BUNDLE_TMP BUNDLE_VAR_order

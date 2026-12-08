@@ -1,6 +1,7 @@
 package loader_test
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -98,6 +99,25 @@ func TestProcessRootIncludesRemoveDups(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
 	require.NoError(t, diags.Error())
 	assert.Equal(t, []string{"a.yml"}, b.Config.Include)
+}
+
+func TestProcessRootIncludesCaseDistinctRoot(t *testing.T) {
+	root := t.TempDir()
+	selected := testutil.Touch(t, root, "Custom.json")
+	if _, err := os.Stat(filepath.Join(root, "custom.json")); err == nil {
+		t.Skip("case-distinct files require a case-sensitive filesystem")
+	}
+	testutil.Touch(t, root, "custom.json")
+	b := &bundle.Bundle{
+		BundleRootPath: root,
+		ConfigFilePath: selected,
+		Config: config.Root{
+			Include: []string{"*.json"},
+		},
+	}
+	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, []string{"custom.json"}, b.Config.Include)
 }
 
 // The expanded include list must be visible in both the typed and the dynamic

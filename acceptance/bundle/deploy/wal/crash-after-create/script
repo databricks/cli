@@ -15,6 +15,13 @@ trace assert_not_exists.py .databricks/bundle/default/resources.json
 trace cat .databricks/bundle/default/resources.json.wal | jq | nostamp
 CREATED_JOB_ID=$(read_id.py --state-file .databricks/bundle/default/resources.json.wal job_a)
 
+title "Renaming a YAML root cannot silently abandon its WAL"
+trace mv databricks.yml databricks.yaml
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.yaml $CLI bundle plan
+trace assert_exists.py .databricks/bundle/default/resources.json.wal
+trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
+trace mv databricks.yaml databricks.yml
+
 title "An exact file selection recovers the discovered root's WAL"
 DATABRICKS_BUNDLE_ROOT=databricks.yml $CLI bundle $COMMAND &> LOG.COMMAND.txt
 
@@ -22,6 +29,6 @@ trace assert_exists.py .databricks/bundle/default/resources.json
 trace assert_not_exists.py .databricks/bundle/default/resources.json.wal
 RECOVERED_JOB_ID=$(read_id.py job_a)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
-trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml
-trace cat .databricks/bundle/entrypoints/.bundle-root
+trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.yml.d
+trace assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yml
 replace_ids.py
