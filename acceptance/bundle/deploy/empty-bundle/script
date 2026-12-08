@@ -1,7 +1,24 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 cleanup() {
+    trace $CLI bundle destroy --auto-approve -t custom
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
+title "First deploy identifies the new deployment"
+trace $CLI bundle deploy
+
+title "An existing empty deployment does not repeat the note"
+trace $CLI bundle deploy
+
+title "Remote state prevents a first-deploy note in a fresh local cache"
+trace rm -rf .databricks
+trace $CLI bundle deploy
+
+title "A custom workspace root identifies its own new deployment"
+trace $CLI bundle deploy -t custom
+trace $CLI bundle deploy -t custom
+
+title "Deploying again after destroy starts a new deployment"
+trace $CLI bundle destroy --auto-approve
 trace $CLI bundle deploy

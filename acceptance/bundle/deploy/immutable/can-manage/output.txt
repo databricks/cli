@@ -14,6 +14,7 @@ Consider using a adding a top-level permissions section such as the following:
 See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   in databricks.yml:8:3
 
+Creating a new deployment of bundle "test-bundle-immutable-can-manage-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-can-manage-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Created jobs.my_job.permissions

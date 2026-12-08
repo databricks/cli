@@ -4,6 +4,7 @@
 === Initial deployment with aliases set: the model is created, but has no version 1 for the alias yet
 
 >>> musterr [CLI] bundle deploy
+Creating a new deployment of bundle "deploy-registered-models-aliases-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-aliases-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-aliases-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.registered_models.my_registered_model: waiting after creating id=main.default.my-registered-model-aliases-[UNIQUE_NAME]: Model version 1 of registered model main.default.my-registered-model-aliases-[UNIQUE_NAME] does not exist. (404 RESOURCE_DOES_NOT_EXIST)
 

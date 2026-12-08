@@ -2,6 +2,7 @@
 === Deploy: create the app with source_code_path
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "update-source-code-path-cloud-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/update-source-code-path-cloud-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-source-code-path-cloud-[UNIQUE_NAME]/default/files...
 Created apps.myapp
 Files: 4 uploaded, 0 deleted

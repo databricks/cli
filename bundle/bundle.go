@@ -200,6 +200,8 @@ type Bundle struct {
 	// in the WSFS location containing the bundle state.
 	Metadata metadata.Metadata
 
+	HasRemoteDeploymentState bool
+
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 

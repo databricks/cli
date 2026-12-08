@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "config-remote-sync-selector" at /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-selector/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-selector/default/files...
 Created jobs.bar
 Created jobs.foo

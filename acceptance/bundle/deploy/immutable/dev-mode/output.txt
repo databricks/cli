@@ -18,6 +18,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy -t dev
+Creating a new deployment of bundle "test-bundle-immutable-dev-mode-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-dev-mode-[UNIQUE_NAME]/dev
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted

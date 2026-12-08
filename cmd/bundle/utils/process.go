@@ -574,6 +574,10 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 		}
 
+		if len(stateDesc.AllStates) == 0 && !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+			cmdio.LogString(ctx, fmt.Sprintf("Creating a new deployment of bundle %q at %s", b.Config.Bundle.Name, filepath.ToSlash(b.Config.Workspace.RootPath)))
+		}
+
 		t3 := time.Now()
 		phases.Deploy(ctx, b, outputHandler, libs, plan, dmsDeployment)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{

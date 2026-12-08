@@ -12,6 +12,7 @@ GET /api/2.0/workspace/export direct_download=true path=/Workspace/Users/[USERNA
 GET /api/2.0/workspace/export direct_download=true path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/terraform.tfstate
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "request-summary" at /Workspace/Users/[USERNAME]/.bundle/request-summary/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/request-summary/default/files...
 Created jobs.foo
 Files: 1 uploaded, 0 deleted

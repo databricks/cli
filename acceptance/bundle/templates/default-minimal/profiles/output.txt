@@ -29,6 +29,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy -t dev
+Creating a new deployment of bundle "my_default_minimal" at /Workspace/Users/[USERNAME]/.bundle/my_default_minimal/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_default_minimal/dev/files...
 Files: 10 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged

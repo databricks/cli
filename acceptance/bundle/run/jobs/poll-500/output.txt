@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "run-poll-500" at /Workspace/Users/[USERNAME]/.bundle/run-poll-500/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run-poll-500/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

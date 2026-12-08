@@ -2,6 +2,7 @@
 === A failed upload after create keeps the app in state and leaves the thumbnail out of it
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warning: failed to upload the thumbnail of app myappname, the next deploy retries it: Unsupported image
 Created apps.mykey

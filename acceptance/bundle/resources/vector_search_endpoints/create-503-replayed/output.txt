@@ -2,6 +2,7 @@
 === The create request is applied but answered with a 503: the SDK repeats it, and the repeat fails because the endpoint exists
 
 >>> musterr [CLI] bundle deploy
+Creating a new deployment of bundle "vs-endpoint-503-replayed-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.vector_search_endpoints.my_endpoint: AI Search endpoint vs-endpoint-[UNIQUE_NAME] already exists. Please try again with a different endpoint name. (409 ALREADY_EXISTS)
 

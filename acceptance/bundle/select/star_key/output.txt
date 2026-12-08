@@ -40,6 +40,7 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 === Deploy, then rename the keys
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "select-star-key" at /Workspace/Users/[USERNAME]/.bundle/select-star-key/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-star-key/default/files...
 Created jobs.*
 Created jobs.foo

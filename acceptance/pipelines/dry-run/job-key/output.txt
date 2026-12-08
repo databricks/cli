@@ -1,5 +1,6 @@
 
 >>> [CLI] pipelines deploy
+Creating a new deployment of bundle "test-pipeline-dry-run-job-key" at /Workspace/Users/[USERNAME]/.bundle/test-pipeline-dry-run-job-key/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-dry-run-job-key/default/files...
 Created jobs.my_job
 Created pipelines.my_pipeline

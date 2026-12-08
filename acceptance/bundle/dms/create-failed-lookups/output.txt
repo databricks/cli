@@ -4,6 +4,7 @@
 >>> fault.py POST /api/2.0/bundle/deployments 400 0 1000 RESOURCE_LIMIT_EXCEEDED
 
 >>> [CLI] bundle deploy
+Creating a new deployment of bundle "dms-create-failed-lookups-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default/files...
 Warn: Could not enable deployment history for this deploy: failed to create deployment: Fault injected by test.
 Created jobs.foo

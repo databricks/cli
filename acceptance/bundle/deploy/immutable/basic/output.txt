@@ -75,6 +75,7 @@ Building python_artifact...
 
 >>> [CLI] bundle deploy
 Building python_artifact...
+Creating a new deployment of bundle "test-bundle-immutable-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted

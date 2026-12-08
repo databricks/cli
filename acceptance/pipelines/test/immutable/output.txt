@@ -1,5 +1,6 @@
 
 >>> [CLI] pipelines deploy
+Creating a new deployment of bundle "test-pipeline-test-immutable" at /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-immutable/default
 Created internal_immutable_snapshots.immutable
 Created pipelines.my_pipeline
 Files: 0 uploaded, 0 deleted

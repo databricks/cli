@@ -4,6 +4,7 @@
 === commands: create_deployment fault enabled
 
 >>> bundle deploy --auto-approve
+  Creating a new deployment of bundle "updated-dms-fault-create_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]/files...
   Warn: Could not enable deployment history for this deploy: failed to create deployment: Fault injected by test.
   Created jobs.foo
@@ -115,6 +116,7 @@
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
+  Creating a new deployment of bundle "updated-dms-fault-create_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar
