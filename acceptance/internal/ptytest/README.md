@@ -2,7 +2,7 @@
 
 ptytest runs a program on a pseudo-terminal, drives it with a tape (keys, waits and snapshots), and records the rendered screen. The text report goes to stdout, which the acceptance runner keeps as `output.txt`.
 
-How-to rules for writing and updating tests are in [.agents/rules/terminal-tests.md](../../../.agents/rules/terminal-tests.md). The tape grammar is in [libs/termemu/tape/doc.go](../../../libs/termemu/tape/doc.go).
+This README covers the design, how to write and change a test, and the flags. The tape grammar is in [libs/termemu/tape/doc.go](../../../libs/termemu/tape/doc.go), and the screen model and PTY session are in [libs/termemu/README.md](../../../libs/termemu/README.md).
 
 ## Principles
 
@@ -34,19 +34,54 @@ Each principle gives its rule, its bound, a check that would falsify it, and the
 
 ## Writing a test
 
-A test is a quoted heredoc, so the tape reaches ptytest unexpanded. This is the spinner test's tape:
+Any change behind `cmdio.IsPromptSupported`, `cmdio.IsPagerSupported`, `cmdio.SupportsColor`, or a bubbletea or huh program needs a terminal test. That covers pickers, prompts, spinners, pagers, Ctrl-C handling and resize. An acceptance test with piped stdout takes the non-interactive path and never runs that code.
+
+Place the test beside the feature it covers, in the acceptance directory that owns the command. A test is a quoted heredoc, so the tape reaches ptytest unexpanded:
 
 ```bash
-trace ptytest -- $CLI aitools install --scope global --agents cursor <<'TAPE'
-wait "Installing databricks-slow..."
-snapshot --now spinning
-wait-not "Installing databricks-slow..."
-snapshot done
+trace ptytest --size 160x40 -- $CLI aitools install <<'TAPE'
+wait "Where should"
+snapshot scope
+key Enter
 expect-exit 0
 TAPE
 ```
 
-The evidence rules, the spinner pattern and the update steps are in [the rule file](../../../.agents/rules/terminal-tests.md).
+- **Evidence.** Wait only for text you have seen in the golden: a wait that matches the wrong text moves the tape past the state the test is about. Take `snapshot` before `expect-exit` when the final screen is the claim, because nothing is captured at the end of the tape. Use `key Ctrl-C` to test what a user does and `signal INT` to test what the process receives.
+- **Size.** Start the terminal at the size the test needs, with `--size COLSxROWS` on the ptytest call. Do not `resize` after the first draw: a first draw at the default width can wrap a path before the resize, and the wrapped draw can stay on screen beside the redrawn row. A wrapped path also escapes the `[TEST_TMP_DIR]` replacement. A label that the program builds from a full path and wraps itself, such as the scope select, needs this too; say why in a comment.
+- **Typed-ahead input.** Put `settle` between `wait` and `type` at a prompt that discards typed-ahead input. The auto-install question ignores input for 300 ms (`typedAheadWindow` in `cmd/aitools`). Principle 5 has the bound.
+- **Spinners.** A spinner that is still drawing does not settle (principle 4). Wait for the spinner's text, then take `snapshot --now` with the glyphs mapped in `test.toml`:
+
+  ```toml
+  [[Repls]]
+  Old = '[⣾⣽⣻⢿⡿⣟⣯⣷]'
+  New = '[SPINNER]'
+  ```
+
+  Prefer `wait-not` on the spinner's text to assert the finished state. A counter changes too often for a settle, so take `snapshot --now` with a replacement for it.
+- **Sleeps.** Never add `sleep` without a comment naming the window it covers. Use `wait` or `settle`.
+- **Windows.** Set `GOOS.windows = false` in `test.toml` with a comment naming the reason (principle 12). ConPTY is not implemented yet (Not yet).
+- **Agent CLI stand-ins.** Tests under `acceptance/cmd/aitools/` get the stand-ins on PATH from `with_agent_clis` in `script.prepare`. Call that helper; do not prepend PATH yourself.
+
+## Changing a test
+
+Run one test, and update its goldens with `-update`:
+
+```bash
+go test ./acceptance -run 'TestAccept/<dir>' -tail -test.v -update
+```
+
+For new `out.*` files, run `-update` twice. The first run reports the new file as unexpected. Then run without `-update` three times to confirm the test is stable. Read the `--- ptytest FAILED:` block in the output: it names the line and the screen at failure.
+
+When you change `acceptance/internal/ptytest` or `libs/termemu`, run the commands under "Testing a change" in [libs/termemu/README.md](../../../libs/termemu/README.md). A new or changed flag, command or principle updates this README in the same change. Grammar changes go in `libs/termemu/tape/doc.go`.
+
+Review checklist:
+
+- A flake is a bug in a wait, a settle or the code under test. Do not regenerate a golden to make a flake pass, and do not add a `sleep`.
+- Assertions use the visible screen. Use `--raw` or `--stdout` only when the test checks the bytes on purpose (principle 2).
+- A golden has no machine path; use a `[TEST_TMP_DIR]` replacement.
+- A change to `libs/termemu` internals comes with a chunk-invariance test in `libs/termemu/chunk_test.go`.
+- Only `libs/termemu` imports the emulator library (libs/termemu/README.md, Layering).
 
 ## Flags
 

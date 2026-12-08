@@ -67,7 +67,7 @@ See [selftest](./selftest) for more examples.
 
 Use `ptytest` when the output depends on what is on screen: prompts, pickers, consent cards, Ctrl-C and Esc, or a program that behaves differently on a terminal. Use a plain `$CLI ...` line when stdout is enough.
 
-- How to write and update these tests: [.agents/rules/terminal-tests.md](../.agents/rules/terminal-tests.md). Design, principles and flags: [internal/ptytest/README.md](./internal/ptytest/README.md). Tape grammar: [libs/termemu/tape/doc.go](../libs/termemu/tape/doc.go).
+- How to write and change these tests, design, principles and flags: [internal/ptytest/README.md](./internal/ptytest/README.md). Tape grammar: [libs/termemu/tape/doc.go](../libs/termemu/tape/doc.go).
 
 Harness behavior:
 
