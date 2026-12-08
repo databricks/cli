@@ -2,6 +2,7 @@
 === Deploy: the app is created and its source is deployed
 
 >>> [CLI] bundle deploy
+Bundle "source-code-change" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change/default/files...
 Created apps.myapp
 Files: 3 uploaded, 0 deleted

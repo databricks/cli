@@ -46,6 +46,7 @@
 === first deploy runs both
 
 >>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created job_runs.py_run
 Created job_runs.yaml_run

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-matset-settled-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default/files...
 Created features.failfeat
 Created features.okfeat

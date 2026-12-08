@@ -1,0 +1,5 @@
+Cloud = true
+
+[[Repls]]
+Old = '\?w=\[WORKSPACE_ID\]'
+New = ''

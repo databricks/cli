@@ -2,6 +2,7 @@
 === No engine configured and no state: deploy defaults to the direct engine
 
 >>> [CLI] bundle deploy
+Bundle "test-engine-default" path: /Workspace/Users/[USERNAME]/.bundle/test-engine-default/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-engine-default/default/files...
 Created schemas.foo
 Files: 1 uploaded, 0 deleted

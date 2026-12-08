@@ -2,6 +2,7 @@
 === The create request fails with 500 but the role was created: deploy uses the role
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -16,6 +17,7 @@ GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner
 === The create request fails with 500 and the role was not created: deploy repeats the create
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -33,6 +35,7 @@ GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner/operat
 === The role cannot be read after the create request fails: deploy fails with the create error
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -54,6 +57,7 @@ GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner
 === With replace_existing, a failed create request is repeated without reading the role
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
