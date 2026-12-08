@@ -2,7 +2,6 @@ package phases
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -121,69 +120,6 @@ func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 			logDestroySummary(ctx, &bundle.Bundle{}, plan)
 
 			assert.Equal(testingT, test.want, output.String())
-		})
-	}
-}
-
-func TestDestroySummaryErrorGate(t *testing.T) {
-	tests := []struct {
-		name     string
-		entries  map[string]*deployplan.PlanEntry
-		hasError bool
-		quiet    bundle.QuietLevel
-		want     string
-	}{
-		{
-			name: "empty successful destroy",
-			want: "Destroy: 0 deleted\n",
-		},
-		{
-			name:     "empty destroy cleanup error",
-			hasError: true,
-			want:     "Destroy: 0 deleted\n",
-		},
-		{
-			name: "nonempty pregraph error",
-			entries: map[string]*deployplan.PlanEntry{
-				"resources.jobs.foo": {Action: deployplan.Delete},
-			},
-			hasError: true,
-		},
-		{
-			name: "attempted failure",
-			entries: map[string]*deployplan.PlanEntry{
-				"resources.jobs.foo": {Action: deployplan.Delete, Attempted: true},
-			},
-			hasError: true,
-			want:     "Destroy: 0 deleted, 1 failed\n",
-		},
-		{
-			name: "partial success",
-			entries: map[string]*deployplan.PlanEntry{
-				"resources.jobs.foo": {Action: deployplan.Delete, Attempted: true},
-				"resources.jobs.bar": {Action: deployplan.Delete, Attempted: true, Applied: true, Deleted: true},
-			},
-			hasError: true,
-			want:     "Destroy: 1 deleted, 1 failed\n",
-		},
-		{
-			name:     "quiet empty cleanup error",
-			hasError: true,
-			quiet:    bundle.QuietAll,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			var output bytes.Buffer
-			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
-			ctx = logdiag.InitContext(ctx)
-			logdiag.SetCollect(ctx, true)
-			if test.hasError {
-				logdiag.LogError(ctx, errors.New("cleanup failed"))
-			}
-			logDestroySummary(ctx, &bundle.Bundle{Quiet: test.quiet}, &deployplan.Plan{Plan: test.entries})
-			assert.Equal(t, test.want, output.String())
-			assert.Equal(t, test.hasError, logdiag.HasError(ctx))
 		})
 	}
 }

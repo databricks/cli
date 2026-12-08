@@ -1,6 +1,10 @@
 bundle:
   name: test-bundle
 
+sync:
+  exclude:
+    - LOG.*
+
 resources:
   jobs:
     my_job:
