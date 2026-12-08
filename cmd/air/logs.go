@@ -278,5 +278,5 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 func printJobRunLink(ctx context.Context, out io.Writer, runURL string) {
 	p, out, colorOn := newPalette(ctx, out)
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, runURL, runURL))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, runURL, runURL))
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
 	databricks "github.com/databricks/databricks-sdk-go"
@@ -145,15 +146,17 @@ func bundleFilesRoot(b *bundle.Bundle) string {
 // bundleJUnitFolder returns the deployed workspace folder that JUnit classnames are named relative
 // to. For immutable deployments, it resolves workspace.file_path from the deployed snapshot state
 // so JUnit classnames stay stable across deployments.
-func bundleJUnitFolder(b *bundle.Bundle) string {
+func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
 	if b.SyncMode() != config.SyncModeImmutable {
 		return bundleFilesRoot(b)
 	}
 	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, dyn.MustPathFromString("workspace.file_path")); err != nil {
+		log.Debugf(ctx, "JUnit test names keep the snapshot path: cannot resolve workspace.file_path from the deployed state: %s", err)
 		return ""
 	}
 	root := b.Config.Workspace.FilePath
 	if strings.Contains(root, "${") {
+		log.Debugf(ctx, "JUnit test names keep the snapshot path: the deployed state does not resolve workspace.file_path %q", root)
 		return ""
 	}
 	return root
@@ -402,7 +405,7 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 		return testTarget{}, err
 	}
 	pipeline := b.Config.Resources.Pipelines[key]
-	junitFolder := bundleJUnitFolder(b)
+	junitFolder := bundleJUnitFolder(ctx, b)
 	return testTarget{
 		key:              key,
 		pipelineID:       pipelineID,

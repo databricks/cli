@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -333,7 +334,10 @@ func startTLSForward(t *testing.T, upstream *httptest.Server) *httptest.Server {
 	// Skip the well-known config fetch: it would fail certificate verification
 	// against the test server, and the SDK may retry it for minutes.
 	noMetadata := func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
-	transport, err := newForwardTransport(&config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata})
+	cfg := &config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata}
+	// As for the root workspace client, which wraps the transport even when it sets none.
+	httptransport.RetryReads(cfg)
+	transport, err := newForwardTransport(cfg)
 	require.NoError(t, err)
 	tlsConfig := transport.(*http.Transport).TLSClientConfig
 	tlsConfig.RootCAs = x509.NewCertPool()

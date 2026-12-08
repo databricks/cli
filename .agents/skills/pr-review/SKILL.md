@@ -206,16 +206,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
      about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first (`gh pr view --comments`):
-     it ran the changed acceptance tests against main and the latest release,
-     so a test under `regression=` or `unreleased=` fails without the fix,
-     and one under `coverage=` passes without it unless the fix is already
-     released. Revert the fix locally and run the test only when the report
-     cannot tell: a unit test, a test it did not select, or a released fix; a
-     variant that still passes does not assert the claim. For a test that
-     asserts an invariant over existing types or files, run a scratch
-     positive control to see the check fire, and compare the check with the
-     walker or helper the repo already uses for that traversal.
+     Regression test report comment on the PR first, and only that comment
+     (`gh pr view --comments` prints every review too):
+
+     ```bash
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
+     ```
+
+     The report comes from a run of the changed acceptance tests against main
+     and the latest release, so a test under `regression=` or `unreleased=`
+     fails without the fix, and one under `coverage=` passes without it unless
+     the fix is already released. Revert the fix locally and run the test only
+     when the report cannot tell: a unit test, a test it did not select, or a
+     released fix; a variant that still passes does not assert the claim. For
+     a test that asserts an invariant over existing types or files, run a
+     scratch positive control to see the check fire, and compare the check
+     with the walker or helper the repo already uses for that traversal.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
