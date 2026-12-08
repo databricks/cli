@@ -1,0 +1,5 @@
+
+=== A describe response without file metadata is an error, not a crash
+
+>>> [CLI] sandbox fs rm [TEST_SANDBOX_ID]:/tmp/sandbox-fs-[UNIQUE_NAME]/file
+Error: sandbox returned no file metadata for /tmp/sandbox-fs-[UNIQUE_NAME]/file

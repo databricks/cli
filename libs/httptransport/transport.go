@@ -22,11 +22,12 @@ const (
 	http2PingTimeout     = 15 * time.Second
 )
 
-// newHealthCheckedTransport mirrors the SDK's default transport (httpclient.makeDefaultTransport,
-// which is unexported) and adds the HTTP/2 health check. Keep the two in sync on SDK upgrades.
+// NewDefault returns a new transport that mirrors the SDK's default transport
+// (httpclient.makeDefaultTransport, which is unexported), which the SDK uses when the config has no
+// HTTPTransport. Keep the two in sync on SDK upgrades.
 // experimental/ssh/internal/client/releases.go (newHTTP11Transport) is another hand copy of the
 // same defaults, HTTP/1.1-only; check it too.
-func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
+func NewDefault(insecureSkipVerify bool) *http.Transport {
 	t := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
@@ -39,14 +40,20 @@ func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
 		IdleConnTimeout:       180 * time.Second,
 		TLSHandshakeTimeout:   30 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
-		HTTP2: &http.HTTP2Config{
-			SendPingTimeout: http2SendPingTimeout,
-			PingTimeout:     http2PingTimeout,
-		},
 	}
 	if insecureSkipVerify {
 		// The SDK only applies InsecureSkipVerify to its own transport, so we carry it over.
 		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the user opted in via skip_verify
+	}
+	return t
+}
+
+// newHealthCheckedTransport returns the SDK's default transport with the HTTP/2 health check.
+func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
+	t := NewDefault(insecureSkipVerify)
+	t.HTTP2 = &http.HTTP2Config{
+		SendPingTimeout: http2SendPingTimeout,
+		PingTimeout:     http2PingTimeout,
 	}
 	return t
 }

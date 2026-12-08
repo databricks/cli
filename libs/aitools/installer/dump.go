@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/skills"
 )
 
 // DumpSkillsToPath writes resolved skill files into destDir and returns the
@@ -17,13 +18,14 @@ import (
 // the cli-compat version pin, --skills cherry-picks, and --experimental exactly
 // as the agent install path does, since it reuses resolveSkills.
 func DumpSkillsToPath(ctx context.Context, src ManifestSource, destDir string, opts InstallOptions) (int, error) {
-	ref, explicit, err := getSkillsRef(ctx, true)
+	rel, err := skills.ResolveRelease(ctx, "", true)
 	if err != nil {
 		return 0, err
 	}
-	cmdio.LogString(ctx, "Using skills version "+DisplaySkillsVersion(ref))
+	WarnLookupFallback(ctx, rel)
+	cmdio.LogString(ctx, "Using skills version "+DisplaySkillsVersion(rel.Ref))
 
-	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, ref, !explicit)
+	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)
 	if err != nil {
 		return 0, err
 	}

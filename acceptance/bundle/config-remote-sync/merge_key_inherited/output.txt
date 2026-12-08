@@ -1,0 +1,158 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Created jobs.other_job
+Created jobs.rename_job
+Created pipelines.my_pipeline
+Files: 4 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit fields inherited through YAML merge keys
+
+=== Detect and save changes
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.other_job unapplied, listed below with their reasons.
+Left some changes to resources.jobs.rename_job unapplied, listed below with their reasons.
+Left some changes to resources.pipelines.my_pipeline unapplied, listed below with their reasons.
+Detected changes in 4 resource(s):
+
+Resource: resources.jobs.my_job
+  job_clusters[job_cluster_key='derived'].new_cluster.autoscale: add
+  job_clusters[job_cluster_key='derived'].new_cluster.num_workers: skip (the file does not write it where it is defined)
+  tasks[task_key='a_task'].timeout_seconds: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
+  tasks[task_key='b_task'].depends_on[task_key='a_task']: skip (the file does not write it where it is defined)
+  tasks[task_key='b_task'].depends_on[task_key='prep']: skip (the file does not write it where it is defined)
+  tasks[task_key='b_task'].max_retries: skip (the file does not write it where it is defined)
+  tasks[task_key='b_task'].min_retry_interval_millis: add
+  tasks[task_key='b_task'].notebook_task.base_parameters['added']: add
+  tasks[task_key='b_task'].notebook_task.base_parameters['input_file_name']: add
+  tasks[task_key='c_task'].depends_on[task_key='a_task']: skip (the file does not write it where it is defined)
+  tasks[task_key='c_task'].depends_on[task_key='setup']: skip (the file does not write it where it is defined)
+  tasks[task_key='c_task'].notebook_task.base_parameters['added']: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
+  tasks[task_key='prep']: skip (the file does not write it where it is defined)
+  tasks[task_key='setup']: remove
+  timeout_seconds: add
+
+Resource: resources.jobs.other_job
+  max_concurrent_runs: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
+  tasks[task_key='extra']: skip (the list it would be added to is shared through a YAML anchor)
+
+Resource: resources.jobs.rename_job
+  tasks[task_key='main']: skip (the file does not write it where it is defined)
+  tasks[task_key='main2']: skip (the file does not write it where it is defined)
+
+Resource: resources.pipelines.my_pipeline
+  clusters: skip (the file does not write it where it is defined)
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -29,4 +29,5 @@
+         my_job:
+           <<: [*job_overrides, *other_job]
++          timeout_seconds: 1200
+         rename_job:
+           tasks:
+@@ -56,4 +57,7 @@
+             spark_conf:
+               spark.speculation: "true"
++            autoscale:
++              max_workers: 2
++              min_workers: 1
+       tasks:
+         - task_key: prep
+@@ -61,8 +65,4 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/prep
+-        - task_key: setup
+-          job_cluster_key: base
+-          notebook_task:
+-            notebook_path: /Users/{{workspace_user_name}}/setup
+         - &base_task
+           task_key: a_task
+@@ -84,4 +84,7 @@
+               <<: *base_params
+               extra: b
++              added: b
++              input_file_name: ${var.input_b}
++          min_retry_interval_millis: 5000
+         - <<: *base_task
+           task_key: c_task
+
+>>> diff.py pipeline.yml.backup pipeline.yml
+
+=== Effective configuration after the sync
+{
+  "timeout_seconds": 1200,
+  "max_concurrent_runs": 4,
+  "task_keys": [
+    "a_task",
+    "b_task",
+    "c_task",
+    "prep"
+  ],
+  "b_task": {
+    "max_retries": 2,
+    "min_retry_interval_millis": 5000,
+    "depends_on": [
+      {
+        "task_key": "prep"
+      },
+      {
+        "task_key": "setup"
+      }
+    ],
+    "input_file_name": "other"
+  },
+  "c_task": {
+    "timeout_seconds": null,
+    "notebook_task": {
+      "base_parameters": {
+        "input_file_name": "original"
+      },
+      "notebook_path": "/Users/{{workspace_user_name}}/notebook"
+    }
+  }
+}
+
+=== Edit inherited fields with and without a target override supplying them
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.rename_job unapplied, listed below with their reasons.
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.rename_job
+  tasks[task_key='main'].max_retries: skip (the file does not write it where it is defined)
+  timeout_seconds: add
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -44,4 +44,5 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/notebook
++      timeout_seconds: 900
+     my_job:
+       timeout_seconds: 300
+json.resources.jobs.rename_job.tasks[0].max_retries = 1;
+json.resources.jobs.rename_job.timeout_seconds = 900;
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+  delete resources.jobs.other_job
+  delete resources.jobs.rename_job
+  delete resources.pipelines.my_pipeline
+
+This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
+  delete resources.pipelines.my_pipeline
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 4 deleted

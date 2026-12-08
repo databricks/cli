@@ -181,6 +181,51 @@ func TestLatestAttemptNumber(t *testing.T) {
 	assert.Equal(t, 2, latestAttemptNumber(run))
 }
 
+func TestRetryAndPreemptionCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		states          []jobs.RunResultState
+		wantRetries     int
+		wantPreemptions int
+	}{
+		{
+			name:            "preemptions then success",
+			states:          []jobs.RunResultState{resultStatePreempted, resultStatePreempted, resultStatePreempted, resultStatePreempted, jobs.RunResultStateSuccess},
+			wantPreemptions: 4,
+		},
+		{
+			name:            "preemptions and a failure then success",
+			states:          []jobs.RunResultState{resultStatePreempted, resultStatePreempted, jobs.RunResultStateFailed, jobs.RunResultStateSuccess},
+			wantRetries:     1,
+			wantPreemptions: 2,
+		},
+		{
+			name:        "ordinary failures then success",
+			states:      []jobs.RunResultState{jobs.RunResultStateFailed, jobs.RunResultStateFailed, jobs.RunResultStateSuccess},
+			wantRetries: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := &jobs.Run{}
+			for i, state := range tc.states {
+				run.Tasks = append(run.Tasks, jobs.RunTask{TaskKey: "train", AttemptNumber: i, State: &jobs.RunState{ResultState: state}})
+			}
+			retries, preemptions := retryAndPreemptionCounts(run)
+			assert.Equal(t, tc.wantRetries, retries)
+			assert.Equal(t, tc.wantPreemptions, preemptions)
+			data := buildGetData(run)
+			assert.Equal(t, len(tc.states)-1, data.AttemptNumber)
+			assert.Equal(t, tc.wantPreemptions, data.Preemptions)
+			if tc.wantPreemptions == 0 {
+				assert.Nil(t, data.Retries)
+			} else {
+				require.NotNil(t, data.Retries)
+				assert.Equal(t, tc.wantRetries, *data.Retries)
+			}
+		})
+	}
+}
+
 func TestExperimentName(t *testing.T) {
 	assert.Nil(t, experimentName(&jobs.Run{}))
 	assert.Nil(t, experimentName(&jobs.Run{Tasks: []jobs.RunTask{{}}}))
@@ -204,10 +249,14 @@ func TestReformatYAMLForDisplay(t *testing.T) {
 	// A single-line command is left as a plain scalar.
 	assert.Equal(t, "command: bash train.sh\n", reformatYAMLForDisplay([]byte("command: bash train.sh\n")))
 
-	// A multi-line value with trailing whitespace can't be a block literal, so the
-	// encoder falls back to a quoted style rather than emitting invalid YAML.
+	// Trailing whitespace on a line survives in a block literal.
 	got := reformatYAMLForDisplay([]byte("command: \"trailing space \\nsecond\"\n"))
-	assert.Equal(t, "command: \"trailing space \\nsecond\"\n", got)
+	assert.Equal(t, "command: |-\n  trailing space \n  second\n", got)
+
+	// A multi-line value with a control character can't be a block literal, so the
+	// encoder falls back to a quoted style rather than emitting invalid YAML.
+	got = reformatYAMLForDisplay([]byte("command: \"bell \\a\\nsecond\"\n"))
+	assert.Equal(t, "command: \"bell \\a\\nsecond\"\n", got)
 
 	// Unparseable content is returned unchanged.
 	assert.Equal(t, "\tnot: valid: yaml:", reformatYAMLForDisplay([]byte("\tnot: valid: yaml:")))
@@ -292,7 +341,9 @@ func TestTerminationReason(t *testing.T) {
 	assert.Equal(t, "task timed out", *reason)
 
 	assert.Nil(t, terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess, StateMessage: "done"}}))
-	assert.Nil(t, terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "cancelled"}}))
+	reason = terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "Run canceled by user"}})
+	require.NotNil(t, reason)
+	assert.Equal(t, "Run canceled by user", *reason)
 }
 
 func TestMaxRetries(t *testing.T) {

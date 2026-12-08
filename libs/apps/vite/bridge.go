@@ -263,7 +263,7 @@ func (vb *Bridge) ConnectToTunnelWithRetry(appDomain *url.URL) error {
 
 		lastErr = err
 
-		// Check if context is cancelled or stop signal received
+		// Check if context is canceled or stop signal received
 		select {
 		case <-vb.ctx.Done():
 			return vb.ctx.Err()
@@ -981,8 +981,6 @@ func (vb *Bridge) Start() error {
 	})
 
 	if !vb.autoApprove {
-		// Stop does not end the read, so it can outlive the command.
-		cmdio.MarkStdinReadInBackground()
 		go vb.readStdinLines(os.Stdin)
 	}
 

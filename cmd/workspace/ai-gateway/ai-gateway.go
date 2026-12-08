@@ -1562,10 +1562,9 @@ List skills.
 
   Arguments:
     PARENT: Name of the parent schema. Format: schemas/{catalog}.{schema}. Each
-      {...} component is capped at 255 characters individually.
-
-      Required: skill listing is schema-scoped, so parent must be set; an
-      unset or empty parent is rejected with INVALID_PARAMETER_VALUE.`
+      {...} component is capped at 255 characters individually. Required:
+      skill listing is schema-scoped, so parent must be set; an unset or empty
+      parent is rejected with INVALID_PARAMETER_VALUE.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1753,12 +1752,14 @@ func newUpdateModelProviderService() *cobra.Command {
       server derives the name on Create from parent and
       model_provider_service_id; it is required and immutable on Update, Get,
       and Delete.
-    UPDATE_MASK: Fields to update. Use config to replace the entire configuration. The
-      replacement must include every required field; any optional field you omit
-      is cleared. To preserve sibling fields, use one or more granular paths:
-      comment; config.provider to replace the active provider-specific value
-      (for example, config.openai; the mask path remains config.provider);
-      config.allow_all_targets, config.targets, config.forward_headers,
+    UPDATE_MASK: Fields to update. Use config to replace the configuration's supported
+      fields. The replacement must include every required field. Omitted
+      optional fields in the published schema are cleared, except for the
+      authentication binding behavior described below. To preserve sibling
+      fields, use granular paths: comment; config.provider to replace the
+      active provider-specific value (for example, config.openai; the mask
+      path remains config.provider); config.allow_all_targets,
+      config.targets, config.forward_headers,
       config.forward_query_parameters, config.forward_unmanaged_paths,
       config.rate_limits, config.pricing.default_discount_basis_points, or
       config.inference_table. For a pricing update, an explicitly empty
@@ -1868,13 +1869,13 @@ func newUpdateModelService() *cobra.Command {
       component is capped at 255 characters individually. The server derives the
       name on Create from parent and model_service_id; it is required and
       immutable on Update, Get, and Delete.
-    UPDATE_MASK: Fields to update. Use config to replace the entire configuration. The
-      replacement must include every required field; any optional field you omit
-      is cleared. To preserve sibling fields, use one or more granular paths:
-      comment, config.routing.destinations,
-      config.routing.fallback.destinations, config.rate_limits, or
-      config.inference_table. Intermediate paths such as config.routing and
-      config.routing.fallback are not supported.`
+    UPDATE_MASK: Fields to update. Use config to replace the configuration's supported
+      fields. The replacement must include every required field. Omitted
+      optional fields in the published schema are cleared. To preserve sibling
+      fields, use one or more granular paths: comment,
+      config.routing.destinations, config.routing.fallback.destinations,
+      config.rate_limits, or config.inference_table. Intermediate paths such
+      as config.routing and config.routing.fallback are not supported.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -1957,9 +1958,9 @@ func newUpdateSkill() *cobra.Command {
 Update a skill.
 
   Updates a skill. Only fields named in update_mask are changed; currently
-  only comment is supported. The resource name is immutable. Optionally supply
-  an etag to make the update conditional on the skill not having changed since
-  it was read. Bundle files, grants, tags, and ownership are unchanged.
+  comment is supported. The resource name is immutable. Optionally supply an
+  etag to make the update conditional on the skill not having changed since it
+  was read. Bundle files, grants, and tags are unchanged.
 
   To update the bundle, add, overwrite (overwrite=true), or delete files under
   /Skills/{catalog}/{schema}/{skill}/ with the Files API, then call

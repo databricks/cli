@@ -1,0 +1,20 @@
+# Without --key, generate derives the key from the resource's name.
+JOB_ID=$($CLI jobs create --json '{"name": "My ETL Job", "tasks": [{"task_key": "t", "existing_cluster_id": "c1", "spark_python_task": {"python_file": "dbfs:/x.py"}}]}' | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID_1
+trace $CLI bundle generate job --existing-job-id $JOB_ID
+trace $CLI bundle validate -o json | jq -c '.resources.jobs | keys'
+rm -rf resources
+
+# A name with no letters or digits gives no key.
+JOB_ID=$($CLI jobs create --json '{"name": "🚀", "tasks": [{"task_key": "t", "existing_cluster_id": "c1", "spark_python_task": {"python_file": "dbfs:/x.py"}}]}' | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID_2
+trace $CLI bundle generate job --existing-job-id $JOB_ID
+trace find.py '^resources/'
+trace musterr $CLI bundle validate
+rm -rf resources
+
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "🚀"}' | jq -r .pipeline_id)
+trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID
+trace find.py '^resources/'
+trace musterr $CLI bundle validate
+rm -rf resources

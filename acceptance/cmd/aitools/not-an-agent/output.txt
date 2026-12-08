@@ -1,0 +1,62 @@
+
+=== Claude Code is hinted, and its help has the skills footer
+
+>>> CLAUDECODE=1 [CLI] jobs list
+Before you work with Databricks, run: databricks skills list
+
+>>> CLAUDECODE=1 [CLI] fs --help
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill
+
+>>> CLAUDECODE=1 [CLI] --help
+
+Coding agents: run `databricks skills list` to find skills for the commands you use.
+
+=== With the variable set, no hint is printed
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] jobs list
+
+=== With the variable set, the User-Agent still carries the detected agent
+
+>>> print_requests.py --get //jobs
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID] interactive/none aitools-agent/none sdk-feature/pagination auth/pat agent/claude-code"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+
+=== Without the variable, the hint still shows on the same session
+
+>>> CLAUDECODE=1 [CLI] jobs list
+Before you work with Databricks, run: databricks skills list
+
+=== With the variable set, the help has no skills footer
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] fs --help
+  -t, --target string        bundle target to use (if applicable)
+
+Use "databricks fs [command] --help" for more information about a command.
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] --help
+
+Use "databricks [command] --help" for more information about a command.
+
+=== With the variable set, quickstart is still the agent variant
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] quickstart
+
+=== With the variable set, auto-install enable says it is still stopped here
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+DATABRICKS_NOT_AN_AGENT still stops it in this environment; unset it to let it run.
+
+=== A false value leaves the hints on
+
+>>> DATABRICKS_NOT_AN_AGENT=0 CODEX_CI=1 CODEX_THREAD_ID=thread-1 [CLI] jobs list
+Before you work with Databricks, run: databricks skills list

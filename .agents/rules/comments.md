@@ -1,17 +1,5 @@
 ---
 description: Comment conventions for source files
-globs:
-  - "**/*.go"
-  - "**/*.py"
-  - "**/*.pyi"
-  - "**/*.sh"
-  - "**/*.scala"
-  - "**/*.js"
-  - "**/*.java"
-  - "**/*.sql"
-  - "**/*.r"
-  - "**/*.yml"
-  - "**/*.yaml"
 paths:
   - "**/*.go"
   - "**/*.py"

@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
@@ -23,10 +24,15 @@ import (
 // is set, each resource is reported as soon as it is applied, so a long deploy shows
 // what it has done and a failing one still reports the resources it did apply. Nodes
 // run in parallel, so the lines come out in completion order, which varies per run.
-func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, reportApplied bool) {
+//
+// currentUser is the deploying principal's user name (workspace.current_user.userName). Create
+// recovery compares it with the creator of a Unity Catalog resource found after a failed create
+// request, so that a resource another user created under the same name is not taken over.
+func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
 	}
+	ctx = dresources.WithCurrentUser(ctx, currentUser)
 
 	// Read before the early return below so a malformed value is reported even when there is
 	// nothing to deploy.

@@ -227,7 +227,7 @@ def generate_type(namespace: str, ref: str, is_param: bool) -> GeneratedType:
         )
 
     if ref.startswith("#/$defs/map/"):
-        # Only dict[str, str] is modelled today; anything else (e.g. map/int,
+        # Only dict[str, str] is modeled today; anything else (e.g. map/int,
         # map/<object>) fails loudly instead.
         if ref != "#/$defs/map/string":
             raise ValueError(f"Unsupported map ref: {ref}")

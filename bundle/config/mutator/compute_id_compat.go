@@ -24,19 +24,47 @@ func (m *computeIdToClusterId) Apply(ctx context.Context, b *bundle.Bundle) diag
 
 	// The "compute_id" key is set; rewrite it to "cluster_id".
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		v, d := rewriteComputeIdToClusterId(v, dyn.NewPath(dyn.Key("bundle")), nil)
+		bundlePath := dyn.NewPath(dyn.Key("bundle"))
+		clusterIdSet := hasClusterId(v, bundlePath)
+		v, d := rewriteComputeIdToClusterId(v, bundlePath, nil)
+		if len(d) > 0 {
+			b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, "")
+		}
+		if clusterIdSet {
+			b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, "")
+		}
 		diags = diags.Extend(d)
 
 		// Check if the "compute_id" key is set in any target overrides.
 		return dyn.MapByPattern(v, dyn.NewPattern(dyn.Key("targets"), dyn.AnyKey()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			clusterIdSet := hasClusterId(v, dyn.Path{})
 			v, d := rewriteComputeIdToClusterId(v, dyn.Path{}, p)
-			diags = diags.Extend(d)
+			// Errors fail the load now; only the warning waits for target selection.
+			if d.HasError() {
+				diags = diags.Extend(d)
+				return v, nil
+			}
+			if len(d) > 0 {
+				b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, p[1].Key())
+				if b.TargetComputeIdWarnings == nil {
+					b.TargetComputeIdWarnings = make(map[string]diag.Diagnostics)
+				}
+				b.TargetComputeIdWarnings[p[1].Key()] = d
+			}
+			if clusterIdSet {
+				b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, p[1].Key())
+			}
 			return v, nil
 		})
 	})
 
 	diags = diags.Extend(diag.FromErr(err))
 	return diags
+}
+
+func hasClusterId(v dyn.Value, p dyn.Path) bool {
+	clusterId, err := dyn.GetByPath(v, p.Append(dyn.Key("cluster_id")))
+	return err == nil && clusterId.Kind() != dyn.KindInvalid
 }
 
 // rewriteComputeIdToClusterId rewrites p.compute_id to p.cluster_id in v; prefix is the

@@ -1,6 +1,7 @@
 package localenv
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -820,5 +821,90 @@ func TestRangesDisjoint(t *testing.T) {
 	for _, tc := range cases {
 		assert.Equalf(t, tc.disjoint, rangesDisjoint(tc.user, tc.env),
 			"rangesDisjoint(%q,%q): %s", tc.user, tc.env, tc.why)
+	}
+}
+
+func TestMemberConstraintsWarnings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"no tool.uv", "[project]\nname = \"a\"\n", false},
+		{"empty list", "[project]\nname = \"a\"\n\n[tool.uv]\nconstraint-dependencies = []\n", false},
+		{"user pins", "[project]\nname = \"a\"\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n", true},
+		{"invalid TOML", "[project\n", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := memberConstraintsWarnings([]byte(tc.in), "bundles/a/pyproject.toml", "pyproject.toml")
+			if tc.want {
+				assert.Equal(t, []string{WarnUvMemberConstraintsIgnored}, codes(got))
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
+}
+
+func TestUserConstraintsReplacedWarnings(t *testing.T) {
+	const head = "[project]\nname = \"a\"\n\n"
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
+	tests := []struct {
+		name     string
+		in       string
+		wantPins string
+	}{
+		{
+			name: "no tool.uv",
+			in:   head,
+		},
+		{
+			name: "empty list",
+			in:   head + "[tool.uv]\nconstraint-dependencies = []\n",
+		},
+		{
+			name:     "user pins",
+			in:       head + "[tool.uv]\nconstraint-dependencies = [\"foo==1\", \"pandas<3\"]\n",
+			wantPins: `"foo==1"`,
+		},
+		{
+			name:     "user pins beside other keys",
+			in:       head + "[tool.uv]\npackage = false\nconstraint-dependencies = [\n    \"foo==1\",\n    \"bar<2\",\n]\n",
+			wantPins: `"foo==1", "bar<2"`,
+		},
+		{
+			name: "user pins all in the managed list, up to surrounding spaces",
+			in:   head + "[tool.uv]\nconstraint-dependencies = [\" pandas<3 \"]\n",
+		},
+		{
+			name: "managed block from an earlier run",
+			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
+		},
+		{
+			// The line-based merge does not see a dotted key, so it keeps it and
+			// appends a second [tool.uv] table. The merged file does not parse, and
+			// no pin is named as removed.
+			name: "dotted key under [tool]",
+			in:   head + "[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
+		},
+		{
+			name: "invalid TOML",
+			in:   head + "broken =\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			merged, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true})
+			require.NoError(t, err)
+			got := userConstraintsReplacedWarnings([]byte(tc.in), merged, "pyproject.toml")
+			if tc.wantPins == "" {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, WarnUvUserConstraintsReplaced, got[0].Code)
+			assert.Equal(t, "the environment's list replaces constraint-dependencies in pyproject.toml, which removes these pins: "+tc.wantPins+" (a real run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", got[0].Message)
+		})
 	}
 }

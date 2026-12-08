@@ -40,10 +40,13 @@ const (
 	SkipReasonClusterPolicyReadFailed       = "cluster_policy_read_failed"
 	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
 	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
+	SkipReasonConfigOnlyFields              = "config_only_fields"
+	SkipReasonUnappliedChanges              = "unapplied_changes"
 )
 
 // SkippedChange identifies a resource left unchanged because its remote changes
-// could not be classified safely, or whose remote permissions could not be read.
+// could not be classified safely, whose remote permissions could not be read, or
+// with a change left unapplied, such as one that would drop fields only the config sets.
 type SkippedChange struct {
 	ResourceKey string `json:"resourceKey"`
 	Reason      string `json:"reason"`
@@ -61,6 +64,10 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: no permission to read them.", s.ResourceKey)
 	case SkipReasonPermissionsReadFailed:
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
+	case SkipReasonConfigOnlyFields:
+		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
+	case SkipReasonUnappliedChanges:
+		return fmt.Sprintf("Left some changes to %s unapplied, listed below with their reasons.", s.ResourceKey)
 	default:
 		return fmt.Sprintf("Left %s unchanged: cluster policy %s could not be read: %s", s.ResourceKey, s.PolicyID, s.Error)
 	}
@@ -114,7 +121,9 @@ func WriteResult(out io.Writer, jsonOutput bool, stats *Stats, files []FileChang
 		}
 		if len(files) == 0 && len(skipped) > 0 {
 			_, _ = fmt.Fprintln(out, "No changes could be synced.")
-			return nil
+			if len(changes) == 0 {
+				return nil
+			}
 		}
 		_, _ = io.WriteString(out, FormatTextOutput(changes))
 		_, _ = out.Write([]byte{'\n'})

@@ -16,7 +16,6 @@ type TestingT interface {
 	Fatal(args ...any)
 	Fatalf(format string, args ...any)
 
-	Skip(args ...any)
 	Skipf(format string, args ...any)
 
 	FailNow()
