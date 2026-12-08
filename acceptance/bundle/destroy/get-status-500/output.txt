@@ -2,8 +2,19 @@
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default/files...
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A nonempty pregraph error does not print a zero summary
+
+>>> musterr env DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=invalid [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default
+
+Error: invalid DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT="invalid": expected a non-negative number of seconds
+
 
 === A 500 on the root path get-status is retried
 
@@ -15,3 +26,29 @@ The following resources will be deleted:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default
 
 Destroy: 1 deleted
+
+=== An empty destroy still prints its zero summary after file cleanup fails
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default
+
+Error: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/delete
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Destroy: 0 deleted
+
+=== Retry the empty destroy cleanup
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted

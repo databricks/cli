@@ -59,3 +59,157 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Save a recreate plan before another actor deletes the app
+
+>>> update_file.py databricks.yml name: test-app-deleted-out-of-band name: test-app-replacement
+
+>>> [CLI] bundle plan -o json
+
+>>> plan_filter.py
+{
+  "plan_version": [PLAN_VERSION],
+  "cli_version": "[CLI_VERSION]",
+  "lineage": "test-lineage",
+  "serial": 2,
+  "plan": {
+    "resources.apps.myapp": {
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "config": {
+            "env": [
+              {
+                "name": "RELEASE",
+                "value": "v2"
+              }
+            ]
+          },
+          "description": "",
+          "name": "test-app-replacement",
+          "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app"
+        }
+      },
+      "changes": {
+        "app_status": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": {
+            "message": "App status is unavailable.",
+            "state": "UNAVAILABLE"
+          }
+        },
+        "compute_size": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "MEDIUM"
+        },
+        "compute_status": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": {
+            "message": "App compute is stopped.",
+            "state": "STOPPED"
+          }
+        },
+        "config": {
+          "action": "skip",
+          "reason": "no active deployment",
+          "old": {
+            "env": [
+              {
+                "name": "RELEASE",
+                "value": "v2"
+              }
+            ]
+          },
+          "new": {
+            "env": [
+              {
+                "name": "RELEASE",
+                "value": "v2"
+              }
+            ]
+          }
+        },
+        "forward_user_access_token": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": true
+        },
+        "id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "1000"
+        },
+        "lifecycle": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": {
+            "started": false
+          }
+        },
+        "name": {
+          "action": "recreate",
+          "reason": "id_field",
+          "old": "test-app-deleted-out-of-band",
+          "new": "test-app-replacement",
+          "remote": "test-app-deleted-out-of-band"
+        },
+        "service_principal_client_id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[UUID]"
+        },
+        "service_principal_id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": [SERVICE_PRINCIPAL_ID]
+        },
+        "service_principal_name": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "app-test-app-deleted-out-of-band"
+        },
+        "source_code_path": {
+          "action": "skip",
+          "reason": "spec:input_only",
+          "old": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app",
+          "new": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app",
+          "remote": ""
+        },
+        "url": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "test-app-deleted-out-of-band-123.cloud.databricksapps.com"
+        }
+      }
+    }
+  }
+}
+
+>>> [CLI] apps delete test-app-deleted-out-of-band
+{
+  "name": ""
+}
+
+=== Apply the saved plan without attributing terminal teardown to this delete
+
+>>> [CLI] bundle deploy --plan .databricks/recreate-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
+Recreated apps.myapp
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --summary //apps
+GET /api/2.0/apps/test-app-deleted-out-of-band
+GET /api/2.0/apps/test-app-deleted-out-of-band
+GET /api/2.0/apps/test-app-deleted-out-of-band
+DELETE /api/2.0/apps/test-app-deleted-out-of-band
+DELETE /api/2.0/apps/test-app-deleted-out-of-band
+GET /api/2.0/apps/test-app-deleted-out-of-band
+POST /api/2.0/apps no_compute=true
+GET /api/2.0/apps/test-app-replacement
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

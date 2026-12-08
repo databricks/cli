@@ -150,7 +150,9 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
+	deleteAttempts := 0
 	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	deleted := d.Adapter.HasDoDelete() && err == nil
@@ -160,7 +162,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
-		deleted = true
+		deleted = deleteAttempts > 1
 	}
 
 	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete

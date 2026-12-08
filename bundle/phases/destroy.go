@@ -130,7 +130,7 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 // logDestroySummary reports completed deletions and failed attempts.
 // Called even on error, since partial deletions may have succeeded.
 func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
-	if logdiag.HasError(ctx) && !plan.HasAttempted() {
+	if len(plan.Plan) > 0 && logdiag.HasError(ctx) && !plan.HasAttempted() {
 		return
 	}
 

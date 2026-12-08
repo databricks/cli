@@ -2,8 +2,20 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 trace $CLI bundle deploy
 
+title "A nonempty pregraph error does not print a zero summary"
+trace musterr env DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=invalid $CLI bundle destroy --auto-approve 2>&1 | contains.py "!Destroy:"
+
 # Destroy first checks that the bundle root path exists. A 500 from that read (seen on cloud as
 # "unexpected EOF" when the connection is cut) is retried instead of failing the destroy.
 title "A 500 on the root path get-status is retried"
 fault.py "GET /api/2.0/workspace/get-status" 500 0 1
+trace $CLI bundle destroy --auto-approve
+
+title "An empty destroy still prints its zero summary after file cleanup fails"
+envsubst < databricks-empty.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+fault.py --body-contains "/.bundle/destroy-get-status-500-$UNIQUE_NAME/default" "POST /api/2.0/workspace/delete" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve 2>&1 | contains.py "Destroy: 0 deleted" "Fault injected by test."
+
+title "Retry the empty destroy cleanup"
 trace $CLI bundle destroy --auto-approve
