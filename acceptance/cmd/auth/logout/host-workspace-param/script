@@ -13,6 +13,10 @@ account_id = acc-1
 workspace_id = 1002
 auth_type = databricks-cli
 
+[classic]
+host = https://classic.test
+auth_type = databricks-cli
+
 [__settings__]
 default_profile = ws1
 ENDCFG
@@ -31,6 +35,11 @@ cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
       "access_token": "ws2-token",
       "token_type": "Bearer",
       "expiry": "2099-01-01T00:00:00Z"
+    },
+    "classic": {
+      "access_token": "classic-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
     }
   }
 }
@@ -38,6 +47,9 @@ ENDCACHE
 
 title "Two workspaces on one host: the URL names workspace 1002 (profile ws2)"
 trace $CLI auth logout "https://spog.test?o=1002" --auto-approve --delete
+
+title "A profile with only a host still matches the browser URL of its workspace"
+trace $CLI auth logout "https://classic.test/?o=2001" --auto-approve --delete
 
 title "Profiles left"
 grep '^\[' "./home/.databrickscfg"
