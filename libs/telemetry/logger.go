@@ -498,9 +498,13 @@ func marshalLogs(logs []protos.FrontendLog) ([]string, error) {
 // errAfterDeadline marks err as a timeout when ctx's deadline has passed. The
 // SDK's rate limiter fails a request whose deadline has passed with its own
 // error, which does not wrap context.DeadlineExceeded, while ctx is not done
-// yet because its timer has not fired.
+// yet because its timer has not fired (cmd/air's stoppedWaiting handles the
+// same case). A server response or a context error keeps its own identity.
 func errAfterDeadline(ctx context.Context, err error) error {
-	if errors.Is(err, context.DeadlineExceeded) {
+	if _, ok := errors.AsType[*apierr.APIError](err); ok {
+		return err
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err
 	}
 	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {

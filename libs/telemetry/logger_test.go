@@ -660,10 +660,11 @@ func TestSendContextBoundsTokenAcquisition(t *testing.T) {
 // yet, as a context is between its deadline and its timer firing.
 type pastDeadlineContext struct {
 	context.Context
+	deadline time.Time
 }
 
-func (pastDeadlineContext) Deadline() (time.Time, bool) {
-	return time.Now().Add(-time.Millisecond), true
+func (c pastDeadlineContext) Deadline() (time.Time, bool) {
+	return c.deadline, true
 }
 
 // A request made after the deadline fails in the SDK's rate limiter before it
@@ -672,17 +673,60 @@ func TestRequestAfterDeadlineIsTimeout(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	cfg := &config.Config{Host: server.URL, Token: "token"}
-	ctx := pastDeadlineContext{t.Context()}
+	ctx := pastDeadlineContext{Context: t.Context(), deadline: time.Now().Add(-time.Second)}
 
 	err := Send(ctx, cfg, testFeedbackLog())
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.True(t, NotSent(err))
 
 	uploadCtx := WithNewLogger(ctx)
+	uploadCtx = env.Set(uploadCtx, disableEnvVar, "")
+	uploadCtx = env.Set(uploadCtx, timeoutEnvVar, "")
 	Log(uploadCtx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
 	uploadCtx = cmdctx.SetConfigUsed(uploadCtx, cfg)
 	err = Upload(uploadCtx, protos.ExecutionContext{})
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestErrAfterDeadline(t *testing.T) {
+	past := pastDeadlineContext{Context: t.Context(), deadline: time.Now().Add(-time.Second)}
+	limiterErr := errors.New("failed in rate limiter")
+	apiErr := &apierr.APIError{StatusCode: 403}
+	tests := []struct {
+		name        string
+		ctx         context.Context
+		err         error
+		wantTimeout bool
+	}{
+		{
+			name:        "error after the deadline",
+			ctx:         past,
+			err:         limiterErr,
+			wantTimeout: true,
+		},
+		{
+			name: "error before the deadline",
+			ctx:  t.Context(),
+			err:  limiterErr,
+		},
+		{
+			name: "server response after the deadline",
+			ctx:  past,
+			err:  apiErr,
+		},
+		{
+			name: "cancellation after the deadline",
+			ctx:  past,
+			err:  context.Canceled,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := errAfterDeadline(tc.ctx, tc.err)
+			assert.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.wantTimeout, errors.Is(err, context.DeadlineExceeded))
+		})
+	}
 }
 
 // TestUploadUsesConfigSetByCommand checks that the upload authenticates with the config the command set, in place of the
