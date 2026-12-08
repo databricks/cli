@@ -3,7 +3,6 @@ package filer
 import (
 	"errors"
 	"io/fs"
-	"path/filepath"
 )
 
 // fileAlreadyExistsError is returned when attempting to write a file at a path
@@ -13,7 +12,7 @@ type fileAlreadyExistsError struct {
 }
 
 func (err fileAlreadyExistsError) Error() string {
-	return "file already exists: " + filepath.ToSlash(err.path)
+	return "file already exists: " + err.path
 }
 
 func (err fileAlreadyExistsError) Is(other error) bool {
@@ -32,7 +31,7 @@ func (err fileDoesNotExistError) Is(other error) bool {
 }
 
 func (err fileDoesNotExistError) Error() string {
-	return "file does not exist: " + filepath.ToSlash(err.path)
+	return "file does not exist: " + err.path
 }
 
 // noSuchDirectoryError is returned when attempting to write a file to a path
@@ -43,7 +42,7 @@ type noSuchDirectoryError struct {
 }
 
 func (err noSuchDirectoryError) Error() string {
-	return "no such directory: " + filepath.ToSlash(err.path)
+	return "no such directory: " + err.path
 }
 
 func (err noSuchDirectoryError) Is(other error) bool {
@@ -57,7 +56,7 @@ type notADirectory struct {
 }
 
 func (err notADirectory) Error() string {
-	return "not a directory: " + filepath.ToSlash(err.path)
+	return "not a directory: " + err.path
 }
 
 func (err notADirectory) Is(other error) bool {
@@ -71,7 +70,7 @@ type notAFile struct {
 }
 
 func (err notAFile) Error() string {
-	return "not a file: " + filepath.ToSlash(err.path)
+	return "not a file: " + err.path
 }
 
 func (err notAFile) Is(other error) bool {
@@ -86,7 +85,7 @@ type directoryNotEmptyError struct {
 }
 
 func (err directoryNotEmptyError) Error() string {
-	return "directory not empty: " + filepath.ToSlash(err.path)
+	return "directory not empty: " + err.path
 }
 
 func (err directoryNotEmptyError) Is(other error) bool {
@@ -124,7 +123,7 @@ type permissionError struct {
 }
 
 func (err permissionError) Error() string {
-	return "access denied: " + filepath.ToSlash(err.path)
+	return "access denied: " + err.path
 }
 
 func (err permissionError) Is(other error) bool {
