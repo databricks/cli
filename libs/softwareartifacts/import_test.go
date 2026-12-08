@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/common/environment"
 	"github.com/databricks/databricks-sdk-go/config"
 	sdkauth "github.com/databricks/databricks-sdk-go/config/experimental/auth"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -30,6 +32,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/partial"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -169,7 +172,7 @@ func TestPushKeepsDigest(t *testing.T) {
 			want, err := partial.Digest(tt.source)
 			require.NoError(t, err)
 
-			got, err := push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+			got, err := push(t.Context(), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)})
 			require.NoError(t, err)
 
 			registryImage := dar.host + "/main.training.cuda:13.4.1"
@@ -206,7 +209,7 @@ func TestPushOverwritesExistingTag(t *testing.T) {
 	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
 	require.NoError(t, remote.Push(srcRef, img))
 
-	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	_, err = push(t.Context(), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)})
 	require.NoError(t, err)
 
 	want, err := img.Digest()
@@ -233,7 +236,7 @@ func TestPushGetsTokenForEachRequest(t *testing.T) {
 		}
 		return &oauth2.Token{AccessToken: "token-2"}, nil
 	})
-	_, err = push(t.Context(), srcRef, testNames, dar.host, tokens)
+	_, err = push(t.Context(), srcRef, testNames, destination{host: dar.host, tokens: tokens})
 	require.NoError(t, err)
 
 	assert.Contains(t, dar.authorizations(dar.host, ""), basicAuthorization("oauthtoken", "token-1"))
@@ -262,7 +265,7 @@ func TestPushReadsSourceCredentialsFromDockerConfig(t *testing.T) {
 			databricksConfigBefore, err := os.ReadFile(databricksConfig)
 			require.NoError(t, err)
 
-			_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+			_, err = push(t.Context(), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)})
 			require.NoError(t, err)
 
 			dockerConfigAfter, err := os.ReadFile(dockerConfig)
@@ -284,7 +287,7 @@ func TestPushSendsTokenOnlyToDARHost(t *testing.T) {
 	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
 	require.NoError(t, remote.Push(srcRef, index))
 
-	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	_, err = push(t.Context(), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)})
 	require.NoError(t, err)
 
 	token := basicAuthorization("oauthtoken", darToken)
@@ -299,17 +302,120 @@ func TestPushSendsTokenOnlyToDARHost(t *testing.T) {
 	}
 }
 
-func TestPushWrapsErrorWithDestination(t *testing.T) {
-	isolateHome(t)
-	src := newTestRegistry(t, nil)
-	dar := newTestRegistry(t, acceptBasic("oauthtoken", "another-token"))
-	img, err := random.Image(1024, 1)
-	require.NoError(t, err)
-	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
-	require.NoError(t, remote.Push(srcRef, img))
+func TestPushErrors(t *testing.T) {
+	const limitsURL = "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
+	const limitsLink = "If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: " + limitsURL
+	const accessError = `the identity of profile "dev" has no access to schema main.training in Databricks Artifact Registry: `
+	for _, tt := range []struct {
+		name       string
+		newDAR     func(*testing.T) string
+		wantStatus int
+		wantAccess bool
+	}{
+		{
+			name:       "401 from DAR",
+			newDAR:     func(t *testing.T) string { return newTestRegistry(t, acceptBasic("oauthtoken", "another-token")).host },
+			wantStatus: http.StatusUnauthorized,
+			wantAccess: true,
+		},
+		{
+			name:       "403 from DAR",
+			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusForbidden, 0) },
+			wantStatus: http.StatusForbidden,
+			wantAccess: true,
+		},
+		{
+			name:       "413 from DAR",
+			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusRequestEntityTooLarge, 0) },
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "403 from a storage host",
+			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, 0, http.StatusForbidden) },
+			wantStatus: http.StatusForbidden,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			src := newTestRegistry(t, nil)
+			img, err := random.Image(1024, 1)
+			require.NoError(t, err)
+			srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+			require.NoError(t, remote.Push(srcRef, img))
+			darHost := tt.newDAR(t)
 
-	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
-	assert.ErrorContains(t, err, "push image "+dar.host+"/main.training.cuda:13.4.1: ")
+			_, err = push(t.Context(), srcRef, testNames, destination{
+				host:      darHost,
+				tokens:    staticTokens(darToken),
+				identity:  `profile "dev"`,
+				limitsURL: limitsURL,
+			})
+			require.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: ")
+			transportErr, ok := errors.AsType[*transport.Error](err)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantStatus, transportErr.StatusCode)
+			if tt.wantAccess {
+				assert.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: "+accessError)
+				assert.NotContains(t, err.Error(), limitsLink)
+				return
+			}
+			assert.ErrorContains(t, err, limitsLink)
+			assert.NotContains(t, err.Error(), accessError)
+		})
+	}
+}
+
+// newRejectingRegistry starts a registry that answers each blob upload start with darStatus.
+// With darStatus 0, it moves each upload to a storage host that answers with storageStatus.
+func newRejectingRegistry(t *testing.T, darStatus, storageStatus int) string {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(storageStatus)
+	}))
+	t.Cleanup(storage.Close)
+	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v2/":
+		case r.Method == http.MethodHead:
+			w.WriteHeader(http.StatusNotFound)
+		case darStatus != 0:
+			w.WriteHeader(darStatus)
+		default:
+			w.Header().Set("Location", storage.URL+"/upload")
+			w.WriteHeader(http.StatusAccepted)
+		}
+	}))
+	t.Cleanup(dar.Close)
+	return dar.Listener.Addr().String()
+}
+
+func TestProfileOrHost(t *testing.T) {
+	assert.Equal(t, `profile "dev"`, profileOrHost(&config.Config{Profile: "dev", Host: "https://workspace.test"}))
+	assert.Equal(t, "host https://workspace.test", profileOrHost(&config.Config{Host: "https://workspace.test"}))
+}
+
+func TestDARLimitationsURL(t *testing.T) {
+	tests := []struct {
+		cloud environment.Cloud
+		want  string
+	}{
+		{
+			cloud: environment.CloudAWS,
+			want:  "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations",
+		},
+		{
+			cloud: environment.CloudAzure,
+			want:  "https://learn.microsoft.com/azure/databricks/artifact-registry/?accept=text/markdown#limitations",
+		},
+		{
+			cloud: environment.CloudGCP,
+			want:  "https://docs.databricks.com/gcp/en/artifact-registry/index.md#limitations",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.cloud), func(t *testing.T) {
+			assert.Equal(t, tt.want, darLimitationsURL(&config.Config{Cloud: tt.cloud}))
+		})
+	}
 }
 
 func TestDARTransportRefusesDARCredentialsForOtherHosts(t *testing.T) {
@@ -402,7 +508,7 @@ func TestPushRefusesDARCredentialsForBearerRealmOnAnotherHost(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := push(t.Context(), parseReference(t, tt.source), testNames, darHost, staticTokens(darToken))
+			_, err := push(t.Context(), parseReference(t, tt.source), testNames, destination{host: darHost, tokens: staticTokens(darToken)})
 			require.ErrorContains(t, err, "refusing to send Databricks Artifact Registry credentials to "+realmHost)
 			assert.NotContains(t, err.Error(), darToken)
 		})

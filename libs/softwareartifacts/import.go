@@ -12,11 +12,13 @@ import (
 	"github.com/databricks/cli/libs/dockercredentials"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	sdkauth "github.com/databricks/databricks-sdk-go/config/experimental/auth"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
 
 // oauthAuthTypes are the auth types that give a Databricks OAuth token, the only token DAR accepts.
@@ -48,7 +50,12 @@ func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*
 	if err != nil {
 		return nil, err
 	}
-	return push(ctx, src, n, host, w.Config.GetTokenSource())
+	return push(ctx, src, n, destination{
+		host:      host,
+		tokens:    w.Config.GetTokenSource(),
+		identity:  profileOrHost(w.Config),
+		limitsURL: darLimitationsURL(w.Config),
+	})
 }
 
 func checkAuthType(authType string) error {
@@ -76,27 +83,41 @@ func registryHost(ctx context.Context, w *databricks.WorkspaceClient) (string, e
 	return dockercredentials.RegistryHost(workspaceID, summary.Region, w.Config.Host)
 }
 
-func push(ctx context.Context, src name.Reference, n names, host string, tokens sdkauth.TokenSource) (*Result, error) {
+type destination struct {
+	host      string
+	tokens    sdkauth.TokenSource
+	identity  string
+	limitsURL string
+}
+
+func profileOrHost(cfg *config.Config) string {
+	if cfg.Profile != "" {
+		return fmt.Sprintf("profile %q", cfg.Profile)
+	}
+	return "host " + cfg.Host
+}
+
+func push(ctx context.Context, src name.Reference, n names, d destination) (*Result, error) {
 	repository := n.catalog + "." + n.schema + "." + n.artifact
 	unityCatalogImage := repository + ":" + n.tag
-	dst, err := name.NewTag(host + "/" + unityCatalogImage)
+	dst, err := name.NewTag(d.host + "/" + unityCatalogImage)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination image: %w", err)
 	}
 	// A failed push of a nested index returns before its sibling uploads end, so stop them when push returns.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	keychain := authn.NewMultiKeychain(darKeychain{host: host, tokens: tokens}, authn.DefaultKeychain)
+	keychain := authn.NewMultiKeychain(darKeychain{host: d.host, tokens: d.tokens}, authn.DefaultKeychain)
 	options := []remote.Option{
 		remote.WithContext(ctx),
 		remote.WithAuthFromKeychain(keychain),
 		remote.WithUserAgent(useragent.FromContext(ctx)),
 	}
-	guard := remote.WithTransport(darTransport{host: host, inner: remote.DefaultTransport})
+	guard := remote.WithTransport(darTransport{host: d.host, inner: remote.DefaultTransport})
 	readOptions := options
 	// The keychain gives DAR credentials to the source read only for a source on the DAR host. A source on another
 	// host, such as the DAR of another workspace, can have oauthtoken credentials of its own in the Docker config.
-	if src.Context().RegistryStr() == host {
+	if src.Context().RegistryStr() == d.host {
 		readOptions = append(readOptions, guard)
 	}
 	desc, err := remote.Get(src, readOptions...)
@@ -105,7 +126,7 @@ func push(ctx context.Context, src name.Reference, n names, host string, tokens 
 	}
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest stays the same.
 	if err := remote.Push(dst, desc, append(options, guard)...); err != nil {
-		return nil, fmt.Errorf("push image %s: %w", dst, err)
+		return nil, pushError(err, dst, n, d)
 	}
 	return &Result{
 		Name:              "software-artifacts/" + repository,
@@ -113,6 +134,30 @@ func push(ctx context.Context, src name.Reference, n names, host string, tokens 
 		RegistryImage:     dst.String(),
 		Digest:            desc.Digest.String(),
 	}, nil
+}
+
+func pushError(err error, dst name.Tag, n names, d destination) error {
+	// Only DAR answers for the schema. A 401 or 403 from a storage host,
+	// such as an expired signed URL, is not about access.
+	if terr, ok := errors.AsType[*transport.Error](err); ok && terr.Request.URL.Host == d.host &&
+		(terr.StatusCode == http.StatusUnauthorized || terr.StatusCode == http.StatusForbidden) {
+		return fmt.Errorf("push image %s: the identity of %s has no access to schema %s.%s in Databricks Artifact Registry: %w", dst, d.identity, n.catalog, n.schema, err)
+	}
+	// DAR sets and may change its own limits, so the error links them.
+	// The text does not blame size, because a push can fail for many reasons.
+	return fmt.Errorf("push image %s: %w. If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: %s", dst, err, d.limitsURL)
+}
+
+// darLimitationsURL returns the DAR limitations docs for the workspace's cloud.
+func darLimitationsURL(cfg *config.Config) string {
+	switch {
+	case cfg.IsAzure():
+		return "https://learn.microsoft.com/azure/databricks/artifact-registry/?accept=text/markdown#limitations"
+	case cfg.IsGcp():
+		return "https://docs.databricks.com/gcp/en/artifact-registry/index.md#limitations"
+	default:
+		return "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
+	}
 }
 
 type darKeychain struct {
