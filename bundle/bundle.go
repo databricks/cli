@@ -25,7 +25,6 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -525,16 +524,6 @@ func (b *Bundle) SyncMode() config.SyncMode {
 // IsImmutableFolder reports whether bundle files and artifacts are deployed as an immutable snapshot.
 func (b *Bundle) IsImmutableFolder() bool {
 	return b.SyncMode() == config.SyncModeImmutable
-}
-
-// ResolveImmutableFilePath resolves workspace.file_path against the deployed state when files are
-// deployed as an immutable snapshot, because the snapshot path is known only after deployment. It
-// does nothing for other sync modes. An unresolved reference stays in workspace.file_path.
-func (b *Bundle) ResolveImmutableFilePath() error {
-	if !b.IsImmutableFolder() {
-		return nil
-	}
-	return b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, dyn.MustPathFromString("workspace.file_path"))
 }
 
 // IsSourceLinkedDeployment reports whether deployed resources reference the source files in the
