@@ -52,7 +52,7 @@ Follow `.github/PULL_REQUEST_TEMPLATE.md` exactly. Use its section headings (`##
 Aim for under 1,500 characters; over 3,000 is too long for a change one reviewer reads in one sitting. What each section holds:
 
 - **Changes**: the user-visible behavior changes (commands, flags, config fields, output), a few bullets. Internal changes get one line, not a file-by-file walk.
-- **Why**: the reason or the linked issue, in one or two sentences. Add one line for each decision a reviewer must agree with, or limit a user must know, that the code doesn't show, for example "a saved plan applies the deploy-time secret, not the plan-time one".
+- **Why**: the reason or the linked issue, in one or two sentences. Add one line for each decision a reviewer must agree with, or limit a user must know, that the code doesn't show.
 - **Tests**: which tests cover the change and the one fact that shows it works. Don't list every test, command or CI job: CI and the Regression test report show that.
 
 A description is too long when it:
@@ -60,8 +60,7 @@ A description is too long when it:
 - restates the diff or walks through case-by-case logic (that belongs in code comments or tests);
 - lists every test, fixture or command that was run;
 - grew a paragraph per review round;
-- carries self-review logs, review findings, coverage tables or "not covered" inventories (post them as a PR comment if a reviewer needs them);
-- promises compatibility nobody needs, such as loading files written by another CLI version.
+- carries self-review logs, review findings, coverage tables or "not covered" inventories (post them as a PR comment if a reviewer needs them).
 
 A description is wrong when a claim no longer matches the code (a removed helper, a gap that was fixed, an approach a later commit changed) or the diff has a user-visible change it doesn't mention. After every review round or fix commit, rewrite the description as a whole so it describes the PR as it is now. Never append.
 
