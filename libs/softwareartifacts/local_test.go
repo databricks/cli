@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/databricks/cli/internal/testutil"
@@ -57,7 +58,7 @@ func TestPushLocalImageKeepsTheExportedConfig(t *testing.T) {
 			got, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
 			require.NoError(t, err)
 
-			assert.Equal(t, "Reading "+localSource+" from the local Docker image store (linux/arm64/v8)\n", stderr.String())
+			assert.Equal(t, "Exporting "+localSource+" from the local Docker image store\nReading "+localSource+" from the local Docker image store (linux/arm64/v8)\n", stderr.String())
 			pushed, err := remote.Image(parseReference(t, got.RegistryImage), darAuth())
 			require.NoError(t, err)
 			pushedConfig, err := pushed.ConfigName()
@@ -162,23 +163,30 @@ func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
 func TestPushFailsWhenTheDaemonCannotBeUsed(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
-		host    func(*testing.T) string
+		store   func(*testing.T) *localStore
 		wantErr string
 	}{
 		{
 			name:    "permission denied on the socket",
-			host:    deniedSocket,
+			store:   func(t *testing.T) *localStore { return daemonStore(t, deniedSocket(t)) },
 			wantErr: "permission denied",
 		},
 		{
 			name:    "host name does not resolve",
-			host:    func(*testing.T) string { return "tcp://docker.invalid:2375" },
+			store:   func(t *testing.T) *localStore { return daemonStore(t, "tcp://docker.invalid:2375") },
 			wantErr: "lookup docker.invalid",
+		},
+		{
+			name: "second dial gets no answer",
+			store: func(t *testing.T) *localStore {
+				store, _ := redialStore(t, closedPort(), nil)
+				return store
+			},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateHome(t)
-			store := daemonStore(t, tt.host(t))
+			store := tt.store(t)
 			var stderr bytes.Buffer
 			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
 
@@ -190,6 +198,63 @@ func TestPushFailsWhenTheDaemonCannotBeUsed(t *testing.T) {
 			assert.Empty(t, stderr.String(), "the import read the registry")
 		})
 	}
+}
+
+func TestPushDialsAgainOnlyWithoutAProxy(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		host         func(*testing.T) string
+		noProxy      string
+		wantFallback bool
+	}{
+		{name: "HTTP_PROXY applies to a TCP daemon", host: func(*testing.T) string { return "tcp://docker.invalid:2375" }},
+		{name: "NO_PROXY names the TCP daemon", host: func(*testing.T) string { return "tcp://docker.invalid:2375" }, noProxy: "docker.invalid", wantFallback: true},
+		{name: "HTTP_PROXY does not apply to a socket", host: staleSocket, wantFallback: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			src := newTestRegistry(t, nil)
+			img, err := random.Image(1024, 1)
+			require.NoError(t, err)
+			srcRef := parseReference(t, src.host+"/"+localSource)
+			require.NoError(t, remote.Push(srcRef, img))
+			dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+			// The second dial is refused, so the import reads the registry when it dials again.
+			store, daemon := redialStore(t, tt.host(t), refusedDial())
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+			ctx = env.Set(ctx, "http_proxy", "")
+			ctx = env.Set(ctx, "HTTP_PROXY", "http://proxy.test:3128")
+			ctx = env.Set(ctx, "no_proxy", "")
+			ctx = env.Set(ctx, "NO_PROXY", tt.noProxy)
+			n := localNames()
+			n.source = srcRef.String()
+
+			_, err = push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store)
+
+			if tt.wantFallback {
+				require.NoError(t, err)
+				assert.Equal(t, 1, daemon.dials)
+				assert.Equal(t, "Reading "+srcRef.String()+" from its registry\n", stderr.String())
+				return
+			}
+			assert.ErrorContains(t, err, ". Fix access to Docker, or pass --pull to read the image from its registry")
+			assert.Zero(t, daemon.dials)
+			assert.Empty(t, stderr.String(), "the import read the registry")
+		})
+	}
+}
+
+func TestDialDaemonEndsAtTheProbeTimeout(t *testing.T) {
+	// The test context outlives the probe, so a dial that ignores probeTimeout ends only with the test context.
+	ctx, cancel := context.WithTimeout(t.Context(), probeTimeout+10*time.Second)
+	defer cancel()
+	start := time.Now()
+
+	err := dialDaemon(ctx, &redialDaemon{})
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(start), probeTimeout+5*time.Second)
 }
 
 func TestPushFailsOnOtherDaemonErrors(t *testing.T) {
@@ -504,10 +569,43 @@ func platformImage(t *testing.T, platform v1.Platform) v1.Image {
 
 // daemonStore has a real Moby client for host.
 func daemonStore(t *testing.T, host string) *localStore {
+	return &localStore{client: daemonClient(t, host), endpoint: dockerEndpoint{host: host}}
+}
+
+func daemonClient(t *testing.T, host string) *client.Client {
 	c, err := client.New(client.WithHost(host))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, c.Close()) })
-	return &localStore{client: c, endpoint: dockerEndpoint{host: host}}
+	return c
+}
+
+// redialDaemon is a real Moby client whose second dial fails with dialErr, or gets no answer when dialErr is nil.
+type redialDaemon struct {
+	*client.Client
+	dialErr error
+	dials   int
+}
+
+func (d *redialDaemon) Dialer() func(context.Context) (net.Conn, error) {
+	return func(ctx context.Context) (net.Conn, error) {
+		d.dials++
+		if d.dialErr != nil {
+			return nil, d.dialErr
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+}
+
+// redialStore is a store whose daemon at host is a redialDaemon.
+func redialStore(t *testing.T, host string, dialErr error) (*localStore, *redialDaemon) {
+	daemon := &redialDaemon{Client: daemonClient(t, host), dialErr: dialErr}
+	return &localStore{client: daemon, endpoint: dockerEndpoint{host: host}}, daemon
+}
+
+// refusedDial is the error of a dial to an address where nothing listens.
+func refusedDial() error {
+	return &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", connectionRefused)}
 }
 
 // closedPort returns a TCP endpoint where nothing listens.

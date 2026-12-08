@@ -6,19 +6,27 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/moby/moby/client"
+	"golang.org/x/net/http/httpproxy"
 )
 
 const exportFilePattern = "databricks-software-artifacts-import-*.tar"
+
+// probeTimeout bounds the second dial to the daemon. A refused connection fails at once, but a dial to a busy named
+// pipe retries until its context ends.
+const probeTimeout = 2 * time.Second
 
 // dockerClient is the part of the Moby client that the import uses.
 type dockerClient interface {
@@ -85,15 +93,14 @@ func lookUpLocal(ctx context.Context, store *localStore, src name.Reference) (lo
 	case cerrdefs.IsNotFound(err):
 		return localImage{notFound: true}, nil
 	case client.IsErrConnectionFailed(err):
-		// The Moby client drops the cause of a refused connection, so dial again to find out if a daemon runs.
-		dialErr := dialDaemon(ctx, store.client)
-		if errors.Is(dialErr, os.ErrNotExist) || errors.Is(dialErr, connectionRefused) {
-			return localImage{unreachable: fmt.Errorf("no Docker daemon runs at %s: %w", store.endpoint, dialErr)}, nil
+		if cause := noDaemonCause(ctx, store, err); cause != nil {
+			return localImage{unreachable: fmt.Errorf("no Docker daemon runs at %s: %w", store.endpoint, cause)}, nil
 		}
 		return localImage{}, fmt.Errorf("connect to the Docker daemon at %s: %w. Fix access to Docker, or pass --pull to read the image from its registry", store.endpoint, err)
 	case err != nil:
 		return localImage{}, fmt.Errorf("inspect %s in the local Docker image store: %w", src, err)
 	}
+	cmdio.LogString(ctx, fmt.Sprintf("Exporting %s from the local Docker image store", src))
 	tempFile, err := exportImage(ctx, store.client, src)
 	if err != nil {
 		return localImage{tempFile: tempFile}, err
@@ -111,8 +118,57 @@ func lookUpLocal(ctx context.Context, store *localStore, src name.Reference) (lo
 	return localImage{image: img, tempFile: tempFile}, nil
 }
 
+// noDaemonCause returns why no daemon runs at the endpoint of store, or nil when a daemon can run there but cannot be
+// used. connErr is the connection failure of the Moby client.
+func noDaemonCause(ctx context.Context, store *localStore, connErr error) error {
+	// The Moby client keeps the cause of a missing socket or named pipe.
+	if errors.Is(connErr, os.ErrNotExist) {
+		return connErr
+	}
+	// A direct dial does not show why a request through a proxy failed.
+	if usesProxy(ctx, store.endpoint.host) {
+		return nil
+	}
+	// The Moby client drops the cause of a refused connection, so dial again to read it.
+	if err := dialDaemon(ctx, store.client); errors.Is(err, connectionRefused) {
+		return err
+	}
+	return nil
+}
+
+// usesProxy reports whether the Moby client sends its requests to the daemon at host through an HTTP proxy. Its
+// transport uses http.ProxyFromEnvironment for a tcp:// endpoint, and this reads the same settings through libs/env.
+func usesProxy(ctx context.Context, host string) bool {
+	daemonURL, err := url.Parse(host)
+	if err != nil || daemonURL.Scheme != "tcp" {
+		return false
+	}
+	daemonURL.Scheme = "http"
+	config := httpproxy.Config{
+		HTTPProxy:  firstEnv(ctx, "http_proxy", "HTTP_PROXY"),
+		HTTPSProxy: firstEnv(ctx, "https_proxy", "HTTPS_PROXY"),
+		NoProxy:    firstEnv(ctx, "no_proxy", "NO_PROXY"),
+		CGI:        env.Get(ctx, "REQUEST_METHOD") != "",
+	}
+	proxy, err := config.ProxyFunc()(daemonURL)
+	// An invalid proxy setting also fails the request of the transport.
+	return err != nil || proxy != nil
+}
+
+// firstEnv returns the value of the first of keys that is set, in the order of httpproxy.FromEnvironment.
+func firstEnv(ctx context.Context, keys ...string) string {
+	for _, key := range keys {
+		if value := env.Get(ctx, key); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 // dialDaemon connects to the daemon of c and closes the connection. It returns the error of the connection.
 func dialDaemon(ctx context.Context, c dockerClient) error {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	conn, err := c.Dialer()(ctx)
 	if err != nil {
 		return err
