@@ -25,7 +25,7 @@
 /acceptance/localenv/                   @databricks/eng-deco-cli @databricks/eng-deco-ax
 
 # SSH tunnel
-/experimental/ssh/                      @databricks/eng-deco-cli @databricks/eng-deco-ax
+/libs/ssh/                              @databricks/eng-deco-cli @databricks/eng-deco-ax
 /experimental/ssh/sandbox/              @databricks/eng-deco-cli @databricks/eng-sandbox
 /acceptance/ssh/                        @databricks/eng-deco-cli @databricks/eng-deco-ax
 
