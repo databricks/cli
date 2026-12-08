@@ -241,23 +241,13 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
 			}
-			// Check for overflow after parsing
-			converted := reflect.ValueOf(val).Convert(targetType)
-			if converted.Int() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
-			}
-			return converted, nil
+			return convertNumeric(reflect.ValueOf(val), targetType)
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 			val, err := strconv.ParseUint(str, 10, 64)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
 			}
-			// Check for overflow after parsing
-			converted := reflect.ValueOf(val).Convert(targetType)
-			if converted.Uint() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
-			}
-			return converted, nil
+			return convertNumeric(reflect.ValueOf(val), targetType)
 		case reflect.Float32, reflect.Float64:
 			val, err := strconv.ParseFloat(str, 64)
 			if err != nil {
@@ -281,7 +271,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		return valueVal, nil
 	}
 
-	// Numeric conversions must not silently truncate, wrap or round.
+	// Conversions to integer kinds must not silently truncate or wrap (see convertNumeric).
 	if isNumericKind(valueType.Kind()) && isNumericKind(targetType.Kind()) {
 		return convertNumeric(valueVal, targetType)
 	}
@@ -336,9 +326,13 @@ func isNumericKind(k reflect.Kind) bool {
 	}
 }
 
-// convertNumeric converts between numeric kinds and fails instead of losing data,
-// following the rules of libs/dyn/convert (normalizeInt). Unlike normalizeFloat,
-// any conversion to a float kind is allowed, even when it rounds or overflows.
+// convertNumeric converts between numeric kinds. A conversion to an integer kind fails when
+// the value is not an integer or does not fit, instead of truncating or wrapping it: both
+// deploy a different number than the one referenced. A conversion to a float kind is allowed
+// even when it rounds: float fields hold values such as prices and fractions, which are
+// rounded to the nearest float when the YAML is parsed anyway, and the result is within one
+// unit in the last place, unlike an integer truncated by up to one unit.
+// libs/dyn/convert's normalizeInt and normalizeFloat warn about the same cases instead.
 func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Value, error) {
 	dstKind := targetType.Kind()
 	zero := reflect.New(targetType).Elem()
@@ -381,7 +375,7 @@ func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Va
 			break
 		}
 		if math.IsNaN(f) || f != math.Trunc(f) {
-			return reflect.Value{}, fmt.Errorf("cannot set %v to %s: precision loss", f, dstKind)
+			return reflect.Value{}, fmt.Errorf("value %v is not an integer", f)
 		}
 		// Bounds are powers of two, so they are exact in float64.
 		bits := float64(targetType.Bits())

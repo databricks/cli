@@ -52,13 +52,13 @@ func TestSetNumericConversion(t *testing.T) {
 			name:  "int from fractional float",
 			path:  "i",
 			value: 1.9,
-			err:   "cannot set 1.9 to int: precision loss",
+			err:   "value 1.9 is not an integer",
 		},
 		{
 			name:  "int from NaN",
 			path:  "i",
 			value: math.NaN(),
-			err:   "cannot set NaN to int: precision loss",
+			err:   "value NaN is not an integer",
 		},
 		{
 			name:  "int from +Inf",
@@ -260,7 +260,7 @@ func TestSetNumericConversion(t *testing.T) {
 			name:  "ptr int from fractional float",
 			path:  "pi",
 			value: 1.9,
-			err:   "cannot set 1.9 to int: precision loss",
+			err:   "value 1.9 is not an integer",
 		},
 		{
 			name:  "ptr int32 from overflowing int64",
