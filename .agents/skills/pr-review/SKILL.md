@@ -59,10 +59,12 @@ are the conflicted files: the tree holds conflict markers or one side's
 version for them, so compare each at `<reviewed-sha>`, `$BASE` and `$TARGET`
 instead of trusting the diff. Without a conflict, an empty PR-only diff means
 only the base moved.
-A hunk in a file outside `git diff --name-only "$BASE" "$TARGET"` is not new
-code from the author: the PR leaves that file as `$BASE` has it, so the hunk
-is a change the author dropped or, on a stacked PR, the parent's change. If
-the reviewed commit is gone after a force-push, run
+A hunk in a file outside `git diff --no-renames --name-only "$BASE"
+"$TARGET"` is not new code from the author: the PR leaves that file as
+`$BASE` has it, so the hunk is a change the author dropped or, on a stacked
+PR, the parent's change. Keep `--no-renames`: rename detection lists only the
+new name, so a file the PR deletes would drop out.
+If the reviewed commit is gone after a force-push, run
 `git fetch origin <reviewed-sha>` first. After the passes, check each
 earlier ask was answered or addressed, as step 5 under Before printing says.
 Re-check the description against the new commits.
