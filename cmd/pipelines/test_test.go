@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/testserver"
 	databricks "github.com/databricks/databricks-sdk-go"
@@ -298,6 +299,43 @@ func TestRelativeTestID(t *testing.T) {
 	assert.Equal(t, "tests/test_a.py::test_x", relativeTestID("/Users/someone/orders/", id))
 	assert.Equal(t, id, relativeTestID("/Workspace/Users/someone/other", id))
 	assert.Equal(t, id, relativeTestID("", id))
+}
+
+func TestBundleJUnitFolder(t *testing.T) {
+	// Immutable deployment keeps bundleFilesRoot empty (so terminal IDs stay copy-pasteable
+	// /Workspace paths) while resolving the snapshot's full_path for stable JUnit classnames.
+	b := &bundle.Bundle{}
+	b.Config.Workspace.SyncMode = config.SyncModeImmutable
+	b.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{
+		State: map[string]dstate.ResourceEntry{
+			resources.SnapshotKey: {
+				ID:    "deployed-snapshot",
+				State: []byte(`{"full_path":"/Workspace/Users/u/.snapshots/abc/snapshot"}`),
+			},
+		},
+	})
+	assert.Empty(t, bundleFilesRoot(b))
+	folder := bundleJUnitFolder(b)
+	assert.Equal(t, "/Workspace/Users/u/.snapshots/abc/snapshot/files", folder)
+	target := testTarget{projectFolder: bundleFilesRoot(b), junitFolder: folder}
+	id := "/Workspace/Users/u/.snapshots/abc/snapshot/files/tests/test_orders.py::test_backfill"
+	assert.Equal(t, id, target.shortTestID(id))
+	className, caseName := junitCaseName(relativeTestID(target.junitProjectFolder(), id))
+	assert.Equal(t, "tests.test_orders", className)
+	assert.Equal(t, "test_backfill", caseName)
+
+	// Missing snapshot in state falls back to "" rather than leaking the unresolved "${...}" string.
+	empty := &bundle.Bundle{}
+	empty.Config.Workspace.SyncMode = config.SyncModeImmutable
+	empty.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	empty.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{})
+	assert.Empty(t, bundleJUnitFolder(empty))
+
+	// Non-immutable deployment returns workspace.file_path directly.
+	regular := &bundle.Bundle{}
+	regular.Config.Workspace.FilePath = "/Workspace/Users/someone/.bundle/orders/dev/files"
+	assert.Equal(t, "/Workspace/Users/someone/.bundle/orders/dev/files", bundleJUnitFolder(regular))
 }
 
 // The wait reads events from the last timestamp, where a later event can share that timestamp,
