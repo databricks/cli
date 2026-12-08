@@ -373,15 +373,27 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 }
 
 func TestResolveNeedsBothPromptPaths(t *testing.T) {
-	testCases := map[string]func(*ServiceListRefJSON){
-		"no named_id_fields": func(l *ServiceListRefJSON) { l.NamedIDFields = nil },
-		"no name_path":       func(l *ServiceListRefJSON) { l.NamedIDFields.NamePath = nil },
-		"no id_path":         func(l *ServiceListRefJSON) { l.NamedIDFields.IDPath = nil },
+	testCases := []struct {
+		name   string
+		change func(*ServiceListRefJSON)
+	}{
+		{
+			name:   "no named_id_fields",
+			change: func(l *ServiceListRefJSON) { l.NamedIDFields = nil },
+		},
+		{
+			name:   "no name_path",
+			change: func(l *ServiceListRefJSON) { l.NamedIDFields.NamePath = nil },
+		},
+		{
+			name:   "no id_path",
+			change: func(l *ServiceListRefJSON) { l.NamedIDFields.IDPath = nil },
+		},
 	}
-	for name, change := range testCases {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
 			s := testService()
-			change(s.List)
+			tc.change(s.List)
 			err := (&CommandsBlock{Services: []*ServiceJSON{s}}).Resolve()
 			assert.EqualError(t, err, "service Widgets: named_id_map WidgetNameToIdMap has "+
 				"no named_id_fields with a name_path and an id_path")

@@ -72,7 +72,8 @@ type NamedIDFieldsJSON struct {
 }
 
 // ServiceListRefJSON is the slimmed view of a service's List method that the
-// template reads via $.List (NamedIdMap, IsLegacyEmptyRequest, Request).
+// template reads via $.List (NamedIdMap, IsLegacyEmptyRequest, Request), with
+// NamedIDFields, which the modular planner reads for the name prompt.
 type ServiceListRefJSON struct {
 	NamedIdMap           *NamedIdMapJSON    `json:"named_id_map,omitempty"`
 	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
