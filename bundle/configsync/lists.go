@@ -144,7 +144,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			i++
 		default:
 			addedIndices = append(addedIndices, j)
-			if holdsPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
+			if takesPlaintextCredential(resourceKey, structpath.NewIndex(listPath, i), remote[j]) {
 				return nil, false, nil
 			}
 			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
@@ -214,11 +214,12 @@ func sameElement(config, remote any, edits elementEdits) bool {
 	return configMap["name"] != nil && reflect.DeepEqual(configMap["name"], remoteMap["name"])
 }
 
-// holdsPlaintextCredential reports whether value, a remote element at path, holds an object
-// that takes a credential in a *_plaintext field, such as an external model's openai_config. The
-// API never returns such a field, and which credentials the object needs depends on how it
-// authenticates, so whether it can be deployed as the API returns it cannot be told.
-func holdsPlaintextCredential(resourceKey string, path *structpath.PathNode, value any) bool {
+// takesPlaintextCredential reports whether value, the remote value at path, is in or holds an
+// object that takes a credential in a *_plaintext field, such as an external model's
+// openai_config. The API never returns such a field, and which credentials the object needs
+// depends on how it authenticates, so whether it can be deployed as the API returns it cannot be
+// told.
+func takesPlaintextCredential(resourceKey string, path *structpath.PathNode, value any) bool {
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
@@ -226,10 +227,17 @@ func holdsPlaintextCredential(resourceKey string, path *structpath.PathNode, val
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			key, ok := rule.Field.StringKey()
-			if !ok || !strings.HasSuffix(key, "_plaintext") || !isNestedPattern(path, rule.Field) {
+			if !ok || !strings.HasSuffix(key, "_plaintext") {
 				continue
 			}
-			for _, object := range valuesAt(value, rule.Field.Parent().AsSlice()[path.Len():]) {
+			parent := rule.Field.Parent()
+			if path.HasPatternPrefix(parent) {
+				return true
+			}
+			if !isNestedPattern(path, parent) {
+				continue
+			}
+			for _, object := range valuesAt(value, parent.AsSlice()[path.Len():]) {
 				if _, ok := object.(map[string]any); ok {
 					return true
 				}
@@ -303,7 +311,7 @@ func editElement(resourceKey string, path *structpath.PathNode, config, remote a
 		case err != nil:
 			return err
 		case change == nil:
-		case change.dropsConfigOnlyFields:
+		case change.dropsConfigOnlyFields, takesPlaintextCredential(resourceKey, path, change.Value):
 			edits.dropsConfigOnlyFields = true
 		case change.elements != nil:
 			edits.changes = append(edits.changes, change.elements...)

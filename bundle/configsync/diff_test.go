@@ -540,6 +540,30 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// The UI replaced a's secret reference with a plaintext key, which the API does not return.
+			name:        "served entity's credential removed in the UI while another one is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}, "burst_scaling_enabled": true},
+				},
+				Remote: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{}}},
+					map[string]any{"name": "b", "entity_name": "m", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{}}},
+					map[string]any{"name": "b", "entity_name": "m", "workload_size": "Small"},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
 			// Shifting every trigger up one would take fewer edits, and move each condition to
 			// another trigger.
 			name:        "first trigger removed in the UI while the config sets input-only conditions",
