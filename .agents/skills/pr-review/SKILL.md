@@ -209,9 +209,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      cannot tell: a unit test, a test it did not select, a released fix, a
      fix with several parts (the main column reverts them all at once), or
      a fix in the harness, which is anything the CLI binary is not built
-     from: `acceptance/` code and scripts (`internal/`, `bin/`,
-     `script.prepare`), `python/` (the databricks-bundles wheel),
-     `libs/testdiff`, `libs/testserver`, `libs/testproxy`. The report swaps
+     from, or a package that a harness helper also links: `acceptance/`
+     code and scripts (`internal/`, `bin/`, `script.prepare`), `python/`
+     (the databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
+     `libs/testproxy`, and `libs/aitools/mcp/agentconfig`, which
+     `internal/fakeagent` links. The report swaps
      only the CLI binary, so for a harness fix restore only the fix's hunks
      from `BASE` and keep the tests: some `acceptance/bin` helpers carry
      their doctests (`task doctest`) in the same file.
