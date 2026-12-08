@@ -81,24 +81,13 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 	}
 	deploymentID := db.StateDB.DeploymentID
 	if deploymentID == "" {
-		dep := metadata.Deployment()
-		dep.InitialParentPath = b.Config.Workspace.StatePath
-		created, err := w.BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+		deploymentID, err = createDeployment(ctx, b, metadata)
 		if err != nil {
-			deploymentID = recoverCreatedDeployment(ctx, b, err)
-			if deploymentID == "" {
-				return fmt.Errorf("failed to create deployment: %w", err)
-			}
-		} else {
-			// The id is the workspace node the server makes under the parent path.
-			deploymentID, err = dms.DeploymentIDFromName(created.Name)
-			if err != nil {
-				return fmt.Errorf("failed to create deployment: %w", err)
-			}
+			return err
 		}
 		db.StateDB.DeploymentID = deploymentID
 	} else if mask := metadata.StaleFields(current); mask != "" {
-		_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Deployment, error) {
+		_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Deployment, error) {
 			return w.BundleDeployments.UpdateDeployment(ctx, bundledeployments.UpdateDeploymentRequest{
 				Name:       dms.DeploymentName(deploymentID),
 				Deployment: dms.DeploymentUpdate(metadata, mask),
@@ -140,16 +129,9 @@ func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr e
 // deleteDeployment deletes the deployment record. A retry that finds it missing succeeds: the
 // earlier attempt may have deleted it before its response was lost.
 func deleteDeployment(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string) error {
-	retried := false
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
-		err := w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
-		if retried && apierr.IsMissing(err) {
-			return struct{}{}, nil
-		}
-		retried = true
-		return struct{}{}, err
+	return retry.Delete(ctx, apierr.IsMissing, func() error {
+		return w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
 	})
-	return err
 }
 
 // prepareDeploymentHistory creates history metadata and a version after approval.
@@ -202,7 +184,6 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 	if len(staged) == 0 && !db.StateDB.IsDeploymentMetadataService() {
 		return nil
 	}
-	w := b.WorkspaceClient(ctx)
 	deploymentID := db.StateDB.DeploymentID
 	// This run's version follows the one the state is anchored to, which is empty for the first.
 	// InitializeOperationBuffer moves the anchor below, so callers afterwards read the created
@@ -214,9 +195,41 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 		previousVersionID = strconv.Itoa(previous)
 	}
 
-	// The server rejects this unless the version number exceeds last_version_id and
-	// previous_version_id matches it, which is what makes claiming the number up front
-	// safe: a deploy that took it in the meantime is reported, not overwritten.
+	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previousVersionID, versionType, staged)
+	if err != nil {
+		return err
+	}
+	log.Infof(ctx, "Created deployment version: deployment=%s version=%s", deploymentID, version.VersionId)
+
+	db.StateDB.InitializeOperationBuffer(ctx, deploymentID, versionID, len(staged))
+	return nil
+}
+
+// createDeployment registers the deployment under the bundle's state path and returns its id,
+// which is the workspace node the server makes there. A create whose response was lost may still
+// have created it, so a failed create looks the deployment up before giving up.
+func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
+	dep := metadata.Deployment()
+	dep.InitialParentPath = b.Config.Workspace.StatePath
+	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+	if err != nil {
+		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
+			return deploymentID, nil
+		}
+		return "", fmt.Errorf("failed to create deployment: %w", err)
+	}
+	deploymentID, err := dms.DeploymentIDFromName(created.Name)
+	if err != nil {
+		return "", fmt.Errorf("failed to create deployment: %w", err)
+	}
+	return deploymentID, nil
+}
+
+// createHistoryVersion claims versionID under the deployment with the given staged operations.
+// The server rejects this unless the version number exceeds last_version_id and
+// previous_version_id matches it, which is what makes claiming the number up front
+// safe: a run that took it in the meantime is reported, not overwritten.
+func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID string, versionID int, previousVersionID string, versionType dms.VersionType, staged []bundledeployments.StagedOperation) (*bundledeployments.Version, error) {
 	var gitInfo *bundledeployments.GitInfo
 	if git := b.Config.Bundle.Git; git.Branch != "" || git.Commit != "" || git.OriginURL != "" {
 		gitInfo = &bundledeployments.GitInfo{
@@ -225,7 +238,7 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 			OriginUrl: git.OriginURL,
 		}
 	}
-	version, err := w.BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
+	version, err := b.WorkspaceClient(ctx).BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
 		VersionId: strconv.Itoa(versionID),
 		Version: bundledeployments.Version{
@@ -237,12 +250,9 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("failed to create deployment version: %w", err)
+		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
-	log.Infof(ctx, "Created deployment version: deployment=%s version=%s", deploymentID, version.VersionId)
-
-	db.StateDB.InitializeOperationBuffer(ctx, deploymentID, versionID, len(staged))
-	return nil
+	return version, nil
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted
@@ -266,19 +276,32 @@ func logDeploymentVersion(ctx context.Context, b *bundle.Bundle) {
 	cmdio.LogString(ctx, "Current Deployment Version: "+workspaceurls.DeploymentURL(*baseURL, deploymentID, version))
 }
 
-// deploymentMetadata describes the bundle this deploy came from and where it
-// landed, mirroring what bundle/deploy/metadata computes for the metadata file.
-func deploymentMetadata(b *bundle.Bundle) (dms.Metadata, error) {
+// deploymentMetadataForBind describes the bundle and workspace without deployed file metadata.
+// Bind uses it only to create a deployment: updating an existing one with it would clear file_path.
+func deploymentMetadataForBind(b *bundle.Bundle) dms.Metadata {
 	p := dms.Metadata{
 		DisplayName: b.Config.Bundle.Name,
 		TargetName:  b.Config.Bundle.Target,
 		Mode:        deploymentModeToSDK(b.Config.Bundle.Mode),
+		Workspace: &bundledeployments.WorkspaceInfo{
+			RootPath: b.Config.Workspace.RootPath,
+		},
 	}
+	// Only a deploy from a Databricks Git folder has one; a local worktree does not.
+	// bundle_root_path is relative to it, so the service requires both or neither.
+	if b.WorktreeRoot != nil && strings.HasPrefix(b.WorktreeRoot.Native(), "/Workspace/") {
+		p.Workspace.GitFolderPath = b.WorktreeRoot.Native()
+		p.Workspace.BundleRootPath = b.Config.Bundle.Git.BundleRootPath
+	}
+	return p
+}
 
-	ws := &bundledeployments.WorkspaceInfo{
-		RootPath: b.Config.Workspace.RootPath,
-		FilePath: b.Config.Workspace.FilePath,
-	}
+// deploymentMetadata describes the bundle this deploy came from and where it
+// landed, mirroring what bundle/deploy/metadata computes for the metadata file.
+func deploymentMetadata(b *bundle.Bundle) (dms.Metadata, error) {
+	p := deploymentMetadataForBind(b)
+	ws := p.Workspace
+	ws.FilePath = b.Config.Workspace.FilePath
 	// With an immutable folder, file_path is a reference to the snapshot, which only
 	// resolves once the snapshot is uploaded. Its path is already known from the staged zip.
 	if b.IsImmutableFolder() {
@@ -294,13 +317,6 @@ func deploymentMetadata(b *bundle.Bundle) (dms.Metadata, error) {
 		ws.FilePath = b.SyncRootPath
 		ws.SourceLinked = true
 	}
-	// Only a deploy from a Databricks Git folder has one; a local worktree does not.
-	// bundle_root_path is relative to it, so the service requires both or neither.
-	if b.WorktreeRoot != nil && strings.HasPrefix(b.WorktreeRoot.Native(), "/Workspace/") {
-		ws.GitFolderPath = b.WorktreeRoot.Native()
-		ws.BundleRootPath = b.Config.Bundle.Git.BundleRootPath
-	}
-	p.Workspace = ws
 	return p, nil
 }
 

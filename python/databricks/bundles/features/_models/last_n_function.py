@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
-from databricks.bundles.core._variable import VariableOr
+from databricks.bundles.core._variable import VariableOr, VariableOrOptional
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -33,6 +33,13 @@ class LastNFunction:
     [Private Preview] The number of values to return.
     """
 
+    ignore_nulls: VariableOrOptional[bool] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] When true, rows whose input is NULL are skipped.
+    """
+
     @classmethod
     def from_dict(cls, value: "LastNFunctionDict") -> "Self":
         return _transform(cls, value)
@@ -56,6 +63,13 @@ class LastNFunctionDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] The number of values to return.
+    """
+
+    ignore_nulls: VariableOrOptional[bool]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] When true, rows whose input is NULL are skipped.
     """
 
 

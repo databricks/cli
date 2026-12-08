@@ -50,6 +50,11 @@ type ServerOptions struct {
 	UsagePolicyID string
 	// KeepDetachedProcesses prevents idle shutdown while detached processes are running.
 	KeepDetachedProcesses bool
+	// BaseEnvironment, EnvironmentVersion and Accelerator the serverless job was submitted with.
+	// Persisted to metadata.json so reconnects can tell what environment the running server has.
+	BaseEnvironment    string
+	EnvironmentVersion int
+	Accelerator        string
 	// The directory to store sshd configuration
 	ConfigDir string
 	// The name of the secrets scope to use for client and server keys
@@ -93,6 +98,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		ClusterID:             opts.ClusterID,
 		UsagePolicyID:         opts.UsagePolicyID,
 		KeepDetachedProcesses: opts.KeepDetachedProcesses,
+		BaseEnvironment:       opts.BaseEnvironment,
+		EnvironmentVersion:    opts.EnvironmentVersion,
+		Accelerator:           opts.Accelerator,
+		EnvironmentRecorded:   opts.Serverless,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {

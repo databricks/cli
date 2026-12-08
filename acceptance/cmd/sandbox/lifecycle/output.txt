@@ -1,0 +1,159 @@
+
+>>> [CLI] sandbox status sandboxes/[SANDBOX_ID] --json
+{
+  "name": "sandboxes/[SANDBOX_ID]",
+  "display_name": "my-project-[UNIQUE_NAME]",
+  "status": {
+    "state": "SANDBOX_STATE_RUNNING"
+  },
+  "spec": {
+    "compute": {
+      "inactivity_timeout": "600s"
+    }
+  }
+}
+
+>>> [CLI] sandbox config [SANDBOX_ID] --idle-timeout 15m
+
+  id         [SANDBOX_ID]
+  name       my-project-[UNIQUE_NAME]
+  autostop   15m
+
+
+>>> [CLI] sandbox config [SANDBOX_ID] --name renamed-project-[UNIQUE_NAME]
+
+  id         [SANDBOX_ID]
+  name       renamed-project-[UNIQUE_NAME]
+  autostop   15m
+
+
+>>> [CLI] sandbox config [SANDBOX_ID] --no-autostop
+
+  id         [SANDBOX_ID]
+  name       renamed-project-[UNIQUE_NAME]
+  autostop   never
+
+
+>>> [CLI] sandbox config [SANDBOX_ID] --no-autostop=false
+
+  id         [SANDBOX_ID]
+  name       renamed-project-[UNIQUE_NAME]
+  autostop   10m
+
+
+>>> [CLI] sandbox stop [SANDBOX_ID]
+  ✓ Stopping [SANDBOX_ID]
+
+>>> [CLI] sandbox start sandboxes/[SANDBOX_ID]
+  ✓ Started [SANDBOX_ID]
+
+>>> [CLI] sandbox start [SANDBOX_ID]
+  ✓ Already running [SANDBOX_ID]
+
+>>> retry --until "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
+[
+  {
+    "name": "sandboxes/[SANDBOX_ID]",
+    "display_name": "renamed-project-[UNIQUE_NAME]",
+    "status": {
+      "state": "SANDBOX_STATE_RUNNING"
+    },
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+]
+
+>>> [CLI] sandbox delete [SANDBOX_ID] --auto-approve
+  ✓ Removed [SANDBOX_ID] (default cleared)
+
+>>> retry --until-not "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
+[]
+
+>>> retry --expect-exit-code 1 [CLI] sandbox status [SANDBOX_ID]
+Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows available IDs
+
+>>> print_requests.py //sandboxes
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project-[UNIQUE_NAME]",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]",
+  "q": {
+    "update_mask": "spec.compute.inactivity_timeout"
+  },
+  "body": {
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "900s"
+      }
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]",
+  "q": {
+    "update_mask": "display_name"
+  },
+  "body": {
+    "display_name": "renamed-project-[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]",
+  "q": {
+    "update_mask": "spec.compute.inactivity_timeout"
+  },
+  "body": {
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "0s"
+      }
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]",
+  "q": {
+    "update_mask": "spec.compute.inactivity_timeout"
+  },
+  "body": {
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]/stop",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]/start",
+  "body": {}
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sandboxes/[SANDBOX_ID]"
+}

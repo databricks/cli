@@ -105,8 +105,10 @@ func TestRenderUpdateCheckAIToolsTip(t *testing.T) {
 		result              *versioncheck.Result
 		output              flags.Output
 		recordedCodexPlugin bool
-		wantStdout          string
-		wantStderr          string
+		// codexPluginInHome installs the plugin in Codex's own home.
+		codexPluginInHome bool
+		wantStdout        string
+		wantStderr        string
 	}{
 		{
 			name:       "text output prints the tip on stderr",
@@ -116,11 +118,20 @@ func TestRenderUpdateCheckAIToolsTip(t *testing.T) {
 			wantStderr: tip,
 		},
 		{
-			name:                "codex plugin recorded in the install state",
+			name:                "codex plugin in its home and recorded in the install state",
+			result:              upToDate,
+			output:              flags.OutputText,
+			recordedCodexPlugin: true,
+			codexPluginInHome:   true,
+			wantStdout:          upToDateText,
+		},
+		{
+			name:                "codex plugin only recorded in the install state, not in its home",
 			result:              upToDate,
 			output:              flags.OutputText,
 			recordedCodexPlugin: true,
 			wantStdout:          upToDateText,
+			wantStderr:          tip,
 		},
 		{
 			name:       "development build prints the tip too",
@@ -142,9 +153,14 @@ func TestRenderUpdateCheckAIToolsTip(t *testing.T) {
 			home := t.TempDir()
 			testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home)
 			t.Chdir(t.TempDir())
-			// Codex CLI is detected by its config dir; a plugin install through
-			// `databricks aitools install` is recorded only in the install state.
+			// Codex CLI is detected by its config dir; the install state is
+			// machine-wide and does not show the plugin is in this home.
 			require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+			if tt.codexPluginInHome {
+				codexHome := filepath.Join(home, ".codex")
+				require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins.\"databricks@databricks-agent-skills\"]\n"), 0o600))
+				require.NoError(t, os.MkdirAll(filepath.Join(codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.6"), 0o755))
+			}
 			if tt.recordedCodexPlugin {
 				state := &installer.InstallState{
 					Plugins: map[string]installer.PluginRecord{

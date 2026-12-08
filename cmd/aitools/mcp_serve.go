@@ -257,7 +257,7 @@ func runMcpServe(cmd *cobra.Command, f mcpServeFlags) error {
 	}
 	challenge, err := serveChallenge(ctx, serveTarget{w: w, entry: entry, profile: profileName, service: f.service, pinnedFile: pinnedFile, agent: agent}, cmd.ErrOrStderr())
 	if err != nil {
-		// A rejected token stops serve by cancelling ctx, so the refresh failure is checked before the signal, and its
+		// A rejected token stops serve by canceling ctx, so the refresh failure is checked before the signal, and its
 		// message is the one that names the login.
 		if refreshErr := refresh.failure(); refreshErr != nil {
 			return serveFailure(cmd, refreshErr, serveBindStatus)
@@ -499,7 +499,7 @@ func serveSignIn(t serveTarget) proxy.SignInFunc {
 		// The page opens only when req.Open is set. Otherwise the sign-in only waits, and the proxy's progress names the page.
 		var openPage func(context.Context, string) error
 		if req.Open {
-			// The browser command must outlive the request: the request's context would kill it when the call is cancelled, and
+			// The browser command must outlive the request: the request's context would kill it when the call is canceled, and
 			// with it the page the user is on.
 			openPage = func(pageCtx context.Context, url string) error {
 				return serveOpenPage(context.WithoutCancel(pageCtx), url)

@@ -1,0 +1,25 @@
+# The skill file of slow-ref takes 3 s, longer than the 2 s after which the
+# install after a command says what it does (installNoticeDelay in
+# cmd/aitools/autoinstall_run.go). test-ref of the parent directory answers
+# at once.
+Ignore = ["fast-home"]
+
+[[Server]]
+Pattern = "GET /slow-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-slow": {"version": "1.0.0", "description": "Slow skill", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /slow-ref/skills/databricks-slow/SKILL.md"
+Delay = "3s"
+Response.Body = '''---
+name: databricks-slow
+---
+'''

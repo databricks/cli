@@ -360,7 +360,7 @@ func TestConnectProxyCleansUpAfterCompletionFailureAndCancellation(t *testing.T)
 			assert.True(t, fixture.uploaded)
 			assert.True(t, fixture.terminated, "server command must be terminated independently of stream cancellation")
 			remove := err == nil || mode == "cancel"
-			assert.Equal(t, remove, fixture.removed, "preserve session logs on failures; clean up successful or cancelled sessions")
+			assert.Equal(t, remove, fixture.removed, "preserve session logs on failures; clean up successful or canceled sessions")
 			if !remove {
 				assert.Contains(t, diagnostics.String(), "session files retained at /home/sandbox-agent/session")
 			}

@@ -11,3 +11,10 @@ trace $CLI experimental aitools install --skills-only --global --experimental
 
 title "no-op re-run is idempotent (no new fetches, no errors)"
 trace $CLI experimental aitools install --skills-only --global --experimental
+
+title "Codex skills are installed into its selected home"
+export CODEX_HOME="${USERPROFILE:-$HOME}/isolated-codex"
+mkdir -p "$CODEX_HOME"
+trace $CLI experimental aitools install --skills-only --global --agents codex
+test -f "$CODEX_HOME/skills/test-stable/SKILL.md"
+test ! -e "${USERPROFILE:-$HOME}/.codex/skills/test-stable/SKILL.md"

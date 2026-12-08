@@ -15,6 +15,9 @@ __all__ = [
     "Lifecycle",
     "LifecycleDict",
     "LifecycleParam",
+    "MaterializationDurationWarningNotification",
+    "MaterializationDurationWarningNotificationDict",
+    "MaterializationDurationWarningNotificationParam",
     "MaterializationFailureNotification",
     "MaterializationFailureNotificationDict",
     "MaterializationFailureNotificationParam",
@@ -36,6 +39,9 @@ __all__ = [
     "OnlineStoreConfig",
     "OnlineStoreConfigDict",
     "OnlineStoreConfigParam",
+    "OnlineStoreConfigServingOptimizations",
+    "OnlineStoreConfigServingOptimizationsDict",
+    "OnlineStoreConfigServingOptimizationsParam",
     "StreamingMode",
     "StreamingModeDict",
     "StreamingModeParam",
@@ -73,6 +79,11 @@ from databricks.bundles.materialization_sets._models.lifecycle import (
     LifecycleDict,
     LifecycleParam,
 )
+from databricks.bundles.materialization_sets._models.materialization_duration_warning_notification import (
+    MaterializationDurationWarningNotification,
+    MaterializationDurationWarningNotificationDict,
+    MaterializationDurationWarningNotificationParam,
+)
 from databricks.bundles.materialization_sets._models.materialization_failure_notification import (
     MaterializationFailureNotification,
     MaterializationFailureNotificationDict,
@@ -107,6 +118,11 @@ from databricks.bundles.materialization_sets._models.online_store_config import 
     OnlineStoreConfig,
     OnlineStoreConfigDict,
     OnlineStoreConfigParam,
+)
+from databricks.bundles.materialization_sets._models.online_store_config_serving_optimizations import (
+    OnlineStoreConfigServingOptimizations,
+    OnlineStoreConfigServingOptimizationsDict,
+    OnlineStoreConfigServingOptimizationsParam,
 )
 from databricks.bundles.materialization_sets._models.streaming_mode import (
     StreamingMode,
