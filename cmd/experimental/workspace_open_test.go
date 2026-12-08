@@ -47,19 +47,27 @@ func TestBuildWorkspaceURLPathBasedResources(t *testing.T) {
 	}
 }
 
-func TestBuildWorkspaceURLFragmentBasedResources(t *testing.T) {
+func TestBuildWorkspaceURLNotebooks(t *testing.T) {
 	tests := []struct {
-		resourceType string
-		id           string
-		expected     string
+		host     string
+		id       string
+		expected string
 	}{
-		{"notebooks", "12345", "https://myworkspace.databricks.com/#notebook/12345"},
-		{"notebooks", "/Users/user@example.com/my-notebook", "https://myworkspace.databricks.com/#notebook//Users/user@example.com/my-notebook"},
+		{
+			host:     "https://myworkspace.databricks.test",
+			id:       "12345",
+			expected: "https://myworkspace.databricks.test/editor/notebooks/12345",
+		},
+		{
+			host:     "https://myworkspace.databricks.test/",
+			id:       "12345",
+			expected: "https://myworkspace.databricks.test/editor/notebooks/12345",
+		},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.id, func(t *testing.T) {
-			got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com", tt.resourceType, tt.id, "")
+		t.Run(tt.host, func(t *testing.T) {
+			got, err := workspaceurls.BuildResourceURL(tt.host, "notebooks", tt.id, "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, got)
 		})
@@ -97,10 +105,10 @@ func TestBuildWorkspaceURLWithWorkspaceIDInVanityHostname(t *testing.T) {
 	assert.Equal(t, "https://workspace-123456.example.com/jobs/123?w=123456", got)
 }
 
-func TestBuildWorkspaceURLFragmentWithWorkspaceID(t *testing.T) {
-	got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.com", "notebooks", "12345", "789")
+func TestBuildWorkspaceURLNotebookWithWorkspaceID(t *testing.T) {
+	got, err := workspaceurls.BuildResourceURL("https://myworkspace.databricks.test", "notebooks", "12345", "789")
 	require.NoError(t, err)
-	assert.Equal(t, "https://myworkspace.databricks.com/?w=789#notebook/12345", got)
+	assert.Equal(t, "https://myworkspace.databricks.test/editor/notebooks/12345?w=789", got)
 }
 
 func TestWorkspaceOpenCommandCompletion(t *testing.T) {

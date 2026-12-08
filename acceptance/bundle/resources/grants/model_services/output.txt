@@ -4,6 +4,7 @@
 >>> print_requests.py --get //permissions
 
 >>> [CLI] bundle deploy
+Bundle "deploy-model-service-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-model-service-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-model-service-grants-[UNIQUE_NAME]/default/files...
 Created model_services.my_model_service
 Updated model_services.my_model_service.grants

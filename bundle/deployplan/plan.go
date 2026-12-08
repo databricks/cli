@@ -133,7 +133,7 @@ type PlanEntry struct {
 	// Import is the machine-readable adoption marker for a resource found remotely
 	// without a state entry. A matching resource uses a state-only update so apply
 	// records its adoption without a backend call.
-	Import bool `json:"import,omitempty"`
+	Import bool `json:"adopt,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
 	// an older CLI whose create step failed after the delete). Applying such an entry only

@@ -10,6 +10,7 @@ Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 >>> print_requests.py --get //permissions
 
 >>> [CLI] bundle deploy
+Bundle "schema-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
 Updated schemas.grants_schema.grants

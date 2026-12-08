@@ -12,6 +12,7 @@
 ]
 
 >>> [CLI] bundle deploy
+Bundle "dashboard-perm-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dashboard-perm-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-perm-[UNIQUE_NAME]/default/files...
 Created dashboards.foo
 Updated dashboards.foo.permissions

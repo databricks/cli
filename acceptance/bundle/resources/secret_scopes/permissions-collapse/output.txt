@@ -4,6 +4,7 @@
 >>> [CLI] bundle plan
 
 >>> [CLI] bundle deploy
+Bundle "secret-scope-collapse-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/secret-scope-collapse-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/secret-scope-collapse-[UNIQUE_NAME]/default/files...
 Created secret_scopes.my_scope
 Updated secret_scopes.my_scope.permissions

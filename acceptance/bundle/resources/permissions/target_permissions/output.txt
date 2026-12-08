@@ -6,6 +6,7 @@ update jobs.foo.permissions
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "jobs-permissions-test" path: /Workspace/Users/[USERNAME]/test-bundle
 Uploading bundle files to /Workspace/Users/[USERNAME]/test-bundle/files...
 Created jobs.foo
 Updated jobs.foo.permissions

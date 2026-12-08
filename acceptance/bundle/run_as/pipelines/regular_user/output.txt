@@ -18,6 +18,7 @@ update pipelines.nyc_taxi_pipeline.permissions
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -t t_user_name
+Bundle "run_as" path: /Workspace/Users/[USERNAME]/.bundle/run_as/t_user_name
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_user_name/files...
 Created pipelines.nyc_taxi_pipeline
 Updated pipelines.nyc_taxi_pipeline.permissions
@@ -73,6 +74,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: different@databricks.com
       level: CAN_VIEW
 
+Bundle "run_as" path: /Workspace/Users/[USERNAME]/.bundle/run_as/t_user_name_different
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_user_name_different/files...
 Created pipelines.nyc_taxi_pipeline
 Updated pipelines.nyc_taxi_pipeline.permissions
@@ -128,6 +130,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - service_principal_name: [UUID][0]
       level: CAN_VIEW
 
+Bundle "run_as" path: /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name/files...
 Created pipelines.nyc_taxi_pipeline
 Updated pipelines.nyc_taxi_pipeline.permissions
@@ -183,6 +186,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: [UUID][1]
       level: CAN_VIEW
 
+Bundle "run_as" path: /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name_different
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name_different/files...
 Created pipelines.nyc_taxi_pipeline
 Updated pipelines.nyc_taxi_pipeline.permissions

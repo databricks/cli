@@ -2,6 +2,7 @@
 === Deploy the job and its permissions
 
 >>> [CLI] bundle deploy
+Bundle "dms-failed-update-permissions-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-failed-update-permissions-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-failed-update-permissions-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Updated jobs.foo.permissions

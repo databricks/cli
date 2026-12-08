@@ -6,6 +6,7 @@
 ]
 
 >>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created pipelines.my_pipeline
 Updated pipelines.my_pipeline.permissions

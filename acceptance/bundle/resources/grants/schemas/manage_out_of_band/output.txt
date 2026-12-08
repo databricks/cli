@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "schema-grants-manage-out-of-band-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-grants-manage-out-of-band-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-manage-out-of-band-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
 Updated schemas.grants_schema.grants

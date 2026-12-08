@@ -1,6 +1,9 @@
 package deployplan_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
@@ -8,6 +11,52 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPlanAdoptionJSON(t *testing.T) {
+	tests := []struct {
+		name      string
+		adopt     bool
+		stateOnly bool
+	}{
+		{
+			name:      "matching adoption",
+			adopt:     true,
+			stateOnly: true,
+		},
+		{
+			name:  "differing adoption",
+			adopt: true,
+		},
+		{
+			name: "managed update",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			plan := deployplan.NewPlanDirect()
+			entry := &deployplan.PlanEntry{
+				ID:        "schema/main.test",
+				Action:    deployplan.Update,
+				Import:    test.adopt,
+				StateOnly: test.stateOnly,
+			}
+			plan.Plan["resources.schemas.test.grants"] = entry
+			data, err := json.Marshal(plan)
+			require.NoError(t, err)
+			assert.NotContains(t, string(data), `"import"`)
+			if test.adopt {
+				assert.Contains(t, string(data), `"adopt":true`)
+			} else {
+				assert.NotContains(t, string(data), `"adopt"`)
+			}
+			path := filepath.Join(t.TempDir(), "plan.json")
+			require.NoError(t, os.WriteFile(path, data, 0o600))
+			loaded, err := deployplan.LoadPlanFromFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, entry, loaded.Plan["resources.schemas.test.grants"])
+		})
+	}
+}
 
 func TestHasChange(t *testing.T) {
 	tests := []struct {

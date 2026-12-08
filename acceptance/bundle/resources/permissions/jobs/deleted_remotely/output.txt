@@ -2,6 +2,7 @@
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
+Bundle "jobs-permissions-deleted-remotely" path: /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-deleted-remotely/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-deleted-remotely/default/files...
 Created jobs.job_with_permissions
 Updated jobs.job_with_permissions.permissions
