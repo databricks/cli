@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"context"
@@ -17,7 +17,7 @@ const (
 )
 
 func wrapUpHint(profile string) string {
-	command := wrapUpCommand
+	command := recap2026Command
 	if profile != "" {
 		command += " -p " + shellquote.BashArg(profile)
 	}

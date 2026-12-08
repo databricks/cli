@@ -372,7 +372,7 @@ func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {
 	assert.NotContains(t, result.stderr, "Dry run: configuration")
 }
 
-const expectedWrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`"
+const expectedWrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026`"
 
 func pinRunClock(t *testing.T, now time.Time) {
 	t.Helper()
@@ -447,68 +447,79 @@ func TestRunDryRunWithFilePassesPreRun(t *testing.T) {
 	assert.NoError(t, cmd.PreRunE(cmd, nil))
 }
 
-func TestWrapIncompatibleFlagsExistOnRun(t *testing.T) {
+func TestWorkloadFlagsExistOnRun(t *testing.T) {
 	cmd := newRunCommand(true)
 	for _, name := range []string{"file", "watch", "override", "dry-run", "idempotency-key"} {
 		assert.NotNil(t, cmd.Flags().Lookup(name), name)
 	}
 }
 
-func TestRunWrapUpFlagValidation(t *testing.T) {
+func TestRecapAndRunFlagSeparation(t *testing.T) {
 	tests := []struct {
 		name   string
-		flags  map[string]string
+		cmd    *cobra.Command
+		args   []string
 		errMsg string
 	}{
 		{
-			name:   "wrap with file",
-			flags:  map[string]string{"wrap-up-2026": "true", "file": "run.yaml"},
-			errMsg: "--wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file",
+			name:   "recap with file",
+			cmd:    newRecap2026Command(),
+			args:   []string{"-f", "run.yaml"},
+			errMsg: "unknown shorthand flag: 'f'",
 		},
 		{
-			name:   "wrap with watch and dry-run",
-			flags:  map[string]string{"wrap-up-2026": "true", "watch": "true", "dry-run": "true"},
-			errMsg: "can't be combined with --watch, --dry-run",
+			name:   "recap with watch and dry-run",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--watch", "--dry-run"},
+			errMsg: "unknown flag: --watch",
 		},
 		{
-			name:   "wrap with override",
-			flags:  map[string]string{"wrap-up-2026": "true", "override": "compute.num_accelerators=8"},
-			errMsg: "can't be combined with --override",
+			name:   "recap with override",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--override", "compute.num_accelerators=8"},
+			errMsg: "unknown flag: --override",
 		},
 		{
-			name:   "wrap with idempotency key",
-			flags:  map[string]string{"wrap-up-2026": "true", "idempotency-key": "k"},
-			errMsg: "can't be combined with --idempotency-key",
+			name:   "recap with idempotency key",
+			cmd:    newRecap2026Command(),
+			args:   []string{"--idempotency-key", "k"},
+			errMsg: "unknown flag: --idempotency-key",
 		},
 		{
-			name:   "stats file without wrap",
-			flags:  map[string]string{"wrap-stats-file": "stats.json", "file": "run.yaml", "dry-run": "true"},
-			errMsg: "--wrap-stats-file only applies with --wrap-up-2026",
+			name:   "stats file on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--wrap-stats-file", "stats.json"},
+			errMsg: "unknown flag: --wrap-stats-file",
 		},
 		{
-			name:   "open without wrap",
-			flags:  map[string]string{"open": "true"},
-			errMsg: "--open only applies with --wrap-up-2026",
+			name:   "open on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--open"},
+			errMsg: "unknown flag: --open",
 		},
 		{
-			name:   "explicit false open without wrap",
-			flags:  map[string]string{"open": "false", "dry-run": "true"},
-			errMsg: "--open only applies with --wrap-up-2026",
+			name:   "explicit false open on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--open=false"},
+			errMsg: "unknown flag: --open",
 		},
 		{
-			name:   "normal run still requires file",
-			flags:  map[string]string{"dry-run": "true"},
-			errMsg: `required flag(s) "file" not set`,
+			name:   "old recap flag on run",
+			cmd:    newRunCommand(true),
+			args:   []string{"--wrap-up-2026"},
+			errMsg: "unknown flag: --wrap-up-2026",
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := newRunCommand(true)
-			for name, value := range tc.flags {
-				require.NoError(t, cmd.Flags().Set(name, value))
-			}
-			cmd.SetContext(cmdio.MockDiscard(t.Context()))
-			assert.ErrorContains(t, cmd.PreRunE(cmd, nil), tc.errMsg)
+			assert.ErrorContains(t, tc.cmd.Flags().Parse(tc.args), tc.errMsg)
 		})
 	}
+}
+
+func TestRunDryRunRequiresFile(t *testing.T) {
+	cmd := newRunCommand(true)
+	cmd.SetContext(cmdio.MockDiscard(t.Context()))
+	cmd.SetArgs([]string{"--dry-run"})
+	assert.ErrorContains(t, cmd.Execute(), `required flag(s) "file" not set`)
 }

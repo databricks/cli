@@ -59,7 +59,9 @@ see your active runs with "databricks air list".`
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
-	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
+	recapCommand := newRecap2026Command()
+	wrapRunErrorWithDebugTip(recapCommand)
+	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand(), recapCommand)
 	addToGroup(cmd, packageGroupID, newModelsCommand(), newServeCommand(), newConvertToDabsCommand(), newImagesCommand())
 	addToGroup(cmd, capacityGroupID, newPoolsCommand())
 

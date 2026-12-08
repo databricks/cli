@@ -1,6 +1,6 @@
 # `air run` prints a wrap-up hint only inside a date window (see
-# cmd/air/wrapup2026/wrapup_hint.go). Strip it so outputs don't change with the calendar;
+# cmd/air/recap2026/recap2026_hint.go). Strip it so outputs don't change with the calendar;
 # unit tests cover the gating.
 [[Repls]]
-Old = '\n\nThank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`\n'
+Old = '\n\nThank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026`\n'
 New = "\n"

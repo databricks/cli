@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-// wrapYear is the year that `air run --wrap-up-2026` recaps.
+// wrapYear is the year that `air recap2026` recaps.
 const wrapYear = 2026
 
 // wrapStats is the yearly usage recap the cards are drawn from. The optional

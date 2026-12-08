@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"os"
@@ -14,10 +14,9 @@ import (
 )
 
 func newWrapCommand() *cobra.Command {
-	var enabled bool
 	var statsFile string
 	cmd := &cobra.Command{}
-	AddFlags(cmd, &enabled, &statsFile)
+	AddFlags(cmd, &statsFile)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return Run(cmd.Context(), cmd, cmdctx.WorkspaceClient(cmd.Context()), statsFile, time.Now())
 	}

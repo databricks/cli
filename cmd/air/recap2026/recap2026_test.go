@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"bytes"
@@ -76,14 +76,13 @@ func wrapWorkspace(t *testing.T, override func(*testserver.Server)) *databricks.
 	return wrapWorkspaceWith(t, defaultWrapMLflow(), override)
 }
 
-// runWrapUpCmd runs `air run --wrap-up-2026` against w and returns stdout and
+// runWrapUpCmd runs `air recap2026` against w and returns stdout and
 // stderr separately.
 func runWrapUpCmd(t *testing.T, w *databricks.WorkspaceClient, out flags.Output, statsFile string, extraFlags ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	var outBuf, errBuf bytes.Buffer
 	cmd := withOutput(newWrapCommand(), out)
 	require.NoError(t, cmd.Flags().Parse(extraFlags))
-	require.NoError(t, cmd.Flags().Set(wrapUpFlag, "true"))
 	if statsFile != "" {
 		require.NoError(t, cmd.Flags().Set(wrapStatsFileFlag, statsFile))
 	}
@@ -165,7 +164,7 @@ func TestShareURLs(t *testing.T) {
 
 func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 	w := wrapWorkspace(t, nil)
-	got := runWrapUpJSON(t, w, filepath.Join("testdata", "wrapup", "marathon-trainer.json"))
+	got := runWrapUpJSON(t, w, filepath.Join("testdata", "recap2026", "marathon-trainer.json"))
 
 	folder := got.WorkspaceFolder.Path
 	assert.Equal(t, wrapHome(t, w), path.Dir(folder))
@@ -175,7 +174,7 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, w.Config.Host+"/browse/folders/"+strconv.FormatInt(status.ObjectId, 10)+"?o="+fakeWorkspaceID, got.WorkspaceFolder.URL)
 
-	stats, err := fileWrapStatsClient{path: filepath.Join("testdata", "wrapup", "marathon-trainer.json")}.GetWrapStats(t.Context(), wrapYear)
+	stats, err := fileWrapStatsClient{path: filepath.Join("testdata", "recap2026", "marathon-trainer.json")}.GetWrapStats(t.Context(), wrapYear)
 	require.NoError(t, err)
 	want, err := renderWrapCards(buildWrapCards(stats, classifyPersona(stats)), wrapProgress{})
 	require.NoError(t, err)
@@ -360,7 +359,7 @@ func TestWrapUpAwardsNewPersonasFromRunHistory(t *testing.T) {
 func TestWrapUpStatsFileSkipsTheMLflowHistory(t *testing.T) {
 	f := defaultWrapMLflow()
 	w := wrapWorkspaceWith(t, f, nil)
-	got := runWrapUpJSON(t, w, filepath.Join("testdata", "wrapup", "rising-trailblazer.json"))
+	got := runWrapUpJSON(t, w, filepath.Join("testdata", "recap2026", "rising-trailblazer.json"))
 
 	assert.Empty(t, f.experimentRequests)
 	assert.Empty(t, f.runRequests)

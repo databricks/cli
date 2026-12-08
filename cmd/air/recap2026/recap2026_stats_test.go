@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"encoding/json"
@@ -43,7 +43,7 @@ func TestWrapStatsClientForDefaultsToMLflow(t *testing.T) {
 func TestFileWrapStatsClientPersonaFixtures(t *testing.T) {
 	for _, persona := range []string{"marathon-trainer", "ai-frontier-explorer", "rising-trailblazer"} {
 		t.Run(persona, func(t *testing.T) {
-			client := fileWrapStatsClient{path: filepath.Join("testdata", "wrapup", persona+".json")}
+			client := fileWrapStatsClient{path: filepath.Join("testdata", "recap2026", persona+".json")}
 			stats, err := client.GetWrapStats(t.Context(), wrapYear)
 			require.NoError(t, err)
 			require.NoError(t, stats.validate())

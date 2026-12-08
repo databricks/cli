@@ -1,7 +1,7 @@
 
 === recap cards are built from your MLflow runs and saved to a new folder in the workspace home
 
->>> [CLI] air run --wrap-up-2026
+>>> [CLI] air recap2026
 Finding your AI Runtime experiments in MLflow...
 Reading your 2026 runs...
 Estimating GPU hours from saved workspace configs...
@@ -29,7 +29,7 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === dev stats file, JSON output
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json -o json
+>>> [CLI] air recap2026 --wrap-stats-file explorer.json -o json
 {
   "persona": "ai-frontier-explorer",
   "workspace_folder": {
@@ -93,30 +93,94 @@ json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-pers
 
 distinct folders
 
-=== workload flags are rejected in wrap-up mode
+=== workload flags are rejected by recap
 
->>> [CLI] air run --wrap-up-2026 -f run.yaml
-Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file
+>>> [CLI] air recap2026 -f run.yaml
+Error: unknown shorthand flag: 'f' in -f
 
->>> [CLI] air run --wrap-up-2026 --watch --dry-run
-Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --watch, --dry-run
+Usage:
+  databricks air recap2026 [flags]
 
-=== the wrap-up dev flag is rejected in a normal run
+Examples:
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air recap2026
+
+Flags:
+  -h, --help[=true|false]   help for recap2026
+      --open[=true|false]   Open the saved recap folder in your browser
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> [CLI] air recap2026 --watch --dry-run
+Error: unknown flag: --watch
+
+Usage:
+  databricks air recap2026 [flags]
+
+Examples:
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air recap2026
+
+Flags:
+  -h, --help[=true|false]   help for recap2026
+      --open[=true|false]   Open the saved recap folder in your browser
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== the recap dev flag is rejected in a normal run
 
 >>> [CLI] air run -f run.yaml --dry-run --wrap-stats-file explorer.json
-Error: --wrap-stats-file only applies with --wrap-up-2026
+Error: unknown flag: --wrap-stats-file
+
+Usage:
+  databricks air run [flags]
+
+Examples:
+  # Submit and stream logs until the run finishes
+  databricks air run -f workload.yaml --watch
+
+  # Validate the config against the workspace without submitting
+  databricks air run -f workload.yaml --dry-run
+
+  # Try a different GPU without editing the file
+  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
+
+Flags:
+  -f, --file string              Path to the workload YAML config
+      --watch[=true|false]       Stream logs until the run completes
+      --override stringArray     Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
+      --dry-run[=true|false]     Validate the config against the workspace without submitting a run
+      --idempotency-key string   Return the existing run if this key was already used (max 64 characters)
+  -h, --help[=true|false]        help for run
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
 
 === invalid stats file
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file bad-year.json
+>>> [CLI] air recap2026 --wrap-stats-file bad-year.json
 Error: invalid wrap stats: year: expected 2026, got 2025
 
 Tip: use the --debug flag to see more details and a trace of this error:
-  databricks --debug air run …
+  databricks --debug air recap2026 …
 
 === open waits for all cards and the overview, and browser output leaves JSON clean
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
 Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 {
   "card_count": 7,
@@ -125,7 +189,7 @@ Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_
 
 === browser failure warns without losing the saved recap
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
 Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 Warning: Recap saved, but could not open your browser: exit status 1. Open the workspace folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
@@ -136,7 +200,7 @@ Warning: Recap saved, but could not open your browser: exit status 1. Open the w
 
 === BROWSER=none suppresses launch and preserves the workspace folder in JSON
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
 {
   "card_count": 7,
   "overview": "00-overview.png"
@@ -145,11 +209,39 @@ Warning: Recap saved, but could not open your browser: exit status 1. Open the w
 === open is rejected before normal workload setup
 
 >>> [CLI] air run --open
-Error: --open only applies with --wrap-up-2026
+Error: unknown flag: --open
+
+Usage:
+  databricks air run [flags]
+
+Examples:
+  # Submit and stream logs until the run finishes
+  databricks air run -f workload.yaml --watch
+
+  # Validate the config against the workspace without submitting
+  databricks air run -f workload.yaml --dry-run
+
+  # Try a different GPU without editing the file
+  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
+
+Flags:
+  -f, --file string              Path to the workload YAML config
+      --watch[=true|false]       Stream logs until the run completes
+      --override stringArray     Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
+      --dry-run[=true|false]     Validate the config against the workspace without submitting a run
+      --idempotency-key string   Return the existing run if this key was already used (max 64 characters)
+  -h, --help[=true|false]        help for run
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
 
 === missing run names and GPU labels still render a recap
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json
+>>> [CLI] air recap2026 --wrap-stats-file empty-labels.json -o json
 json.data.cards[].name = "01-title.png";
 json.data.cards[].name = "02-runs.png";
 json.data.cards[].name = "03-longest-run.png";
@@ -157,7 +249,7 @@ json.data.cards[].name = "04-persona.png";
 
 === unnamed longest runs have clean text summaries
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json
+>>> [CLI] air recap2026 --wrap-stats-file empty-labels.json
 Rendering your recap cards...
 Saving cards to your workspace...
 Your 2026 in a wrap
@@ -173,7 +265,7 @@ You are a Rising Trailblazer
 Saved 4 recap cards and an overview to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
->>> [CLI] air run --wrap-up-2026 --wrap-stats-file unnamed-hardware.json
+>>> [CLI] air recap2026 --wrap-stats-file unnamed-hardware.json
 Rendering your recap cards...
 Saving cards to your workspace...
 Your 2026 in a wrap

@@ -1,11 +1,11 @@
 title "no runs: text output shows how to get started"
-trace $CLI air run --wrap-up-2026
+trace $CLI air recap2026
 
 title "no runs: JSON output prints a success message envelope"
-trace $CLI air run --wrap-up-2026 -o json
+trace $CLI air recap2026 -o json
 
 title "a stats file with no runs shows the same message"
-BROWSER=nonexistent-wrap-browser trace $CLI air run --wrap-up-2026 --wrap-stats-file empty.json --open
+BROWSER=nonexistent-wrap-browser trace $CLI air recap2026 --wrap-stats-file empty.json --open
 
 title "nothing was written to the workspace"
 trace print_requests.py //api/2.0/workspace --oneline

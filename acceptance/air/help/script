@@ -27,3 +27,7 @@ trace $CLI air cancel --help
 
 title "run help"
 trace $CLI air run --help
+
+
+title "recap help"
+trace $CLI air recap2026 --help

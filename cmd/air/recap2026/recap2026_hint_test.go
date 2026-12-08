@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"testing"
@@ -8,9 +8,9 @@ import (
 )
 
 func TestWrapUpHintText(t *testing.T) {
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`", wrapUpHint(""))
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026 -p staging`", wrapUpHint("staging"))
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026 -p 'team profile'`", wrapUpHint("team profile"))
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026`", wrapUpHint(""))
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026 -p staging`", wrapUpHint("staging"))
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026 -p 'team profile'`", wrapUpHint("team profile"))
 }
 
 func TestWrapUpHintActive(t *testing.T) {

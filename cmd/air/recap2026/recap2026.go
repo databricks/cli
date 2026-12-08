@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"context"
@@ -21,28 +21,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const RunHelp = `With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
-Runtime recap as shareable PNG cards and saves them to a new folder in your
-workspace home, including an overview of the cards. Add --open to open the
-workspace folder in your browser.
-`
-
-const RunExample = `
-
-  # See your 2026 on AI Runtime as shareable cards
-  ` + wrapUpCommand
-
-// `air run --wrap-up-2026` generates the recap instead of submitting a workload.
 const (
-	wrapUpFlag        = "wrap-up-2026"
-	wrapUpCommand     = "databricks air run --" + wrapUpFlag
+	recap2026Command  = "databricks air recap2026"
 	wrapStatsFileFlag = "wrap-stats-file"
 	wrapOpenFlag      = "open"
 )
-
-// wrapIncompatibleFlags are the `air run` flags that configure a workload
-// submission. Wrap-up mode submits nothing, so none of them can apply.
-var wrapIncompatibleFlags = []string{"file", "watch", "override", "dry-run", "idempotency-key"}
 
 // Share intents. Both prefill the post text only; neither accepts an image, so
 // the user attaches a card themselves.
@@ -57,7 +40,7 @@ type wrapShareURLs struct {
 	LinkedIn string `json:"linkedin"`
 }
 
-// wrapResult is the JSON payload for `air run --wrap-up-2026`.
+// wrapResult is the JSON payload for `air recap2026`.
 type wrapResult struct {
 	Stats           *wrapStats          `json:"stats"`
 	Persona         wrapPersona         `json:"persona"`
@@ -68,37 +51,11 @@ type wrapResult struct {
 	ShareURLs       wrapShareURLs       `json:"share_urls"`
 }
 
-// AddFlags registers the wrap-up flags on `air run`.
-func AddFlags(cmd *cobra.Command, wrapUp *bool, statsFile *string) {
-	cmd.Flags().BoolVar(wrapUp, wrapUpFlag, false, "Generate your 2026 AI Runtime recap cards and save them to your workspace, instead of submitting a workload")
-	cmd.Flags().Bool(wrapOpenFlag, false, "With --wrap-up-2026, open the saved recap folder in your browser")
-	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) With --wrap-up-2026, load stats from a JSON file shaped like the wrap-up JSON stats object")
+// AddFlags registers the recap flags.
+func AddFlags(cmd *cobra.Command, statsFile *string) {
+	cmd.Flags().Bool(wrapOpenFlag, false, "Open the saved recap folder in your browser")
+	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) Load stats from a JSON file shaped like the recap JSON stats object")
 	_ = cmd.Flags().MarkHidden(wrapStatsFileFlag)
-}
-
-// ValidateFlags rejects workload flags in wrap-up mode, where they would
-// otherwise be silently ignored.
-func ValidateFlags(cmd *cobra.Command) error {
-	var set []string
-	for _, name := range wrapIncompatibleFlags {
-		if cmd.Flags().Changed(name) {
-			set = append(set, "--"+name)
-		}
-	}
-	if len(set) > 0 {
-		return fmt.Errorf("--%s generates your recap cards and submits no workload, so it can't be combined with %s", wrapUpFlag, strings.Join(set, ", "))
-	}
-	return nil
-}
-
-// RejectOnlyFlags keeps wrap-up flags out of a normal run.
-func RejectOnlyFlags(cmd *cobra.Command) error {
-	for _, name := range []string{wrapStatsFileFlag, wrapOpenFlag} {
-		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("--%s only applies with --%s", name, wrapUpFlag)
-		}
-	}
-	return nil
 }
 
 // wrapStatsClientFor returns the stats source: the --wrap-stats-file fixture

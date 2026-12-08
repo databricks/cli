@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	_ "embed"
@@ -551,7 +551,7 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 		return err
 	}
 	defer command.Close()
-	cb.c.drawText(command, cb.style.command, cardMargin+38, cardFooterY+32, wrapUpCommand, true)
+	cb.c.drawText(command, cb.style.command, cardMargin+38, cardFooterY+32, recap2026Command, true)
 	return nil
 }
 

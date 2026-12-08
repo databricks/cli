@@ -1,4 +1,4 @@
-package wrapup2026
+package recap2026
 
 import (
 	"bytes"
@@ -69,7 +69,7 @@ func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 				require.NoError(t, err)
 				assertReadableCard(t, c, card.slug)
 				idx := slices.IndexFunc(c.texts, func(run textRun) bool {
-					return run.text == "databricks air run --wrap-up-2026"
+					return run.text == "databricks air recap2026"
 				})
 				require.NotEqual(t, -1, idx, "%s: missing wrap-up command", card.slug)
 				assert.Greater(t, c.texts[idx].box.Min.Y, cardFooterY, card.slug)
