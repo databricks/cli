@@ -1,9 +1,5 @@
 unset MSYS_NO_PATHCONV
 
-if [ -z "$CLOUD_ENV" ]; then
-    export TEST_DEFAULT_WAREHOUSE_ID="warehouse-1234"
-fi
-
 cleanup() {
     trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"

@@ -148,15 +148,57 @@ func TestWithDeployHint(t *testing.T) {
 	parent := &cobra.Command{Use: "pipelines"}
 	cmd := &cobra.Command{Use: "test"}
 	parent.AddCommand(cmd)
-	noSources := &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", Message: "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources."}
 	withTesting := testTarget{key: "orders", bundleHasTesting: true}
 
-	err := withDeployHint(cmd, withTesting, noSources)
+	// Real service wire format: generic error_code + plain message + ErrorInfo.reason.
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/pipelines/p1/updates", func(req testserver.Request) any {
+		return testserver.Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]any{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.",
+				"details": []map[string]any{{
+					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
+					"reason": pipelineTestNoTestSources,
+					"domain": "data-pipelines",
+				}},
+			},
+		}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	_, noSourcesFromDetails := startTestUpdate(t.Context(), w, "p1", newStartTestUpdateRequest(nil, nil))
+	require.Error(t, noSourcesFromDetails)
+
+	err = withDeployHint(cmd, withTesting, noSourcesFromDetails)
+	assert.ErrorIs(t, err, noSourcesFromDetails)
+	assert.EqualError(t, err, "The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.\nThe bundle sets testing for orders, but the deployed pipeline has none. Run 'pipelines deploy' first")
+
+	// Fallback: error class in message prefix.
+	noSources := &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", Message: "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources."}
+	err = withDeployHint(cmd, withTesting, noSources)
 	assert.ErrorIs(t, err, noSources)
 	assert.EqualError(t, err, "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources.\nThe bundle sets testing for orders, but the deployed pipeline has none. Run 'pipelines deploy' first")
 
-	// No hint without testing in the bundle, or for another error.
-	assert.Same(t, error(noSources), withDeployHint(cmd, testTarget{key: "orders"}, noSources))
+	// No hint without testing in the bundle, or for another ErrorInfo reason / error.
+	assert.Same(t, noSourcesFromDetails, withDeployHint(cmd, testTarget{key: "orders"}, noSourcesFromDetails))
+	server.Handle("POST", "/api/2.0/pipelines/p2/updates", func(req testserver.Request) any {
+		return testserver.Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]any{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Other error.",
+				"details": []map[string]any{{
+					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
+					"reason": "OTHER_ERROR_CLASS",
+				}},
+			},
+		}
+	})
+	_, otherReason := startTestUpdate(t.Context(), w, "p2", newStartTestUpdateRequest(nil, nil))
+	require.Error(t, otherReason)
+	assert.Same(t, otherReason, withDeployHint(cmd, withTesting, otherReason))
 	conflict := &apierr.APIError{ErrorCode: "RESOURCE_CONFLICT", Message: "An active update already exists."}
 	assert.Same(t, error(conflict), withDeployHint(cmd, withTesting, conflict))
 }

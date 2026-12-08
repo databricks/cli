@@ -23,11 +23,106 @@ Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> python3 assert_recovery.py 504
-Traceback (most recent call last):
-  File "[TEST_TMP_DIR]/assert_recovery.py", line 29, in <module>
-    assert request == expected_request, "PATCH must send the complete intended writable payload"
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-AssertionError: PATCH must send the complete intended writable payload
+504: 1 SDK PATCH attempt(s), all using the original CAS and identical SDK-redacted payload.
+Verified complete metadata and definition, original-CAS recorded requests, and the persisted fresh etag.
+
+>>> agent_fields
+{
+  "name": "agents/[AGENT1_ID]",
+  "display_name": "etag recovery [UNIQUE_NAME] 504",
+  "description": "Recovered after lost response",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> agent_definition
+{
+  "config": {
+    "sample_questions": [
+      {
+        "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+        "question": "What was the average trip distance last month?"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instruction": {
+      "content": "Report average trip distance by month.",
+      "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+    }
+  },
+  "resources": {
+    "tables": [
+      {
+        "description": "One row per taxi trip, with pickup and drop-off times.",
+        "identifier": "samples.nyctaxi.trips"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan -o json
+
+>>> verify_no_drift.py LOG.next-plan-504.json
+Fresh etag persisted; complete metadata and definition match; next plan is clean.
+
+=== Recover an applied Genie Agent PATCH after a 503 response
+
+>>> update_file.py databricks.yml etag recovery [UNIQUE_NAME] 504 etag recovery [UNIQUE_NAME] 503
+
+>>> update_file.py databricks.yml Report average trip distance by month. Report average trip distance by year.
+
+>>> update_file.py databricks.yml Recovered after lost response Recovered after SDK retry
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] --log-level=debug --log-format=json --log-file=LOG.sdk-503.json bundle deploy --plan LOG.plan-503.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response-[UNIQUE_NAME]/default/files...
+Updated genie_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> python3 assert_recovery.py 503
+503: 2 SDK PATCH attempt(s), all using the original CAS and identical SDK-redacted payload.
+Verified complete metadata and definition, original-CAS recorded requests, and the persisted fresh etag.
+
+>>> agent_fields
+{
+  "name": "agents/[AGENT1_ID]",
+  "display_name": "etag recovery [UNIQUE_NAME] 503",
+  "description": "Recovered after SDK retry",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> agent_definition
+{
+  "config": {
+    "sample_questions": [
+      {
+        "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+        "question": "What was the average trip distance last month?"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instruction": {
+      "content": "Report average trip distance by year.",
+      "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+    }
+  },
+  "resources": {
+    "tables": [
+      {
+        "description": "One row per taxi trip, with pickup and drop-off times.",
+        "identifier": "samples.nyctaxi.trips"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan -o json
+
+>>> verify_no_drift.py LOG.next-plan-503.json
+Fresh etag persisted; complete metadata and definition match; next plan is clean.
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -40,5 +135,3 @@ The conversation history attached to them is permanently lost:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response-[UNIQUE_NAME]/default
 
 Destroy: 1 deleted
-
-Exit code: 1
