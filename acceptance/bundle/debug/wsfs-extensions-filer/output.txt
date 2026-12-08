@@ -92,6 +92,30 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 // Databricks notebook source
 println("scala")
 
+>>> filer write r.r --file r.r
+
+>>> filer write q.sql --file q.sql
+
+>>> filer write r1.ipynb --file r1.ipynb
+
+>>> filer stat r.r
+r.r NOTEBOOK
+
+>>> filer stat q.sql
+q.sql NOTEBOOK
+
+>>> filer stat q.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/q.py
+
+>>> filer stat r1.r
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/r1.r
+
+>>> filer read r1.ipynb
+{
+  "nbformat": 4,
+  "language": "r"
+}
+
 === a Jupyter notebook is found only as .ipynb
 
 >>> filer write foo.ipynb --file foo.ipynb
@@ -160,6 +184,9 @@ foo.ipynb NOTEBOOK
 made DIRECTORY
 nb.py NOTEBOOK
 pretender FILE
+q.sql NOTEBOOK
+r.r NOTEBOOK
+r1.ipynb NOTEBOOK
 s.scala NOTEBOOK
 
 >>> filer ls dir/sub
@@ -188,6 +215,12 @@ dup.py NOTEBOOK
 >>> filer write conflict/dup.py --file nb.py
 Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py: RESOURCE_ALREADY_EXISTS: Node named 'dup.py' already exists
 
+>>> [CLI] workspace import /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py --file nb.py --format AUTO
+Error: Node named 'dup.py' already exists
+
+>>> [CLI] workspace import /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py --file nb.py --format AUTO --overwrite
+Error: Node named 'dup.py' already exists
+
 >>> filer ls conflict
 dup.py FILE
 
@@ -215,6 +248,9 @@ conflict DIRECTORY
 empty DIRECTORY
 made DIRECTORY
 pretender FILE
+q.sql NOTEBOOK
+r.r NOTEBOOK
+r1.ipynb NOTEBOOK
 s.scala NOTEBOOK
 
 === usage errors

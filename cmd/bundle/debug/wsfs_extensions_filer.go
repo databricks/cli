@@ -17,10 +17,9 @@ import (
 
 // NewWsfsExtensionsFilerCommand returns a command that runs one operation of
 // [filer.NewWorkspaceFilesExtensionsClient] on a workspace directory. It exists
-// for acceptance tests of that filer against a real workspace: the commands that
-// use it (bundle init into /Workspace, the bundle sync root) only do so on a
-// Databricks Runtime, which cannot be detected off-cluster. Nothing in the product
-// calls it.
+// for acceptance tests of that filer against a real workspace: bundle init uses it
+// to write into /Workspace only on a Databricks Runtime, which cannot be detected
+// off-cluster. Nothing in the product calls this command.
 func NewWsfsExtensionsFilerCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:    "wsfs-extensions-filer ROOT OP [PATH]",

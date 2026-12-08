@@ -48,6 +48,14 @@ musterr trace filer stat s.py
 musterr trace filer read s.py
 musterr trace filer delete s.py
 trace filer read s.scala
+trace filer write r.r --file r.r
+trace filer write q.sql --file q.sql
+trace filer write r1.ipynb --file r1.ipynb
+trace filer stat r.r
+trace filer stat q.sql
+musterr trace filer stat q.py
+musterr trace filer stat r1.r
+trace filer read r1.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
 
 title "a Jupyter notebook is found only as .ipynb"
 trace filer write foo.ipynb --file foo.ipynb
@@ -89,7 +97,11 @@ musterr trace filer write conflict/dup.py --file file.py
 trace filer ls conflict
 trace filer delete conflict/dup.py
 trace filer write conflict/dup.py --file file.py
+# Unlike the other order, the filer passes this API error through unmapped.
 musterr trace filer write conflict/dup.py --file nb.py
+# /workspace/import AUTO refuses it too, also with overwrite.
+musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO
+musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO --overwrite
 trace filer ls conflict
 
 title "deletes"
