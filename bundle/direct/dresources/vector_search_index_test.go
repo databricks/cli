@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -65,7 +66,7 @@ func TestVectorSearchIndexReadsLiveEndpointUUID(t *testing.T) {
 				Return(endpoint, test.endpointError).Once()
 
 			remote, err := resource.DoRead(ctx, "main.default.index")
-			if test.endpointError == apierr.ErrPermissionDenied {
+			if errors.Is(test.endpointError, apierr.ErrPermissionDenied) {
 				require.ErrorIs(t, err, test.endpointError)
 				return
 			}

@@ -40,7 +40,7 @@ func TestParentDependenciesFromRecordedIdentity(t *testing.T) {
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
 	bundle := &DeploymentBundle{Adapters: adapters}
-	require.NoError(t, bundle.addParentDependencies(plan, db))
+	require.NoError(t, addParentDependencies(bundle, plan, db))
 	assert.ElementsMatch(t, []deployplan.DependsOnEntry{ordinary, {Node: schema, Label: "parent:schema_name"}}, plan.Plan[model].DependsOn)
 	assert.ElementsMatch(t, []deployplan.DependsOnEntry{
 		{Node: schema, Label: "parent:name"},
@@ -49,7 +49,7 @@ func TestParentDependenciesFromRecordedIdentity(t *testing.T) {
 	assert.Equal(t, []deployplan.DependsOnEntry{{Node: schema, Label: "parent:schema_name"}}, plan.Plan[removed].DependsOn)
 	assert.Empty(t, plan.Plan[external].DependsOn)
 	assert.Empty(t, plan.Plan[unrelated].DependsOn)
-	require.NoError(t, bundle.addParentDependencies(plan, db))
+	require.NoError(t, addParentDependencies(bundle, plan, db))
 	assert.Len(t, plan.Plan[model].DependsOn, 2)
 	graph, err := makeGraph(plan)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestParentRecreates(t *testing.T) {
 						Changes:   make(deployplan.Changes),
 					}
 					state := &catalog.CreateRegisteredModelRequest{CatalogName: "main", SchemaName: "parent", Name: "model"}
-					require.NoError(t, bundle.addParentRecreates(entry, state, state, state))
+					require.NoError(t, addParentRecreates(bundle, entry, state, state, state))
 					want := label == "parent:schema_name" && (action == deployplan.Recreate || action == deployplan.Create)
 					if want {
 						assert.Equal(t, &deployplan.ChangeDesc{Action: deployplan.Recreate, Reason: deployplan.ReasonParentRecreated, Old: "parent", New: "parent", Remote: "parent"}, entry.Changes["schema_name"])
@@ -91,6 +91,6 @@ func TestParentRecreatesPreservesExistingRecreateReason(t *testing.T) {
 		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.parent", Label: "parent:schema_name"}},
 		Changes:   deployplan.Changes{"schema_name": change},
 	}
-	require.NoError(t, bundle.addParentRecreates(entry, nil, nil, nil))
+	require.NoError(t, addParentRecreates(bundle, entry, nil, nil, nil))
 	assert.Same(t, change, entry.Changes["schema_name"])
 }

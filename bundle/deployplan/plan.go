@@ -466,6 +466,8 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		key := queue[0]
 		queue = queue[1:]
 		if p.Plan[key].Action == Recreate || p.Plan[key].Action == Create {
+			p.enqueueReachable(reachable, &queue, key+".grants")
+			p.enqueueReachable(reachable, &queue, key+".permissions")
 			for _, dependent := range dependents[key] {
 				for _, dep := range p.Plan[dependent].DependsOn {
 					if dep.Node == key && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {

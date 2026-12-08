@@ -399,7 +399,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 		if remoteState != nil {
-			err = b.addParentRecreates(entry, compactedSavedState, localState, remoteStateComparable)
+			err = addParentRecreates(b, entry, compactedSavedState, localState, remoteStateComparable)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: classifying parent replacement: %w", errorPrefix, err))
 				return false
@@ -1767,7 +1767,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		}
 	}
 
-	if err := b.addParentDependencies(p, db); err != nil {
+	if err := addParentDependencies(b, p, db); err != nil {
 		return nil, err
 	}
 	return p, nil

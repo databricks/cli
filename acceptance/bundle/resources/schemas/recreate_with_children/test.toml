@@ -5,3 +5,7 @@ Ignore = [".databricks", ".gitignore"]
 [[Repls]]
 Old = ' --plan .databricks/plan.json'
 New = ''
+
+[[Repls]]
+Old = 'bundle deploy --auto-approve --select registered_models.model'
+New = 'bundle deploy --auto-approve'

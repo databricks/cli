@@ -18,7 +18,7 @@ type parentResourceID struct {
 	id           string
 }
 
-func (deployment *DeploymentBundle) addParentDependencies(plan *deployplan.Plan, db *dstate.Database) error {
+func addParentDependencies(deployment *DeploymentBundle, plan *deployplan.Plan, db *dstate.Database) error {
 	byID := make(map[parentResourceID][]string)
 	for _, key := range slices.Sorted(maps.Keys(db.State)) {
 		entry := db.State[key]
@@ -71,7 +71,7 @@ func (deployment *DeploymentBundle) addParentDependencies(plan *deployplan.Plan,
 	return nil
 }
 
-func (deployment *DeploymentBundle) addParentRecreates(entry *deployplan.PlanEntry, saved, desired, remote any) error {
+func addParentRecreates(deployment *DeploymentBundle, entry *deployplan.PlanEntry, saved, desired, remote any) error {
 	for _, dep := range entry.DependsOn {
 		field, isParent := strings.CutPrefix(dep.Label, deployplan.ParentDependencyPrefix)
 		if !isParent {

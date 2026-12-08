@@ -55,7 +55,7 @@ recreate volumes.volume
 
 Plan: 5 to add, 2 to change, 5 to delete, 1 unchanged, 0 not selected
 
->>> [CLI] bundle plan --select schemas.parent --output json
+>>> [CLI] bundle plan --select registered_models.model --output json
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -564,6 +564,18 @@ Resources: 5 created, 2 changed, 5 deleted, 1 unchanged
     "schema_name": "test_schema_[UNIQUE_NAME]",
     "volume_type": "MANAGED"
   }
+}
+
+>>> [CLI] grants get schema main.test_schema_[UNIQUE_NAME]
+{
+  "privilege_assignments": [
+    {
+      "principal": "deco-test-user@databricks.com",
+      "privileges": [
+        "USE_SCHEMA"
+      ]
+    }
+  ]
 }
 
 >>> [CLI] registered-models get main.test_schema_[UNIQUE_NAME].mymodel

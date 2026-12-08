@@ -58,6 +58,39 @@ func TestFilterToSelected_ParentReplacementIncludesChildren(t *testing.T) {
 	}
 }
 
+func TestFilterToSelected_ReplacingDependencyIncludesSubnodes(t *testing.T) {
+	for _, action := range []deployplan.ActionType{deployplan.Skip, deployplan.Update, deployplan.Create, deployplan.Recreate} {
+		t.Run(string(action), func(t *testing.T) {
+			plan := deployplan.NewPlanDirect()
+			plan.Plan["resources.schemas.parent"] = &deployplan.PlanEntry{Action: action}
+			plan.Plan["resources.registered_models.child"] = &deployplan.PlanEntry{
+				Action:    deployplan.Recreate,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.parent", Label: "parent:schema_name"}},
+			}
+			for _, key := range []string{"resources.schemas.parent", "resources.registered_models.child"} {
+				for _, suffix := range []string{".grants", ".permissions"} {
+					plan.Plan[key+suffix] = &deployplan.PlanEntry{
+						Action:    deployplan.Update,
+						DependsOn: []deployplan.DependsOnEntry{{Node: key}},
+					}
+				}
+			}
+			require.NoError(t, plan.FilterToSelected(t.Context(), []string{"registered_models.child"}))
+			assert.Contains(t, plan.Plan, "resources.registered_models.child.grants")
+			assert.Contains(t, plan.Plan, "resources.registered_models.child.permissions")
+			if action == deployplan.Create || action == deployplan.Recreate {
+				assert.Len(t, plan.Plan, 6)
+				assert.Contains(t, plan.Plan, "resources.schemas.parent.grants")
+				assert.Contains(t, plan.Plan, "resources.schemas.parent.permissions")
+			} else {
+				assert.Len(t, plan.Plan, 4)
+				assert.NotContains(t, plan.Plan, "resources.schemas.parent.grants")
+				assert.NotContains(t, plan.Plan, "resources.schemas.parent.permissions")
+			}
+		})
+	}
+}
+
 func planWithGrants() *deployplan.Plan {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.schemas.bronze"] = &deployplan.PlanEntry{}
