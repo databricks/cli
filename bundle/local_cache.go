@@ -99,11 +99,11 @@ func readLocalCacheOwner(path string) (string, error) {
 			// Initialization may have stopped after creating the metadata directory.
 			return "", os.ErrNotExist
 		}
-		if len(entries) == 1 && entries[0].IsDir() && slices.Contains(config.YAMLFileNames, entries[0].Name()) {
+		if len(entries) == 1 && entries[0].Type().IsRegular() && slices.Contains(config.YAMLFileNames, entries[0].Name()) {
 			return entries[0].Name(), nil
 		}
 	}
-	return "", fmt.Errorf("invalid local cache owner in %s; restore the directory named for the YAML filename that owns this cache", filepath.ToSlash(path))
+	return "", fmt.Errorf("invalid local cache owner in %s; restore the file named for the YAML filename that owns this cache", filepath.ToSlash(path))
 }
 
 func hasUnmarkedLocalCache(base string) (bool, error) {
@@ -167,10 +167,15 @@ func localCacheOwner(base, root string) (string, error) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return "", err
 	}
-	// The directory name is the complete record: mkdir publishes it atomically
-	// without requiring hard links. Never overwrite or reassign an existing owner.
-	err = os.Mkdir(filepath.Join(path, candidates[0]), 0o700)
-	if err != nil && !errors.Is(err, os.ErrExist) {
+	// The filename is the complete record, published atomically without hard links.
+	// A file also keeps destroy's empty-directory cleanup from removing ownership
+	// when the legacy target is named "entrypoints".
+	file, err := os.OpenFile(filepath.Join(path, candidates[0]), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		if err := file.Close(); err != nil {
+			return "", err
+		}
+	} else if !errors.Is(err, os.ErrExist) {
 		return "", err
 	}
 	return readLocalCacheOwner(path)

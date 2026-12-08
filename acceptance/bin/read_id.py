@@ -56,7 +56,7 @@ def get_id_recorded(target, name):
 def get_id_direct(filename, name):
     raw = open(filename).read()
     if filename.endswith(".wal"):
-        state_map = {entry["k"]: entry["v"] for entry in read_json_many(raw) if "k" in entry}
+        state_map = {entry["k"]: entry.get("v") for entry in read_json_many(raw) if "k" in entry}
     else:
         state_map = json.loads(raw)["state"]
 

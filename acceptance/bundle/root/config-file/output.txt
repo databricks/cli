@@ -99,7 +99,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints/files...
 Created jobs.json_job
 Created jobs.json_next
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recover the first entrypoint's WAL without changing either job ID (yaml-first)
@@ -129,12 +129,37 @@ json.settings.name = "yaml-yaml-first";
 json.job_id = [JSON_JOB_ID];
 json.settings.name = "json-yaml-first";
 
+=== Destroying target entrypoints preserves the YAML cache owner (yaml-first)
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/retained/files...
+Created jobs.yaml_job
+Created jobs.yaml_next
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.yaml_job
   delete resources.jobs.yaml_next
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/entrypoints
+
+Destroy: 2 deleted
+
+>>> assert_exists.py project/.databricks/yaml-first/entrypoints/.bundle-root/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> test [YAML_JOB_ID_4] = [YAML_JOB_ID_4]
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.yaml_job
+  delete resources.jobs.yaml_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/retained
 
 Destroy: 2 deleted
 
@@ -155,7 +180,7 @@ Destroy: 2 deleted
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints/files...
 Created jobs.yaml_job
 Created jobs.yaml_next
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recover the first entrypoint's WAL without changing either job ID (json-first)
@@ -175,15 +200,24 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-fi
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> test [YAML_JOB_ID_4] = [YAML_JOB_ID_4]
+>>> test [YAML_JOB_ID_6] = [YAML_JOB_ID_6]
 
->>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID_4]
-json.job_id = [YAML_JOB_ID_4];
+>>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID_6]
+json.job_id = [YAML_JOB_ID_6];
 json.settings.name = "yaml-json-first";
 
 >>> [CLI] --profile DEFAULT -o json jobs get [JSON_JOB_ID_4]
 json.job_id = [JSON_JOB_ID_4];
 json.settings.name = "json-json-first";
+
+=== Destroying target entrypoints preserves the YAML cache owner (json-first)
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/retained/files...
+Created jobs.yaml_job
+Created jobs.yaml_next
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
@@ -191,6 +225,22 @@ The following resources will be deleted:
   delete resources.jobs.yaml_next
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints
+
+Destroy: 2 deleted
+
+>>> assert_exists.py project/.databricks/json-first/entrypoints/.bundle-root/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> test [YAML_JOB_ID_9] = [YAML_JOB_ID_9]
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.yaml_job
+  delete resources.jobs.yaml_next
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/retained
 
 Destroy: 2 deleted
 

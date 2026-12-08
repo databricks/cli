@@ -79,7 +79,7 @@ Error: multiple YAML roots could own existing local cache [TEST_TMP_DIR]/unmarke
 === An invalid cache owner is reported before state is used
 
 >>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/invalid-cache [CLI] --profile DEFAULT bundle plan
-Error: invalid local cache owner in [TEST_TMP_DIR]/invalid-cache/entrypoints/.bundle-root; restore the directory named for the YAML filename that owns this cache
+Error: invalid local cache owner in [TEST_TMP_DIR]/invalid-cache/entrypoints/.bundle-root; restore the file named for the YAML filename that owns this cache
 
 
 === Invalid YAML does not fall back to a valid JSON root

@@ -83,9 +83,10 @@ func testLocalCacheRejectsAmbiguousUnmarkedRecovery(t *testing.T, target string)
 
 func TestLocalCacheRejectsInvalidOwner(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		owners     []string
-		fileRecord bool
+		name            string
+		owners          []string
+		fileRecord      bool
+		directoryRecord bool
 	}{
 		{
 			name:       "file record",
@@ -94,6 +95,11 @@ func TestLocalCacheRejectsInvalidOwner(t *testing.T) {
 		{
 			name:   "unknown owner",
 			owners: []string{"custom.json"},
+		},
+		{
+			name:            "directory record",
+			owners:          []string{"databricks.yml"},
+			directoryRecord: true,
 		},
 		{
 			name:   "competing owners",
@@ -107,14 +113,51 @@ func TestLocalCacheRejectsInvalidOwner(t *testing.T) {
 			if tc.fileRecord {
 				require.NoError(t, os.WriteFile(path, nil, 0o600))
 			} else {
+				require.NoError(t, os.Mkdir(path, 0o700))
 				for _, owner := range tc.owners {
-					require.NoError(t, os.MkdirAll(filepath.Join(path, owner), 0o700))
+					if tc.directoryRecord {
+						require.NoError(t, os.Mkdir(filepath.Join(path, owner), 0o700))
+					} else {
+						require.NoError(t, os.WriteFile(filepath.Join(path, owner), nil, 0o600))
+					}
 				}
 			}
 			b := &Bundle{ConfigFilePath: filepath.Join(t.TempDir(), "databricks.yml")}
 			_, err := b.ScopeLocalCacheDir(base)
 			assert.ErrorContains(t, err, "invalid local cache owner")
 		})
+	}
+}
+
+func TestLocalCacheDoesNotTransferRecoveryToRemainingSibling(t *testing.T) {
+	root := t.TempDir()
+	base := t.TempDir()
+	ownerPath := filepath.Join(root, "databricks.yml")
+	siblingPath := filepath.Join(root, "bundle.yaml")
+	require.NoError(t, os.WriteFile(ownerPath, nil, 0o600))
+	require.NoError(t, os.WriteFile(siblingPath, nil, 0o600))
+	owner := &Bundle{ConfigFilePath: ownerPath}
+	sibling := &Bundle{ConfigFilePath: siblingPath}
+	ownerCache, err := owner.ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	require.Equal(t, base, ownerCache)
+	siblingCache, err := sibling.ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	require.NotEqual(t, ownerCache, siblingCache)
+	for _, path := range []string{ownerCache, siblingCache} {
+		require.NoError(t, os.MkdirAll(filepath.Join(path, "default"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(path, "default", ResourcesFilename+".wal"), []byte(path), 0o600))
+	}
+
+	// Removing the original leaves exactly one YAML, but it still belongs to the
+	// sibling deployment and must not inherit the original deployment's recovery.
+	require.NoError(t, os.Remove(ownerPath))
+	_, err = sibling.ScopeLocalCacheDir(base)
+	assert.ErrorContains(t, err, "belongs to missing YAML root databricks.yml")
+	for _, path := range []string{ownerCache, siblingCache} {
+		data, err := os.ReadFile(filepath.Join(path, "default", ResourcesFilename+".wal"))
+		require.NoError(t, err)
+		assert.Equal(t, path, string(data))
 	}
 }
 

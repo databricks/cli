@@ -89,7 +89,16 @@ for order in yaml-first json-first; do
     trace $CLI --profile DEFAULT -o json jobs get "$yaml_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $yaml_id;" "\"yaml-$order\""
     trace $CLI --profile DEFAULT -o json jobs get "$json_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $json_id;" "\"json-$order\""
 
+    title "Destroying target entrypoints preserves the YAML cache owner ($order)"
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle deploy
+    retained_state="project/.databricks/$order/retained/resources.json"
+    retained_id=$(read_id.py --state-file "$retained_state" yaml_job)
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT bundle destroy --auto-approve
+    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/databricks.yml"
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle plan
+    recovered_id=$(read_id.py --state-file "$retained_state" yaml_job)
+    trace test "$retained_id" = "$recovered_id"
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle destroy --auto-approve
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json $CLI --profile DEFAULT bundle destroy --auto-approve
 done
 unset DATABRICKS_BUNDLE_TMP BUNDLE_VAR_order

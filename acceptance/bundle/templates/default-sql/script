@@ -9,4 +9,4 @@ mv .gitignore out.gitignore
 
 # Only for this test (default-sql), record .databricks/.gitignore in the output
 mv .databricks/.gitignore .databricks/out.gitignore
-rmdir .databricks/bundle/entrypoints/.bundle-root/databricks.yml
+rm .databricks/bundle/entrypoints/.bundle-root/databricks.yml

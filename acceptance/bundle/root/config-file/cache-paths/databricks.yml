@@ -8,6 +8,7 @@ variables:
 targets:
   entrypoints:
     default: true
+  retained: {}
 
 workspace:
   root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}-${var.order}/${bundle.target}

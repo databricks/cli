@@ -21,7 +21,7 @@ title "Selecting the same deployment by exact file pulls its existing remote sta
 trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle plan
 trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --auto-approve
 test "$job_id" = "$(read_id.py --state-file .databricks/bundle/entrypoints/databricks.json.d/default/resources.json my_job)"
-trace $CLI --profile DEFAULT -o json jobs get "$job_id" | jq '{job_id, max_concurrent_runs: .settings.max_concurrent_runs}'
+trace $CLI --profile DEFAULT -o json jobs get "$job_id" | gron.py | grep -E '^json\.(job_id|settings.max_concurrent_runs) =' | contains.py "json.job_id = $job_id;" 'json.settings.max_concurrent_runs = 1;'
 
 title "Save remote changes as JSON"
 edit_resource.py jobs "$job_id" <<EOF
