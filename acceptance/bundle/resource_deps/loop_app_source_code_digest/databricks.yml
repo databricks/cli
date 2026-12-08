@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+resources:
+  apps:
+    myapp:
+      name: my-app
+      source_code_path: ./src
+      # Plan and deploy replace a started app's source_code_digest with the digest of its
+      # files, so this reference to the app's own id never reaches the plan and is not a cycle.
+      source_code_digest: ${resources.apps.myapp.id}
+      lifecycle:
+        started: true
