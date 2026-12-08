@@ -97,3 +97,4 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 === Verify the service principal is gone
+service principal is gone

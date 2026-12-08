@@ -32,4 +32,5 @@ title "Destroy the service principal"
 trace $CLI bundle destroy --auto-approve
 
 title "Verify the service principal is gone"
-trace musterr $CLI service-principals-v2 get "$SP_ID" 2>/dev/null
+RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1
+echo "service principal is gone"
