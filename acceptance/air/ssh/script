@@ -18,3 +18,6 @@ musterr trace $CLI air ssh -f valid.yaml --auto-approve
 
 title "--skip-settings-check is rejected without --ide, the only path with settings to check"
 musterr trace $CLI air ssh -f valid.yaml --skip-settings-check
+
+title "a command is rejected: the run starts none, and commands run over SSH"
+musterr trace $CLI air ssh -f command.yaml

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -115,13 +117,15 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 		require.NoError(t, json.Unmarshal(req.Body, &body))
 		airTask := body["tasks"].([]any)[0].(map[string]any)["ai_runtime_task"].(map[string]any)
 		assert.Equal(t, map[string]any{"time_limit_minutes": float64(120)}, airTask["interactive"])
+		// The launcher refuses an SSH run with a command, so none is sent.
+		deployment := airTask["deployments"].([]any)[0].(map[string]any)
+		assert.NotContains(t, deployment, "command_path")
 		return jobs.SubmitRunResponse{RunId: 42}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 	payload := buildSubmitPayload(&runConfig{
 		ExperimentName: "exp",
-		Command:        new("x"),
 		Compute:        &computeConfig{AcceleratorType: "GPU_1xH100", NumAccelerators: 1},
 	}, "/command.sh", "4", "", snapshotResult{}, nil)
 
@@ -433,4 +437,33 @@ func TestAirSSHIsRegisteredHidden(t *testing.T) {
 	assert.Equal(t, "ssh", ssh.Name())
 	// Hidden until the backend that serves interactive runs is on.
 	assert.True(t, ssh.Hidden)
+}
+
+func writeSSHConfig(t *testing.T, yaml string) string {
+	path := filepath.Join(t.TempDir(), "ssh.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(yaml), 0o600))
+	return path
+}
+
+const sshConfigBase = "experiment_name: smoke-test\ncompute:\n  accelerator_type: GPU_1xH100\n  num_accelerators: 1\n"
+
+func TestLoadSSHRunConfigNeedsNoCommand(t *testing.T) {
+	cfg, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
+
+	require.NoError(t, err)
+	assert.Nil(t, cfg.Command)
+}
+
+func TestLoadSSHRunConfigRejectsContainers(t *testing.T) {
+	yaml := sshConfigBase + "containers:\n  - name: main\n    command: echo hi\n    ranks: [0]\n"
+
+	_, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, yaml), nil)
+
+	assert.ErrorContains(t, err, "containers cannot be used with air ssh")
+}
+
+func TestLoadRunConfigStillRequiresACommand(t *testing.T) {
+	_, err := loadRunConfigWithOverrides(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
+
+	assert.ErrorContains(t, err, "command is required")
 }

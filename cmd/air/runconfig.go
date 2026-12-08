@@ -88,6 +88,12 @@ type runConfig struct {
 // validate runs structural validation over the whole config, returning the first
 // failure. Fields are checked in declaration order to keep error output stable.
 func (c *runConfig) validate() error {
+	return c.validateFor(false)
+}
+
+// validateFor validates c; sshSession validates it for `air ssh`. Its node runs no command: the
+// launcher starts the SSH server and holds the node, and refuses a run that also has a command.
+func (c *runConfig) validateFor(sshSession bool) error {
 	if err := validateExperimentName(c.ExperimentName); err != nil {
 		return err
 	}
@@ -105,7 +111,13 @@ func (c *runConfig) validate() error {
 		}
 	}
 
-	if c.Command == nil && len(c.Containers) == 0 {
+	if sshSession && c.Command != nil {
+		return errors.New("command cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	if sshSession && len(c.Containers) > 0 {
+		return errors.New("containers cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	if !sshSession && c.Command == nil && len(c.Containers) == 0 {
 		return errors.New("command is required when containers is not set")
 	}
 	if c.Command != nil && len(c.Containers) > 0 {

@@ -170,7 +170,7 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		if skipSettings && ide == "" {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))
 		}
-		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
+		cfg, err := loadSSHRunConfig(ctx, file, overrides)
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}

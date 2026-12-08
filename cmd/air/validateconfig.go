@@ -283,9 +283,9 @@ func validateConfigRequest(ctx context.Context, cfg *runConfig, commandPath stri
 		putOpt(compute, "accelerator_pool_id", cfg.Compute.AcceleratorPoolID)
 	}
 	deployment := map[string]any{"compute": compute}
-	if len(containers) == 0 {
+	if cfg.Command != nil {
 		deployment["command_path"] = commandPath
-	} else {
+	} else if len(containers) > 0 {
 		raw := make([]any, 0, len(containers))
 		for _, container := range containers {
 			raw = append(raw, map[string]any{

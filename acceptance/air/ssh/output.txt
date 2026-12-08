@@ -42,3 +42,8 @@ Error: --auto-approve can only be used with --ide
 
 >>> [CLI] air ssh -f valid.yaml --skip-settings-check
 Error: --skip-settings-check can only be used with --ide
+
+=== a command is rejected: the run starts none, and commands run over SSH
+
+>>> [CLI] air ssh -f command.yaml
+Error: command cannot be used with air ssh: the run starts no command, and you run commands over SSH
