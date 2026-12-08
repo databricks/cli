@@ -6,12 +6,6 @@ File successfully saved to app.yml
 Inlined and removed app.yml
 Bundle configuration created at databricks.yml
 Binding bundle to existing app
-Warning: Use 'value_from' instead of 'valueFrom'
-  at resources.apps.app.config.env[1]
-  in databricks.yml:18:13
-
-The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.
-
 Successfully bound to app 'myapp'
 Deploying bundle
 Bundle "myapp" path: /Workspace/Users/[USERNAME]/.bundle/myapp/default
@@ -53,7 +47,7 @@ resources:
           - name: GREETING
             value: hello
           - name: WAREHOUSE_ID
-            valueFrom: sql-warehouse
+            value_from: sql-warehouse
           - name: PYTHON_VERSION
             value: 3.1
       name: myapp
@@ -63,12 +57,6 @@ resources:
 === App config the bundle deploys (app.yml, if kept, is uploaded with the source)
 
 >>> [CLI] bundle validate -o json
-Warning: Use 'value_from' instead of 'valueFrom'
-  at resources.apps.app.config.env[1]
-  in databricks.yml:18:13
-
-The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.
-
 {
   "command": [
     "python",
@@ -80,7 +68,8 @@ The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field
       "value": "hello"
     },
     {
-      "name": "WAREHOUSE_ID"
+      "name": "WAREHOUSE_ID",
+      "value_from": "sql-warehouse"
     },
     {
       "name": "PYTHON_VERSION",

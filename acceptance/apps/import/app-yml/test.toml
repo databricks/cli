@@ -1,4 +1,4 @@
-Badness = "Inlining loses data: app.yml's valueFrom is copied verbatim but bundle config expects value_from, so WAREHOUSE_ID is deployed with no value (only a warning) while app.yml is deleted; the unquoted 3.10 is re-typed as a number and deployed as 3.1."
+Badness = "Inlining re-types the unquoted 3.10 in app.yml as a number, so PYTHON_VERSION is deployed as 3.1."
 
 # Fix path with reverse slashes in the output for Windows.
 [[Repls]]

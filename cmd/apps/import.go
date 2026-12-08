@@ -595,7 +595,7 @@ func inlineAppConfigFile(appValue *dyn.Value) (string, error) {
 		configPairs = append(configPairs, dyn.Pair{Key: dyn.V("command"), Value: cmd.WithLocations(nil)})
 	}
 	if env := appConfig.Get("env"); env.IsValid() {
-		configPairs = append(configPairs, dyn.Pair{Key: dyn.V("env"), Value: env.WithLocations(nil)})
+		configPairs = append(configPairs, dyn.Pair{Key: dyn.V("env"), Value: renameValueFrom(env).WithLocations(nil)})
 	}
 
 	// Add the config section if we have any items
@@ -619,4 +619,31 @@ func inlineAppConfigFile(appValue *dyn.Value) (string, error) {
 	*appValue = dyn.NewValue(newMapping, appValue.Locations())
 
 	return appConfigFile, nil
+}
+
+// renameValueFrom renames the app.yml key valueFrom to the bundle's value_from in each env entry.
+// Bundle validation rejects an entry that has neither value nor value_from.
+func renameValueFrom(env dyn.Value) dyn.Value {
+	items, ok := env.AsSequence()
+	if !ok {
+		return env
+	}
+	out := make([]dyn.Value, len(items))
+	for i, item := range items {
+		m, ok := item.AsMap()
+		if !ok {
+			out[i] = item
+			continue
+		}
+		pairs := m.Pairs()
+		renamed := make([]dyn.Pair, len(pairs))
+		for j, p := range pairs {
+			renamed[j] = p
+			if p.Key.MustString() == "valueFrom" {
+				renamed[j].Key = dyn.NewValue("value_from", p.Key.Locations())
+			}
+		}
+		out[i] = dyn.NewValue(dyn.NewMappingFromPairs(renamed), item.Locations())
+	}
+	return dyn.NewValue(out, env.Locations())
 }
