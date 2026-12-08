@@ -1,0 +1,1 @@
+Badness = "auth logout https://spog.test?o=1002 logs out of and deletes the default profile ws1 instead of ws2, whose workspace_id the URL names"
