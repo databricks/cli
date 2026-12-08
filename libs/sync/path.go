@@ -19,7 +19,7 @@ import (
 // The read has no side effects, so a transient server error or a refused HTTP/2 stream
 // (https://github.com/databricks/cli/issues/6472) is safe to replay instead of failing the sync.
 func getStatusWithRetry(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string) (*workspace.ObjectInfo, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (*workspace.ObjectInfo, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
 		return wsc.Workspace.GetStatusByPath(ctx, remotePath)
 	})
 }

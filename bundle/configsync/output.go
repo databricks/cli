@@ -41,11 +41,12 @@ const (
 	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
 	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
 	SkipReasonConfigOnlyFields              = "config_only_fields"
+	SkipReasonUnappliedChanges              = "unapplied_changes"
 )
 
 // SkippedChange identifies a resource left unchanged because its remote changes
 // could not be classified safely, whose remote permissions could not be read, or
-// with a change left unapplied because replacing it would drop fields only the config sets.
+// with a change left unapplied, such as one that would drop fields only the config sets.
 type SkippedChange struct {
 	ResourceKey string `json:"resourceKey"`
 	Reason      string `json:"reason"`
@@ -65,6 +66,8 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
 	case SkipReasonConfigOnlyFields:
 		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
+	case SkipReasonUnappliedChanges:
+		return fmt.Sprintf("Left some changes to %s unapplied, listed below with their reasons.", s.ResourceKey)
 	default:
 		return fmt.Sprintf("Left %s unchanged: cluster policy %s could not be read: %s", s.ResourceKey, s.PolicyID, s.Error)
 	}

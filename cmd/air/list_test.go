@@ -155,6 +155,39 @@ func TestListAirRunsExperimentFilter(t *testing.T) {
 	assert.Equal(t, "1", rows[0].RunID)
 }
 
+func TestListChecksPreemptionOnlyForMatchingRuns(t *testing.T) {
+	matching := airBaseRun(1, "me@example.com", "GPU_1xA10", 1, "match")
+	other := airBaseRun(2, "me@example.com", "GPU_1xA10", 1, "other")
+	for i, run := range []*jobs.BaseRun{&matching, &other} {
+		run.State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError, ResultState: jobs.RunResultStateFailed}
+		run.Tasks[0].RunId = int64(10 + i)
+		run.Tasks[0].State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError, ResultState: jobs.RunResultStateFailed}
+		run.Tasks[0].Status = &jobs.RunStatus{TerminationDetails: &jobs.TerminationDetails{Code: jobs.TerminationCodeCodeInternalError}}
+	}
+	var checks atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/2.2/jobs/runs/list":
+			_, _ = w.Write([]byte(runsListBody(t, "", matching, other)))
+		case jobsRunsGetPath:
+			checks.Add(1)
+			assert.Equal(t, "1", r.URL.Query().Get("run_id"))
+			_, _ = w.Write([]byte(`{"tasks":[{"run_id":10,"status":` + preemptedStatus + `}]}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rows, err := newRunFetcher(t.Context(), newTestWorkspaceClient(t, srv.URL), listQuery{
+		allUsers: true,
+		filters:  listFilters{Experiment: "match"},
+	}).next(10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "PREEMPTED", rows[0].Status)
+	assert.Equal(t, int32(1), checks.Load())
+}
+
 func TestListAirRunsLimitTruncates(t *testing.T) {
 	runs := []jobs.BaseRun{
 		airBaseRun(1, "me@example.com", "GPU_1xH100", 1, "exp-a"),

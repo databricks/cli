@@ -467,6 +467,34 @@ func TestIndexStrategyListsANewActiveRunAboveCachedOlderOnes(t *testing.T) {
 	assert.Equal(t, []string{"10", "9", "8"}, indexOrder(t, srv.URL), "8 and 9 from the cache")
 }
 
+func TestIndexPreemptionCheckCaching(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+	body := `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
+		`{"task_key":"train","run_id":10,"ai_runtime_task":{"experiment":"exp"},"state":` + preemptedState + `,"status":` + preemptedStatus + `}]}`
+	// Request 2 is the marker read of the first hydrate; the typed reads succeed.
+	w, hits := runsGetWorkspace(t, func(n int32, _ *http.Request) (int, string) {
+		if n == 2 {
+			return http.StatusBadRequest, `{"message":"check unavailable"}`
+		}
+		return http.StatusOK, body
+	})
+	s := newIndexStrategy(t.Context(), w, listQuery{}, 1)
+
+	// Each hydrate is one step: the failed check is not cached, so the next
+	// hydrate fetches again; the successful check is cached and served with no requests.
+	hydrateStep := func(wantStatus string, wantHits int32) {
+		groups, err := s.hydrate([]int64{1})
+		require.NoError(t, err)
+		require.Len(t, groups, 1)
+		require.Len(t, groups[0].entries, 1)
+		assert.Equal(t, wantStatus, groups[0].entries[0].row.Status)
+		assert.Equal(t, wantHits, hits.Load())
+	}
+	hydrateStep("FAILED", 2)
+	hydrateStep("PREEMPTED", 4)
+	hydrateStep("PREEMPTED", 4)
+}
+
 func TestIndexStrategyListsARetriedRunBySubmission(t *testing.T) {
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
