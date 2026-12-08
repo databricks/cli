@@ -1,12 +1,12 @@
 
 >>> [CLI] cluster-policies get [UUID] -o json
 {
+  "policy_id": "[UUID]",
+  "name": "two-members",
   "libraries": [
     {
       "jar": "a",
       "whl": "b"
     }
-  ],
-  "name": "two-members",
-  "policy_id": "[UUID]"
+  ]
 }

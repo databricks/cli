@@ -4,10 +4,10 @@ ID=$(DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies create --json '{"name": 
 
 # KD-9: a library of a response that sets two members of its oneof.
 title "get"
-trace_fails_on_modular $CLI cluster-policies get $ID -o json &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+{ trace_fails_on_modular $CLI cluster-policies get $ID -o json | cluster_policy_fields; } &> out.get.$DATABRICKS_CLI_GO_SDK.txt
 
 title "list"
-trace_fails_on_modular $CLI cluster-policies list -o json &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+{ trace_fails_on_modular $CLI cluster-policies list -o json | cluster_policy_list_fields; } &> out.list.$DATABRICKS_CLI_GO_SDK.txt
 
 # Without a terminal, the legacy command fails at the prompt, after it loaded the names.
 title "the name prompt of a get without an argument"
