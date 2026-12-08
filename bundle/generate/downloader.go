@@ -43,6 +43,23 @@ type Downloader struct {
 // DownloaderOption configures a Downloader.
 type DownloaderOption func(*Downloader)
 
+// addFile records a workspace object to save at targetPath. Two different objects can map to the
+// same local path (same name in different directories); keeping one would point every reference at
+// the wrong code, so that is an error.
+func (n *Downloader) addFile(targetPath string, f exportFile) error {
+	if existing, ok := n.files[targetPath]; ok && !sameWorkspaceObject(existing.path, f.path) {
+		return fmt.Errorf("%s and %s would both be saved as %s; rename one of them in the workspace and update the task or library that refers to it", existing.path, f.path, filepath.ToSlash(targetPath))
+	}
+	n.files[targetPath] = f
+	return nil
+}
+
+// sameWorkspaceObject reports whether two workspace paths name the same object: "/Workspace/Users/x"
+// and "/Users/x" are aliases, and a job or pipeline may use both forms for one notebook.
+func sameWorkspaceObject(a, b string) bool {
+	return ensureWorkspacePrefix(a) == ensureWorkspacePrefix(b)
+}
+
 func (n *Downloader) markFileForDownload(ctx context.Context, filePath *string) error {
 	_, err := n.w.Workspace.GetStatusByPath(ctx, *filePath)
 	if err != nil {
@@ -52,9 +69,12 @@ func (n *Downloader) markFileForDownload(ctx context.Context, filePath *string) 
 	relPath := n.relativePath(*filePath)
 	targetPath := filepath.Join(n.sourceDir, relPath)
 
-	n.files[targetPath] = exportFile{
+	err = n.addFile(targetPath, exportFile{
 		path:   *filePath,
 		format: workspace.ExportFormatSource,
+	})
+	if err != nil {
+		return err
 	}
 
 	rel, err := filepath.Rel(n.configDir, targetPath)
@@ -188,9 +208,12 @@ func (n *Downloader) markNotebookForDownload(ctx context.Context, notebookPath *
 
 	targetPath := filepath.Join(n.sourceDir, relPath)
 
-	n.files[targetPath] = exportFile{
+	err = n.addFile(targetPath, exportFile{
 		path:   *notebookPath,
 		format: format,
+	})
+	if err != nil {
+		return err
 	}
 
 	// Update the notebook path to be relative to the config dir

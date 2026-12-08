@@ -28,13 +28,19 @@ const defaultInterval = 15 * time.Second
 
 // interval returns the pause between attempts: the override in milliseconds if set and valid, 15s otherwise.
 func interval(ctx context.Context) time.Duration {
+	return Interval(ctx, defaultInterval)
+}
+
+// Interval returns the override from IntervalMsVariable if set and valid, d otherwise. It lets
+// callers with their own pause, like libs/httptransport.RetryReads, keep tests fast.
+func Interval(ctx context.Context, d time.Duration) time.Duration {
 	v, ok := env.Lookup(ctx, IntervalMsVariable)
 	if !ok {
-		return defaultInterval
+		return d
 	}
 	ms, err := strconv.Atoi(v)
 	if err != nil {
-		return defaultInterval
+		return d
 	}
 	return time.Duration(ms) * time.Millisecond
 }
@@ -114,9 +120,16 @@ func IsTransientRead(ctx context.Context, err error) bool {
 }
 
 // With retries fn while check returns true for the error, up to MaxRetries times.
-func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func() (T, error)) (T, error) {
+//
+// A read's fn makes its calls with the context it is given: that context tells
+// libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
+// MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
+// fn ignores it and uses the caller's context, so that the reads the write makes along the way,
+// such as waiting for the resource, keep the transport's retries.
+func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
+	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
-		result, err := fn()
+		result, err := fn(fnCtx)
 		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
 			return result, err
 		}
@@ -127,14 +140,44 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	}
 }
 
+type retriedByCallerKey struct{}
+
+// RetriedByCaller reports whether ctx comes from With, whose caller retries the call itself.
+func RetriedByCaller(ctx context.Context) bool {
+	v, _ := ctx.Value(retriedByCallerKey{}).(bool)
+	return v
+}
+
+// Delete retries a delete while it fails with a transient error, up to MaxRetries times. An error
+// that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
+// the target before its response was lost. On the first attempt that error is returned, since
+// nothing says the target was ever deleted.
+func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
+	retried := false
+	_, err := With(ctx, IsTransient, func(context.Context) (struct{}, error) {
+		err := fn()
+		if retried && isMissing(err) {
+			return struct{}{}, nil
+		}
+		retried = true
+		return struct{}{}, err
+	})
+	return err
+}
+
 // Pause reports that the call that failed with err is retried and waits out the pause between
 // attempts, for callers that run their own retry loop. It returns ctx.Err() if ctx is done first.
 func Pause(ctx context.Context, err error) error {
+	return PauseFor(ctx, err, interval(ctx))
+}
+
+// PauseFor is Pause with a pause of d.
+func PauseFor(ctx context.Context, err error, d time.Duration) error {
 	log.Warnf(ctx, "%s", retryMessage(err))
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(interval(ctx)):
+	case <-time.After(d):
 		return nil
 	}
 }

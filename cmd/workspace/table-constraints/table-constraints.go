@@ -81,6 +81,9 @@ func newCreate() *cobra.Command {
 
   Creates a new table constraint.
 
+  A foreign key can only be created after the key that it references exists on
+  the parent table. Constraints cannot be declared on views.
+
   For the table constraint creation to succeed, the user must satisfy both of
   these conditions: - the user must have the **USE_CATALOG** privilege on the
   table's parent catalog, the **USE_SCHEMA** privilege on the table's parent
@@ -163,7 +166,8 @@ func newDelete() *cobra.Command {
   on the table's schema, and be the owner of the table.
 
   Arguments:
-    FULL_NAME: Full name of the table referenced by the constraint.
+    FULL_NAME: The full name of the table that the constraint is declared on, in the form
+      catalog.schema.table.
     CONSTRAINT_NAME: The name of the constraint to delete.
     CASCADE: If true, try deleting all child constraints of the current constraint. If
       false, reject this operation if the current constraint has any child

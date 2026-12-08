@@ -1,0 +1,3 @@
+# Appended to the inherited list so the recorded requests show how the request
+# is described, not only how it is authenticated and routed.
+IncludeRequestHeaders = ["Accept", "Content-Type"]

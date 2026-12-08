@@ -1,0 +1,22 @@
+
+=== targets
+
+>>> [CLI] bundle validate -o json -t dev
+Warning: invalid value "5" for enum field. Valid values are [complex]
+  at variables.x.type
+  in databricks.yml:2:23
+
+json.variables.x.value.a = 2;
+
+=== environments
+
+>>> [CLI] bundle validate -o json -t dev
+Warning: unknown field: a
+  at environments.dev.variables.x
+  in databricks.yml:3:38
+
+Warning: invalid value "5" for enum field. Valid values are [complex]
+  at variables.x.type
+  in databricks.yml:2:23
+
+json.variables.x.value.a = 1;

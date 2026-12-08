@@ -5,7 +5,9 @@ import (
 	"os"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/env"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
@@ -73,4 +75,30 @@ func TestNewCapabilitiesMSYSPipeStdin(t *testing.T) {
 	c = newCapabilities(ctx, FakeTTYReader(nil), errw, errw)
 	assert.False(t, c.stdinIsMSYSPipe)
 	assert.True(t, c.SupportsPrompt())
+}
+
+func TestMSYSPipeGetsTerminalColor(t *testing.T) {
+	// cmdio sees an MSYS2 pty pipe as a terminal, so it takes the profile
+	// termenv gives a Windows terminal for the same environment. CI is unset
+	// and TERM is empty, so only the platform rules decide.
+	id := fmt.Sprintf("%016x", os.Getpid()+3)
+	f := openNamedPipe(t, "msys-"+id+"-pty0-to-master")
+	ctx := colorEnvCleared(t.Context())
+
+	c := newCapabilities(ctx, nil, f, f)
+	assert.True(t, c.stdoutIsTTY)
+	assert.True(t, c.SupportsColor(f))
+	// termenv reports TrueColor for a terminal on Windows 10 build 14931+.
+	assert.Equal(t, termenv.TrueColor, c.termProfile)
+}
+
+func TestFallbackWindowSizeMSYSPipe(t *testing.T) {
+	// Without ConPTY the MSYS2 pty is a pipe that Bubble Tea cannot size, so
+	// the fallback applies.
+	f := openNamedPipe(t, fmt.Sprintf("msys-%016x-pty4-to-master", os.Getpid()+4))
+	ctx := env.Set(env.Set(t.Context(), "COLUMNS", ""), "LINES", "")
+	assert.Equal(t, &tea.WindowSizeMsg{Width: 80, Height: 24}, fallbackWindowSize(ctx, f))
+
+	sized := env.Set(env.Set(ctx, "COLUMNS", "120"), "LINES", "40")
+	assert.Equal(t, &tea.WindowSizeMsg{Width: 120, Height: 40}, fallbackWindowSize(sized, f))
 }

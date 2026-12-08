@@ -1,0 +1,4 @@
+Cloud = false
+RunsOnDbr = false
+# pty_run.py gives the CLI a terminal with Python's pty module, which Windows lacks.
+GOOS.windows = false
