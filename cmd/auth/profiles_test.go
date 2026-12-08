@@ -3,38 +3,12 @@ package auth
 import (
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestProfileMetadataIsEmpty(t *testing.T) {
-	cases := []struct {
-		name  string
-		meta  profileMetadata
-		empty bool
-	}{
-		{
-			name:  "no host or account",
-			meta:  profileMetadata{Name: "p"},
-			empty: true,
-		},
-		{
-			name: "host set",
-			meta: profileMetadata{Name: "p", Host: "https://x.cloud.databricks.test"},
-		},
-		{
-			name: "account set",
-			meta: profileMetadata{Name: "p", AccountID: "acct"},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.empty, tc.meta.IsEmpty())
-		})
-	}
-}
-
-func TestAuthTypeFromKeys(t *testing.T) {
+func TestAuthTypeFromConfig(t *testing.T) {
 	const host = "https://abc.cloud.databricks.test"
 	cases := []struct {
 		name     string
@@ -62,9 +36,8 @@ func TestAuthTypeFromKeys(t *testing.T) {
 			authType: "basic",
 		},
 		{
-			name:     "pat takes precedence over basic",
-			keys:     map[string]string{"host": host, "token": "dapi", "username": "u", "password": "p"},
-			authType: "pat",
+			name: "conflicting pat and basic",
+			keys: map[string]string{"host": host, "token": "dapi", "username": "u", "password": "p"},
 		},
 		{
 			name: "token without host",
@@ -93,13 +66,16 @@ func TestAuthTypeFromKeys(t *testing.T) {
 			authType: "azure-cli",
 		},
 		{
-			name:     "pat takes precedence over client credentials",
-			keys:     map[string]string{"host": host, "token": "dapi", "client_id": "c", "client_secret": "s"},
-			authType: "pat",
+			name: "conflicting pat and client credentials",
+			keys: map[string]string{"host": host, "token": "dapi", "client_id": "c", "client_secret": "s"},
 		},
 		{
-			name:     "basic takes precedence over client credentials",
-			keys:     map[string]string{"host": host, "username": "u", "password": "p", "client_id": "c", "client_secret": "s"},
+			name: "conflicting basic and client credentials",
+			keys: map[string]string{"host": host, "username": "u", "password": "p", "client_id": "c", "client_secret": "s"},
+		},
+		{
+			name:     "explicit auth type selects conflicting credentials",
+			keys:     map[string]string{"host": host, "token": "dapi", "username": "u", "password": "p", "auth_type": "basic"},
 			authType: "basic",
 		},
 		{
@@ -118,10 +94,47 @@ func TestAuthTypeFromKeys(t *testing.T) {
 			name: "host only",
 			keys: map[string]string{"host": host},
 		},
+		{
+			name:     "azure client secret",
+			keys:     map[string]string{"host": host, "cloud": "Azure", "azure_client_id": "c", "azure_client_secret": "s", "azure_tenant_id": "t"},
+			authType: "azure-client-secret",
+		},
+		{
+			name: "azure client secret without tenant",
+			keys: map[string]string{"host": host, "cloud": "Azure", "azure_client_id": "c", "azure_client_secret": "s"},
+		},
+		{
+			name: "azure client secret without secret",
+			keys: map[string]string{"host": host, "cloud": "Azure", "azure_client_id": "c", "azure_tenant_id": "t"},
+		},
+		{
+			name: "azure client secret on another cloud",
+			keys: map[string]string{"host": host, "cloud": "GCP", "azure_client_id": "c", "azure_client_secret": "s", "azure_tenant_id": "t"},
+		},
+		{
+			name:     "azure msi before client secret",
+			keys:     map[string]string{"host": host, "cloud": "Azure", "azure_use_msi": "true", "azure_client_id": "c", "azure_client_secret": "s", "azure_tenant_id": "t"},
+			authType: "azure-msi",
+		},
+		{
+			name:     "azure msi with resource id",
+			keys:     map[string]string{"azure_workspace_resource_id": "/subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test", "azure_use_msi": "true"},
+			authType: "azure-msi",
+		},
+		{
+			name: "azure msi without host or resource id",
+			keys: map[string]string{"cloud": "Azure", "azure_use_msi": "true"},
+		},
+		{
+			name: "azure cli needs runtime credentials",
+			keys: map[string]string{"host": host, "cloud": "Azure", "azure_tenant_id": "t"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.authType, authTypeFromKeys(tc.keys))
+			cfg := &config.Config{}
+			require.NoError(t, config.ConfigAttributes.ResolveFromStringMap(cfg, tc.keys))
+			assert.Equal(t, tc.authType, authTypeFromConfig(cfg))
 		})
 	}
 }

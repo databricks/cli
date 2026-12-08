@@ -3,7 +3,9 @@ package tui
 import (
 	"fmt"
 	"io"
+	"os"
 
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/spf13/cobra"
@@ -44,14 +46,17 @@ waits for the answer.`,
 			for _, s := range []struct {
 				name string
 				out  io.Writer
+				file *os.File
 			}{
-				{"stdout", cmd.OutOrStdout()},
-				{"stderr", cmd.ErrOrStderr()},
+				{"stdout", cmd.OutOrStdout(), os.Stdout},
+				{"stderr", cmd.ErrOrStderr(), os.Stderr},
 			} {
 				r, color := cmdio.NewRenderer(ctx, s.out)
-				line := fmt.Sprintf("%s: supports_color=%t profile=%s", s.name, color, r.ColorProfile().Name())
+				line := fmt.Sprintf("%s: supports_color=%t profile=%s", s.name, color, r.Profile())
 				if queryBackground {
-					line += fmt.Sprintf(" dark_background=%t", r.HasDarkBackground())
+					// Queried on each stream's own terminal: one of them can be
+					// redirected while the other is a terminal.
+					line += fmt.Sprintf(" dark_background=%t", lipgloss.HasDarkBackground(os.Stdin, s.file))
 				}
 				fmt.Fprintln(w, line)
 			}

@@ -1,6 +1,7 @@
 sethome "./home"
 
-# home/.databrickscfg is a checked-in input with profiles including one with workspace_id.
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
+
 title "Profiles with workspace_id (JSON output)"
 trace $CLI --profile workspace-profile --output json auth profiles
 
@@ -13,4 +14,4 @@ title "Legacy --skip-validate flag"
 trace $CLI --profile workspace-profile auth profiles --skip-validate
 
 title "No HTTP requests"
-trace find.py 'out[.]requests[.]txt$' --expect 0
+trace musterr print_requests.py --get //

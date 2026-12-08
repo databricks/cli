@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -48,7 +47,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 	cmd.Flags().IntVar(&node, "node", 0, "Fetch logs from this node")
 	cmd.Flags().IntVar(&tail, "tail", 0, "Print the last N lines (default 10000); with --follow, before streaming new ones")
 	cmd.Flags().IntVar(&minutes, "minutes", 0, "Fetch only logs from the last N minutes")
-	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific retry attempt; -1 means latest")
+	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific attempt; numbers include preemptions, -1 means latest")
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines until the run completes")
 	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
 	cmd.Flags().BoolVar(&review, "review", false, "Download logs from all nodes and filter for error signatures")
@@ -186,6 +185,11 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			fmt.Errorf("invalid retry %d: available retries are 0 to %d", req.attempt, status.latestAttempt))
 	}
 
+	if req.preemptionTracker == nil {
+		req.preemptionTracker = newLogPreemptionTracker(w)
+	}
+	status = req.preemptionTracker.project(ctx, run)
+
 	// --download-to writes each node's logs to disk instead of streaming.
 	if req.downloadTo != "" {
 		success, err := downloadLogs(ctx, w, cmd.OutOrStdout(), req, status, run)
@@ -272,8 +276,7 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 
 // printJobRunLink leaves the run link below the streamed output, including on failure.
 func printJobRunLink(ctx context.Context, out io.Writer, runURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, runURL, runURL))
 }

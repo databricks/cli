@@ -24,48 +24,39 @@ type Runner struct {
 	testutil.TestingT
 
 	args   []string
-	stdout bytes.Buffer
-	stderr bytes.Buffer
+	stdout lockedBuffer
+	stderr lockedBuffer
 	stdinR *io.PipeReader
 	stdinW *io.PipeWriter
 
 	ctx context.Context
-
-	// Line-by-line output.
-	// Background goroutines populate these channels by reading from stdout/stderr pipes.
-	StdoutLines <-chan string
-	StderrLines <-chan string
 
 	errch <-chan error
 
 	Verbose bool
 }
 
-func consumeLines(ctx context.Context, wg *sync.WaitGroup, r io.Reader) <-chan string {
-	ch := make(chan string, 30000)
-	wg.Go(func() {
-		defer close(ch)
-		scanner := bufio.NewScanner(r)
-		for scanner.Scan() {
-			// We expect to be able to always send these lines into the channel.
-			// If we can't, it means the channel is full and likely there is a problem
-			// in either the test or the code under test.
-			select {
-			case <-ctx.Done():
-				return
-			case ch <- scanner.Text():
-				continue
-			default:
-				panic("line buffer is full")
-			}
-		}
-	})
-	return ch
+// lockedBuffer is written by a background command while the test reads it
+// from WaitForTextPrinted.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
 }
 
-// Like [Runner.Eventually], but more specific
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func (r *Runner) WaitForTextPrinted(text string, timeout time.Duration) {
-	r.Eventually(func() bool {
+	r.eventually(func() bool {
 		currentStdout := r.stdout.String()
 		return strings.Contains(currentStdout, text)
 	}, timeout, 50*time.Millisecond)
@@ -95,29 +86,15 @@ func (r *Runner) SendText(text string) {
 }
 
 func (r *Runner) RunBackground() {
-	var stdoutR, stderrR io.Reader
-	var stdoutW, stderrW io.WriteCloser
-	stdoutR, stdoutW = io.Pipe()
-	stderrR, stderrW = io.Pipe()
-
 	cli := cmd.New(r.ctx)
-	cli.SetOut(stdoutW)
-	cli.SetErr(stderrW)
+	cli.SetOut(&r.stdout)
+	cli.SetErr(&r.stderr)
 	if r.stdinW != nil {
 		cli.SetIn(r.stdinR)
 	}
 
 	errch := make(chan error)
 	ctx, cancel := context.WithCancel(r.ctx)
-
-	// Tee stdout/stderr to buffers.
-	stdoutR = io.TeeReader(stdoutR, &r.stdout)
-	stderrR = io.TeeReader(stderrR, &r.stderr)
-
-	// Consume stdout/stderr line-by-line.
-	var wg sync.WaitGroup
-	r.StdoutLines = consumeLines(ctx, &wg, stdoutR)
-	r.StderrLines = consumeLines(ctx, &wg, stderrR)
 
 	// Run command in background.
 	go func() {
@@ -128,17 +105,8 @@ func (r *Runner) RunBackground() {
 			}
 		}
 
-		// Close pipes to signal EOF.
-		stdoutW.Close()
-		stderrW.Close()
-
-		// Wait for the [consumeLines] routines to finish now that
-		// the pipes they're reading from have closed.
-		wg.Wait()
-
-		if r.stdout.Len() > 0 {
-			// Make a copy of the buffer such that it remains "unread".
-			scanner := bufio.NewScanner(bytes.NewBuffer(r.stdout.Bytes()))
+		if out := r.stdout.String(); out != "" {
+			scanner := bufio.NewScanner(strings.NewReader(out))
 			for scanner.Scan() {
 				if r.Verbose {
 					r.Logf("[databricks stdout]: %s", scanner.Text())
@@ -146,9 +114,8 @@ func (r *Runner) RunBackground() {
 			}
 		}
 
-		if r.stderr.Len() > 0 {
-			// Make a copy of the buffer such that it remains "unread".
-			scanner := bufio.NewScanner(bytes.NewBuffer(r.stderr.Bytes()))
+		if out := r.stderr.String(); out != "" {
+			scanner := bufio.NewScanner(strings.NewReader(out))
 			for scanner.Scan() {
 				if r.Verbose {
 					r.Logf("[databricks stderr]: %s", scanner.Text())
@@ -215,7 +182,7 @@ func (r *Runner) Run() (bytes.Buffer, bytes.Buffer, error) {
 }
 
 // Like [require.Eventually] but errors if the underlying command has failed.
-func (r *Runner) Eventually(condition func() bool, waitFor, tick time.Duration, msgAndArgs ...any) {
+func (r *Runner) eventually(condition func() bool, waitFor, tick time.Duration, msgAndArgs ...any) {
 	r.Helper()
 	ch := make(chan bool, 1)
 

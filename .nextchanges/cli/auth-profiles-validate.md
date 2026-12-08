@@ -1,1 +1,0 @@
-* Make `databricks auth profiles` list configured profiles offline and remove the `Valid` column and JSON `valid` field. Use `databricks --profile NAME auth describe` to verify credentials. Keep `--skip-validate` as a deprecated no-op for existing integrations. ([#5216](https://github.com/databricks/cli/pull/5216))

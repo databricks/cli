@@ -24,21 +24,28 @@ func (c *profileMetadata) IsEmpty() bool {
 	return c.Host == "" && c.AccountID == ""
 }
 
-// authTypeFromKeys preserves auth_type for legacy callers without authenticating.
-// PAT, basic, and OAuth M2M can be inferred locally in SDK credential priority order:
-// https://github.com/databricks/databricks-sdk-go/blob/v0.207.0/config/auth_default.go.
-func authTypeFromKeys(keys map[string]string) string {
-	if t := keys["auth_type"]; t != "" {
-		return t
+// authTypeFromConfig reports explicit auth types and methods identifiable from
+// local keys. Runtime-dependent methods remain empty without an explicit auth_type.
+// Use the SDK's conflict check and credential priority order without authenticating:
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_default.go.
+func authTypeFromConfig(cfg *config.Config) string {
+	if cfg.AuthType != "" {
+		return cfg.AuthType
 	}
-	host := keys["host"]
+	if config.ConfigAttributes.Validate(cfg) != nil {
+		return ""
+	}
 	switch {
-	case host != "" && keys["token"] != "":
+	case cfg.Host != "" && cfg.Token != "":
 		return "pat"
-	case host != "" && keys["username"] != "" && keys["password"] != "":
+	case cfg.Host != "" && cfg.Username != "" && cfg.Password != "":
 		return "basic"
-	case host != "" && keys["client_id"] != "" && keys["client_secret"] != "":
+	case cfg.Host != "" && cfg.ClientID != "" && cfg.ClientSecret != "":
 		return "oauth-m2m"
+	case cfg.IsAzure() && cfg.AzureUseMSI && (cfg.Host != "" || cfg.AzureResourceID != ""):
+		return "azure-msi"
+	case cfg.IsAzure() && cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "":
+		return "azure-client-secret"
 	}
 	return ""
 }
@@ -46,8 +53,8 @@ func authTypeFromKeys(keys map[string]string) string {
 func newProfilesCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "profiles",
-		Short: "Lists profiles from ~/.databrickscfg",
-		Long: `Lists the profiles configured in ~/.databrickscfg without contacting Databricks.
+		Short: "Lists profiles from the Databricks config file",
+		Long: `Lists profiles from the Databricks config file (~/.databrickscfg by default) without contacting Databricks.
 To verify credentials for one profile, run "databricks --profile NAME auth describe".`,
 		Annotations: map[string]string{
 			"template": cmdio.Heredoc(`
@@ -74,10 +81,10 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 
 		for _, v := range iniFile.Sections() {
 			hash := v.KeysHash()
-			cfg := &config.Config{
-				Host:            hash["host"],
-				AzureResourceID: hash["azure_workspace_resource_id"],
-			}
+			cfg := &config.Config{}
+			// As before, incomplete profiles remain discoverable even if an
+			// unrelated config attribute cannot be parsed.
+			_ = config.ConfigAttributes.ResolveFromStringMap(cfg, hash)
 			host := cfg.CanonicalHostName()
 			var cloud string
 			switch {
@@ -94,7 +101,7 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 				AccountID:   hash["account_id"],
 				WorkspaceID: hash["workspace_id"],
 				Cloud:       cloud,
-				AuthType:    authTypeFromKeys(hash),
+				AuthType:    authTypeFromConfig(cfg),
 				Default:     v.Name() == defaultProfile,
 			}
 			if profile.IsEmpty() {

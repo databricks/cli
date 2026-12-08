@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,11 +27,30 @@ func waitForKeys(t *testing.T, run func() error) {
 	}
 }
 
+// lockedBuffer stands in for stderr: the model prints from the event loop
+// while bubbletea's renderer writes from its own goroutine.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 func TestRunDecodedKeysExitsAtEOF(t *testing.T) {
-	var out bytes.Buffer
-	waitForKeys(t, func() error { return runDecodedKeys(strings.NewReader("a"), &out, 0, nil) })
-	assert.Contains(t, out.String(), `key="a" type=`)
-	assert.Contains(t, out.String(), `runes="a" alt=false paste=false`)
+	var out lockedBuffer
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), strings.NewReader("a"), &out, 0, nil) })
+	assert.Contains(t, out.String(), `key="a" code=U+0061`)
+	assert.Contains(t, out.String(), `decoded="a" text="a"`)
 }
 
 func TestRunDecodedKeysExitsOnDoubleCtrlC(t *testing.T) {
@@ -40,8 +60,8 @@ func TestRunDecodedKeysExitsOnDoubleCtrlC(t *testing.T) {
 	t.Cleanup(func() { _ = w.Close() })
 	go func() { _, _ = w.Write([]byte("a\x03\x03")) }()
 
-	var out bytes.Buffer
-	waitForKeys(t, func() error { return runDecodedKeys(r, &out, 0, nil) })
+	var out lockedBuffer
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, 0, nil) })
 	assert.Equal(t, 2, strings.Count(out.String(), `key="ctrl+c"`))
 }
 
@@ -55,6 +75,6 @@ func TestRunDecodedKeysReturnsOnSignal(t *testing.T) {
 
 	signals := make(chan os.Signal, 1)
 	signals <- syscall.SIGTERM
-	var out bytes.Buffer
-	waitForKeys(t, func() error { return runDecodedKeys(r, &out, 0, signals) })
+	var out lockedBuffer
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, 0, signals) })
 }

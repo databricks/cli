@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/apps/prompt"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
@@ -32,7 +31,14 @@ so this checks the theme, not the production prompt flows.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			theme := prompt.AppkitTheme()
+			// Record the background huh hands the theme, so the probe reports the
+			// value the form resolved and sends no query of its own.
+			appkit := prompt.AppkitTheme()
+			var dark bool
+			theme := huh.ThemeFunc(func(isDark bool) *huh.Styles {
+				dark = isDark
+				return appkit.Theme(isDark)
+			})
 			features := databricksFeatures[:5]
 			options := make([]huh.Option[string], 0, len(features))
 			for _, name := range features {
@@ -60,7 +66,7 @@ so this checks the theme, not the production prompt flows.`,
 			// Run the field the way the prompts in libs/apps/prompt do, so the
 			// form around it (no help footer, the theme on the field only) is
 			// the one production draws.
-			if err := group.WithTheme(theme).Run(); err != nil {
+			if err := cmdio.RunHuhField(ctx, group.WithTheme(theme)); err != nil {
 				return err
 			}
 
@@ -77,20 +83,13 @@ so this checks the theme, not the production prompt flows.`,
 			}
 			cmdio.LogString(ctx, "answer: "+answer)
 
-			// Only the confirm field draws the theme's AdaptiveColor (the blurred
-			// button), so only there did the form resolve the background. For the
-			// other fields a query here would be the probe's own, so none is sent.
+			// Only the confirm field draws the blurred button, so only there did
+			// the form resolve the background; the probe sends no query of its own.
 			if field == "confirm" {
-				// The form resolved the color against the default renderer's
-				// background while it drew; lipgloss caches that answer.
-				dark := lipgloss.HasDarkBackground()
 				cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t (as the form resolved it)", dark))
-				adaptive := theme.Focused.BlurredButton.GetForeground().(lipgloss.AdaptiveColor)
-				resolved := adaptive.Light
-				if dark {
-					resolved = adaptive.Dark
-				}
-				cmdio.LogString(ctx, "blurred_button="+resolved+" (resolved)")
+				fg := appkit.Theme(dark).Focused.BlurredButton.GetForeground()
+				r, g, b, _ := fg.RGBA()
+				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=#%02x%02x%02x (resolved)", r>>8, g>>8, b>>8))
 			}
 			return nil
 		},

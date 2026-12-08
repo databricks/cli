@@ -8,15 +8,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/muesli/termenv"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -40,8 +38,9 @@ const (
 
 // palette holds the lipgloss styles for the single-run view. Two layers: a
 // neutral ramp for chrome and text, and an accent palette for syntax and data.
-// All styles come from one renderer, so they honor its color profile (Ascii
-// under --no-color / non-TTY, which strips every escape).
+// Styles always render full color; the writer newPalette returns alongside
+// them strips or downsamples that for the target, so styled text must go
+// through it.
 type palette struct {
 	n7  lipgloss.Style // dim: block indicator, empty progress, command-block "|"
 	n8  lipgloss.Style // muted: field labels
@@ -55,7 +54,13 @@ type palette struct {
 	red   lipgloss.Style // failed status
 }
 
-func newPalette(r *lipgloss.Renderer) palette {
+// newPalette returns the styles for output to out, the writer to send them
+// through, and whether out supports color (for decisions the writer can't make,
+// such as whether to emit hyperlinks). Callers must write styled text through
+// the returned writer rather than out: lipgloss v2 styles always emit SGR, and
+// only the writer strips them under --no-color / NO_COLOR / piped stdout.
+func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
+	r, colorOn := cmdio.NewRenderer(ctx, out)
 	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
 	return palette{
 		n7:     fg("#6E6E70"),
@@ -66,7 +71,7 @@ func newPalette(r *lipgloss.Renderer) palette {
 		green:  fg("#74C39A"),
 		amber:  fg("#DCAA5C"),
 		red:    fg("#D9756B"),
-	}
+	}, r.Writer(out), colorOn
 }
 
 // runView is the resolved, display-ready data the renderer draws. It is built
@@ -81,6 +86,8 @@ type runView struct {
 	status       string
 	submitted    string
 	retries      int
+	retryUnknown bool
+	preemptions  int
 	maxRetries   string
 	duration     string
 	progress     string
@@ -98,11 +105,7 @@ type runView struct {
 // one-shot renderer — it builds the full string and writes it once, with no
 // streaming, spinner, or redraw.
 func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceClient, run *jobs.Run, data *getData, ids *mlflowIdentifiers) {
-	// cmdio.NewRenderer sets the Ascii color profile when color is off, which
-	// emits no SGR codes; combined with the link fallback below this gives clean,
-	// un-escaped output under --no-color / NO_COLOR / piped stdout.
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
 	// The list detail pane (list_detail.go) renders through here without going
 	// through `air get`, which resolves these up front.
@@ -117,6 +120,8 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 		status:       data.Status,
 		submitted:    data.SubmittedDisplay,
 		retries:      data.AttemptNumber,
+		retryUnknown: data.retryCountUnknown,
+		preemptions:  data.Preemptions,
 		maxRetries:   maxRetriesDisplay(data.MaxRetries),
 		duration:     data.DurationDisplay,
 		progress:     data.ProgressDisplay,
@@ -128,6 +133,9 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
+	}
+	if data.Retries != nil {
+		view.retries = *data.Retries
 	}
 	if data.PriorityClass != nil {
 		view.priority = *data.PriorityClass
@@ -187,20 +195,12 @@ func genAIComputeTask(run *jobs.Run) *jobs.GenAiComputeTask {
 // fetched with a raw request. Best-effort: returns empty strings (logged) on any
 // error or when the run declares no environment.
 func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, runID int64, envKey string) (version, baseEnvironment string) {
-	apiClient, err := client.New(w.Config)
+	apiClient, err := newBoundedAirClient(w)
 	if err != nil {
 		enrichmentWarnf(ctx, "air get: could not create client to read environment: %v", err)
 		return "", ""
 	}
-	var resp struct {
-		Environments []struct {
-			EnvironmentKey string `json:"environment_key"`
-			Spec           struct {
-				EnvironmentVersion string `json:"environment_version"`
-				BaseEnvironment    string `json:"base_environment"`
-			} `json:"spec"`
-		} `json:"environments"`
-	}
+	var resp rawRunErrorStatus
 	// For a GET the SDK serializes the request value into query parameters, so
 	// run_id is passed as the request, mirroring the other raw calls in this package.
 	query := map[string]any{"run_id": runID}
@@ -208,6 +208,10 @@ func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, ru
 		enrichmentWarnf(ctx, "air get: could not read environment for run %d: %v", runID, err)
 		return "", ""
 	}
+	return environmentFromRunDetails(&resp, envKey)
+}
+
+func environmentFromRunDetails(resp *rawRunErrorStatus, envKey string) (version, baseEnvironment string) {
 	for _, e := range resp.Environments {
 		if e.EnvironmentKey == envKey {
 			return e.Spec.EnvironmentVersion, e.Spec.BaseEnvironment
@@ -415,12 +419,15 @@ func isConfigKey(s string) bool {
 // renderBox draws a rounded-border box around body, with title rendered into the
 // top border in the border color. body lines are padded to the widest one (or
 // minBoxInnerWidth), with boxHPad columns and boxVPad rows of padding inside.
-// terminationReasonLine labels why a run ended. A cancel isn't a failure, so it
-// gets a muted "Cancel reason" rather than the red "Failure reason".
+// terminationReasonLine labels why a run ended. A cancel or preemption isn't a
+// failure, so it gets a muted label rather than the red "Failure reason".
 func terminationReasonLine(p palette, status, reason string) string {
 	label := p.red.Render("Failure reason: ")
-	if status == "CANCELED" {
+	switch status {
+	case "CANCELED":
 		label = p.n8.Render("Cancel reason: ")
+	case string(resultStatePreempted):
+		label = p.n8.Render("Preemption reason: ")
 	}
 	return label + p.n12.Render(reason)
 }
@@ -482,10 +489,19 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	if v.task != "" {
 		rows = append(rows, field(p, "Task", p.n12.Render(stripControl(v.task))))
 	}
+	retries := strconv.Itoa(v.retries)
+	if v.retryUnknown {
+		retries = na
+	}
 	rows = append(rows,
 		field(p, "Status", status),
 		field(p, "Submitted", p.n12.Render(v.submitted)),
-		field(p, "Retries", p.n12.Render(strconv.Itoa(v.retries))),
+		field(p, "Retries", p.n12.Render(retries)),
+	)
+	if v.preemptions > 0 {
+		rows = append(rows, field(p, "Preemptions", p.n12.Render(strconv.Itoa(v.preemptions))))
+	}
+	rows = append(rows,
 		field(p, "Max Retries", p.n12.Render(v.maxRetries)),
 		field(p, "Duration", p.n12.Render(v.duration)),
 	)
@@ -526,17 +542,18 @@ func link(colorOn bool, style lipgloss.Style, label, url string) string {
 	// through lipgloss.Render instead corrupts it: lipgloss re-styles each rune
 	// and splits the "\x1b]8;;" introducer, so the terminal can't parse the
 	// sequence and prints it literally.
-	return termenv.Hyperlink(url, style.Underline(true).Render(label))
+	return cmdio.Hyperlink(url, style.Underline(true).Render(label))
 }
 
-// statusStyle maps a run status to its accent color: green for success, red for
-// terminal failures, amber for everything still in flight.
+// statusStyle maps terminal success, failure, and preemption to distinct colors.
 func statusStyle(p palette, status string) lipgloss.Style {
 	switch {
 	case isSuccessStatus(status):
 		return p.green
 	case isFailedStatus(status):
 		return p.red
+	case status == string(resultStatePreempted):
+		return p.n8
 	default:
 		return p.amber
 	}

@@ -1,0 +1,3 @@
+RecordRequests = true
+# The test shows the retry, so its warning is kept in the output.
+SuppressLines.warn_retry = ""

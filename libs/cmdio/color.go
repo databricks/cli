@@ -3,13 +3,11 @@ package cmdio
 import (
 	"context"
 	"fmt"
-	"io"
 	"runtime"
 	"strings"
 	"text/template"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 )
 
 // SGR (Select Graphic Rendition) escapes; see
@@ -40,7 +38,7 @@ func colorEnabled(ctx context.Context) bool {
 	if !ok {
 		return false
 	}
-	return c.capabilities.SupportsStdoutColor()
+	return c.capabilities.termColor && c.capabilities.stdoutIsTTY
 }
 
 func render(ctx context.Context, code, msg string) string {
@@ -164,20 +162,4 @@ func (e termenvEnv) Getenv(key string) string {
 		}
 	}
 	return ""
-}
-
-// NewRenderer returns a lipgloss renderer targeting w, along with whether w
-// supports color. The renderer's profile is the one withTerminalColor decided,
-// so styles and the color helpers agree; without color it is Ascii, so every
-// Style it mints emits no SGR escapes. Callers still write rendered strings to
-// w themselves; the renderer only carries the color profile.
-func NewRenderer(ctx context.Context, w io.Writer) (*lipgloss.Renderer, bool) {
-	color := SupportsColor(ctx, w)
-	r := lipgloss.NewRenderer(w)
-	if color {
-		r.SetColorProfile(fromContext(ctx).capabilities.termProfile)
-	} else {
-		r.SetColorProfile(termenv.Ascii)
-	}
-	return r, color
 }

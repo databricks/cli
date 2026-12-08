@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -38,6 +38,17 @@ func TestRunLogsSnapshotFailedRetryWithoutLogs(t *testing.T) {
 	assert.Equal(t, "No logs available for run 123. Run terminated in state FAILED: Out of capacity. "+
 		"Earlier retries may have logs; pass --retry N (0 through 1) to see them\n"+
 		"\nMLflow URL (retry 0): "+srv.URL+"/ml/experiments/E1/runs/R1/logs\n", got)
+}
+
+func TestRunLogsSnapshotPreemptedWithoutLogs(t *testing.T) {
+	w, _ := runsGetWorkspace(t, always(`{"run_id":123,"state":`+failedRunState+`,"tasks":[
+		{"run_id":456,"task_key":"train","attempt_number":0},
+		{"run_id":457,"task_key":"train","attempt_number":1,"state":`+preemptedState+`,"status":`+preemptedStatus+`}]}`))
+
+	got, err := runLogsSnapshot(t.Context(), w, 123, "")
+	require.NoError(t, err)
+	assert.Contains(t, got, "Run terminated in state PREEMPTED")
+	assert.Contains(t, got, "Earlier attempts may have logs; pass --retry 0 to see them")
 }
 
 func TestListRowAndPanesLinkTheSameOlderRetry(t *testing.T) {

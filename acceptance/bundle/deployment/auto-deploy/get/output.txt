@@ -1,0 +1,162 @@
+
+=== A target without a trigger
+
+>>> musterr [CLI] bundle deployment auto-deploy get
+Error: target dev has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: databricks bundle deployment auto-deploy create -t dev
+
+=== The suggested command quotes the profile
+
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg [CLI] bundle deployment auto-deploy get -p my workspace
+Error: target dev has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: databricks bundle deployment auto-deploy create -t dev -p 'my workspace'
+
+=== The target's trigger
+
+>>> [CLI] bundle deployment auto-deploy get
+Trigger ID: [UUID][0]
+Repository: https://github.com/acme/repo
+Bundle:     databricks.yml
+Target:     dev
+Branch:     main
+Deploy as:  you or a user (not shown)
+
+>>> [CLI] bundle deployment auto-deploy get -t prod
+Trigger ID: [UUID][1]
+Repository: https://github.com/acme/repo
+Bundle:     databricks.yml
+Target:     prod
+Branch:     main
+Deploy as:  [UUID][2]
+
+>>> [CLI] bundle deployment auto-deploy get -t prod -o json
+{
+  "name": "webhook-triggers/[UUID][1]",
+  "repo_url": "https://github.com/acme/repo",
+  "git_provider": "GITHUB",
+  "trigger_config": {
+    "push_event": {
+      "branch": "main"
+    },
+    "dabs_deploy": {
+      "bundle_yml_repo_path": "databricks.yml",
+      "deployment_mode": "prod",
+      "deploy_as": {
+        "service_principal_client_id": "[UUID][2]"
+      }
+    },
+    "trigger_id": "[UUID][1]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"dev\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\"",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\"",
+    "page_token": "1"
+  }
+}
+
+=== Updating without --deploy-as keeps the service principal
+
+>>> [CLI] bundle deployment auto-deploy create -t prod
+Pushes to branch main now deploy target prod as [UUID][2].
+Trigger ID: [UUID][1]
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"prod\"",
+    "page_token": "1"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "prod",
+        "deploy_as": {
+          "service_principal_client_id": "[UUID][2]"
+        }
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle deployment auto-deploy get -t prod
+Trigger ID: [UUID][1]
+Repository: https://github.com/acme/repo
+Bundle:     databricks.yml
+Target:     prod
+Branch:     main
+Deploy as:  [UUID][2]
+
+=== Another caller does not see the trigger
+
+>>> musterr as-test-sp [CLI] bundle deployment auto-deploy get
+Error: target dev has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: databricks bundle deployment auto-deploy create -t dev
+
+=== Another caller cannot change the trigger
+
+>>> musterr as-test-sp [CLI] bundle deployment auto-deploy create
+Error: Only the trigger's creator or a workspace admin can change or delete it
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== A service principal reads its own trigger, which deploys as itself
+
+>>> as-test-sp [CLI] bundle deployment auto-deploy get -t sp
+Trigger ID: [UUID][3]
+Repository: https://github.com/acme/repo
+Bundle:     databricks.yml
+Target:     sp
+Branch:     main
+Deploy as:  you or a user (not shown)

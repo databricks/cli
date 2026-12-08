@@ -39,25 +39,25 @@
     },
     {
       "name": "pat-explicit",
-      "host": "https://b.cloud.databricks.test",
+      "host": "[DATABRICKS_URL]",
       "cloud": "aws",
       "auth_type": "pat"
     },
     {
       "name": "pat-implicit",
-      "host": "https://c.cloud.databricks.test",
+      "host": "[DATABRICKS_URL]",
       "cloud": "aws",
       "auth_type": "pat"
     },
     {
       "name": "basic-implicit",
-      "host": "https://d.cloud.databricks.test",
+      "host": "[DATABRICKS_URL]",
       "cloud": "aws",
       "auth_type": "basic"
     },
     {
       "name": "oauth-m2m",
-      "host": "https://e.cloud.databricks.test",
+      "host": "[DATABRICKS_URL]",
       "cloud": "aws",
       "auth_type": "oauth-m2m"
     },
@@ -66,6 +66,37 @@
       "host": "https://private-workspace.example.test",
       "cloud": "azure",
       "auth_type": "azure-cli"
+    },
+    {
+      "name": "gcp-cloud-profile",
+      "host": "[DATABRICKS_URL]",
+      "account_id": "gcp-account",
+      "cloud": "gcp",
+      "auth_type": "pat"
+    },
+    {
+      "name": "azure-client-secret",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "azure",
+      "auth_type": "azure-client-secret"
+    },
+    {
+      "name": "azure-msi",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "azure",
+      "auth_type": "azure-msi"
+    },
+    {
+      "name": "conflicting-credentials",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "invalid-attribute-profile",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": ""
     },
     {
       "name": "account-only-profile",
@@ -85,11 +116,16 @@ account-profile            https://accounts.cloud.databricks.test
 unified-profile            https://unified.databricks.test
 unnormalized-profile       https://workspace.cloud.databricks.test
 oauth-u2m                  https://a.cloud.databricks.test
-pat-explicit               https://b.cloud.databricks.test
-pat-implicit               https://c.cloud.databricks.test
-basic-implicit             https://d.cloud.databricks.test
-oauth-m2m                  https://e.cloud.databricks.test
+pat-explicit               [DATABRICKS_URL]
+pat-implicit               [DATABRICKS_URL]
+basic-implicit             [DATABRICKS_URL]
+oauth-m2m                  [DATABRICKS_URL]
 azure-resource-id-profile  https://private-workspace.example.test
+gcp-cloud-profile          [DATABRICKS_URL]
+azure-client-secret        [DATABRICKS_URL]
+azure-msi                  [DATABRICKS_URL]
+conflicting-credentials    [DATABRICKS_URL]
+invalid-attribute-profile  [DATABRICKS_URL]
 account-only-profile       
 
 === Legacy --skip-validate flag
@@ -102,13 +138,19 @@ account-profile            https://accounts.cloud.databricks.test
 unified-profile            https://unified.databricks.test
 unnormalized-profile       https://workspace.cloud.databricks.test
 oauth-u2m                  https://a.cloud.databricks.test
-pat-explicit               https://b.cloud.databricks.test
-pat-implicit               https://c.cloud.databricks.test
-basic-implicit             https://d.cloud.databricks.test
-oauth-m2m                  https://e.cloud.databricks.test
+pat-explicit               [DATABRICKS_URL]
+pat-implicit               [DATABRICKS_URL]
+basic-implicit             [DATABRICKS_URL]
+oauth-m2m                  [DATABRICKS_URL]
 azure-resource-id-profile  https://private-workspace.example.test
+gcp-cloud-profile          [DATABRICKS_URL]
+azure-client-secret        [DATABRICKS_URL]
+azure-msi                  [DATABRICKS_URL]
+conflicting-credentials    [DATABRICKS_URL]
+invalid-attribute-profile  [DATABRICKS_URL]
 account-only-profile       
 
 === No HTTP requests
 
->>> find.py out[.]requests[.]txt$ --expect 0
+>>> musterr print_requests.py --get //
+File [OUTPUT_DIR]/out.requests.txt not found

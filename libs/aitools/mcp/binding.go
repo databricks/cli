@@ -117,7 +117,7 @@ func BoundConfig(profileName, configFile string) (*config.Config, error) {
 
 // BoundConfigWithin is BoundConfig with the SDK's request and retry budgets set to budget, rounded up to whole seconds. A
 // budget of zero keeps the SDK's defaults. Resolving the profile runs on a context of its own, so a context deadline does
-// not reach it, and these budgets are what bound it (see profileMetadata.Load in cmd/auth).
+// not reach it, and these budgets are what bound it.
 func BoundConfigWithin(profileName, configFile string, budget time.Duration) (*config.Config, error) {
 	return resolveBound(withinBudget(profileName, configFile, budget))
 }

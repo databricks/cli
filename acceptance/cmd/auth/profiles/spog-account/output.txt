@@ -37,4 +37,5 @@ json.profiles[0].auth_type = "pat";
 
 === No HTTP requests
 
->>> find.py out[.]requests[.]txt$ --expect 0
+>>> musterr print_requests.py --get //
+File [OUTPUT_DIR]/out.requests.txt not found
