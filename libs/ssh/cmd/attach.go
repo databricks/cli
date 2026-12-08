@@ -42,7 +42,7 @@ type AttachOptions struct {
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
 	opts, err := attachOptions(w.Config.Profile, a)
 	if err != nil {
@@ -53,7 +53,7 @@ func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOpt
 
 // UploadServerBinaries uploads the binaries the caller's server runs, from releasesDir if set.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, releasesDir string) error {
 	err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, releasesDir)
 	if err != nil {
@@ -64,7 +64,7 @@ func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a 
 
 // CreateSessionKeys creates a new secret scope with the client key; it deletes the scope if the key fails.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (string, error) {
 	scope, err := keys.CreateNewKeysSecretScope(ctx, w, a.ConnectionName)
 	if err != nil {
@@ -82,7 +82,7 @@ func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a Att
 
 // DeleteSessionScope is best effort, on its own context: it often follows a Ctrl-C.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
 	defer cancel()
@@ -93,7 +93,7 @@ func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scop
 
 // Attach waits for the caller's server and connects; see IsNotConnected for its errors.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
 	opts, err := attachOptions(w.Config.Profile, a)
 	if err != nil {
@@ -105,7 +105,7 @@ func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions)
 
 // IsNotConnected reports whether an Attach error came before a session started.
 //
-//deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` in cmd/air
 func IsNotConnected(err error) bool {
 	return client.IsNotConnected(err)
 }

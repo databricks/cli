@@ -2067,7 +2067,7 @@ func IsNotConnected(err error) bool {
 
 // CheckExternalServerPreconditions runs, and logs, Run's local checks before the caller's server starts.
 //
-//deadcode:allow called through libs/ssh/cmd.CheckAttach by `air ssh`, which comes in the next PR
+//deadcode:allow called through libs/ssh/cmd.CheckAttach by `air ssh` in cmd/air
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
 	category, err := checkLocalPreconditions(ctx, client, opts)
 	if err == nil && opts.IDE == "" {
