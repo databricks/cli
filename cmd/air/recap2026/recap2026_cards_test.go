@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBuildWrapCards(t *testing.T) {
-	s := defaultWrapStatsFixture()
+func TestBuildRecapCards(t *testing.T) {
+	s := defaultRecapStatsFixture()
 	p := classifyPersona(&s)
-	cards := buildWrapCards(&s, p)
+	cards := buildRecapCards(&s, p)
 
 	var slugs []string
 	for i, c := range cards {
@@ -25,7 +25,7 @@ func TestBuildWrapCards(t *testing.T) {
 
 	assert.Equal(t, "Hey Ada Lovelace, here's your", cards[0].kicker)
 	assert.Equal(t, "2026", cards[0].value)
-	assert.Equal(t, "IN A WRAP", cards[0].label)
+	assert.Equal(t, "RECAP", cards[0].label)
 	assert.Equal(t, "1,284", cards[1].value)
 	assert.Equal(t, "18,433", cards[2].value)
 	assert.Equal(t, "estimated GPU hours", cards[2].label)
@@ -46,34 +46,34 @@ func TestCardStylesCoverEveryKind(t *testing.T) {
 	}
 }
 
-func TestBuildWrapCardsLeavesOutMissingStats(t *testing.T) {
-	s := wrapStats{Year: wrapYear, UserDisplayName: "Ada"}
+func TestBuildRecapCardsLeavesOutMissingStats(t *testing.T) {
+	s := recapStats{Year: recapYear, UserDisplayName: "Ada"}
 	var slugs []string
-	for _, c := range buildWrapCards(&s, fallbackPersona) {
+	for _, c := range buildRecapCards(&s, fallbackPersona) {
 		slugs = append(slugs, c.slug)
 	}
 	assert.Equal(t, []string{"title", "runs", "persona"}, slugs, "unknown GPU hours get no card")
 }
 
-func TestBuildWrapCardsRunsQuipWithoutBusiestMonth(t *testing.T) {
-	s := defaultWrapStatsFixture()
+func TestBuildRecapCardsRunsQuipWithoutBusiestMonth(t *testing.T) {
+	s := defaultRecapStatsFixture()
 	s.BusiestMonth = nil
-	assert.Equal(t, "Every one of them a step closer to the model you wanted.", buildWrapCards(&s, fallbackPersona)[1].subline)
+	assert.Equal(t, "Every one of them a step closer to the model you wanted.", buildRecapCards(&s, fallbackPersona)[1].subline)
 }
 
-func TestBuildWrapCardsTruncatesLongRunName(t *testing.T) {
-	s := defaultWrapStatsFixture()
+func TestBuildRecapCardsTruncatesLongRunName(t *testing.T) {
+	s := defaultRecapStatsFixture()
 	s.LongestRun.Name = strings.Repeat("x", 100)
-	label := buildWrapCards(&s, fallbackPersona)[4].label
+	label := buildRecapCards(&s, fallbackPersona)[4].label
 	assert.True(t, strings.HasPrefix(label, strings.Repeat("x", maxCardRunNameRunes-1)+"… on "), label)
 }
 
 func TestLongestRunCopyAtOneHour(t *testing.T) {
-	s := defaultWrapStatsFixture()
+	s := defaultRecapStatsFixture()
 	s.LongestRun.DurationSeconds = 3599
-	assert.Equal(t, "Big ideas on powerful compute", buildWrapCards(&s, fallbackPersona)[4].subline)
+	assert.Equal(t, "Big ideas on powerful compute", buildRecapCards(&s, fallbackPersona)[4].subline)
 	s.LongestRun.DurationSeconds = 3600
-	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", buildWrapCards(&s, fallbackPersona)[4].subline)
+	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", buildRecapCards(&s, fallbackPersona)[4].subline)
 }
 
 func TestLongestRunLabel(t *testing.T) {
@@ -112,7 +112,7 @@ func TestLongestRunLabel(t *testing.T) {
 	}
 }
 
-func TestWrapFormatting(t *testing.T) {
+func TestRecapFormatting(t *testing.T) {
 	assert.Equal(t, "1,234,567", formatCount(1234567))
 	assert.Equal(t, "18,433", formatGPUHours(18432.5))
 	assert.Equal(t, "72h 20m", formatRunLength(260430))

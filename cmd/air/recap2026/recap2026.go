@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	recap2026Command  = "databricks air recap2026"
-	wrapStatsFileFlag = "wrap-stats-file"
-	wrapOpenFlag      = "open"
+	recap2026Command   = "databricks air recap2026"
+	recapStatsFileFlag = "recap-stats-file"
+	recapOpenFlag      = "open"
 )
 
 // Share intents. Both prefill the post text only; neither accepts an image, so
@@ -34,45 +34,45 @@ const (
 	linkedInShareURL = "https://www.linkedin.com/feed/"
 )
 
-// wrapShareURLs are the prefilled share links returned in JSON output.
-type wrapShareURLs struct {
+// recapShareURLs are the prefilled share links returned in JSON output.
+type recapShareURLs struct {
 	X        string `json:"x"`
 	LinkedIn string `json:"linkedin"`
 }
 
-// wrapResult is the JSON payload for `air recap2026`.
-type wrapResult struct {
-	Stats           *wrapStats          `json:"stats"`
-	Persona         wrapPersona         `json:"persona"`
-	WorkspaceFolder wrapWorkspaceFolder `json:"workspace_folder"`
-	Cards           []wrapSavedCard     `json:"cards"`
-	Overview        wrapSavedCard       `json:"overview"`
-	ShareText       string              `json:"share_text"`
-	ShareURLs       wrapShareURLs       `json:"share_urls"`
+// recapResult is the JSON payload for `air recap2026`.
+type recapResult struct {
+	Stats           *recapStats          `json:"stats"`
+	Persona         recapPersona         `json:"persona"`
+	WorkspaceFolder recapWorkspaceFolder `json:"workspace_folder"`
+	Cards           []recapSavedCard     `json:"cards"`
+	Overview        recapSavedCard       `json:"overview"`
+	ShareText       string               `json:"share_text"`
+	ShareURLs       recapShareURLs       `json:"share_urls"`
 }
 
 // AddFlags registers the recap flags.
 func AddFlags(cmd *cobra.Command, statsFile *string) {
-	cmd.Flags().Bool(wrapOpenFlag, false, "Open the saved recap folder in your browser")
-	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) Load stats from a JSON file shaped like the recap JSON stats object")
-	_ = cmd.Flags().MarkHidden(wrapStatsFileFlag)
+	cmd.Flags().Bool(recapOpenFlag, false, "Open the saved recap folder in your browser")
+	cmd.Flags().StringVar(statsFile, recapStatsFileFlag, "", "(dev) Load stats from a JSON file shaped like the recap JSON stats object")
+	_ = cmd.Flags().MarkHidden(recapStatsFileFlag)
 }
 
-// wrapStatsClientFor returns the stats source: the --wrap-stats-file fixture
+// recapStatsClientFor returns the stats source: the --recap-stats-file fixture
 // when set, otherwise the signed-in user's MLflow runs.
-func wrapStatsClientFor(w *databricks.WorkspaceClient, statsFile string, progress wrapProgress) wrapStatsClient {
+func recapStatsClientFor(w *databricks.WorkspaceClient, statsFile string, progress recapProgress) recapStatsClient {
 	if statsFile != "" {
-		return fileWrapStatsClient{path: statsFile}
+		return fileRecapStatsClient{path: statsFile}
 	}
-	return mlflowWrapStatsClient{w: w, progress: progress}
+	return mlflowRecapStatsClient{w: w, progress: progress}
 }
 
 // Run renders and saves recap cards, or prints a getting-started message
 // when there are no runs. A nonempty recap succeeds only after every upload.
 func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient, statsFile string, now time.Time) error {
 	jsonOut := root.OutputType(cmd) == flags.OutputJSON
-	result, err := buildWrapResult(ctx, w, statsFile, wrapGenerationID(now), !jsonOut)
-	if _, ok := errors.AsType[noWrapRunsError](err); ok {
+	result, err := buildRecapResult(ctx, w, statsFile, recapGenerationID(now), !jsonOut)
+	if _, ok := errors.AsType[noRecapRunsError](err); ok {
 		if jsonOut {
 			return airio.RenderEnvelope(ctx, map[string]string{"message": err.Error()})
 		}
@@ -82,7 +82,7 @@ func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient,
 	if err != nil {
 		return err
 	}
-	open, err := cmd.Flags().GetBool(wrapOpenFlag)
+	open, err := cmd.Flags().GetBool(recapOpenFlag)
 	if err != nil {
 		return err
 	}
@@ -94,94 +94,94 @@ func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient,
 	if jsonOut {
 		return airio.RenderEnvelope(ctx, result)
 	}
-	printWrapSummary(ctx, cmd.OutOrStdout(), result)
+	printRecapSummary(ctx, cmd.OutOrStdout(), result)
 	return nil
 }
 
 // Counters share the live terminal line. Redirected stderr gets one line per stage.
-type wrapProgress struct {
+type recapProgress struct {
 	update      func(string)
 	interactive bool
 }
 
-func (p wrapProgress) stage(message string) {
+func (p recapProgress) stage(message string) {
 	if p.update != nil {
 		p.update(message + "...")
 	}
 }
 
-func (p wrapProgress) count(message string, current, total int) {
+func (p recapProgress) count(message string, current, total int) {
 	if p.interactive {
 		p.update(fmt.Sprintf("%s (%d of %d)...", message, current, total))
 	}
 }
 
-// buildWrapResult fetches the stats, classifies the persona, renders the cards,
+// buildRecapResult fetches the stats, classifies the persona, renders the cards,
 // and uploads them to a new generation folder.
-func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, statsFile, generationID string, showProgress bool) (*wrapResult, error) {
-	var progress wrapProgress
+func buildRecapResult(ctx context.Context, w *databricks.WorkspaceClient, statsFile, generationID string, showProgress bool) (*recapResult, error) {
+	var progress recapProgress
 	if showProgress && !cmdio.IsQuiet(ctx) {
 		if cmdio.GetInteractiveMode(ctx) == cmdio.InteractiveModeNone {
 			progress.update = func(msg string) { cmdio.LogProgress(ctx, msg) }
 		} else {
 			sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 			defer sp.Close()
-			progress = wrapProgress{update: sp.Update, interactive: true}
+			progress = recapProgress{update: sp.Update, interactive: true}
 		}
 	}
-	stats, err := wrapStatsClientFor(w, statsFile, progress).GetWrapStats(ctx, wrapYear)
+	stats, err := recapStatsClientFor(w, statsFile, progress).GetRecapStats(ctx, recapYear)
 	if err != nil {
 		return nil, err
 	}
 	if err := stats.validate(); err != nil {
-		return nil, fmt.Errorf("invalid wrap stats: %w", err)
+		return nil, fmt.Errorf("invalid recap stats: %w", err)
 	}
 	// A recap of nothing isn't worth sharing, so stop before any card is drawn
 	// or the workspace is touched. In-progress or unmeasured runs still count.
 	if stats.TotalRuns == 0 {
-		return nil, noWrapRunsError{year: stats.Year}
+		return nil, noRecapRunsError{year: stats.Year}
 	}
 
 	persona := classifyPersona(stats)
-	images, err := renderWrapCards(buildWrapCards(stats, persona), progress)
+	images, err := renderRecapCards(buildRecapCards(stats, persona), progress)
 	if err != nil {
 		return nil, err
 	}
-	overview, err := renderWrapOverview(images)
+	overview, err := renderRecapOverview(images)
 	if err != nil {
 		return nil, err
 	}
-	folder, saved, err := saveWrapCards(ctx, w, append(images, overview), generationID, progress)
+	folder, saved, err := saveRecapCards(ctx, w, append(images, overview), generationID, progress)
 	if err != nil {
 		return nil, err
 	}
 
 	text := shareText(stats, persona)
-	return &wrapResult{
+	return &recapResult{
 		Stats:           stats,
 		Persona:         persona,
 		WorkspaceFolder: folder,
 		Cards:           saved[:len(images)],
 		Overview:        saved[len(images)],
 		ShareText:       text,
-		ShareURLs:       wrapShareURLs{X: xShareURL(text), LinkedIn: linkedInShareLink(text)},
+		ShareURLs:       recapShareURLs{X: xShareURL(text), LinkedIn: linkedInShareLink(text)},
 	}, nil
 }
 
-// noWrapRunsError stops card generation for an empty recap without treating
+// noRecapRunsError stops card generation for an empty recap without treating
 // the empty state as a command failure.
-type noWrapRunsError struct {
+type noRecapRunsError struct {
 	year int
 }
 
-func (e noWrapRunsError) Error() string {
+func (e noRecapRunsError) Error() string {
 	return fmt.Sprintf("No AI Runtime runs found for %d. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook", e.year)
 }
 
 // shareText is the caption used by both social share links.
-func shareText(s *wrapStats, p wrapPersona) string {
+func shareText(s *recapStats, p recapPersona) string {
 	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s %s in %d ✨ %s",
-		p.Article, p.Title, formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"), s.Year, wrapHashtag)
+		p.Article, p.Title, formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"), s.Year, recapHashtag)
 }
 
 // encodeShareQuery form-encodes v with spaces as %20 rather than "+", which
@@ -204,7 +204,7 @@ func linkedInShareLink(text string) string {
 }
 
 // coverageNote explains how many attempts contributed to the GPU-hour estimate.
-func coverageNote(c wrapCoverage) string {
+func coverageNote(c recapCoverage) string {
 	if c.DataSource == "" && c.TaskAttempts == 0 {
 		return "These stats come from a stats file."
 	}
@@ -214,7 +214,7 @@ func coverageNote(c wrapCoverage) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s task %s, not billed GPU hours.",
 		formatCount(c.MeasuredAttempts), plural(c.MeasuredAttempts, "attempt", "attempts"))
-	if c.DataSource == wrapDataSourceMLflow {
+	if c.DataSource == recapDataSourceMLflow {
 		b.WriteString(" Durations are estimated from MLflow run start and end times.")
 	}
 	return b.String()
@@ -227,12 +227,12 @@ func plural(n int64, one, many string) string {
 	return many
 }
 
-// printWrapSummary writes the recap and the workspace location of its cards.
-func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
+// printRecapSummary writes the recap and the workspace location of its cards.
+func printRecapSummary(ctx context.Context, out io.Writer, r *recapResult) {
 	p, out, colorOn := airio.NewPalette(ctx, out)
 	s := r.Stats
 
-	title := fmt.Sprintf("Your %d in a wrap", s.Year)
+	title := fmt.Sprintf("Your %d recap", s.Year)
 	if name := strings.TrimSpace(s.UserDisplayName); name != "" {
 		title += ", " + name
 	}

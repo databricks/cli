@@ -372,7 +372,7 @@ func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {
 	assert.NotContains(t, result.stderr, "Dry run: configuration")
 }
 
-const expectedWrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026`"
+const expectedRecapHint = "Thank you for building AI with Databricks! See your 2026 recap: `databricks air recap2026`"
 
 func pinRunClock(t *testing.T, now time.Time) {
 	t.Helper()
@@ -398,7 +398,7 @@ func runSubmitSplitStreams(t *testing.T, out flags.Output) (stdout, stderr strin
 	return outBuf.String(), errBuf.String()
 }
 
-func TestRunPrintsWrapUpHint(t *testing.T) {
+func TestRunPrintsRecapHint(t *testing.T) {
 	inWindow := time.Date(2026, 12, 15, 9, 0, 0, 0, time.Local)
 	afterWindow := time.Date(2027, 2, 1, 9, 0, 0, 0, time.Local)
 
@@ -430,11 +430,11 @@ func TestRunPrintsWrapUpHint(t *testing.T) {
 			pinRunClock(t, tc.now)
 			stdout, stderr := runSubmitSplitStreams(t, tc.output)
 
-			assert.NotContains(t, stdout, expectedWrapUpHint, "the hint must never reach stdout")
+			assert.NotContains(t, stdout, expectedRecapHint, "the hint must never reach stdout")
 			if tc.wantHint {
-				assert.Contains(t, stderr, expectedWrapUpHint)
+				assert.Contains(t, stderr, expectedRecapHint)
 			} else {
-				assert.NotContains(t, stderr, expectedWrapUpHint)
+				assert.NotContains(t, stderr, expectedRecapHint)
 			}
 		})
 	}
@@ -488,8 +488,8 @@ func TestRecapAndRunFlagSeparation(t *testing.T) {
 		{
 			name:   "stats file on run",
 			cmd:    newRunCommand(true),
-			args:   []string{"--wrap-stats-file", "stats.json"},
-			errMsg: "unknown flag: --wrap-stats-file",
+			args:   []string{"--recap-stats-file", "stats.json"},
+			errMsg: "unknown flag: --recap-stats-file",
 		},
 		{
 			name:   "open on run",
@@ -504,10 +504,10 @@ func TestRecapAndRunFlagSeparation(t *testing.T) {
 			errMsg: "unknown flag: --open",
 		},
 		{
-			name:   "old recap flag on run",
+			name:   "recap command as flag on run",
 			cmd:    newRunCommand(true),
-			args:   []string{"--wrap-up-2026"},
-			errMsg: "unknown flag: --wrap-up-2026",
+			args:   []string{"--recap2026"},
+			errMsg: "unknown flag: --recap2026",
 		},
 	}
 	for _, tc := range tests {

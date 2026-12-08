@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestWrapUpHintText(t *testing.T) {
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026`", wrapUpHint(""))
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026 -p staging`", wrapUpHint("staging"))
-	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air recap2026 -p 'team profile'`", wrapUpHint("team profile"))
+func TestRecapHintText(t *testing.T) {
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 recap: `databricks air recap2026`", recapHint(""))
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 recap: `databricks air recap2026 -p staging`", recapHint("staging"))
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 recap: `databricks air recap2026 -p 'team profile'`", recapHint("team profile"))
 }
 
-func TestWrapUpHintActive(t *testing.T) {
+func TestRecapHintActive(t *testing.T) {
 	tests := []struct {
 		now  time.Time
 		want bool
@@ -45,13 +45,13 @@ func TestWrapUpHintActive(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.now.Format(time.RFC3339), func(t *testing.T) {
-			assert.Equal(t, tc.want, wrapUpHintActive(tc.now))
+			assert.Equal(t, tc.want, recapHintActive(tc.now))
 		})
 	}
 }
 
-func TestWrapUpHintUsesLocalDate(t *testing.T) {
+func TestRecapHintUsesLocalDate(t *testing.T) {
 	// 2026-12-01T02:00Z is still November 30 in Los Angeles.
 	la := time.FixedZone("PST", -8*3600)
-	assert.False(t, wrapUpHintActive(time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC).In(la)))
+	assert.False(t, recapHintActive(time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC).In(la)))
 }

@@ -7,7 +7,7 @@ Reading your 2026 runs...
 Estimating GPU hours from saved workspace configs...
 Rendering your recap cards...
 Saving cards to your workspace...
-Your 2026 in a wrap, [USERNAME]
+Your 2026 recap, [USERNAME]
 
   Workloads launched   1
   Longest run          14h, pretrain-7b
@@ -29,46 +29,46 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === dev stats file, JSON output
 
->>> [CLI] air recap2026 --wrap-stats-file explorer.json -o json
+>>> [CLI] air recap2026 --recap-stats-file explorer.json -o json
 {
   "persona": "ai-frontier-explorer",
   "workspace_folder": {
-    "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]",
+    "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]",
     "url": "[DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]"
   },
   "cards": [
     {
       "name": "01-title.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/01-title.png"
     },
     {
       "name": "02-runs.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/02-runs.png"
     },
     {
       "name": "03-gpu-hours.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/03-gpu-hours.png"
     },
     {
       "name": "04-favorite-gpu.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/04-favorite-gpu.png"
     },
     {
       "name": "05-longest-run.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/05-longest-run.png"
     },
     {
       "name": "06-peak-gpus.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/06-peak-gpus.png"
     },
     {
       "name": "07-persona.png",
-      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png"
+      "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/07-persona.png"
     }
   ],
   "overview": {
     "name": "00-overview.png",
-    "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png"
+    "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/00-overview.png"
   },
   "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 142 runs in 2026 ✨ #DatabricksAIRuntime"
 }
@@ -79,15 +79,15 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === the folder holds the uploaded cards
 
->>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID] -o json
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png";
-json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png";
+>>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID] -o json
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/00-overview.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/01-title.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/02-runs.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/03-gpu-hours.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/04-favorite-gpu.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/05-longest-run.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/06-peak-gpus.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/07-persona.png";
 
 === every run gets its own folder
 
@@ -139,8 +139,8 @@ Global Flags:
 
 === the recap dev flag is rejected in a normal run
 
->>> [CLI] air run -f run.yaml --dry-run --wrap-stats-file explorer.json
-Error: unknown flag: --wrap-stats-file
+>>> [CLI] air run -f run.yaml --dry-run --recap-stats-file explorer.json
+Error: unknown flag: --recap-stats-file
 
 Usage:
   databricks air run [flags]
@@ -172,15 +172,15 @@ Global Flags:
 
 === invalid stats file
 
->>> [CLI] air recap2026 --wrap-stats-file bad-year.json
-Error: invalid wrap stats: year: expected 2026, got 2025
+>>> [CLI] air recap2026 --recap-stats-file bad-year.json
+Error: invalid recap stats: year: expected 2026, got 2025
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air recap2026 …
 
 === open waits for all cards and the overview, and browser output leaves JSON clean
 
->>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
 Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 {
   "card_count": 7,
@@ -189,7 +189,7 @@ Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_
 
 === browser failure warns without losing the saved recap
 
->>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
 Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 Warning: Recap saved, but could not open your browser: exit status 1. Open the workspace folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
@@ -200,7 +200,7 @@ Warning: Recap saved, but could not open your browser: exit status 1. Open the w
 
 === BROWSER=none suppresses launch and preserves the workspace folder in JSON
 
->>> [CLI] air recap2026 --wrap-stats-file explorer.json --open -o json
+>>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
 {
   "card_count": 7,
   "overview": "00-overview.png"
@@ -241,7 +241,7 @@ Global Flags:
 
 === missing run names and GPU labels still render a recap
 
->>> [CLI] air recap2026 --wrap-stats-file empty-labels.json -o json
+>>> [CLI] air recap2026 --recap-stats-file empty-labels.json -o json
 json.data.cards[].name = "01-title.png";
 json.data.cards[].name = "02-runs.png";
 json.data.cards[].name = "03-longest-run.png";
@@ -249,10 +249,10 @@ json.data.cards[].name = "04-persona.png";
 
 === unnamed longest runs have clean text summaries
 
->>> [CLI] air recap2026 --wrap-stats-file empty-labels.json
+>>> [CLI] air recap2026 --recap-stats-file empty-labels.json
 Rendering your recap cards...
 Saving cards to your workspace...
-Your 2026 in a wrap
+Your 2026 recap
 
   Workloads launched   1
   Longest run          1h
@@ -265,10 +265,10 @@ You are a Rising Trailblazer
 Saved 4 recap cards and an overview to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
->>> [CLI] air recap2026 --wrap-stats-file unnamed-hardware.json
+>>> [CLI] air recap2026 --recap-stats-file unnamed-hardware.json
 Rendering your recap cards...
 Saving cards to your workspace...
-Your 2026 in a wrap
+Your 2026 recap
 
   Workloads launched   1
   Longest run          1h, on 8 × H100

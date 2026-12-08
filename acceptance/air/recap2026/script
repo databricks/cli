@@ -5,7 +5,7 @@ title "the default mode searches MLflow and calls no Jobs or AI Training API"
 trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
 
 title "dev stats file, JSON output"
-trace $CLI air recap2026 --wrap-stats-file explorer.json -o json > LOG.json
+trace $CLI air recap2026 --recap-stats-file explorer.json -o json > LOG.json
 jq '.data | {persona: .persona.id, workspace_folder, cards, overview, share_text}' LOG.json
 
 title "a stats file reads no runs"
@@ -25,32 +25,32 @@ musterr trace $CLI air recap2026 -f run.yaml
 musterr trace $CLI air recap2026 --watch --dry-run
 
 title "the recap dev flag is rejected in a normal run"
-musterr trace $CLI air run -f run.yaml --dry-run --wrap-stats-file explorer.json
+musterr trace $CLI air run -f run.yaml --dry-run --recap-stats-file explorer.json
 
 title "invalid stats file"
-musterr trace $CLI air recap2026 --wrap-stats-file bad-year.json
+musterr trace $CLI air recap2026 --recap-stats-file bad-year.json
 
 export PATH="$PWD:$PATH"
 
 title "open waits for all cards and the overview, and browser output leaves JSON clean"
-BROWSER=wrap_browser.py trace $CLI air recap2026 --wrap-stats-file explorer.json --open -o json > LOG.open.json
+BROWSER=recap_browser.py trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.open.json
 jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.open.json
 
 title "browser failure warns without losing the saved recap"
-BROWSER=wrap_browser.py WRAP_BROWSER_FAIL=1 trace $CLI air recap2026 --wrap-stats-file explorer.json --open -o json > LOG.browser-failure.json
+BROWSER=recap_browser.py RECAP_BROWSER_FAIL=1 trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.browser-failure.json
 jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.browser-failure.json
 
 title "BROWSER=none suppresses launch and preserves the workspace folder in JSON"
-BROWSER=none trace $CLI air recap2026 --wrap-stats-file explorer.json --open -o json > LOG.disabled.json
+BROWSER=none trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.disabled.json
 jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.disabled.json
 
 title "open is rejected before normal workload setup"
 musterr trace $CLI air run --open
 
 title "missing run names and GPU labels still render a recap"
-trace $CLI air recap2026 --wrap-stats-file empty-labels.json -o json > LOG.empty-labels.json
+trace $CLI air recap2026 --recap-stats-file empty-labels.json -o json > LOG.empty-labels.json
 gron.py --noindex LOG.empty-labels.json | grep '\.data\.cards\[\]\.name = '
 
 title "unnamed longest runs have clean text summaries"
-trace $CLI air recap2026 --wrap-stats-file empty-labels.json
-trace $CLI air recap2026 --wrap-stats-file unnamed-hardware.json
+trace $CLI air recap2026 --recap-stats-file empty-labels.json
+trace $CLI air recap2026 --recap-stats-file unnamed-hardware.json

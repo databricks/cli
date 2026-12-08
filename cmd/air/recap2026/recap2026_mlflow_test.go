@@ -33,12 +33,12 @@ var (
 	july1  = time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
 )
 
-func wrapYearStart() int64 {
-	return time.Date(wrapYear, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+func recapYearStart() int64 {
+	return time.Date(recapYear, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
 }
 
-func wrapYearEnd() int64 {
-	return time.Date(wrapYear+1, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+func recapYearEnd() int64 {
+	return time.Date(recapYear+1, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
 }
 
 // fakeRunConfig is a saved run config the CLI would have written when
@@ -48,15 +48,15 @@ type fakeRunConfig struct {
 	runDir     string
 	yaml       string
 	createdAt  int64
-	// modifiedAt is reported alongside createdAt; the wrap must ignore it.
+	// modifiedAt is reported alongside createdAt; the recap must ignore it.
 	modifiedAt int64
 }
 
-// fakeWrapMLflow serves MLflow experiments/search and runs/search, which the
+// fakeRecapMLflow serves MLflow experiments/search and runs/search, which the
 // testserver does not model, from fixed pages, and serves the saved run
 // configs under the test user's cli_launch directory. Page i's token is
 // pageToken(i) unless a test overrides it.
-type fakeWrapMLflow struct {
+type fakeRecapMLflow struct {
 	experimentPages [][]ml.Experiment
 	runPages        [][]ml.Run
 	configs         []fakeRunConfig
@@ -67,14 +67,14 @@ type fakeWrapMLflow struct {
 	runRequests        []map[string]any
 }
 
-func (f *fakeWrapMLflow) token(i int) string {
+func (f *fakeRecapMLflow) token(i int) string {
 	if f.pageToken != nil {
 		return f.pageToken(i)
 	}
 	return "page-" + strconv.Itoa(i)
 }
 
-func (f *fakeWrapMLflow) pageIndex(body map[string]any, pages int) int {
+func (f *fakeRecapMLflow) pageIndex(body map[string]any, pages int) int {
 	tok, _ := body["page_token"].(string)
 	for i := 1; i < pages; i++ {
 		if tok != "" && tok == f.token(i) {
@@ -84,7 +84,7 @@ func (f *fakeWrapMLflow) pageIndex(body map[string]any, pages int) int {
 	return 0
 }
 
-func (f *fakeWrapMLflow) register(s *testserver.Server) {
+func (f *fakeRecapMLflow) register(s *testserver.Server) {
 	s.Handle("POST", mlflowSearchExperimentsPath, func(req testserver.Request) any {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -148,7 +148,7 @@ func (f *fakeWrapMLflow) register(s *testserver.Server) {
 	})
 }
 
-func (f *fakeWrapMLflow) listWorkspace(req testserver.Request) any {
+func (f *fakeRecapMLflow) listWorkspace(req testserver.Request) any {
 	p := normalizeWorkspacePath(req.URL.Query().Get("path"))
 	if !f.underRoot(p) {
 		return req.Workspace.WorkspaceList(req.URL.Query().Get("path"))
@@ -167,12 +167,12 @@ func (f *fakeWrapMLflow) listWorkspace(req testserver.Request) any {
 	return workspace.ListResponse{Objects: slices.SortedFunc(maps.Values(children), func(a, b workspace.ObjectInfo) int { return strings.Compare(a.Path, b.Path) })}
 }
 
-func (f *fakeWrapMLflow) underRoot(p string) bool {
+func (f *fakeRecapMLflow) underRoot(p string) bool {
 	root := normalizeWorkspacePath(fakeCLILaunchRoot)
 	return p == root || strings.HasPrefix(p, root+"/")
 }
 
-func (f *fakeWrapMLflow) config(p string) (fakeRunConfig, bool) {
+func (f *fakeRecapMLflow) config(p string) (fakeRunConfig, bool) {
 	for _, c := range f.configs {
 		if normalizeWorkspacePath(c.path()) == p {
 			return c, true
@@ -192,7 +192,7 @@ func (c fakeRunConfig) objects() []workspace.ObjectInfo {
 }
 
 func (c fakeRunConfig) path() string {
-	return path.Join(fakeCLILaunchRoot, c.experiment, c.runDir, wrapRunConfigName)
+	return path.Join(fakeCLILaunchRoot, c.experiment, c.runDir, recapRunConfigName)
 }
 
 // fakeCLILaunchRoot is the test user's cli_launch directory.
@@ -232,7 +232,7 @@ func savedConfig(name, runDir, acceleratorType string, count int, createdAt int6
 	}
 }
 
-func wrapWorkspaceWith(t *testing.T, f *fakeWrapMLflow, override func(*testserver.Server)) *databricks.WorkspaceClient {
+func recapWorkspaceWith(t *testing.T, f *fakeRecapMLflow, override func(*testserver.Server)) *databricks.WorkspaceClient {
 	t.Helper()
 	t.Setenv(airio.UserWorkspaceDirEnv, "")
 	server := testserver.New(t)
@@ -247,25 +247,25 @@ func wrapWorkspaceWith(t *testing.T, f *fakeWrapMLflow, override func(*testserve
 	return w
 }
 
-func getMLflowWrapStats(t *testing.T, f *fakeWrapMLflow) (*wrapStats, error) {
+func getMLflowRecapStats(t *testing.T, f *fakeRecapMLflow) (*recapStats, error) {
 	t.Helper()
-	w := wrapWorkspaceWith(t, f, nil)
-	return mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	w := recapWorkspaceWith(t, f, nil)
+	return mlflowRecapStatsClient{w: w}.GetRecapStats(t.Context(), recapYear)
 }
 
 // oneRun is a fake with one finished 1-hour run in experiment "train" and the
 // given saved configs.
-func oneRun(configs ...fakeRunConfig) *fakeWrapMLflow {
-	return &fakeWrapMLflow{
+func oneRun(configs ...fakeRunConfig) *fakeRecapMLflow {
+	return &fakeRecapMLflow{
 		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
 		runPages:        [][]ml.Run{{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)}},
 		configs:         configs,
 	}
 }
 
-func TestMLflowWrapStatsSearchesTheUsersExperimentsForTheYear(t *testing.T) {
+func TestMLflowRecapStatsSearchesTheUsersExperimentsForTheYear(t *testing.T) {
 	f := oneRun()
-	_, err := getMLflowWrapStats(t, f)
+	_, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 
 	require.Len(t, f.experimentRequests, 1)
@@ -273,27 +273,27 @@ func TestMLflowWrapStatsSearchesTheUsersExperimentsForTheYear(t *testing.T) {
 	assert.Equal(t, "ALL", f.experimentRequests[0]["view_type"])
 	require.Len(t, f.runRequests, 1)
 	assert.Equal(t, []any{"1"}, f.runRequests[0]["experiment_ids"])
-	assert.Equal(t, "attributes.start_time >= "+strconv.FormatInt(wrapYearStart(), 10)+" AND attributes.start_time < "+strconv.FormatInt(wrapYearEnd(), 10), f.runRequests[0]["filter"])
+	assert.Equal(t, "attributes.start_time >= "+strconv.FormatInt(recapYearStart(), 10)+" AND attributes.start_time < "+strconv.FormatInt(recapYearEnd(), 10), f.runRequests[0]["filter"])
 	assert.Equal(t, "ALL", f.runRequests[0]["run_view_type"])
 }
 
-func TestMLflowWrapStatsCallsNoJobsOrIndexAPI(t *testing.T) {
+func TestMLflowRecapStatsCallsNoJobsOrIndexAPI(t *testing.T) {
 	var calls atomic.Int32
 	count := func(testserver.Request) any {
 		calls.Add(1)
 		return testserver.Response{StatusCode: http.StatusInternalServerError}
 	}
-	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+	w := recapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
 		s.Handle("GET", "/api/2.0/ai-training/workflows", count)
 		s.Handle("GET", "/api/2.2/jobs/runs/list", count)
 		s.Handle("GET", "/api/2.2/jobs/runs/get", count)
 	})
-	_, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	_, err := mlflowRecapStatsClient{w: w}.GetRecapStats(t.Context(), recapYear)
 	require.NoError(t, err)
 	assert.Zero(t, calls.Load())
 }
 
-func TestMLflowWrapStatsKeepsOnlyTheUsersAirRunsFromTheYear(t *testing.T) {
+func TestMLflowRecapStatsKeepsOnlyTheUsersAirRunsFromTheYear(t *testing.T) {
 	someoneElses := airExperiment("2", "shared")
 	someoneElses.Tags[0].Value = "999"
 	notAir := airExperiment("3", "notebook")
@@ -303,48 +303,48 @@ func TestMLflowWrapStatsKeepsOnlyTheUsersAirRunsFromTheYear(t *testing.T) {
 	nested := airMLflowRun("1", "r3", "300", "3000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
 	nested.Data.Tags = append(nested.Data.Tags, ml.RunTag{Key: mlflowParentRunIDTag, Value: "r1"})
 	noIDs := airMLflowRun("1", "r4", "", "", march2, march2+hourMillis, ml.RunInfoStatusFinished)
-	f := &fakeWrapMLflow{
+	f := &fakeRecapMLflow{
 		experimentPages: [][]ml.Experiment{{airExperiment("1", "train"), someoneElses, notAir}},
 		runPages: [][]ml.Run{{
 			airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished),
 			otherUser, nested, noIDs,
-			airMLflowRun("1", "r5", "500", "5000", wrapYearEnd(), wrapYearEnd()+hourMillis, ml.RunInfoStatusFinished),
-			airMLflowRun("1", "r6", "600", "6000", wrapYearStart()-1, wrapYearStart(), ml.RunInfoStatusFinished),
+			airMLflowRun("1", "r5", "500", "5000", recapYearEnd(), recapYearEnd()+hourMillis, ml.RunInfoStatusFinished),
+			airMLflowRun("1", "r6", "600", "6000", recapYearStart()-1, recapYearStart(), ml.RunInfoStatusFinished),
 		}},
 	}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 
 	assert.Equal(t, []any{"1"}, f.runRequests[0]["experiment_ids"], "only the user's AI Runtime experiments are searched")
 	assert.Equal(t, int64(1), stats.TotalRuns)
 	assert.Equal(t, int64(2), stats.Coverage.RecordsWithoutRunIDs, "the nested run and the run without ids")
-	assert.Equal(t, wrapDataSourceMLflow, stats.Coverage.DataSource)
+	assert.Equal(t, recapDataSourceMLflow, stats.Coverage.DataSource)
 }
 
-func TestMLflowWrapStatsReadsEveryPage(t *testing.T) {
-	f := &fakeWrapMLflow{
+func TestMLflowRecapStatsReadsEveryPage(t *testing.T) {
+	f := &fakeRecapMLflow{
 		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}, {airExperiment("2", "eval")}},
 		runPages: [][]ml.Run{
 			{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
 			{airMLflowRun("2", "r2", "200", "2000", july1, july1+hourMillis, ml.RunInfoStatusFinished)},
 		},
 	}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 	assert.Len(t, f.experimentRequests, 2)
 	assert.Len(t, f.runRequests, 2)
 	assert.Equal(t, int64(2), stats.TotalRuns)
 }
 
-func TestMLflowWrapStatsFailsOnARepeatedPageToken(t *testing.T) {
+func TestMLflowRecapStatsFailsOnARepeatedPageToken(t *testing.T) {
 	tests := []struct {
 		name    string
-		f       *fakeWrapMLflow
+		f       *fakeRecapMLflow
 		wantErr string
 	}{
 		{
 			name: "experiments/search",
-			f: &fakeWrapMLflow{
+			f: &fakeRecapMLflow{
 				experimentPages: [][]ml.Experiment{{airExperiment("1", "a")}, {airExperiment("2", "b")}, {airExperiment("3", "c")}},
 				pageToken:       func(int) string { return "loop" },
 			},
@@ -352,7 +352,7 @@ func TestMLflowWrapStatsFailsOnARepeatedPageToken(t *testing.T) {
 		},
 		{
 			name: "runs/search",
-			f: &fakeWrapMLflow{
+			f: &fakeRecapMLflow{
 				experimentPages: [][]ml.Experiment{{airExperiment("1", "a")}},
 				runPages: [][]ml.Run{
 					{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
@@ -366,34 +366,34 @@ func TestMLflowWrapStatsFailsOnARepeatedPageToken(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := getMLflowWrapStats(t, tc.f)
+			_, err := getMLflowRecapStats(t, tc.f)
 			assert.ErrorContains(t, err, tc.wantErr)
 			assert.ErrorContains(t, err, "returned a page token it already returned")
 		})
 	}
 }
 
-func TestMLflowWrapStatsReturnsSearchErrors(t *testing.T) {
-	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+func TestMLflowRecapStatsReturnsSearchErrors(t *testing.T) {
+	w := recapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
 		s.Handle("POST", mlflowSearchRunsPath, func(testserver.Request) any {
 			return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "no runs for you"}}
 		})
 	})
-	_, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	_, err := mlflowRecapStatsClient{w: w}.GetRecapStats(t.Context(), recapYear)
 	assert.ErrorContains(t, err, "failed to list your 2026 MLflow runs")
 	assert.ErrorContains(t, err, "no runs for you")
 }
 
-func TestMLflowWrapStatsKeepsOneRecordPerTaskAttempt(t *testing.T) {
+func TestMLflowRecapStatsKeepsOneRecordPerTaskAttempt(t *testing.T) {
 	orphan := airMLflowRun("1", "r0", "100", "1000", march2, 0, ml.RunInfoStatusRunning)
 	finished := airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
 	retry := airMLflowRun("1", "r2", "100", "1001", march2+2*hourMillis, march2+3*hourMillis, ml.RunInfoStatusFailed)
-	f := &fakeWrapMLflow{
+	f := &fakeRecapMLflow{
 		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
 		runPages:        [][]ml.Run{{orphan, finished, retry}},
 		configs:         []fakeRunConfig{savedConfig("train", "a_1", "GPU_8xH100", 8, march2-1000)},
 	}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), stats.TotalRuns, "a retry is the same run")
 	assert.Equal(t, int64(2), stats.Coverage.TaskAttempts)
@@ -402,18 +402,18 @@ func TestMLflowWrapStatsKeepsOneRecordPerTaskAttempt(t *testing.T) {
 	assert.InDelta(t, 16.0, *stats.TotalGPUHours, 1e-9, "both attempts held 8 GPUs for an hour")
 }
 
-func TestMLflowWrapStatsUsesTheDisplayName(t *testing.T) {
-	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+func TestMLflowRecapStatsUsesTheDisplayName(t *testing.T) {
+	w := recapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
 		s.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
 			return map[string]string{"id": testserver.UserID, "userName": testserver.TestUser.UserName, "displayName": "Grace Hopper"}
 		})
 	})
-	stats, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	stats, err := mlflowRecapStatsClient{w: w}.GetRecapStats(t.Context(), recapYear)
 	require.NoError(t, err)
 	assert.Equal(t, "Grace Hopper", stats.UserDisplayName)
 }
 
-func TestMLflowWrapStatsConfigMatchWindow(t *testing.T) {
+func TestMLflowRecapStatsConfigMatchWindow(t *testing.T) {
 	tests := []struct {
 		name      string
 		createdAt int64
@@ -449,7 +449,7 @@ func TestMLflowWrapStatsConfigMatchWindow(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, tc.createdAt)))
+			stats, err := getMLflowRecapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, tc.createdAt)))
 			require.NoError(t, err)
 			if !tc.matched {
 				assert.Nil(t, stats.TotalGPUHours)
@@ -463,16 +463,16 @@ func TestMLflowWrapStatsConfigMatchWindow(t *testing.T) {
 	}
 }
 
-func TestMLflowWrapStatsUsesTheCreationTimeNotTheModifiedTime(t *testing.T) {
+func TestMLflowRecapStatsUsesTheCreationTimeNotTheModifiedTime(t *testing.T) {
 	cfg := savedConfig("train", "a_1", "GPU_1xA10", 1, march2-10*60_000)
 	cfg.modifiedAt = march2 - 1000
-	stats, err := getMLflowWrapStats(t, oneRun(cfg))
+	stats, err := getMLflowRecapStats(t, oneRun(cfg))
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), stats.Coverage.RunsWithoutHardware)
 }
 
-func TestMLflowWrapStatsDifferentPrecedingHardwareIsAmbiguous(t *testing.T) {
-	stats, err := getMLflowWrapStats(t, oneRun(
+func TestMLflowRecapStatsDifferentPrecedingHardwareIsAmbiguous(t *testing.T) {
+	stats, err := getMLflowRecapStats(t, oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-50_000),
 		savedConfig("train", "b_2", "GPU_8xH100", 16, march2-2000),
 	))
@@ -482,7 +482,7 @@ func TestMLflowWrapStatsDifferentPrecedingHardwareIsAmbiguous(t *testing.T) {
 	assert.Equal(t, int64(1), stats.Coverage.RunsWithAmbiguousHardware)
 }
 
-func TestMLflowWrapStatsOverlappingSubmissionsKeepHardwareAmbiguous(t *testing.T) {
+func TestMLflowRecapStatsOverlappingSubmissionsKeepHardwareAmbiguous(t *testing.T) {
 	f := oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2),
 		savedConfig("train", "b_2", "GPU_8xH100", 8, march2+5000),
@@ -491,7 +491,7 @@ func TestMLflowWrapStatsOverlappingSubmissionsKeepHardwareAmbiguous(t *testing.T
 		airMLflowRun("1", "a", "100", "1000", march2+20_000, march2+hourMillis, ml.RunInfoStatusFinished),
 		airMLflowRun("1", "b", "200", "2000", march2+10_000, march2+hourMillis, ml.RunInfoStatusFinished),
 	}}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), stats.TotalRuns)
 	assert.Equal(t, int64(2), stats.Coverage.RunsWithAmbiguousHardware)
@@ -503,8 +503,8 @@ func TestMLflowWrapStatsOverlappingSubmissionsKeepHardwareAmbiguous(t *testing.T
 	assert.False(t, stats.HasMultiNodeRun)
 }
 
-func TestMLflowWrapStatsPrecedingConfigsWithSameHardwareMatch(t *testing.T) {
-	stats, err := getMLflowWrapStats(t, oneRun(
+func TestMLflowRecapStatsPrecedingConfigsWithSameHardwareMatch(t *testing.T) {
+	stats, err := getMLflowRecapStats(t, oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-50_000),
 		savedConfig("train", "b_2", "GPU_1xA10", 1, march2-2000),
 	))
@@ -514,8 +514,8 @@ func TestMLflowWrapStatsPrecedingConfigsWithSameHardwareMatch(t *testing.T) {
 	assert.InDelta(t, 1.0, *stats.TotalGPUHours, 1e-9)
 }
 
-func TestMLflowWrapStatsTiedConfigsWithDifferentHardwareAreAmbiguous(t *testing.T) {
-	stats, err := getMLflowWrapStats(t, oneRun(
+func TestMLflowRecapStatsTiedConfigsWithDifferentHardwareAreAmbiguous(t *testing.T) {
+	stats, err := getMLflowRecapStats(t, oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-2000),
 		savedConfig("train", "b_2", "GPU_8xH100", 8, march2-2000),
 	))
@@ -524,8 +524,8 @@ func TestMLflowWrapStatsTiedConfigsWithDifferentHardwareAreAmbiguous(t *testing.
 	assert.Equal(t, int64(1), stats.Coverage.RunsWithAmbiguousHardware)
 }
 
-func TestMLflowWrapStatsTiedConfigsWithTheSameHardwareMatch(t *testing.T) {
-	stats, err := getMLflowWrapStats(t, oneRun(
+func TestMLflowRecapStatsTiedConfigsWithTheSameHardwareMatch(t *testing.T) {
+	stats, err := getMLflowRecapStats(t, oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-2000),
 		savedConfig("train", "b_2", "GPU_1xA10", 1, march2-2000),
 	))
@@ -533,29 +533,29 @@ func TestMLflowWrapStatsTiedConfigsWithTheSameHardwareMatch(t *testing.T) {
 	assert.Equal(t, int64(1), stats.Coverage.RunsWithInferredHardware)
 }
 
-func TestMLflowWrapStatsMatchesTheExactExperiment(t *testing.T) {
+func TestMLflowRecapStatsMatchesTheExactExperiment(t *testing.T) {
 	// A config of a same-named experiment in a custom MLflow directory is not
 	// this run's config, even though it is newer.
 	other := savedConfig("train", "b_2", "GPU_8xH100", 8, march2-1000)
 	other.yaml = "experiment_name: train\nmlflow_experiment_directory: /Workspace/Shared/team\ncompute:\n  accelerator_type: GPU_8xH100\n  num_accelerators: 8\n"
-	stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, march2-5000), other))
+	stats, err := getMLflowRecapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, march2-5000), other))
 	require.NoError(t, err)
 	assert.Equal(t, "A10", stats.FavoriteGPU.GPUType)
 }
 
-func TestMLflowWrapStatsMatchesACustomExperimentDirectory(t *testing.T) {
+func TestMLflowRecapStatsMatchesACustomExperimentDirectory(t *testing.T) {
 	exp := airExperiment("1", "train")
 	exp.Name = "/Shared/team/train"
 	cfg := savedConfig("train", "a_1", "GPU_8xB300", 8, march2-1000)
 	cfg.yaml = "experiment_name: train\nmlflow_experiment_directory: /Workspace/Shared/team\ncompute:\n  accelerator_type: GPU_8xB300\n  num_accelerators: 8\n"
 	f := oneRun(cfg)
 	f.experimentPages = [][]ml.Experiment{{exp}}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 	assert.Equal(t, "B300", stats.FavoriteGPU.GPUType)
 }
 
-func TestMLflowWrapStatsInvalidHardware(t *testing.T) {
+func TestMLflowRecapStatsInvalidHardware(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  fakeRunConfig
@@ -579,7 +579,7 @@ func TestMLflowWrapStatsInvalidHardware(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stats, err := getMLflowWrapStats(t, oneRun(tc.cfg))
+			stats, err := getMLflowRecapStats(t, oneRun(tc.cfg))
 			require.NoError(t, err)
 			assert.Nil(t, stats.TotalGPUHours)
 			assert.Equal(t, int64(1), stats.Coverage.RunsWithInvalidHardware)
@@ -587,8 +587,8 @@ func TestMLflowWrapStatsInvalidHardware(t *testing.T) {
 	}
 }
 
-func TestMLflowWrapStatsWithoutSavedConfigsStillCountsRuns(t *testing.T) {
-	stats, err := getMLflowWrapStats(t, oneRun())
+func TestMLflowRecapStatsWithoutSavedConfigsStillCountsRuns(t *testing.T) {
+	stats, err := getMLflowRecapStats(t, oneRun())
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), stats.TotalRuns)
 	assert.Nil(t, stats.TotalGPUHours)
@@ -596,11 +596,11 @@ func TestMLflowWrapStatsWithoutSavedConfigsStillCountsRuns(t *testing.T) {
 	assert.Equal(t, &longestRun{Name: "run-100", DurationSeconds: 3600}, stats.LongestRun, "the run's length is known without its hardware")
 }
 
-func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
-	// More experiments than wrapConfigConcurrency, so their config listings run
+func TestMLflowRecapStatsReadsManyExperimentsConcurrently(t *testing.T) {
+	// More experiments than recapConfigConcurrency, so their config listings run
 	// in parallel while the remaining experiments are still being scheduled.
-	n := 3 * wrapConfigConcurrency
-	f := &fakeWrapMLflow{experimentPages: [][]ml.Experiment{nil}, runPages: [][]ml.Run{nil}}
+	n := 3 * recapConfigConcurrency
+	f := &fakeRecapMLflow{experimentPages: [][]ml.Experiment{nil}, runPages: [][]ml.Run{nil}}
 	for i := range n {
 		id, name := strconv.Itoa(i+1), "exp"+strconv.Itoa(i)
 		start := march2 + int64(i)*hourMillis
@@ -609,23 +609,23 @@ func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
 		f.configs = append(f.configs, savedConfig(name, name+"_1", "GPU_1xA10", 1, start-1000))
 	}
 	var messages []string
-	w := wrapWorkspaceWith(t, f, nil)
-	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+	w := recapWorkspaceWith(t, f, nil)
+	stats, err := (mlflowRecapStatsClient{w: w, progress: recapProgress{
 		interactive: true,
 		update:      func(message string) { messages = append(messages, message) },
-	}}).GetWrapStats(t.Context(), wrapYear)
+	}}).GetRecapStats(t.Context(), recapYear)
 	require.NoError(t, err)
 	assert.Equal(t, int64(n), stats.TotalRuns)
 	assert.Equal(t, int64(n), stats.Coverage.RunsWithInferredHardware)
 	assert.InDelta(t, float64(n), *stats.TotalGPUHours, 1e-9)
-	assertWrapProgressCounts(t, messages, wrapConfigStage+": experiments checked", n)
-	assertWrapProgressCounts(t, messages, wrapConfigStage+": launch directories checked", n)
-	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
+	assertRecapProgressCounts(t, messages, recapConfigStage+": experiments checked", n)
+	assertRecapProgressCounts(t, messages, recapConfigStage+": launch directories checked", n)
+	assertRecapProgressCounts(t, messages, recapConfigStage+": configs read", n)
 }
 
-func TestWrapConfigProgressCountsUniqueReads(t *testing.T) {
-	n := 3 * wrapConfigConcurrency
-	f := &fakeWrapMLflow{experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}}, runPages: [][]ml.Run{nil}}
+func TestRecapConfigProgressCountsUniqueReads(t *testing.T) {
+	n := 3 * recapConfigConcurrency
+	f := &fakeRecapMLflow{experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}}, runPages: [][]ml.Run{nil}}
 	for i := range n {
 		start := march2 + int64(i)*hourMillis
 		f.configs = append(f.configs, savedConfig("train", strconv.Itoa(i), "GPU_1xA10", 1, start-1000))
@@ -637,7 +637,7 @@ func TestWrapConfigProgressCountsUniqueReads(t *testing.T) {
 	var mu sync.Mutex
 	reads := map[string]int{}
 	var active, peak atomic.Int32
-	w := wrapWorkspaceWith(t, f, func(s *testserver.Server) {
+	w := recapWorkspaceWith(t, f, func(s *testserver.Server) {
 		s.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
 			current := active.Add(1)
 			defer active.Add(-1)
@@ -653,23 +653,23 @@ func TestWrapConfigProgressCountsUniqueReads(t *testing.T) {
 		})
 	})
 	var messages []string
-	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+	stats, err := (mlflowRecapStatsClient{w: w, progress: recapProgress{
 		interactive: true,
 		// Deliberately unsynchronized: callers must serialize concurrent updates.
 		update: func(message string) { messages = append(messages, message) },
-	}}).GetWrapStats(t.Context(), wrapYear)
+	}}).GetRecapStats(t.Context(), recapYear)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2*n), stats.Coverage.RunsWithInferredHardware)
-	assert.LessOrEqual(t, peak.Load(), int32(wrapConfigConcurrency))
+	assert.LessOrEqual(t, peak.Load(), int32(recapConfigConcurrency))
 	require.Len(t, reads, n)
 	for p, count := range reads {
 		assert.Equal(t, 1, count, p)
 	}
-	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
+	assertRecapProgressCounts(t, messages, recapConfigStage+": configs read", n)
 }
 
-func TestMLflowWrapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
-	n := 3 * wrapConfigConcurrency
+func TestMLflowRecapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
+	n := 3 * recapConfigConcurrency
 	f := oneRun()
 	for i := range n {
 		start := march2 + int64(i)*hourMillis
@@ -682,7 +682,7 @@ func TestMLflowWrapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
 	ready := make(chan struct{})
 	var active, peak atomic.Int32
 	release := sync.OnceFunc(func() { close(ready) })
-	w := wrapWorkspaceWith(t, f, func(s *testserver.Server) {
+	w := recapWorkspaceWith(t, f, func(s *testserver.Server) {
 		s.Handle("GET", "/api/2.0/workspace/list", func(req testserver.Request) any {
 			p := normalizeWorkspacePath(req.URL.Query().Get("path"))
 			if path.Dir(p) == normalizeWorkspacePath(path.Join(fakeCLILaunchRoot, "train")) {
@@ -690,7 +690,7 @@ func TestMLflowWrapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
 				defer active.Add(-1)
 				for old := peak.Load(); current > old && !peak.CompareAndSwap(old, current); old = peak.Load() {
 				}
-				if current == wrapConfigConcurrency {
+				if current == recapConfigConcurrency {
 					release()
 				}
 				select {
@@ -703,17 +703,17 @@ func TestMLflowWrapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
 		})
 	})
 	var messages []string
-	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+	stats, err := (mlflowRecapStatsClient{w: w, progress: recapProgress{
 		interactive: true,
 		update:      func(message string) { messages = append(messages, message) },
-	}}).GetWrapStats(ctx, wrapYear)
+	}}).GetRecapStats(ctx, recapYear)
 	require.NoError(t, err)
-	assert.Equal(t, int32(wrapConfigConcurrency), peak.Load())
+	assert.Equal(t, int32(recapConfigConcurrency), peak.Load())
 	assert.Equal(t, int64(n+1), stats.TotalRuns)
-	assertWrapProgressCounts(t, messages, wrapConfigStage+": launch directories checked", n)
+	assertRecapProgressCounts(t, messages, recapConfigStage+": launch directories checked", n)
 }
 
-func assertWrapProgressCounts(t *testing.T, messages []string, stage string, total int) {
+func assertRecapProgressCounts(t *testing.T, messages []string, stage string, total int) {
 	t.Helper()
 	var counts []string
 	for _, message := range messages {
@@ -727,7 +727,7 @@ func assertWrapProgressCounts(t *testing.T, messages []string, stage string, tot
 	}
 }
 
-func TestMLflowWrapMultiNodeUsesExactSavedShape(t *testing.T) {
+func TestMLflowRecapMultiNodeUsesExactSavedShape(t *testing.T) {
 	tests := []struct {
 		name  string
 		shape string
@@ -798,14 +798,14 @@ func TestMLflowWrapMultiNodeUsesExactSavedShape(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", tc.shape, tc.count, march2-1000)))
+			stats, err := getMLflowRecapStats(t, oneRun(savedConfig("train", "a_1", tc.shape, tc.count, march2-1000)))
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, stats.HasMultiNodeRun)
 		})
 	}
 }
 
-func TestMLflowWrapTiedShapesKeepGPUHoursAndRequireAllMultiNode(t *testing.T) {
+func TestMLflowRecapTiedShapesKeepGPUHoursAndRequireAllMultiNode(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		count     int
@@ -822,7 +822,7 @@ func TestMLflowWrapTiedShapesKeepGPUHoursAndRequireAllMultiNode(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stats, err := getMLflowWrapStats(t, oneRun(
+			stats, err := getMLflowRecapStats(t, oneRun(
 				savedConfig("train", "a_1", "GPU_1xH100", tc.count, march2-1000),
 				savedConfig("train", "b_2", "GPU_8xH100", tc.count, march2-1000),
 			))
@@ -835,14 +835,14 @@ func TestMLflowWrapTiedShapesKeepGPUHoursAndRequireAllMultiNode(t *testing.T) {
 	}
 }
 
-func TestMLflowWrapShortRunsUseSuccessAndAllRetryDurations(t *testing.T) {
+func TestMLflowRecapShortRunsUseSuccessAndAllRetryDurations(t *testing.T) {
 	f := oneRun()
 	f.runPages = [][]ml.Run{{
 		airMLflowRun("1", "r1", "job", "task1", march2, march2+10*60_000, ml.RunInfoStatusFailed),
 		airMLflowRun("1", "r2", "job", "task2", march2+20*60_000, march2+25*60_000, ml.RunInfoStatusFinished),
 		airMLflowRun("1", "r3", "failed", "task3", march2, march2+1000, ml.RunInfoStatusFailed),
 	}}
-	stats, err := getMLflowWrapStats(t, f)
+	stats, err := getMLflowRecapStats(t, f)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), stats.ShortCompletedRuns)
 }

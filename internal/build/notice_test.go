@@ -35,7 +35,7 @@ func isNoticeExcluded(modPath string) bool {
 
 // Entries required in the NOTICE file that are not go.mod dependencies.
 var noticeExtra = map[string][]string{
-	// Fonts embedded by cmd/air for the wrap-up cards.
+	// Fonts embedded by cmd/air for the recap cards.
 	"itfoundry/Poppins": {"OFL-1.1"},
 }
 

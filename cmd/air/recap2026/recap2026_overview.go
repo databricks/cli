@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	wrapOverviewName = "00-overview.png"
-	overviewCardSize = 540
-	overviewGutter   = 24
-	overviewColumns  = 3
+	recapOverviewName = "00-overview.png"
+	overviewCardSize  = 540
+	overviewGutter    = 24
+	overviewColumns   = 3
 )
 
-// renderWrapOverview keeps the overview in memory, alongside the individual cards.
-func renderWrapOverview(cards []wrapCardImage) (wrapCardImage, error) {
+// renderRecapOverview keeps the overview in memory, alongside the individual cards.
+func renderRecapOverview(cards []recapCardImage) (recapCardImage, error) {
 	columns := min(overviewColumns, len(cards))
 	rows := (len(cards) + columns - 1) / columns
 	width := columns*overviewCardSize + (columns+1)*overviewGutter
@@ -30,7 +30,7 @@ func renderWrapOverview(cards []wrapCardImage) (wrapCardImage, error) {
 	for i, card := range cards {
 		im, err := png.Decode(bytes.NewReader(card.png))
 		if err != nil {
-			return wrapCardImage{}, fmt.Errorf("failed to build overview from %s: %w", card.name, err)
+			return recapCardImage{}, fmt.Errorf("failed to build overview from %s: %w", card.name, err)
 		}
 		x := overviewGutter + (i%columns)*(overviewCardSize+overviewGutter)
 		y := overviewGutter + (i/columns)*(overviewCardSize+overviewGutter)
@@ -38,7 +38,7 @@ func renderWrapOverview(cards []wrapCardImage) (wrapCardImage, error) {
 	}
 	data, err := imageio.EncodePNG(overview)
 	if err != nil {
-		return wrapCardImage{}, fmt.Errorf("failed to encode recap overview: %w", err)
+		return recapCardImage{}, fmt.Errorf("failed to encode recap overview: %w", err)
 	}
-	return wrapCardImage{name: wrapOverviewName, png: data}, nil
+	return recapCardImage{name: recapOverviewName, png: data}, nil
 }

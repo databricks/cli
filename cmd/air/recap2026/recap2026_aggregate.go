@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// errWrapOverflow reports totals too large for an int64, which only malformed
-// run data can produce; the wrap fails rather than show a wrapped figure.
-var errWrapOverflow = errors.New("the runs' GPU usage is too large to summarize; MLflow may have reported invalid run times")
+// errRecapOverflow reports totals too large for an int64, which only malformed
+// run data can produce; the recap fails rather than show a wrapped figure.
+var errRecapOverflow = errors.New("the runs' GPU usage is too large to summarize; MLflow may have reported invalid run times")
 
 // acceleratorTypePattern splits an accelerator type such as GPU_8xH100 into its
 // per-node count and GPU model; the SDK documents that the enum name encodes
@@ -29,8 +29,8 @@ const (
 	shortRunLimitMillis = 30 * 60 * 1000
 )
 
-// wrapAttempt is one task attempt of an AI Runtime run, from its MLflow run.
-type wrapAttempt struct {
+// recapAttempt is one task attempt of an AI Runtime run, from its MLflow run.
+type recapAttempt struct {
 	// jobRunID groups a run's attempts; retries share it.
 	jobRunID string
 	runName  string
@@ -42,52 +42,52 @@ type wrapAttempt struct {
 	succeeded   bool
 }
 
-// wrapHardware is a run's GPU model and total GPU count across all nodes.
-type wrapHardware struct {
+// recapHardware is a run's GPU model and total GPU count across all nodes.
+type recapHardware struct {
 	model     string
 	count     int64
 	multiNode bool
 }
 
-// parseWrapHardware reads a run config's accelerator type and count. The count
+// parseRecapHardware reads a run config's accelerator type and count. The count
 // is the total across nodes (a GPU_8xH100 count of 16 is two nodes) and must
 // be a whole number of nodes.
-func parseWrapHardware(acceleratorType string, count int64) (wrapHardware, bool) {
+func parseRecapHardware(acceleratorType string, count int64) (recapHardware, bool) {
 	m := acceleratorTypePattern().FindStringSubmatch(acceleratorType)
 	if m == nil {
-		return wrapHardware{}, false
+		return recapHardware{}, false
 	}
 	perNode, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil || perNode <= 0 || count <= 0 || count%perNode != 0 {
-		return wrapHardware{}, false
+		return recapHardware{}, false
 	}
-	return wrapHardware{model: m[2], count: count, multiNode: count > perNode}, true
+	return recapHardware{model: m[2], count: count, multiNode: count > perNode}, true
 }
 
 // attemptMillis is a finished attempt's duration, or false when it has none:
 // it is still running, or its times are missing or out of order.
-func attemptMillis(a wrapAttempt) (int64, bool) {
+func attemptMillis(a recapAttempt) (int64, bool) {
 	if !a.finished || a.startMillis <= 0 || a.endMillis < a.startMillis {
 		return 0, false
 	}
 	return a.endMillis - a.startMillis, true
 }
 
-// summarizeWrapAttempts builds the recap from the caller's attempts of AI
+// summarizeRecapAttempts builds the recap from the caller's attempts of AI
 // Runtime runs started in year and the hardware known for some of those runs,
 // keyed by job run id. Every run counts toward TotalRuns; only attempts with
 // both a duration and known hardware count toward the GPU figures. cov carries
 // the counts the source already knows, such as duplicates and hardware
 // matches; the attempt counts are filled in here.
-func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt, hardware map[string]wrapHardware, cov wrapCoverage) (*wrapStats, error) {
-	s := &wrapStats{Year: year, UserDisplayName: displayName, Coverage: cov}
+func summarizeRecapAttempts(year int, displayName string, attempts []recapAttempt, hardware map[string]recapHardware, cov recapCoverage) (*recapStats, error) {
+	s := &recapStats{Year: year, UserDisplayName: displayName, Coverage: cov}
 	s.Coverage.TaskAttempts = int64(len(attempts))
 
 	runMillis := map[string]int64{}
 	runStart := map[string]int64{}
 	runName := map[string]string{}
 	incompleteDurations := map[string]bool{}
-	latestAttempt := map[string]wrapAttempt{}
+	latestAttempt := map[string]recapAttempt{}
 	gpuMillisByModel := map[string]int64{}
 	type interval struct{ start, end, gpus int64 }
 	var intervals []interval
@@ -112,7 +112,7 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 		}
 		total, ok := addInt64(runMillis[a.jobRunID], millis)
 		if !ok {
-			return nil, errWrapOverflow
+			return nil, errRecapOverflow
 		}
 		runMillis[a.jobRunID] = total
 
@@ -122,10 +122,10 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 		}
 		gpuMillis, ok := mulInt64(millis, hw.count)
 		if !ok {
-			return nil, errWrapOverflow
+			return nil, errRecapOverflow
 		}
 		if gpuMillisByModel[hw.model], ok = addInt64(gpuMillisByModel[hw.model], gpuMillis); !ok {
-			return nil, errWrapOverflow
+			return nil, errRecapOverflow
 		}
 		s.Coverage.MeasuredAttempts++
 		intervals = append(intervals, interval{a.startMillis, a.endMillis, hw.count})
@@ -151,7 +151,7 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 		for _, millis := range gpuMillisByModel {
 			var ok bool
 			if totalGPUMillis, ok = addInt64(totalGPUMillis, millis); !ok {
-				return nil, errWrapOverflow
+				return nil, errRecapOverflow
 			}
 		}
 		hours := float64(totalGPUMillis) / millisPerHour
@@ -196,7 +196,7 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 		for _, e := range events {
 			var ok bool
 			if held, ok = addInt64(held, e.delta); !ok {
-				return nil, errWrapOverflow
+				return nil, errRecapOverflow
 			}
 			peak = max(peak, held)
 		}

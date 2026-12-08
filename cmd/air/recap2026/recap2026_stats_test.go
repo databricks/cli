@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// defaultWrapStatsFixture returns a fresh recap for a heavy user with every
+// defaultRecapStatsFixture returns a fresh recap for a heavy user with every
 // optional stat set. It is a function because the optional stats are pointers
 // that tests mutate.
-func defaultWrapStatsFixture() wrapStats {
+func defaultRecapStatsFixture() recapStats {
 	peak := int64(256)
-	return wrapStats{
-		Year:             wrapYear,
+	return recapStats{
+		Year:             recapYear,
 		UserDisplayName:  "Ada Lovelace",
 		TotalRuns:        1284,
 		TotalGPUHours:    new(18432.5),
@@ -30,21 +30,21 @@ func defaultWrapStatsFixture() wrapStats {
 		},
 		PeakConcurrent: &peak,
 		BusiestMonth:   &busiestMonth{Month: 3, Runs: 212},
-		Coverage:       wrapCoverage{TaskAttempts: 1290, MeasuredAttempts: 1280, InProgressAttempts: 3, RunsWithoutHardware: 1},
+		Coverage:       recapCoverage{TaskAttempts: 1290, MeasuredAttempts: 1280, InProgressAttempts: 3, RunsWithoutHardware: 1},
 	}
 }
 
-func TestWrapStatsClientForDefaultsToMLflow(t *testing.T) {
+func TestRecapStatsClientForDefaultsToMLflow(t *testing.T) {
 	w := newTestWorkspaceClient(t, "https://ws.test")
-	assert.Equal(t, mlflowWrapStatsClient{w: w}, wrapStatsClientFor(w, "", wrapProgress{}))
-	assert.Equal(t, fileWrapStatsClient{path: "stats.json"}, wrapStatsClientFor(w, "stats.json", wrapProgress{}))
+	assert.Equal(t, mlflowRecapStatsClient{w: w}, recapStatsClientFor(w, "", recapProgress{}))
+	assert.Equal(t, fileRecapStatsClient{path: "stats.json"}, recapStatsClientFor(w, "stats.json", recapProgress{}))
 }
 
-func TestFileWrapStatsClientPersonaFixtures(t *testing.T) {
+func TestFileRecapStatsClientPersonaFixtures(t *testing.T) {
 	for _, persona := range []string{"marathon-trainer", "ai-frontier-explorer", "rising-trailblazer"} {
 		t.Run(persona, func(t *testing.T) {
-			client := fileWrapStatsClient{path: filepath.Join("testdata", "recap2026", persona+".json")}
-			stats, err := client.GetWrapStats(t.Context(), wrapYear)
+			client := fileRecapStatsClient{path: filepath.Join("testdata", "recap2026", persona+".json")}
+			stats, err := client.GetRecapStats(t.Context(), recapYear)
 			require.NoError(t, err)
 			require.NoError(t, stats.validate())
 			assert.NotEmpty(t, stats.UserDisplayName)
@@ -53,75 +53,75 @@ func TestFileWrapStatsClientPersonaFixtures(t *testing.T) {
 	}
 }
 
-func TestFileWrapStatsClientErrors(t *testing.T) {
+func TestFileRecapStatsClientErrors(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "bad.json")
 	require.NoError(t, os.WriteFile(bad, []byte(`{"year": "twenty"}`), 0o600))
 
-	_, err := fileWrapStatsClient{path: bad}.GetWrapStats(t.Context(), wrapYear)
+	_, err := fileRecapStatsClient{path: bad}.GetRecapStats(t.Context(), recapYear)
 	assert.ErrorContains(t, err, "failed to parse stats file")
 
-	_, err = fileWrapStatsClient{path: filepath.Join(t.TempDir(), "missing.json")}.GetWrapStats(t.Context(), wrapYear)
+	_, err = fileRecapStatsClient{path: filepath.Join(t.TempDir(), "missing.json")}.GetRecapStats(t.Context(), recapYear)
 	assert.ErrorContains(t, err, "failed to read stats file")
 }
 
-func TestWrapStatsValidate(t *testing.T) {
+func TestRecapStatsValidate(t *testing.T) {
 	tests := []struct {
 		name   string
-		mutate func(s *wrapStats)
+		mutate func(s *recapStats)
 		errMsg string
 	}{
 		{
 			name:   "wrong year",
-			mutate: func(s *wrapStats) { s.Year = 2025 },
+			mutate: func(s *recapStats) { s.Year = 2025 },
 			errMsg: "year: expected 2026, got 2025",
 		},
 		{
 			name:   "negative runs",
-			mutate: func(s *wrapStats) { s.TotalRuns = -1 },
+			mutate: func(s *recapStats) { s.TotalRuns = -1 },
 			errMsg: "must not be negative",
 		},
 		{
 			name:   "negative GPU hours",
-			mutate: func(s *wrapStats) { s.TotalGPUHours = new(-1.0) },
+			mutate: func(s *recapStats) { s.TotalGPUHours = new(-1.0) },
 			errMsg: "must not be negative",
 		},
 		{
 			name:   "month too low",
-			mutate: func(s *wrapStats) { s.BusiestMonth.Month = 0 },
+			mutate: func(s *recapStats) { s.BusiestMonth.Month = 0 },
 			errMsg: "busiest_month.month",
 		},
 		{
 			name:   "month too high",
-			mutate: func(s *wrapStats) { s.BusiestMonth.Month = 13 },
+			mutate: func(s *recapStats) { s.BusiestMonth.Month = 13 },
 			errMsg: "busiest_month.month",
 		},
 		{
 			name:   "share is a percent",
-			mutate: func(s *wrapStats) { s.FavoriteGPU.GPUHoursShare = 62 },
+			mutate: func(s *recapStats) { s.FavoriteGPU.GPUHoursShare = 62 },
 			errMsg: "favorite_gpu.gpu_hours_share",
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := defaultWrapStatsFixture()
+			s := defaultRecapStatsFixture()
 			tc.mutate(&s)
 			assert.ErrorContains(t, s.validate(), tc.errMsg)
 		})
 	}
 }
 
-func TestWrapStatsValidateAllowsMissingOptionalStats(t *testing.T) {
-	s := wrapStats{Year: wrapYear}
+func TestRecapStatsValidateAllowsMissingOptionalStats(t *testing.T) {
+	s := recapStats{Year: recapYear}
 	assert.NoError(t, s.validate())
 }
 
-func TestWrapStatsPersonaFieldsJSON(t *testing.T) {
-	data, err := json.Marshal(wrapStats{Year: wrapYear, ActiveWeeks: 3, ShortCompletedRuns: 5, HasMultiNodeRun: true})
+func TestRecapStatsPersonaFieldsJSON(t *testing.T) {
+	data, err := json.Marshal(recapStats{Year: recapYear, ActiveWeeks: 3, ShortCompletedRuns: 5, HasMultiNodeRun: true})
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `"active_weeks":3`)
 	assert.Contains(t, string(data), `"short_completed_runs":5`)
 	assert.Contains(t, string(data), `"has_multi_node_run":true`)
-	data, err = json.Marshal(wrapStats{Year: wrapYear})
+	data, err = json.Marshal(recapStats{Year: recapYear})
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), `"active_weeks"`)
 	assert.NotContains(t, string(data), `"short_completed_runs"`)

@@ -8,14 +8,14 @@ import (
 	"os"
 )
 
-// wrapYear is the year that `air recap2026` recaps.
-const wrapYear = 2026
+// recapYear is the year that `air recap2026` recaps.
+const recapYear = 2026
 
-// wrapStats is the yearly usage recap the cards are drawn from. The optional
+// recapStats is the yearly usage recap the cards are drawn from. The optional
 // stats are nil when the recap has no data for them, and their cards are left
-// out rather than drawn from a made-up value. The --wrap-stats-file fixtures
+// out rather than drawn from a made-up value. The --recap-stats-file fixtures
 // decode straight into this type.
-type wrapStats struct {
+type recapStats struct {
 	Year            int    `json:"year"`
 	UserDisplayName string `json:"user_display_name"`
 	// TotalRuns counts the AI Runtime runs started during the year, in any state.
@@ -34,7 +34,7 @@ type wrapStats struct {
 	LongestRun       *longestRun   `json:"longest_run,omitempty"`
 	PeakConcurrent   *int64        `json:"peak_concurrent_gpus,omitempty"`
 	BusiestMonth     *busiestMonth `json:"busiest_month,omitempty"`
-	Coverage         wrapCoverage  `json:"coverage"`
+	Coverage         recapCoverage `json:"coverage"`
 }
 
 // favoriteGPU is the GPU type with the most GPU hours.
@@ -59,11 +59,11 @@ type busiestMonth struct {
 	Runs  int64 `json:"runs"`
 }
 
-// wrapCoverage says which data the figures rest on. Runs are job runs; a run
+// recapCoverage says which data the figures rest on. Runs are job runs; a run
 // has one task attempt per try, retries included.
-type wrapCoverage struct {
+type recapCoverage struct {
 	// DataSource names where the stats came from, "mlflow" for the default
-	// source; it is empty for a --wrap-stats-file fixture.
+	// source; it is empty for a --recap-stats-file fixture.
 	DataSource string `json:"data_source,omitempty"`
 	// TaskAttempts counts the task attempts of TotalRuns, one per MLflow run
 	// after duplicates are dropped.
@@ -98,11 +98,11 @@ type wrapCoverage struct {
 }
 
 // validate rejects stats the cards can't be drawn from, so a typo in a
-// --wrap-stats-file or a malformed response fails with a pointer to the bad
+// --recap-stats-file or a malformed response fails with a pointer to the bad
 // field instead of a garbled card.
-func (s *wrapStats) validate() error {
-	if s.Year != wrapYear {
-		return fmt.Errorf("year: expected %d, got %d", wrapYear, s.Year)
+func (s *recapStats) validate() error {
+	if s.Year != recapYear {
+		return fmt.Errorf("year: expected %d, got %d", recapYear, s.Year)
 	}
 	if s.TotalRuns < 0 || (s.TotalGPUHours != nil && *s.TotalGPUHours < 0) || s.DistinctGPUTypes < 0 {
 		return errors.New("total_runs, total_gpu_hours and distinct_gpu_types must not be negative")
@@ -119,24 +119,24 @@ func (s *wrapStats) validate() error {
 	return nil
 }
 
-// wrapStatsClient fetches a user's yearly recap.
-type wrapStatsClient interface {
-	GetWrapStats(ctx context.Context, year int) (*wrapStats, error)
+// recapStatsClient fetches a user's yearly recap.
+type recapStatsClient interface {
+	GetRecapStats(ctx context.Context, year int) (*recapStats, error)
 }
 
-// fileWrapStatsClient loads a recap from a JSON file shaped like wrapStats. It
-// backs the hidden --wrap-stats-file dev flag, which lets demos switch personas
+// fileRecapStatsClient loads a recap from a JSON file shaped like recapStats. It
+// backs the hidden --recap-stats-file dev flag, which lets demos switch personas
 // without a workspace full of runs.
-type fileWrapStatsClient struct {
+type fileRecapStatsClient struct {
 	path string
 }
 
-func (c fileWrapStatsClient) GetWrapStats(context.Context, int) (*wrapStats, error) {
+func (c fileRecapStatsClient) GetRecapStats(context.Context, int) (*recapStats, error) {
 	data, err := os.ReadFile(c.path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read stats file: %w", err)
 	}
-	var stats wrapStats
+	var stats recapStats
 	if err := json.Unmarshal(data, &stats); err != nil {
 		return nil, fmt.Errorf("failed to parse stats file %s: %w", c.path, err)
 	}

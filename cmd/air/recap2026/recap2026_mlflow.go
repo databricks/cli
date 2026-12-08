@@ -31,22 +31,22 @@ const (
 	mlflowSearchExperimentsPath = "/api/2.0/mlflow/experiments/search"
 	mlflowSearchRunsPath        = "/api/2.0/mlflow/runs/search"
 
-	// wrapDataSourceMLflow is wrapCoverage.DataSource for the default source.
-	wrapDataSourceMLflow = "mlflow"
+	// recapDataSourceMLflow is recapCoverage.DataSource for the default source.
+	recapDataSourceMLflow = "mlflow"
 
-	// wrapConfigMatchWindow is how long before a run's first attempt its saved
+	// recapConfigMatchWindow is how long before a run's first attempt its saved
 	// run config may have been written and still count as that run's config.
-	// Nearby submissions can overlap this window; see inferWrapHardware.
+	// Nearby submissions can overlap this window; see inferRecapHardware.
 	// A long Jobs queue before the MLflow run is created can leave no match.
-	wrapConfigMatchWindow = 60 * time.Second
+	recapConfigMatchWindow = 60 * time.Second
 
-	// wrapExperimentsPerRunSearch is how many experiment ids one runs/search
+	// recapExperimentsPerRunSearch is how many experiment ids one runs/search
 	// request names.
-	wrapExperimentsPerRunSearch = 50
-	wrapSearchPageSize          = 1000
-	// wrapConfigConcurrency bounds the parallel workspace reads of saved run
+	recapExperimentsPerRunSearch = 50
+	recapSearchPageSize          = 1000
+	// recapConfigConcurrency bounds the parallel workspace reads of saved run
 	// configs.
-	wrapConfigConcurrency = 8
+	recapConfigConcurrency = 8
 
 	// Tags the AI Runtime service stamps: airShowLogsTag on every experiment an
 	// AI Runtime run uses, the job and task run ids on every AI Runtime MLflow
@@ -58,26 +58,26 @@ const (
 	mlflowUserTag        = "mlflow.user"
 	mlflowOwnerIDTag     = "mlflow.ownerId"
 
-	// wrapRunConfigName is the run config the CLI saves next to each launch;
+	// recapRunConfigName is the run config the CLI saves next to each launch;
 	// see airio.TrainingConfigName and cliLaunchDir.
-	wrapRunConfigName = airio.TrainingConfigName
+	recapRunConfigName = airio.TrainingConfigName
 )
 
-// mlflowWrapStatsClient builds the recap from the signed-in user's MLflow runs.
+// mlflowRecapStatsClient builds the recap from the signed-in user's MLflow runs.
 // Every AI Runtime attempt has its own MLflow run, kept for as long as the
 // experiment is, so the recap covers the whole year rather than the Jobs run
 // history. MLflow records no hardware, so each run's GPU type and count come
-// from the run config the CLI saved when submitting it (inferWrapHardware).
+// from the run config the CLI saved when submitting it (inferRecapHardware).
 //
 // Both searches are paged with a raw client rather than the SDK iterators,
 // which follow page tokens without checking that they advance: a repeated
-// token must fail the wrap, not loop or end it early.
-type mlflowWrapStatsClient struct {
+// token must fail the recap, not loop or end it early.
+type mlflowRecapStatsClient struct {
 	w        *databricks.WorkspaceClient
-	progress wrapProgress
+	progress recapProgress
 }
 
-func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wrapStats, error) {
+func (c mlflowRecapStatsClient) GetRecapStats(ctx context.Context, year int) (*recapStats, error) {
 	c.progress.stage("Finding your AI Runtime experiments in MLflow")
 	me, err := c.w.CurrentUser.Me(ctx, iam.MeRequest{})
 	if err != nil {
@@ -103,18 +103,18 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 		return nil, fmt.Errorf("failed to list your %d MLflow runs: %w", year, err)
 	}
 
-	cov := wrapCoverage{DataSource: wrapDataSourceMLflow, ConfigMatchWindowSeconds: int(wrapConfigMatchWindow / time.Second)}
-	attempts, runExperiment := wrapAttemptsFromRuns(runs, me.UserName, yearStart, nextYearStart, &cov)
+	cov := recapCoverage{DataSource: recapDataSourceMLflow, ConfigMatchWindowSeconds: int(recapConfigMatchWindow / time.Second)}
+	attempts, runExperiment := recapAttemptsFromRuns(runs, me.UserName, yearStart, nextYearStart, &cov)
 
 	if len(attempts) > 0 {
-		c.progress.stage(wrapConfigStage)
+		c.progress.stage(recapConfigStage)
 	}
 	home, err := airio.UserWorkspaceDir(ctx, c.w)
 	if err != nil {
 		return nil, err
 	}
-	matcher := &wrapConfigMatcher{w: c.w, root: path.Join(home, ".air", "cli_launch"), userName: me.UserName, progress: c.progress}
-	hardware, err := matcher.inferWrapHardware(ctx, attempts, runExperiment, experiments, &cov)
+	matcher := &recapConfigMatcher{w: c.w, root: path.Join(home, ".air", "cli_launch"), userName: me.UserName, progress: c.progress}
+	hardware, err := matcher.inferRecapHardware(ctx, attempts, runExperiment, experiments, &cov)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read your saved run configs: %w", err)
 	}
@@ -123,7 +123,7 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 	if displayName == "" {
 		displayName = me.UserName
 	}
-	return summarizeWrapAttempts(year, displayName, attempts, hardware, cov)
+	return summarizeRecapAttempts(year, displayName, attempts, hardware, cov)
 }
 
 // searchOwnedAirExperiments returns the AI Runtime experiments the user owns,
@@ -136,7 +136,7 @@ func searchOwnedAirExperiments(ctx context.Context, apiClient *client.Databricks
 	}
 	body := map[string]any{
 		"filter":      fmt.Sprintf("tags.`%s` = '%s'", mlflowOwnerIDTag, userID),
-		"max_results": wrapSearchPageSize,
+		"max_results": recapSearchPageSize,
 		"view_type":   string(ml.ViewTypeAll),
 	}
 	experiments := map[string]ml.Experiment{}
@@ -155,11 +155,11 @@ func searchOwnedAirExperiments(ctx context.Context, apiClient *client.Databricks
 // started in [from, to), deleted runs included while MLflow keeps them.
 func searchRunsStartedBetween(ctx context.Context, apiClient *client.DatabricksClient, headers map[string]string, experimentIDs []string, from, to int64) ([]ml.Run, error) {
 	var runs []ml.Run
-	for batch := range slices.Chunk(experimentIDs, wrapExperimentsPerRunSearch) {
+	for batch := range slices.Chunk(experimentIDs, recapExperimentsPerRunSearch) {
 		body := map[string]any{
 			"experiment_ids": batch,
 			"filter":         fmt.Sprintf("attributes.start_time >= %d AND attributes.start_time < %d", from, to),
-			"max_results":    wrapSearchPageSize,
+			"max_results":    recapSearchPageSize,
 			"run_view_type":  string(ml.ViewTypeAll),
 		}
 		err := pageMLflowSearch(ctx, apiClient, headers, mlflowSearchRunsPath, body, func(resp *ml.SearchRunsResponse) string {
@@ -215,7 +215,7 @@ func runTag(r ml.Run, key string) string {
 	return ""
 }
 
-// wrapAttemptsFromRuns keeps the user's AI Runtime MLflow runs that started in
+// recapAttemptsFromRuns keeps the user's AI Runtime MLflow runs that started in
 // [from, to), one per task attempt, and returns them with each job run's
 // experiment id.
 //
@@ -226,7 +226,7 @@ func runTag(r ml.Run, key string) string {
 // RUNNING after a redelivered start; the record kept is the one that finished
 // with an end time, then the latest end, then the latest start, then the
 // highest run id, so the choice is deterministic.
-func wrapAttemptsFromRuns(runs []ml.Run, userName string, from, to int64, cov *wrapCoverage) ([]wrapAttempt, map[string]string) {
+func recapAttemptsFromRuns(runs []ml.Run, userName string, from, to int64, cov *recapCoverage) ([]recapAttempt, map[string]string) {
 	byTask := map[string][]ml.Run{}
 	for _, r := range runs {
 		info := r.Info
@@ -244,14 +244,14 @@ func wrapAttemptsFromRuns(runs []ml.Run, userName string, from, to int64, cov *w
 		byTask[task] = append(byTask[task], r)
 	}
 
-	attempts := make([]wrapAttempt, 0, len(byTask))
+	attempts := make([]recapAttempt, 0, len(byTask))
 	runExperiment := map[string]string{}
 	for _, task := range slices.Sorted(maps.Keys(byTask)) {
 		records := byTask[task]
 		cov.DuplicateRecords += int64(len(records) - 1)
 		r := slices.MaxFunc(records, compareAttemptRecords)
 		job := runTag(r, mlflowJobRunIDTag)
-		attempts = append(attempts, wrapAttempt{
+		attempts = append(attempts, recapAttempt{
 			jobRunID:    job,
 			runName:     r.Info.RunName,
 			startMillis: r.Info.StartTime,
@@ -297,9 +297,9 @@ func cmpBool(a, b bool) int {
 	}
 }
 
-// wrapRunConfig is the part of a saved run config the wrap reads. The CLI
+// recapRunConfig is the part of a saved run config the recap reads. The CLI
 // saves the config after applying --override flags, so it is what ran.
-type wrapRunConfig struct {
+type recapRunConfig struct {
 	ExperimentName            string `yaml:"experiment_name"`
 	MLflowExperimentDirectory string `yaml:"mlflow_experiment_directory"`
 	Compute                   struct {
@@ -315,29 +315,29 @@ type savedRunConfig struct {
 	createdAt int64
 }
 
-const wrapConfigStage = "Estimating GPU hours from saved workspace configs"
+const recapConfigStage = "Estimating GPU hours from saved workspace configs"
 
-// wrapConfigMatcher finds each run's saved run config under root, the user's
+// recapConfigMatcher finds each run's saved run config under root, the user's
 // cli_launch directory, laid out as <root>/<experiment>/<run>_<id>/.
-type wrapConfigMatcher struct {
-	progress wrapProgress
+type recapConfigMatcher struct {
+	progress recapProgress
 	w        *databricks.WorkspaceClient
 	root     string
 	userName string
 
 	mu      sync.Mutex
-	configs map[string]*wrapRunConfig // by path; nil when unreadable
+	configs map[string]*recapRunConfig // by path; nil when unreadable
 }
 
-// inferWrapHardware returns the GPU type and count of each job run whose
+// inferRecapHardware returns the GPU type and count of each job run whose
 // saved run config it can match, keyed by job run id, and counts the rest in
 // cov.
 //
 // MLflow does not link a run to its config, so the match is by time: the
 // candidates belong to the same experiment and were created at most
-// wrapConfigMatchWindow before the run's first attempt started. All candidates
+// recapConfigMatchWindow before the run's first attempt started. All candidates
 // must agree on hardware because nearby submissions can start out of order.
-func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wrapAttempt, runExperiment map[string]string, experiments map[string]ml.Experiment, cov *wrapCoverage) (map[string]wrapHardware, error) {
+func (m *recapConfigMatcher) inferRecapHardware(ctx context.Context, attempts []recapAttempt, runExperiment map[string]string, experiments map[string]ml.Experiment, cov *recapCoverage) (map[string]recapHardware, error) {
 	firstStart := map[string]int64{}
 	for _, a := range attempts {
 		if start, ok := firstStart[a.jobRunID]; !ok || a.startMillis < start {
@@ -358,7 +358,7 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 	}
 
 	// Each run's candidates: configs created in the window before its start.
-	window := wrapConfigMatchWindow.Milliseconds()
+	window := recapConfigMatchWindow.Milliseconds()
 	candidates := map[string][]savedRunConfig{}
 	for job, start := range firstStart {
 		for _, c := range byExperiment[experimentBaseName(experiments[runExperiment[job]].Name)] {
@@ -374,12 +374,12 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 			paths[c.path] = true
 		}
 	}
-	m.configs = map[string]*wrapRunConfig{}
+	m.configs = map[string]*recapRunConfig{}
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(wrapConfigConcurrency)
+	g.SetLimit(recapConfigConcurrency)
 	completed := 0
 	var mu sync.Mutex
-	m.progress.count(wrapConfigStage+": configs read", completed, len(paths))
+	m.progress.count(recapConfigStage+": configs read", completed, len(paths))
 	for _, configPath := range slices.Sorted(maps.Keys(paths)) {
 		g.Go(func() error {
 			if err := m.readConfig(gctx, configPath); err != nil {
@@ -388,7 +388,7 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 			mu.Lock()
 			defer mu.Unlock()
 			completed++
-			m.progress.count(wrapConfigStage+": configs read", completed, len(paths))
+			m.progress.count(recapConfigStage+": configs read", completed, len(paths))
 			return nil
 		})
 	}
@@ -396,10 +396,10 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 		return nil, err
 	}
 
-	hardware := map[string]wrapHardware{}
+	hardware := map[string]recapHardware{}
 	for _, job := range slices.Sorted(maps.Keys(firstStart)) {
 		experimentPath := normalizeWorkspacePath(experiments[runExperiment[job]].Name)
-		var matching []*wrapRunConfig
+		var matching []*recapRunConfig
 		for _, c := range candidates[job] {
 			cfg := m.configs[c.path]
 			if cfg != nil && m.configExperimentPath(cfg) != experimentPath {
@@ -435,16 +435,16 @@ const (
 
 // matchingHardware requires candidates to agree on GPU model and count.
 // Multi-node credit requires every candidate to establish multiple nodes.
-func matchingHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
-	var result wrapHardware
+func matchingHardware(configs []*recapRunConfig) (recapHardware, hardwareStatus) {
+	var result recapHardware
 	ambiguous := false
 	for i, cfg := range configs {
 		if cfg == nil {
-			return wrapHardware{}, hardwareInvalid
+			return recapHardware{}, hardwareInvalid
 		}
-		hw, ok := parseWrapHardware(cfg.Compute.AcceleratorType, cfg.Compute.NumAccelerators)
+		hw, ok := parseRecapHardware(cfg.Compute.AcceleratorType, cfg.Compute.NumAccelerators)
 		if !ok {
-			return wrapHardware{}, hardwareInvalid
+			return recapHardware{}, hardwareInvalid
 		}
 		if i == 0 {
 			result = hw
@@ -454,7 +454,7 @@ func matchingHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
 		}
 	}
 	if ambiguous {
-		return wrapHardware{}, hardwareAmbiguous
+		return recapHardware{}, hardwareAmbiguous
 	}
 	return result, hardwareInferred
 }
@@ -462,7 +462,7 @@ func matchingHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
 // configExperimentPath is the MLflow experiment a saved config ran in, built
 // the way the AI Runtime service names it: <mlflow_experiment_directory>/<name>,
 // or the user's /Users home when no directory is set.
-func (m *wrapConfigMatcher) configExperimentPath(cfg *wrapRunConfig) string {
+func (m *recapConfigMatcher) configExperimentPath(cfg *recapRunConfig) string {
 	dir := cfg.MLflowExperimentDirectory
 	if dir == "" {
 		dir = path.Join("/Users", m.userName)
@@ -492,13 +492,13 @@ func experimentBaseName(experimentName string) string {
 
 // listSavedConfigs lists experiment folders first, then their launch folders.
 // Separate phases keep workspace calls bounded even for a single large experiment.
-func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []string) (map[string][]savedRunConfig, error) {
+func (m *recapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []string) (map[string][]savedRunConfig, error) {
 	runDirs := map[string]string{}
 	var mu sync.Mutex
 	listed := 0
-	m.progress.count(wrapConfigStage+": experiments checked", listed, len(experiments))
+	m.progress.count(recapConfigStage+": experiments checked", listed, len(experiments))
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(wrapConfigConcurrency)
+	g.SetLimit(recapConfigConcurrency)
 	for _, experiment := range experiments {
 		g.Go(func() error {
 			objects, err := m.listChildren(gctx, path.Join(m.root, experiment))
@@ -513,7 +513,7 @@ func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []
 				}
 			}
 			listed++
-			m.progress.count(wrapConfigStage+": experiments checked", listed, len(experiments))
+			m.progress.count(recapConfigStage+": experiments checked", listed, len(experiments))
 			return nil
 		})
 	}
@@ -523,9 +523,9 @@ func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []
 
 	configs := map[string][]savedRunConfig{}
 	g, gctx = errgroup.WithContext(ctx)
-	g.SetLimit(wrapConfigConcurrency)
+	g.SetLimit(recapConfigConcurrency)
 	checked := 0
-	m.progress.count(wrapConfigStage+": launch directories checked", checked, len(runDirs))
+	m.progress.count(recapConfigStage+": launch directories checked", checked, len(runDirs))
 	for _, dir := range slices.Sorted(maps.Keys(runDirs)) {
 		g.Go(func() error {
 			files, err := m.listChildren(gctx, dir)
@@ -536,12 +536,12 @@ func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []
 			defer mu.Unlock()
 			experiment := runDirs[dir]
 			for _, f := range files {
-				if f.ObjectType == workspace.ObjectTypeFile && path.Base(f.Path) == wrapRunConfigName && f.CreatedAt > 0 {
+				if f.ObjectType == workspace.ObjectTypeFile && path.Base(f.Path) == recapRunConfigName && f.CreatedAt > 0 {
 					configs[experiment] = append(configs[experiment], savedRunConfig{path: f.Path, createdAt: f.CreatedAt})
 				}
 			}
 			checked++
-			m.progress.count(wrapConfigStage+": launch directories checked", checked, len(runDirs))
+			m.progress.count(recapConfigStage+": launch directories checked", checked, len(runDirs))
 			return nil
 		})
 	}
@@ -549,7 +549,7 @@ func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []
 }
 
 // listChildren lists dir's direct children, or nothing when dir is missing.
-func (m *wrapConfigMatcher) listChildren(ctx context.Context, dir string) ([]workspace.ObjectInfo, error) {
+func (m *recapConfigMatcher) listChildren(ctx context.Context, dir string) ([]workspace.ObjectInfo, error) {
 	objects, err := m.w.Workspace.ListAll(ctx, workspace.ListWorkspaceRequest{Path: dir})
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
 		return nil, nil
@@ -565,8 +565,8 @@ func (m *wrapConfigMatcher) listChildren(ctx context.Context, dir string) ([]wor
 
 // readConfig reads and caches one saved run config. A config that can't be
 // parsed is cached as nil so its run counts as having invalid hardware; a
-// failed read fails the wrap.
-func (m *wrapConfigMatcher) readConfig(ctx context.Context, configPath string) error {
+// failed read fails the recap.
+func (m *recapConfigMatcher) readConfig(ctx context.Context, configPath string) error {
 	m.mu.Lock()
 	_, done := m.configs[configPath]
 	m.mu.Unlock()
@@ -586,9 +586,9 @@ func (m *wrapConfigMatcher) readConfig(ctx context.Context, configPath string) e
 	if err != nil {
 		return fmt.Errorf("failed to read %s: %w", configPath, err)
 	}
-	var cfg *wrapRunConfig
+	var cfg *recapRunConfig
 	if len(data) <= airio.MaxConfigYAMLBytes {
-		var parsed wrapRunConfig
+		var parsed recapRunConfig
 		if yaml.Unmarshal(data, &parsed) == nil {
 			cfg = &parsed
 		}

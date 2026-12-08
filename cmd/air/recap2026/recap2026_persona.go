@@ -2,9 +2,9 @@ package recap2026
 
 import "slices"
 
-// wrapPersona is the end-of-recap classification shown on the last card and in
+// recapPersona is the end-of-recap classification shown on the last card and in
 // the share text.
-type wrapPersona struct {
+type recapPersona struct {
 	ID string `json:"id"`
 	// Article precedes Title in prose: "You are <Article> <Title>".
 	Article string `json:"article"`
@@ -14,8 +14,8 @@ type wrapPersona struct {
 
 // personaRule assigns persona when matches reports true for a user's stats.
 type personaRule struct {
-	persona wrapPersona
-	matches func(s *wrapStats) bool
+	persona recapPersona
+	matches func(s *recapStats) bool
 }
 
 // Persona thresholds. Product can tune these without touching the rules.
@@ -37,77 +37,77 @@ var titanGPUTypes = []string{"H100", "H200", "B200", "B300"}
 // encodes precedence. fallbackPersona applies when nothing matches.
 var personaRules = []personaRule{
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "data-ai-sorcerer", Article: "a real", Title: "Data + AI Sorcerer",
 			Tagline: "You turned mountains of data into AI models while others were still loading it.",
 		},
-		matches: func(s *wrapStats) bool { return s.TotalGPUHours != nil && *s.TotalGPUHours >= sorcererMinGPUHours },
+		matches: func(s *recapStats) bool { return s.TotalGPUHours != nil && *s.TotalGPUHours >= sorcererMinGPUHours },
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "marathon-trainer", Article: "a", Title: "Marathon Trainer",
 			Tagline: "You're in it for the long run. Building great models takes dedication.",
 		},
-		matches: func(s *wrapStats) bool {
+		matches: func(s *recapStats) bool {
 			return s.LongestRun != nil && s.LongestRun.DurationSeconds >= marathonMinRunSeconds
 		},
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "experiment-enthusiast", Article: "an", Title: "Experiment Enthusiast",
 			Tagline: "Ship, measure, repeat. Your experiment factory runs non stop.",
 		},
-		matches: func(s *wrapStats) bool { return s.TotalRuns >= enthusiastMinRuns },
+		matches: func(s *recapStats) bool { return s.TotalRuns >= enthusiastMinRuns },
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "ai-frontier-explorer", Article: "an", Title: "AI Frontier Explorer",
 			Tagline: "You tried every accelerator on the menu and found the edge of what's possible.",
 		},
-		matches: func(s *wrapStats) bool { return s.DistinctGPUTypes >= explorerMinDistinctGPUs },
+		matches: func(s *recapStats) bool { return s.DistinctGPUTypes >= explorerMinDistinctGPUs },
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "tensor-titan", Article: "a", Title: "Tensor Titan",
 			Tagline: "Only the mightiest GPUs could keep up with you.",
 		},
-		matches: func(s *wrapStats) bool {
+		matches: func(s *recapStats) bool {
 			g := s.FavoriteGPU
 			return s.TotalGPUHours != nil && *s.TotalGPUHours >= titanMinGPUHours &&
 				g != nil && slices.Contains(titanGPUTypes, g.GPUType) && g.GPUHoursShare >= titanMinShare
 		},
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "steady-builder", Article: "a", Title: "Steady Builder",
 			Tagline: "You made time to build, week after week.",
 		},
-		matches: func(s *wrapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
+		matches: func(s *recapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "rapid-prototyper", Article: "a", Title: "Rapid Prototyper",
 			Tagline: "You always have one more idea to try!",
 		},
-		matches: func(s *wrapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },
+		matches: func(s *recapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },
 	},
 	{
-		persona: wrapPersona{
+		persona: recapPersona{
 			ID: "multi-node-conductor", Article: "a", Title: "Multi-node Conductor",
 			Tagline: "You had many GPUs working at once!",
 		},
-		matches: func(s *wrapStats) bool { return s.HasMultiNodeRun },
+		matches: func(s *recapStats) bool { return s.HasMultiNodeRun },
 	},
 }
 
 // fallbackPersona applies when no rule in personaRules matches.
-var fallbackPersona = wrapPersona{
+var fallbackPersona = recapPersona{
 	ID: "rising-trailblazer", Article: "a", Title: "Rising Trailblazer",
 	Tagline: "Every frontier model started with a first run. Explore what you can build next with databricks air.",
 }
 
 // classifyPersona returns the first persona whose rule matches s.
-func classifyPersona(s *wrapStats) wrapPersona {
+func classifyPersona(s *recapStats) recapPersona {
 	for _, r := range personaRules {
 		if r.matches(s) {
 			p := r.persona

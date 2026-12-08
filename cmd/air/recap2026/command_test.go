@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newWrapCommand() *cobra.Command {
+func newRecapCommand() *cobra.Command {
 	var statsFile string
 	cmd := &cobra.Command{}
 	AddFlags(cmd, &statsFile)

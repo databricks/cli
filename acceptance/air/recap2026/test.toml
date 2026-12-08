@@ -9,7 +9,7 @@ New = '[GENERATION_ID]'
 Old = 'browse/folders/\d+'
 New = 'browse/folders/[FOLDER_ID]'
 
-# The wrap reads the user's AI Runtime experiments and their 2026 runs from
+# The recap reads the user's AI Runtime experiments and their 2026 runs from
 # MLflow experiments/search and runs/search, which the testserver does not
 # model, so both are stubbed. The run had two attempts: a 13-hour retry and a
 # failed first try. The testserver's workspace tree has no creation times, so

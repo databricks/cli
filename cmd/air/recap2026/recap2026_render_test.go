@@ -25,9 +25,9 @@ const (
 // cardSafeArea is where on-card text must land, so nothing is clipped.
 var cardSafeArea = image.Rect(40, 40, cardSize-40, cardSize-40)
 
-func TestRenderWrapCards(t *testing.T) {
-	s := defaultWrapStatsFixture()
-	images, err := renderWrapCards(buildWrapCards(&s, classifyPersona(&s)), wrapProgress{})
+func TestRenderRecapCards(t *testing.T) {
+	s := defaultRecapStatsFixture()
+	images, err := renderRecapCards(buildRecapCards(&s, classifyPersona(&s)), recapProgress{})
 	require.NoError(t, err)
 
 	var names []string
@@ -59,19 +59,19 @@ func assertReadableCard(t *testing.T, c *canvas, label string) {
 	}
 }
 
-func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
+func TestRecapCardsAreReadableForEveryPersona(t *testing.T) {
 	for _, p := range allPersonas() {
 		t.Run(p.ID, func(t *testing.T) {
-			s := defaultWrapStatsFixture()
-			cards := buildWrapCards(&s, p)
+			s := defaultRecapStatsFixture()
+			cards := buildRecapCards(&s, p)
 			for i, card := range cards {
-				c, err := renderWrapCard(card, i+1, len(cards))
+				c, err := renderRecapCard(card, i+1, len(cards))
 				require.NoError(t, err)
 				assertReadableCard(t, c, card.slug)
 				idx := slices.IndexFunc(c.texts, func(run textRun) bool {
 					return run.text == "databricks air recap2026"
 				})
-				require.NotEqual(t, -1, idx, "%s: missing wrap-up command", card.slug)
+				require.NotEqual(t, -1, idx, "%s: missing recap command", card.slug)
 				assert.Greater(t, c.texts[idx].box.Min.Y, cardFooterY, card.slug)
 				assert.GreaterOrEqual(t, c.texts[idx].p5, 4.5, "%s: small footer command contrast", card.slug)
 			}
@@ -79,11 +79,11 @@ func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 	}
 }
 
-func TestWrapTitleCardIsNeutral(t *testing.T) {
-	s := defaultWrapStatsFixture()
-	cards := buildWrapCards(&s, classifyPersona(&s))
+func TestRecapTitleCardIsNeutral(t *testing.T) {
+	s := defaultRecapStatsFixture()
+	cards := buildRecapCards(&s, classifyPersona(&s))
 	require.Equal(t, "Your AI Runtime highlights. Let's go.", cards[0].subline)
-	c, err := renderWrapCard(cards[0], 1, len(cards))
+	c, err := renderRecapCard(cards[0], 1, len(cards))
 	require.NoError(t, err)
 	assertReadableCard(t, c, cards[0].slug)
 	for _, run := range c.texts {
@@ -92,16 +92,16 @@ func TestWrapTitleCardIsNeutral(t *testing.T) {
 }
 
 // allPersonas is every persona the classifier can return.
-func allPersonas() []wrapPersona {
-	out := []wrapPersona{fallbackPersona}
+func allPersonas() []recapPersona {
+	out := []recapPersona{fallbackPersona}
 	for _, r := range personaRules {
 		out = append(out, r.persona)
 	}
 	return out
 }
 
-func TestWrapCardsFitOversizedContent(t *testing.T) {
-	s := defaultWrapStatsFixture()
+func TestRecapCardsFitOversizedContent(t *testing.T) {
+	s := defaultRecapStatsFixture()
 	s.UserDisplayName = strings.Repeat("Bartholomew ", 6)
 	s.TotalRuns = 9_876_543_210
 	s.TotalGPUHours = new(98_765_432_109.0)
@@ -109,14 +109,14 @@ func TestWrapCardsFitOversizedContent(t *testing.T) {
 	s.PeakConcurrent = &peak
 	s.FavoriteGPU.GPUType = "SUPERCALIFRAGILISTIC-ACCELERATOR-X9000"
 	s.LongestRun = &longestRun{Name: strings.Repeat("very-long-run-name-", 6), DurationSeconds: 98765 * 3600, GPUType: "H100", GPUCount: 4096}
-	p := wrapPersona{
+	p := recapPersona{
 		ID: fallbackPersona.ID, Article: "an extraordinarily", Title: "Supercalifragilistic Hyperparameter Grandmaster Extraordinaire",
 		Tagline: strings.Repeat("A tagline that keeps going. ", 8),
 	}
 
-	cards := buildWrapCards(&s, p)
+	cards := buildRecapCards(&s, p)
 	for i, card := range cards {
-		c, err := renderWrapCard(card, i+1, len(cards))
+		c, err := renderRecapCard(card, i+1, len(cards))
 		require.NoError(t, err, card.slug)
 		assertReadableCard(t, c, card.slug)
 	}
@@ -128,7 +128,7 @@ func TestPersonaArtCoversEveryPersona(t *testing.T) {
 	}
 }
 
-func TestWrapCardsUseReadableNames(t *testing.T) {
+func TestRecapCardsUseReadableNames(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		fallback bool
@@ -146,15 +146,15 @@ func TestWrapCardsUseReadableNames(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := defaultWrapStatsFixture()
+			s := defaultRecapStatsFixture()
 			s.UserDisplayName = tc.name
 			s.LongestRun.Name = tc.name
-			cards := buildWrapCards(&s, classifyPersona(&s))
+			cards := buildRecapCards(&s, classifyPersona(&s))
 			for i, card := range cards {
 				if card.kind != cardTitle && card.kind != cardLongestRun {
 					continue
 				}
-				c, err := renderWrapCard(card, i+1, len(cards))
+				c, err := renderRecapCard(card, i+1, len(cards))
 				require.NoError(t, err)
 				assertReadableCard(t, c, card.slug)
 				expected := card.label
@@ -176,7 +176,7 @@ func TestWrapCardsUseReadableNames(t *testing.T) {
 }
 
 func TestLayoutTextBoundsLinesAndWidth(t *testing.T) {
-	fonts, err := loadWrapFonts()
+	fonts, err := loadRecapFonts()
 	require.NoError(t, err)
 	st := textStyle{font: fonts.display, maxSize: 200, minSize: 60, maxLines: 2, lineSpacing: 1, width: 500}
 	for _, text := range []string{"", " \t\n"} {
@@ -201,7 +201,7 @@ func TestLayoutTextBoundsLinesAndWidth(t *testing.T) {
 }
 
 func TestWrapWords(t *testing.T) {
-	fonts, err := loadWrapFonts()
+	fonts, err := loadRecapFonts()
 	require.NoError(t, err)
 	face, err := imageio.NewFace(fonts.body, 40)
 	require.NoError(t, err)

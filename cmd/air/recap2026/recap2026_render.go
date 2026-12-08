@@ -31,7 +31,7 @@ const (
 	cardSizeStep = 4
 )
 
-const wrapHashtag = "#DatabricksAIRuntime"
+const recapHashtag = "#DatabricksAIRuntime"
 
 // Poppins (SIL OFL 1.1, see assets/fonts/OFL.txt and NOTICE): Black for display
 // text, SemiBold for body text. Two weights keep the binary small.
@@ -42,12 +42,12 @@ var (
 	poppinsSemiBoldTTF []byte
 )
 
-type wrapFonts struct {
+type recapFonts struct {
 	display, body *opentype.Font
 }
 
-var loadWrapFonts = sync.OnceValues(func() (wrapFonts, error) {
-	var fonts wrapFonts
+var loadRecapFonts = sync.OnceValues(func() (recapFonts, error) {
+	var fonts recapFonts
 	var err error
 	if fonts.display, err = opentype.Parse(poppinsBlackTTF); err != nil {
 		return fonts, fmt.Errorf("failed to parse display font: %w", err)
@@ -392,9 +392,9 @@ func layerBox(layer *canvas, at pt) image.Rectangle {
 // cardBuilder holds the state shared while one card is laid out.
 type cardBuilder struct {
 	c     *canvas
-	fonts wrapFonts
+	fonts recapFonts
 	style cardStyle
-	card  wrapCard
+	card  recapCard
 	avoid []image.Rectangle
 }
 
@@ -452,9 +452,9 @@ func pillHeight(b textBlock) int {
 	return b.height() + 2*18 + 2*(5+7+4)
 }
 
-// renderWrapCard draws one card; page is 1-based.
-func renderWrapCard(card wrapCard, page, total int) (*canvas, error) {
-	fonts, err := loadWrapFonts()
+// renderRecapCard draws one card; page is 1-based.
+func renderRecapCard(card recapCard, page, total int) (*canvas, error) {
+	fonts, err := loadRecapFonts()
 	if err != nil {
 		return nil, err
 	}
@@ -537,14 +537,14 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 	spark := starburst(pt{cardMargin + 12, cardFooterY - 10}, 15, 5, 4, 0)
 	cb.c.stroke(colInk, 6, true, spark)
 	cb.c.fill(colSun, spark)
-	cb.c.drawText(footer, cb.style.text, cardMargin+38, cardFooterY, wrapCardFooter, true)
+	cb.c.drawText(footer, cb.style.text, cardMargin+38, cardFooterY, recapCardFooter, true)
 	tag, err := imageio.NewFace(cb.fonts.display, 28)
 	if err != nil {
 		return err
 	}
 	defer tag.Close()
-	tagW := font.MeasureString(tag, wrapHashtag).Ceil()
-	cb.c.drawText(tag, cb.style.text, cardSize-cardMargin-tagW, cardFooterY, wrapHashtag, true)
+	tagW := font.MeasureString(tag, recapHashtag).Ceil()
+	cb.c.drawText(tag, cb.style.text, cardSize-cardMargin-tagW, cardFooterY, recapHashtag, true)
 
 	command, err := imageio.NewFace(cb.fonts.body, 22)
 	if err != nil {
@@ -594,11 +594,11 @@ func (cb *cardBuilder) drawTitle() error {
 	})
 	yearAt := pt{float64(cardMargin - pad + yearLayer.img.Bounds().Dx()/2 + 10), 505}
 
-	wrap, err := cb.layout(cb.card.label, cb.display(72, 48, 1, 600))
+	recap, err := cb.layout(cb.card.label, cb.display(72, 48, 1, 600))
 	if err != nil {
 		return err
 	}
-	pillLayer := stickerLayer(wrap, 36, 20, st.pill, st.pillText, colInk, 6, pt{9, 9})
+	pillLayer := stickerLayer(recap, 36, 20, st.pill, st.pillText, colInk, 6, pt{9, 9})
 	pillAt := pt{float64(cardMargin + pillLayer.img.Bounds().Dx()/2 + 40), 730}
 
 	subline, err := cb.layout(cb.card.subline, cb.body(38, 30, 2, 560))
@@ -845,20 +845,20 @@ func (cb *cardBuilder) drawPersona() error {
 	return nil
 }
 
-// wrapCardImage is a rendered card, PNG-encoded.
-type wrapCardImage struct {
+// recapCardImage is a rendered card, PNG-encoded.
+type recapCardImage struct {
 	name string
 	png  []byte
 }
 
-// renderWrapCards renders the deck to PNGs named NN-<slug>.png, in deck order.
-func renderWrapCards(cards []wrapCard, progress wrapProgress) ([]wrapCardImage, error) {
+// renderRecapCards renders the deck to PNGs named NN-<slug>.png, in deck order.
+func renderRecapCards(cards []recapCard, progress recapProgress) ([]recapCardImage, error) {
 	const stage = "Rendering your recap cards"
 	progress.stage(stage)
-	images := make([]wrapCardImage, 0, len(cards))
+	images := make([]recapCardImage, 0, len(cards))
 	for i, card := range cards {
 		progress.count(stage, i+1, len(cards))
-		c, err := renderWrapCard(card, i+1, len(cards))
+		c, err := renderRecapCard(card, i+1, len(cards))
 		if err != nil {
 			return nil, fmt.Errorf("failed to render %s card: %w", card.slug, err)
 		}
@@ -866,7 +866,7 @@ func renderWrapCards(cards []wrapCard, progress wrapProgress) ([]wrapCardImage, 
 		if err != nil {
 			return nil, fmt.Errorf("failed to encode %s card: %w", card.slug, err)
 		}
-		images = append(images, wrapCardImage{name: fmt.Sprintf("%02d-%s.png", i+1, card.slug), png: data})
+		images = append(images, recapCardImage{name: fmt.Sprintf("%02d-%s.png", i+1, card.slug), png: data})
 	}
 	return images, nil
 }

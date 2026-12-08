@@ -12,7 +12,7 @@ import (
 	"golang.org/x/image/vector"
 )
 
-// This file holds the vector primitives the wrap-up cards are drawn with:
+// This file holds the vector primitives the recap cards are drawn with:
 // polygons, fills and strokes, stickers, backgrounds, and the illustrations.
 // Shapes are flattened to polygons up front so they can be rotated and offset
 // with plain point math before rasterizing.

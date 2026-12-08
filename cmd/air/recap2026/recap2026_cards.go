@@ -16,9 +16,9 @@ import (
 // Card headers: the title card introduces the recap, every other card carries
 // the campaign name.
 const (
-	wrapTitleHeader = "YEAR IN REVIEW"
-	wrapCardHeader  = "YOUR 2026 IN A WRAP"
-	wrapCardFooter  = "AI Runtime on Databricks"
+	recapTitleHeader = "YEAR IN REVIEW"
+	recapCardHeader  = "YOUR 2026 RECAP"
+	recapCardFooter  = "AI Runtime on Databricks"
 )
 
 // maxCardRunNameRunes keeps a long workload name from overflowing its card.
@@ -40,9 +40,9 @@ const (
 	cardPersona
 )
 
-// wrapCard is the content of one shareable card. Kicker sits above the big
+// recapCard is the content of one shareable card. Kicker sits above the big
 // value, label below it; either may be empty.
-type wrapCard struct {
+type recapCard struct {
 	kind    cardKind
 	slug    string
 	header  string
@@ -130,48 +130,48 @@ func longestRunLabel(name string, r *longestRun) string {
 	return name + " " + hardware
 }
 
-// buildWrapCards lays out the deck: a title card, one card per stat, and the
+// buildRecapCards lays out the deck: a title card, one card per stat, and the
 // persona card last. A stat the recap has no data for gets no card, so no card
 // shows a made-up value.
-func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
+func buildRecapCards(s *recapStats, p recapPersona) []recapCard {
 	greeting := "Hey, here's your"
 	if name := strings.TrimSpace(s.UserDisplayName); name != "" {
 		greeting = "Hey " + name + ", here's your"
 	}
-	cards := []wrapCard{
+	cards := []recapCard{
 		{
 			kind:    cardTitle,
 			slug:    "title",
-			header:  wrapTitleHeader,
+			header:  recapTitleHeader,
 			kicker:  greeting,
 			value:   strconv.Itoa(s.Year),
-			label:   "IN A WRAP",
+			label:   "RECAP",
 			subline: "Your AI Runtime highlights. Let's go.",
 		},
 		{
 			kind:    cardRuns,
 			slug:    "runs",
-			header:  wrapCardHeader,
+			header:  recapCardHeader,
 			value:   formatCount(s.TotalRuns),
 			label:   "workloads launched",
 			subline: runsQuip(s.BusiestMonth),
 		},
 	}
 	if h := s.TotalGPUHours; h != nil {
-		cards = append(cards, wrapCard{
+		cards = append(cards, recapCard{
 			kind:    cardGPUHours,
 			slug:    "gpu-hours",
-			header:  wrapCardHeader,
+			header:  recapCardHeader,
 			value:   formatGPUHours(*h),
 			label:   "estimated GPU hours",
 			subline: gpuTimeQuip(*h),
 		})
 	}
 	if g := s.FavoriteGPU; g != nil && g.GPUType != "" {
-		cards = append(cards, wrapCard{
+		cards = append(cards, recapCard{
 			kind:    cardFavoriteGPU,
 			slug:    "favorite-gpu",
-			header:  wrapCardHeader,
+			header:  recapCardHeader,
 			kicker:  "Your go-to GPU",
 			value:   g.GPUType,
 			label:   fmt.Sprintf("%.0f%% of your GPU hours", g.GPUHoursShare*100),
@@ -183,10 +183,10 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 		if r.DurationSeconds < 3600 {
 			subline = "Big ideas on powerful compute"
 		}
-		cards = append(cards, wrapCard{
+		cards = append(cards, recapCard{
 			kind:          cardLongestRun,
 			slug:          "longest-run",
-			header:        wrapCardHeader,
+			header:        recapCardHeader,
 			kicker:        "Your longest run",
 			value:         formatRunLength(r.DurationSeconds),
 			label:         longestRunLabel(ansi.Truncate(r.Name, maxCardRunNameRunes, "…"), r),
@@ -195,19 +195,19 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 		})
 	}
 	if peak := s.PeakConcurrent; peak != nil {
-		cards = append(cards, wrapCard{
+		cards = append(cards, recapCard{
 			kind:    cardPeakGPUs,
 			slug:    "peak-gpus",
-			header:  wrapCardHeader,
+			header:  recapCardHeader,
 			value:   formatCount(*peak),
 			label:   "GPUs at once, at your peak",
 			subline: "A small data center, all yours. Scaled on demand.",
 		})
 	}
-	return append(cards, wrapCard{
+	return append(cards, recapCard{
 		kind:    cardPersona,
 		slug:    "persona",
-		header:  wrapCardHeader,
+		header:  recapCardHeader,
 		kicker:  "You are " + p.Article,
 		value:   p.Title,
 		subline: p.Tagline,
