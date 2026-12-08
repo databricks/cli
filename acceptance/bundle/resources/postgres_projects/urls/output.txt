@@ -12,6 +12,14 @@ Resources:
     job:
       Name: URL lookup scope test
       URL:  (not deployed)
+  Postgres branches:
+    branch:
+      Name: 
+      URL:  (not deployed)
+  Postgres endpoints:
+    endpoint:
+      Name: 
+      URL:  (not deployed)
   Postgres projects:
     project:
       Name: Workspace URL test
@@ -23,10 +31,10 @@ Error: resource does not have a URL associated with it (has it been deployed?)
 === undeployed JSON summary has no deployment ID or URL
 
 >>> [CLI] bundle summary -o json
-{
-  "id": null,
-  "has_url": false
-}
+json.resources.postgres_projects.project.display_name = "Workspace URL test";
+json.resources.postgres_projects.project.modified_status = "created";
+json.resources.postgres_projects.project.pg_version = 16;
+json.resources.postgres_projects.project.project_id = "test-pg-proj-[UNIQUE_NAME]";
 
 === pipelines deploy skips unavailable URLs but keeps other hints
 
@@ -34,9 +42,11 @@ Error: resource does not have a URL associated with it (has it been deployed?)
 Bundle "postgres-project-urls-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default/files...
 Created jobs.job
+Created postgres_branches.branch
+Created postgres_endpoints.endpoint
 Created postgres_projects.project
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 Executing 'postdeploy' script
 Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
 
@@ -63,6 +73,14 @@ Resources:
     job:
       Name: URL lookup scope test
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  (URL unavailable)
+  Postgres endpoints:
+    endpoint:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      URL:  (URL unavailable)
   Postgres projects:
     project:
       Name: Workspace URL test
@@ -83,6 +101,14 @@ Resources:
     job:
       Name: URL lookup scope test
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  (URL unavailable)
+  Postgres endpoints:
+    endpoint:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      URL:  (URL unavailable)
   Postgres projects:
     project:
       Name: Workspace URL test
@@ -93,10 +119,44 @@ Resources:
 >>> [CLI] bundle summary -o json
 Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
 
-{
-  "id": "projects/test-pg-proj-[UNIQUE_NAME]",
-  "has_url": false
-}
+json.resources.postgres_projects.project.display_name = "Workspace URL test";
+json.resources.postgres_projects.project.id = "projects/test-pg-proj-[UNIQUE_NAME]";
+json.resources.postgres_projects.project.pg_version = 16;
+json.resources.postgres_projects.project.project_id = "test-pg-proj-[UNIQUE_NAME]";
+
+=== one cached branch failure marks all branch resources
+
+>>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/test-pg-proj-[UNIQUE_NAME]/branches/main": Fault injected by test.
+
+Name: postgres-project-urls-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  (URL unavailable)
+  Postgres endpoints:
+    endpoint:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      URL:  (URL unavailable)
+  Postgres projects:
+    project:
+      Name: Workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+
+=== selected endpoint reports its branch failure
+
+>>> [CLI] bundle open endpoint
+Error: Cannot determine workspace URL for resources.postgres_endpoints.endpoint: resolve branch UID for "projects/test-pg-proj-[UNIQUE_NAME]/branches/main": Fault injected by test.
+
 
 === unavailable metadata does not open a guessed URL
 
@@ -117,24 +177,38 @@ Resources:
     job:
       Name: URL lookup scope test
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
+  Postgres endpoints:
+    endpoint:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
   Postgres projects:
     project:
       Name: Workspace URL test
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
 >>> [CLI] bundle open project
-Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]
-[DATABRICKS_URL]/lakebase/projects/[UUID]
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.job
+  delete resources.postgres_branches.branch
+  delete resources.postgres_endpoints.endpoint
   delete resources.postgres_projects.project
 
 This action will result in the deletion of the following Lakebase projects along with
 all their branches, databases, and endpoints. All data stored in them will be permanently lost:
   delete resources.postgres_projects.project
 
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.branch
+
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 4 deleted

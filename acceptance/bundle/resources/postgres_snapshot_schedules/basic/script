@@ -22,8 +22,8 @@ title "Assert restore URL path matches API UIDs"
 retry $CLI postgres get-project "$project_name" > LOG.project
 retry $CLI postgres get-branch "$branch_name" > LOG.branch
 $CLI bundle summary -o json > LOG.summary
-assert_workspace_urls.py --build-contract LOG.project LOG.branch LOG.summary \
-    schedule_url=postgres_snapshot_schedules.main_schedule > LOG.url-contract.json
+assert_workspace_urls.py --build-contract LOG.project LOG.branch --summary LOG.summary \
+    --url-field schedule_url=postgres_snapshot_schedules.main_schedule > LOG.url-contract.json
 trace assert_workspace_urls.py LOG.url-contract.json LOG.open schedule_url
 
 print_requests.py --del-body parent,project_id,branch_id --sort --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.txt

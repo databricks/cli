@@ -1,8 +1,8 @@
 title "Build the contract from retained API and summary responses"
-assert_workspace_urls.py --build-contract project.json branch.json summary.json \
-    project_url=postgres_projects.project branch_url=postgres_branches.branch \
-    database_url=postgres_databases.database role_url=postgres_roles.role \
-    endpoint_url=postgres_endpoints.endpoint schedule_url=postgres_snapshot_schedules.schedule > LOG.contract
+assert_workspace_urls.py --build-contract project.json branch.json --summary summary.json \
+    --url-field project_url=postgres_projects.project --url-field branch_url=postgres_branches.branch \
+    --url-field database_url=postgres_databases.database --url-field role_url=postgres_roles.role \
+    --url-field endpoint_url=postgres_endpoints.endpoint --url-field schedule_url=postgres_snapshot_schedules.schedule > LOG.contract
 trace diff.py contract.json LOG.contract
 
 title "Exact UID paths for every supported URL field"
@@ -39,3 +39,6 @@ trace musterr assert_workspace_urls.py contract.json open.txt
 
 title "Require both API responses when building a contract"
 trace musterr assert_workspace_urls.py --build-contract project.json
+
+title "Require a summary when requesting resource URL fields"
+trace musterr assert_workspace_urls.py --build-contract project.json branch.json --url-field project_url=postgres_projects.project

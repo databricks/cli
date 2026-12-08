@@ -18,3 +18,15 @@ resources:
       project_id: test-pg-proj-$UNIQUE_NAME
       display_name: Workspace URL test
       pg_version: 16
+  postgres_branches:
+    branch:
+      parent: ${resources.postgres_projects.project.id}
+      branch_id: main
+      no_expiry: true
+  postgres_endpoints:
+    endpoint:
+      parent: ${resources.postgres_branches.branch.id}
+      endpoint_id: readonly
+      endpoint_type: ENDPOINT_TYPE_READ_ONLY
+      autoscaling_limit_min_cu: 0.5
+      autoscaling_limit_max_cu: 2

@@ -31,8 +31,8 @@ title "Assert workspace URL path matches API UIDs"
 retry $CLI postgres get-project "$project_name" > LOG.project
 retry $CLI postgres get-branch "$branch_name" > LOG.branch
 $CLI bundle summary -o json > LOG.summary
-assert_workspace_urls.py --build-contract LOG.project LOG.branch LOG.summary \
-    endpoint_url=postgres_endpoints.custom > LOG.url-contract.json
+assert_workspace_urls.py --build-contract LOG.project LOG.branch --summary LOG.summary \
+    --url-field endpoint_url=postgres_endpoints.custom > LOG.url-contract.json
 trace assert_workspace_urls.py LOG.url-contract.json LOG.open endpoint_url
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)

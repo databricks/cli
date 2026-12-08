@@ -29,7 +29,7 @@ func InitializeURLs() bundle.Mutator {
 }
 
 // InitializeResourceURL resolves only the selected resource's URL. Lookup failures
-// are errors, unlike the per-resource warnings returned by InitializeURLs.
+// are errors, unlike the best-effort warnings returned by InitializeURLs.
 func InitializeResourceURL(key string) bundle.Mutator {
 	return &initializeURLs{resourceKey: key}
 }
@@ -110,6 +110,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		newDiagnostic = diag.Errorf
 	}
 	var diags diag.Diagnostics
+	reportedErrors := make(map[error]bool)
 	b.ResourceURLUnavailable = make(map[string]bool)
 	for _, group := range b.Config.Resources.AllResources() {
 		for _, key := range slices.Sorted(maps.Keys(group.Resources)) {
@@ -129,6 +130,10 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			resolved, err := resolver.ResourceURL(ctx, *baseURL, group.Description.PluralName, id)
 			if err != nil {
 				b.ResourceURLUnavailable[qualifiedKey] = true
+				if reportedErrors[err] {
+					continue
+				}
+				reportedErrors[err] = true
 				diags = diags.Extend(newDiagnostic("Cannot determine workspace URL for resources.%s: %v", qualifiedKey, err))
 				continue
 			}

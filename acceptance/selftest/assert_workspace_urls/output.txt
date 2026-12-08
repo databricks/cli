@@ -67,7 +67,8 @@ usage: assert_workspace_urls.py [-h] contract_file open_file selected_key
 Assert raw Postgres API UIDs match workspace URLs before normalization.
 
 Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
-[SUMMARY [URL_FIELD=TYPE.KEY ...]], or validate CONTRACT OPEN_OUTPUT SELECTED_KEY.
+[--summary SUMMARY] [--url-field NAME=TYPE.KEY ...], or validate
+CONTRACT OPEN_OUTPUT SELECTED_KEY.
 
 positional arguments:
   contract_file
@@ -79,24 +80,28 @@ options:
 
 >>> assert_workspace_urls.py --build-contract --help
 usage: assert_workspace_urls.py [-h] [--build-contract] [--add-replacements]
-                                project_file branch_file [summary_file]
-                                [url_fields ...]
+                                [--summary SUMMARY_FILE]
+                                [--url-field NAME=TYPE.KEY]
+                                project_file branch_file
 
 Assert raw Postgres API UIDs match workspace URLs before normalization.
 
 Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
-[SUMMARY [URL_FIELD=TYPE.KEY ...]], or validate CONTRACT OPEN_OUTPUT SELECTED_KEY.
+[--summary SUMMARY] [--url-field NAME=TYPE.KEY ...], or validate
+CONTRACT OPEN_OUTPUT SELECTED_KEY.
 
 positional arguments:
   project_file
   branch_file
-  summary_file
-  url_fields
 
 options:
-  -h, --help          show this help message and exit
-  --build-contract    Build a contract from retained API responses
-  --add-replacements  Register the API UIDs for golden normalization
+  -h, --help            show this help message and exit
+  --build-contract      Build a contract from retained API responses
+  --add-replacements    Register the API UIDs for golden normalization
+  --summary SUMMARY_FILE
+                        Read resource URLs from this bundle summary JSON file
+  --url-field NAME=TYPE.KEY
+                        Include this resource URL in the contract (repeatable)
 
 === Require assertion inputs instead of raising a traceback
 
@@ -112,6 +117,16 @@ assert_workspace_urls.py: error: the following arguments are required: selected_
 
 >>> musterr assert_workspace_urls.py --build-contract project.json
 usage: assert_workspace_urls.py [-h] [--build-contract] [--add-replacements]
-                                project_file branch_file [summary_file]
-                                [url_fields ...]
-assert_workspace_urls.py: error: the following arguments are required: branch_file, url_fields
+                                [--summary SUMMARY_FILE]
+                                [--url-field NAME=TYPE.KEY]
+                                project_file branch_file
+assert_workspace_urls.py: error: the following arguments are required: branch_file
+
+=== Require a summary when requesting resource URL fields
+
+>>> musterr assert_workspace_urls.py --build-contract project.json branch.json --url-field project_url=postgres_projects.project
+usage: assert_workspace_urls.py [-h] [--build-contract] [--add-replacements]
+                                [--summary SUMMARY_FILE]
+                                [--url-field NAME=TYPE.KEY]
+                                project_file branch_file
+assert_workspace_urls.py: error: --url-field requires --summary
