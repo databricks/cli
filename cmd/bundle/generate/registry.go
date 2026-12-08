@@ -8,9 +8,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// generatorCommands is keyed by the resource key under "resources:" in
-// databricks.yml, so the subcommand order does not depend on the order in
-// which generator files register.
+// generatorCommands maps the resource keys under "resources:" in databricks.yml
+// to their command constructors. NewGenerateCommands sorts its returned slice
+// by these keys, independent of registration order.
 var generatorCommands = map[string]func() *cobra.Command{}
 
 // registerGenerator adds a "bundle generate" subcommand for the resource type
