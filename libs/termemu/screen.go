@@ -8,7 +8,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
 )
@@ -475,20 +474,17 @@ func (s *Screen) commitRun(run []byte) {
 	s.last = s.commitCluster(out[cut:])
 }
 
-// writeClusters writes all but the last grapheme of a run. In insert mode each
-// grapheme opens its own cells, so the run goes through commitCluster one
-// grapheme at a time.
+// writeClusters writes all but the last grapheme of a run. Each grapheme goes
+// through commitCluster, so the wrap mirror sees every cell that is printed.
 func (s *Screen) writeClusters(p []byte) {
-	for s.insert && len(p) > 0 {
+	for len(p) > 0 {
 		cluster, _ := ansi.FirstGraphemeCluster(p, ansi.GraphemeWidth)
 		if len(cluster) == 0 {
-			break
+			_, _ = s.emu.Write(p)
+			return
 		}
 		s.commitCluster(cluster)
 		p = p[len(cluster):]
-	}
-	if len(p) > 0 {
-		_, _ = s.emu.Write(p)
 	}
 }
 
@@ -626,40 +622,23 @@ func (s *Screen) flushHeld() {
 }
 
 // commitCluster writes cluster to the emulator and returns the cell it landed
-// in. The cell comes from the cursor before and after the write, not from a
-// search by content: an earlier cell on the row with the same text would match,
-// and a later mark would then join the wrong base. A write that the cursor does
-// not explain, or whose cell does not hold cluster, returns no cell, so a mark
-// that follows is written normally.
+// in, so a mark that arrives next can join it. The cluster lands where the cursor
+// is after the wrap the screen owes, so the cell is known without searching the
+// row: a search by content would match an earlier cell with the same text.
 func (s *Screen) commitCluster(cluster []byte) lastCell {
 	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
+	if s.autoWrap && s.wrapPending {
+		s.wrapLine()
+	}
 	if s.insert {
 		s.openCells(width)
 	}
-	pre := s.emu.CursorPosition()
+	at := s.emu.CursorPosition()
 	_, _ = s.emu.Write(cluster)
-	post := s.emu.CursorPosition()
-
-	var at uv.Position
-	switch post.Y {
-	case pre.Y + 1:
-		// Wrapped onto the next row, which the cluster starts at column 0.
-		at = uv.Position{X: 0, Y: post.Y}
-	case pre.Y:
-		// Either the cluster landed at pre, or a wrap at the bottom row scrolled and
-		// it landed at column 0 of the same row. Both can leave the cursor in the
-		// last column, so the cell decides: a scrolled row is blank at pre.
-		at = pre
-		if c := s.emu.CellAt(pre.X, pre.Y); c == nil || c.Content != string(cluster) {
-			at = uv.Position{X: 0, Y: pre.Y}
-		}
-	default:
-		s.wrapPending = false
-		return lastCell{}
-	}
-	// x/vt leaves a wrap pending when a character lands in the last column, and
-	// the next printed character then starts a new row.
-	s.wrapPending = s.autoWrap && at.X >= s.cols-1
+	// A wrap is pending when the cluster's last column is the right margin, so a
+	// wide glyph that fills the last two columns leaves one too. x/vt tracks the
+	// pending wrap by the start column only, so the screen keeps its own copy.
+	s.wrapPending = s.autoWrap && at.X+width-1 >= s.cols-1
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
 		return lastCell{}
@@ -669,21 +648,24 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 
 // openCells makes room for a grapheme of the given width before it is written,
 // as insert mode asks: the cells at the cursor move right. The move is done by
-// x/vt, which handles ICH; the screen only sends it. A pending wrap comes first,
-// as xterm does it: the grapheme starts the next row, and that row's cells move.
-// A wide grapheme that does not fit in the last columns wraps too.
+// x/vt, which handles ICH; the screen only sends it. A wide grapheme that does
+// not fit in the columns left wraps to the next row first, as xterm does.
 func (s *Screen) openCells(width int) {
 	if width <= 0 {
 		return
 	}
-	pos := s.emu.CursorPosition()
-	if s.autoWrap && (s.wrapPending || pos.X+width > s.cols) {
-		// CR then LF is the wrap x/vt makes when it prints: CR clears the pending
-		// wrap and LF moves down, scrolling at the bottom margin.
-		_, _ = s.emu.Write([]byte("\r\n"))
-		s.wrapPending = false
+	if pos := s.emu.CursorPosition(); s.autoWrap && pos.X+width > s.cols {
+		s.wrapLine()
 	}
 	_, _ = s.emu.Write([]byte(ansi.InsertCharacter(width)))
+}
+
+// wrapLine moves the cursor to the start of the next row, as a grapheme printed
+// with a pending wrap does. CR then LF is the wrap x/vt makes when it prints: CR
+// clears the pending wrap and LF moves down, scrolling at the bottom margin.
+func (s *Screen) wrapLine() {
+	_, _ = s.emu.Write([]byte("\r\n"))
+	s.wrapPending = false
 }
 
 // keepsWrapPending reports whether x/vt keeps a pending wrap when it handles

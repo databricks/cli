@@ -329,6 +329,11 @@ var insertWrapCases = []struct {
 	want       string
 }{
 	{"full row, CSI split after ESC", 4, 2, "abcd\x1b[4hX", "abcd\nX"},
+	{"wide glyph fills the last two columns", 4, 2, "\x1b[4hab世X", "ab世\nX"},
+	{"wrapped blank after a scroll", 4, 2, "abcdwxyz \x1b[4hX", "wxyz\n X"},
+	{"plain wide glyph fills the last two columns", 4, 2, "ab世X", "ab世\nX"},
+	{"wide glyph at the margin, then an insertion", 4, 2, "\x1b[4hab世XY", "ab世\nXY"},
+	{"wide glyph at the margin, then a wide glyph", 4, 2, "\x1b[4hab世世", "ab世\n世"},
 }
 
 func TestChunkInvarianceInsertWrapCases(t *testing.T) {
