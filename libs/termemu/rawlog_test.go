@@ -78,6 +78,23 @@ func TestRawLogKeepsBytesAfterClose(t *testing.T) {
 	assert.Equal(t, "before after", raw.String())
 }
 
+// The line feed mapping changes what the emulator is given, not what the log
+// records: the log keeps the bytes the program wrote, LF and all.
+func TestRawLogUnchangedByLFMapping(t *testing.T) {
+	const stream = "ab\ncd\x1b[20l\nef\x1bc\ngh\r\n"
+	var raw bytes.Buffer
+	s := NewScreen(10, 4, WithRawLog(&raw), WithLFMapping())
+	t.Cleanup(func() { _ = s.Close() })
+	for i := range len(stream) {
+		_, err := s.Write([]byte(stream[i : i+1]))
+		require.NoError(t, err)
+	}
+	s.Flush()
+	assert.Equal(t, stream, raw.String())
+	// ESC c cleared the screen, so only what followed it is shown, with the mapping.
+	assert.Equal(t, "\ngh", s.Snapshot().Text())
+}
+
 // The log is written synchronously, on the caller's goroutine: Write has not
 // returned while the log is still blocked on it.
 func TestRawLogWriteIsSynchronous(t *testing.T) {

@@ -425,3 +425,37 @@ func TestChunkInvarianceControlStringsWithFilter(t *testing.T) {
 		})
 	}
 }
+
+// The mapping is decided per token, so no split point can change it. The
+// streams put a line feed next to each state the decoder can be in when a write
+// ends: a CSI, a DCS or OSC payload, and a reset.
+func TestChunkInvarianceLFMapping(t *testing.T) {
+	streams := map[string]string{
+		"modes":   "ab\ncd\x1b[20l\nef\x1bc\ngh\x1b[20h\nij\r\n",
+		"strings": "ab\x1bP\nq\x1b\\\x1b]0;x\ny\x07z\ncd\n",
+		"wrap":    wrapStream + "\n",
+	}
+	for name, stream := range streams {
+		t.Run(name, func(t *testing.T) {
+			snapshotWith := func(chunks ...string) *Snapshot {
+				s := NewScreen(4, 6, WithLFMapping())
+				t.Cleanup(func() { _ = s.Close() })
+				for _, c := range chunks {
+					_, err := s.Write([]byte(c))
+					require.NoError(t, err)
+				}
+				s.Flush()
+				return s.Snapshot()
+			}
+			want := snapshotWith(stream)
+			for i := 0; i <= len(stream); i++ {
+				requireSameSnapshot(t, want, snapshotWith(stream[:i], stream[i:]), "split at byte %d", i)
+			}
+			bytewise := make([]string, 0, len(stream))
+			for i := range len(stream) {
+				bytewise = append(bytewise, stream[i:i+1])
+			}
+			requireSameSnapshot(t, want, snapshotWith(bytewise...), "one byte per write")
+		})
+	}
+}

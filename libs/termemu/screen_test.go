@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1015,4 +1016,67 @@ func TestScreenInsertModeAcrossFlushAndFilter(t *testing.T) {
 	_, _ = f.Write([]byte("abc\x1b[2D\x1b[4hx"))
 	f.Flush()
 	assert.Equal(t, "aXXbc", f.Snapshot().Text())
+}
+
+// feedWith is feed with screen options.
+func feedWith(t *testing.T, cols, rows int, stream string, opts ...ScreenOption) *Snapshot {
+	t.Helper()
+	s := NewScreen(cols, rows, opts...)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte(stream))
+	require.NoError(t, err)
+	s.Flush()
+	return s.Snapshot()
+}
+
+// Without the mapping a line feed keeps the column, the staircase a log line
+// shows on a terminal in raw mode. The mapping returns the column to 0.
+func TestLFMappingReturnsColumn(t *testing.T) {
+	assert.Equal(t, "ab\n  cd", feed(t, 10, 3, "ab\ncd").Text())
+	assert.Equal(t, "ab\ncd", feedWith(t, 10, 3, "ab\ncd", WithLFMapping()).Text())
+}
+
+// The mapping belongs to the screen, so a program cannot turn it off with LNM
+// or a full reset. Setting LNM does not double it either: no line feed reaches
+// the emulator under the mapping.
+func TestLFMappingSurvivesModeResets(t *testing.T) {
+	for name, prefix := range map[string]string{
+		"CSI 20 l": "\x1b[20l",
+		"CSI 20 h": "\x1b[20h",
+		"ESC c":    "\x1bc",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, "ab\ncd", feedWith(t, 10, 3, prefix+"ab\ncd", WithLFMapping()).Text())
+		})
+	}
+}
+
+// A line feed with a pending wrap clears the wrap, as CR does, so the text
+// after it starts at column 0 of the next row rather than in the wrapped column.
+func TestLFMappingWithPendingWrap(t *testing.T) {
+	assert.Equal(t, "abcd\ne", feedWith(t, 4, 3, "abcd\ne", WithLFMapping()).Text())
+}
+
+// Insert mode shifts only the text that is printed: the line feed inserts
+// nothing, and the text after it lands at column 0 of the row below.
+func TestLFMappingWithInsertMode(t *testing.T) {
+	snap := feedWith(t, 10, 3, "XYZ\x1b[1;1H\x1b[4hab\ncd", WithLFMapping())
+	assert.Equal(t, "abXYZ\ncd", snap.Text())
+}
+
+// A line feed inside a control string is payload, not a control. The emulator
+// keeps the title where the screen cannot read it, so the rule is checked on
+// the decoder state the screen passes in.
+func TestLFMappingRuleSkipsControlStrings(t *testing.T) {
+	s := NewScreen(10, 3, WithLFMapping())
+	t.Cleanup(func() { _ = s.Close() })
+	lf := []byte{ansi.LF}
+	assert.True(t, s.isMappedLineFeed(escState{state: ansi.NormalState}, lf))
+	assert.True(t, s.isMappedLineFeed(escState{state: ansi.EscapeState}, lf))
+	assert.False(t, s.isMappedLineFeed(escState{state: ansi.StringState}, lf))
+	assert.False(t, s.isMappedLineFeed(escState{state: ansi.NormalState}, []byte("\x1b]0;a\nb\x07")))
+
+	off := NewScreen(10, 3)
+	t.Cleanup(func() { _ = off.Close() })
+	assert.False(t, off.isMappedLineFeed(escState{state: ansi.NormalState}, lf))
 }

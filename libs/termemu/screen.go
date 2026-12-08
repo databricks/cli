@@ -71,15 +71,19 @@ type Screen struct {
 	filter func(string) string
 	// rawLog receives every byte handed to Write, see WithRawLog.
 	rawLog io.Writer
+	// lfMapping makes a line feed outside a control string reach the emulator as
+	// CR LF, see WithLFMapping.
+	lfMapping bool
 }
 
 // ScreenOption configures a Screen in NewScreen.
 type ScreenOption func(*screenOptions)
 
 type screenOptions struct {
-	replies io.Writer
-	filter  func(string) string
-	rawLog  io.Writer
+	replies   io.Writer
+	filter    func(string) string
+	rawLog    io.Writer
+	lfMapping bool
 	// fg and bg are nil unless WithDefaultColors set them, so the emulator keeps its own defaults.
 	fg, bg color.Color
 }
@@ -146,6 +150,16 @@ func WithRawLog(w io.Writer) ScreenOption {
 	return func(o *screenOptions) { o.rawLog = w }
 }
 
+// WithLFMapping makes a line feed reach the emulator as CR LF, so the column
+// returns to 0 as it does on a terminal in cooked mode. The mapping belongs to
+// the screen rather than to a mode the program sets, so a program that resets
+// LNM (CSI 20 l) or does a full reset (ESC c) keeps it. A line feed inside a
+// control string is passed as it arrives, since its payload is not text the
+// terminal draws. The raw log still records the bytes the program wrote.
+func WithLFMapping() ScreenOption {
+	return func(o *screenOptions) { o.lfMapping = true }
+}
+
 // maxHeldRun bounds the run that WithTextFilter holds back.
 const maxHeldRun = 4 << 10
 
@@ -164,15 +178,16 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		emu.SetDefaultBackgroundColor(o.bg)
 	}
 	s := &Screen{
-		emu:     emu,
-		cols:    cols,
-		rows:    rows,
-		subs:    make(map[int]func()),
-		wake:    make(chan struct{}, 1),
-		done:    make(chan struct{}),
-		replies: newReplyPump(emu, o.replies),
-		filter:  o.filter,
-		rawLog:  o.rawLog,
+		emu:       emu,
+		cols:      cols,
+		rows:      rows,
+		subs:      make(map[int]func()),
+		wake:      make(chan struct{}, 1),
+		done:      make(chan struct{}),
+		replies:   newReplyPump(emu, o.replies),
+		filter:    o.filter,
+		rawLog:    o.rawLog,
+		lfMapping: o.lfMapping,
 	}
 	// x/vt reports every mode it sets or resets, so the screen follows insert mode
 	// and autowrap through the callbacks rather than parsing the mode parameters.
@@ -448,10 +463,16 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 			} else {
 				// Output after an escape or control does not continue the last grapheme.
 				s.last = lastCell{}
-				if !keepsWrapPending(before, tokBytes, next) {
+				if s.isMappedLineFeed(before, tokBytes) {
+					// CR clears a pending wrap, as the line feed it replaces does.
 					s.wrapPending = false
+					_, _ = s.emu.Write([]byte("\r\n"))
+				} else {
+					if !keepsWrapPending(before, tokBytes, next) {
+						s.wrapPending = false
+					}
+					_, _ = s.emu.Write(tokBytes)
 				}
-				_, _ = s.emu.Write(tokBytes)
 			}
 		}
 		tok = next
@@ -459,6 +480,13 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 	}
 	s.commitRun(run)
 	return tok
+}
+
+// isMappedLineFeed reports whether tok, read from state before, is a line feed
+// that WithLFMapping turns into CR LF. The state decides, not the token alone:
+// a line feed inside a control string is payload, not a control.
+func (s *Screen) isMappedLineFeed(before escState, tok []byte) bool {
+	return s.lfMapping && before.state != ansi.StringState && len(tok) == 1 && tok[0] == ansi.LF
 }
 
 // repeatCount returns the count of tok when it is a REP sequence, CSI Pn b, and
