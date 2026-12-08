@@ -1,0 +1,5 @@
+RecordRequests = true
+
+[[Repls]]
+Old = '[a-z]+-[a-z]+-[1-9][0-9]{3}'
+New = '[SANDBOX_ID]'

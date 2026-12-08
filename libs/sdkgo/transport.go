@@ -26,10 +26,6 @@ import (
 // classicSDKSegment is the User-Agent segment that names the classic SDK.
 const classicSDKSegment = "databricks-sdk-go/" + version.Version
 
-// defaultHTTPTimeout is the classic client's per-request timeout when the config sets none
-// (httpclient.defaultHTTPTimeout, which is unexported).
-const defaultHTTPTimeout = 60 * time.Second
-
 // newHTTPClient returns the HTTP client for sdk-go. It hands each request to a classic API
 // client built from cfg exactly as a classic WorkspaceClient builds its own, so the classic
 // code decides the retries, timeouts and rate limit, authenticates each attempt and writes
@@ -48,7 +44,9 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 		base = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	clientCfg.Transport = sendTransport{base: base}
-	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
+	// Each call appends its own visitors to these, so the slice has no spare capacity that
+	// concurrent calls would write into.
+	clientCfg.Visitors = slices.Clip(append(clientCfg.Visitors, copyRequest))
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
 		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
@@ -68,7 +66,7 @@ func otherHostTransport(base http.RoundTripper, timeout time.Duration) http.Roun
 		return base
 	}
 	if timeout == 0 {
-		timeout = defaultHTTPTimeout
+		timeout = httptransport.DefaultHTTPTimeout
 	}
 	t = t.Clone()
 	t.ResponseHeaderTimeout = timeout
@@ -135,6 +133,10 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
+	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
+	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	var body io.ReadCloser
+	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
 	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
@@ -142,6 +144,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = ex.stream.Close()
 	}
 	if err == nil {
+		ex.response.Body = body
 		return ex.response, nil
 	}
 
