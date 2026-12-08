@@ -130,15 +130,7 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 // profile with a leftover account_id.
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
-		// A numeric ID and a connection-style one (?w=) can't be compared, so
-		// a profile recording the other kind counts as recording none.
-		workspaceID := func(p profile.Profile) string {
-			id := profileHostParams(p).WorkspaceID
-			if isNumericID(id) != isNumericID(params.WorkspaceID) {
-				return ""
-			}
-			return id
-		}
+		workspaceID := func(p profile.Profile) string { return comparableWorkspaceID(p, params.WorkspaceID) }
 		anyRecorded := false
 		for _, p := range profiles {
 			anyRecorded = anyRecorded || workspaceID(p) != ""
@@ -170,6 +162,17 @@ func profileHostParams(p profile.Profile) auth.HostParams {
 		ids.WorkspaceID = ""
 	}
 	return ids
+}
+
+// comparableWorkspaceID returns the profile's workspace ID, or "" when it is
+// of the other kind than urlID: a numeric ID and a connection-style one
+// (?w=) can't be compared, so such a profile counts as recording none.
+func comparableWorkspaceID(p profile.Profile, urlID string) string {
+	id := profileHostParams(p).WorkspaceID
+	if isNumericID(id) != isNumericID(urlID) {
+		return ""
+	}
+	return id
 }
 
 func isNumericID(id string) bool {
