@@ -451,6 +451,17 @@ func TestCheckPyPIRedirectRefusesPlainHTTPWithoutCredentials(t *testing.T) {
 	require.EqualError(t, checkPyPIRedirect(req, []*http.Request{first}), "refusing to follow a redirect from index.test to plain HTTP at index.test")
 }
 
+// A value that is not a URL with a host is named by its variable, in the error and in the
+// warning, and never echoed: it can carry credentials.
+func TestGetPyPIReleaseRefusesIndexWithoutHost(t *testing.T) {
+	for _, indexURL := range []string{"user:secret@mirror.test/simple", "mirror.test/simple", "https://user:secret@mirror.test:port/simple"} {
+		ctx := sshIndexContext(t, indexURL)
+		_, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
+		require.EqualError(t, err, "DATABRICKS_SSH_PYPI_INDEX_URL is not an index URL such as https://mirror.example.com/simple", indexURL)
+		assert.Equal(t, "set by DATABRICKS_SSH_PYPI_INDEX_URL", pypiIndexName(ctx), indexURL)
+	}
+}
+
 func TestGetPyPIReleaseRefusesPlainHTTPIndex(t *testing.T) {
 	ctx := sshIndexContext(t, "http://user:secret@index.test/simple")
 	_, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
