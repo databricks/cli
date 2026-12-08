@@ -216,7 +216,7 @@ func (locker *Locker) lock(ctx context.Context, isForced bool) error {
 func (locker *Locker) writeLock(ctx context.Context, buf []byte, isForced bool) error {
 	if isForced {
 		// The retrying filer already retries overwrite writes, on the errors [retry.IsTransientRead]
-		// covers; if the last attempt still fails, lock reads the lock back.
+		// covers; if the last attempt still fails with one of them, lock reads the lock back.
 		return locker.filer.Write(ctx, LockFileName, bytes.NewReader(buf), filer.CreateParentDirectories, filer.OverwriteIfExists)
 	}
 	// The retrying filer does not repeat writes that do not overwrite. Repeating this one is

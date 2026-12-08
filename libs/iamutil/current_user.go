@@ -2,25 +2,35 @@ package iamutil
 
 import (
 	"context"
+	"errors"
 
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
-// GetCurrentUser returns the current user, retrying on the errors [retry.IsTransientRead]
-// covers: 5xx responses the SDK does not retry itself and transport errors such as the server
-// closing the connection during the TLS handshake ("EOF").
+// GetCurrentUser returns the current user, retrying when the connection fails in a way neither the
+// SDK nor the transport retries, such as the server closing it during the TLS handshake ("EOF").
 //
-// CurrentUser.Me is a read-only endpoint, so retrying any of them is safe. The
-// Databricks SCIM API intermittently returns "500 TEMPORARILY_UNAVAILABLE" (a
-// condition it otherwise serves as 503), and the SDK retries 503 but not 500 —
-// see the "some API's recommend retries on HTTP 500, but we'll add that later"
-// comment on (*apierr.APIError).IsRetriable in databricks-sdk-go/apierr. This
-// call runs at the start of every bundle command, so an unretried error fails the
-// whole command; we close that gap here.
+// This call runs at the start of every bundle command, so an unretried error fails the whole
+// command. CurrentUser.Me is a read, so any attempt can be repeated. A 500 is retried only by
+// clients with libs/httptransport.RetryReads, as bundle clients have.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*iam.User, error) {
+	// The call uses ctx, not the context retry.With passes in, so that
+	// libs/httptransport.RetryReads keeps retrying a 500 on its short schedule, including a 500
+	// whose body was cut short. Responses are left to it and to the SDK; retrying them here too
+	// would wait 15s for a one-off 500 and repeat the SDK's whole loop for the 500s it retries itself.
+	return retry.With(ctx, isTransientConnectionError, func(context.Context) (*iam.User, error) {
 		return w.CurrentUser.Me(ctx, iam.MeRequest{})
 	})
+}
+
+// isTransientConnectionError reports the errors [retry.IsTransientRead] covers that are not
+// responses from the server.
+func isTransientConnectionError(ctx context.Context, err error) bool {
+	if _, ok := errors.AsType[*apierr.APIError](err); ok {
+		return false
+	}
+	return retry.IsTransientRead(ctx, err)
 }
