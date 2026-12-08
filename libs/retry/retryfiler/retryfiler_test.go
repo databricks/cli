@@ -1,4 +1,4 @@
-package retry
+package retryfiler
 
 import (
 	"bytes"
@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +23,8 @@ type flakyFiler struct {
 	failures int
 	err      error
 	bodies   []string
+	// retriedByCaller records retry.RetriedByCaller for each attempt's context.
+	retriedByCaller []bool
 }
 
 func (f *flakyFiler) Write(ctx context.Context, path string, r io.Reader, mode ...filer.WriteMode) error {
@@ -29,6 +33,7 @@ func (f *flakyFiler) Write(ctx context.Context, path string, r io.Reader, mode .
 		return err
 	}
 	f.bodies = append(f.bodies, string(b))
+	f.retriedByCaller = append(f.retriedByCaller, retry.RetriedByCaller(ctx))
 	if len(f.bodies) <= f.failures {
 		return f.err
 	}
@@ -37,18 +42,31 @@ func (f *flakyFiler) Write(ctx context.Context, path string, r io.Reader, mode .
 
 var errTransient = &apierr.APIError{StatusCode: http.StatusGatewayTimeout, Message: "TEMPORARILY_UNAVAILABLE"}
 
+// testContext shortens the pause between attempts.
+func testContext(t *testing.T) context.Context {
+	return env.Set(t.Context(), retry.IntervalMsVariable, "1")
+}
+
 func TestFilerRetriesSeekableReader(t *testing.T) {
 	f := &flakyFiler{failures: 1, err: errTransient}
-	err := Filer(f).Write(testContext(t), "a", bytes.NewReader([]byte("hello")), filer.OverwriteIfExists)
+	err := New(f).Write(testContext(t), "a", bytes.NewReader([]byte("hello")), filer.OverwriteIfExists)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hello", "hello"}, f.bodies)
+}
+
+func TestFilerWritesWithTheCallersContext(t *testing.T) {
+	// A write's own reads, such as a size check, keep the transport's retries.
+	f := &flakyFiler{failures: 1, err: errTransient}
+	err := New(f).Write(testContext(t), "a", strings.NewReader("hello"), filer.OverwriteIfExists)
+	require.NoError(t, err)
+	assert.Equal(t, []bool{false, false}, f.retriedByCaller)
 }
 
 func TestFilerRetriesNonSeekableReader(t *testing.T) {
 	f := &flakyFiler{failures: 1, err: errTransient}
 	// io.NopCloser hides the Seek method.
 	r := io.NopCloser(strings.NewReader("hello"))
-	err := Filer(f).Write(testContext(t), "a", r, filer.OverwriteIfExists)
+	err := New(f).Write(testContext(t), "a", r, filer.OverwriteIfExists)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hello", "hello"}, f.bodies)
 }
@@ -58,7 +76,7 @@ func TestFilerRewindsToInitialReaderPosition(t *testing.T) {
 	r := strings.NewReader("xxhello")
 	_, err := r.Seek(2, io.SeekStart)
 	require.NoError(t, err)
-	err = Filer(f).Write(testContext(t), "a", r, filer.OverwriteIfExists)
+	err = New(f).Write(testContext(t), "a", r, filer.OverwriteIfExists)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hello", "hello"}, f.bodies)
 }
@@ -66,28 +84,28 @@ func TestFilerRewindsToInitialReaderPosition(t *testing.T) {
 func TestFilerRetriesWriteOnUnexpectedEOF(t *testing.T) {
 	eof := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a", Err: io.ErrUnexpectedEOF}
 	f := &flakyFiler{failures: 1, err: eof}
-	err := Filer(f).Write(testContext(t), "a", strings.NewReader("hello"), filer.OverwriteIfExists)
+	err := New(f).Write(testContext(t), "a", strings.NewReader("hello"), filer.OverwriteIfExists)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hello", "hello"}, f.bodies)
 }
 
 func TestFilerGivesUp(t *testing.T) {
 	f := &flakyFiler{failures: 100, err: errTransient}
-	err := Filer(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
+	err := New(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
 	require.Error(t, err)
-	assert.Len(t, f.bodies, MaxRetries+1)
+	assert.Len(t, f.bodies, retry.MaxRetries+1)
 }
 
 func TestFilerDoesNotRetryOtherErrors(t *testing.T) {
 	f := &flakyFiler{failures: 100, err: &apierr.APIError{StatusCode: http.StatusForbidden}}
-	err := Filer(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
+	err := New(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
 	require.Error(t, err)
 	assert.Len(t, f.bodies, 1)
 }
 
 func TestFilerDoesNotRetryWithoutOverwrite(t *testing.T) {
 	f := &flakyFiler{failures: 100, err: errTransient}
-	err := Filer(f).Write(testContext(t), "a", strings.NewReader("x"))
+	err := New(f).Write(testContext(t), "a", strings.NewReader("x"))
 	require.Error(t, err)
 	assert.Len(t, f.bodies, 1)
 }
@@ -134,7 +152,7 @@ func TestFilerRetriesReads(t *testing.T) {
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			f := &readFiler{failures: 1, err: errTransient}
-			require.NoError(t, call(Filer(f)))
+			require.NoError(t, call(New(f)))
 			assert.Equal(t, 2, f.calls)
 		})
 	}
@@ -142,26 +160,26 @@ func TestFilerRetriesReads(t *testing.T) {
 
 func TestFilerDoesNotRetryNotExist(t *testing.T) {
 	f := &readFiler{failures: 1, err: fs.ErrNotExist}
-	_, err := Filer(f).Stat(testContext(t), "a")
+	_, err := New(f).Stat(testContext(t), "a")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, 1, f.calls)
 }
 
 func TestFilerDeleteRetries(t *testing.T) {
 	f := &readFiler{failures: 1, err: errTransient}
-	require.NoError(t, Filer(f).Delete(testContext(t), "a"))
+	require.NoError(t, New(f).Delete(testContext(t), "a"))
 	assert.Equal(t, 2, f.calls)
 }
 
 func TestFilerDeleteMissingAfterRetryIsSuccess(t *testing.T) {
 	// The first attempt hits a transient error, the retry finds the file gone.
 	f := &sequenceFiler{errs: []error{errTransient, fs.ErrNotExist}}
-	require.NoError(t, Filer(f).Delete(testContext(t), "a"))
+	require.NoError(t, New(f).Delete(testContext(t), "a"))
 }
 
 func TestFilerDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	f := &sequenceFiler{errs: []error{fs.ErrNotExist}}
-	require.ErrorIs(t, Filer(f).Delete(testContext(t), "a"), fs.ErrNotExist)
+	require.ErrorIs(t, New(f).Delete(testContext(t), "a"), fs.ErrNotExist)
 }
 
 // sequenceFiler returns errs from successive Delete calls.
@@ -178,20 +196,20 @@ func (f *sequenceFiler) Delete(ctx context.Context, path string, mode ...filer.D
 
 func TestFilerExceptWritesRetriesReads(t *testing.T) {
 	f := &readFiler{failures: 1, err: errTransient}
-	_, err := FilerExceptWrites(f).Stat(testContext(t), "a")
+	_, err := NewExceptWrites(f).Stat(testContext(t), "a")
 	require.NoError(t, err)
 	assert.Equal(t, 2, f.calls)
 }
 
 func TestFilerExceptWritesDoesNotRetryWrites(t *testing.T) {
 	f := &flakyFiler{failures: 100, err: errTransient}
-	err := FilerExceptWrites(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
+	err := NewExceptWrites(f).Write(testContext(t), "a", strings.NewReader("x"), filer.OverwriteIfExists)
 	require.Error(t, err)
 	assert.Len(t, f.bodies, 1)
 }
 
 func TestFilerExceptWritesRetriesDelete(t *testing.T) {
 	f := &readFiler{failures: 1, err: errTransient}
-	require.NoError(t, FilerExceptWrites(f).Delete(testContext(t), "a"))
+	require.NoError(t, NewExceptWrites(f).Delete(testContext(t), "a"))
 	assert.Equal(t, 2, f.calls)
 }

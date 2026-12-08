@@ -1,0 +1,54 @@
+
+=== import-dir --overwrite replaces existing objects
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/file-a
+{"object_type":"FILE","language":null}
+old file
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/pyNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("old notebook")
+
+
+>>> [CLI] workspace import-dir ./import_dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite --overwrite
+Importing files from ./import_dir
+a/b/c/file-b -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/a/b/c/file-b
+file-a -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/file-a
+jupyterNotebook.ipynb -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/jupyterNotebook
+pyNotebook.py -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/pyNotebook
+rNotebook.r -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/rNotebook
+scalaNotebook.scala -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/scalaNotebook
+sqlNotebook.sql -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/sqlNotebook
+Import complete
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/file-a
+{"object_type":"FILE","language":null}
+hello, world
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/pyNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("python")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/a/b/c/file-b
+{"object_type":"FILE","language":null}
+file-in-dir
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/sqlNotebook
+{"object_type":"NOTEBOOK","language":"SQL"}
+-- Databricks notebook source
+SELECT "sql"
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/rNotebook
+{"object_type":"NOTEBOOK","language":"R"}
+# Databricks notebook source
+print("r")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/scalaNotebook
+{"object_type":"NOTEBOOK","language":"SCALA"}
+// Databricks notebook source
+println("scala")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-overwrite/jupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("jupyter")

@@ -141,11 +141,11 @@ tweak, a message rewording. Each is its own PR.
 the code is reacting to. How the planner matches patterns, or what `ignore_remote_changes` means,
 belongs in the engine's README, once.
 
-**A shared helper extracted from the exemplar's pattern.** Two resources carrying the same block in
-the same shape is the intended result of copying the exemplar. A new `script.prepare`, `libs/`
-function or `acceptance/bin/` script that exists only to deduplicate your copy widens the PR and
-gives review a second design to read. Copy the block, keep its shape, and use a helper only when the
-repo already has one for that job.
+**Copying a mechanism without checking existing helpers.** Matching an exemplar does not exempt a
+block from review. Search neighboring code and shared helpers before duplicating UC-name parsing,
+setup, or request handling. Reuse an applicable helper; explain a different shape through its
+behavior. A small helper related to the resource can close a concrete consistency or maintenance
+problem, while an unrelated extraction belongs in a separate PR. Repetition alone is not a bug.
 The per-resource `<resource>_fields()` helper in the directory's `script.prepare` is required when
 printing an API GET response; add it when no suitable helper exists. It projects asserted fields
 under `.agents/rules/testing.md` and is not an extraction solely to remove repetition.

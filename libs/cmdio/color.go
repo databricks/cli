@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // SGR (Select Graphic Rendition) escapes; see
@@ -38,7 +38,7 @@ func colorEnabled(ctx context.Context) bool {
 	if !ok {
 		return false
 	}
-	return c.capabilities.SupportsStdoutColor()
+	return c.capabilities.termColor && c.capabilities.stdoutIsTTY
 }
 
 func render(ctx context.Context, code, msg string) string {

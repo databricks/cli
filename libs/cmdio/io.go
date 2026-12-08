@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/flags"
 )
 
@@ -19,20 +19,20 @@ var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
-func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
-	p := tea.NewProgram(m,
+func (c *cmdIO) runTUI(ctx context.Context, m tea.Model) (tea.Model, error) {
+	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
-		tea.WithOutput(c.err),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY)),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
-	)
+	}
+	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
+	// doesn't fire on pipe-backed streams. It must be set up front: Run
+	// renders the first frame before any sent message arrives.
+	opts = append(opts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	p := NewTeaProgram(m, c.in, c.err, nil, opts...)
 	c.acquireTeaProgram(p)
 	defer c.releaseTeaProgram()
-	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
-	// doesn't fire on pipe-backed streams. Nil in production.
-	if c.teaWindowSize != nil {
-		go p.Send(*c.teaWindowSize)
-	}
 	return p.Run()
 }
 
@@ -63,8 +63,8 @@ type cmdIO struct {
 	teaDone    chan struct{}
 
 	// teaWindowSize, when non-nil, is delivered to the tea.Program before any
-	// user input is processed. Populated only by NewTestIO so pipe-backed
-	// test runs receive a synthetic WindowSizeMsg.
+	// user input is processed. Set by NewTestIO and SetupTest so pipe-backed
+	// test runs receive a synthetic WindowSizeMsg; nil in production.
 	teaWindowSize *tea.WindowSizeMsg
 
 	// errWriter caches the wrapper LogString writes through; see stderrWriter.
@@ -86,7 +86,7 @@ func (c *cmdIO) stderrWriter() io.Writer {
 	if w := c.errWriter.Load(); w != nil {
 		return w.w
 	}
-	w := &stderrWrapper{w: rendererFor(c.err, c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)}
+	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY).Writer(c.err)}
 	c.errWriter.CompareAndSwap(nil, w)
 	return c.errWriter.Load().w
 }

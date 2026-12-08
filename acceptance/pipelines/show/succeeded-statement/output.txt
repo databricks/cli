@@ -1,0 +1,12 @@
+
+>>> [CLI] pipelines show system.information_schema.information_schema_catalog_name --output json
+[
+  {
+    "catalog_name": "system"
+  }
+]
+
+=== statement on the wire
+
+>>> print_requests.py //api/2.0/sql/statements
+{"statement":"SELECT * FROM `system`.`information_schema`.`information_schema_catalog_name` LIMIT 10","wait_timeout":"10s","on_wait_timeout":"CONTINUE"}

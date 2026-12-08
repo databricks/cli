@@ -75,6 +75,7 @@ type IResource interface {
 	// persisted etag with the remote etag is a documented exception. materialization_set also has
 	// existing exceptions for removal-only updates and composite-key lookup; preserve that behavior.
 	// For new resources, those API shapes need an upstream fix instead of a copied override; see README.md.
+	// remoteState is nil when the resource is in state but missing remotely; the plan then creates it.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.

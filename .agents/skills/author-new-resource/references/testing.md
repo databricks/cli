@@ -15,19 +15,20 @@ failure tells you which decision you have not made yet.
 | `TestCreateRecoveryCoverage` in `create_recovery_coverage_test.go` | A create recovers when a request fails before or after the backend creates the object, or has a documented reason in `createRecoveryOptOut`. Use `recoverCreate` or `retrySafe` when the API supports them. | `go test ./bundle/direct/dresources -run TestCreateRecoveryCoverage -v -count=1` |
 | `TestNoUpdateResourcesCoverAllFields` in `bundle/direct/dresources/all_test.go` | Skips adapters with `DoUpdate` or an override; record those as inapplicable. Otherwise require its `<plural>` subtest PASS: every settable field must have a `recreate_on_changes`, `provided_id_fields`, `ignore_local_changes`, or output-only `ignore_remote_changes` rule. Input-only ignores and parent-id rules are not counted. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
 | `TestNameStableOrOptedOut` in `bundle/direct/dresources/all_test.go` | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
+| `TestPermissionIDFieldsStable` (same file) | A nonstandard permission ID field absent from authored input has stable output declared. | `go test ./bundle/direct/dresources -run TestPermissionIDFieldsStable -v -count=1` |
 | `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | Type checks in the grouped commands below |
 | `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | Rule checks below |
 | `TestCustomMarshalerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | Config checks below |
 | `TestBundleResourcePluralNamesResolveInWorkspaceURLs` (same file) | The type has a URL pattern in `libs/workspaceurls`, or is listed in the test's no-URL map with a comment saying why there is no page. | `go test ./bundle/config -run TestBundleResourcePluralNamesResolveInWorkspaceURLs -v -count=1` |
 | `TestResourcesBindSupport` (same file) | `Exists` works for the type through a strict mock; add an instance to the fixture and a mock expectation for the GET call `Exists` makes. | `go test ./bundle/config -run TestResourcesBindSupport -v -count=1` |
 | `TestAllResourcesMocked`, `TestAppropriateResourcesAreRenamed`, `TestProcessTargetMode*` in `bundle/config/mutator/resourcemutator/apply_target_mode_test.go` | The dev-mode fixture has an instance of the type; a user-facing `Name` gets the dev prefix unless the type is listed as not user-named with a reason. | Preset checks below |
-| `TestRunAs*` in `run_as_test.go` | The type appears in the sorted list of all resource types, and is either in the run_as allow list or produces the "not supported" diagnostic. | `go test ./bundle/config/mutator/resourcemutator -run TestRunAs -v -count=1` |
+| `TestRunAs*` in `run_as_test.go` | `TestRunAsSupportListsAreComplete` requires the type in exactly one of `allowList` in `run_as_test.go` or `runAsUnsupportedResources` in `run_as.go`; behavior cases exercise propagation or the "not supported" diagnostic. | `go test ./bundle/config/mutator/resourcemutator -run TestRunAs -v -count=1` |
 | `TestAllResourcesExplicitlyDefinedForPermissionsSupport` in `apply_bundle_permissions_test.go` | The type is in the permissions level map or in the unsupported list. | `go test ./bundle/config/mutator/resourcemutator -run TestAllResourcesExplicitlyDefinedForPermissionsSupport -v -count=1` |
 | `TestStateToBundle*` in `bundle/statemgmt/state_load_test.go` | State with the type loads back into config with id and modified status. `AssertFullResourceCoverage` checks that each user resource has a fixture. | `go test ./bundle/statemgmt -run TestStateToBundle -v -count=1` |
 | `cmd/experimental/workspace_open_test.go` | If you added a URL pattern: the completion list, help text and unknown-type error list it. | URL checks below |
-| `TestInvariantConfigsCoverage` in `acceptance/invariant_test.go` | An invariant config file exists for the type. It does not check the matrix; see section 2. | `go test ./acceptance -run '^TestInvariantConfigsCoverage$' -v -count=1` |
+| `TestInvariantConfigsCoverage` in `acceptance/invariant_test.go` | Template content defines the resource and, when supported, attaches grants or permissions. File existence alone is insufficient. It does not check the matrix; see section 2. | `go test ./acceptance -run '^TestInvariantConfigsCoverage$' -v -count=1` |
 | `TestInvariantConfigsListed` (same file) | Every template is registered in `EnvMatrix.INPUT_CONFIG` unless explicitly exempted in `UnlistedInvariantConfigs`. A new exemption is not a substitute for running the template. | `go test ./acceptance -run '^TestInvariantConfigsListed$' -v -count=1` |
-| `test_python_support_coverage`, `test_has_all_test_cases`, `test_public_api` under `python/databricks_tests/core/` | PyDABs has a support fixture, a generated test case and an updated public API snapshot for the type (only when PyDABs generates it; see readiness check 2.10). | `cd python && uv run pytest databricks_tests/core -q` |
+| `test_python_support_coverage`, `test_has_all_test_cases`, `test_core_public_api` under `python/databricks_tests/core/` | PyDABs has a support fixture, a generated test case and an updated public API snapshot for the type (only when PyDABs generates it; see readiness check 2.10). | `cd python && uv run pytest databricks_tests/core -q` |
 
 Use `-count=1` so Go does not report a cached result as a run. Require named test or resource-subtest
 PASS lines. `--- PASS: TestAll` alone does not prove `TestAll/<plural>` ran, even without a
@@ -48,22 +49,24 @@ go test ./cmd/experimental -run 'TestBuildWorkspaceURL|TestWorkspaceOpenCommand'
 ## 2. The acceptance set
 
 Directory layout under `acceptance/bundle/resources/<plural>/` plus three directories elsewhere.
-Copy the applicable exemplar's directories and adapt them to the resource; do not invent new shapes.
+Adapt the applicable exemplar's tests and add required coverage it lacks; older resources do not
+all use this directory layout.
 
 | Directory | Covers | Settings |
 |---|---|---|
 | `resources/<plural>/basic/` | `bundle summary` before and after deploy with id and URL, the create request body via `print_requests.py`, a redeploy that plans nothing, an in-place update, an immutable change that plans a recreate and is then deployed with `--auto-approve`, destroy with the delete request. | Local only. `RecordRequests` is inherited from the parent `resources/test.toml`. |
 | `resources/<plural>/lifecycle/` | Create, update, plan clean, destroy against a real workspace. Uses `$UNIQUE_NAME` in every name, creates its own prerequisites, cleans up in a trap. | `Cloud = true`, `RecordRequests = false`. This is the live run the resource README requires. |
 | `resources/<plural>/remote-delete/` | Delete the object out of band with the CLI's own command, then `bundle plan` must detect it is gone and plan a create. | Local only. |
-| `deployment/bind/<singular>/` | Create the object outside the bundle with the CLI's own create command against the fake, `bundle deployment bind` it, summary, `unbind`, summary. | Local only. Older bind tests stub the object's GET with a `[[Server]]` block instead; do not copy that, the fake already models the route. |
-| `invariant/configs/<singular>.yml.tmpl` | The generic no-drift, delete-idempotent and destroy-idempotent suites run your config. Add `-init.sh` and `-cleanup.sh` next to it if the resource needs a parent object the harness does not provide. | Register the file name under `EnvMatrix.INPUT_CONFIG` in `acceptance/bundle/invariant/test.toml`. Add an `EnvMatrixExclude` entry for the `DMS=true` leg if the type is not in the deployment-history allowlist, and for cloud if the config cannot run there. Add the type to the exclusion lists in `invariant/migrate` and `invariant/auto-migrate`, which seed state with an older engine. |
-| `python/<plural>-support/` | The PyDABs model loads from YAML and from Python and a mutator runs. Six files; copy the newest sibling directory. | `EnvMatrix.PYDAB_VERSION = ["current"]` for a brand-new type. Only for types PyDABs generates (no `launchStageOverrides` entry below public preview). |
-| `refschema/output/<plural>.txt` | Generated listing of the type's fields and which are state. | Regenerated by `-update`; commit it. |
+| `deployment/bind/<singular>/` | Create the object outside the bundle with the CLI's own create command, `bundle deployment bind` it, summary, `unbind`, summary. | Inherits `Cloud = true` from `deployment/test.toml` unless a leaf opts out. Decide how DMS recording/history affects output: `bind/feature_spec/test.toml` uses an `OUTPUT_MODE` matrix, paired exclusions and `EnvVaryOutput`. Older bind tests stub GET with a `[[Server]]` block; use the stateful fake when it models the route. |
+| `invariant/configs/<singular>.yml.tmpl` | The generic no-drift, delete-idempotent and destroy-idempotent suites run your config. Add `-init.sh` and `-cleanup.sh` next to it if the resource needs a parent object the harness does not provide. | Register under `EnvMatrix.INPUT_CONFIG` in `invariant/test.toml`. Add commented exclusions for unsupported DMS/cloud legs. Write-only inputs stripped from saved plans also need a `READPLAN=1` exclusion in `invariant/no_drift/test.toml`, following `secret.yml.tmpl`, until reload can recover them. Exclude new direct-only types from `migrate` and `auto-migrate`: those replay captured Terraform-state fixtures for a closed migration set, not an old-engine deploy. |
+| `python/<plural>-support/` | The PyDABs model loads from YAML and from Python and a mutator runs. Six files; copy an applicable sibling directory. | `EnvMatrix.PYDAB_VERSION = ["current"]` for a brand-new type. Only for types PyDABs generates (no `launchStageOverrides` entry below public preview). |
+| `refschema/output/<plural>.txt` | Generated listing of the type's fields and which are state. | Run `./task generate-refschema`; commit it. A resource-scoped acceptance `-update` does not regenerate this listing. |
 
 Script conventions, all enforced by review: wrap every command in `trace`; one-line `title` per
 phase; `musterr` for a command that must fail; `print_requests.py //<api-path>` instead of inline
 `jq` on the request log; `replace_ids.py` right after the first deploy; project any API read you
-print to the fields you assert; commit static inputs instead of generating them in the script.
+print to the fields you assert; record whole plan entries with `plan_filter.py` unless the test
+asserts on `remote_state` itself; commit static inputs instead of generating them in the script.
 
 Choose updates that exercise the resource's main payload. Changing only a description does not
 verify a nested definition's replacement, clearing, or drift repair. Where relevant, extend the
@@ -99,7 +102,8 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
   (`INVALID_PARAMETER_VALUE`). Use the appropriate JSON `error_code` to preserve the API's
   specific error contract; arbitrary plain text can map to the wrong typed error.
 
-Mechanics: one file `libs/testserver/<plural>.go`, a map on `FakeWorkspace` keyed by id, routes in
+Mechanics: find the applicable service file(s) under `libs/testserver/`; names vary (`feature.go`,
+`feature_spec.go`, shared `postgres.go`). Add a map on `FakeWorkspace` keyed by id and routes in
 `handlers.go` next to the neighboring service. A handler that accesses the map directly starts
 with `defer s.LockUnlock()()`. `MapGet` and `MapDelete` acquire that lock themselves; do not call
 either while holding it. For an asynchronous API, return a pending operation at least once before
@@ -129,7 +133,7 @@ go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 2>&
 # the DMS leg runs (or is deliberately excluded); counts passing subtests, not log lines
 go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -c -- '--- PASS.*DMS=true'
 
-# effective settings after inheritance
+# materialized eligibility and matrix settings after inheritance (a subset; see below)
 cat acceptance/bundle/resources/<plural>/*/out.test.toml
 ```
 
@@ -137,6 +141,11 @@ A successful proof requires a zero pipeline exit status and a PASS line for the 
 filename. RUN, SKIP and FAIL lines do not prove execution passed; matching only the singular can
 select a sibling such as `secret_scope.yml.tmpl` for `secret`. `pipefail` also preserves a failing
 `go test` exit status even if another selected subtest passed.
+
+`out.test.toml` is a selected view of effective settings. It includes eligibility and `EnvMatrix`,
+but omits options such as `RecordRequests`; multi-condition matrix exclusions are also evaluated
+at runtime. Read inherited `test.toml` files for those options and verify actual variant PASS or
+SKIP lines rather than treating the materialized file as a complete execution record.
 
 A test that does not appear in the first listing was not selected. Tests under `Cloud = true` also
 run locally; the cloud run is additional. On the PR, the Integration Tests logs report

@@ -91,17 +91,23 @@ description does not repeat them):
    JSON error contract in the testing reference instead. MCP services have a longer adapter and
    a flat mirror config; their fake also has plain-text errors and helper missing-item responses
    that do not meet the JSON error contract. Reuse their identity and recovery pattern, but prefer
-   the SDK embedding described in item 1 for a new type.
+   the SDK embedding described in item 1 for a new type. Its `mcp_service.yml.tmpl` is in
+   `UnlistedInvariantConfigs` and never runs; use registered templates such as `feature`,
+   `instance_pool`, or `data_quality_monitor` for invariant patterns, and register your own.
    `materialization_set.go` uses a composite member key and classifies removal-only updates in Go;
    cluster's `libraryKey` composes PyPI, Maven and CRAN identities with repo/exclusions. Preserve
    these existing exceptions when maintaining those adapters; for a new resource, use readiness
    checks 2.2 and 2.6 instead of copying those patterns.
    Counts identify complexity to inspect, not a reason to reject a correct implementation.
-   Copy the exemplar's applicable shape block for block, test scripts and fake included, and keep that shape
-   even where two resources now carry the same block: review checks that your copy matches the
-   sibling, not that it is unique. Use a helper when the repo already has one for the job
-   (`acceptance/bin/`, `acceptance/script.prepare`, `libs/`); do not add one to remove the
-   repetition, that is a separate PR. When printing an API GET response, the per-resource
+   Copy the exemplar's applicable parts, including test scripts and fake behavior. Its test layout
+   may predate the canonical set: instance pools use a flat directory, database instances have
+   `recreate` and `single-instance`, and feature specs split plan cases across several directories.
+   Add any required coverage the exemplar lacks. Search for existing helpers before copying a
+   mechanism (`acceptance/bin/`, `acceptance/script.prepare`, `libs/` and neighboring mutators).
+   For example, `resolveThreePartName` handles UC names and `feature_spec_setup` prepares a feature
+   spec. Reuse an applicable helper; a small related helper can belong with the new resource when
+   it closes a concrete duplication or consistency problem. Keep unrelated refactors separate.
+   When printing an API GET response, the per-resource
    `<resource>_fields()` projection helper in the directory's `script.prepare` is required by
    `.agents/rules/testing.md`; add it when no suitable helper exists.
 
@@ -131,7 +137,10 @@ Rules that review enforces on the adapter:
 - Update mask `*` when the API accepts it, otherwise a static list with a comment.
 - Write-only secrets need `sensitive_fields` in the resource YAML as well as `INPUT_ONLY`.
   The annotation controls diffing, not plan/state redaction; follow `configs/secrets.yml` and
-  verify saved plans, displayed changes, and state do not retain the value.
+  verify saved plans, displayed changes, and state do not retain the value. A saved plan currently
+  cannot recover those stripped inputs. Add a commented `READPLAN=1` exclusion for its invariant
+  template in `invariant/no_drift/test.toml`, following `secret.yml.tmpl`, until plan reload can
+  supply them. Exercise secret-value creation through the ordinary deploy path.
 
 Check:
 
@@ -162,8 +171,9 @@ go test ./bundle/direct/dresources -run '^(TestResourceConfig|TestGeneratedResou
 Require `--- PASS: TestAll/<plural>` in the verbose output; a parent `TestAll` PASS can hide a
 missing registration. Require `--- PASS: TestNoUpdateResourcesCoverAllFields/<plural>` only when
 the adapter has neither `DoUpdate` nor an override; otherwise record why that check is inapplicable.
-Also require: the reproducibility diff is clean, the placeholder count in
-`bundle/internal/schema/annotations.yml` did not grow, and both
+Also require: the reproducibility diff is clean, every description for the new resource in
+`bundle/internal/schema/annotations.yml` is filled (the annotation test detects regeneration drift,
+not unchanged committed placeholders), and both
 `acceptance/bundle/refschema/output/<plural>.txt` and
 `acceptance/bundle/bitmap/full/output/<plural>.txt` exist (the first `generate-refschema` run
 reports the new file as unexpected; run it again).
@@ -176,7 +186,7 @@ without a `launchStageOverrides` entry the package is generated; with a `PRIVATE
 Follow `references/testing.md`. Add the canonical acceptance set (`basic`, `lifecycle` with
 `Cloud = true`, `remote-delete`, `deployment/bind/<singular>`, the invariant template and its matrix
 entry, the PyDABs support directory when eligible) and extend the completeness tests the wiring
-reference lists. Copy the exemplar's directories and adapt them; keep `title` lines to one line and
+reference lists. Adapt the exemplar and fill any missing coverage; keep `title` lines to one line and
 let `print_requests.py`, `replace_ids.py` and `musterr` do the work.
 
 Then prove the tests ran, with the commands in testing reference section 4. `Cloud = true` on the
@@ -202,10 +212,9 @@ Check: the completeness tests named in that section pass.
 
 ## Phase 6: the PR
 
-- Scope: this resource and nothing else. No changes to other resources, no new config syntax, no
-  engine changes, and no changes to shared `libs/` beyond the fake server in `libs/testserver` and
-  the URL pattern in `libs/workspaceurls`. If you found something worth fixing elsewhere, open a
-  separate PR.
+- Scope: the resource, its registrations, tests, and directly needed helpers. Resource-specific
+  wiring in a shared file is part of the change; unrelated fixes, new bundle-wide syntax, and
+  engine workarounds for an API gap need a separate PR and design discussion.
 - Changelog fragment `.nextchanges/bundles/<plural>.md`, one line.
 - Run `.agents/skills/pr-checklist`.
 - Description, three sections from the PR template, short; the diff carries the detail:

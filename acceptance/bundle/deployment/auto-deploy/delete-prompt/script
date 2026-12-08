@@ -1,0 +1,18 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+$CLI bundle deployment auto-deploy create >> LOG.setup 2>&1
+rm "$OUT_REQUESTS"
+
+title "Answering no deletes nothing"
+trace pty_run.py --answer "[y/N]=n" -- $CLI bundle deployment auto-deploy delete
+grep -o "Delete canceled." pty.log
+mv pty.log LOG.no
+print_requests.py //git-webhooks
+trace $CLI bundle deployment auto-deploy list
+
+title "Answering yes deletes the trigger"
+trace pty_run.py --answer "[y/N]=y" -- $CLI bundle deployment auto-deploy delete
+grep -o "Deleted the auto-deploy trigger of target dev." pty.log
+mv pty.log LOG.yes
+print_requests.py //git-webhooks

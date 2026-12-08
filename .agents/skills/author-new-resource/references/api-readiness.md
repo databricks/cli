@@ -18,7 +18,9 @@ Each check ends in one of three verdicts:
 
 - Proto `google.api.field_behavior` values reach `.codegen/cli.json` as `behaviors` on each field:
   `IMMUTABLE`, `INPUT_ONLY`, `OPTIONAL`, `OUTPUT_ONLY`, `UNORDERED_LIST`. `REQUIRED` and
-  `IDENTIFIER` are not carried, so identity has to be read from the proto itself.
+  `IDENTIFIER` are not carried as field behaviors. Command metadata still has identity hints such
+  as `required_in_url_fields`, `is_path`, and `required`; use those to find the request fields,
+  then confirm resource identity and annotation semantics in the proto when available.
 - `./task generate-direct` turns those into `bundle/direct/dresources/configs/<plural>.generated.yml`:
   `OUTPUT_ONLY` and `INPUT_ONLY` become `ignore_remote_changes` (reasons `spec:output_only`,
   `spec:input_only`); `IMMUTABLE` becomes `recreate_on_changes` (reason `spec:immutable`). A
@@ -28,10 +30,11 @@ Each check ends in one of three verdicts:
 - The generator picks the API type for a resource by field overlap and writes it to
   `apitypes.generated.yml`. When the heuristic picks a request type instead of the resource type,
   pin the right one in `apitypes.yml` with a one-line reason.
-- Everything else is hand-written in `configs/<plural>.yml`: `provided_id_fields`,
-  `updatable_id_fields`, `stable_output_fields`, `backend_defaults`, `ignore_local_changes`. Each
-  hand-written rule is a fact about the API the proto could not express. Keep them few, and give
-  each a comment that names the API behavior it stands in for.
+- Other behaviors are hand-written in `configs/<plural>.yml`, for example `provided_id_fields`,
+  `updatable_id_fields`, `stable_output_fields`, `backend_defaults`, `sensitive_fields`, and
+  `parent_id_fields`. Read `ResourceLifecycleConfig` in `bundle/direct/dresources/config.go` for
+  the supported rules; this list is not exhaustive. Each hand-written rule records a fact about
+  the API the proto could not express. Give it a comment naming that behavior.
 
 ## 2. Checks
 
@@ -45,7 +48,8 @@ the ID, the Create request carries `<resource>_id` and the entity's own ID field
 **Verify.** In the proto: `rg -n "IDENTIFIER|identifier: true|identifier_field_names" <proto>`;
 identity may be declared on the field or in the file-level resource option
 (`databricks.api.resource` with `identifier_field_names`). Read the Get request's path parameters.
-The identifier is not visible in `cli.json`.
+Command/path metadata in `cli.json` can identify request fields, but does not carry the proto's
+`IDENTIFIER` behavior or file-level resource option.
 
 Distinguish the bundle's read-only `ID` (the deployed identity used by summary, bind and destroy)
 from an optional create-time `<resource>_id`. The latter can be omitted before create and supplied
@@ -133,6 +137,9 @@ described below until the generated rule covers them.
 For secret values, also declare `sensitive_fields` in `configs/<plural>.yml`, including any
 readable effective-value field. `INPUT_ONLY` does not enable redaction. Follow
 `configs/secrets.yml` and verify displayed and saved plans plus persisted state omit the secret.
+Saved-plan reload currently cannot recover stripped write-only inputs; add a commented
+`READPLAN=1` invariant exclusion following `secret.yml.tmpl` until that path can supply them,
+and test value creation through ordinary deploy.
 
 **Verdicts.**
 - All inputs echoed, or non-echoed ones annotated: **NOTE**.
@@ -193,7 +200,10 @@ user-settable field with a server default stays `OPTIONAL`; the default is docum
 
 **Verdicts.** Annotated: **NOTE**. A computed field left unannotated: **ASK**; expect a phantom diff
 on every plan until it is fixed, and cover it with a hand-written rule in the meantime. A field the
-user may set that is wrongly marked `OUTPUT_ONLY`: **ASK**; the engine will ignore user edits to it.
+user may set that is wrongly marked `OUTPUT_ONLY`: **ASK**. The generated rule suppresses remote
+drift when the authored value is unchanged, so the bundle can miss an external edit. Schema/model
+generation also treats output-only fields as unavailable input. Explicit local edits can still be
+planned; do not describe this rule as unconditionally ignoring user edits.
 
 A server-filled field annotated `IMMUTABLE` instead of `OUTPUT_ONLY` (a derived `name`, a
 server-assigned id) is an **ASK** for the right annotation, but as long as the config never sets it
@@ -280,6 +290,10 @@ state): **ASK** for a documented completion contract; implement `IsGone` on the 
 `WaitAfterDelete` as the repo's existing resources do, and cover delete-then-recreate in the
 `lifecycle` test.
 
+`IsGone` participates in deletion waits and cleanup; normal planning still needs `DoRead` to
+report a missing object. For a readable terminal soft-delete state, follow the dashboard adapter:
+translate that state to `apierr.ErrNotFound` in `DoRead` so an out-of-band deletion plans a create.
+
 ### 2.9 Read after create
 
 **Check.** GET returns the resource when Create (or its operation) completes, or after a documented
@@ -293,6 +307,12 @@ Not documented either way: **ASK** the service to state it, and let the `lifecyc
 create-then-plan prove it against a real workspace. A 404 at that check after a successful wait
 (or after successful create when no wait is needed) is a **STOP**. This check does not establish
 safe recovery if the wait is interrupted after state was saved.
+
+Check failed-create recovery separately. An idempotent Create can use `retrySafe`; `recoverCreate`
+needs a unique bundle-chosen name, GET by that name, and a create timestamp to distinguish the new
+object from an unrelated existing one (creator verification is optional). If the API cannot
+provide these, ask upstream and record a justified `createRecoveryOptOut` entry rather than
+retrying an ambiguous non-idempotent create. `create_recovery.go` defines the helper's contract.
 
 ### 2.10 Launch stage
 
@@ -342,8 +362,10 @@ prevent overwriting earlier edits.
 
 Trace persistence through successful create/update, `dstate.ExportStateFromData`, state loading,
 and bind. Verify the token in the actual plan and outgoing request: the dashboard adapter reads
-`config.Etag`, but typed-only injection in `statemgmt/state_load.go` does not prove it reaches
-planning, which reconstructs resource config from the dynamic representation. Genie Spaces
+`config.Etag`, but `cmd/bundle/utils/process.go` calls `statemgmt.Load` only for `InitIDs` or
+`ErrorOnEmptyState` consumers. That config-loading path is explicitly unsafe for plan/deploy
+because it inserts empty config for deleted resources, so an assignment there does not prove
+ordinary planning receives the token. Genie Spaces
 persist it for drift detection but omit the precondition because backend migrations change it.
 Follow the intended sibling policy, including explicit overwrite handling; do not silently replace
 the last deployment's baseline during a GET
@@ -419,6 +441,8 @@ The items below need an API change; the CLI does not work around them.
 8. Delete (AIP-135): NOT_FOUND unless allow_missing; document async completion.
 9. Read after Create: state when GET returns the new resource.
 10. Launch stage: set `stage` on new fields. The CLI decides the resource's own stage.
+11. ETag (AIP-154): <fields covered, token stability, precondition and overwrite policy>.
+12. References: <existing referrers, deploy/destroy ordering, delete completion signal>.
 
 Items marked STOP block the bundle work; items marked ASK can land after the first PR.
 ```

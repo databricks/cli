@@ -10,6 +10,10 @@ Compare its scope with applicable existing resources; extra code is a prompt to 
 not a finding by itself. Judge the change against the repo's precedents and the API readiness gate,
 not against the author's design; an API-shape gap belongs in the API.
 
+Use the repository's [general PR review](../pr-review/SKILL.md) for collection, situational
+awareness, and comment rules. The passes below add resource-specific checks; they do not exempt
+copied code from inspection or make related shared-file wiring an automatic scope finding.
+
 Read the author skill's [API readiness gate](../author-new-resource/references/api-readiness.md),
 [wiring checklist](../author-new-resource/references/wiring.md),
 [testing guide](../author-new-resource/references/testing.md), and
@@ -21,7 +25,8 @@ Read the author skill's [API readiness gate](../author-new-resource/references/a
 TARGET=HEAD                       # or the commit you were given
 BASE=$(git merge-base "$TARGET" origin/main)
 git diff --stat "$BASE" "$TARGET"
-git diff "$BASE" "$TARGET" -- . ':!*.generated.yml' ':!bundle/schema/jsonschema.json' ':!python/' ':!acceptance/**/output.txt' ':!acceptance/**/out.*'
+git diff --name-status "$BASE" "$TARGET"
+git diff "$BASE" "$TARGET"
 ```
 
 Use an explicitly supplied base when given. For a stacked PR, use its actual base branch. For a
@@ -52,16 +57,19 @@ under `bundle/direct/dresources/`, its `configs/<plural>.yml` and `.generated.ym
 Compute and write down:
 
 ```bash
-git diff --numstat "$BASE" "$TARGET" -- '*.go' ':!*_test.go' ':!*generated*' ':!python/' | awk '{a+=$1} END {print a}'
+git diff --numstat "$BASE" "$TARGET"
 git show "$TARGET":bundle/direct/dresources/<singular>.go | wc -l
-git show "$TARGET":libs/testserver/<plural>.go | wc -l
+git show "$TARGET":libs/testserver/<discovered-handler-file>.go | wc -l
 git ls-tree --name-only "$TARGET" acceptance/bundle/resources/<plural>/
+git log "$BASE" -- bundle/direct/dresources/all.go
 ```
 
-Then compare with the two most recent resource additions at the base. Count the new resource's
-code separately from shared fakes or pre-existing code. A number more than twice the precedent
-calls for inspection of the cause; size alone is not a finding. Comment on the unnecessary
-mechanism or unrelated scope you can identify.
+Find two applicable prior resource additions in the history visible at `BASE` (the `all.go` history
+is a starting point), then inspect each addition's own diff against its original base. Do not
+compare a merged historical target with today's main. Discover actual fake paths: some use a
+singular file or share a service file such as `postgres.go`. Count only the new resource's changed
+code separately from pre-existing/shared code. Size is a prompt to inspect the cause; comment on
+an unnecessary mechanism or unrelated scope you can identify, not a line threshold.
 
 ## 3. Required passes
 
@@ -70,10 +78,11 @@ drop anything you cannot point to.
 
 ### P1. Scope
 
-List every changed file that is not part of adding this resource: another resource's behavior,
-generic mutators, engine code under `bundle/direct/*.go` or `libs/structs/`, messages for other
-types, bundle-wide syntax features. Each is a split request, made once, before reviewing its
-content.
+Inspect every changed file, including shared files, and distinguish resource wiring or directly
+needed helpers from unrelated behavior. A new entry in a generic mutator or message table can be
+part of onboarding. Another resource's independent fix, a new bundle-wide syntax feature, or an
+engine workaround for an API gap calls for a split/design discussion. Review its behavior even
+when requesting a split; the request does not replace correctness review.
 Table: `file | belongs to the new resource? | if not, what it changes`
 
 ### P2. API shape and plan semantics
@@ -102,9 +111,10 @@ Apply the readiness gate to the result. For each row, cite the file and line.
 - `DoUpdate`: a documented partial update is valid when all other fields have immutable rules;
   `feature.go` updates only description. Missing classification or a removal-only membership update
   in a new resource is a design question. `materialization_set` is the existing removal-only
-  exception described above. For a `*` mask, find the evidence that this API accepts it:
-  the API doc line in `.codegen/cli.json`, or a cloud test that performs an update. No evidence is
-  a question, not a pass.
+  exception described above. For both `*` and enumerated masks, verify the API accepts every path
+  sent and the intended fields actually change: cite the API docs, server mask validation, or a
+  cloud update. A static list is not proof of backend support. Missing evidence is a question,
+  not a pass.
 - Every ignore rule, hand-written or generated: what does ignoring this field cost the user, and
   how do they restore intended state if it drifts? An `ignore_remote_changes` on a field the user
   sets, or an `ignore_local_changes` anywhere, needs that answer in a comment.
@@ -131,6 +141,8 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   separate design, rather than requesting a dummy field or an unrelated override.
 - Secrets: `sensitive_fields` covers authored and readable effective values. `INPUT_ONLY` is a
   diff rule, not redaction; verify saved/displayed plans and state do not retain secret values.
+  Until saved-plan reload can recover write-only inputs, require a commented `READPLAN=1`
+  invariant exclusion following `secret.yml.tmpl`, plus ordinary-deploy value coverage.
 Table: `item | finding (file:line) | verdict: fine / ask upstream / redesign at API`
 
 ### P3. Adapter contract
@@ -142,7 +154,9 @@ context; `recoverCreate` or `retrySafe(err)` on applicable failed creates, or a 
 `TestCreateRecoveryCoverage` rather than flagging them as extra calls or wrapped errors. No nil checks on
 arguments the framework guarantees; `DoCreate` and `DoUpdateWithID` return the API's id (the framework
 rejects an empty id before saving state, so no duplicate check is needed unless it adds useful error
-context); `RemapState` is a trivial copy; remapping lives in `DoRead`;
+context). `OverrideChangeDesc` receives nil remote state when the object is in state but missing
+remotely; check that path rather than applying the non-nil argument rule to it.
+`RemapState` is a trivial copy; remapping lives in `DoRead`;
 `Exists` uses `apierr.IsMissing`; `GetURL` returns `"", false` with a comment only when there is no
 UI page; marshal methods on the config type have the right receivers.
 Table: `method | contract point | ok? (file:line)`
@@ -152,7 +166,9 @@ Table: `method | contract point | ok? (file:line)`
 Walk the wiring checklist. For each row: present, absent with a justifying comment, or absent.
 Check the state fixture (`AssertFullResourceCoverage`), invariant matrix registration
 (`TestInvariantConfigsListed`), deployment-history allowlist or exclusion, approval table,
-URL plus its command tests, UC dependency capture, run_as, and presets decisions. A new entry in
+URL plus its command tests, UC dependency capture, run_as, and presets decisions. Grants/permissions
+need derived `all.go` registrations, service/identity maps, grants merging where supported, and
+acceptance/invariant coverage; exposing the config field alone is insufficient. A new entry in
 `UnlistedInvariantConfigs` hides execution rather than satisfying the matrix requirement.
 `approvalTable` in `bundle/phases/approval.go` holds both prompts and documented destroy
 exceptions; `TestApprovalTableEntries` checks the listed entries.
@@ -176,21 +192,26 @@ Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/c
 - Canonical set present: `basic`, `lifecycle` with `Cloud = true`, `remote-delete`,
   `deployment/bind/<singular>`, invariant template, PyDABs support dir when eligible.
 - Invariant template registered in `acceptance/bundle/invariant/test.toml`; migrate and
-  auto-migrate exclusions added.
-- `out.test.toml` files show the expected `Cloud` and `DMS` values; a `DMS=true` exclusion has a
-  comment.
+  auto-migrate exclusions added for new direct-only types. Those suites replay captured state
+  for a closed Terraform migration set; they do not run an older engine.
+- `out.test.toml` files show expected eligibility and matrix values. They omit options such as
+  `RecordRequests`, and multi-condition exclusions are evaluated at runtime; inspect inherited
+  `test.toml` files and actual variant output too. Bind tests inherit cloud eligibility from
+  `deployment/test.toml` unless overridden and need a deliberate DMS/history-output decision.
 - The recreate is executed, not only planned; `print_requests.py` shows the delete and create.
 - Scripts: `trace`, one-line `title`, `musterr`, `print_requests.py`, `replace_ids.py`, projection
   of API output; no inline `jq` on the request log; no `[[Server]]` stub for a route the fake models.
 - Goldens: no unresolved `${resources...}`; no full API dumps. A golden that shows a failed
   operation reported as success, an object left behind after destroy, or an error swallowed is a
   finding even when the cause is pre-existing engine behavior: the test must not enshrine it.
-- Deployment history: if the `DMS=true` leg is excluded anywhere, the type is absent from
-  `dmsResourceTypes` in `libs/testserver/bundledeployments.go`; ask whether the backend allowlist
-  change is tracked and say so in the review body. An exclusion without that is a comment.
+- Deployment history: inspect each `DMS=true` exclusion's reason. When the type is absent from
+  `dmsResourceTypes` in `libs/testserver/bundledeployments.go`, ask whether the backend allowlist
+  change is tracked. Other exclusions may concern a particular config or operation; do not infer
+  service support from the exclusion alone. Missing justification is a question.
 - Unit tests: `testConfig` entry populates every field; completeness-list tests updated rather than
   special-cased (`run_as_test.go`, `apply_bundle_permissions_test.go`, `workspace_open_test.go`,
-  `all_test.go`). A branch on the resource name inside a shared harness is a comment.
+  `all_test.go`). Check whether a new type-specific harness branch can use the existing fixture
+  or registration mechanism before requesting a special case be removed.
 - Cloud coverage: the `lifecycle` directory (or the directory that plays its role) has
   `Cloud = true` in its `out.test.toml`. Inspect actual Integration Tests logs at the reviewed
   head: selection is capped, and `CloudEnvs`/`CloudSlow` can skip selected tests. Confirm the
@@ -218,8 +239,10 @@ Table: `expected test | present? | ran? (out.test.toml / CI check) | note`
 ### P7. Generated files and descriptions
 
 `annotations.yml` has real descriptions for the resource and its fields and was regenerated, not
-pasted; `jsonschema.json`, validation files, refschema output and PyDABs models follow from a
-generator run (`./task generate-schema`, `generate-direct`, `pydabs-codegen`). Launch stage: the
+pasted. The annotation test catches regeneration drift, not unchanged committed placeholders;
+inspect the new resource's descriptions. Match `jsonschema.json`, validation, refschema, bitmap,
+direct rules, and PyDABs output to their commands in wiring section 3; `generate-schema` alone
+does not produce them all. Launch stage: the
 resource-level `x-databricks-launch-stage` comes only from `launchStageOverrides` in
 `bundle/internal/annotation/preview.go`, so a resource without an entry ships in PyDABs whatever
 its fields' stages, like every non-Postgres resource today. Whether that is intended is a question
@@ -251,21 +274,18 @@ Table: `location | what the comment explains | keep / delete / move`
 ### P10. Consistency with siblings
 
 Apply the readiness caveats before copying an exemplar, including the existing materialization-set
-and cluster-library exceptions in P2. Resources copy the applicable parts of their exemplar, so a
-block that repeats a sibling's (a setup function in a test
-script, a UC-name resolution loop in a mutator, an approval message, a fake handler) is the expected
-outcome, not a finding. For each repeated block, open the sibling and compare shape: same shape, no
-comment; different shape with no comment saying why, one comment that points at the sibling and asks
-for the same shape. When the repo already has a helper for the job (`acceptance/bin/`,
-`acceptance/script.prepare`, `libs/`), ask for that helper by name. Do not ask for a new shared
-helper, a new `script.prepare`, or a `libs/` function to remove the repetition; that is a separate
-PR if anyone wants it. The per-resource `<resource>_fields()` projection in the directory's
+and cluster-library exceptions in P2. Open siblings and search for existing helpers: for example,
+`resolveThreePartName` in UC dependency capture and `feature_spec_setup` in bundle script setup.
+Inspect repeated mechanisms and divergent copies for concrete bugs or maintenance costs. Reuse
+an applicable existing helper by name; a small related helper may be justified with the resource.
+Repetition, matching shape, or a different shape alone is neither a finding nor an exemption.
+Keep unrelated refactors separate. The per-resource `<resource>_fields()` projection in the directory's
 `script.prepare` is required when printing an API GET response; request it when missing, as
 `.agents/rules/testing.md` requires.
-Table: `block (file:line) | sibling it follows | same shape? | if not, reason given?`
+Table: `block (file:line) | sibling/helper inspected | behavior or maintenance concern | action/reason`
 
 Skip formatting, identifier naming, anything a linter catches, defensive-check debates beyond what
-P3 lists, repetition that matches its sibling, and the completeness of the PR description.
+P3 lists, and the completeness of the PR description.
 
 ## 4. Red flags
 
@@ -283,7 +303,7 @@ a size or pattern alone does not establish a problem.
 | More than five acceptance directories for one resource | Check whether they cover distinct CLI behavior or repeat backend validation |
 | Invariant template without a matrix entry | Dead test |
 | Approval entry without a destroy message or documented exception | Check `approvalTable` and `TestApprovalTableEntries`; destroy may lose the warning |
-| Engine or `libs/structs` changes in a resource PR | Workaround for an API gap; split and discuss |
+| Engine or `libs/structs` changes in a resource PR | Inspect whether they are an API workaround or an independently needed shared fix; review behavior and discuss scope |
 
 ## 5. Write the comments
 
@@ -293,14 +313,19 @@ with the change or the question. One to three sentences, plain, no headings or s
 inside the comment. Prefer a question where the author may know something you do not. No praise,
 no verdict, no summary.
 
-Order: redesign and scope first, then correctness, then wiring and tests, then generated files and
-wording. Raise each issue once and list other locations inside that comment. The review body
+Order: wrong behavior users can hit first, then design, scope and duplication, then tests, docs and
+wording, following general `pr-review`. Raise each root cause once and name other instances in
+that comment. The review body
 carries cross-cutting asks only: the split, and a design question that spans files. Asks to
 document decisions, API requests or test runs in the description are not comments; the code is
 leading, and the inline comment on the rule, mask or exclusion is where that fact lives.
 
 Before printing, re-check every comment against the code, drop any that misread it, and make sure
 every worksheet problem row is either a comment or listed under "Not raised" with the reason.
+Then read existing PR threads, including relevant resolved/outdated replies, and remove repeated
+asks or acknowledge evidence that already answers them. Reply to an existing unresolved concern
+when appropriate instead of opening another thread. Cite the source and behavior behind the ask;
+a readiness section number alone does not establish a bug.
 
 ## 6. Output
 
