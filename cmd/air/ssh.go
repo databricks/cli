@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	sshcmd "github.com/databricks/cli/libs/ssh/cmd"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -45,9 +46,8 @@ func (s *interactiveSettings) body() map[string]any {
 	return map[string]any{"time_limit_minutes": s.timeLimitMinutes}
 }
 
-// SSHTunnel is the SSH tunnel client `air ssh` connects with. cmd/cmd.go supplies it from
-// experimental/ssh, which cmd/air may not import.
-// Each step logs its own failure to the SSH tunnel's telemetry.
+// SSHTunnel is the SSH tunnel client `air ssh` connects with: libs/ssh's attach hook, or a fake
+// in tests. Each step logs its own failure to the SSH tunnel's telemetry.
 type SSHTunnel struct {
 	// Check checks s and runs the checks `ssh connect` makes before it starts any compute:
 	// serverless port forwarding, the IDE with its extension and settings, or ssh on PATH.
@@ -81,8 +81,40 @@ type SSHServer struct {
 	SkipSettingsCheck bool
 }
 
-// NewSSHCommand returns `air ssh`. It is added from cmd/cmd.go, which can supply the tunnel.
-func NewSSHCommand(tunnel SSHTunnel) *cobra.Command {
+// libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
+func libsSSHTunnel() SSHTunnel {
+	return SSHTunnel{
+		Check: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error {
+			return sshcmd.CheckAttach(ctx, w, attachOptions(s))
+		},
+		Upload: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error {
+			return sshcmd.UploadServerBinaries(ctx, w, attachOptions(s), s.ReleasesDir)
+		},
+		CreateKeys: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (string, error) {
+			return sshcmd.CreateSessionKeys(ctx, w, attachOptions(s))
+		},
+		Connect: func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error {
+			return sshcmd.Attach(ctx, w, attachOptions(s))
+		},
+		DeleteScope:  sshcmd.DeleteSessionScope,
+		NotConnected: sshcmd.IsNotConnected,
+	}
+}
+
+func attachOptions(s SSHServer) sshcmd.AttachOptions {
+	return sshcmd.AttachOptions{
+		ConnectionName:    s.Session,
+		Check:             s.Check,
+		Timeout:           s.Timeout,
+		IDE:               s.IDE,
+		AdditionalArgs:    s.Args,
+		AutoApprove:       s.AutoApprove,
+		SkipSettingsCheck: s.SkipSettingsCheck,
+	}
+}
+
+// newSSHCommand returns `air ssh`, connecting with tunnel.
+func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 	var (
 		file           string
 		overrides      []string

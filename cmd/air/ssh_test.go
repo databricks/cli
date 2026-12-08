@@ -423,3 +423,14 @@ func TestPrepareSSHServerOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestAirSSHIsRegisteredHidden(t *testing.T) {
+	air := root.NewCommand(t.Context(), Spec)
+
+	ssh, _, err := air.Find([]string{"ssh"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "ssh", ssh.Name())
+	// Hidden until the backend that serves interactive runs is on.
+	assert.True(t, ssh.Hidden)
+}
