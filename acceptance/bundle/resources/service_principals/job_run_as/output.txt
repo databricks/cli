@@ -2,6 +2,7 @@
 === Deploy the principal and the jobs that run as it
 
 >>> [CLI] bundle deploy
+Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
 Created jobs.job_own_run_as
 Created jobs.job_own_run_as.permissions

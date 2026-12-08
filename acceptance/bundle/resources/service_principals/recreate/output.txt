@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
 Created jobs.job1
 Created service_principals.sp1
