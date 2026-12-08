@@ -1,0 +1,14 @@
+
+=== Two workspaces on one host: the URL names workspace 1002 (profile ws2)
+
+>>> [CLI] auth logout https://spog.test?o=1002 --auto-approve --delete
+Warn: [hostmetadata] failed to fetch host metadata for https://spog.test, will skip for 1m0s
+Logged out of and deleted profile "ws1".
+
+=== Profiles left
+[DEFAULT]
+[ws2]
+[__settings__]
+
+=== Tokens left
+ws2

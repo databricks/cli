@@ -1,0 +1,46 @@
+sethome "./home"
+
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[ws1]
+host = https://spog.test
+account_id = acc-1
+workspace_id = 1001
+auth_type = databricks-cli
+
+[ws2]
+host = https://spog.test
+account_id = acc-1
+workspace_id = 1002
+auth_type = databricks-cli
+
+[__settings__]
+default_profile = ws1
+ENDCFG
+
+mkdir -p "./home/.databricks"
+cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
+{
+  "version": 1,
+  "tokens": {
+    "ws1": {
+      "access_token": "ws1-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws2": {
+      "access_token": "ws2-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "Two workspaces on one host: the URL names workspace 1002 (profile ws2)"
+trace $CLI auth logout "https://spog.test?o=1002" --auto-approve --delete
+
+title "Profiles left"
+grep '^\[' "./home/.databrickscfg"
+
+title "Tokens left"
+jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"
