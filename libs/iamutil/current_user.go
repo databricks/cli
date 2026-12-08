@@ -20,7 +20,7 @@ import (
 // call runs at the start of every bundle command, so an unretried error fails the
 // whole command; we close that gap here.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (*iam.User, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*iam.User, error) {
 		return w.CurrentUser.Me(ctx, iam.MeRequest{})
 	})
 }
