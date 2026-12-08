@@ -11,9 +11,16 @@ Logged out of and deleted profile "ws1".
 Warn: [hostmetadata] failed to fetch host metadata for https://classic.test, will skip for 1m0s
 Logged out of and deleted profile "classic".
 
-=== Profiles left
+=== Config after both logouts
+; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
 [DEFAULT]
+
 [ws2]
+host         = https://spog.test
+account_id   = acc-1
+workspace_id = 1002
+auth_type    = databricks-cli
+
 [__settings__]
 
 === Tokens left
