@@ -30,7 +30,7 @@ func (a Action) String() string {
 // state (see PlanEntry.IsStateOnly). Such actions are omitted from human output and need no
 // approval.
 func (a Action) IsStateOnly() bool {
-	return a.ActionType != Recreate && (a.Gone || a.StateOnly)
+	return a.Gone || a.StateOnly
 }
 
 func (a Action) IsChildResource() bool {

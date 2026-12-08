@@ -114,6 +114,10 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 
 	logFileSummary(ctx, b)
 
+	if logdiag.HasError(ctx) && !plan.HasAttempted() {
+		return
+	}
+
 	counts := plan.CountApplied()
 	summary := fmt.Sprintf("Resources: %d created, %d changed, %d deleted, %d unchanged", counts.Create, counts.Change, counts.Delete, counts.Unchanged)
 	if counts.Failed > 0 {

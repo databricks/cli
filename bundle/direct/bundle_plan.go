@@ -442,7 +442,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		entry.Action = action
 		if action == deployplan.Recreate && !adapter.HasDoDelete() {
-			entry.StateOnly = true
+			entry.DeleteStateOnly = true
 		}
 		return true
 	})

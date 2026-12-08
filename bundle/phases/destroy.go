@@ -130,6 +130,10 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 // logDestroySummary reports completed deletions and failed attempts.
 // Called even on error, since partial deletions may have succeeded.
 func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+	if logdiag.HasError(ctx) && !plan.HasAttempted() {
+		return
+	}
+
 	if b.Quiet < bundle.QuietAll {
 		// Count top-level resources only, matching the approval list above (which
 		// skips children). Gone resources are excluded to match that list: they were
