@@ -6,6 +6,7 @@ package geniecode
 import (
 	"context"
 	"os/exec"
+	"runtime"
 
 	"github.com/databricks/cli/libs/skills"
 )
@@ -14,15 +15,25 @@ const (
 	// Binary is the executable Genie Code CLI puts on PATH.
 	Binary = "genie"
 
-	// InstallCommand is one command for macOS and Linux, so no surface needs
-	// an OS switch.
-	InstallCommand = "brew install genie"
+	// InstallCommandUnix and InstallCommandWindows match the install steps in
+	// the Genie Code CLI docs. Surfaces that can't know the reader's OS (the
+	// browser page) show both behind a toggle.
+	InstallCommandUnix    = "curl -fsSL https://github.com/databricks/genie-code-cli/releases/latest/download/install.sh | bash"
+	InstallCommandWindows = `powershell -ExecutionPolicy Bypass -c "irm https://github.com/databricks/genie-code-cli/releases/latest/download/install.ps1 | iex"`
 
 	DocsURL = "https://docs.databricks.com/aws/en/genie-code/genie-code-cli"
 
 	// Pitch is the one-sentence description shared with the workspace UI.
 	Pitch = "Try Genie Code CLI, a local coding agent specialized for data and AI work. Use it to edit local files, build resources like apps and pipelines, and answer natural language questions about your data."
 )
+
+// InstallCommand returns the install command for the OS the CLI runs on.
+func InstallCommand() string {
+	if runtime.GOOS == "windows" {
+		return InstallCommandWindows
+	}
+	return InstallCommandUnix
+}
 
 // Installed reports whether Genie Code CLI is on PATH.
 func Installed() bool {
