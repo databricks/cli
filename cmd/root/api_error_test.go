@@ -116,7 +116,10 @@ func TestDescribeAndEnrichFilesClientError(t *testing.T) {
 		name   string
 		status int
 		body   string
-		want   string
+		// wrapperText is the text of a wrapper around the error, as describeFilesError puts
+		// one with its own text around an error without a message.
+		wrapperText string
+		want        string
 	}{
 		{
 			name:   "message",
@@ -136,10 +139,26 @@ func TestDescribeAndEnrichFilesClientError(t *testing.T) {
 				"\n  - Check your identity: databricks auth describe" +
 				"\n  - Consider setting up a profile: databricks auth login --profile <name>",
 		},
+		{
+			name:        "403 without a message in a wrapper",
+			status:      http.StatusForbidden,
+			wrapperText: "stat /Volumes/x: Files API returned HTTP 403 Forbidden",
+			want: "stat /Volumes/x: Files API returned HTTP 403 Forbidden\n" +
+				"\nHost:      https://example.test" +
+				"\nAuth type: Personal Access Token (pat)" +
+				"\n\nNext steps:" +
+				"\n  - Verify you have the required permissions for this operation" +
+				"\n  - Check your identity: databricks auth describe" +
+				"\n  - Consider setting up a profile: databricks auth login --profile <name>",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := sdkgoapierr.FromHTTPError(tc.status, nil, []byte(tc.body))
-			got := auth.EnrichAuthError(t.Context(), cfg, describeSDKGoAPIError(original))
+			var err error = original
+			if tc.wrapperText != "" {
+				err = &describedError{msg: tc.wrapperText, err: original}
+			}
+			got := auth.EnrichAuthError(t.Context(), cfg, describeSDKGoAPIError(err))
 			assert.Equal(t, tc.want, got.Error())
 			assert.ErrorIs(t, got, original)
 		})

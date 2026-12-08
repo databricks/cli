@@ -513,6 +513,9 @@ func TestFilesAPIErrorText(t *testing.T) {
 
 	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
+
+	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
+	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
 }
 
 // failThenNotFound answers the first request with status and every later one

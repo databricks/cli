@@ -1,6 +1,7 @@
 package diag
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 func FormatAPIErrorSummary(e error) string {
@@ -57,6 +59,20 @@ func FormatHTTPStatus(statusCode int) string {
 		status += " " + text
 	}
 	return status
+}
+
+// SDKGoErrorCode returns the error_code of the JSON body of an API error of the modular Go SDK
+// (github.com/databricks/sdk-go) as the classic SDK reads it, a string or a legacy API's
+// integer, or "" when the body has none. sdk-go keeps only the canonical code that it maps the
+// error_code to.
+func SDKGoErrorCode(apiErr *sdkgoapierr.APIError) string {
+	var body struct {
+		ErrorCode any `json:"error_code"`
+	}
+	if json.Unmarshal(apiErr.HTTPBody(), &body) != nil || body.ErrorCode == nil {
+		return ""
+	}
+	return fmt.Sprint(body.ErrorCode)
 }
 
 // FormatAPIErrorEndpoint returns the method and path of the request that failed, e.g.

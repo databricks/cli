@@ -1,9 +1,7 @@
 package root
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/databricks/cli/libs/diag"
@@ -62,21 +60,8 @@ func describeSDKGoAPIError(err error) error {
 	}
 
 	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
-	if code := sdkGoErrorCode(apiErr); code != "" {
+	if code := diag.SDKGoErrorCode(apiErr); code != "" {
 		desc += " (" + code + ")"
 	}
 	return &describedError{msg: desc, err: err}
-}
-
-// sdkGoErrorCode returns the error_code of the JSON body of an sdk-go API error as the classic
-// SDK reads it, a string or a legacy API's integer, or "" when the body has none. sdk-go keeps
-// only the canonical code that it maps the error_code to.
-func sdkGoErrorCode(apiErr *sdkgoapierr.APIError) string {
-	var body struct {
-		ErrorCode any `json:"error_code"`
-	}
-	if json.Unmarshal(apiErr.HTTPBody(), &body) != nil || body.ErrorCode == nil {
-		return ""
-	}
-	return fmt.Sprint(body.ErrorCode)
 }
