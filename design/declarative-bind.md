@@ -1,0 +1,298 @@
+# Proposal: Declarative target bindings
+
+## Status: Draft
+
+This is a design proposal, not implemented behavior. It preserves the target
+configuration proposed in [#4630](https://github.com/databricks/cli/pull/4630)
+and builds on the imperative bind plan/apply work in
+[#7813](https://github.com/databricks/cli/pull/7813). Neither dependency's
+unmerged interfaces are treated as a stable API. The closed
+[#7366](https://github.com/databricks/cli/pull/7366) is historical context, not
+the implementation branch for this proposal.
+
+## Problem
+
+`bundle deployment bind` adopts an existing resource, but requires a separate
+command for each deployment target. A bundle should be able to describe that
+initial ownership decision and preview it together with the deployment changes.
+It must not create a resource when the requested object is missing, silently
+take over another managed key, or change state before the applicable approval.
+
+The goal is declarative adoption through normal deployment planning, not a
+second deployment engine or permanent ID pinning. Configuration generation,
+cross-bundle ownership discovery and changes to user authentication are outside
+this proposal.
+
+## Configuration and resolution
+
+Use #4630's target-only shape. The binding key names a resource declared in the
+bundle's selected configuration:
+
+```yaml
+variables:
+  existing_job_name:
+    default: shared-ingestion
+  existing_job_id:
+    lookup:
+      job: ${var.existing_job_name}
+
+resources:
+  jobs:
+    ingestion:
+      name: shared-ingestion
+
+targets:
+  prod:
+    bind:
+      jobs:
+        ingestion:
+          id: ${var.existing_job_id}
+```
+
+A quoted literal such as `id: "12345"` or a variable supplied with `--var` is
+also valid. This does not add root-level `bind` or revive
+`resources.<type>.<key>.lifecycle.bind` from #7366.
+
+During target selection, carry the selected bindings into the active dynamic
+configuration before normal variable/lookup resolution. Use the same variable
+precedence, target overrides, source locations and diagnostics as resource
+configuration. Do not later read an unresolved copy from `b.Target.Bind`.
+Bindings belonging to unselected targets are not consumed. IDs must resolve to
+nonempty strings before planning; deployment-time resource-output references
+and unresolved values fail with the binding's configuration path and location.
+
+This requires a new internal selected-target projection: main's
+`MergeTargetOverrides` does not merge bindings, and the resolution mutators
+operate on `b.Config`. The internal representation must not expose an additional
+user-facing root field through loading, generated schema or Python types.
+
+Only configured public top-level resources supported by the shared binding
+path are valid targets. Unknown types/keys, internal resources, and independent
+permission/grant child bindings are errors. Children remain managed through
+their parent's normal deployment. Reuse resource resolution and adapter
+registration rather than maintaining a separate list of bindable types.
+
+## Identity and lifetime
+
+Compare ownership using `(canonical resource type, normalized ID)`, not the
+raw ID string alone. Check both the selected declarations and all managed keys
+in the authoritative deployment state. Two keys cannot manage the same typed
+identity. Equal text in unrelated resource types is not inherently a conflict.
+The documented exception is `genie_spaces`/`genie_agents`: both address the
+same backend object, and dual ownership remains unsupported.
+
+Normalization follows the resource's actual identity semantics:
+
+| Identity | Existing behavior to reuse | Do not assume |
+| --- | --- | --- |
+| Job ID | Decimal parsing in `parseJobID`; decimal formatting on create | Different numeric spellings are distinct objects |
+| Pipeline ID | Pipeline adapter reads by `PipelineId` | Arbitrary UUID spellings or case folding are accepted |
+| UC full name | Resource-specific `IDFromState` and API reads | Universal case folding, quote removal or dot splitting |
+| API resource name/composite ID | Resource-specific prefix extraction and parsers, such as `ParseDataQualityMonitorID` | Endpoint URLs, names and API paths are interchangeable |
+
+There is no universal input-normalization helper today: `Exists` returns only
+existence/error, and optional `IDFromState` serves field-derived identities.
+Any missing normalization belongs at the shared resource-adapter boundary,
+reusing those parsers and response identity extraction. It is a proposed seam,
+not a new binding-specific registry or permission to guess API equivalence.
+
+| State before deploy | Binding declaration | Result |
+| --- | --- | --- |
+| Key unmanaged | Existing ID | Adopt, then reconcile through the normal plan |
+| Key unmanaged | Missing object or failed read | Error; no create fallback or adoption record |
+| Key managed | Same typed identity | Ordinary deploy, not a second bind |
+| Key managed | Different typed identity | Error naming both IDs and the explicit unbind/rebind workflow |
+| Key managed | Declaration removed | Ordinary deploy; omission does not unbind |
+
+Adoption is not an immutable-ID lifecycle policy. On later same-ID deploys,
+normal rename/recreate rules and `prevent_destroy` still apply. For example,
+if an approved ordinary recreate changes job ID `123` to `456`, retaining
+`id: "123"` makes the next deploy fail the ownership check. Remove the completed
+adoption declaration, or update it to the newly managed identity. Do not
+silently reinterpret it as permission to switch back. This consequence needs
+explicit review; retaining #7366's permanent pin guard would be a different
+contract.
+
+`bundle deployment unbind` remains an explicit state-only ownership operation.
+Explain that a retained declaration will adopt again on the next deploy. A
+different declared identity requires the existing explicit unbind/bind workflow,
+not an automatic detach. `bundle destroy` never adopts and continues to destroy
+managed resources according to normal lifecycle rules, even if a declaration
+remains. State migration likewise must not cause adoption.
+
+## One authoritative preview
+
+1. Resolve configuration, resource keys and typed identities. Load a snapshot
+   from the actual state source, including Deployment Metadata Service (DMS)
+   resources when enabled. A missing local state file does not prove an object
+   is unmanaged when DMS is authoritative.
+2. Include pending WAL recovery in the snapshot, without persisting recovery to
+   authoritative state, deleting WAL, writing corruption side files, or creating
+   DMS deployment/history versions. Corrupt or unreadable state fails planning;
+   it is not an empty deployment.
+3. Stage all new adoption records in that snapshot using the shared bind
+   plan/apply logic. Then calculate the ordinary deploy plan against the staged
+   state. This lets dependencies and bound-parent outputs resolve together,
+   rather than binding one resource into real state before planning the next.
+4. Present the complete adoption and deploy result. Every newly adopted
+   key/type/ID is visible, including a pure state-only adoption. Ordinary
+   state-only entries are currently hidden in text/counts; that must not hide
+   the ownership change. JSON and saved plans retain the same information.
+5. Apply the established confirmation policy once for the combined result,
+   before authoritative resource/state/WAL changes. `--auto-approve` honors
+   that boundary; it does not bypass validation or `prevent_destroy`.
+
+The proposed confirmation policy preserves the existing distinction:
+
+| Combined result | Confirmation |
+| --- | --- |
+| Pure adoption with no subsequent resource changes | Visible preview, no prompt, like current no-drift imperative bind |
+| First adoption whose subsequent deploy changes that resource | Binding confirmation, covering the full combined plan |
+| Ordinary destructive actions | Normal destructive-action confirmation, combined with binding confirmation if needed |
+| Same-ID ordinary non-destructive updates; no new adoption drift | No additional binding prompt |
+
+A declined or unsupported required prompt leaves authoritative resource state,
+WAL and DMS versions unchanged. It must not report successful adoption. Existing
+user hooks, builds, file synchronization and artifact uploads are not made
+transactional by this design; the guarantee here covers binding/resource
+operations and authoritative deployment state. The preview must not claim that
+those other deploy activities have no effects.
+
+Snapshot-only recovery is a prerequisite, not an existing read-mode guarantee.
+`OpenDirectStateForRead` already selects the state source, but
+`DeploymentState.replayWAL` currently writes recovered state and removes WAL.
+Share its recovery semantics with an in-memory snapshot path, including DMS
+reads, instead of using a temporary local file as a substitute for authoritative
+state or as a way around approval.
+
+## Apply and recovery
+
+Under the normal deployment lock, refresh the authoritative snapshot and
+revalidate the plan's origin, state features, lineage, serial, DMS version and
+pending-recovery identity before entering writable mode. A changed binding,
+lost state file or concurrent recovery requires replanning, not overwriting.
+An initial validation before a prompt does not replace this apply-time check.
+Re-read first-adoption targets by their captured IDs, not by repeating lookups.
+Missing/forbidden targets or changed identity fail before adoption is recorded;
+use resource-specific etag/precondition checks for the approved remote baseline.
+If changed remote data invalidates the preview, require a new plan rather than
+silently applying a different adoption. This is not a cross-API transaction.
+
+Compose the adoption records and ordinary resource actions through the shared
+plan/apply/WAL machinery. #7813's private `calculateBindPlan`, `applyBindPlan`
+and `FinalizeBind` are single-resource imperative work, not an existing
+multi-resource/deploy API. The proposed composition must preserve the original
+snapshot's stale guards across its internal adoption/deploy transition; it
+cannot validate a second plan against a serial it has already invalidated.
+
+Record adoption before actions that need the newly managed identity, without
+backend mutation for the adoption itself. Use canonical `RecordState`/
+`saveState`, including internal-ID recording, compaction and sensitive-field
+scrubbing; preserve remote etags and unresolved dependency handling. Permission
+and grant changes belong in the ordinary deploy plan, not a hidden bind phase.
+
+Use normal partial-progress finalization and recovery if later actions fail.
+Already completed adoptions remain recorded; retry treats matching identities
+as managed and plans only remaining work. Do not implement a separate rollback,
+promise all-or-nothing backend deployment, or restore an old state over
+successful operations. No stale-plan failure may write an adoption record.
+
+`--select` limits adoption and deployment to the normal selected dependency
+closure. It must not bind unrelated declarations as a side effect. Ownership
+conflicts against unselected managed keys still fail; selection cannot authorize
+two keys to own the same object.
+
+## Saved plans
+
+Persist the resolved typed binding intent and the adoption records needed by
+apply, alongside the ordinary plan. Record each key, canonical type, resolved
+ID and whether first adoption was planned. A saved plan must not repeat a name
+lookup and silently select a different object at apply.
+
+Also persist and validate the selected target and deployment origin:
+
+- Resolved workspace host/routing identity, using existing host-query extraction
+  and `auth.ResolveWorkspaceID`, including string workspace/connection IDs and
+  account routing when configured.
+- Canonical remote state location and actual state backend; DMS deployment and
+  version identity when present, including a first-deploy origin before an ID
+  exists. A profile name or local checkout path is not that identity.
+- Existing state features, lineage and serial, plus the snapshot/recovery token
+  needed to reject a changed pending WAL or authoritative DMS version.
+
+`ValidatePlanAgainstState` already checks features/lineage/serial. Extend the
+shared guards rather than replacing them. Two empty first-deploy lineages are
+not sufficient: a plan for one empty target/workspace/state location must be
+rejected by another. Allow a fresh checkout of the same origin. Missing required
+binding/origin metadata fails rather than falling back to raw configuration.
+
+Change the actual plan format version so older binaries cannot ignore binding
+semantics. Main's `currentPlanVersion` is 2 at the source snapshot below; use the
+next unused version (currently 3) when implementing. Keep the exact version and
+unknown-field checks in `LoadPlanFromFile`. Optional JSON fields alone are not a
+compatibility strategy. Applying a saved plan uses its captured intent and
+normal saved-plan policy; it does not merge newly edited binding configuration
+into the approved plan.
+
+## Acceptance and failure cases
+
+Implement these as acceptance tests using the stateful test server and existing
+helpers. Cover the applicable DMS/history and `READPLAN` matrices; pure identity
+and format guards also warrant focused unit tests.
+
+| Case | Required evidence |
+| --- | --- |
+| Literal, variable override, lookup, selected/unselected targets | Correct resolved ID and source diagnostics; no detached raw-target values |
+| First adoption, repeat deploy, omitted declaration | Existing object remains managed; no duplicate create; omission does not unbind |
+| Same-ID update, changed-ID declaration, ordinary recreate/rename | Normal update UX; changed-identity error before writes; reviewed adoption lifetime |
+| Numeric spelling, UC/composite IDs, Genie dual surface | Typed duplicates fail across keys; unrelated equal strings do not; no speculative normalization |
+| Missing/forbidden/malformed ID, unknown key/type, child binding | Actionable error, no create fallback or state/WAL/DMS mutation; include deletion or lost access after preview |
+| Multiple adoptions and bound-parent outputs | Correct combined plan, dependencies, child identities and resulting API references |
+| `--select` with adopted and unselected resources | Only selected closure changes; existing ownership conflicts still detected |
+| Plan, no-drift adoption, drift, decline, noninteractive, auto-approve | Complete preview and exact prompt policy; decline/rejection leaves authoritative files/WAL/resources/DMS versions unchanged |
+| Pending/corrupt WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
+| Live plan versus saved plan from a fresh checkout | Identical resolved adoption/actions; no lookup retargeting during apply |
+| Changed features/lineage/serial/WAL/DMS version | Stale rejection before adoption or resource writes, including a race while prompting |
+| Wrong target/workspace/state path on first deploy | Reject even when both lineages are empty; include same host with different workspace routing |
+| Missing metadata and old/new plan versions | Reject incompatible or incomplete intent, not partial application |
+| Sensitive fields, internal IDs, etags and partial failure | Canonical sanitized durable state; normal retry/recovery, no duplicate adoption |
+| Destroy, migration and imperative bind/unbind | No implicit adoption; explicit ownership operations and notices remain usable |
+
+Coverage requiring actual APIs belongs in acceptance tests with `Cloud = true`,
+which also run locally. Verify representative job, pipeline and UC adoption by
+reading their real IDs/configuration and durable state after deploy, retry,
+saved-plan apply and declaration removal. Historical green reports on #7366 or
+imperative-only tests do not establish declarative correctness.
+
+## Integration and review decisions
+
+This document changes no runtime or schema. Keep #4630's configuration ownership
+and #7813's shared imperative foundation; align the missing selected-target,
+identity, snapshot-only recovery, composition and saved-plan contracts before
+implementing a residual adapter. Do not fork either proposal into a competing
+generic engine. Recheck main and both dependencies at their actual merged SHAs.
+
+Maintainer review is requested on adoption rather than permanent pinning
+(including the later-replacement example), the combined confirmation threshold,
+and ownership of those shared seams. Merge of this design is not delivery of
+declarative binding. Runtime implementation, generated schema/Python parity,
+local/cloud tests, CI, implementation review and post-merge validation remain
+separate gates.
+
+## Source snapshot
+
+Main inspected on December 8, 2026:
+[`876076c6cd13b1e4c23cdb9d113f7d3f3bfb8e21`](https://github.com/databricks/cli/tree/876076c6cd13b1e4c23cdb9d113f7d3f3bfb8e21).
+Relevant paths are `bundle/config/mutator/select_target.go`,
+`bundle/config/root.go`, `bundle/phases/initialize.go`,
+`bundle/config/resources.go`, `bundle/direct/dresources/adapter.go`,
+`bundle/direct/dresources/genie_agent.go`, `cmd/bundle/utils/process.go`,
+`bundle/direct/dstate/state.go`, `bundle/phases/bind.go`,
+`bundle/phases/deploy.go`, `bundle/direct/apply.go`,
+`bundle/direct/bundle_plan.go`, `bundle/deployplan/plan.go`, and
+`libs/auth/workspace_id.go`.
+
+Dependency snapshots, not merged contracts: #4630
+[`d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39`](https://github.com/databricks/cli/tree/d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39)
+and #7813
+[`733da284d3db24d5584af36e0a65ef7e6d8abc6a`](https://github.com/databricks/cli/tree/733da284d3db24d5584af36e0a65ef7e6d8abc6a).
