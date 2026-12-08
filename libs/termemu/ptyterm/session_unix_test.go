@@ -763,7 +763,7 @@ func TestHelperTerminalQueries(t *testing.T) {
 	cpr := regexp.MustCompile(`\x1b\[[0-9]+;[0-9]+R`)
 	var got []byte
 	deadline := time.Now().Add(2 * time.Second)
-	for !(osc.Match(got) && cpr.Match(got)) && time.Now().Before(deadline) {
+	for (!osc.Match(got) || !cpr.Match(got)) && time.Now().Before(deadline) {
 		select {
 		case chunk, ok := <-input:
 			if !ok {
