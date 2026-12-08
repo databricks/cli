@@ -3568,6 +3568,65 @@
                   }
                 ]
               },
+              "resources.ServicePrincipal": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "active": {
+                        "description": "Whether the service principal is active. Removing it from the bundle stops managing the flag, and the workspace value is kept.",
+                        "$ref": "#/$defs/bool"
+                      },
+                      "application_id": {
+                        "description": "The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "display_name": {
+                        "description": "The display name of the service principal.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "entitlements": {
+                        "description": "The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. When omitted, the workspace default entitlements are left as they are. Removing the last entitlement stops managing them.",
+                        "$ref": "#/$defs/slice/github.com/databricks/cli/bundle/config/resources.ServicePrincipalEntitlement"
+                      },
+                      "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "display_name"
+                    ],
+                    "markdownDescription": "The service principal resource defines a [workspace service principal](https://docs.databricks.com/api/workspace/serviceprincipals/create), an identity that jobs and pipelines can run as. Jobs can reference its `application_id` in `run_as`, and the bundle creates the service principal before those jobs."
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "resources.ServicePrincipalEntitlement": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "description": "The name of the entitlement.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "value"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "resources.SqlWarehouse": {
                 "oneOf": [
                   {
@@ -4629,6 +4688,11 @@
                       "description": "The Unity Catalog secret definitions for the bundle, where each key is the name of the secret.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Secret",
                       "markdownDescription": "The Unity Catalog secret definitions for the bundle, where each key is the name of the secret. See [secrets](https://docs.databricks.com/dev-tools/bundles/resources.html#secrets)."
+                    },
+                    "service_principals": {
+                      "description": "The service principal definitions for the bundle, where each key is the name of the service principal.",
+                      "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ServicePrincipal",
+                      "markdownDescription": "The service principal definitions for the bundle, where each key is the name of the service principal. See [service_principals](https://docs.databricks.com/dev-tools/bundles/resources.html#service_principals)."
                     },
                     "sql_warehouses": {
                       "description": "The SQL warehouse definitions for the bundle, where each key is the name of the warehouse.",
@@ -24103,6 +24167,20 @@
                     }
                   ]
                 },
+                "resources.ServicePrincipal": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.ServicePrincipal"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
                 "resources.SqlWarehouse": {
                   "oneOf": [
                     {
@@ -24471,6 +24549,20 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.SecretScopePermission"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
+                "resources.ServicePrincipalEntitlement": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.ServicePrincipalEntitlement"
                       }
                     },
                     {

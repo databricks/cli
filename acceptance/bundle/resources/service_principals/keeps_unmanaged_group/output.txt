@@ -1,0 +1,30 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created service_principals.sp1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a group membership outside the bundle
+
+>>> [CLI] service-principals-v2 patch [SP1_ID] --json {"Operations":[{"op":"add","path":"groups","value":[{"value":"[GROUP_ID]"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+
+=== Rename the principal in the bundle
+
+>>> update_file.py databricks.yml test-sp-[UNIQUE_NAME] test-sp-renamed-[UNIQUE_NAME]
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Updated service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== The group membership set outside the bundle is kept
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "test-sp-renamed-[UNIQUE_NAME]",
+  "groups": [
+    "[GROUP_ID]"
+  ]
+}

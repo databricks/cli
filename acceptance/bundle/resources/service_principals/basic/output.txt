@@ -1,0 +1,87 @@
+
+>>> [CLI] bundle validate
+Name: test-service-principal
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+
+Validation OK!
+
+>>> [CLI] bundle validate -o json
+{
+  "sp1": {
+    "display_name": "[acc] sp [UNIQUE_NAME]",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle summary
+Name: test-service-principal
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+Resources:
+  Service Principals:
+    sp1:
+      Name: [acc] sp [UNIQUE_NAME]
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created service_principals.sp1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Verify the create request
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "[acc] sp [UNIQUE_NAME]",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ]
+  }
+}
+
+=== Read the service principal
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "[acc] sp [UNIQUE_NAME]",
+  "active": true,
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ]
+}
+
+=== Plan shows no changes after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle summary
+Name: test-service-principal
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+Resources:
+  Service Principals:
+    sp1:
+      Name: [acc] sp [UNIQUE_NAME]
+
+=== Destroy the service principal
+
+=== Verify the service principal is gone

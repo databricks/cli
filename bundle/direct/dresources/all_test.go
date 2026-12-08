@@ -86,6 +86,10 @@ var testConfig map[string]any = map[string]any{
 		NodeTypeId:       "i3.xlarge",
 	},
 
+	"service_principals": &resources.ServicePrincipal{
+		DisplayName: "my-service-principal",
+	},
+
 	"synced_database_tables": &resources.SyncedDatabaseTable{
 		Name: "main.myschema.my_synced_table",
 	},

@@ -1927,6 +1927,50 @@ resources:
         "value":
           "description": |-
             The secret value to store. Must be a variable reference (e.g. ${var.my_secret}) to prevent plain-text secrets in configuration files.
+    "service_principals":
+      "description": |-
+        The service principal definitions for the bundle, where each key is the name of the service principal.
+      "markdown_description": |-
+        The service principal definitions for the bundle, where each key is the name of the service principal. See [\_](/dev-tools/bundles/resources.md#service_principals).
+      "$type":
+        "markdown_description": |-
+          The service principal resource defines a [workspace service principal](/api/workspace/serviceprincipals/create), an identity that jobs and pipelines can run as. Jobs can reference its `application_id` in `run_as`, and the bundle creates the service principal before those jobs.
+        "markdown_examples": |-
+          The following example creates a service principal and runs a job as it:
+
+          ```yaml
+          resources:
+            service_principals:
+              my_service_principal:
+                display_name: my-service-principal
+                entitlements:
+                  - value: workspace-access
+
+            jobs:
+              my_job:
+                run_as:
+                  service_principal_name: ${resources.service_principals.my_service_principal.application_id}
+          ```
+      "$fields":
+        "active":
+          "description": |-
+            Whether the service principal is active. Removing it from the bundle stops managing the flag, and the workspace value is kept.
+        "application_id":
+          "description": |-
+            The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
+        "display_name":
+          "description": |-
+            The display name of the service principal.
+        "entitlements":
+          "description": |-
+            The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. When omitted, the workspace default entitlements are left as they are. Removing the last entitlement stops managing them.
+          "$fields":
+            "value":
+              "description": |-
+                The name of the entitlement.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
     "sql_warehouses":
       "description": |-
         The SQL warehouse definitions for the bundle, where each key is the name of the warehouse.

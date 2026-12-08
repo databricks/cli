@@ -1,0 +1,13 @@
+bundle:
+  name: test-service-principal
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-sp-$UNIQUE_NAME
+      entitlements:
+        - value: workspace-access
+
+    # Its config lists no entitlements, so an entitlement granted to it out of band is not a change.
+    sp2:
+      display_name: test-sp2-$UNIQUE_NAME

@@ -1,0 +1,15 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# The explicit destroy below is the only one recorded; this only covers a failed run.
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+
+title "Destroy is refused without approval"
+trace musterr $CLI bundle destroy
+
+title "Destroy names the service principal it removes and what is lost"
+trace $CLI bundle destroy --auto-approve

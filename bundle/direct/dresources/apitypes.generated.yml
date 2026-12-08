@@ -80,6 +80,8 @@ secret_scopes: workspace.CreateScope
 
 secrets: catalog.Secret
 
+service_principals: iamv2.ExternalServicePrincipal
+
 sql_warehouses: sql.EditWarehouseRequest
 
 synced_database_tables: database.SyncedDatabaseTable

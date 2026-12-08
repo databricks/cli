@@ -1,0 +1,36 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# The explicit destroy below is the only one recorded; this only covers a failed run.
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+
+JOB_ID=$(read_id.py job1)
+OLD_ID=$(read_id.py sp1)
+
+title "Changing the application ID recreates the service principal, which needs approval"
+trace update_file.py databricks.yml "11111111-1111-1111-1111-111111111111" "22222222-2222-2222-2222-222222222222"
+trace musterr $CLI bundle deploy
+
+title "Approve the recreate"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve
+
+# Registers the new id for the replacements: the principal is recreated under a new one.
+read_id.py sp1 >/dev/null
+
+title "The principal is deleted and created"
+trace print_requests.py //scim/v2/ServicePrincipals
+
+title "The job is updated to the new application ID"
+trace $CLI jobs get "$JOB_ID" | jq -r .settings.run_as.service_principal_name
+
+# The destroy output is not recorded here: the approval text is pinned by destroy_approval.
+title "Destroy deletes the job before the principal"
+rm -f "$OUT_REQUESTS"
+$CLI bundle destroy --auto-approve >/dev/null 2>&1
+trace print_requests.py //jobs/delete //scim/v2/ServicePrincipals
+trace musterr $CLI service-principals-v2 get "$OLD_ID" 2>/dev/null

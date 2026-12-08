@@ -51,6 +51,7 @@ var SupportedResources = map[string]any{
 	"instance_pools":              (*ResourceInstancePool)(nil),
 	"secrets":                     (*ResourceSecret)(nil),
 	"cluster_policies":            (*ResourceClusterPolicy)(nil),
+	"service_principals":          (*ResourceServicePrincipal)(nil),
 
 	// Permissions
 	"jobs.permissions":                    (*ResourcePermissions)(nil),

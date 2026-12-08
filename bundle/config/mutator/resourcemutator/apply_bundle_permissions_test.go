@@ -49,6 +49,9 @@ var unsupportedResources = []string{
 	"internal_immutable_snapshots",
 	"secrets",
 	"cluster_policies",
+
+	// A service principal has no permissions API, so top-level permissions do not apply to it.
+	"service_principals",
 }
 
 func TestApplyBundlePermissions(t *testing.T) {

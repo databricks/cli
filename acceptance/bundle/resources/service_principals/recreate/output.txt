@@ -1,0 +1,76 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created jobs.job1
+Created service_principals.sp1
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Changing the application ID recreates the service principal, which needs approval
+
+>>> update_file.py databricks.yml [UUID][0] [UUID][1]
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+
+This action will result in the deletion or recreation of the following service principals.
+A service principal removed from the workspace stops authenticating, and every job, pipeline or
+other resource that runs as it fails. A recreated service principal also loses the group
+memberships, roles and entitlements given to it outside the bundle, and gets a new application ID:
+  recreate resources.service_principals.sp1
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 1 uploaded, 0 deleted
+
+=== Approve the recreate
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+
+This action will result in the deletion or recreation of the following service principals.
+A service principal removed from the workspace stops authenticating, and every job, pipeline or
+other resource that runs as it fails. A recreated service principal also loses the group
+memberships, roles and entitlements given to it outside the bundle, and gets a new application ID:
+  recreate resources.service_principals.sp1
+Recreated service_principals.sp1
+Updated jobs.job1
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
+
+=== The principal is deleted and created
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "applicationId": "[UUID][1]",
+    "displayName": "test-sp-[UNIQUE_NAME]"
+  }
+}
+
+=== The job is updated to the new application ID
+
+>>> [CLI] jobs get [JOB1_ID]
+[UUID][1]
+
+=== Destroy deletes the job before the principal
+
+>>> print_requests.py //jobs/delete //scim/v2/ServicePrincipals
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": [JOB1_ID]
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID_2]"
+}

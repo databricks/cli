@@ -1,0 +1,52 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created service_principals.sp1
+Created service_principals.sp2
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change sp1 out of band, and grant sp2 an entitlement its config does not list
+
+>>> [CLI] service-principals-v2 patch [SP1_ID] --json {"Operations":[{"op":"replace","path":"displayName","value":"renamed-out-of-band"},{"op":"replace","path":"entitlements","value":[{"value":"workspace-access"},{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+
+>>> [CLI] service-principals-v2 patch [SP2_ID] --json {"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+
+=== Plan updates sp1 and leaves sp2 unchanged
+
+>>> [CLI] bundle plan
+update service_principals.sp1
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "active": "skip",
+  "application_id": "skip",
+  "display_name": "update",
+  "entitlements[value='allow-cluster-create']": "update"
+}
+
+=== Redeploy restores the configured values of sp1
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Updated service_principals.sp1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "test-sp-[UNIQUE_NAME]",
+  "active": true,
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ]
+}
+
+=== Plan shows no changes after the redeploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

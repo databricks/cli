@@ -1,0 +1,10 @@
+backend_defaults:
+  # The backend generates the application ID unless the bundle sets one (Entra ID on Azure).
+  - field: application_id
+  # Omitted active means "not managed", so the backend value is kept.
+  - field: active
+
+recreate_on_changes:
+  # The API cannot change the application ID, so a change recreates the principal.
+  - field: application_id
+    reason: immutable
