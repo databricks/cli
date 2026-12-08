@@ -1,0 +1,8 @@
+# Commands get their workspace client from cmd/root, which retries a GET answered with 500, 502 or
+# 504 that the SDK does not retry itself.
+for status in 500 502 504; do
+    title "A GET answered with $status once is retried"
+    fault.py "GET /api/2.1/clusters/list" $status 0 1
+    trace $CLI clusters list
+    trace print_requests.py --get //clusters/list --del-field headers --oneline
+done
