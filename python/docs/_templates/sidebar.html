@@ -1,0 +1,18 @@
+<form class="docs-search" action="{{ pathto('search') }}" method="get" role="search">
+  <label for="docs-search">Search documentation</label>
+  <div>
+    <input id="docs-search" type="search" name="q" placeholder="Class, field, or topic" required>
+    <button type="submit">Search</button>
+  </div>
+</form>
+{% set navigation = toctree(collapse=True, includehidden=True, maxdepth=2) %}
+<nav class="desktop-navigation" aria-label="Documentation">
+  {{ navigation }}
+</nav>
+<details class="mobile-navigation">
+  <summary>Browse documentation</summary>
+  <nav aria-label="Documentation">
+    {{ navigation }}
+  </nav>
+</details>
+<a class="index-link" href="{{ pathto('genindex') }}">Index by name →</a>

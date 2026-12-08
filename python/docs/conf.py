@@ -6,11 +6,12 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.append(os.path.abspath(".."))
-sys.path.append(os.path.abspath("ext"))
+docs_path = Path(__file__).resolve().parent
+sys.path.insert(0, str(docs_path.parent))
+sys.path.insert(0, str(docs_path / "ext"))
 
 
 project = "databricks-bundles"
@@ -27,27 +28,31 @@ extensions = [
     "autodoc_databricks_bundles",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
+    "sphinx.ext.doctest",
     "sphinx.ext.intersphinx",
 ]
 
 autodoc_typehints = "signature"
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "__generated__"]
+exclude_patterns = ["_build", "_output", "Thumbs.db", ".DS_Store", "__generated__"]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = "alabaster"
-html_static_path = ["images"]
+html_static_path = ["images", "_static"]
+html_css_files = ["pydabs.css"]
+html_favicon = "images/favicon.svg"
+html_title = "PyDABs — Python for Declarative Automation Bundles"
+html_sidebars = {"**": ["sidebar.html"]}
 html_theme_options = {
-    "logo": "databricks-logo.svg",
     "github_user": "databricks",
-    "github_repo": "databricks-bundles",
+    "github_repo": "cli",
     "description": "databricks-bundles: Python support for Declarative Automation Bundles",
     "fixed_sidebar": "true",
     "logo_text_align": "center",
-    "github_button": "true",
+    "github_button": "false",
     "show_related": "true",
     "sidebar_collapse": "true",
 }

@@ -155,6 +155,10 @@ def process_signature(app, what, name, obj, options, signature, return_annotatio
         return "", ""
 
     if what in ("decorator", "method", "function"):
+        if name.startswith("databricks.bundles.core.") and (
+            overloads := typing.get_overloads(obj)
+        ):
+            obj = overloads[0]
         sig = sphinx_inspect.signature(obj)
 
         # do not simplify variables in core signatures because they matter
@@ -220,9 +224,18 @@ def simplify_from_dict_sig(sig: Signature):
     )
 
 
+documentation_link_replacements = {
+    "https://docs.databricks.com/jobs.html#parameter-variables": "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
+    "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+    "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto": "",
+}
+
+
 def process_docstring(app, what, name, obj, options, lines):
     for i in range(len(lines)):
         line = lines[i]
+        for source, target in documentation_link_replacements.items():
+            line = line.replace(source, target)
 
         lines[i] = re.sub(
             # turn markdown links into reST links
@@ -303,18 +316,8 @@ def skip_member(app, what, name, obj, skip, options):
 
 
 def setup(app: Sphinx) -> ExtensionMetadata:
-    import databricks.bundles.core
-    import databricks.bundles.jobs
-
     # disable support for overloads, because Sphinx doesn't handle them well
     disable_sphinx_overloads()
-
-    # instead, select the first overload manually
-    for tpe in _ResourceType.all():
-        mutator_fn = getattr(databricks.bundles.core, tpe.singular_name + "_mutator")
-        overloads = typing.get_overloads(mutator_fn)
-
-        setattr(databricks.bundles.core, tpe.singular_name + "_mutator", overloads[0])
 
     app.setup_extension("sphinx.ext.autodoc")
 

@@ -19,12 +19,13 @@ class ResourceMutator(Generic[_T]):
 
         .. code-block:: yaml
 
-            experimental:
-                python:
-                    mutators:
-                    - "resources:my_job_mutator"
+            python:
+                mutators:
+                - "resources:my_job_mutator"
 
         .. code-block:: python
+
+            from dataclasses import replace
 
             from databricks.bundles.core import Bundle, job_mutator
             from databricks.bundles.jobs import Job

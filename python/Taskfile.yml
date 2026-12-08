@@ -65,7 +65,9 @@ tasks:
     generates:
       - docs/_output/**
     cmds:
+      - "uv run --python 3.12 --frozen python -m pytest docs/tests"
       - "uv run --python 3.12 --frozen sphinx-build docs docs/_output --show-traceback --nitpicky --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen sphinx-build -b doctest docs docs/_output/doctest --show-traceback --fresh-env --keep-going -W"
 
   pydabs-codegen:
     desc: Run pydabs codegen
@@ -76,7 +78,7 @@ tasks:
       - ../bundle/schema/jsonschema.json
     generates:
       - databricks/bundles/**
-      - docs/index.rst
+      - docs/reference.rst
       - docs/databricks.bundles.*.rst
     cmds:
       - |

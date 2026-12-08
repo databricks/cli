@@ -5,7 +5,7 @@ generated code. Driven by scanning the output tree, not RESOURCE_NAMESPACE.
 
 The doc structure lives in the *.rst.tmpl templates so it can be reviewed
 separately from this code: doc_page.rst.tmpl (one page per resource) and
-doc_index.rst.tmpl (the index prose header + generated toctree)."""
+doc_reference.rst.tmpl (the reference prose header + generated toctree)."""
 
 from pathlib import Path
 from string import Template
@@ -24,7 +24,7 @@ def _load_template(name: str) -> Template:
 
 
 _PAGE_TEMPLATE = _load_template("doc_page.rst.tmpl")
-_INDEX_TEMPLATE = _load_template("doc_index.rst.tmpl")
+_REFERENCE_TEMPLATE = _load_template("doc_reference.rst.tmpl")
 
 
 def _title(namespace: str) -> str:
@@ -59,6 +59,6 @@ def write_docs(output: str):
         packages.get_root_package(ns) for ns in namespaces
     ]
     toctree = "\n".join(f"   {entry}" for entry in entries)
-    (docs / "index.rst").write_text(_INDEX_TEMPLATE.substitute(toctree=toctree))
+    (docs / "reference.rst").write_text(_REFERENCE_TEMPLATE.substitute(toctree=toctree))
 
     print(f"Writing {len(namespaces) + 1} doc pages into {docs}")

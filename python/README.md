@@ -5,15 +5,16 @@ Python for Declarative Automation Bundles extends [Declarative Automation Bundle
 - Dynamically create jobs and pipelines using metadata.
 - Modify jobs and pipelines defined in YAML or Python during bundle deployment.
 
-Documentation is available at https://docs.databricks.com/dev-tools/cli/databricks-cli.html.
+Start with [Bundle configuration in Python](https://docs.databricks.com/aws/en/dev-tools/bundles/python).
 
-Reference documentation is available at https://databricks.github.io/cli/python/
+The [Python bundles documentation](https://databricks.github.io/cli/python/) includes
+getting-started guides, resource examples, and the complete Python API reference.
 
 ## Getting started
 
 To use `databricks-bundles`, you must first:
 
-1. Install the [Databricks CLI](https://github.com/databricks/cli), version 1.30.0 or above
+1. Install the [Databricks CLI](https://github.com/databricks/cli), version 0.275.0 or above
 2. Authenticate to your Databricks workspace if you have not done so already:
 
    ```bash

@@ -1,0 +1,24 @@
+{% extends "!layout.html" %}
+
+{% block header %}
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="{{ pathto('index') }}" aria-label="PyDABs documentation home">
+      <img src="{{ pathto('_static/databricks-logo.svg', resource=True) }}" alt="Databricks" width="150" height="24">
+      <span>Python bundles</span>
+    </a>
+    <nav aria-label="Top navigation">
+      <a href="{{ pathto('getting-started') }}">Get started</a>
+      <a href="{{ pathto('reference') }}">API reference</a>
+      <a href="https://github.com/databricks/cli/tree/main/python">GitHub</a>
+    </nav>
+  </div>
+</header>
+{% endblock %}
+
+{% block document %}
+<div id="main-content" class="content-column" tabindex="-1">
+  {{ super() }}
+</div>
+{% endblock %}
