@@ -73,6 +73,7 @@ resources.model_provider_services.*.config.gemini_enterprise.direct.region	strin
 resources.model_provider_services.*.config.gemini_enterprise.direct.service_credential	*catalog.ModelProviderServiceConfigServiceCredential	ALL
 resources.model_provider_services.*.config.gemini_enterprise.direct.service_credential.name	string	ALL
 resources.model_provider_services.*.config.inference_table	*catalog.InferenceTableConfig	ALL
+resources.model_provider_services.*.config.inference_table.disabled	bool	ALL
 resources.model_provider_services.*.config.inference_table.is_deleted	bool	ALL
 resources.model_provider_services.*.config.inference_table.parent	string	ALL
 resources.model_provider_services.*.config.inference_table.table	string	ALL

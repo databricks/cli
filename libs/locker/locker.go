@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -147,21 +148,6 @@ func (locker *Locker) checkHolder(activeLockState *LockState) error {
 	return nil
 }
 
-// idempotent function since overwrite is set to true
-func (locker *Locker) Write(ctx context.Context, pathToFile string, content []byte) error {
-	if !locker.Active {
-		return errors.New("failed to put file. deploy lock not held")
-	}
-	return locker.filer.Write(ctx, pathToFile, bytes.NewReader(content), filer.OverwriteIfExists, filer.CreateParentDirectories)
-}
-
-func (locker *Locker) Read(ctx context.Context, path string) (io.ReadCloser, error) {
-	if !locker.Active {
-		return nil, errors.New("failed to get file. deploy lock not held")
-	}
-	return locker.filer.Read(ctx, path)
-}
-
 func (locker *Locker) Lock(ctx context.Context, isForced bool) error {
 	err := locker.lock(ctx, isForced)
 	if err != nil {
@@ -232,7 +218,7 @@ func (locker *Locker) writeLock(ctx context.Context, buf []byte, isForced bool) 
 	// transient error did create the file, the retry fails with fs.ErrExist and
 	// assertLockHeld tells whether the lock is ours. That holds for a connection cut
 	// mid-response ("unexpected EOF") too, so this uses the wider check meant for reads.
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		return struct{}{}, locker.filer.Write(ctx, LockFileName, bytes.NewReader(buf), filer.CreateParentDirectories)
 	})
 	return err
@@ -391,7 +377,7 @@ func (locker *Locker) removeStaleLock(ctx context.Context) bool {
 		deleteOnce = func(ctx context.Context) error { return deleteFiler.Delete(ctx, LockFileName) }
 	}
 	sentDelete := false
-	_, err := retry.With(ctx, isRetriableStaleLockError, func() (struct{}, error) {
+	_, err := retry.With(ctx, isRetriableStaleLockError, func(context.Context) (struct{}, error) {
 		activeLockState, err := locker.GetActiveLockState(ctx)
 		if err != nil {
 			return struct{}{}, err
@@ -450,7 +436,7 @@ func CreateLocker(user, targetDir string, w *databricks.WorkspaceClient) (*Locke
 	}
 
 	locker := &Locker{
-		filer:          retry.Filer(filer),
+		filer:          retryfiler.New(filer),
 		deleteLockOnce: deleteLockOnce,
 
 		TargetDir: targetDir,

@@ -1,0 +1,17 @@
+use_home home
+gate true
+trace $CLI aitools auto-install enable
+
+# The install fails on its last skill after writing the others: it records
+# the skills it finished, and the version stays marked as installing.
+title "the first install fails part-way: an HTTP 500 on the last skill's file"
+trace $CLI current-user me > /dev/null
+trace cursor_skills
+trace auto_install_state
+
+title "the user can still remove what the failed install left"
+uninstall_code=0
+trace $CLI aitools uninstall --scope=global || uninstall_code=$?
+echo "uninstall exit code: $uninstall_code"
+trace cursor_skills
+trace agent_skills .databricks/aitools

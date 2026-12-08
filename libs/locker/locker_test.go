@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/url"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,9 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/retry/retryfiler"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -264,7 +268,7 @@ func TestStaleLockRemovalKeepsLockTakenBeforeRetry(t *testing.T) {
 	f := &deleteThenTimeoutFiler{Filer: local, afterDelete: func() {
 		require.NoError(t, other.Lock(ctx, false))
 	}}
-	second := newTestLocker(t, retry.Filer(f))
+	second := newTestLocker(t, retryfiler.New(f))
 	second.ReleasedLocksPath = released
 	err = second.Lock(ctx, false)
 	require.ErrorContains(t, err, "deploy lock acquired by tester")
@@ -285,7 +289,7 @@ func TestStaleLockRemovalSendsOneDelete(t *testing.T) {
 	// The delete times out and may land later, so it is not sent again: a second delete could
 	// remove a lock taken after the first one landed. The lock stays and Lock names its holder.
 	f := &deleteFailingFiler{Filer: local}
-	second := newTestLocker(t, retry.Filer(f))
+	second := newTestLocker(t, retryfiler.New(f))
 	second.ReleasedLocksPath = released
 	err = second.Lock(ctx, false)
 	require.ErrorContains(t, err, "deploy lock acquired by tester")
@@ -355,4 +359,84 @@ func TestPendingDeleteWindowStartsWhenUnlockDeleteFails(t *testing.T) {
 	second.ReleasedLocksPath = released
 	require.ErrorContains(t, second.Lock(ctx, false), "deploy lock acquired by tester")
 	assert.Equal(t, 0, f.deletes)
+}
+
+func TestUnlockFailsWhenLockFileIsGone(t *testing.T) {
+	ctx := t.Context()
+	local, err := filer.NewLocalClient(t.TempDir())
+	require.NoError(t, err)
+	locker := newTestLocker(t, local)
+	require.NoError(t, locker.Lock(ctx, false))
+	require.NoError(t, local.Delete(ctx, LockFileName))
+
+	err = locker.Unlock(ctx)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestUnlockAllowsLockFileNotExist(t *testing.T) {
+	ctx := t.Context()
+	local, err := filer.NewLocalClient(t.TempDir())
+	require.NoError(t, err)
+	locker := newTestLocker(t, local)
+	require.NoError(t, locker.Lock(ctx, false))
+	assert.True(t, locker.Active)
+	require.NoError(t, local.Delete(ctx, LockFileName))
+
+	require.NoError(t, locker.Unlock(ctx, AllowLockFileNotExist))
+	assert.False(t, locker.Active)
+}
+
+// The stored lock carries the holder's own state, and after Unlock a locker that was refused takes
+// the lock with its state.
+func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
+	ctx := t.Context()
+	local, err := filer.NewLocalClient(t.TempDir())
+	require.NoError(t, err)
+	holder := newTestLocker(t, local)
+	other := newTestLocker(t, local)
+
+	require.NoError(t, holder.Lock(ctx, false))
+	assert.True(t, holder.Active)
+	require.ErrorContains(t, other.Lock(ctx, false), "deploy lock acquired by tester")
+	assert.False(t, other.Active)
+
+	// Read after the refusal, through the refused locker: the refused attempt left the lock as it was.
+	state, err := other.GetActiveLockState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, holder.State.ID, state.ID)
+	assert.True(t, holder.State.AcquisitionTime.Equal(state.AcquisitionTime))
+	assert.NotEqual(t, other.State.ID, state.ID)
+
+	require.NoError(t, holder.Unlock(ctx))
+	assert.False(t, holder.Active)
+	state, err = other.GetActiveLockState(ctx)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Nil(t, state)
+
+	require.NoError(t, other.Lock(ctx, false))
+	assert.True(t, other.Active)
+	state, err = holder.GetActiveLockState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, other.State.ID, state.ID)
+	assert.True(t, other.State.AcquisitionTime.Equal(state.AcquisitionTime))
+}
+
+// Two lockers for the same user and directory, as two deploys by one user create, must not share an
+// ID: the holder check tells them apart only by ID.
+func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
+	// CreateLocker sends no request, but building the client probes the host for its config; with no
+	// server there, that probe waits out the SDK's retries.
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	first, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+	second, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, first.State.ID, second.State.ID)
+	assert.False(t, first.Active)
+	assert.Equal(t, "tester", second.State.User)
 }

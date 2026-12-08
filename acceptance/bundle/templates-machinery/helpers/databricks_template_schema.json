@@ -1,0 +1,8 @@
+{
+    "properties": {
+        "helper": {
+            "type": "string",
+            "description": "Helper to render"
+        }
+    }
+}

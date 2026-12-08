@@ -1,5 +1,5 @@
 
->>> errcode [CLI] bundle deploy --force-lock
+>>> musterr [CLI] bundle deploy --force-lock
 Warning: required field "git_provider" is not set
   at resources.jobs.foo.git_source
   in databricks.yml:12:9
@@ -14,5 +14,3 @@ API message: git_source.git_provider must be one of: github,gitlab,bitbucketclou
 
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
-
-Exit code: 1

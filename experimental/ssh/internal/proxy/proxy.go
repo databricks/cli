@@ -95,7 +95,7 @@ const (
 // of the stream. A peer whose own receiving loop is wedged reads without ever acknowledging, and
 // waiting for it indefinitely outlives the ssh client that spawned us - on the server side it also
 // pins sshd and a client slot, which is what keeps the compute alive. The tail is at most one
-// replay window and acknowledgements are sent every proxyAckInterval, so this only expires when the
+// replay window and acknowledgments are sent every proxyAckInterval, so this only expires when the
 // peer has genuinely stopped delivering. Long enough to cover a reattach that lands right at EOF.
 // A var so tests can shorten it.
 var proxyEOFDrainTimeout = proxyResumeGrace
@@ -121,7 +121,7 @@ type resumeState struct {
 	// it cannot dial, so it waits here for the client's inbound reattach request. Buffered so a
 	// client that reattaches before this side has noticed the drop is picked up rather than missed.
 	resumed chan *websocket.Conn
-	// Signalled by the receiving loop once it has stopped delivering, so a reattach can report a
+	// Signaled by the receiving loop once it has stopped delivering, so a reattach can report a
 	// delivered count that cannot move under it. Server side only, and buffered for the same
 	// reason as resumed.
 	parked chan struct{}
@@ -155,7 +155,7 @@ type handoverCoordination struct {
 	// Shared between the handover initiator and the receiving loop.
 	ctx context.Context
 	// Used by the receiving loop to signal about the closure of the current connection to the handover initiator.
-	// After signalling, the receiving loop will block until connSwapped channel is signaled.
+	// After signaling, the receiving loop will block until connSwapped channel is signaled.
 	connClosed chan error
 	// Used by the handover initiator to signal the receiving loop that it's safe to start reading from the new connection.
 	connSwapped chan struct{}
@@ -302,10 +302,10 @@ func (pc *proxyConnection) start(ctx context.Context, src io.ReadCloser, dst io.
 		return errors.Join(err, errReceivingLoopStopped)
 	})
 	g.Go(func() error {
-		// Wait for the context to be cancelled. There can be multiple reasons:
+		// Wait for the context to be canceled. There can be multiple reasons:
 		// - Sending loop finished (e.g. EOF from source)
 		// - Receiving loop finished (e.g. connection closed)
-		// - Parent context cancelled
+		// - Parent context canceled
 		// Both loops can still be stuck on conn.ReadMessage or src.Read and won't notice context cancellation,
 		// so we close the connection and the source (sshd stdout pipe or ssh client stdio) to unblock them.
 		<-gCtx.Done()
@@ -570,7 +570,7 @@ func (pc *proxyConnection) runReceivingLoop(ctx context.Context, dst io.Writer) 
 			if finished || (!pc.resumable() && (errors.Is(err, io.EOF) || websocket.IsCloseError(err, websocket.CloseNormalClosure))) {
 				return errors.Join(errProxyEOF, err)
 			}
-			// A read that fails once our own context is cancelled is the teardown, not a drop:
+			// A read that fails once our own context is canceled is the teardown, not a drop:
 			// start's context watcher closes the connection to unblock this very read, and
 			// only after the context is done, so cancellation is always visible here first.
 			// Neither branch below fits - a reattach would warn the user about a drop on every
@@ -676,7 +676,7 @@ func (pc *proxyConnection) initiateHandover(ctx context.Context) error {
 	defer pc.handoverState.Store(nil)
 
 	// Create a new websocket connection by sending an /ssh?id=<connID> request to the server.
-	// When server realises it's an ID of an existing connection, it will start AcceptHandover process.
+	// When server realizes it's an ID of an existing connection, it will start AcceptHandover process.
 	newConn, err := pc.createWebsocketConnection(handoverCtx, DialRequest{
 		ConnID:        pc.connID,
 		ResumeCapable: pc.resumable(),

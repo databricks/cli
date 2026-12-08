@@ -4,6 +4,7 @@ package feature_engineering
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/spf13/cobra"
@@ -594,7 +596,6 @@ func newCreateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&createMaterializationSetReq.RequestId, "request-id", createMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&createMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", createMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "create-materialization-set"
 	cmd.Short = `Create a materialization set.`
@@ -2162,6 +2163,8 @@ func newTriggerMaterializationSet() *cobra.Command {
 
 	cmd.Flags().Var(&triggerMaterializationSetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	var materializationTimeParam string
+	cmd.Flags().StringVar(&materializationTimeParam, "materialization-time", materializationTimeParam, `Time used to evaluate feature values.`)
 	cmd.Flags().StringVar(&triggerMaterializationSetReq.RequestId, "request-id", triggerMaterializationSetReq.RequestId, `Idempotency token in UUID format.`)
 
 	cmd.Use = "trigger-materialization-set MATERIALIZATION_SET_ID"
@@ -2222,6 +2225,16 @@ func newTriggerMaterializationSet() *cobra.Command {
 			}
 		}
 		triggerMaterializationSetReq.MaterializationSetId = args[0]
+
+		if materializationTimeParam != "" {
+			materializationTimeBytes := []byte(fmt.Sprintf("\"%s\"", materializationTimeParam))
+			var materializationTimeField sdktime.Time
+			err = json.Unmarshal(materializationTimeBytes, &materializationTimeField)
+			if err != nil {
+				return fmt.Errorf("invalid MATERIALIZATION_TIME: %s", materializationTimeParam)
+			}
+			triggerMaterializationSetReq.MaterializationTime = &materializationTimeField
+		}
 
 		// Determine which mode to execute based on flags.
 		switch {
@@ -2528,7 +2541,6 @@ func newUpdateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&updateMaterializationSetReq.RequestId, "request-id", updateMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&updateMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", updateMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "update-materialization-set MATERIALIZATION_SET_ID UPDATE_MASK"
 	cmd.Short = `Update a materialization set.`

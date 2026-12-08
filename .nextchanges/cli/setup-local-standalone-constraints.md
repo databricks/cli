@@ -1,0 +1,1 @@
+* `databricks environments setup-local` now warns when it replaces the `constraint-dependencies` you wrote in `[tool.uv]` outside a uv workspace, and names the pins it removes. ([#8499](https://github.com/databricks/cli/pull/8499))

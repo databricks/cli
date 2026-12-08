@@ -1,5 +1,5 @@
 
->>> errcode [CLI] bundle deploy -q
+>>> musterr [CLI] bundle deploy -q
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/resources.json (403 INJECTED)
 
@@ -9,8 +9,12 @@ API error_code: INJECTED
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-Exit code: 1
+=== The created job exists despite the state-upload failure
+
+>>> [CLI] jobs list --name my-job -o json
+1
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...

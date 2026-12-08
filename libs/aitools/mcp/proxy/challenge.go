@@ -47,15 +47,15 @@ type SignInRequest struct {
 
 // SignInFunc runs the sign-in for the authenticate tool and waits for it. It reports alreadySignedIn when the caller
 // needed no sign-in, and urlShown when the sign-in page's URL was printed, which is so even when the wait is then
-// cancelled. Its error is the answer's text.
+// canceled. Its error is the answer's text.
 type SignInFunc func(ctx context.Context, req SignInRequest) (alreadySignedIn, urlShown bool, err error)
 
 // Recorder receives the proxy's telemetry events. The command implements it, so the proxy does not
 // build telemetry events itself.
 type Recorder interface {
 	// SignInPrompted runs after the wait of an authenticate call that showed the sign-in page: one it opened, or one an
-	// earlier cancelled call opened, which the user may still have open. signedIn reports whether the credential became
-	// ACTIVE. A retry after a cancelled call reports its own outcome.
+	// earlier canceled call opened, which the user may still have open. signedIn reports whether the credential became
+	// ACTIVE. A retry after a canceled call reports its own outcome.
 	SignInPrompted(ctx context.Context, signedIn bool)
 }
 
@@ -93,12 +93,12 @@ type signInHooks struct {
 	stderr io.Writer
 
 	// turn is held by the authenticate call whose sign-in runs, so that the calls run one at a time. It has room for one
-	// call. A call waits for it under its own context (see acquire). pageCancelled is read and written under it.
+	// call. A call waits for it under its own context (see acquire). pageCanceled is read and written under it.
 	turn chan struct{}
-	// pageCancelled means the last attempt showed the sign-in page and the client cancelled it before the sign-in
+	// pageCanceled means the last attempt showed the sign-in page and the client canceled it before the sign-in
 	// completed. The user may still be on that page, so the next attempt does not open it again. It is guarded by turn,
 	// not by stateMu.
-	pageCancelled bool
+	pageCanceled bool
 
 	// stateMu guards the fields below. It is held only briefly, so an answer to a request is not held up by a sign-in.
 	stateMu sync.Mutex
@@ -492,8 +492,8 @@ func (h *signInHooks) signInRequired(id json.RawMessage) []byte {
 	return toolResult(id, text, true)
 }
 
-// authenticate runs the sign-in and answers the tool call. The page opens unless the last attempt was cancelled while its
-// page was showing (see pageCancelled). With a progressToken, each poll is reported through notify.
+// authenticate runs the sign-in and answers the tool call. The page opens unless the last attempt was canceled while its
+// page was showing (see pageCanceled). With a progressToken, each poll is reported through notify.
 func (h *signInHooks) authenticate(ctx context.Context, id, progressToken json.RawMessage, notify func([]byte)) [][]byte {
 	p := &poller{token: progressToken, label: h.c.Label, notify: notify}
 	if !h.acquire(ctx, p.report) {
@@ -501,7 +501,7 @@ func (h *signInHooks) authenticate(ctx context.Context, id, progressToken json.R
 	}
 	defer h.release()
 
-	// A call that the client cancelled leaves the logout answer to the next call.
+	// A call that the client canceled leaves the logout answer to the next call.
 	h.stateMu.Lock()
 	stillChallenged := h.stillChallenged && ctx.Err() == nil
 	if stillChallenged {
@@ -517,7 +517,7 @@ func (h *signInHooks) authenticate(ctx context.Context, id, progressToken json.R
 		return nil
 	}
 
-	open := !h.pageCancelled
+	open := !h.pageCanceled
 	alreadySignedIn, urlShown, err := h.c.SignIn(ctx, SignInRequest{
 		Open: open,
 		Progress: func(pageURL string) {
@@ -530,7 +530,7 @@ func (h *signInHooks) authenticate(ctx context.Context, id, progressToken json.R
 	if !alreadySignedIn && urlShown {
 		h.c.Recorder.SignInPrompted(ctx, err == nil)
 	}
-	h.pageCancelled = urlShown && err != nil && ctx.Err() != nil
+	h.pageCanceled = urlShown && err != nil && ctx.Err() != nil
 	h.stateMu.Lock()
 	h.alreadySignedIn = err == nil && alreadySignedIn
 	if err == nil {
@@ -539,7 +539,7 @@ func (h *signInHooks) authenticate(ctx context.Context, id, progressToken json.R
 	}
 	h.stateMu.Unlock()
 	if ctx.Err() != nil {
-		// A cancelled request is not answered.
+		// A canceled request is not answered.
 		return nil
 	}
 	switch {
@@ -568,7 +568,7 @@ type poller struct {
 	polls  int
 }
 
-// report sends the progress of the next poll. A poll that fires after the client cancelled the call reports nothing for it.
+// report sends the progress of the next poll. A poll that fires after the client canceled the call reports nothing for it.
 func (p *poller) report(ctx context.Context, pageURL string) {
 	if len(p.token) == 0 || ctx.Err() != nil {
 		return
@@ -587,7 +587,7 @@ func (h *signInHooks) stillChallengedText() string {
 // acquire takes the turn that lets an authenticate call run its sign-in. While the call waits for the turn, it reports
 // progress every queueProgressInterval, so that a client does not give up on it, and it returns false when ctx is done
 // first. A call whose ctx is done once it has the turn gives the turn back and returns false, so a call the client
-// cancelled before its own attempt starts touches no state.
+// canceled before its own attempt starts touches no state.
 func (h *signInHooks) acquire(ctx context.Context, report func(ctx context.Context, pageURL string)) bool {
 	ticker := time.NewTicker(queueProgressInterval)
 	defer ticker.Stop()

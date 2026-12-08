@@ -85,8 +85,7 @@ func TestRunImagePushTagsAndPushesLocalImage(t *testing.T) {
 		"Now you can set `environment.unity_catalog_image = main.training.cuda:13.4.1` in your YAML config and create a workload with `databricks air run -f config.yaml`.\n",
 		stdout.String(),
 	)
-	stderrLines := strings.Split(stderr.String(), "\n")
-	assert.Equal(t, "Warning: This feature is in Preview. APIs may change, and the workspace must enable the Preview features.", stderrLines[0])
+	assert.NotContains(t, stderr.String(), "Preview")
 	assert.Contains(t, stderr.String(), "Pushed image")
 }
 
@@ -160,9 +159,18 @@ func TestDARLimitationsURL(t *testing.T) {
 		cloud environment.Cloud
 		want  string
 	}{
-		{cloud: environment.CloudAWS, want: "https://docs.databricks.com/aws/en/artifact-registry/#limitations"},
-		{cloud: environment.CloudAzure, want: "https://learn.microsoft.com/azure/databricks/artifact-registry/#limitations"},
-		{cloud: environment.CloudGCP, want: "https://docs.databricks.com/gcp/en/artifact-registry/#limitations"},
+		{
+			cloud: environment.CloudAWS,
+			want:  "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations",
+		},
+		{
+			cloud: environment.CloudAzure,
+			want:  "https://learn.microsoft.com/azure/databricks/artifact-registry/?accept=text/markdown#limitations",
+		},
+		{
+			cloud: environment.CloudGCP,
+			want:  "https://docs.databricks.com/gcp/en/artifact-registry/index.md#limitations",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.cloud), func(t *testing.T) {

@@ -35,8 +35,6 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
-Exit code: 1
-
 >>> print_requests.py //lakeview/dashboards
 {
   "method": "PATCH",
@@ -108,8 +106,6 @@ before proceeding with the deployment.
 To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
-
-Exit code: 1
 
 >>> print_requests.py //lakeview/dashboards
 

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/flags"
 )
 
@@ -19,20 +19,20 @@ var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
-func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
-	p := tea.NewProgram(m,
+func (c *cmdIO) runTUI(ctx context.Context, m tea.Model) (tea.Model, error) {
+	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
-		tea.WithOutput(c.err),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY)),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
-	)
+	}
+	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
+	// doesn't fire on pipe-backed streams. It must be set up front: Run
+	// renders the first frame before any sent message arrives.
+	opts = append(opts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	p := NewTeaProgram(m, c.in, c.err, nil, opts...)
 	c.acquireTeaProgram(p)
 	defer c.releaseTeaProgram()
-	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
-	// doesn't fire on pipe-backed streams. Nil in production.
-	if c.teaWindowSize != nil {
-		go p.Send(*c.teaWindowSize)
-	}
 	return p.Run()
 }
 
@@ -63,12 +63,42 @@ type cmdIO struct {
 	teaDone    chan struct{}
 
 	// teaWindowSize, when non-nil, is delivered to the tea.Program before any
-	// user input is processed. Populated only by NewTestIO so pipe-backed
-	// test runs receive a synthetic WindowSizeMsg.
+	// user input is processed. Set by NewTestIO and SetupTest so pipe-backed
+	// test runs receive a synthetic WindowSizeMsg; nil in production.
 	teaWindowSize *tea.WindowSizeMsg
+
+	// errWriter caches the wrapper LogString writes through; see stderrWriter.
+	errWriter atomic.Pointer[stderrWrapper]
+}
+
+// stderrWrapper holds the writer stderrWriter caches. Interfaces can't be
+// stored in an atomic.Pointer directly.
+type stderrWrapper struct {
+	w io.Writer
+}
+
+// stderrWriter returns err wrapped to match its color support. Color follows
+// the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
+// Capabilities don't change over the cmdIO's life, so the wrapper is built on
+// first use and kept. Two concurrent first callers build equivalent wrappers
+// and one wins; this avoids a lock on every LogString call.
+func (c *cmdIO) stderrWriter() io.Writer {
+	if w := c.errWriter.Load(); w != nil {
+		return w.w
+	}
+	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY).Writer(c.err)}
+	c.errWriter.CompareAndSwap(nil, w)
+	return c.errWriter.Load().w
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,
@@ -83,32 +113,6 @@ func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, er
 func IsPromptSupported(ctx context.Context) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsPrompt()
-}
-
-// IsLinePromptSupported reports whether a plain-text line prompt ([Ask]) can
-// be shown and answered: stdin, stdout and stderr are terminals, this process
-// is in the terminal's foreground process group (a background job that reads
-// it is stopped), and no goroutine reads stdin in the background (see
-// [MarkStdinReadInBackground]). Unlike IsPromptSupported, it does not depend
-// on TERM=dumb or an MSYS2 pty pipe, which only matter for the TUI prompts.
-func IsLinePromptSupported(ctx context.Context) bool {
-	c := fromContext(ctx)
-	if !c.capabilities.SupportsLinePrompt() || stdinReadInBackground.Load() {
-		return false
-	}
-	f, ok := c.in.(*os.File)
-	return !ok || inForeground(f)
-}
-
-// stdinReadInBackground is set once a goroutine reads stdin for the rest of
-// the process.
-var stdinReadInBackground atomic.Bool
-
-// MarkStdinReadInBackground records that a goroutine reads os.Stdin and may
-// outlive the command, so later line prompts in this process are not asked:
-// that goroutine could take their answer.
-func MarkStdinReadInBackground() {
-	stdinReadInBackground.Store(true)
 }
 
 // DiscardInput discards what was typed at the stdin terminal but not read
@@ -149,7 +153,6 @@ func HasTerminal(ctx context.Context) bool {
 }
 
 // SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
 func SupportsColor(ctx context.Context, w io.Writer) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsColor(w)
