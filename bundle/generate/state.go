@@ -50,10 +50,14 @@ func generationState(state, remote any) any {
 			result.PostgresDatabase = remote.Status.PostgresDatabase
 		}
 		return &result
-	case *dresources.PostgresSyncedTableRemote:
-		result := *state.(*resources.PostgresSyncedTableConfig)
+	case *dresources.PostgresRoleRemote:
+		result := *state.(*dresources.PostgresRoleState)
 		if remote.Status != nil {
-			result.ExistingPipelineId = remote.Status.PipelineId
+			result.Attributes = remote.Status.Attributes
+			result.AuthMethod = remote.Status.AuthMethod
+			result.IdentityType = remote.Status.IdentityType
+			result.MembershipRoles = remote.Status.MembershipRoles
+			result.PostgresRole = remote.Status.PostgresRole
 		}
 		return &result
 	default:

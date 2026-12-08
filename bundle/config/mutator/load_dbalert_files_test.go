@@ -1,6 +1,7 @@
 package mutator_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,4 +118,62 @@ func TestLoadDBAlertFilesRelativeToBundleRoot(t *testing.T) {
 	require.NoError(t, diags.Error())
 
 	assert.Equal(t, "SELECT 1\n", b.Config.Resources.Alerts["my_alert"].QueryText)
+}
+
+func TestLoadDBAlertFilesParentPath(test *testing.T) {
+	cases := []struct {
+		name     string
+		yamlPath string
+		filePath string
+		expected string
+		conflict bool
+	}{
+		{
+			name:     "YAML placement",
+			yamlPath: "/Workspace/Shared/generated",
+			expected: "/Workspace/Shared/generated",
+		},
+		{
+			name:     "sidecar placement",
+			filePath: "/Workspace/Shared/sidecar",
+			expected: "/Workspace/Shared/sidecar",
+		},
+		{
+			name:     "matching placement",
+			yamlPath: "/Workspace/Shared/same",
+			filePath: "/Workspace/Shared/same",
+			expected: "/Workspace/Shared/same",
+		},
+		{
+			name:     "conflicting placement",
+			yamlPath: "/Workspace/Shared/generated",
+			filePath: "/Workspace/Shared/sidecar",
+			conflict: true,
+		},
+	}
+	for _, item := range cases {
+		test.Run(item.name, func(test *testing.T) {
+			directory := test.TempDir()
+			data, err := json.Marshal(sql.AlertV2{ParentPath: item.filePath})
+			require.NoError(test, err)
+			require.NoError(test, os.WriteFile(filepath.Join(directory, "alert.dbalert.json"), data, 0o644))
+			current := &bundle.Bundle{
+				BundleRootPath: directory,
+				Config: config.Root{Resources: config.Resources{Alerts: map[string]*resources.Alert{
+					"my_alert": {
+						FilePath: "alert.dbalert.json",
+						AlertV2:  sql.AlertV2{ParentPath: item.yamlPath},
+					},
+				}}},
+			}
+			bundletest.SetLocation(current, "resources.alerts.my_alert", []diag.Location{{File: filepath.Join(directory, "databricks.yml")}})
+			diags := bundle.Apply(test.Context(), current, mutator.LoadDBAlertFiles())
+			if item.conflict {
+				require.ErrorContains(test, diags.Error(), "parent_path for alert my_alert conflicts with parent_path")
+				return
+			}
+			require.NoError(test, diags.Error())
+			assert.Equal(test, item.expected, current.Config.Resources.Alerts["my_alert"].ParentPath)
+		})
+	}
 }

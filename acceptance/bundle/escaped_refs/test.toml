@@ -1,4 +1,5 @@
 RecordRequests = true
+Env.INVARIANT_NOTEBOOK_PATH = "/Shared/notebook"
 
 # Also deploy from the saved plan, so the unescaped payload is asserted whether it
 # is built in-process or read back from a plan file.

@@ -12,6 +12,7 @@ Ignore = [
 ]
 
 Env.DATABRICKS_BUNDLE_ENGINE = "direct"
+Env.INVARIANT_NOTEBOOK_PATH = "/Shared/notebook"
 
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",

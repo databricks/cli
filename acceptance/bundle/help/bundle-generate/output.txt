@@ -27,12 +27,49 @@ Usage:
   databricks bundle generate [command]
 
 Available Commands:
-  alert       Generate configuration for an alert
-  app         Generate bundle configuration for a Databricks app
-  dashboard   Generate configuration for a dashboard
-  genie-space Generate configuration for a Genie space
-  job         Generate bundle configuration for a job
-  pipeline    Generate bundle configuration for a pipeline
+  alert                      Generate configuration for an alert
+  app                        Generate bundle configuration for a Databricks app
+  catalog                    Generate bundle configuration for catalog
+  cluster                    Generate bundle configuration for cluster
+  cluster-policy             Generate bundle configuration for cluster policy
+  dashboard                  Generate configuration for a dashboard
+  data-quality-monitor       Generate bundle configuration for data quality monitor
+  database-catalog           Generate bundle configuration for database catalog
+  database-instance          Generate bundle configuration for database instance
+  experiment                 Generate bundle configuration for experiment
+  external-location          Generate bundle configuration for external location
+  feature                    Generate bundle configuration for feature
+  feature-spec               Generate bundle configuration for feature spec
+  genie-agent                Generate bundle configuration for genie agent
+  genie-space                Generate configuration for a Genie space
+  instance-pool              Generate bundle configuration for instance pool
+  job                        Generate bundle configuration for a job
+  materialization-set        Generate bundle configuration for materialization set
+  mcp-service                Generate bundle configuration for mcp service
+  model                      Generate bundle configuration for model
+  model-provider-service     Generate bundle configuration for model provider service
+  model-service              Generate bundle configuration for model service
+  model-serving-endpoint     Generate bundle configuration for model serving endpoint
+  pipeline                   Generate bundle configuration for a pipeline
+  postgres-branch            Generate bundle configuration for postgres branch
+  postgres-catalog           Generate bundle configuration for postgres catalog
+  postgres-data-api          Generate bundle configuration for postgres data api
+  postgres-database          Generate bundle configuration for postgres database
+  postgres-endpoint          Generate bundle configuration for postgres endpoint
+  postgres-project           Generate bundle configuration for postgres project
+  postgres-role              Generate bundle configuration for postgres role
+  postgres-snapshot-schedule Generate bundle configuration for postgres snapshot schedule
+  postgres-synced-table      Generate bundle configuration for postgres synced table
+  quality-monitor            Generate bundle configuration for quality monitor
+  registered-model           Generate bundle configuration for registered model
+  schema                     Generate bundle configuration for schema
+  secret                     Generate bundle configuration for secret
+  secret-scope               Generate bundle configuration for secret scope
+  sql-warehouse              Generate bundle configuration for sql warehouse
+  synced-database-table      Generate bundle configuration for synced database table
+  vector-search-endpoint     Generate bundle configuration for vector search endpoint
+  vector-search-index        Generate bundle configuration for vector search index
+  volume                     Generate bundle configuration for volume
 
 Flags:
   -h, --help[=true|false]   help for generate

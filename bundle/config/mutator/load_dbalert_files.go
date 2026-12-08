@@ -46,11 +46,9 @@ func (d AlertFile) MarshalJSON() ([]byte, error) {
 }
 
 func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	// Fields that are only settable in the API, and are not allowed in .dbalert.json.
-	// We will only allow these fields to be set in the bundle YAML when an .dbalert.json is
-	// specified. This is done to only have one way to set these fields when a .dbalert.json is
-	// specified.
-	allowedInYAML := []string{"warehouse_id", "display_name", "file_path", "permissions", "lifecycle"}
+	// Fields allowed alongside an alert file. parent_path may be set in either
+	// location, but conflicting values are rejected.
+	allowedInYAML := []string{"warehouse_id", "display_name", "file_path", "permissions", "lifecycle", "parent_path"}
 
 	for alertKey, alert := range b.Config.Resources.Alerts {
 		if alert.FilePath == "" {
@@ -141,6 +139,12 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 					Locations: alertV.Get("file_path").Locations(),
 				},
 			}
+		}
+		if alert.ParentPath != "" {
+			if dbalertFromFile.ParentPath != "" && dbalertFromFile.ParentPath != alert.ParentPath {
+				return diag.Errorf("parent_path for alert %s conflicts with parent_path in %s; specify the same path or remove one setting", alertKey, alert.FilePath)
+			}
+			dbalertFromFile.ParentPath = alert.ParentPath
 		}
 
 		var queryText string

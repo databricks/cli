@@ -12,9 +12,7 @@ resources:
       tasks:
         - task_key: run_generic_ingestion
           notebook_task:
-            # Workspace-absolute so no local notebook file is needed; the
-            # base_parameters below are verbatim from the issue.
-            notebook_path: /Shared/notebook
+            notebook_path: $INVARIANT_NOTEBOOK_PATH
             # Set explicitly: terraform sends this default, direct does not, and
             # bundle/escaped_refs asserts one payload for both engines.
             source: WORKSPACE

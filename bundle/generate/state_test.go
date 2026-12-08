@@ -72,3 +72,23 @@ func TestGenerationUsesPostgresCatalogStatus(test *testing.T) {
 	assert.Equal(test, "database", actual.PostgresDatabase)
 	assert.Empty(test, state.Branch)
 }
+
+func TestGenerationUsesPostgresRoleStatus(test *testing.T) {
+	state := &dresources.PostgresRoleState{RoleId: "role", Parent: "projects/project/branches/main"}
+	remote := &dresources.PostgresRoleRemote{Status: &postgres.RoleRoleStatus{
+		PostgresRole:    "app_role",
+		AuthMethod:      postgres.RoleAuthMethodLakebaseOauthV1,
+		IdentityType:    postgres.RoleIdentityTypeUser,
+		MembershipRoles: []postgres.RoleMembershipRole{postgres.RoleMembershipRoleDatabricksSuperuser},
+		Attributes:      &postgres.RoleAttributes{Createdb: true},
+	}}
+	actual := generationState(state, remote).(*dresources.PostgresRoleState)
+	assert.Equal(test, "role", actual.RoleId)
+	assert.Equal(test, state.Parent, actual.Parent)
+	assert.Equal(test, remote.Status.PostgresRole, actual.PostgresRole)
+	assert.Equal(test, remote.Status.AuthMethod, actual.AuthMethod)
+	assert.Equal(test, remote.Status.IdentityType, actual.IdentityType)
+	assert.Equal(test, remote.Status.MembershipRoles, actual.MembershipRoles)
+	assert.Equal(test, remote.Status.Attributes, actual.Attributes)
+	assert.Empty(test, state.PostgresRole)
+}

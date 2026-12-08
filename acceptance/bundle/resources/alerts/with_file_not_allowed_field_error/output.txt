@@ -6,7 +6,7 @@ Error: field query_text is not allowed in the bundle configuration.
   at resources.alerts.myalert.query_text
   in databricks.yml:11:19
 
-When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle
+When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: warehouse_id, display_name, file_path, permissions, lifecycle, parent_path
 
 Name: alerts-not-allowed-field
 Target: default

@@ -23,7 +23,8 @@ func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, er
 	var allowed []*structpath.PatternNode
 	for _, lifecycle := range []*dresources.ResourceLifecycleConfig{dresources.GetResourceConfig(group), dresources.GetGeneratedResourceConfig(group)} {
 		for _, rule := range slices.Concat(lifecycle.IgnoreRemoteChanges, lifecycle.IgnoreLocalChanges) {
-			if rule.Reason == "input_only" || rule.Reason == "spec:input_only" {
+			reason, _, _ := strings.Cut(rule.Reason, ";")
+			if reason == "input_only" || reason == "spec:input_only" {
 				allowed = append(allowed, rule.Field)
 			}
 		}

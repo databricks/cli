@@ -60,3 +60,20 @@ func TestGroupsListPaginates(test *testing.T) {
 	requestURL.RawQuery = "startIndex=0"
 	assert.Equal(test, 400, workspace.GroupsList(Request{URL: requestURL}).StatusCode)
 }
+
+func TestGroupsListIncludesBuiltInGroups(test *testing.T) {
+	workspace := NewFakeWorkspace("https://workspace.test", "test-token")
+	for _, name := range []string{"users", "admins"} {
+		requestURL, err := url.Parse("/api/2.0/preview/scim/v2/Groups")
+		require.NoError(test, err)
+		query := requestURL.Query()
+		query.Set("filter", `displayName eq "`+name+`"`)
+		requestURL.RawQuery = query.Encode()
+		response := workspace.GroupsList(Request{URL: requestURL})
+		require.Zero(test, response.StatusCode)
+		groups, ok := response.Body.(iam.ListGroupsResponse)
+		require.True(test, ok)
+		require.Len(test, groups.Resources, 1)
+		assert.Equal(test, name, groups.Resources[0].DisplayName)
+	}
+}

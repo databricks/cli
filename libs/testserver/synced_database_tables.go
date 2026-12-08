@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/database"
 )
@@ -36,6 +37,13 @@ func (s *FakeWorkspace) SyncedDatabaseTableCreate(req Request) Response {
 		}
 	}
 
+	syncedDatabaseTable.EffectiveDatabaseInstanceName = syncedDatabaseTable.DatabaseInstanceName
+	syncedDatabaseTable.EffectiveLogicalDatabaseName = syncedDatabaseTable.LogicalDatabaseName
+	catalogName, _, _ := strings.Cut(syncedDatabaseTable.Name, ".")
+	if catalog, ok := s.DatabaseCatalogs[catalogName]; ok {
+		syncedDatabaseTable.EffectiveDatabaseInstanceName = catalog.DatabaseInstanceName
+		syncedDatabaseTable.EffectiveLogicalDatabaseName = catalog.DatabaseName
+	}
 	s.SyncedDatabaseTables[syncedDatabaseTable.Name] = syncedDatabaseTable
 
 	return Response{

@@ -26,6 +26,20 @@ func TestCompleteResourceValue(test *testing.T) {
 			expected: `{"name":"example","comment":"preserved"}`,
 		},
 		{
+			name:     "explicit false creation flag",
+			group:    "database_catalogs",
+			remote:   `{"name":"example","database_instance_name":"instance","database_name":"database"}`,
+			inputs:   `{"create_database_if_not_exists":false}`,
+			expected: `{"name":"example","database_instance_name":"instance","database_name":"database","create_database_if_not_exists":false}`,
+		},
+		{
+			name:     "annotated create-only replacement flag",
+			group:    "postgres_branches",
+			remote:   `{"parent":"projects/project","branch_id":"main"}`,
+			inputs:   `{"replace_existing":true}`,
+			expected: `{"parent":"projects/project","branch_id":"main","replace_existing":true}`,
+		},
+		{
 			name:     "complete real synced table inputs",
 			group:    "postgres_synced_tables",
 			remote:   `{"synced_table_id":"catalog.schema.destination"}`,
