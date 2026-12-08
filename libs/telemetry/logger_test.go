@@ -624,16 +624,22 @@ func TestSendFailingBeforeConnectingIsNotSent(t *testing.T) {
 	}
 }
 
+// The SDK fetches tokens with context.Background(), so Send must stop waiting
+// for a token when its context ends. The test ends it once the fetch has
+// started, not with a timeout: a deadline that passes during client setup
+// fails the request in the SDK's rate limiter before the fetch, with an error
+// that does not wrap the context's error.
 func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
 	server := testserver.New(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		cancel()
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
 
 	errc := make(chan error, 1)
 	go func() {
@@ -644,11 +650,11 @@ func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
 	}()
 	select {
 	case err := <-errc:
-		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.ErrorIs(t, err, context.Canceled)
 		// The token was never fetched, so nothing was sent.
 		assert.True(t, NotSent(err))
 	case <-time.After(uploadWatchdog):
-		t.Fatal("Send did not return after its context deadline")
+		t.Fatal("Send did not return after its context ended")
 	}
 }
 
