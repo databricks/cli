@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -106,6 +107,12 @@ func TestWriteLocalBundleMarkers(t *testing.T) {
 
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
+	var lookups atomic.Int32
+	server.RequestCallback = func(r *testserver.Request) {
+		if r.URL.Path == "/api/2.0/workspace/get-status" && r.URL.Query().Get("return_git_info") == "true" {
+			lookups.Add(1)
+		}
+	}
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
 	_, err = w.Repos.Create(t.Context(), workspace.CreateRepoRequest{
@@ -136,29 +143,34 @@ func TestWriteLocalBundleMarkers(t *testing.T) {
 		name       string
 		dbr        bool
 		outputDir  string
+		wantLookup bool
 		wantMarker bool
 	}{
 		{
 			name:       "workspace on DBR",
 			dbr:        true,
 			outputDir:  "/Workspace/Users/me/out",
+			wantLookup: true,
 			wantMarker: true,
 		},
 		{
 			name:       "relative path to the workspace on DBR",
 			dbr:        true,
 			outputDir:  "Workspace/Users/me/relative",
+			wantLookup: true,
 			wantMarker: true,
 		},
 		{
-			name:      "Git folder on DBR",
-			dbr:       true,
-			outputDir: "/Workspace/Users/me/gitfolder/out",
+			name:       "Git folder on DBR",
+			dbr:        true,
+			outputDir:  "/Workspace/Users/me/gitfolder/out",
+			wantLookup: true,
 		},
 		{
-			name:      "marker write fails on DBR",
-			dbr:       true,
-			outputDir: "/Workspace/Users/me/denied",
+			name:       "marker write fails on DBR",
+			dbr:        true,
+			outputDir:  "/Workspace/Users/me/denied",
+			wantLookup: true,
 		},
 		{
 			name:      "local path on DBR",
@@ -183,7 +195,9 @@ func TestWriteLocalBundleMarkers(t *testing.T) {
 			_, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
 			assert.ErrorIs(t, err, fs.ErrNotExist)
 
+			lookups.Store(0)
 			writer.WriteLocalBundleMarkers(ctx)
+			assert.Equal(t, tc.wantLookup, lookups.Load() > 0, "Git folder lookup")
 			assert.Equal(t, []string{"my_project/databricks.yml"}, writer.InitResult().Outputs)
 
 			info, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
