@@ -47,6 +47,38 @@ Resources: 2 created, 0 changed, 1 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
+=== Observe index and endpoint identities before a same-name endpoint replacement
+
+>>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+
+>>> [CLI] vector-search-endpoints delete-endpoint vs-endpoint-[UNIQUE_NAME]
+
+>>> [CLI] vector-search-endpoints create-endpoint vs-endpoint-[UNIQUE_NAME] STANDARD
+
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+
+>>> jq -e -s .[0].id != .[1].id and (.[1].id | length > 0) LOG.endpoint_before_replacement LOG.endpoint_after_replacement
+true
+
+=== An already-recreated endpoint stays unchanged while its orphaned index is replaced
+
+>>> [CLI] bundle plan --output json
+
+>>> jq -e .plan["resources.vector_search_endpoints.vs_endpoint"].action == "skip" .databricks/replaced-endpoint-plan.json
+true
+
+>>> jq -e .plan["resources.vector_search_indexes.my_index"] | .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band" .databricks/replaced-endpoint-plan.json
+true
+
+=== One saved-plan deployment restores the index on the new endpoint
+
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.vector_search_endpoints.vs_endpoint
