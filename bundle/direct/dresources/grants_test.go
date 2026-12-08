@@ -1,12 +1,176 @@
 package dresources
 
 import (
+	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGrantsHaveRevocations(test *testing.T) {
+	tests := []struct {
+		name     string
+		desired  []catalog.PrivilegeAssignment
+		remote   []catalog.PrivilegeAssignment
+		expected bool
+	}{
+		{
+			name: "adds grants to empty remote assignments",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "adds a principal",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+				{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "adds a privilege",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable, catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "matching assignments",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "removes a principal",
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			expected: true,
+		},
+		{
+			name: "removes a privilege",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable, catalog.PrivilegeUseSchema}},
+			},
+			expected: true,
+		},
+		{
+			name: "ALL_PRIVILEGES retains implied privileges",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable, catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "ALL_PRIVILEGES does not retain excluded privileges",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
+			},
+			expected: true,
+		},
+		{
+			name: "downgrades ALL_PRIVILEGES",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+			expected: true,
+		},
+	}
+	for _, testCase := range tests {
+		test.Run(testCase.name, func(test *testing.T) {
+			for _, format := range []struct {
+				name  string
+				saved bool
+			}{
+				{
+					name: "in-memory",
+				},
+				{
+					name:  "saved plan",
+					saved: true,
+				},
+			} {
+				test.Run(format.name, func(test *testing.T) {
+					desired := structvar.NewStructVar(&GrantsState{EmbeddedSlice: testCase.desired}, nil)
+					newState, err := desired.ToJSON()
+					require.NoError(test, err)
+					entry := &PlanEntry{
+						NewState:    newState,
+						RemoteState: &GrantsState{EmbeddedSlice: testCase.remote},
+					}
+					if format.saved {
+						serialized, err := json.Marshal(entry)
+						require.NoError(test, err)
+						entry = &PlanEntry{}
+						require.NoError(test, json.Unmarshal(serialized, entry))
+					}
+					revokes, err := GrantsHaveRevocations(entry)
+					require.NoError(test, err)
+					assert.Equal(test, testCase.expected, revokes)
+				})
+			}
+		})
+	}
+}
+
+func TestGrantsHaveRevocationsInvalidState(test *testing.T) {
+	tests := []struct {
+		name     string
+		newState string
+		remote   any
+		wantErr  string
+	}{
+		{
+			name:     "invalid desired state",
+			newState: `{"__embed__":"invalid"}`,
+			wantErr:  "reading desired grants for approval",
+		},
+		{
+			name:     "unserializable remote state",
+			newState: `{}`,
+			remote:   make(chan int),
+			wantErr:  "encoding remote grants for approval",
+		},
+		{
+			name:     "invalid remote state",
+			newState: `{}`,
+			remote:   []string{"invalid"},
+			wantErr:  "reading remote grants for approval",
+		},
+	}
+	for _, testCase := range tests {
+		test.Run(testCase.name, func(test *testing.T) {
+			entry := &PlanEntry{
+				NewState:    &structvar.StructVarJSON{Value: json.RawMessage(testCase.newState)},
+				RemoteState: testCase.remote,
+			}
+			_, err := GrantsHaveRevocations(entry)
+			assert.ErrorContains(test, err, testCase.wantErr)
+		})
+	}
+}
 
 func TestBuildGrantChanges(t *testing.T) {
 	tests := []struct {

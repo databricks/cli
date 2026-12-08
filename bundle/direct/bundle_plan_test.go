@@ -638,8 +638,20 @@ func TestLookupReferencePreDeploy_FinishedJobRun(t *testing.T) {
 }
 
 func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
-	for name, stateOnly := range map[string]bool{"matching": true, "differing": false} {
-		t.Run(name, func(t *testing.T) {
+	tests := []struct {
+		name      string
+		stateOnly bool
+	}{
+		{
+			name:      "matching",
+			stateOnly: true,
+		},
+		{
+			name: "differing",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			const resourceKey = "resources.schemas.foo.grants"
 			const importedID = "schema/main.foo"
 			plan := deployplan.NewPlanDirect()
@@ -647,7 +659,7 @@ func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
 				Action:    deployplan.Update,
 				ID:        importedID,
 				Import:    true,
-				StateOnly: stateOnly,
+				StateOnly: tt.stateOnly,
 			}
 			deployment := &DeploymentBundle{Plan: plan}
 

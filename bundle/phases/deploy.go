@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -16,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -42,12 +42,22 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
 	warning := ""
+	approvalReason := "revoking existing grants"
 	if total > 0 {
 		warning = DataLossWarning + "\n"
+		approvalReason = "destructive actions"
 	}
 	adoptingGrants := false
 	for _, action := range actions {
-		if !strings.HasSuffix(action.ResourceKey, ".grants") || !plan.Plan[action.ResourceKey].Import {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.Import {
+			continue
+		}
+		revokes, err := dresources.GrantsHaveRevocations(entry)
+		if err != nil {
+			return false, fmt.Errorf("checking adoption of %s: %w", action.ResourceKey, err)
+		}
+		if !revokes {
 			continue
 		}
 		if !adoptingGrants {
@@ -58,7 +68,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		total++
 	}
 	if total == 0 {
-		// No destructive actions or grants adoption: skip the prompt.
+		// No destructive actions or grants revocations: skip the prompt.
 		return true, nil
 	}
 
@@ -67,7 +77,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	if !cmdio.IsPromptSupported(ctx) {
-		return false, errors.New("the deployment requires destructive actions, but the current console does not support prompting.\n" +
+		return false, errors.New("the deployment requires " + approvalReason + ", but the current console does not support prompting.\n" +
 			warning +
 			"To proceed, use --auto-approve after reviewing the plan above." + agent.AgentNotice())
 	}
