@@ -103,7 +103,7 @@ These outcomes assume normal configuration resolution has succeeded:
 | Key unmanaged | Existing ID | Adopt, then reconcile through the normal plan |
 | Key unmanaged | Missing object or failed read | Error; no create fallback or adoption record |
 | Key managed | Same typed identity | Ordinary deploy, not a second bind |
-| Key managed | Different typed identity | Error naming both IDs and the explicit unbind/rebind workflow |
+| Key managed | Different typed identity | Error naming both IDs and requiring explicit ownership transfer through supported bind/unbind operations |
 | Key managed | Declaration removed | Ordinary deploy; omission does not unbind |
 
 Lookup variables keep their normal eager resolution. Every configured lookup
@@ -131,13 +131,27 @@ permission to switch back. This consequence needs explicit review; retaining
 #7366's permanent pin guard would be a different contract. A job update is not
 this example: it resets the existing job without changing its ID.
 
-`bundle deployment unbind` remains an explicit state-only ownership operation.
+`bundle deployment unbind` is the explicit state-only ownership operation.
 Explain that a retained declaration will adopt again on the next deploy. A
-different declared identity requires the existing explicit unbind/bind workflow,
-not an automatic detach. After successful configuration resolution,
-`bundle destroy` never adopts and continues to destroy managed resources
-according to normal lifecycle rules, even if a declaration remains. State
-migration likewise must not cause adoption.
+different declared identity requires explicit unbind/bind, not an automatic
+detach, but that path must support the deployment's actual state backend.
+
+DMS-authoritative ownership operations are a prerequisite, not existing support.
+Today's `DeploymentBundle.Bind` and `Unbind` open `ReadingFile` state, which
+rejects a persisted `FeatureDeploymentHistory` marker with
+`ErrUnsettingRecording`. Require the shared bind/unbind path to read actual DMS
+ownership and update it through normal service recording/finalization under
+the deployment lock, preserving the recording marker and consistent child
+ownership without deleting the remote resource. Do not enable declarative
+adoption for DMS-authoritative deployments before that prerequisite is met or
+direct users to an unsupported escape path. Disabling recording, deleting state
+or destroying resources is not a recovery alternative. File-authoritative
+shadow history is a different mode; its existing bind/unbind support does not
+establish this prerequisite.
+
+After successful configuration resolution, `bundle destroy` never adopts and
+continues to destroy managed resources according to normal lifecycle rules,
+even if a declaration remains. State migration likewise must not cause adoption.
 
 ## One authoritative preview
 
@@ -194,16 +208,38 @@ operations and authoritative deployment state. The preview must not claim that
 those other deploy activities have no effects.
 
 Snapshot-only recovery is a prerequisite, not an existing read-mode guarantee.
-`OpenDirectStateForRead` already selects the state source, but
-`DeploymentState.replayWAL` currently writes recovered state and removes WAL.
-Its `mergeWalIntoState` also skips malformed entry lines and saves them to
-`.wal.corrupted`; plain deploy keeps that tolerant recovery policy. Declarative
-binding planning deliberately fails closed instead. Propose a shared read-only
-replay result that exposes corruption, reusing valid-entry order and the
-header/lineage/serial/feature rules without silently losing ownership records
-or writing side files. Require state inspection/recovery and a new plan on
-corruption. Include DMS reads from the actual selected state source; a temporary
-local file is not a substitute for authoritative state or a way around approval.
+`ProcessBundleRet`'s non-DMS path calls
+`StateDB.Open(..., ReadingFile, WithRecovery(true), ...)` before planning.
+`DeploymentState.replayWAL` already saves recovered state and removes WAL there,
+including stale WAL cleanup; `mergeWalIntoState` skips malformed entry lines
+and saves them to `.wal.corrupted`. Changing only `OpenDirectStateForRead`, a
+separate state reader, would leave these earlier mutations in place.
+
+Select the proposed read-only snapshot path after `phases.Initialize` and before
+state is pulled or opened. The new resolved selected-target projection described
+above must be available then. Reuse state-source selection without
+`PullResourcesState`'s write of a newer remote winner into the original local
+state path; materialize the detached snapshot instead.
+Any declaration in the selected target activates snapshot-only recovery before
+state-dependent `--select` filtering; actual adoption still follows the selected
+closure. Declarations in unselected deployment targets do not activate it.
+For `deploy --plan`, move strict file deserialization and format validation
+before the first state open, rather than today's after-state load. Also choose
+snapshot-only recovery when the saved plan's binding envelope carries intent,
+even if its live declaration was removed. Keep origin/state comparisons after
+reading the authoritative snapshot and again under the apply lock.
+
+The proposed shared snapshot/replay result exposes corruption, reusing valid
+entry order and header/lineage/serial/feature rules without losing ownership
+records or writing side files. Declarative binding planning fails closed on
+corruption and requires state inspection/recovery and a new plan. Binding-free
+plan/deploy retains its current tolerant, persistent recovery policy. Apply the
+snapshot contract to later state readers as well. DMS resources must come from
+the actual authoritative deployment/version; do not put the existing writable
+DMS finalizer on the preview path, since it persists a local tombstone even
+without resource writes. A temporary local file is not a substitute for that
+state source or a way around approval. These snapshot APIs and early routing
+are proposed shared seams, not existing behavior.
 
 ## Apply and recovery
 
@@ -305,12 +341,15 @@ and format guards also warrant focused unit tests.
 | Metadata-only initial job adoption; genuinely zero-change adoption | Metadata/UI-lock changes require binding confirmation or noninteractive `--auto-approve`; decline leaves ownership unchanged; only zero-change adoption has no prompt |
 | Valid pending WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
 | Corrupt WAL with a lost Create/ownership record | Declarative planning rejects without adoption or state/WAL/side-file/DMS writes; ordinary recovery retains its existing tolerant policy |
+| Earliest plan/deploy state pull/open with selected-target bindings, including bindings outside `--select` | A newer remote state and valid/corrupt/stale WAL are read into the detached snapshot before materialization/recovery can overwrite original state/WAL; originals remain unchanged on preview or rejection |
 | Live plan versus saved plan from a fresh checkout | Identical resolved adoption/actions; no lookup retargeting during apply |
+| Binding-bearing saved plan with live declarations removed | Strict deserialization selects snapshot-only recovery before opening state; normal origin/state guards still reject stale or wrong-origin apply without writes |
 | Changed features/lineage/serial/WAL/DMS version | Stale rejection before adoption or resource writes, including a race while prompting |
 | Wrong target/workspace/state path on first deploy | Reject even when both lineages are empty; include same host with different workspace routing |
 | Missing binding metadata, old reader and binding-free v2 plan | Missing required metadata fails; old strict reader rejects the new envelope; binding-free v2 remains compatible |
 | Sensitive fields, internal IDs, etags and partial failure | Canonical sanitized durable state; normal retry/recovery, no duplicate adoption |
 | Destroy, migration and imperative bind/unbind | No implicit adoption; explicit ownership operations and notices remain usable |
+| DMS-authoritative changed ID and explicit unbind/bind, without a local resource snapshot | Changed-ID rejection preserves ownership; the shared prerequisite transfers ownership and children through the correct DMS versions without backend deletion or disabling recording |
 
 Coverage requiring actual APIs belongs in acceptance tests with `Cloud = true`,
 which also run locally. Verify representative job, pipeline and UC adoption by
@@ -322,9 +361,10 @@ imperative-only tests do not establish declarative correctness.
 
 This document changes no runtime or schema. Keep #4630's configuration ownership
 and #7813's shared imperative foundation; align the missing selected-target,
-identity, snapshot-only recovery, composition and saved-plan contracts before
-implementing a residual adapter. Do not fork either proposal into a competing
-generic engine. Recheck main and both dependencies at their actual merged SHAs.
+identity, DMS-authoritative ownership operations, early snapshot-only recovery,
+composition and saved-plan contracts before implementing a residual adapter.
+Do not fork either proposal into a competing generic engine. Recheck main and
+both dependencies at their actual merged SHAs.
 
 Maintainer review is requested on adoption rather than permanent pinning
 (including the later-replacement example), the combined confirmation threshold,
@@ -344,10 +384,16 @@ Relevant paths are `bundle/config/mutator/select_target.go`,
 `bundle/direct/dresources/genie_agent.go`, `bundle/direct/dresources/job.go`,
 `bundle/direct/dresources/schema.go`, `cmd/bundle/utils/process.go`,
 `cmd/bundle/utils/destroy.go`, `cmd/bundle/deployment/unbind.go`,
-`bundle/direct/dstate/state.go`, `bundle/phases/bind.go`,
+`bundle/direct/bind.go`, `bundle/direct/dstate/state.go`, `bundle/phases/bind.go`,
 `bundle/phases/deploy.go`, `bundle/direct/apply.go`,
-`bundle/direct/bundle_plan.go`, `bundle/deployplan/plan.go`, and
+`bundle/direct/bundle_plan.go`, `bundle/deployplan/plan.go`,
+`bundle/statemgmt/state_pull.go`, and
 `libs/auth/workspace_id.go`.
+
+State-opening, target-initialization and imperative ownership paths were
+rechecked at main
+[`2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0`](https://github.com/databricks/cli/tree/2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0)
+when addressing review feedback.
 
 Dependency snapshots, not merged contracts: #4630
 [`d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39`](https://github.com/databricks/cli/tree/d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39)
