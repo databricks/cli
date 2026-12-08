@@ -171,11 +171,13 @@ def issue_body(health, issue, recovered, now):
         # Preserve the incident's first evidence when the current status changes.
         initial = issue["body"].split(STATUS_MARKER, 1)[0]
     else:
+        # Maintainer notes precede the generated section and survive later incidents.
+        prefix = issue["body"].split(MARKER, 1)[0] if issue else ""
         failures = "\n".join(
             f"- {h.name}: {run_link(h.run)}" for h in health if h.failed_since and now - h.failed_since >= GRACE
         )
         initial = (
-            f"{MARKER}\n\nA main-branch CI failure persisted for at least "
+            f"{prefix}{MARKER}\n\nA main-branch CI failure persisted for at least "
             f"{GRACE / timedelta(minutes=1):g} minutes.\n\n{failures}\n\n"
         )
     message = (

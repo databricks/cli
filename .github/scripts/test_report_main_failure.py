@@ -470,6 +470,32 @@ class MainHealthTest(unittest.TestCase):
                 self.assertTrue(issue["body"].startswith("Maintainer note.\n\n"))
                 self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
 
+    def test_reopening_preserves_notes_and_replaces_initial_evidence(self):
+        for manual_close in [False, True]:
+            with self.subTest(manual_close=manual_close):
+                self.api = FakeGitHub()
+                self.fail_workflow()
+                self.reconcile()
+                issue = self.api.issues[0]
+                issue["body"] = "Maintainer note.\n\n" + issue["body"]
+                if manual_close:
+                    issue["state"] = "closed"
+                else:
+                    self.api.runs["push.yml"] = [run(101)]
+                    self.reconcile()
+                    self.assertEqual(issue["state"], "closed")
+
+                self.fail_workflow(number=102)
+                self.api.writes.clear()
+                self.reconcile()
+                self.assertEqual(len(self.api.issues), 1)
+                self.assertEqual(issue["state"], "open")
+                self.assertTrue(issue["body"].startswith("Maintainer note.\n\n"))
+                initial = issue["body"].split(alert.STATUS_MARKER, 1)[0]
+                self.assertIn("run 102, attempt 1", initial)
+                self.assertNotIn("run 100, attempt 1", initial)
+                self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
+
     def test_all_read_errors_stop_before_writes(self):
         for route in ["/actions/workflows/release-build.yml", "/attempts/1/jobs", "/issues", "/labels"]:
             with self.subTest(route=route):
@@ -550,17 +576,21 @@ class WorkflowConfigurationTest(unittest.TestCase):
             source = (self.workflows / filename).read_text()
             owners = source.split("        id: owners\n", 1)[1].split("\n      - name:", 1)[0]
             script = textwrap.dedent(owners.split("        run: |\n", 1)[1])
-            with self.subTest(workflow=filename), tempfile.TemporaryDirectory() as directory:
-                output = Path(directory) / "outputs"
-                subprocess.run(
-                    ["bash", "-e", "-c", script],
-                    cwd=self.workflows.parents[1],
-                    env=os.environ | {"GITHUB_OUTPUT": str(output)},
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(output.read_text().strip(), "assignees=" + ",".join(alert.ASSIGNEES))
+            for newline in ["\n", ""]:
+                with self.subTest(workflow=filename, newline=newline), tempfile.TemporaryDirectory() as directory:
+                    roster = Path(directory) / ".github" / "scripts" / "ci_owners.txt"
+                    roster.parent.mkdir(parents=True)
+                    roster.write_text(",".join(alert.ASSIGNEES) + newline)
+                    output = Path(directory) / "outputs"
+                    subprocess.run(
+                        ["bash", "-e", "-c", script],
+                        cwd=directory,
+                        env=os.environ | {"GITHUB_OUTPUT": str(output)},
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(output.read_text().strip(), "assignees=" + ",".join(alert.ASSIGNEES))
             self.assertIn("reviewers: ${{ steps.owners.outputs.assignees }}", source)
             self.assertIn("assignees: ${{ steps.owners.outputs.assignees }}", source)
 

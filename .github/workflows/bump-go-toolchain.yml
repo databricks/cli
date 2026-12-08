@@ -32,7 +32,9 @@ jobs:
       - name: Read notification owners
         id: owners
         run: |
-          read -r assignees < .github/scripts/ci_owners.txt
+          # Accept the single-line roster with or without a final newline.
+          # https://www.gnu.org/software/bash/manual/html_node/Command-Substitution.html
+          assignees=$(<.github/scripts/ci_owners.txt)
           # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-output-parameter
           echo "assignees=$assignees" >> "$GITHUB_OUTPUT"
 
