@@ -96,6 +96,8 @@ Any missing normalization belongs at the shared resource-adapter boundary,
 reusing those parsers and response identity extraction. It is a proposed seam,
 not a new binding-specific registry or permission to guess API equivalence.
 
+These outcomes assume normal configuration resolution has succeeded:
+
 | State before deploy | Binding declaration | Result |
 | --- | --- | --- |
 | Key unmanaged | Existing ID | Adopt, then reconcile through the normal plan |
@@ -103,6 +105,20 @@ not a new binding-specific registry or permission to guess API equivalence.
 | Key managed | Same typed identity | Ordinary deploy, not a second bind |
 | Key managed | Different typed identity | Error naming both IDs and the explicit unbind/rebind workflow |
 | Key managed | Declaration removed | Ordinary deploy; omission does not unbind |
+
+Lookup variables keep their normal eager resolution. Every configured lookup
+without an explicit value is resolved during initialization, even when no
+binding references it or its resource key is already managed. A retained name
+lookup is not a durable adoption token: renaming or deleting the remote job in
+the example can make later commands fail before planning. Removing only the
+`bind` entry does not remove that lookup.
+
+After adoption, remove the completed binding and any now-unused lookup
+variables. Alternatively, replace the lookup with the captured literal ID or
+supply that ID as an explicit variable value, such as
+`--var existing_job_id=12345`. This proposal does not add managed-key lazy
+lookup resolution. Normal configuration resolution remains a prerequisite for
+deploy, destroy and unbind; those commands do not bypass a stale lookup.
 
 Adoption is not an immutable-ID lifecycle policy. On later same-ID deploys,
 normal rename/recreate rules and `prevent_destroy` still apply. For example,
@@ -116,9 +132,10 @@ contract.
 `bundle deployment unbind` remains an explicit state-only ownership operation.
 Explain that a retained declaration will adopt again on the next deploy. A
 different declared identity requires the existing explicit unbind/bind workflow,
-not an automatic detach. `bundle destroy` never adopts and continues to destroy
-managed resources according to normal lifecycle rules, even if a declaration
-remains. State migration likewise must not cause adoption.
+not an automatic detach. After successful configuration resolution,
+`bundle destroy` never adopts and continues to destroy managed resources
+according to normal lifecycle rules, even if a declaration remains. State
+migration likewise must not cause adoption.
 
 ## One authoritative preview
 
@@ -146,10 +163,19 @@ The proposed confirmation policy preserves the existing distinction:
 
 | Combined result | Confirmation |
 | --- | --- |
-| Pure adoption with no subsequent resource changes | Visible preview, no prompt, like current no-drift imperative bind |
-| First adoption whose subsequent deploy changes that resource | Binding confirmation, covering the full combined plan |
+| Pure adoption with no subsequent resource changes, including bundle annotations | Visible preview, no prompt, like current no-drift imperative bind |
+| First adoption whose subsequent deploy changes that resource, including metadata-only changes | Binding confirmation, covering the full combined plan |
 | Ordinary destructive actions | Normal destructive-action confirmation, combined with binding confirmation if needed |
 | Same-ID ordinary non-destructive updates; no new adoption drift | No additional binding prompt |
+
+Bundle-owned metadata is not exempt from adoption drift. Job initialization
+sets `deployment`, `edit_mode` and `format`; UI editing is normally locked,
+except in a DBR workspace with experimental YAML sync enabled in development
+mode. When the example adopts a job created outside a bundle, it normally
+plans at least a metadata/UI-lock update, so binding confirmation is intended.
+A noninteractive deployment then requires `--auto-approve`. The no-prompt row
+applies only when the complete subsequent plan has zero resource changes,
+including annotations, not merely when the user-authored settings match.
 
 A declined or unsupported required prompt leaves authoritative resource state,
 WAL and DMS versions unchanged. It must not report successful adoption. Existing
@@ -244,12 +270,15 @@ and format guards also warrant focused unit tests.
 | --- | --- |
 | Literal, variable override, lookup, selected/unselected targets | Correct resolved ID and source diagnostics; no detached raw-target values |
 | First adoption, repeat deploy, omitted declaration | Existing object remains managed; no duplicate create; omission does not unbind |
+| Retained name lookup after remote rename/deletion; binding removed alone | Normal eager-resolution failure before planning, including an unused lookup; no managed-key bypass |
+| Completed binding and unused lookup removed; lookup replaced/explicitly overridden | Deploy, destroy and unbind pass configuration resolution and retain their normal ownership/lifecycle behavior |
 | Same-ID update, changed-ID declaration, ordinary recreate/rename | Normal update UX; changed-identity error before writes; reviewed adoption lifetime |
 | Numeric spelling, UC/composite IDs, Genie dual surface | Typed duplicates fail across keys; unrelated equal strings do not; no speculative normalization |
 | Missing/forbidden/malformed ID, unknown key/type, child binding | Actionable error, no create fallback or state/WAL/DMS mutation; include deletion or lost access after preview |
 | Multiple adoptions and bound-parent outputs | Correct combined plan, dependencies, child identities and resulting API references |
 | `--select` with adopted and unselected resources | Only selected closure changes; existing ownership conflicts still detected |
 | Plan, no-drift adoption, drift, decline, noninteractive, auto-approve | Complete preview and exact prompt policy; decline/rejection leaves authoritative files/WAL/resources/DMS versions unchanged |
+| Metadata-only initial job adoption; genuinely zero-change adoption | Metadata/UI-lock changes require binding confirmation or noninteractive `--auto-approve`; decline leaves ownership unchanged; only zero-change adoption has no prompt |
 | Pending/corrupt WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
 | Live plan versus saved plan from a fresh checkout | Identical resolved adoption/actions; no lookup retargeting during apply |
 | Changed features/lineage/serial/WAL/DMS version | Stale rejection before adoption or resource writes, including a race while prompting |
@@ -282,11 +311,13 @@ separate gates.
 ## Source snapshot
 
 Main inspected on December 8, 2026:
-[`876076c6cd13b1e4c23cdb9d113f7d3f3bfb8e21`](https://github.com/databricks/cli/tree/876076c6cd13b1e4c23cdb9d113f7d3f3bfb8e21).
+[`d8f7df8453ac7903bd7df54ab6ddccef1a9c1c95`](https://github.com/databricks/cli/tree/d8f7df8453ac7903bd7df54ab6ddccef1a9c1c95).
 Relevant paths are `bundle/config/mutator/select_target.go`,
-`bundle/config/root.go`, `bundle/phases/initialize.go`,
+`bundle/config/mutator/resolve_lookup_variables.go`, `bundle/config/root.go`,
+`bundle/phases/initialize.go`, `bundle/deploy/metadata/annotate_jobs.go`,
 `bundle/config/resources.go`, `bundle/direct/dresources/adapter.go`,
 `bundle/direct/dresources/genie_agent.go`, `cmd/bundle/utils/process.go`,
+`cmd/bundle/utils/destroy.go`, `cmd/bundle/deployment/unbind.go`,
 `bundle/direct/dstate/state.go`, `bundle/phases/bind.go`,
 `bundle/phases/deploy.go`, `bundle/direct/apply.go`,
 `bundle/direct/bundle_plan.go`, `bundle/deployplan/plan.go`, and
