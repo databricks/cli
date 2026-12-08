@@ -25,6 +25,14 @@ google/go-containerregistry - https://github.com/google/go-containerregistry
 Copyright 2018 Google LLC All Rights Reserved.
 License - https://github.com/google/go-containerregistry/blob/main/LICENSE
 
+moby/moby - https://github.com/moby/moby
+Copyright 2012-2017 Docker, Inc.
+License - https://github.com/moby/moby/blob/master/LICENSE
+
+containerd/errdefs - https://github.com/containerd/errdefs
+Copyright The containerd Authors
+License - https://github.com/containerd/errdefs/blob/main/LICENSE
+
 ---
 
 This Software contains code from the following open source projects, licensed under the BSD (2-clause) license:

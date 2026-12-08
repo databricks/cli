@@ -30,6 +30,8 @@ type Options struct {
 	// Artifact is ARTIFACT[:TAG]. When empty, it defaults to the name and tag of Source, and on a terminal it is
 	// asked, with those as the defaults.
 	Artifact string
+	// Pull skips the local Docker image store and reads Source from its registry.
+	Pull bool
 }
 
 type names struct {

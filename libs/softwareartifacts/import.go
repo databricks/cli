@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dockercredentials"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -18,6 +22,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/v1/partial"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
@@ -47,6 +52,14 @@ func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*
 	if err != nil {
 		return nil, fmt.Errorf("invalid source image %q: %w", n.source, err)
 	}
+	var store *localStore
+	if !opts.Pull {
+		store, err = openLocalStore(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer store.close(ctx)
+	}
 	host, err := registryHost(ctx, w)
 	if err != nil {
 		return nil, err
@@ -56,7 +69,7 @@ func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*
 		tokens:    w.Config.GetTokenSource(),
 		identity:  profileOrHost(w.Config),
 		limitsURL: darLimitationsURL(w.Config),
-	})
+	}, store)
 }
 
 func checkAuthType(authType string) error {
@@ -98,16 +111,19 @@ func profileOrHost(cfg *config.Config) string {
 	return "host " + cfg.Host
 }
 
-func push(ctx context.Context, src name.Reference, n names, d destination) (*Result, error) {
+func push(ctx context.Context, src name.Reference, n names, d destination, store *localStore) (*Result, error) {
 	repository := n.catalog + "." + n.schema + "." + n.artifact
 	unityCatalogImage := repository + ":" + n.tag
 	dst, err := name.NewTag(d.host + "/" + unityCatalogImage)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination image: %w", err)
 	}
-	// A failed push of a nested index returns before its sibling uploads end, so stop them when push returns.
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	// The context ends when push returns, which stops the sibling uploads that a failed push of a nested index leaves
+	// running. It also ends on Ctrl-C or SIGTERM, so that the deferred removal of a local export runs.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// After the first signal, the default handling comes back, so that a second Ctrl-C stops the process at once.
+	context.AfterFunc(ctx, stop)
 	keychain := authn.NewMultiKeychain(darKeychain{host: d.host, tokens: d.tokens}, authn.DefaultKeychain)
 	options := []remote.Option{
 		remote.WithContext(ctx),
@@ -121,19 +137,43 @@ func push(ctx context.Context, src name.Reference, n names, d destination) (*Res
 	if src.Context().RegistryStr() == d.host {
 		readOptions = append(readOptions, guard)
 	}
-	desc, err := remote.Get(src, readOptions...)
-	if err != nil {
-		return nil, fmt.Errorf("read source image %s: %w", src, redactQuery(err))
+
+	local, err := lookUpLocal(ctx, store, n.source)
+	if local.tempFile != "" {
+		defer removeTempFile(ctx, local.tempFile)
 	}
-	// Push writes an index with its children, and writes each manifest byte for byte, so the digest stays the same.
-	if err := remote.Push(dst, desc, append(options, guard)...); err != nil {
+	if err != nil {
+		return nil, err
+	}
+	var image remote.Taggable
+	if local.image != nil {
+		image = local.image
+	} else {
+		cmdio.LogString(ctx, "Reading "+n.source+" from its registry")
+		desc, err := remote.Get(src, readOptions...)
+		if err != nil {
+			err = fmt.Errorf("read source image %s: %w", src, redactQuery(err))
+			if local.unreachable != nil {
+				return nil, fmt.Errorf("%w. The local Docker image store was not checked, because %w", err, local.unreachable)
+			}
+			return nil, err
+		}
+		image = desc
+	}
+	// Push writes an index with its children, and writes each manifest byte for byte, so the digest of a registry source
+	// stays the same.
+	if err := remote.Push(dst, image, append(options, guard)...); err != nil {
 		return nil, pushError(redactQuery(err), dst, n, d)
+	}
+	digest, err := partial.Digest(image)
+	if err != nil {
+		return nil, fmt.Errorf("compute the digest of %s: %w", dst, err)
 	}
 	return &Result{
 		Name:              "software-artifacts/" + repository,
 		UnityCatalogImage: unityCatalogImage,
 		RegistryImage:     dst.String(),
-		Digest:            desc.Digest.String(),
+		Digest:            digest.String(),
 	}, nil
 }
 

@@ -32,6 +32,13 @@ type dockerEndpoint struct {
 	contextName string
 }
 
+func (e dockerEndpoint) String() string {
+	if e.contextName == "" {
+		return e.host
+	}
+	return fmt.Sprintf("%s (Docker context %q)", e.host, e.contextName)
+}
+
 // contextNotFoundError means that the current Docker context has no metadata. Callers treat it as an unreachable daemon.
 type contextNotFoundError struct {
 	name string

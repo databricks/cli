@@ -15,8 +15,16 @@ func newImport() *cobra.Command {
 		Short: "Import a container image into Databricks Artifact Registry",
 		Long: `Import a container image into Databricks Artifact Registry as catalog.schema.artifact:tag.
 
-The command copies one image, or one multi-platform image index, as is from its
-registry. The source registry uses the credentials of the Docker config.
+The command looks for the source in the local Docker image store first. When the
+store does not have it, or Docker is not reachable, the command reads the source
+from its registry and copies the image, or the multi-platform image index, as is.
+The source registry uses the credentials of the Docker config. With --pull, the
+command reads only the registry. Use --pull in CI, so that a local image with the
+same name cannot replace the registry image.
+
+A local image is exported to a temp file of about its uncompressed size, so the
+temp directory needs that much free space.
+
 Omitted image details are prompted for when the terminal is interactive.
 
 Databricks Artifact Registry requires OAuth. Run databricks auth login, or set
@@ -38,6 +46,7 @@ DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET for OAuth M2M.`,
 	cmd.Flags().StringVar(&opts.Catalog, "catalog", "", "Destination Unity Catalog catalog; use lowercase letters and digits separated by one or two underscores or one or more hyphens")
 	cmd.Flags().StringVar(&opts.Schema, "schema", "", "Destination Unity Catalog schema; use lowercase letters and digits separated by one or two underscores or one or more hyphens")
 	cmd.Flags().StringVar(&opts.Artifact, "artifact", "", "Destination ARTIFACT[:TAG]; defaults to the source image name and tag (latest if untagged); maximum 255 characters for catalog.schema.artifact and 128 for the tag")
+	cmd.Flags().BoolVar(&opts.Pull, "pull", false, "Read the source from its registry, and skip the local Docker image store")
 	return cmd
 }
 
