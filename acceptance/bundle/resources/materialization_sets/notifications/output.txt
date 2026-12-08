@@ -22,6 +22,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> member_notifications
 [
   {
+    "on_duration_warning": {
+      "email_addresses": [
+        "oncall@example.com"
+      ],
+      "threshold": "3600s"
+    },
     "on_failure": {
       "email_addresses": [
         "oncall@example.com"
@@ -55,6 +61,12 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> member_notifications
 [
   {
+    "on_duration_warning": {
+      "email_addresses": [
+        "feature-team@example.com"
+      ],
+      "threshold": "7200s"
+    },
     "on_failure": {
       "email_addresses": [
         "feature-team@example.com"
