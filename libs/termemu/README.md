@@ -16,7 +16,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 
 ## The screen contract
 
-- `Write` feeds bytes to the emulator. A trailing printable grapheme is held until the next write or `Flush` commits it, since a later byte can extend it. With a text filter the held unit is the whole trailing run, and a run longer than 4 KiB is committed early (`maxHeldRun`).
+- `Write` feeds bytes to the emulator. A trailing printable grapheme is held until the next write or `Flush` commits it, since a later byte can extend it. With a text filter the held unit is the whole trailing run, and a run longer than 4 KiB is committed early (`maxHeldRun`). An escape or CSI sequence without its final byte is held whole until the byte arrives (`maxHeldEscape`), so every sequence is classified the same however the reads split it. A control string's payload is never held or classified; it reaches the emulator as it arrives.
 - `Flush` commits the held run and notifies subscribers if the screen changed. `ptyterm` flushes once output has been idle for the hold gap (20 ms, `defaultHoldGap`). `Snapshot` never commits held text, so a caller that writes in-process calls `Flush` first. `FlushSnapshot` does both under one lock.
 - `Snapshot` does not change the screen. `Generation` increases on every non-empty write and every resize, so a waiter can tell whether a snapshot is newer than the last one it read. `Progress` returns the generation and the pending flag without copying the grid.
 - `Subscribe` callbacks run after the lock is released, one at a time. Notifications coalesce: at most one is pending.

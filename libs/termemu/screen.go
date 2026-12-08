@@ -36,6 +36,10 @@ type Screen struct {
 	gen        uint64
 	// tok is the escape decoder state after the bytes already handed to emu.
 	tok escState
+	// esc is an escape or CSI sequence whose final byte has not arrived. It is held
+	// rather than handed to the emulator, so that the sequence is classified whole
+	// however the reads split it, as an escape that started in an earlier read is not.
+	esc []byte
 	// last is the grapheme most recently committed to emu, while nothing else
 	// has been written since. A mark that arrives next still joins it.
 	last lastCell
@@ -228,20 +232,7 @@ func (s *Screen) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	if s.filter != nil {
-		s.writeFiltered(p)
-	} else {
-		buf := append(s.held, p...)
-		s.held = nil
-		buf = s.extendLast(buf)
-		cut, tok := holdBack(buf, s.tok)
-		if cut > 0 {
-			s.last = lastCell{}
-		}
-		s.commitTokens(buf[:cut], s.tok)
-		s.held = append([]byte(nil), buf[cut:]...)
-		s.tok = tok
-	}
+	s.writeLocked(p)
 	s.gen++
 	// Queued under the lock, so Close cannot close done between the change and
 	// its notification, which would drop the notification.
@@ -326,13 +317,65 @@ func holdBack(buf []byte, tok escState) (int, escState) {
 	return complete, tok
 }
 
-// writeFiltered is Write for a screen with a filter. The held bytes are the
-// trailing printable run, or an incomplete rune, and the rest is committed.
-func (s *Screen) writeFiltered(p []byte) {
-	buf := append(s.held, p...)
-	cut, _ := holdBackRun(buf, s.tok)
-	s.tok = s.commitTokens(buf[:cut], s.tok)
+// maxHeldEscape bounds an escape sequence that waits for its final byte. A longer
+// one goes to the emulator as it arrives, as it did before sequences were held.
+const maxHeldEscape = 4 << 10
+
+// writeLocked is Write under s.mu, for a non-empty p. The bytes the screen does
+// not commit yet are, in order, an escape sequence still waiting for its final
+// byte (esc) or a trailing printable run (held), never both: a run is text, and
+// text followed by an escape is committed before the escape starts.
+func (s *Screen) writeLocked(p []byte) {
+	buf := append(append(s.esc, s.held...), p...)
+	s.esc, s.held = nil, nil
+	if start := escStart(buf, s.tok); start < len(buf) && len(buf)-start <= maxHeldEscape {
+		s.tok = s.commitTokens(buf[:start], s.tok)
+		s.esc = append([]byte(nil), buf[start:]...)
+		return
+	}
+	if s.filter != nil {
+		cut, _ := holdBackRun(buf, s.tok)
+		s.tok = s.commitTokens(buf[:cut], s.tok)
+		s.held = append([]byte(nil), buf[cut:]...)
+		return
+	}
+	buf = s.extendLast(buf)
+	cut, tok := holdBack(buf, s.tok)
+	if cut > 0 {
+		s.last = lastCell{}
+	}
+	s.commitTokens(buf[:cut], s.tok)
 	s.held = append([]byte(nil), buf[cut:]...)
+	s.tok = tok
+}
+
+// escStart returns the offset in buf where the escape sequence that buf ends in
+// starts, or len(buf) when buf does not end in one. A control string is not an
+// escape sequence here: its payload is never classified, so it is passed on
+// as it arrives, and only the ESC that may end it is held.
+func escStart(buf []byte, tok escState) int {
+	complete := completeUTF8Len(buf)
+	start := len(buf)
+	for i := 0; i < complete; {
+		before := tok
+		_, n, next := decodeEsc(buf[i:complete], tok)
+		if midEscape(next.state) {
+			if !midEscape(before.state) {
+				start = i
+			}
+		} else {
+			start = len(buf)
+		}
+		tok = next
+		i += n
+	}
+	return start
+}
+
+// midEscape reports whether the decoder state is inside an escape or CSI
+// sequence whose final byte has not arrived. A control string is StringState.
+func midEscape(state byte) bool {
+	return state != ansi.NormalState && state != ansi.StringState
 }
 
 // holdBackRun returns where the bytes that are not committed yet start: the
@@ -957,6 +1000,9 @@ func (s *Screen) Close() error {
 		s.gen++
 		committed = true
 	}
+	// An escape sequence the program never finished changes nothing on the screen,
+	// so it is dropped with the rest of the stream.
+	s.esc = nil
 	s.closed = true
 	if committed {
 		s.notify()

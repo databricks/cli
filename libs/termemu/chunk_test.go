@@ -3,6 +3,7 @@ package termemu
 import (
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -337,6 +338,78 @@ func TestChunkInvarianceInsertWrapCases(t *testing.T) {
 			require.Equal(t, tc.want, want.Text())
 			for i := 0; i <= len(tc.stream); i++ {
 				requireSameSnapshot(t, want, snapshotAfterChunksSized(t, tc.cols, tc.rows, tc.stream[:i], tc.stream[i:]), "split at byte %d", i)
+			}
+		})
+	}
+}
+
+// controlStringStreams hold a control string between insert-mode output and the
+// visible text. The string's payload must never reach the grid or be cut short
+// by an insertion, wherever the reads split it.
+var controlStringStreams = []string{
+	"\x1b[4h\x1bPqDATA\x1b\\V\r\n",
+	"\x1b[4h\x1bP1;2|HIDDEN\x1b\\V\r\n",
+	"\x1b[4h\x90qDATA\x9cV\r\n",
+	"\x1b[4h\x1b_APCDATA\x1b\\V\r\n",
+	"\x1b[4h\x1b^PMDATA\x1b\\V\r\n",
+	"\x1b[4h\x1bXSOSDATA\x1b\\V\r\n",
+	"\x1b[4h\x1b]0;HIDDEN\aV\r\n",
+	"\x1b[4h\x1b]0;HIDDEN\x1b\\V\r\n",
+}
+
+func TestChunkInvarianceControlStrings(t *testing.T) {
+	for _, stream := range controlStringStreams {
+		t.Run(fmt.Sprintf("%q", stream), func(t *testing.T) {
+			want := snapshotAfterChunksSized(t, 20, 6, stream)
+			require.Equal(t, "V", want.Text())
+			for i := 0; i <= len(stream); i++ {
+				requireSameSnapshot(t, want, snapshotAfterChunksSized(t, 20, 6, stream[:i], stream[i:]), "split at byte %d", i)
+			}
+		})
+	}
+}
+
+// distinctValues is a text filter that replaces each HIDDEN or VISIBLE with
+// [VALUE] and the index of that value among the distinct ones it has seen. A
+// HIDDEN that reaches the filter takes index 0 and shifts the visible value to 1,
+// so the output shows a control string that leaked into the text.
+func distinctValues() func(string) string {
+	seen := map[string]int{}
+	re := regexp.MustCompile(`HIDDEN|VISIBLE`)
+	return func(s string) string {
+		return re.ReplaceAllStringFunc(s, func(m string) string {
+			if _, ok := seen[m]; !ok {
+				seen[m] = len(seen)
+			}
+			return fmt.Sprintf("[VALUE][%d]", seen[m])
+		})
+	}
+}
+
+// A text filter must not see a control string's payload, so a value inside one
+// is never replaced. The filter state is per screen, so each run gets its own.
+func TestChunkInvarianceControlStringsWithFilter(t *testing.T) {
+	streams := []string{
+		"\x1bP1;2|HIDDEN\x1b\\VISIBLE\r\n",
+		"\x1b]0;HIDDEN\aVISIBLE\r\n",
+		"\x1b_HIDDEN\x1b\\VISIBLE\r\n",
+	}
+	for _, stream := range streams {
+		t.Run(fmt.Sprintf("%q", stream), func(t *testing.T) {
+			snapshotWith := func(chunks ...string) *Snapshot {
+				s := NewScreen(20, 6, WithTextFilter(distinctValues()))
+				t.Cleanup(func() { _ = s.Close() })
+				for _, c := range chunks {
+					_, err := s.Write([]byte(c))
+					require.NoError(t, err)
+				}
+				s.Flush()
+				return s.Snapshot()
+			}
+			want := snapshotWith(stream)
+			require.Equal(t, "[VALUE][0]", want.Text())
+			for i := 0; i <= len(stream); i++ {
+				requireSameSnapshot(t, want, snapshotWith(stream[:i], stream[i:]), "split at byte %d", i)
 			}
 		})
 	}
