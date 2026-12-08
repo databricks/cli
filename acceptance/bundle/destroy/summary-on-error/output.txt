@@ -30,6 +30,14 @@ API message: Fault injected by test.
 
 Destroy: 2 deleted, 1 failed
 
+>>> print_state.py
+json.state.resources.jobs.job_01.__id__ = "[JOB_01_ID]";
+
+>>> [CLI] jobs get [JOB_01_ID]
+{
+  "name": "job-01"
+}
+
 === A permission-denied delete removes state without reporting a deletion
 
 >>> fault.py POST /api/2.2/jobs/delete 403 0 1 PERMISSION_DENIED
@@ -48,7 +56,7 @@ Destroy: 0 deleted, 1 removed from state
   "name": "job-01"
 }
 
-=== Without deployment history, ignored delete errors also report state removal
+=== Without deployment history, unexpected delete errors still fail and retain state
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-destroy-summary-on-error/default/files...
@@ -60,7 +68,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> fault.py POST /api/2.2/jobs/delete 400 2 1 INVALID_PARAMETER_VALUE
 
->>> [CLI] bundle destroy --auto-approve
+>>> musterr [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.job_01
   delete resources.jobs.job_02
@@ -68,8 +76,17 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-destroy-summary-on-error/default
 
-Warn: destroying resources.jobs.job_01: Ignoring error when deleting resources.jobs.job_01 id=[JOB_01_ID_3]: Fault injected by test.
-Destroy: 2 deleted, 1 removed from state
+Error: cannot delete resources.jobs.job_01: deleting id=[JOB_01_ID_3]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/delete
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Destroy: 2 deleted, 1 failed
+
+>>> print_state.py
+json.state.resources.jobs.job_01.__id__ = "[JOB_01_ID_3]";
 
 >>> [CLI] jobs get [JOB_01_ID_3]
 {

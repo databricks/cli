@@ -45,6 +45,61 @@ func TestApprovalForDestroyQuietWhilePrompting(t *testing.T) {
 	assert.Contains(t, stderr.String(), b.Config.Workspace.RootPath)
 }
 
+func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
+	for _, test := range []struct {
+		name  string
+		entry deployplan.PlanEntry
+		want  string
+	}{
+		{
+			name: "deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+			},
+			want: "Destroy: 1 deleted\n",
+		},
+		{
+			name: "unbound",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+				Unbound:   true,
+			},
+			want: "Destroy: 0 deleted, 1 removed from state\n",
+		},
+		{
+			name: "failed is not also unbound",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Unbound:   true,
+			},
+			want: "Destroy: 0 deleted, 1 failed\n",
+		},
+		{
+			name: "unattempted is not unbound",
+			entry: deployplan.PlanEntry{
+				Action:  deployplan.Delete,
+				Unbound: true,
+			},
+			want: "Destroy: 0 deleted\n",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			var output bytes.Buffer
+			ctx := cmdio.InContext(testingT.Context(), cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.my_job": &test.entry}}
+
+			logDestroySummary(ctx, &bundle.Bundle{}, plan)
+
+			assert.Equal(testingT, test.want, output.String())
+		})
+	}
+}
+
 func TestRemoveEmptyDirs(t *testing.T) {
 	root := t.TempDir()
 	// empty/nested/ is pruned bottom-up; keep/ holds a file, so it and root survive.

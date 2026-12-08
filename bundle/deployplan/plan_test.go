@@ -171,9 +171,21 @@ func TestCountApplied(t *testing.T) {
 			want:  deployplan.AppliedCounts{Unbound: 1},
 		},
 		{
-			name:  "wait failure after unbinding still reports state removal",
-			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true, Unbound: true},
-			want:  deployplan.AppliedCounts{Unbound: 1, Failed: 1},
+			name: "failed delete is not also counted as unbound",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Unbound:   true,
+			},
+			want: deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name: "unattempted delete is not counted as unbound",
+			entry: deployplan.PlanEntry{
+				Action:  deployplan.Delete,
+				Unbound: true,
+			},
+			want: deployplan.AppliedCounts{},
 		},
 		{
 			name:  "state-only delete is excluded",

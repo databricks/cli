@@ -141,13 +141,13 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 			if a.ActionType != deployplan.Delete || a.IsChildResource() || a.IsStateOnly() {
 				continue
 			}
-			if a.Unbound {
-				unbound++
-			} else if a.Applied {
-				deleted++
-			}
-			if a.Attempted && !a.Applied {
+			switch {
+			case a.Attempted && !a.Applied:
 				failed++
+			case a.Applied && a.Unbound:
+				unbound++
+			case a.Applied:
+				deleted++
 			}
 		}
 		summary := fmt.Sprintf("Destroy: %d deleted", deleted)

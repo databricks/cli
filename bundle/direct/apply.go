@@ -369,6 +369,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
+	deleteErr := err
 	// A parent-managed resource may remain if its parent is kept or fails to delete.
 	unbound := isManagedByParent(err)
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
@@ -393,6 +394,10 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("deleting state id=%s: %w", oldID, err)
 	}
 	entry.Unbound = unbound
+	if unbound {
+		entry.UnboundReason = deleteErr
+		return nil
+	}
 
 	// Wait for asynchronous teardown after dropping state. Mirrors Recreate so
 	// the contract is the same regardless of whether the user triggered

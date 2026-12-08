@@ -127,13 +127,13 @@ func (p *Plan) CountApplied() AppliedCounts {
 			if entry.IsStateOnly() {
 				continue
 			}
-			if entry.Unbound {
-				c.Unbound++
-			} else if entry.Applied {
-				c.Delete++
-			}
-			if entry.Attempted && !entry.Applied {
+			switch {
+			case entry.Attempted && !entry.Applied:
 				c.Failed++
+			case entry.Applied && entry.Unbound:
+				c.Unbound++
+			case entry.Applied:
+				c.Delete++
 			}
 		case Recreate:
 			// The old resource can be gone even if creating its replacement failed.
@@ -235,7 +235,8 @@ type PlanEntry struct {
 	RecreateDeleted bool `json:"-"`
 	// Unbound means a delete only removed the state entry: the API rejected the
 	// delete and the engine ignored that error without confirming remote deletion.
-	Unbound bool `json:"-"`
+	Unbound       bool  `json:"-"`
+	UnboundReason error `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the

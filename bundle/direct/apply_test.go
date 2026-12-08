@@ -139,7 +139,9 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
 	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 
-	require.NoError(t, d.Delete(ctx, db, "old-id"))
+	entry := &deployplan.PlanEntry{}
+	require.NoError(t, d.Delete(ctx, db, "old-id", entry))
+	assert.False(t, entry.Unbound)
 	assert.Equal(t, 1, resource.deleteCalls)
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
 	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")

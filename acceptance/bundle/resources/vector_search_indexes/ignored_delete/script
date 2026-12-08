@@ -1,0 +1,16 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Manage an index with a deletion wait"
+trace $CLI bundle deploy
+index_name=$(read_id.py my_index)
+
+title "A denied delete removes state without polling the surviving index"
+envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+trace fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py --get //vector-search/indexes
+trace print_state.py | gron.py | grep __id__
+trace $CLI vector-search-indexes get-index "$index_name" | jq '{name, endpoint_name, index_type}'
+
+rm -f "$OUT_REQUESTS"
