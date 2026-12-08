@@ -9,9 +9,14 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// Merge merges the value described by src into the value at path, with the semantics
-// of merge.Merge: maps are merged recursively, sequences are concatenated, primitive
-// values are replaced, and a nil value on either side yields the other one.
+// Merge merges the values present in src into the value at path, like merge.Merge:
+// maps are merged recursively, sequences are concatenated, primitive values are
+// replaced, and a nil value on either side yields the other one. Which written zeros
+// are present, and so replace the value they are merged into, is up to the view: src
+// is taken as at least [View.Written], where a zero of an omitempty field that
+// ForceSendFields cannot record (`branch: ""` of bundle.git) is absent and keeps the
+// value it is merged over, as main does for target overrides. Pass a
+// [View.WrittenAll] view to merge such zeros too, as main does for included files.
 // Locations accumulate like merge.Merge accumulates them. A failed merge changes nothing:
 // a value src holds that the destination type cannot (an unknown key, a string for an
 // integer) is an error, found before anything is merged.
