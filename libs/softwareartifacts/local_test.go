@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
@@ -424,42 +425,38 @@ func TestOpenLocalStore(t *testing.T) {
 	}
 }
 
-func TestImportChecksTheLocalStoreOnlyWithoutPull(t *testing.T) {
+func TestImportWithPullDoesNotResolveTheDockerEndpoint(t *testing.T) {
 	testutil.CleanupEnvironment(t)
+	isolateHome(t)
+	source := newTestRegistry(t, nil)
 	server := testserver.New(t)
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
 		return testserver.Response{Headers: http.Header{"X-Databricks-Org-Id": {strconv.Itoa(testserver.TestWorkspaceID)}}, Body: map[string]any{}}
 	})
 	server.Handle("GET", "/api/2.1/unity-catalog/metastore_summary", func(testserver.Request) any {
-		return testserver.Response{
-			StatusCode: http.StatusNotFound,
-			Body:       map[string]string{"error_code": "METASTORE_DOES_NOT_EXIST", "message": "No metastore assigned for the current workspace."},
-		}
+		return catalog.GetMetastoreSummaryResponse{Region: "us-east-1"}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Credentials: config.NewTokenSourceStrategy("oauth-m2m", staticTokens("test-token"))})
 	require.NoError(t, err)
 	require.NoError(t, w.Config.Authenticate(&http.Request{Header: http.Header{}}))
-	// An unsupported endpoint fails when the import opens the local store, before the metastore look-up.
-	ctx := env.Set(cmdio.MockDiscard(t.Context()), "DOCKER_HOST", "ssh://me@docker.test")
+	// The import rejects this endpoint when it resolves it.
+	ctx := env.Set(cmdio.MockDiscard(t.Context()), "DOCKER_HOST", "ssh://example.invalid")
+	ctx = env.Set(ctx, "DOCKER_TLS_VERIFY", "1")
+	// The registry does not have the source, so the import stops after it reads the registry.
+	sourceImage := source.host + "/team/trainer:1.4"
+	opts := Options{Source: sourceImage, Catalog: "main", Schema: "training"}
 
-	for _, tt := range []struct {
-		pull    bool
-		wantErr string
-	}{
-		{
-			pull:    false,
-			wantErr: `the endpoint in DOCKER_HOST uses the scheme "ssh"`,
-		},
-		{
-			pull:    true,
-			wantErr: "the workspace has no Unity Catalog metastore",
-		},
-	} {
-		t.Run("pull="+strconv.FormatBool(tt.pull), func(t *testing.T) {
-			_, err := Import(ctx, w, Options{Source: "registry.example.test/team/trainer:1.4", Catalog: "main", Schema: "training", Pull: tt.pull})
-			assert.ErrorContains(t, err, tt.wantErr)
-		})
-	}
+	_, err = Import(ctx, w, opts)
+
+	_, ok := errors.AsType[unsupportedDockerEndpointError](err)
+	assert.True(t, ok, "error: %v", err)
+	assert.Empty(t, source.authorizations(source.host, "GET /v2/team/trainer/manifests/"))
+
+	opts.Pull = true
+	_, err = Import(ctx, w, opts)
+
+	assert.ErrorContains(t, err, "read source image "+sourceImage+": ")
+	assert.NotEmpty(t, source.authorizations(source.host, "GET /v2/team/trainer/manifests/1.4"))
 }
 
 // fakeDocker is a local Docker daemon whose image store has image as every name, or no image when image is nil.
