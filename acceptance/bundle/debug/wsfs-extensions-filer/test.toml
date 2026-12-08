@@ -1,3 +1,5 @@
+Badness = '''Writing a notebook over a file of the same name (conflict/dup.py) fails with the raw API error "Request failed for POST ...: RESOURCE_ALREADY_EXISTS: Node named 'dup.py' already exists", while the other order (a file over a notebook) returns the filer's "file already exists: <path>". WorkspaceFilesClient.Write (libs/filer/workspace_files_client.go) maps only the 409 and the 400 ending in "already exists." to fileAlreadyExistsError; it should map this 400 too, as deleteNodeOfOtherType already recognizes it for --overwrite.'''
+
 # The filer's own logic composed with the real workspace's answers (notebook
 # detection, export formats, error codes) is what this checks.
 Cloud = true
