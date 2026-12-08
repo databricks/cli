@@ -104,31 +104,54 @@ func TestBuildSubmitPayload(t *testing.T) {
 	assert.NotContains(t, string(payloadJSON), "environment_variables")
 }
 
-// TestBuildSubmitPayloadEnvVariables covers the inline env-var entry: plain
-// env_variables ride a named run-level entry that the task references, so the
-// scheduler sees them; env_vars.json only feeds the in-container launcher.
+// TestBuildSubmitPayloadEnvVariables covers the opt-in inline entry: with
+// ENABLE_AIR_MODEL_SERVER=true the complete plain set rides a named run-level
+// entry that the task references (the scheduler reads native ingress only from
+// task env); any other env_variables keep the sidecar-only payload.
 func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
-	cfg := &runConfig{
-		ExperimentName: "exp",
-		Command:        new("x"),
-		Compute:        &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
-		EnvVariables:   map[string]string{"ENABLE_AIR_MODEL_SERVER": "true", "LOG_LEVEL": "debug"},
+	build := func(env map[string]string) jobs.SubmitRun {
+		return buildSubmitPayload(&runConfig{
+			ExperimentName: "exp",
+			Command:        new("x"),
+			Compute:        &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
+			EnvVariables:   env,
+		}, "/d/command.sh", "5", "", snapshotResult{}, nil)
 	}
 
-	p := buildSubmitPayload(cfg, "/d/command.sh", "5", "", snapshotResult{}, nil)
+	t.Run("opt-in inlines the complete plain set", func(t *testing.T) {
+		env := map[string]string{"ENABLE_AIR_MODEL_SERVER": " True ", "LOG_LEVEL": "debug"}
+		p := build(env)
+		require.Len(t, p.EnvironmentVariables, 1)
+		entry := p.EnvironmentVariables[0]
+		assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
+		require.NotNil(t, entry.Spec)
+		assert.Equal(t, env, entry.Spec.Variables)
+		require.Len(t, p.Tasks, 1)
+		assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
 
-	require.Len(t, p.EnvironmentVariables, 1)
-	entry := p.EnvironmentVariables[0]
-	assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
-	require.NotNil(t, entry.Spec)
-	assert.Equal(t, cfg.EnvVariables, entry.Spec.Variables)
-	require.Len(t, p.Tasks, 1)
-	assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
+		// The wire entry nests the raw values, opt-in marker included, under
+		// spec.variables.
+		entryJSON, err := json.Marshal(p.EnvironmentVariables)
+		require.NoError(t, err)
+		assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"ENABLE_AIR_MODEL_SERVER":" True ","LOG_LEVEL":"debug"}}}]`, string(entryJSON))
+	})
 
-	// The wire entry nests the values under spec.variables.
-	entryJSON, err := json.Marshal(p.EnvironmentVariables)
-	require.NoError(t, err)
-	assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"ENABLE_AIR_MODEL_SERVER":"true","LOG_LEVEL":"debug"}}}]`, string(entryJSON))
+	t.Run("without the opt-in nothing is inlined", func(t *testing.T) {
+		for name, env := range map[string]map[string]string{
+			"no ingress variable": {"LOG_LEVEL": "debug"},
+			"ingress disabled":    {"ENABLE_AIR_MODEL_SERVER": "false", "LOG_LEVEL": "debug"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				p := build(env)
+				assert.Empty(t, p.EnvironmentVariables)
+				require.Len(t, p.Tasks, 1)
+				assert.Empty(t, p.Tasks[0].EnvironmentVariablesKey)
+				payloadJSON, err := json.Marshal(p)
+				require.NoError(t, err)
+				assert.NotContains(t, string(payloadJSON), "environment_variables")
+			})
+		}
+	})
 }
 
 func TestBuildSubmitPayloadB300(t *testing.T) {

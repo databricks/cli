@@ -54,6 +54,52 @@ var containerNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustC
 
 var secretTemplateRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^\{\{secrets/([^/{}]+)/([^/{}]+)\}\}$`) })
 
+var inlineEnvVarNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`) })
+
+// ingressEnvVar is the env_variables entry whose "true" value opts the plain
+// set into the scheduler-visible Jobs payload (see schedulerIngressEnabled).
+const ingressEnvVar = "ENABLE_AIR_MODEL_SERVER"
+
+// Inline-channel limits the launcher sidecar does not enforce: the Jobs
+// environment-variables entry caps 20 variables and 512-character values, and
+// the backend adds ENABLE_V1_SP_API to the plain set itself, leaving 19.
+// Names follow the runtime's Linux env convention.
+const (
+	maxInlineEnvVars           = 19
+	maxInlineEnvVarNameLength  = 63
+	maxInlineEnvVarValueLength = 512
+)
+
+// schedulerIngressEnabled reports whether env_variables opts in to scheduler
+// inlining: AI Runtime native ingress is read from task env, which the
+// env_vars.json sidecar alone cannot provide.
+func schedulerIngressEnabled(vars map[string]string) bool {
+	value, ok := vars[ingressEnvVar]
+	return ok && strings.EqualFold(strings.TrimSpace(value), "true")
+}
+
+// validateInlineEnvVariables enforces the inline channel's stricter limits on
+// the plain set before inlining replaces the sidecar: variable count, name
+// convention, and value length, plus no whole {{secrets/...}} value, which the
+// backend would treat as an inline secret and drop the secret sidecar over.
+func validateInlineEnvVariables(vars map[string]string) error {
+	if len(vars) > maxInlineEnvVars {
+		return fmt.Errorf("env_variables: inlining (%s=true) allows at most %d variables (the backend adds ENABLE_V1_SP_API itself), got %d; remove some variables or drop %s to keep using the launcher sidecar", ingressEnvVar, maxInlineEnvVars, len(vars), ingressEnvVar)
+	}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		if len(name) > maxInlineEnvVarNameLength || !inlineEnvVarNameRe().MatchString(name) {
+			return fmt.Errorf("env_variables.%s: inlined variable names must match ^[A-Z][A-Z0-9_]*$ with at most %d characters; rename it or drop %s to keep using the launcher sidecar", name, maxInlineEnvVarNameLength, ingressEnvVar)
+		}
+		if len(vars[name]) > maxInlineEnvVarValueLength {
+			return fmt.Errorf("env_variables.%s: inlined variable values must be at most %d characters, got %d; shorten it or drop %s to keep using the launcher sidecar", name, maxInlineEnvVarValueLength, len(vars[name]), ingressEnvVar)
+		}
+		if secretTemplateRe().MatchString(vars[name]) {
+			return fmt.Errorf("env_variables.%s: an inlined value cannot be a {{secrets/...}} reference; use secrets: instead", name)
+		}
+	}
+	return nil
+}
+
 // runConfig is the top-level run YAML schema: experiment_name + compute /
 // environment / code_source plus the command and run options.
 type runConfig struct {
@@ -62,7 +108,7 @@ type runConfig struct {
 	Environment    *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
 	Command        *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
 	Containers     []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
-	EnvVariables   map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
+	EnvVariables   map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets. Setting ENABLE_AIR_MODEL_SERVER: 'true' enables AI Runtime native ingress by inlining all variables in the submitted run, subject to the inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." group:"Workload"`
 	Secrets        map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
 	CodeSource     *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
 	// MaxRetries defaults to 3 when unset; default-filling is a normalization
@@ -131,6 +177,14 @@ func (c *runConfig) validate() error {
 	for _, name := range slices.Sorted(maps.Keys(c.EnvVariables)) {
 		if _, ok := c.Secrets[name]; ok {
 			return fmt.Errorf("%q is set in both env_variables and secrets; remove it from one", name)
+		}
+	}
+
+	// Inlining is opted into per run and carries limits the sidecar path does
+	// not have; checking here rejects it for --dry-run too.
+	if schedulerIngressEnabled(c.EnvVariables) {
+		if err := validateInlineEnvVariables(c.EnvVariables); err != nil {
+			return err
 		}
 	}
 

@@ -204,6 +204,15 @@ config.compute.num_accelerators
   Type:     int
   Required: yes
 
+=== env variables document the ingress opt-in
+
+>>> [CLI] air run -h config.env_variables
+config.env_variables
+  Plain environment variables, as NAME: value. A name here cannot also appear in secrets. Setting ENABLE_AIR_MODEL_SERVER: 'true' enables AI Runtime native ingress by inlining all variables in the submitted run, subject to the inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters.
+
+  Type:     map of string to string
+  Required: no
+
 === code source fields
 
 >>> [CLI] air run -h config.code_source

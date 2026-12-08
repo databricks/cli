@@ -512,6 +512,33 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 			c.EnvVariables = map[string]string{"TOK": "v"}
 			c.Secrets = map[string]string{"TOK": "scope/key"}
 		}, `"TOK" is set in both env_variables and secrets`},
+		// Inline env vars (ENABLE_AIR_MODEL_SERVER=true) carry the stricter
+		// scheduler-side limits; without the opt-in the sidecar path is unchanged.
+		{"inline opt-in ok", func(c *runConfig) {
+			c.EnvVariables = map[string]string{ingressEnvVar: "true", "LOG_LEVEL": "debug"}
+		}, ""},
+		{"sidecar names stay allowed without opt-in", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"my_var": "v"}
+		}, ""},
+		{"inline too many variables", func(c *runConfig) {
+			env := map[string]string{ingressEnvVar: "true"}
+			for i := range 20 {
+				env[fmt.Sprintf("V%02d", i)] = "v"
+			}
+			c.EnvVariables = env
+		}, "at most 19 variables"},
+		{"inline long value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{ingressEnvVar: "true", "BIG": strings.Repeat("a", 513)}
+		}, "at most 512 characters"},
+		{"inline lowercase name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{ingressEnvVar: "true", "my_var": "v"}
+		}, "must match ^[A-Z][A-Z0-9_]*$"},
+		{"inline long name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{ingressEnvVar: "true", strings.Repeat("A", 64): "v"}
+		}, "at most 63 characters"},
+		{"inline secret reference value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{ingressEnvVar: "true", "TOKEN": "{{secrets/scope/key}}"}
+		}, "use secrets: instead"},
 		{"long mlflow_run_name", func(c *runConfig) { c.MLflowRunName = str(strings.Repeat("a", 101)) }, "100 characters or less"},
 		{"usage policy name and id", func(c *runConfig) {
 			c.UsagePolicyName = str("p")
@@ -539,6 +566,14 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.errFrag)
 		})
 	}
+}
+
+func TestSchedulerIngressEnabled(t *testing.T) {
+	assert.True(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: " True "}))
+	assert.False(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: "false"}))
+	assert.False(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: ""}))
+	assert.False(t, schedulerIngressEnabled(map[string]string{}))
+	assert.False(t, schedulerIngressEnabled(nil))
 }
 
 func TestEnvironmentConfigValidate(t *testing.T) {
