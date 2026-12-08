@@ -9,7 +9,7 @@
 ]
 
 >>> [CLI] bundle deploy
-New deployment for bundle "pypi" at /Workspace/Users/[USERNAME]/.bundle/pypi/default
+Bundle "pypi" path: /Workspace/Users/[USERNAME]/.bundle/pypi/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pypi/default/files...
 Created jobs.testjob
 Files: 2 uploaded, 0 deleted

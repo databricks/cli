@@ -26,7 +26,7 @@ Validation OK!
 ]
 
 >>> [CLI] bundle deploy
-New deployment for bundle "outside_of_bundle_root" at /Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default
+Bundle "outside_of_bundle_root" path: /Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default
 Uploading ../lib/test.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default/files...
 Created jobs.test

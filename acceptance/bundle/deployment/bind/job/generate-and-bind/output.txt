@@ -21,7 +21,7 @@ Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-generate-bind-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-generate-bind-[UNIQUE_NAME]
+Bundle "test-bundle-generate-bind-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-generate-bind-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-generate-bind-[UNIQUE_NAME]/files...
 Updated jobs.test_job_key
 Files: 5 uploaded, 0 deleted

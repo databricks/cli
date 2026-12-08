@@ -40,7 +40,7 @@ from myscript.py 0 postbuild: hello stderr!
 Executing 'predeploy' script
 from myscript.py 0 predeploy: hello stdout!
 from myscript.py 0 predeploy: hello stderr!
-New deployment for bundle "scripts" at /Workspace/Users/[USERNAME]/.bundle/scripts/default
+Bundle "scripts" path: /Workspace/Users/[USERNAME]/.bundle/scripts/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/scripts/default/files...
 Files: 9 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged

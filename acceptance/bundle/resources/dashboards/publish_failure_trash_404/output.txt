@@ -2,7 +2,7 @@
 === The first cleanup trash lands but times out and its retry gets a 404: the trash counts as done
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (400 INVALID_PARAMETER_VALUE)

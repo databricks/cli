@@ -6,7 +6,7 @@ Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> uv run --with [DATABRICKS_BUNDLES_WHEEL] -q [CLI] bundle deploy
-New deployment for bundle "my_project" at /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Bundle "my_project" path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
 Updated jobs.job_1
 Files: 2 uploaded, 0 deleted

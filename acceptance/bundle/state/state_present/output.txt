@@ -26,7 +26,7 @@ create schemas.my_schema
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.my_schema
 Files: 1 uploaded, 0 deleted
@@ -47,7 +47,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.my_schema
 Files: 1 uploaded, 0 deleted

@@ -22,7 +22,7 @@ test.py
 === Deploy the bound job:
 
 >>> [CLI] bundle deploy
-New deployment for bundle "auto-bind-test" at /Workspace/Users/[USERNAME]/.bundle/auto-bind-test-[UNIQUE_NAME]
+Bundle "auto-bind-test" path: /Workspace/Users/[USERNAME]/.bundle/auto-bind-test-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/auto-bind-test-[UNIQUE_NAME]/files...
 Updated jobs.test_job
 Files: 5 uploaded, 0 deleted

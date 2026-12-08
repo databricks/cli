@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-run-flags" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-run-flags/default
+Bundle "test-bundle-run-flags" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-run-flags/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-run-flags/default/files...
 Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted

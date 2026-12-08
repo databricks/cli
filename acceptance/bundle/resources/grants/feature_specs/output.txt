@@ -11,7 +11,7 @@
 >>> print_requests.py --get //permissions
 
 >>> [CLI] bundle deploy
-New deployment for bundle "deploy-feature-spec-grants-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/deploy-feature-spec-grants-[UNIQUE_NAME]/default
+Bundle "deploy-feature-spec-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-feature-spec-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-feature-spec-grants-[UNIQUE_NAME]/default/files...
 Created feature_specs.my_feature_spec
 Created feature_specs.my_feature_spec.grants

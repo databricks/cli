@@ -72,7 +72,7 @@ Error: no resources match x*
 === bundle deploy --select 'etl_*'
 
 >>> [CLI] bundle deploy --select etl_*
-New deployment for bundle "select-patterns" at /Workspace/Users/[USERNAME]/.bundle/select-patterns/default
+Bundle "select-patterns" path: /Workspace/Users/[USERNAME]/.bundle/select-patterns/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-patterns/default/files...
 Created jobs.etl_daily
 Created pipelines.etl_raw

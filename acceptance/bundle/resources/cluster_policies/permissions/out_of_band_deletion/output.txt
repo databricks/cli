@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test_cluster_policy_permissions_recreate" at /Workspace/Users/[USERNAME]/.bundle/test_cluster_policy_permissions_recreate/default
+Bundle "test_cluster_policy_permissions_recreate" path: /Workspace/Users/[USERNAME]/.bundle/test_cluster_policy_permissions_recreate/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test_cluster_policy_permissions_recreate/default/files...
 Created cluster_policies.test_cluster_policy
 Created cluster_policies.test_cluster_policy.permissions

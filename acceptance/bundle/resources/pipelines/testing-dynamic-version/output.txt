@@ -2,7 +2,7 @@
 === Test dependencies use the patched wheel, with extras kept
 
 >>> [CLI] bundle deploy
-New deployment for bundle "pipeline-testing-dynamic-version" at /Workspace/Users/[USERNAME]/.bundle/pipeline-testing-dynamic-version/default
+Bundle "pipeline-testing-dynamic-version" path: /Workspace/Users/[USERNAME]/.bundle/pipeline-testing-dynamic-version/default
 Uploading .databricks/bundle/default/patched_wheels/other_test_code_other_test_code/other_test_code-0.0.1+[UNIX_TIME_NANOS]-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-testing-dynamic-version/default/files...
 Created pipelines.orders

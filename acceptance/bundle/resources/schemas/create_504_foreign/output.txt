@@ -10,7 +10,7 @@
 === Deploy fails: the name is taken
 
 >>> musterr [CLI] bundle deploy
-New deployment for bundle "schema-504-foreign-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/schema-504-foreign-[UNIQUE_NAME]/default
+Bundle "schema-504-foreign-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-504-foreign-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-504-foreign-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.schemas.my_schema: Schema 'test-schema-[UNIQUE_NAME]' already exists (400 SCHEMA_ALREADY_EXISTS)
 

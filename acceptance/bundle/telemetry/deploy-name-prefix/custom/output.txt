@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "custom-prefix" at /Workspace/Users/[USERNAME]/.bundle/custom-prefix/default
+Bundle "custom-prefix" path: /Workspace/Users/[USERNAME]/.bundle/custom-prefix/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-prefix/default/files...
 Created schemas.foo
 Files: 1 uploaded, 0 deleted

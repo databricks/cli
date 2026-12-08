@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-immutable-app-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-app-[UNIQUE_NAME]/default
+Bundle "test-bundle-immutable-app-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-app-[UNIQUE_NAME]/default
 Created apps.my_app
 Created internal_immutable_snapshots.immutable
 Files: 0 uploaded, 0 deleted

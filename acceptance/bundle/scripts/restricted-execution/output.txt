@@ -12,7 +12,7 @@ Executing 'postbuild' script
 postbuild value_from_env
 Executing 'predeploy' script
 predeploy value_from_env
-New deployment for bundle "scripts_with_restricted_execution" at /Workspace/Users/[USERNAME]/.bundle/scripts_with_restricted_execution/default
+Bundle "scripts_with_restricted_execution" path: /Workspace/Users/[USERNAME]/.bundle/scripts_with_restricted_execution/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/scripts_with_restricted_execution/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged

@@ -3,7 +3,7 @@
 
 >>> [CLI] apps deploy --skip-validation
 Deploying project...
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 ✓ Deployment succeeded
 Created apps.myapp

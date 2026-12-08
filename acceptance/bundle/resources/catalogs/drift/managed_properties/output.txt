@@ -2,7 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created catalogs.catalog1
 Files: 1 uploaded, 0 deleted

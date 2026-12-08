@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "lifecycle-start-retried" at /Workspace/Users/[USERNAME]/.bundle/lifecycle-start-retried/default
+Bundle "lifecycle-start-retried" path: /Workspace/Users/[USERNAME]/.bundle/lifecycle-start-retried/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lifecycle-start-retried/default/files...
 Created apps.mykey
 Files: 2 uploaded, 0 deleted

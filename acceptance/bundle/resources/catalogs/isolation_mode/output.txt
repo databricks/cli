@@ -10,7 +10,7 @@
 === Deploy: CreateCatalog does not accept isolation_mode, so the catalog is created and then patched
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created catalogs.catalog1
 Files: 2 uploaded, 0 deleted

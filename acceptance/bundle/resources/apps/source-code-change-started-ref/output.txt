@@ -2,7 +2,7 @@
 === Deploy: both apps are created and their sources deployed
 
 >>> [CLI] bundle deploy
-New deployment for bundle "source-code-change-started-ref" at /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default
+Bundle "source-code-change-started-ref" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files...
 Created apps.bar
 Created apps.foo

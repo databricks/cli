@@ -43,7 +43,7 @@ Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 === Deploy enables the Data API
 
 >>> [CLI] bundle deploy
-New deployment for bundle "deploy-pg-data-api-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default
+Bundle "deploy-pg-data-api-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default/files...
 Created postgres_branches.production
 Created postgres_data_apis.my_data_api

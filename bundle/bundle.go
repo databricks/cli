@@ -201,7 +201,7 @@ type Bundle struct {
 	Metadata metadata.Metadata
 
 	// HasRemoteDeploymentState reports whether deploy.StatePull found the file-sync
-	// deployment.json in the workspace. It is false until StatePull runs.
+	// deployment.json under workspace.state_path. It is false until StatePull runs.
 	HasRemoteDeploymentState bool
 
 	// Returns the workspace client, initializing it on first call.

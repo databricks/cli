@@ -2,7 +2,7 @@
 === A streaming member carries a trigger and no schedule, so none of the batch rules apply
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-matset-streaming-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-matset-streaming-[UNIQUE_NAME]/default
+Bundle "test-matset-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-streaming-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-streaming-[UNIQUE_NAME]/default/files...
 Created features.streamfeat
 Created features.streamfeat2

@@ -19,7 +19,7 @@
 }
 
 >>> [CLI] bundle deploy
-New deployment for bundle "cluster_policy_overrides" at /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Bundle "cluster_policy_overrides" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created cluster_policies.json_string
 Created cluster_policies.multiline

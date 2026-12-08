@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "engine-from-config" at /Workspace/Users/[USERNAME]/.bundle/engine-from-config/default
+Bundle "engine-from-config" path: /Workspace/Users/[USERNAME]/.bundle/engine-from-config/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/engine-from-config/default/files...
 Created jobs.job_1
 Files: 1 uploaded, 0 deleted

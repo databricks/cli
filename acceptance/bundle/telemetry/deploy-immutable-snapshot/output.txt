@@ -2,7 +2,7 @@
 === First deploy uploads the snapshot
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Created internal_immutable_snapshots.immutable
 Created jobs.foo
 Files: 0 uploaded, 0 deleted

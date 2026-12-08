@@ -11,7 +11,7 @@ Validation OK!
 === deploy empty bundle
 
 >>> [CLI] bundle deploy --fail-on-active-runs
-New deployment for bundle "deploy-jobs-active-runs-test-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/deploy-jobs-active-runs-test-[UNIQUE_NAME]/default
+Bundle "deploy-jobs-active-runs-test-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-jobs-active-runs-test-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-jobs-active-runs-test-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 3 uploaded, 0 deleted

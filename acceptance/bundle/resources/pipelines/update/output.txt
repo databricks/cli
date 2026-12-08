@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "acc-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
+Bundle "acc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
 Created pipelines.my
 Files: 4 uploaded, 0 deleted

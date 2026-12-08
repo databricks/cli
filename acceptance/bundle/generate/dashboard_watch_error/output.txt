@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "dashboard watch error" at /Workspace/Users/[USERNAME]/.bundle/dashboard watch error/default
+Bundle "dashboard watch error" path: /Workspace/Users/[USERNAME]/.bundle/dashboard watch error/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard watch error/default/files...
 Created dashboards.test_dashboard
 Files: 2 uploaded, 0 deleted

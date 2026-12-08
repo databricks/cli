@@ -2,7 +2,7 @@
 === Initial deployment (no budget_policy_id)
 
 >>> [CLI] bundle deploy
-New deployment for bundle "drift-vs-endpoint-budget-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/drift-vs-endpoint-budget-[UNIQUE_NAME]/default
+Bundle "drift-vs-endpoint-budget-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/drift-vs-endpoint-budget-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-endpoint-budget-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted

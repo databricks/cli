@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy --var secret_value=s3cr3t-value
+Bundle "summary-resolution" path: /Workspace/Users/[USERNAME]/.bundle/summary-resolution/default
 Created job_runs.run
 Created jobs.a
 Created jobs.b
@@ -11,7 +12,6 @@ Created jobs.ref_secret_tag
 Created jobs.ref_secret_tags
 Created secrets.s
 Files: 1 uploaded, 0 deleted
-New deployment for bundle "summary-resolution" at /Workspace/Users/[USERNAME]/.bundle/summary-resolution/default
 Output from job_runs.run: id=[RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[A_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output from job_runs.run: id=[RUN_ID]: SUCCESS
 Resources: 10 created, 0 changed, 0 deleted, 0 unchanged

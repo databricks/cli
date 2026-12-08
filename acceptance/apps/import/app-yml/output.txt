@@ -7,7 +7,7 @@ Bundle configuration created at databricks.yml
 Binding bundle to existing app
 Successfully bound to app 'myapp'
 Deploying bundle
-New deployment for bundle "myapp" at /Workspace/Users/[USERNAME]/.bundle/myapp/default
+Bundle "myapp" path: /Workspace/Users/[USERNAME]/.bundle/myapp/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/myapp/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

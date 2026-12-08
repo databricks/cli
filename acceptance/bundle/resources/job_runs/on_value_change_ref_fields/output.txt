@@ -20,7 +20,7 @@
 === first deploy triggers a run
 
 >>> [CLI] bundle deploy
-New deployment for bundle "job-runs-on-value-change-ref-fields" at /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default
+Bundle "job-runs-on-value-change-ref-fields" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default/files...
 Created jobs.my_job
 Created jobs.other

@@ -22,7 +22,7 @@
 === Deploy sends testing, with the local wheel uploaded
 
 >>> [CLI] bundle deploy
-New deployment for bundle "pipeline-testing" at /Workspace/Users/[USERNAME]/.bundle/pipeline-testing/default
+Bundle "pipeline-testing" path: /Workspace/Users/[USERNAME]/.bundle/pipeline-testing/default
 Uploading dist/test_helpers-0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-testing/default/files...
 Created pipelines.orders

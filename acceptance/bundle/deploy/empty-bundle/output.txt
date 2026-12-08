@@ -1,8 +1,8 @@
 
-=== First deploy identifies the new deployment
+=== First deploy shows the bundle path
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -23,10 +23,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
-=== A custom workspace root identifies its own new deployment
+=== First deploy at a custom root shows that path
 
 >>> [CLI] bundle deploy -t custom
-New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/custom-[UNIQUE_NAME]
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/custom-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-[UNIQUE_NAME]/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -36,12 +36,12 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom-[UNIQUE_NAM
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
-=== A changed workspace root is visible with the existing local cache
+=== A root change with default state paths shows the new path
 
 >>> update_file.py databricks.yml custom-[UNIQUE_NAME] moved-[UNIQUE_NAME]
 
 >>> [CLI] bundle deploy -t custom
-New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/moved-[UNIQUE_NAME]
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/moved-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/moved-[UNIQUE_NAME]/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -51,7 +51,27 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/moved-[UNIQUE_NAME
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Deploying again after destroy starts a new deployment
+=== An explicit state path preserves the note cadence when only the root changes
+
+>>> [CLI] bundle deploy -t fixed-state
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME]/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> update_file.py databricks.yml root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME] root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]
+
+>>> [CLI] bundle deploy -t fixed-state
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy -t fixed-state
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Deploying after destroy shows the bundle path again
 
 >>> [CLI] bundle destroy --auto-approve
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
@@ -59,7 +79,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 0 deleted
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -69,8 +89,18 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
+>>> [CLI] bundle destroy --auto-approve -t fixed-state
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]
+
+Destroy: 0 deleted
+
 >>> [CLI] bundle destroy --auto-approve -t custom
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/custom-[UNIQUE_NAME]
+
+Destroy: 0 deleted
+
+>>> [CLI] bundle destroy --auto-approve -t fixed-state
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME]
 
 Destroy: 0 deleted
 

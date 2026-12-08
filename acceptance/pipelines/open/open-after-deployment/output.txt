@@ -5,7 +5,7 @@
 Error: pipeline does not have a URL associated with it (has it been deployed?)
 
 >>> [CLI] pipelines deploy
-New deployment for bundle "pipelines-open" at /Workspace/Users/[USERNAME]/.bundle/pipelines-open/default
+Bundle "pipelines-open" path: /Workspace/Users/[USERNAME]/.bundle/pipelines-open/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipelines-open/default/files...
 Created pipelines.test-pipelines-open
 Files: 2 uploaded, 0 deleted

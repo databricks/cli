@@ -21,7 +21,7 @@
 
 === bundle deploy
 
-New deployment for bundle "job-runs-on-value-change-ref" at /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref/default
+Bundle "job-runs-on-value-change-ref" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref/default/files...
 Created jobs.extra
 Created jobs.my_job

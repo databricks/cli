@@ -2,7 +2,7 @@
 === The create request fails with 500 but the catalog was created: deploy uses the catalog
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project
@@ -16,7 +16,7 @@ GET /api/2.0/postgres/catalogs/lakebase_test
 === The create request times out and the catalog was not created: deploy repeats the create
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_projects.my_project
 Warn: deploying resources.postgres_catalogs.my_catalog: retrying after 504 Gateway Timeout from POST /api/2.0/postgres/catalogs
@@ -33,7 +33,7 @@ GET /api/2.0/postgres/catalogs/lakebase_test/operations/[UUID]
 === The catalog cannot be read after the create request fails: deploy fails with the create error
 
 >>> musterr [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_projects.my_project
 Warn: deploying resources.postgres_catalogs.my_catalog: checking whether catalog catalogs/lakebase_test was created: Fault injected by test.

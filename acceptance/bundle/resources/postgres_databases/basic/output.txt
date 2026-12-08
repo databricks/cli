@@ -29,7 +29,7 @@ Resources:
       Name: 
 
 >>> [CLI] bundle deploy
-New deployment for bundle "deploy-postgres-database-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-[UNIQUE_NAME]/default
+Bundle "deploy-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_databases.my_database
