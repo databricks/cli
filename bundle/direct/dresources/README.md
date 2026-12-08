@@ -88,6 +88,10 @@ Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
 including for saved plans.
 
+Plan JSON marks adoption with `"import": true`, corresponding to the lifecycle
+setting `import_on_plan`. It is a marker on an update, not a separate action;
+user-facing output calls this adoption.
+
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
@@ -96,6 +100,12 @@ the remote snapshot read by the plan in deployment history, not the unapplied
 desired grants. Reading that snapshot from DMS, including through recovery, makes
 the grants tracked state. A later empty grants configuration then revokes those
 assignments, unlike a failed adoption that left no state or history snapshot.
+
+Only grants currently opt in, enforced across all supported resources by
+`TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
+generic overwrite-approval policy. Enabling it for another resource requires
+defining that resource's overwrite and approval behavior and updating the scope
+test; adapter validation only checks the identity, update, and delete constraints.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 
