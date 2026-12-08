@@ -52,9 +52,12 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 					"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
 					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
 					"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
-					"run \"databricks bundle deployment unbind KEY\" before the rename and " +
-					"\"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" after it, so the next deploy keeps " +
-					"the resource instead of deleting it and creating a new one.",
+					"keep it by doing this in every target it is deployed to (-t TARGET): run " +
+					"\"databricks bundle deployment migrate\" if the target still uses Terraform state, note the " +
+					"resource ID from \"databricks bundle summary -o json\" and run " +
+					"\"databricks bundle deployment unbind KEY\" (\"unbind -- KEY\" for a key that starts with a " +
+					"hyphen) before the rename, and run \"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" " +
+					"after it. Otherwise the next deploy deletes the resource and creates a new one.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})

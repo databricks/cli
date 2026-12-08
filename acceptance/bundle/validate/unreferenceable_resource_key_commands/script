@@ -12,7 +12,8 @@ done
 title "Commands that do not plan the permissions keep working"
 trace $CLI bundle summary
 trace $CLI bundle run 0job_
-job_id=$(read_id.py 1job_)
+# Note the ID before unbind drops it from the state, as the error detail below says.
+job_id=$($CLI bundle summary -o json | jq -r '.resources.jobs."1job_".id')
 trace $CLI bundle deployment unbind 1job_
 trace $CLI bundle destroy --auto-approve
 
