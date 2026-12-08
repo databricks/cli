@@ -55,10 +55,8 @@ for STATUS in 504 503; do
         .state["resources.dashboards.dashboard1"].state
         | .etag == $etag and .display_name == $name and .published == true
     ' > "LOG.state-$STATUS.checked"
-    print_requests.py //lakeview/dashboards > "LOG.requests-$STATUS.json"
-    jq -es '
-        [.[] | select(.method == "POST" and (.path | endswith("/published")))] | length == 1
-    ' "LOG.requests-$STATUS.json" > "LOG.publication-$STATUS.checked"
+    print_requests.py --method POST //published > "LOG.requests-$STATUS.json"
+    jq -es 'length == 1' "LOG.requests-$STATUS.json" > "LOG.publication-$STATUS.checked"
     trace $CLI bundle plan -o json > "LOG.next-plan-$STATUS.json"
     trace verify_no_drift.py "LOG.next-plan-$STATUS.json"
     echo "Fresh etag persisted; normalized draft and publication match; next plan is clean."

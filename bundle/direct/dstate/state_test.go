@@ -269,6 +269,8 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 				ID:    "abc",
 				State: json.RawMessage(`{"etag": "v1"}`),
 			},
+			// A permissions sub-resource entry shares the ".dashboards." infix but
+			// is not a dashboard; its etag must not be lifted onto it.
 			"resources.dashboards.my_dash.permissions": {
 				ID:    "abc",
 				State: json.RawMessage(`{"etag": "v2"}`),
