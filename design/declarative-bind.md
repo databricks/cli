@@ -121,13 +121,15 @@ lookup resolution. Normal configuration resolution remains a prerequisite for
 deploy, destroy and unbind; those commands do not bypass a stale lookup.
 
 Adoption is not an immutable-ID lifecycle policy. On later same-ID deploys,
-normal rename/recreate rules and `prevent_destroy` still apply. For example,
-if an approved ordinary recreate changes job ID `123` to `456`, retaining
-`id: "123"` makes the next deploy fail the ownership check. Remove the completed
-adoption declaration, or update it to the newly managed identity. Do not
-silently reinterpret it as permission to switch back. This consequence needs
-explicit review; retaining #7366's permanent pin guard would be a different
-contract.
+normal rename/recreate rules and `prevent_destroy` still apply. For example, a
+UC schema rename changes its full-name deployment ID from `main.old_name` to
+`main.new_name` while retaining the backend's internal `schema_id`. Preserve
+the normal non-destructive rename UX. Retaining `id: main.old_name` makes the
+next deploy fail the ownership check. Remove the completed adoption declaration,
+or update it to the newly managed identity. Do not silently reinterpret it as
+permission to switch back. This consequence needs explicit review; retaining
+#7366's permanent pin guard would be a different contract. A job update is not
+this example: it resets the existing job without changing its ID.
 
 `bundle deployment unbind` remains an explicit state-only ownership operation.
 Explain that a retained declaration will adopt again on the next deploy. A
@@ -145,8 +147,10 @@ migration likewise must not cause adoption.
    is unmanaged when DMS is authoritative.
 2. Include pending WAL recovery in the snapshot, without persisting recovery to
    authoritative state, deleting WAL, writing corruption side files, or creating
-   DMS deployment/history versions. Corrupt or unreadable state fails planning;
-   it is not an empty deployment.
+   DMS deployment/history versions. Planning with declarative binding intent
+   rejects corrupt or unreadable authoritative state or recovery records. A
+   malformed WAL entry may hide a Create record and another key's ownership;
+   skipping it cannot establish that a resource is unmanaged.
 3. Stage all new adoption records in that snapshot using the shared bind
    plan/apply logic. Then calculate the ordinary deploy plan against the staged
    state. This lets dependencies and bound-parent outputs resolve together,
@@ -159,14 +163,19 @@ migration likewise must not cause adoption.
    before authoritative resource/state/WAL changes. `--auto-approve` honors
    that boundary; it does not bypass validation or `prevent_destroy`.
 
-The proposed confirmation policy preserves the existing distinction:
+The proposed confirmation policy preserves the existing prompting distinction;
+the complete adoption preview is new output:
 
 | Combined result | Confirmation |
 | --- | --- |
-| Pure adoption with no subsequent resource changes, including bundle annotations | Visible preview, no prompt, like current no-drift imperative bind |
+| Pure adoption with no subsequent resource changes, including bundle annotations | New visible adoption preview, no prompt |
 | First adoption whose subsequent deploy changes that resource, including metadata-only changes | Binding confirmation, covering the full combined plan |
 | Ordinary destructive actions | Normal destructive-action confirmation, combined with binding confirmation if needed |
 | Same-ID ordinary non-destructive updates; no new adoption drift | No additional binding prompt |
+
+Current no-drift imperative bind has neither a preview nor a prompt:
+`phases.Bind` prints changes only when `result.HasChanges && !opts.AutoApprove`.
+Only its no-prompt policy is preserved for pure adoption, not its silent output.
 
 Bundle-owned metadata is not exempt from adoption drift. Job initialization
 sets `deployment`, `edit_mode` and `format`; UI editing is normally locked,
@@ -187,9 +196,14 @@ those other deploy activities have no effects.
 Snapshot-only recovery is a prerequisite, not an existing read-mode guarantee.
 `OpenDirectStateForRead` already selects the state source, but
 `DeploymentState.replayWAL` currently writes recovered state and removes WAL.
-Share its recovery semantics with an in-memory snapshot path, including DMS
-reads, instead of using a temporary local file as a substitute for authoritative
-state or as a way around approval.
+Its `mergeWalIntoState` also skips malformed entry lines and saves them to
+`.wal.corrupted`; plain deploy keeps that tolerant recovery policy. Declarative
+binding planning deliberately fails closed instead. Propose a shared read-only
+replay result that exposes corruption, reusing valid-entry order and the
+header/lineage/serial/feature rules without silently losing ownership records
+or writing side files. Require state inspection/recovery and a new plan on
+corruption. Include DMS reads from the actual selected state source; a temporary
+local file is not a substitute for authoritative state or a way around approval.
 
 ## Apply and recovery
 
@@ -252,13 +266,23 @@ not sufficient: a plan for one empty target/workspace/state location must be
 rejected by another. Allow a fresh checkout of the same origin. Missing required
 binding/origin metadata fails rather than falling back to raw configuration.
 
-Change the actual plan format version so older binaries cannot ignore binding
-semantics. Main's `currentPlanVersion` is 2 at the source snapshot below; use the
-next unused version (currently 3) when implementing. Keep the exact version and
-unknown-field checks in `LoadPlanFromFile`. Optional JSON fields alone are not a
-compatibility strategy. Applying a saved plan uses its captured intent and
-normal saved-plan policy; it does not merge newly edited binding configuration
-into the approved plan.
+Add a typed top-level binding envelope containing that intent, adoption records
+and origin. Serialize it whenever declarative intent is selected, including
+already-managed declarations and pure adoption; omit it only for binding-free
+plans. Applying with selected declarations but missing/incomplete binding
+metadata fails rather than reconstructing adoption from configuration.
+
+Main's `currentPlanVersion` is 2, and `LoadPlanFromFile` already calls
+`DisallowUnknownFields`. Existing readers therefore reject a new binding
+envelope instead of ignoring its semantics. Keep this strict check and version
+2 for this additive format, preserving binding-free v2 plans; an unconditional
+bump would also reject those plans in the new CLI. Recheck the shared format
+and loader at implementation time: any semantic change an older reader would
+accept requires the actual version guard to advance. Optional JSON fields are
+safe here only because the verified decoder rejects unknown structured fields
+and the new validator requires complete binding metadata when applicable.
+Applying uses captured intent and normal saved-plan policy, not newly edited
+binding configuration; changed declarations require replanning.
 
 ## Acceptance and failure cases
 
@@ -272,18 +296,19 @@ and format guards also warrant focused unit tests.
 | First adoption, repeat deploy, omitted declaration | Existing object remains managed; no duplicate create; omission does not unbind |
 | Retained name lookup after remote rename/deletion; binding removed alone | Normal eager-resolution failure before planning, including an unused lookup; no managed-key bypass |
 | Completed binding and unused lookup removed; lookup replaced/explicitly overridden | Deploy, destroy and unbind pass configuration resolution and retain their normal ownership/lifecycle behavior |
-| Same-ID update, changed-ID declaration, ordinary recreate/rename | Normal update UX; changed-identity error before writes; reviewed adoption lifetime |
+| Same-ID update, changed-ID declaration, UC schema full-name rename | Normal update/rename UX; retained old-name declaration fails the next deploy; cleanup/new managed identity succeeds |
 | Numeric spelling, UC/composite IDs, Genie dual surface | Typed duplicates fail across keys; unrelated equal strings do not; no speculative normalization |
 | Missing/forbidden/malformed ID, unknown key/type, child binding | Actionable error, no create fallback or state/WAL/DMS mutation; include deletion or lost access after preview |
 | Multiple adoptions and bound-parent outputs | Correct combined plan, dependencies, child identities and resulting API references |
 | `--select` with adopted and unselected resources | Only selected closure changes; existing ownership conflicts still detected |
 | Plan, no-drift adoption, drift, decline, noninteractive, auto-approve | Complete preview and exact prompt policy; decline/rejection leaves authoritative files/WAL/resources/DMS versions unchanged |
 | Metadata-only initial job adoption; genuinely zero-change adoption | Metadata/UI-lock changes require binding confirmation or noninteractive `--auto-approve`; decline leaves ownership unchanged; only zero-change adoption has no prompt |
-| Pending/corrupt WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
+| Valid pending WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
+| Corrupt WAL with a lost Create/ownership record | Declarative planning rejects without adoption or state/WAL/side-file/DMS writes; ordinary recovery retains its existing tolerant policy |
 | Live plan versus saved plan from a fresh checkout | Identical resolved adoption/actions; no lookup retargeting during apply |
 | Changed features/lineage/serial/WAL/DMS version | Stale rejection before adoption or resource writes, including a race while prompting |
 | Wrong target/workspace/state path on first deploy | Reject even when both lineages are empty; include same host with different workspace routing |
-| Missing metadata and old/new plan versions | Reject incompatible or incomplete intent, not partial application |
+| Missing binding metadata, old reader and binding-free v2 plan | Missing required metadata fails; old strict reader rejects the new envelope; binding-free v2 remains compatible |
 | Sensitive fields, internal IDs, etags and partial failure | Canonical sanitized durable state; normal retry/recovery, no duplicate adoption |
 | Destroy, migration and imperative bind/unbind | No implicit adoption; explicit ownership operations and notices remain usable |
 
@@ -316,7 +341,8 @@ Relevant paths are `bundle/config/mutator/select_target.go`,
 `bundle/config/mutator/resolve_lookup_variables.go`, `bundle/config/root.go`,
 `bundle/phases/initialize.go`, `bundle/deploy/metadata/annotate_jobs.go`,
 `bundle/config/resources.go`, `bundle/direct/dresources/adapter.go`,
-`bundle/direct/dresources/genie_agent.go`, `cmd/bundle/utils/process.go`,
+`bundle/direct/dresources/genie_agent.go`, `bundle/direct/dresources/job.go`,
+`bundle/direct/dresources/schema.go`, `cmd/bundle/utils/process.go`,
 `cmd/bundle/utils/destroy.go`, `cmd/bundle/deployment/unbind.go`,
 `bundle/direct/dstate/state.go`, `bundle/phases/bind.go`,
 `bundle/phases/deploy.go`, `bundle/direct/apply.go`,
