@@ -258,6 +258,22 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 	classic := profile.Profiles{
 		{Name: "classic", Host: "https://adb-1001.test"},
 	}
+	staleAccount := profile.Profiles{
+		{Name: "logfood", Host: "https://ws.test", AccountID: "stale-account"},
+	}
+	idInHost := profile.Profiles{
+		{Name: "p1", Host: "https://spog.test/?o=1001"},
+		{Name: "p2", Host: "https://spog.test/?o=1002"},
+		{Name: "with-id", Host: "https://spog.test", WorkspaceID: "1003"},
+	}
+	accountOnly := profile.Profiles{
+		{Name: "acct", Host: "https://spog.test", AccountID: "acc-1"},
+		{Name: "acct2", Host: "https://spog.test", AccountID: "acc-2", WorkspaceID: profile.WorkspaceIDNone},
+	}
+	defaultPort := profile.Profiles{
+		{Name: "port", Host: "https://h.test:443", WorkspaceID: "1002"},
+		{Name: "plain", Host: "https://h.test", WorkspaceID: "1001"},
+	}
 	mixed := profile.Profiles{
 		{Name: "no-id", Host: "https://mixed.test"},
 		{Name: "with-id", Host: "https://mixed.test", WorkspaceID: "1002"},
@@ -272,13 +288,22 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 	}{
 		{name: "workspace ID", profiles: spog, arg: "https://spog.test?o=1002", want: "ws2"},
 		{name: "workspace ID with trailing slash", profiles: spog, arg: "https://spog.test/?o=1001", want: "ws1"},
+		{name: "workspace ID without scheme", profiles: spog, arg: "spog.test?o=1002", want: "ws2"},
+		{name: "workspace ID as ?w=", profiles: spog, arg: "https://spog.test?w=1002", want: "ws2"},
 		{name: "workspace and account ID", profiles: spog, arg: "https://spog.test?o=1002&a=acc-1", want: "ws2"},
-		{name: "workspace ID of another account", profiles: spog, arg: "https://spog.test?o=1002&a=acc-2", wantErr: "no profile found"},
-		{name: "unknown workspace ID skips account profiles", profiles: spog, arg: "https://spog.test?o=9999", wantErr: "no profile found"},
+		{name: "workspace ID of another account", profiles: spog, arg: "https://spog.test?o=1002&a=acc-2", wantErr: "no profile for host"},
+		{name: "unknown workspace ID skips account profiles", profiles: spog, arg: "https://spog.test?o=9999", wantErr: "no profile for host"},
 		{name: "account ID", profiles: spog, arg: "https://spog.test?a=acc-2", want: "other-acct"},
 		{name: "account ID shared by several profiles", profiles: spog, arg: "https://spog.test?a=acc-1", wantErr: "multiple profiles found"},
 		{name: "profile without workspace ID", profiles: classic, arg: "https://adb-1001.test/?o=1001", want: "classic"},
 		{name: "profile without account ID", profiles: classic, arg: "https://adb-1001.test?a=acc-1", want: "classic"},
+		{name: "only profile with a leftover account ID", profiles: staleAccount, arg: "https://ws.test/?o=2001", want: "logfood"},
+		{name: "workspace ID in the profile host", profiles: idInHost, arg: "https://spog.test?o=1002", want: "p2"},
+		{name: "workspace ID no profile records, with IDs in hosts", profiles: idInHost, arg: "https://spog.test?o=1009", wantErr: "no profile for host"},
+		{name: "account profiles when no profile records a workspace ID", profiles: accountOnly, arg: "https://spog.test?o=1002&a=acc-1", want: "acct"},
+		{name: "?w=none is no workspace ID", profiles: accountOnly, arg: "https://spog.test?w=none&a=acc-2", want: "acct2"},
+		{name: "host spelling first, then workspace ID", profiles: defaultPort, arg: "https://h.test?o=1002", wantErr: "no profile for host"},
+		{name: "host spelling with port, then workspace ID", profiles: defaultPort, arg: "https://h.test:443?o=1002", want: "port"},
 		{name: "recorded workspace ID wins", profiles: mixed, arg: "https://mixed.test?o=1002", want: "with-id"},
 		{name: "profile without workspace ID when none records it", profiles: mixed, arg: "https://mixed.test?o=1001", want: "no-id"},
 	}
