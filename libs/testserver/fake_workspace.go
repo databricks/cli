@@ -468,6 +468,33 @@ func resourceNotFound[T any](key string) Response {
 	}
 }
 
+// pageByOffset returns the page of items that a list request's page_size and page_token
+// select, with the offset of a page's first item as its token, and the next page's
+// token, which is empty on the last page. An invalid token gets a 400 response.
+func pageByOffset[T any](req Request, items []T) ([]T, string, *Response) {
+	query := req.URL.Query()
+	pageSize, _ := strconv.Atoi(query.Get("page_size"))
+	if pageSize <= 0 || pageSize > 1000 {
+		pageSize = 1000
+	}
+	offset, err := strconv.Atoi(query.Get("page_token"))
+	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
+		return nil, "", &Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Invalid page_token",
+			},
+		}
+	}
+	end := min(offset+pageSize, len(items))
+	var nextPageToken string
+	if end < len(items) {
+		nextPageToken = strconv.Itoa(end)
+	}
+	return items[offset:end], nextPageToken, nil
+}
+
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
 // message verbatim, and UC words it as "Volume 'main.s.v' does not exist."
 func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable string) Response {

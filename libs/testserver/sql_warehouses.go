@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -89,7 +88,8 @@ func (s *FakeWorkspace) SqlWarehousesStart(req Request, warehouseId string) Resp
 		return Response{StatusCode: 404}
 	}
 
-	// A stopped warehouse starts, as the API reports it, and a running one stays running.
+	// A stopped warehouse reports STARTING until its next GET, and a start in any other
+	// state leaves it RUNNING.
 	if warehouse.State == sql.StateStopped {
 		warehouse.State = sql.StateStarting
 	} else {
@@ -169,27 +169,11 @@ func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
 		return strings.Compare(a.Id, b.Id)
 	})
 
-	// The page token is the offset of the page's first warehouse.
-	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get("page_size"))
-	if pageSize <= 0 || pageSize > 1000 {
-		pageSize = 1000
+	page, nextPageToken, invalid := pageByOffset(req, warehouses)
+	if invalid != nil {
+		return *invalid
 	}
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(warehouses)) {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Invalid page_token",
-			},
-		}
-	}
-	end := min(offset+pageSize, len(warehouses))
-	resp := sql.ListWarehousesResponse{Warehouses: warehouses[offset:end]}
-	if end < len(warehouses) {
-		resp.NextPageToken = strconv.Itoa(end)
-	}
+	resp := sql.ListWarehousesResponse{Warehouses: page, NextPageToken: nextPageToken}
 	return Response{StatusCode: 200, Body: resp}
 }
 

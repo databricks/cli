@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"uuid"
@@ -67,22 +66,13 @@ func (s *FakeWorkspace) SandboxesList(req Request) Response {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get("page_size"))
-	if pageSize <= 0 || pageSize > 1000 {
-		pageSize = 1000
+	page, nextPageToken, invalid := pageByOffset(req, ids)
+	if invalid != nil {
+		return *invalid
 	}
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(ids)) {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid page_token")
-	}
-	end := min(offset+pageSize, len(ids))
-	resp := sandbox.ListSandboxesResponse{}
-	for _, id := range ids[offset:end] {
+	resp := sandbox.ListSandboxesResponse{NextPageToken: nextPageToken}
+	for _, id := range page {
 		resp.Sandboxes = append(resp.Sandboxes, s.Sandboxes[id])
-	}
-	if end < len(ids) {
-		resp.NextPageToken = strconv.Itoa(end)
 	}
 	return Response{Body: resp}
 }
