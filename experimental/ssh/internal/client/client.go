@@ -33,6 +33,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -752,7 +753,7 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 		return serverMetadata{}, err
 	}
 	log.Debugf(ctx, "Metadata URL: %s", req.URL)
-	httpClient := &http.Client{Transport: client.Config.HTTPTransport}
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport)}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return serverMetadata{}, err
@@ -860,7 +861,7 @@ func fetchServerErrorLogs(ctx context.Context, client *databricks.WorkspaceClien
 		log.Debugf(ctx, "Failed to build server logs request: %v", err)
 		return ""
 	}
-	httpClient := &http.Client{Transport: client.Config.HTTPTransport}
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport)}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Debugf(ctx, "Failed to fetch server logs: %v", err)
@@ -1270,7 +1271,7 @@ func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClien
 	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
 	// optimization, so a driver proxy that accepts the request and never answers must cost a
 	// bounded wait rather than the whole connect path.
-	httpClient := &http.Client{Transport: client.Config.HTTPTransport, Timeout: capabilitiesProbeTimeout}
+	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport), Timeout: capabilitiesProbeTimeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Debugf(ctx, "Failed to query the server capabilities: %v", err)
