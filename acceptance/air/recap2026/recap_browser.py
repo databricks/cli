@@ -20,7 +20,6 @@ folder = next(f for f in folders if f["object_id"] == folder_id)
 files = cli_json("workspace", "list", folder["path"])
 names = {f["path"].rsplit("/", 1)[1] for f in files}
 assert names == {
-    "00-overview.png",
     "01-title.png",
     "02-runs.png",
     "03-gpu-hours.png",
@@ -29,6 +28,6 @@ assert names == {
     "06-peak-gpus.png",
     "07-persona.png",
 }, names
-print(f"Browser opened workspace folder with 7 recap cards and an overview: {url}")
+print(f"Browser opened workspace folder with 7 recap cards: {url}")
 if os.environ.get("RECAP_BROWSER_FAIL"):
     sys.exit(1)

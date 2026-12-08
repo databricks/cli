@@ -6,7 +6,7 @@ trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-train
 
 title "dev stats file, JSON output"
 trace $CLI air recap2026 --recap-stats-file explorer.json -o json > LOG.json
-jq '.data | {persona: .persona.id, workspace_folder, cards, overview, share_text}' LOG.json
+jq '.data | {persona: .persona.id, workspace_folder, cards, share_text}' LOG.json
 
 title "a stats file reads no runs"
 trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
@@ -32,17 +32,17 @@ musterr trace $CLI air recap2026 --recap-stats-file bad-year.json
 
 export PATH="$PWD:$PATH"
 
-title "open waits for all cards and the overview, and browser output leaves JSON clean"
+title "open waits for all cards, and browser output leaves JSON clean"
 BROWSER=recap_browser.py trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.open.json
-jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.open.json
+jq '.data | {card_count: (.cards | length)}' LOG.open.json
 
 title "browser failure warns without losing the saved recap"
 BROWSER=recap_browser.py RECAP_BROWSER_FAIL=1 trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.browser-failure.json
-jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.browser-failure.json
+jq '.data | {card_count: (.cards | length)}' LOG.browser-failure.json
 
 title "BROWSER=none suppresses launch and preserves the workspace folder in JSON"
 BROWSER=none trace $CLI air recap2026 --recap-stats-file explorer.json --open -o json > LOG.disabled.json
-jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.disabled.json
+jq '.data | {card_count: (.cards | length)}' LOG.disabled.json
 
 title "open is rejected before normal workload setup"
 musterr trace $CLI air run --open

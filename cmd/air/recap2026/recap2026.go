@@ -46,7 +46,6 @@ type recapResult struct {
 	Persona         recapPersona         `json:"persona"`
 	WorkspaceFolder recapWorkspaceFolder `json:"workspace_folder"`
 	Cards           []recapSavedCard     `json:"cards"`
-	Overview        recapSavedCard       `json:"overview"`
 	ShareText       string               `json:"share_text"`
 	ShareURLs       recapShareURLs       `json:"share_urls"`
 }
@@ -147,11 +146,7 @@ func buildRecapResult(ctx context.Context, w *databricks.WorkspaceClient, statsF
 	if err != nil {
 		return nil, err
 	}
-	overview, err := renderRecapOverview(images)
-	if err != nil {
-		return nil, err
-	}
-	folder, saved, err := saveRecapCards(ctx, w, append(images, overview), generationID, progress)
+	folder, saved, err := saveRecapCards(ctx, w, images, generationID, progress)
 	if err != nil {
 		return nil, err
 	}
@@ -161,8 +156,7 @@ func buildRecapResult(ctx context.Context, w *databricks.WorkspaceClient, statsF
 		Stats:           stats,
 		Persona:         persona,
 		WorkspaceFolder: folder,
-		Cards:           saved[:len(images)],
-		Overview:        saved[len(images)],
+		Cards:           saved,
 		ShareText:       text,
 		ShareURLs:       recapShareURLs{X: xShareURL(text), LinkedIn: linkedInShareLink(text)},
 	}, nil
@@ -270,6 +264,6 @@ func printRecapSummary(ctx context.Context, out io.Writer, r *recapResult) {
 	fmt.Fprintln(out, "  "+r.Persona.Tagline)
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, p.Green.Render(fmt.Sprintf("Saved %d recap cards and an overview to your workspace", len(r.Cards))))
+	fmt.Fprintln(out, p.Green.Render(fmt.Sprintf("Saved %d recap cards to your workspace", len(r.Cards))))
 	fmt.Fprintln(out, "Open the folder: "+airio.Link(colorOn, p.Blue, r.WorkspaceFolder.URL, r.WorkspaceFolder.URL))
 }

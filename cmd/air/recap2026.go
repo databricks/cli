@@ -14,8 +14,8 @@ func newRecap2026Command() *cobra.Command {
 		Args:  root.NoArgs,
 		Short: "Create your 2026 AI Runtime recap",
 		Long: `Generate your 2026 AI Runtime recap as shareable PNG cards and save them
-to a new folder in your workspace home, including an overview of the cards.
-Add --open to open the workspace folder in your browser. No workload is submitted.`,
+to a new folder in your workspace home. Add --open to open the workspace
+folder in your browser. No workload is submitted.`,
 		Example: `  # See your 2026 on AI Runtime as shareable cards
   databricks air recap2026`,
 	}

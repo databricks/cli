@@ -309,8 +309,8 @@ Global Flags:
 
 >>> [CLI] air recap2026 --help
 Generate your 2026 AI Runtime recap as shareable PNG cards and save them
-to a new folder in your workspace home, including an overview of the cards.
-Add --open to open the workspace folder in your browser. No workload is submitted.
+to a new folder in your workspace home. Add --open to open the workspace
+folder in your browser. No workload is submitted.
 
 Usage:
   databricks air recap2026 [flags]

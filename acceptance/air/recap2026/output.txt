@@ -18,7 +18,7 @@ GPU hours could not be estimated from the available run data.
 You are a Marathon Trainer
   You're in it for the long run. Building great models takes dedication.
 
-Saved 4 recap cards and an overview to your workspace
+Saved 4 recap cards to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === the default mode searches MLflow and calls no Jobs or AI Training API
@@ -66,10 +66,6 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
       "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/07-persona.png"
     }
   ],
-  "overview": {
-    "name": "00-overview.png",
-    "path": "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/00-overview.png"
-  },
   "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 142 runs in 2026 ✨ #DatabricksAIRuntime"
 }
 
@@ -80,7 +76,6 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 === the folder holds the uploaded cards
 
 >>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID] -o json
-json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/00-overview.png";
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/01-title.png";
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/02-runs.png";
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/03-gpu-hours.png";
@@ -178,32 +173,29 @@ Error: invalid recap stats: year: expected 2026, got 2025
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air recap2026 …
 
-=== open waits for all cards and the overview, and browser output leaves JSON clean
+=== open waits for all cards, and browser output leaves JSON clean
 
 >>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
-Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+Browser opened workspace folder with 7 recap cards: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 {
-  "card_count": 7,
-  "overview": "00-overview.png"
+  "card_count": 7
 }
 
 === browser failure warns without losing the saved recap
 
 >>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
-Browser opened workspace folder with 7 recap cards and an overview: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+Browser opened workspace folder with 7 recap cards: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 Warning: Recap saved, but could not open your browser: exit status 1. Open the workspace folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 {
-  "card_count": 7,
-  "overview": "00-overview.png"
+  "card_count": 7
 }
 
 === BROWSER=none suppresses launch and preserves the workspace folder in JSON
 
 >>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
 {
-  "card_count": 7,
-  "overview": "00-overview.png"
+  "card_count": 7
 }
 
 === open is rejected before normal workload setup
@@ -262,7 +254,7 @@ These stats come from a stats file.
 You are a Rising Trailblazer
   Every frontier model started with a first run. Explore what you can build next with databricks air.
 
-Saved 4 recap cards and an overview to your workspace
+Saved 4 recap cards to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 >>> [CLI] air recap2026 --recap-stats-file unnamed-hardware.json
@@ -278,5 +270,5 @@ These stats come from a stats file.
 You are a Rising Trailblazer
   Every frontier model started with a first run. Explore what you can build next with databricks air.
 
-Saved 4 recap cards and an overview to your workspace
+Saved 4 recap cards to your workspace
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]

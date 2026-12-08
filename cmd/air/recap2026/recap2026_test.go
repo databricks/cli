@@ -99,10 +99,18 @@ func runRecapJSON(t *testing.T, w *databricks.WorkspaceClient, statsFile string)
 	require.NoError(t, err)
 	assert.Empty(t, stderr, "JSON mode must not print prose")
 	var env struct {
-		Data recapResult `json:"data"`
+		Data json.RawMessage `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(stdout), &env), "stdout must be a single JSON envelope")
-	return env.Data
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(env.Data, &fields))
+	require.Len(t, fields, 6)
+	for _, name := range []string{"stats", "persona", "workspace_folder", "cards", "share_text", "share_urls"} {
+		assert.Contains(t, fields, name)
+	}
+	var result recapResult
+	require.NoError(t, json.Unmarshal(env.Data, &result))
+	return result
 }
 
 func recapHome(t *testing.T, w *databricks.WorkspaceClient) string {
@@ -180,22 +188,19 @@ func TestRecapSavesCardsToWorkspaceFolder(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, got.Cards, len(want))
+	var expectedNames []string
 	for i, card := range got.Cards {
 		assert.Equal(t, want[i].name, card.Name)
 		assert.Equal(t, path.Join(folder, card.Name), card.Path)
+		expectedNames = append(expectedNames, card.Name)
 		data := readWorkspaceFile(t, w, card.Path)
 		assert.Equal(t, want[i].png, data, "%s content", card.Name)
 		cfg, err := png.DecodeConfig(bytes.NewReader(data))
 		require.NoError(t, err)
 		assert.Equal(t, cardSize, cfg.Width)
+		assert.Equal(t, cardSize, cfg.Height)
 	}
-
-	assert.Equal(t, recapOverviewName, got.Overview.Name)
-	assert.Equal(t, path.Join(folder, recapOverviewName), got.Overview.Path)
-	overview, err := renderRecapOverview(want)
-	require.NoError(t, err)
-	assert.Equal(t, overview.png, readWorkspaceFile(t, w, got.Overview.Path))
-	assert.Len(t, listWorkspaceDir(t, w, folder), len(got.Cards)+1)
+	assert.ElementsMatch(t, expectedNames, listWorkspaceDir(t, w, folder))
 
 	assert.Equal(t, "marathon-trainer", got.Persona.ID)
 	assert.Equal(t, "Grace Hopper", got.Stats.UserDisplayName)
@@ -223,7 +228,7 @@ func TestRecapTextOutput(t *testing.T) {
 		" Durations are estimated from MLflow run start and end times.")
 	assert.NotContains(t, stdout, "60 days")
 	assert.Contains(t, stdout, "You are a Marathon Trainer")
-	assert.Contains(t, stdout, "Saved 7 recap cards and an overview to your workspace")
+	assert.Contains(t, stdout, "Saved 7 recap cards to your workspace")
 	assert.NotContains(t, stdout, "07-persona.png")
 	assert.NotContains(t, stdout, recapHome(t, w))
 	assert.NotContains(t, stdout, "still in progress")
@@ -499,7 +504,7 @@ func TestRecapUsesANewFolderEveryRun(t *testing.T) {
 	assert.NotEqual(t, first.WorkspaceFolder.Path, second.WorkspaceFolder.Path)
 	assert.NotEqual(t, first.WorkspaceFolder.URL, second.WorkspaceFolder.URL)
 	for _, f := range []recapWorkspaceFolder{first.WorkspaceFolder, second.WorkspaceFolder} {
-		assert.Len(t, listWorkspaceDir(t, w, f.Path), 8, f.Path)
+		assert.Len(t, listWorkspaceDir(t, w, f.Path), 7, f.Path)
 	}
 }
 
@@ -544,22 +549,22 @@ func TestRecapFailures(t *testing.T) {
 					return req.Workspace.WorkspaceFilesImportFile(req.Vars["path"], req.Body, req.URL.Query().Get("overwrite") == "true")
 				})
 			},
-			errMsg: "saved 2 of 8 files to /Workspace/Users/",
+			errMsg: "saved 2 of 7 files to /Workspace/Users/",
 			saved:  2,
 		},
 		{
-			name: "overview upload",
+			name: "upload of the last card",
 			override: func(s *testserver.Server, uploads *atomic.Int32) {
 				s.Handle("POST", "/api/2.0/workspace-files/import-file/{path...}", func(req testserver.Request) any {
 					uploads.Add(1)
-					if path.Base(req.Vars["path"]) == recapOverviewName {
+					if path.Base(req.Vars["path"]) == "07-persona.png" {
 						return permissionDenied
 					}
 					return req.Workspace.WorkspaceFilesImportFile(req.Vars["path"], req.Body, req.URL.Query().Get("overwrite") == "true")
 				})
 			},
-			errMsg: "then failed to upload 00-overview.png",
-			saved:  7,
+			errMsg: "saved 6 of 7 files to /Workspace/Users/",
+			saved:  6,
 		},
 	}
 	for _, tc := range tests {
@@ -575,8 +580,11 @@ func TestRecapFailures(t *testing.T) {
 			assert.Empty(t, stdout, "a failed run must not report success")
 
 			if tc.saved > 0 {
-				if tc.saved == 2 {
+				switch tc.saved {
+				case 2:
 					assert.ErrorContains(t, err, "then failed to upload 03-gpu-hours.png")
+				case 6:
+					assert.ErrorContains(t, err, "then failed to upload 07-persona.png")
 				}
 				dir := regexp.MustCompile(`/Workspace/Users/\S+/air-recap-2026/\d{8}-\d{6}-[0-9a-f]{8}`).FindString(err.Error())
 				require.NotEmpty(t, dir)
