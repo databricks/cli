@@ -18,7 +18,6 @@ import (
 const (
 	recapTitleHeader = "YEAR IN REVIEW"
 	recapCardHeader  = "YOUR 2026 RECAP"
-	recapCardFooter  = "AI Runtime on Databricks"
 )
 
 // maxCardRunNameRunes keeps a long workload name from overflowing its card.

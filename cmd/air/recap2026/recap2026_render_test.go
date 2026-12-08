@@ -72,7 +72,11 @@ func TestRecapCardsAreReadableForEveryPersona(t *testing.T) {
 					return run.text == "databricks air recap2026"
 				})
 				require.NotEqual(t, -1, idx, "%s: missing recap command", card.slug)
-				assert.Greater(t, c.texts[idx].box.Min.Y, cardFooterY, card.slug)
+				box := c.texts[idx].box
+				assert.InDelta(t, cardFooterY-10, float64(box.Min.Y+box.Max.Y)/2, 1, "%s: footer command must align with the star", card.slug)
+				assert.False(t, slices.ContainsFunc(c.texts, func(run textRun) bool {
+					return run.text == "AI Runtime on Databricks"
+				}), "%s: redundant footer", card.slug)
 				assert.GreaterOrEqual(t, c.texts[idx].p5, 4.5, "%s: small footer command contrast", card.slug)
 			}
 		})

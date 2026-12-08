@@ -85,7 +85,7 @@ type cardStyle struct {
 	base     color.RGBA
 	spots    []colorSpot
 	text     color.RGBA
-	command  color.RGBA // secondary footer text
+	command  color.RGBA // command footer text
 	pop      color.RGBA // hero-number shadow
 	pill     color.RGBA // label pill fill; pill text is pillText
 	pillText color.RGBA
@@ -529,15 +529,9 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 	lw := layer.img.Bounds().Dx()
 	cb.c.drawLayer(layer, pt{float64(cardSize - cardMargin - lw/2 + 10), float64(cardHeaderY - 12)}, 0)
 
-	footer, err := imageio.NewFace(cb.fonts.body, 28)
-	if err != nil {
-		return err
-	}
-	defer footer.Close()
 	spark := starburst(pt{cardMargin + 12, cardFooterY - 10}, 15, 5, 4, 0)
 	cb.c.stroke(colInk, 6, true, spark)
 	cb.c.fill(colSun, spark)
-	cb.c.drawText(footer, cb.style.text, cardMargin+38, cardFooterY, recapCardFooter, true)
 	tag, err := imageio.NewFace(cb.fonts.display, 28)
 	if err != nil {
 		return err
@@ -551,7 +545,10 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 		return err
 	}
 	defer command.Close()
-	cb.c.drawText(command, cb.style.command, cardMargin+38, cardFooterY+32, recap2026Command, true)
+	// Align the glyphs' center, rather than their baseline, with the star.
+	bounds, _ := font.BoundString(command, recap2026Command)
+	commandY := cardFooterY - 10 - (bounds.Min.Y.Floor()+bounds.Max.Y.Ceil())/2
+	cb.c.drawText(command, cb.style.command, cardMargin+38, commandY, recap2026Command, true)
 	return nil
 }
 
