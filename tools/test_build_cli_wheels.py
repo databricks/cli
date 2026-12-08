@@ -42,7 +42,7 @@ class TestBuildCliWheels(unittest.TestCase):
             self.assertEqual(len(wheels), len(b.PLATFORMS))
             self.assertIn("databricks-1.23.0-py3-none-win_amd64.whl", wheels)
             # The names `databricks ssh connect` looks for (linuxWheelName in
-            # experimental/ssh/internal/client/pypi.go).
+            # libs/ssh/internal/client/pypi.go).
             self.assertIn(
                 "databricks-1.23.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", wheels
             )
