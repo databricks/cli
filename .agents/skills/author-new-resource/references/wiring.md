@@ -13,7 +13,7 @@ Use `<singular>` and `<plural>` for the resource names, `<Type>` for the Go iden
 | `type <Type> struct { BaseResource; ID string \`json:"id,omitempty" bundle:"readonly"\`; <sdk>.<Resource> }` with value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON` via the SDK `marshal` package | `bundle/config/resources/<singular>.go` (new) | `TestCustomMarshalerIsImplemented` in `bundle/config/resources_test.go` |
 | `Exists(ctx, client, id)` using the service's Get and `apierr.IsMissing` | same file | `TestResourcesBindSupport`: add an instance to its fixture and a mock expectation for the Get call. The test binds with the id `"0"`; a composed id needs an entry in its per-type id map |
 | `ResourceDescription()` with singular, plural and titles | same file | Empty plural panics at startup in `collectResourceMap` |
-| `GetName()`, `InitializeURL(baseURL)`, `GetURL()` | same file | `TestBundleResourcePluralNamesResolveInWorkspaceURLs`: add a URL pattern (row below) or add the plural to that test's no-URL map with a comment saying the UI has no page |
+| `GetName()`, `InitializeURL(baseURL)`, `GetURL()` | same file | `TestBundleResourcePluralNamesResolveInWorkspaceURLs` requires a nonempty pattern or an explicit `noURL` entry. Verify route/identifier support separately (section 5), and document the actual reason for an unsupported URL |
 | Map field `<Plural> map[string]*resources.<Type> \`json:"<plural>,omitempty"\`` | `bundle/config/resources.go`, the `Resources` struct | Everything below keys off it |
 | Entry in `AllResources()` | `bundle/config/resources.go` | `TestResourcesAllResourcesCompleteness` |
 | Entry in `SupportedResources()` | `bundle/config/resources.go` | `TestSupportedResources` |
@@ -82,7 +82,7 @@ approval table, the exclusion line, with a one-line comment when the reason is n
 | Grants: include the type when it exposes `Grants`, so repeated entries for a principal merge | `grantResourceTypes` in `merge_grants.go` | Exercise repeated principals and privileges in grants acceptance coverage |
 | UC dependencies: if config names a catalog or schema by name that may be a bundle resource, rewrite it to `${resources.schemas...}`. If the API takes UUIDs instead of names, there is nothing to capture; document that users reference `${resources.schemas.<key>.schema_id}` explicitly | `capture_uc_dependencies.go` | **Nothing catches it**; add a case to the implicit-deps acceptance test |
 | Approval prompt for deletion or recreation that loses data, is expensive to rebuild, drops child objects, or loses an identity the API minted | `approvalTable` in `bundle/phases/approval.go`, message in `messages.go`. Set deploy and destroy messages, or document why destroy is covered elsewhere or harmless | `TestApprovalTableEntries` checks listed entries and documented exceptions; reviewers decide whether a new type needs an entry, and the resource's `basic` golden checks its prompts |
-| Workspace URL: pattern if the UI has a page | `libs/workspaceurls/urls.go`; `cmd/experimental/workspace_open_test.go` lists; `acceptance/experimental/open/output.txt` | `TestBundleResourcePluralNamesResolveInWorkspaceURLs`; the `workspace_open_test.go` lists are exact and fail until updated |
+| Workspace URL: verify the route, identifier kind and complete value path before adding a pattern; see below | `libs/workspaceurls/urls.go`; `cmd/experimental/workspace_open_test.go` lists; `acceptance/experimental/open/output.txt` | `TestBundleResourcePluralNamesResolveInWorkspaceURLs`; the `workspace_open_test.go` lists are exact and fail until updated, but do not prove the route or identifier is correct |
 | State fixtures | `bundle/statemgmt/state_load_test.go`: one entry per `TestStateToBundle*` fixture | The tests assert full resource coverage and fail for a type without a fixture |
 | Etag protection when edits since the last deployment must be preserved | Persist successful create/update tokens; check `dstate.ExportStateFromData`, `statemgmt/state_load.go`, bind, and `CheckDashboardsModifiedRemotely` in the plan/deploy prechecks. Readiness check 2.11 describes the dashboard precedent | **Nothing catches missing warning or force handling**; an external-edit acceptance case must warn on plan, refuse ordinary deploy, and allow explicit overwrite |
 | `bundle run`: only if the resource has a run action | `bundle/run/runner.go` | Not applicable to most types |
@@ -90,6 +90,32 @@ approval table, the exclusion line, with a one-line comment when the reason is n
 Automatic through `BaseResource`: `lifecycle.prevent_destroy`, `lifecycle.depends_on`, telemetry,
 `bundle summary`, `bundle open` (refuses when `GetURL` returns false), bind and unbind through
 `Exists`.
+
+### Workspace URL identity
+
+Use first-party UI source or observed UI/API evidence for the route and every path segment's
+identifier kind. Preserve the API name as deployment identity when the UI requires a different
+UID. Postgres project/branch UIDs and their hierarchical API names are one such distinction;
+do not substitute the API name into a UID-only route or change the state ID just to build a link.
+Confirm the actual surface: a snapshot schedule, an individual snapshot and the bundle's internal
+workspace-folder snapshot are different objects.
+
+Trace required values through `dstate.ExportStateFromData`, `statemgmt.Load`,
+`ResolveResourceReferencesForDisplay` and `InitializeURLs`. A UID on an SDK response alone
+does not prove it reaches summary. Inspect `ResourceURL` and `BuildResourceURL` and their callers:
+bundle summary/open and `experimental open` have different entry points. A static pattern or a
+proposed lookup helper is not an implemented identity-resolution path. If that path is missing,
+record the needed design and the actual unsupported-URL reason until it is implemented; do not
+advertise the type in help/completion or fabricate a fallback route.
+
+For URL support that needs lookups, resolve ancestors from the deployed resource identity, including
+parents outside the bundle, and reuse shared-ancestor reads within the command. Validate observable
+summary/open output and `experimental open --url` with UIDs deliberately different from API names.
+Cover predeployment without resource lookups, bind/older state, external parents, empty/missing UIDs,
+failed reads and shared-parent request counts. Specify supported-but-unavailable versus unsupported
+behavior, preserve workspace selectors and escaping, and keep existing UC explorer links intact.
+Pattern-only unit tests do not validate a real route; retain first-party route evidence and actual
+current-head CI/cloud/API results with their coverage limits.
 
 ## 6. Tests and fixtures
 

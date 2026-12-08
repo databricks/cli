@@ -71,10 +71,7 @@ type IResource interface {
 	DoDelete(ctx context.Context, id string, state any) error
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
-	// It is a last resort for behavior the rules in configs/<type>.yml cannot express. Comparing a
-	// persisted etag with the remote etag is a documented exception. materialization_set also has
-	// existing exceptions for removal-only updates and composite-key lookup; preserve that behavior.
-	// For new resources, those API shapes need an upstream fix instead of a copied override; see README.md.
+	// See README.md for the etag and materialization-set exceptions to YAML classification.
 	// remoteState is nil when the resource is in state but missing remotely; the plan then creates it.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
@@ -117,13 +114,8 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
-	// For new resources, a KeyFunc returns (fieldName, value) naming a real field and its actual value: the planner
-	// later resolves paths like tasks[task_key='x'] by looking that field up in state and remote values,
-	// so a synthetic composite key cannot be resolved for old/remote value comparisons. Pattern-based
-	// rules can still match that path. If list elements have no single client-settable identity,
-	// raise that API gap upstream instead of encoding a composite key here.
-	// Existing exceptions are MaterializedFeatureMemberKey and cluster's libraryKey (repo/exclusions).
-	// Preserve their behavior during maintenance; see README.md before choosing an onboarding exemplar.
+	// A KeyFunc returns a real field name and its value, which the planner looks up later.
+	// See README.md for the existing MaterializedFeatureMemberKey and libraryKey exceptions.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
@@ -135,10 +127,9 @@ type IResource interface {
 	IsGone(remoteState any) bool
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
-	// is built from their own fields (a UC full name). Following a parent's rename also requires
-	// DoUpdateWithID; a pure parent rename is applied without calling it (see PlanEntry.StateOnly).
-	// Without OverrideChangeDesc, construction requires updatable_id_fields for DoUpdateWithID;
-	// parent_id_fields alone does not satisfy that check. See README.md before adding this pair.
+	// is built from their own fields (a UC full name). With it, an update_id that only follows a
+	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// See README.md for NewAdapter's constructor constraints.
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 }

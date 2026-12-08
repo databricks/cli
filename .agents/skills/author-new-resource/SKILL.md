@@ -66,7 +66,9 @@ description does not repeat them):
    at all.
 4. **Asynchrony.** Does create, update or delete return an operation; is the id available before
    completion; is the resource readable right after create.
-5. **URL.** Does the workspace UI have a page for one instance; what is its path.
+5. **URL.** Does the workspace UI have a page for one instance; what first-party source verifies
+   its route and each path segment's identity. A UI UID can differ from the API name stored as
+   deployment identity. Follow the workspace URL identity checks in `references/wiring.md` section 5.
 6. **Launch stage.** Field stages come from the proto. The resource's own stage is a CLI decision
    in `launchStageOverrides` (`bundle/internal/annotation/preview.go`) and decides PyDABs
    eligibility: no entry means a public Python package (readiness check 2.10).
@@ -94,10 +96,11 @@ description does not repeat them):
    the SDK embedding described in item 1 for a new type. Its `mcp_service.yml.tmpl` is in
    `UnlistedInvariantConfigs` and never runs; use registered templates such as `feature`,
    `instance_pool`, or `data_quality_monitor` for invariant patterns, and register your own.
-   `materialization_set.go` uses a composite member key and classifies removal-only updates in Go;
-   cluster's `libraryKey` composes PyPI, Maven and CRAN identities with repo/exclusions. Preserve
-   these existing exceptions when maintaining those adapters; for a new resource, use readiness
-   checks 2.2 and 2.6 instead of copying those patterns.
+   Preserve the existing `MaterializedFeatureMemberKey`, cluster `libraryKey` and removal-only
+   `materialization_set` exceptions documented in the engine contract's
+   [keyed-slice](../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices) and
+   [partial-update](../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update)
+   sections. For a new resource, follow readiness checks 2.2 and 2.6.
    Counts identify complexity to inspect, not a reason to reject a correct implementation.
    Copy the exemplar's applicable parts, including test scripts and fake behavior. Its test layout
    may predate the canonical set: instance pools use a flat directory, database instances have

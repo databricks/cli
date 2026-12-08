@@ -13,10 +13,9 @@ such as `recreate_on_changes` still match, but comparisons that need the old or 
 can fail, including remote-already-set and conditional ignore rules. What to do:
 go back to the API readiness gate, section 2.2. The fix is a client-settable key field on the
 element, in the API. Not a composite key, not an engine change.
-Existing exceptions are `MaterializedFeatureMemberKey` in `materialization_set.go` and cluster's
-`libraryKey` (PyPI, Maven and CRAN identities include repo, with exclusions for Maven). Preserve
-their behavior during maintenance; this new-resource rule is not a request to change them or a
-precedent for copying their composite keys.
+Preserve the existing `MaterializedFeatureMemberKey` and cluster `libraryKey` exceptions described
+in the [engine contract](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices);
+they are not onboarding precedents.
 
 **`OverrideChangeDesc` in a new resource.** It exists for the rare case the yml rules cannot
 express. In a new resource it almost always means one of: the key problem above, an update endpoint
@@ -24,18 +23,18 @@ that supports only part of the resource, or a rule that belongs in the proto. Ea
 conversation. If you still need it, explain why YAML alone cannot express the behavior and name
 the replaced rule when one exists. Comparing a persisted etag against the remote etag, as
 dashboards do, is an established exception; YAML ignore rules alone do not implement that check.
-The existing materialization-set override handles removal-only updates and failed composite-key
-lookups. Preserve that adapter's contract; resolve those API gaps for a new onboarding.
+Preserve the existing materialization-set override described in the engine contract's
+[partial-update](../../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update)
+and [keyed-slice](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices) sections.
 
 **`DoUpdate` that promises more than the API supports.** A partial update is valid when every
 other field is classified as immutable and the adapter sends the documented static mask:
 `feature.go` updates only the description. Ask upstream for missing `IMMUTABLE` annotations and
 use commented YAML bridges until they land. If there is no usable update, or membership can only
 be removed, omit `DoUpdate` and recreate on changes; stop if recreation is unacceptable. Do not
-decide which changes are updatable in Go for a new resource. The existing `materialization_set`
-adapter is an exception: its `DoUpdate` removes members, while `OverrideChangeDesc` plans member
-additions as recreates. Preserve that behavior when maintaining it; follow readiness check 2.6
-for a new resource with the same endpoint shape.
+decide which changes are updatable in Go for a new resource. Preserve the existing
+[`materialization_set` exception](../../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update);
+follow readiness check 2.6 for a new resource with the same endpoint shape.
 
 **Hand-written rules that mirror annotations.** `recreate_on_changes` for a field the proto should
 mark `IMMUTABLE`; `ignore_remote_changes` for a field that should be `OUTPUT_ONLY` or `INPUT_ONLY`.

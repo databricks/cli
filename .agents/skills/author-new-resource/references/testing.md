@@ -19,7 +19,7 @@ failure tells you which decision you have not made yet.
 | `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | Type checks in the grouped commands below |
 | `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | Rule checks below |
 | `TestCustomMarshalerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | Config checks below |
-| `TestBundleResourcePluralNamesResolveInWorkspaceURLs` (same file) | The type has a URL pattern in `libs/workspaceurls`, or is listed in the test's no-URL map with a comment saying why there is no page. | `go test ./bundle/config -run TestBundleResourcePluralNamesResolveInWorkspaceURLs -v -count=1` |
+| `TestBundleResourcePluralNamesResolveInWorkspaceURLs` (same file) | A supported type has a nonempty `ResourceURL` pattern or an explicit `noURL` entry. Separately verify route and identifier evidence using wiring section 5 and document the actual unsupported reason; this completeness test checks neither. | `go test ./bundle/config -run TestBundleResourcePluralNamesResolveInWorkspaceURLs -v -count=1` |
 | `TestResourcesBindSupport` (same file) | `Exists` works for the type through a strict mock; add an instance to the fixture and a mock expectation for the GET call `Exists` makes. | `go test ./bundle/config -run TestResourcesBindSupport -v -count=1` |
 | `TestAllResourcesMocked`, `TestAppropriateResourcesAreRenamed`, `TestProcessTargetMode*` in `bundle/config/mutator/resourcemutator/apply_target_mode_test.go` | The dev-mode fixture has an instance of the type; a user-facing `Name` gets the dev prefix unless the type is listed as not user-named with a reason. | Preset checks below |
 | `TestRunAs*` in `run_as_test.go` | `TestRunAsSupportListsAreComplete` requires the type in exactly one of `allowList` in `run_as_test.go` or `runAsUnsupportedResources` in `run_as.go`; behavior cases exercise propagation or the "not supported" diagnostic. | `go test ./bundle/config/mutator/resourcemutator -run TestRunAs -v -count=1` |
@@ -78,8 +78,12 @@ and saved-plan rejection as described in readiness check 2.11. Include a forced 
 it can acknowledge drift observed during planning, but must still reject a later edit. Development
 presets need an acceptance case showing the resource's displayed name, not only a fixture entry.
 
-Every `EnvMatrix` variant must produce the same `output.txt`. The bundle tree runs a `DMS=` and a
-`DMS=true` leg by default; a type absent from `dmsResourceTypes` in
+Every `EnvMatrix` variant sharing an output file must produce the same content. For intentional
+differences, set `EnvVaryOutput` to a matrix key and write them to files with `.<value>.` in the name,
+as `bind/feature_spec` does with `out.bind.$OUTPUT_MODE.txt`. Variants of other keys still share
+those files.
+
+The bundle tree runs a `DMS=` and a `DMS=true` leg by default; a type absent from `dmsResourceTypes` in
 `libs/testserver/bundledeployments.go` fails the second leg on the first deploy, so either add it
 there (the list mirrors the service's allowlist; coordinate the backend change) or exclude the leg
 with a comment that says why.
@@ -162,9 +166,10 @@ go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -update -count=
 go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -count=1
 ```
 
-Run without `-update` afterwards and require a clean pass. Never run `-update` while two matrix
-variants produce different output; fix the variant first. `./task test-update` regenerates the
-whole suite and can pick up unrelated drift; revert any output file you did not mean to change.
+Run without `-update` afterwards and require a clean pass. Before `-update`, variants sharing an
+output file must agree; use `EnvVaryOutput` for intentional variant-specific output.
+`./task test-update` regenerates the whole suite and can pick up unrelated drift; revert any output
+file you did not mean to change.
 Regenerate `out.test.toml` files alone with
 `go test ./acceptance -run '^TestAccept$' -only-out-test-toml`.
 

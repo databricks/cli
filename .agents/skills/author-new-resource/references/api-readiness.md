@@ -106,9 +106,9 @@ resource then needs plan overrides that reimplement value-dependent classificati
 such as `recreate_on_changes: members[*].field` can still match; failed old/remote value lookups
 break comparisons such as remote-already-set and ignore-remote-changes when old equals new.
 
-Existing exceptions are `MaterializedFeatureMemberKey` in `materialization_set.go` and cluster's
-`libraryKey`, whose PyPI, Maven and CRAN values include repo (and Maven exclusions). Preserve those
-adapters' behavior during maintenance; a new resource still needs the key shape checked here.
+Preserve the existing `MaterializedFeatureMemberKey` and cluster `libraryKey` exceptions described
+in the [engine contract](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices).
+A new resource still needs the key shape checked here.
 
 **Verdicts.**
 - Message elements keyed by one user-set field: **NOTE**. Declare it in `KeyedSlices`.
@@ -244,9 +244,9 @@ against a live workspace once; some services accept the mask and ignore fields a
   recreate is unacceptable for this resource (it drops data that takes hours to rebuild), that
   turns the ASK into a **STOP**. Never classify changes in Go to work around it.
 
-The existing `materialization_set` adapter is an exception: `DoUpdate` removes members and
-`OverrideChangeDesc` plans removals as updates and additions as recreates. Preserve its current
-behavior during maintenance; it is not an onboarding precedent for a new removal-only endpoint.
+Preserve the existing `materialization_set` exception described in the
+[engine contract](../../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update);
+it is not an onboarding precedent for a new removal-only endpoint.
 
 ### 2.7 Long-running operations
 

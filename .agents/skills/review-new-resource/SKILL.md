@@ -94,14 +94,14 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   A composed id has a composer and a parser on the config type.
 - `KeyedSlices`: a new key function returns a real field and its actual value on the element.
   A new key built from several fields or from a value the client does not send is a redesign
-  comment, pointing at the gate. Existing exceptions are `MaterializedFeatureMemberKey` and
-  cluster's `libraryKey` (PyPI/Maven/CRAN repo and Maven exclusions); preserve their behavior
-  during maintenance instead of raising the pre-existing key as a new-resource finding.
+  comment, pointing at the gate. Preserve the existing `MaterializedFeatureMemberKey` and cluster
+  `libraryKey` exceptions in the [engine contract](../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices)
+  during maintenance.
 - `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
   and names the replaced rule when one exists. Comparing a saved etag with the remote etag, as
-  dashboards do, is an existing justified exception. The existing materialization-set override
-  handles removal-only updates and failed composite-key lookups; preserve that contract when
-  maintaining it. Copying those mechanisms into a new resource needs the API-readiness discussion.
+  dashboards do, is an existing justified exception. Preserve the materialization-set exceptions
+  linked from the engine contract's [override section](../../../bundle/direct/dresources/README.md#overridechangedesc).
+  Copying those mechanisms into a new resource needs the API-readiness discussion.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
   the annotation the proto lacks. Whether the upstream request was filed is a question to the
@@ -110,8 +110,9 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   type, not a request type; input-only and output-only fields match the API docs.
 - `DoUpdate`: a documented partial update is valid when all other fields have immutable rules;
   `feature.go` updates only description. Missing classification or a removal-only membership update
-  in a new resource is a design question. `materialization_set` is the existing removal-only
-  exception described above. For both `*` and enumerated masks, verify the API accepts every path
+  in a new resource is a design question. Preserve the existing
+  [`materialization_set` exception](../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update).
+  For both `*` and enumerated masks, verify the API accepts every path
   sent and the intended fields actually change: cite the API docs, server mask validation, or a
   cloud update. A static list is not proof of backend support. Missing evidence is a question,
   not a pass.
@@ -157,8 +158,9 @@ rejects an empty id before saving state, so no duplicate check is needed unless 
 context). `OverrideChangeDesc` receives nil remote state when the object is in state but missing
 remotely; check that path rather than applying the non-nil argument rule to it.
 `RemapState` is a trivial copy; remapping lives in `DoRead`;
-`Exists` uses `apierr.IsMissing`; `GetURL` returns `"", false` with a comment only when there is no
-UI page; marshal methods on the config type have the right receivers.
+`Exists` uses `apierr.IsMissing`; an unsupported `GetURL` returns `"", false` with the actual reason,
+which may be a missing API-name/UI-UID mapping even when a UI page exists. Marshal methods on the
+config type have the right receivers.
 Table: `method | contract point | ok? (file:line)`
 
 ### P4. Wiring completeness
@@ -166,7 +168,10 @@ Table: `method | contract point | ok? (file:line)`
 Walk the wiring checklist. For each row: present, absent with a justifying comment, or absent.
 Check the state fixture (`AssertFullResourceCoverage`), invariant matrix registration
 (`TestInvariantConfigsListed`), deployment-history allowlist or exclusion, approval table,
-URL plus its command tests, UC dependency capture, run_as, and presets decisions. Grants/permissions
+URL plus its command tests, UC dependency capture, run_as, and presets decisions. For URLs, follow
+the wiring reference's workspace URL identity checks: verify first-party route/identifier evidence,
+the actual state/reference/lookup path, external parents and both summary/open entry points. Do not
+count a static pattern, a response UID or a proposed helper as working URL support. Grants/permissions
 need derived `all.go` registrations, service/identity maps, grants merging where supported, and
 acceptance/invariant coverage; exposing the config field alone is insufficient. A new entry in
 `UnlistedInvariantConfigs` hides execution rather than satisfying the matrix requirement.
