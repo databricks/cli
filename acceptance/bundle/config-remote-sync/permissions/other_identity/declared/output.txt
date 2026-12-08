@@ -2,6 +2,7 @@
 === The service principal deploys a job that declares permissions
 
 >>> as-test-sp [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]/files...
 Created jobs.my_job
 Created jobs.my_job.permissions

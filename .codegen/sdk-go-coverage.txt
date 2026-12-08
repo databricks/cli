@@ -409,8 +409,8 @@ cluster-policies delete: modular
 cluster-policies edit: modular
 cluster-policies get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/cluster-policies/{}/permissionLevels
 cluster-policies get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/cluster-policies/{}
-cluster-policies get: classic-only: the override hook in overrides.go has no modular counterpart
-cluster-policies list: classic-only: the override hook in overrides.go has no modular counterpart
+cluster-policies get: modular
+cluster-policies list: modular
 cluster-policies set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/cluster-policies/{}
 cluster-policies update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/cluster-policies/{}
 clusters change-owner: modular
