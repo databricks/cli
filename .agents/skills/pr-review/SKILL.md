@@ -264,8 +264,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
 11. **The PR description.** Check it against the diff at `TARGET` with the
     rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). A
     claim the code no longer matches, or a user-visible change it doesn't
-    mention, is a finding. If it is too long (well over 1,500 characters,
-    a paragraph per review round, a list of every test), write the
+    mention, is a finding. If it is too long by that file's measure (over
+    3,000 characters, or one of the patterns it lists), write the
     replacement in the review body: the template's sections, every linked
     issue and URL kept, nothing the diff doesn't support.
 

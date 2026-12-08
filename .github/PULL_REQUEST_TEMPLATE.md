@@ -3,7 +3,7 @@
 
 ## Why
 <!-- Why are these changes needed? One or two sentences, and the linked issue.
-Add one line for each decision a reviewer must agree with that the code doesn't show. -->
+Add one line for each decision a reviewer must agree with, or limit a user must know, that the code doesn't show. -->
 
 ## Tests
 <!-- Which tests cover the change, and what shows it works? CI shows the rest. -->
