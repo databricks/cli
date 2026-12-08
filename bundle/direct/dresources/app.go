@@ -466,7 +466,7 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 		log.Warnf(ctx, "%s", computeUpdatingRetryMessage(name))
 		settled, waitErr = r.waitForComputeToSettle(ctx, name)
 		return waitErr == nil
-	}, func() (struct{}, error) {
+	}, func(context.Context) (struct{}, error) {
 		return struct{}{}, fn()
 	})
 	if err != nil && waitErr != nil {

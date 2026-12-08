@@ -30,7 +30,7 @@ const permissionsReadLimit = 10
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
 func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) error {
 	for resourceKey, entry := range plan.Plan {
-		if err := addDeclaredPermissionsChanges(changes, b, resourceKey, entry); err != nil {
+		if err := addDeclaredPermissionsChanges(changes, b, resourceKey, entry, true); err != nil {
 			return err
 		}
 	}
@@ -64,7 +64,8 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 // changes of its permissions field, e.g. "[user_name='a'].level" becomes
 // "permissions[user_name='a'].level". Only entries written in the resource's config are changed:
 // the ones FixPermissions or bundle-level permissions add have no YAML node to write to.
-func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry) error {
+// deployed reports whether the plan's Old is the deployed state; permissions never deployed have none.
+func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) error {
 	if _, ok := entry.RemoteState.(*dresources.PermissionsState); !ok {
 		return nil
 	}
@@ -99,6 +100,7 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 			return fmt.Errorf("failed to compute config change for path %s: %w", resourceKey+"."+path, err)
 		}
 		if change != nil {
+			change.remoteUnchanged = deployed && structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 			changes.set(parentKey, fieldPath, change)
 		}
 	}
@@ -132,7 +134,7 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 	for _, ch := range diff {
 		entry.Changes[ch.Path.String()] = &deployplan.ChangeDesc{Action: deployplan.Update, New: ch.New, Remote: ch.Old}
 	}
-	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry)
+	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry, false)
 }
 
 // declaredPrincipals returns the permissions written in the resource's config as the plan's
@@ -246,7 +248,7 @@ func readPermissions(ctx context.Context, b *bundle.Bundle, adapter *dresources.
 	}
 
 	id := objectType + fmt.Sprint(value)
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if err != nil {

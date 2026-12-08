@@ -307,6 +307,11 @@ const (
 	// merge keeps them, but uv reads constraint-dependencies only from the workspace
 	// root, so they have no effect.
 	WarnUvMemberConstraintsIgnored = "W_UV_MEMBER_CONSTRAINTS_IGNORED"
+	// WarnUvUserConstraintsReplaced: the project is not a uv workspace member and
+	// its pyproject.toml has constraint-dependencies outside the managed block. A
+	// table cannot hold the key twice, so the managed block replaces them. The
+	// message names the user's pins that the managed list does not hold.
+	WarnUvUserConstraintsReplaced = "W_UV_USER_CONSTRAINTS_REPLACED"
 )
 
 // Result is the full outcome of a sync run and the root of the --json object
