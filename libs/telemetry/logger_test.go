@@ -690,6 +690,8 @@ func TestRequestAfterDeadlineIsTimeout(t *testing.T) {
 
 func TestErrAfterDeadline(t *testing.T) {
 	past := pastDeadlineContext{Context: t.Context(), deadline: time.Now().Add(-time.Second)}
+	future, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
 	limiterErr := errors.New("failed in rate limiter")
 	apiErr := &apierr.APIError{StatusCode: 403}
 	tests := []struct {
@@ -706,7 +708,7 @@ func TestErrAfterDeadline(t *testing.T) {
 		},
 		{
 			name: "error before the deadline",
-			ctx:  t.Context(),
+			ctx:  future,
 			err:  limiterErr,
 		},
 		{
