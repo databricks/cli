@@ -72,8 +72,9 @@ type IResource interface {
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
 	// It is a last resort for behavior the rules in configs/<type>.yml cannot express. Comparing a
-	// persisted etag with the remote etag is a documented exception. Other needs usually point to
-	// missing proto annotations or an API shape that needs an upstream fix; see README.md.
+	// persisted etag with the remote etag is a documented exception. materialization_set also has
+	// existing exceptions for removal-only updates and composite-key lookup; preserve that behavior.
+	// For new resources, those API shapes need an upstream fix instead of a copied override; see README.md.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
@@ -115,11 +116,13 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
-	// A KeyFunc returns (fieldName, value). fieldName must be a real field of the element: the planner
+	// For new resources, a KeyFunc returns (fieldName, value) naming a real field and its actual value: the planner
 	// later resolves paths like tasks[task_key='x'] by looking that field up in state and remote values,
 	// so a synthetic composite key cannot be resolved for old/remote value comparisons. Pattern-based
 	// rules can still match that path. If list elements have no single client-settable identity,
 	// raise that API gap upstream instead of encoding a composite key here.
+	// Existing exceptions are MaterializedFeatureMemberKey and cluster's libraryKey (repo/exclusions).
+	// Preserve their behavior during maintenance; see README.md before choosing an onboarding exemplar.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 

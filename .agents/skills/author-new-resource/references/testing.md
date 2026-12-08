@@ -118,11 +118,13 @@ Do not encode failure triggers in fixture data. Transport and response faults co
 ## 4. Proving a test ran
 
 ```bash
+set -o pipefail
+
 # every subtest for the resource, with its matrix variants
 go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -E -- '--- (PASS|SKIP|FAIL): '
 
 # the invariant suite actually selected your config
-go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 2>&1 | grep 'INPUT_CONFIG=<singular>'
+go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 2>&1 | grep -F -- '--- PASS:' | grep -F 'INPUT_CONFIG=<singular>.yml.tmpl'
 
 # the DMS leg runs (or is deliberately excluded); counts passing subtests, not log lines
 go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -c -- '--- PASS.*DMS=true'
@@ -130,6 +132,11 @@ go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&
 # effective settings after inheritance
 cat acceptance/bundle/resources/<plural>/*/out.test.toml
 ```
+
+A successful proof requires a zero pipeline exit status and a PASS line for the full template
+filename. RUN, SKIP and FAIL lines do not prove execution passed; matching only the singular can
+select a sibling such as `secret_scope.yml.tmpl` for `secret`. `pipefail` also preserves a failing
+`go test` exit status even if another selected subtest passed.
 
 A test that does not appear in the first listing was not selected. Tests under `Cloud = true` also
 run locally; the cloud run is additional. On the PR, the Integration Tests logs report

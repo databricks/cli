@@ -92,6 +92,10 @@ description does not repeat them):
    a flat mirror config; their fake also has plain-text errors and helper missing-item responses
    that do not meet the JSON error contract. Reuse their identity and recovery pattern, but prefer
    the SDK embedding described in item 1 for a new type.
+   `materialization_set.go` uses a composite member key and classifies removal-only updates in Go;
+   cluster's `libraryKey` composes PyPI, Maven and CRAN identities with repo/exclusions. Preserve
+   these existing exceptions when maintaining those adapters; for a new resource, use readiness
+   checks 2.2 and 2.6 instead of copying those patterns.
    Counts identify complexity to inspect, not a reason to reject a correct implementation.
    Copy the exemplar's applicable shape block for block, test scripts and fake included, and keep that shape
    even where two resources now carry the same block: review checks that your copy matches the

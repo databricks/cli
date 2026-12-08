@@ -83,11 +83,16 @@ Apply the readiness gate to the result. For each row, cite the file and line.
 - Identity: how the engine id is obtained. Client-settable identity fields have matching
   `provided_id_fields` or `updatable_id_fields`; a backend-only id returned by Create needs neither.
   A composed id has a composer and a parser on the config type.
-- `KeyedSlices`: every key function returns a real field of the element. A key built from several
-  fields or from a value the client does not send is a redesign comment, pointing at the gate.
+- `KeyedSlices`: a new key function returns a real field and its actual value on the element.
+  A new key built from several fields or from a value the client does not send is a redesign
+  comment, pointing at the gate. Existing exceptions are `MaterializedFeatureMemberKey` and
+  cluster's `libraryKey` (PyPI/Maven/CRAN repo and Maven exclusions); preserve their behavior
+  during maintenance instead of raising the pre-existing key as a new-resource finding.
 - `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
   and names the replaced rule when one exists. Comparing a saved etag with the remote etag, as
-  dashboards do, is an existing justified exception; other uses need the API-readiness discussion.
+  dashboards do, is an existing justified exception. The existing materialization-set override
+  handles removal-only updates and failed composite-key lookups; preserve that contract when
+  maintaining it. Copying those mechanisms into a new resource needs the API-readiness discussion.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
   the annotation the proto lacks. Whether the upstream request was filed is a question to the
@@ -96,7 +101,8 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   type, not a request type; input-only and output-only fields match the API docs.
 - `DoUpdate`: a documented partial update is valid when all other fields have immutable rules;
   `feature.go` updates only description. Missing classification or a removal-only membership update
-  is a design question. For a `*` mask, find the evidence that this API accepts it:
+  in a new resource is a design question. `materialization_set` is the existing removal-only
+  exception described above. For a `*` mask, find the evidence that this API accepts it:
   the API doc line in `.codegen/cli.json`, or a cloud test that performs an update. No evidence is
   a question, not a pass.
 - Every ignore rule, hand-written or generated: what does ignoring this field cost the user, and
@@ -244,7 +250,9 @@ Table: `location | what the comment explains | keep / delete / move`
 
 ### P10. Consistency with siblings
 
-Resources copy their exemplar, so a block that repeats a sibling's (a setup function in a test
+Apply the readiness caveats before copying an exemplar, including the existing materialization-set
+and cluster-library exceptions in P2. Resources copy the applicable parts of their exemplar, so a
+block that repeats a sibling's (a setup function in a test
 script, a UC-name resolution loop in a mutator, an approval message, a fake handler) is the expected
 outcome, not a finding. For each repeated block, open the sibling and compare shape: same shape, no
 comment; different shape with no comment saying why, one comment that points at the sibling and asks
@@ -266,9 +274,9 @@ a size or pattern alone does not establish a problem.
 
 | Seen in the diff | Means |
 |---|---|
-| `KeyedSlices` key assembled from several fields or a non-field name | Elements have no client identity; ask the API for a key field |
+| New `KeyedSlices` key assembled from several fields or a non-field name | Ask the API for a key field; preserve the existing materialization-set and cluster-library exceptions when maintaining them |
 | `OverrideChangeDesc` in a new resource, apart from an established etag comparison | A yml rule or an API annotation is missing |
-| `DoUpdate` leaves mutable config fields without update or recreate behavior, or only removes members | Ask for supported update semantics and classification; a static partial mask with immutable remaining fields is valid |
+| New `DoUpdate` leaves mutable config fields without update or recreate behavior, or only removes members | Ask for supported update semantics and classification; a static partial mask with immutable remaining fields is valid, and materialization-set's existing removal-only behavior is an exception |
 | Hand-written `recreate_on_changes` or `ignore_remote_changes` without a comment and upstream ask | Annotation missing in the proto |
 | A mirror config struct rather than the embedded SDK type | Schema drifts from the API |
 | Fake over ~150 lines, or validating field combinations | Inspect for backend policy modeled locally; size alone does not establish it |
