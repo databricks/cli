@@ -36,6 +36,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 === Deploy creates the app
 
 >>> [CLI] bundle deploy
+Bundle "app-deleted-out-of-band" path: /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
 Created apps.myapp
 Files: 3 uploaded, 0 deleted
