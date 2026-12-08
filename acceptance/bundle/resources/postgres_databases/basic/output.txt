@@ -1,10 +1,4 @@
 
-=== Normalize a branch UID containing an endpoint prefix
-
->>> cat input.uids.txt
-branch_uid: [BRANCH_UID]
-endpoint_uid: [ENDPOINT_UID]
-
 >>> [CLI] bundle validate
 Name: deploy-postgres-database-[UNIQUE_NAME]
 Target: default
@@ -90,7 +84,7 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UI
 
 === Assert workspace URL paths match API UIDs
 
->>> assert_workspace_urls.py LOG.url-contract.json LOG.open database_url
+>>> assert_workspace_urls.py check LOG.url-contract.json LOG.open database_url
 branch_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
 database_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
 project_url: [DATABRICKS_URL]/lakebase/projects/[UUID]

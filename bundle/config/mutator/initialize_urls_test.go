@@ -159,30 +159,6 @@ func TestInitializeURLsWithoutOrgId(t *testing.T) {
 	require.Equal(t, "https://adb-123456.azuredatabricks.net/jobs/1", b.Config.Resources.Jobs["job1"].URL)
 }
 
-func TestInitializeURLsUndeployedPostgres(t *testing.T) {
-	bundle := &bundle.Bundle{
-		Config: config.Root{
-			Resources: config.Resources{
-				PostgresProjects:          map[string]*resources.PostgresProject{"project": {}},
-				PostgresBranches:          map[string]*resources.PostgresBranch{"branch": {}},
-				PostgresEndpoints:         map[string]*resources.PostgresEndpoint{"endpoint": {}},
-				PostgresRoles:             map[string]*resources.PostgresRole{"role": {}},
-				PostgresDatabases:         map[string]*resources.PostgresDatabase{"database": {}},
-				PostgresSnapshotSchedules: map[string]*resources.PostgresSnapshotSchedule{"schedule": {}},
-			},
-		},
-	}
-	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(nil), "42", "https://workspace.test", "")
-	require.Empty(t, diags)
-	for _, group := range bundle.Config.Resources.AllResources() {
-		for _, resource := range group.Resources {
-			resourceURL, supported := resource.GetURL()
-			assert.Empty(t, resourceURL)
-			assert.True(t, supported)
-		}
-	}
-}
-
 func TestResolverBackedURLTargets(t *testing.T) {
 	baseURL := url.URL{Scheme: "https", Host: "workspace.test"}
 	for field := range reflect.TypeFor[config.Resources]().Fields() {

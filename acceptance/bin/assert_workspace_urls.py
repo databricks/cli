@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Assert raw Postgres API UIDs match workspace URLs before normalization.
-
-Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
-[--summary SUMMARY] [--url-field NAME=TYPE.KEY ...], or validate
-CONTRACT OPEN_OUTPUT SELECTED_KEY.
-"""
+"""Assert raw Postgres API UIDs match workspace URLs before normalization."""
 
 import argparse
 import json
@@ -12,33 +7,34 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-build_contract = "--build-contract" in sys.argv[1:]
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-if build_contract:
-    parser.add_argument("--build-contract", action="store_true", help="Build a contract from retained API responses")
-    parser.add_argument(
-        "--add-replacements", action="store_true", help="Register the API UIDs for golden normalization"
-    )
-    parser.add_argument("project_file")
-    parser.add_argument("branch_file")
-    parser.add_argument("--summary", dest="summary_file", help="Read resource URLs from this bundle summary JSON file")
-    parser.add_argument(
-        "--url-field",
-        dest="url_fields",
-        action="append",
-        default=[],
-        metavar="NAME=TYPE.KEY",
-        help="Include this resource URL in the contract (repeatable)",
-    )
-else:
-    parser.add_argument("contract_file")
-    parser.add_argument("open_file")
-    parser.add_argument("selected_key")
+parser = argparse.ArgumentParser(description=__doc__)
+commands = parser.add_subparsers(dest="command", required=True)
+build_parser = commands.add_parser("build", help="Build a contract from retained API responses")
+build_parser.add_argument(
+    "--add-replacements", action="store_true", help="Register the API UIDs for golden normalization"
+)
+build_parser.add_argument("project_file")
+build_parser.add_argument("branch_file")
+build_parser.add_argument(
+    "--summary", dest="summary_file", help="Read resource URLs from this bundle summary JSON file"
+)
+build_parser.add_argument(
+    "--url-field",
+    dest="url_fields",
+    action="append",
+    default=[],
+    metavar="NAME=TYPE.KEY",
+    help="Include this resource URL in the contract (repeatable)",
+)
+check_parser = commands.add_parser("check", help="Check API UIDs against summary and opened URLs")
+check_parser.add_argument("contract_file")
+check_parser.add_argument("open_file")
+check_parser.add_argument("selected_key")
 args = parser.parse_args()
 
-if build_contract:
+if args.command == "build":
     if args.url_fields and not args.summary_file:
-        parser.error("--url-field requires --summary")
+        build_parser.error("--url-field requires --summary")
     contract = {}
     for resource_type, response_file in (("project", args.project_file), ("branch", args.branch_file)):
         uid = json.loads(Path(response_file).read_text()).get("uid")

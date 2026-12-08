@@ -1,0 +1,6 @@
+
+=== Normalize a branch UID containing an endpoint prefix
+
+>>> cat input.uids.txt
+branch_uid: [BRANCH_UID]
+endpoint_uid: [ENDPOINT_UID]

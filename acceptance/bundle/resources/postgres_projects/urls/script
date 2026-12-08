@@ -48,7 +48,7 @@ musterr trace $CLI bundle open project
 title "a later command retries the metadata lookup"
 retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" > LOG.project
 retry $CLI postgres get-branch "projects/test-pg-proj-${UNIQUE_NAME}/branches/main" > LOG.branch
-assert_workspace_urls.py --build-contract --add-replacements LOG.project LOG.branch > LOG.url-contract.json
+assert_workspace_urls.py build --add-replacements LOG.project LOG.branch > LOG.url-contract.json
 trace $CLI bundle summary
 trace $CLI bundle open project
 

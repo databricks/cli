@@ -1,6 +1,6 @@
 $CLI postgres create-project project-slug --json @project.json > LOG.project
 $CLI postgres create-branch projects/project-slug branch-slug --ttl 3600s --json @branch.json > LOG.branch
-assert_workspace_urls.py --build-contract --add-replacements LOG.project LOG.branch > LOG.url-contract.json
+assert_workspace_urls.py build --add-replacements LOG.project LOG.branch > LOG.url-contract.json
 rm -f "$OUT_REQUESTS"
 
 title "Postgres API names resolve to UI UIDs"

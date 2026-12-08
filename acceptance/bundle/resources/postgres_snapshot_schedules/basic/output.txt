@@ -44,7 +44,7 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UI
 
 === Assert restore URL path matches API UIDs
 
->>> assert_workspace_urls.py LOG.url-contract.json LOG.open schedule_url
+>>> assert_workspace_urls.py check LOG.url-contract.json LOG.open schedule_url
 schedule_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/restore
 opened URL matches schedule_url
 

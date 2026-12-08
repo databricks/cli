@@ -1,8 +1,5 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-title "Normalize a branch UID containing an endpoint prefix"
-trace cat input.uids.txt
-
 cleanup() {
    trace $CLI bundle destroy --auto-approve
    rm -f "$OUT_REQUESTS"
@@ -31,10 +28,10 @@ title "Assert workspace URL paths match API UIDs"
 retry $CLI postgres get-project "$project_name" > LOG.project
 retry $CLI postgres get-branch "$branch_name" > LOG.branch
 $CLI bundle summary -o json > LOG.summary
-assert_workspace_urls.py --build-contract LOG.project LOG.branch --summary LOG.summary \
+assert_workspace_urls.py build LOG.project LOG.branch --summary LOG.summary \
     --url-field project_url=postgres_projects.my_project --url-field branch_url=postgres_branches.main \
     --url-field role_url=postgres_roles.owner --url-field database_url=postgres_databases.my_database > LOG.url-contract.json
-trace assert_workspace_urls.py LOG.url-contract.json LOG.open database_url
+trace assert_workspace_urls.py check LOG.url-contract.json LOG.open database_url
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
