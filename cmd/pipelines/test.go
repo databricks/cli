@@ -232,6 +232,16 @@ func startTestUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelin
 // pipelineTestNoTestSources is the error class of Start Update for a pipeline without testing.sources.
 const pipelineTestNoTestSources = "PIPELINE_TEST_NO_TEST_SOURCES"
 
+// isPipelineErrorClass reports whether apiErr carries class as its error code, ErrorInfo reason,
+// or [CLASS] message prefix.
+func isPipelineErrorClass(apiErr *apierr.APIError, class string) bool {
+	if apiErr.ErrorCode == class || strings.HasPrefix(apiErr.Message, "["+class+"]") {
+		return true
+	}
+	info := apiErr.ErrorDetails().ErrorInfo
+	return info != nil && info.Reason == class
+}
+
 // withDeployHint adds a hint to deploy when Start Update says the pipeline has no test sources but
 // the bundle sets testing: the bundle was changed after its last deploy.
 func withDeployHint(cmd *cobra.Command, t testTarget, err error) error {
@@ -239,8 +249,7 @@ func withDeployHint(cmd *cobra.Command, t testTarget, err error) error {
 	if !t.bundleHasTesting || !ok {
 		return err
 	}
-	// The class is the error code or, for errors with a generic code, the [CLASS] prefix of the message.
-	if apiErr.ErrorCode != pipelineTestNoTestSources && !strings.Contains(apiErr.Message, pipelineTestNoTestSources) {
+	if !isPipelineErrorClass(apiErr, pipelineTestNoTestSources) {
 		return err
 	}
 	return fmt.Errorf("%w\nThe bundle sets testing for %s, but the deployed pipeline has none. Run '%s deploy' first", err, t.key, cmd.Parent().CommandPath())
