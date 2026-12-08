@@ -1,0 +1,1 @@
+* Add `databricks software-artifacts import`, which copies a container image from its registry or from the local Docker image store into Databricks Artifact Registry. The command is in Public Preview and needs OAuth. ([#8535](https://github.com/databricks/cli/pull/8535))

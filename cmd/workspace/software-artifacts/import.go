@@ -12,8 +12,10 @@ func newImport() *cobra.Command {
 	var opts softwareartifacts.Options
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Import a container image into Databricks Artifact Registry",
-		Long: `Import a container image into Databricks Artifact Registry as catalog.schema.artifact:tag.
+		Short: "*Public Preview* Import a container image into Databricks Artifact Registry.",
+		Long: `This command is in Public Preview and may change without notice.
+
+Import a container image into Databricks Artifact Registry as catalog.schema.artifact:tag.
 
 The command looks for the source in the local Docker image store first. When the
 store does not have it, or no Docker daemon runs, the command reads the source
@@ -25,13 +27,13 @@ same name cannot replace the registry image.
 A local image is imported for one platform, the platform that the Docker daemon
 exports. To copy every platform of a registry index, use --pull. A local image is
 exported to a temp file of about its uncompressed size, so the temp directory
-needs that much free space.
+needs that much free space. During the copy, the command writes a progress line to
+stderr every 30 seconds.
 
 Omitted image details are prompted for when the terminal is interactive.
 
 Databricks Artifact Registry requires OAuth. Run databricks auth login, or set
 DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET for OAuth M2M.`,
-		Hidden:  true,
 		Args:    root.NoArgs,
 		PreRunE: root.MustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, _ []string) error {

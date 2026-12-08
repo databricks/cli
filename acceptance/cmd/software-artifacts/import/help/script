@@ -1,2 +1,2 @@
 trace $CLI software-artifacts import --help
-trace $CLI software-artifacts --help | contains.py "!  import " > LOG.group-help
+trace $CLI software-artifacts --help | contains.py "  import " "Import a container image into Databricks Artifact Registry." > LOG.group-help
