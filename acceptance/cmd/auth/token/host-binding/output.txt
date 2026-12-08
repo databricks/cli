@@ -10,7 +10,6 @@ token-issued-for-this-host
 Error: cached token for "other-host" was issued for https://other.test, not [DATABRICKS_URL]; run `databricks auth login --profile other-host` to log in to the host the profile names now. Try logging in again with `databricks auth login --profile other-host` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new
 
 >>> musterr [CLI] current-user me --profile other-host
-Warn: cached token for "other-host" was issued for https://other.test, not [DATABRICKS_URL]; run `databricks auth login --profile other-host` to log in to the host the profile names now
 Error: error getting token: cached token for "other-host" was issued for https://other.test, not [DATABRICKS_URL]; run `databricks auth login --profile other-host` to log in to the host the profile names now
 
 === A legacy entry without a host is used when its token's issuer is this host

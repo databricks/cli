@@ -67,15 +67,76 @@ func TestToken_HostOfEntryOrIssuer(t *testing.T) {
 		id     string
 		accept bool
 	}{
-		"same host":                      {stored: "https://a.test", token: "opaque", host: "https://a.test", accept: true},
-		"account host with its part":     {stored: "https://accounts.test/oidc/accounts/xyz", token: "opaque", host: "https://accounts.test", id: "xyz", accept: true},
-		"account host without its part":  {stored: "https://accounts.test", token: "opaque", host: "https://accounts.test", id: "xyz", accept: true},
-		"legacy, issuer is the host":     {token: jwtWithIssuer("https://a.test/oidc"), host: "https://a.test", accept: true},
-		"legacy, issuer is the account":  {token: jwtWithIssuer("https://accounts.test/oidc/accounts/xyz"), host: "https://accounts.test", id: "xyz", accept: true},
-		"legacy, issuer is another host": {token: jwtWithIssuer("https://b.test/oidc"), host: "https://a.test"},
-		"legacy, opaque token":           {token: "opaque", host: "https://a.test"},
-		"legacy, JWT without issuer":     {token: jwtWithIssuer(""), host: "https://a.test"},
-		"recorded host wins over issuer": {stored: "https://b.test", token: jwtWithIssuer("https://a.test/oidc"), host: "https://a.test"},
+		"same host": {
+			stored: "https://a.test",
+			token:  "opaque",
+			host:   "https://a.test",
+			accept: true,
+		},
+		"host differs in case and default port": {
+			stored: "https://A.test:443/",
+			token:  "opaque",
+			host:   "https://a.test",
+			accept: true,
+		},
+		"host starting with oidc": {
+			stored: "https://oidc-sso.test",
+			token:  "opaque",
+			host:   "https://oidc.test",
+		},
+		"account host with its part": {
+			stored: "https://accounts.test/oidc/accounts/xyz",
+			token:  "opaque",
+			host:   "https://accounts.test",
+			id:     "xyz",
+			accept: true,
+		},
+		"account host without its part": {
+			stored: "https://accounts.test",
+			token:  "opaque",
+			host:   "https://accounts.test",
+			id:     "xyz",
+			accept: true,
+		},
+		"another account on the same host": {
+			stored: "https://accounts.test/oidc/accounts/abc",
+			token:  "opaque",
+			host:   "https://accounts.test",
+			id:     "xyz",
+		},
+		"legacy, issuer is the host": {
+			token:  jwtWithIssuer("https://a.test/oidc"),
+			host:   "https://a.test",
+			accept: true,
+		},
+		"legacy, issuer is the account": {
+			token:  jwtWithIssuer("https://accounts.test/oidc/accounts/xyz"),
+			host:   "https://accounts.test",
+			id:     "xyz",
+			accept: true,
+		},
+		"legacy, issuer is another account": {
+			token: jwtWithIssuer("https://accounts.test/oidc/accounts/abc"),
+			host:  "https://accounts.test",
+			id:    "xyz",
+		},
+		"legacy, issuer is another host": {
+			token: jwtWithIssuer("https://b.test/oidc"),
+			host:  "https://a.test",
+		},
+		"legacy, opaque token": {
+			token: "opaque",
+			host:  "https://a.test",
+		},
+		"legacy, JWT without issuer": {
+			token: jwtWithIssuer(""),
+			host:  "https://a.test",
+		},
+		"recorded host wins over issuer": {
+			stored: "https://b.test",
+			token:  jwtWithIssuer("https://a.test/oidc"),
+			host:   "https://a.test",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := storage.NewMemoryStore()
@@ -181,7 +242,6 @@ func TestToken_RecoveryReadRejectsTokenIssuedForAnotherHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	// The first Lookup, before the refresh, must return a token for this host.
 	expired := &oauth2.Token{AccessToken: "expired", RefreshToken: "cde", Expiry: time.Now().Add(-time.Minute)}
 	_, err = p.refresh(expired)
 	if err == nil || !strings.Contains(err.Error(), "cache update: write failed") {

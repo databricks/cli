@@ -164,16 +164,21 @@ func (c CLICredentials) Configure(ctx context.Context, cfg *config.Config) (cred
 	if err != nil {
 		return nil, err
 	}
+	// Without an auth_type the default chain reports this strategy's error at
+	// debug level only; with one, the error itself reaches the user.
+	if cfg.AuthType == "" {
+		ts = hostMismatchWarning{ts}
+	}
 	cp := credentials.NewOAuthCredentialsProviderFromTokenSource(
-		auth.NewCachedTokenSource(hostMismatchWarning{ts}, auth.WithAsyncRefresh(!cfg.DisableOAuthRefreshToken)),
+		auth.NewCachedTokenSource(ts, auth.WithAsyncRefresh(!cfg.DisableOAuthRefreshToken)),
 	)
 	return cp, nil
 }
 
-// hostMismatchWarning warns when the store holds a token for another host. The
-// default chain reports a strategy's error at debug level only, and a token
-// that must not be sent to this host is a reason the user has to see,
-// whatever the profile's auth_type says.
+// hostMismatchWarning warns when the store holds a token for another host, for
+// a profile without an auth_type: the default chain reports a strategy's error
+// at debug level only, and a token that must not be sent to this host is a
+// reason the user has to see.
 type hostMismatchWarning struct {
 	auth.TokenSource
 }

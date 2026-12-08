@@ -30,12 +30,10 @@ func (i *inMemoryStore) Lookup(key string) (storage.Entry, error) {
 func (i *inMemoryStore) Put(key string, e storage.Entry) error {
 	cp := *e.Token
 	i.Tokens[key] = &cp
-	if e.Host != "" {
-		if i.Hosts == nil {
-			i.Hosts = map[string]string{}
-		}
-		i.Hosts[key] = e.Host
+	if i.Hosts == nil {
+		i.Hosts = map[string]string{}
 	}
+	i.Hosts[key] = e.Host
 	return nil
 }
 

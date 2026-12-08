@@ -16,6 +16,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/browser"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/logger"
@@ -346,7 +347,7 @@ func (a *PersistentAuth) tokenOf(e storage.Entry) (*oauth2.Token, error) {
 	if issued == "" {
 		issued = tokenIssuer(e.Token.AccessToken)
 	}
-	if hostOf(issued) != hostOf(want) {
+	if !sameIssuer(issued, want) {
 		return nil, &TokenHostMismatchError{Key: a.oAuthArgument.GetCacheKey(), StoredHost: e.Host, Issuer: issued, Host: want}
 	}
 	return e.Token, nil
@@ -382,23 +383,42 @@ func (a *PersistentAuth) hostKey() string {
 	return storage.HostKey(a.oAuthArgument)
 }
 
-// hostOf reduces a host key ("<host>/oidc/accounts/<id>"), an issuer
-// ("<host>/oidc") or a host to the form compared across them: scheme and host,
-// without the scheme's default port. The host a discovery login recorded has
-// no account part, and "https://h:443" and "https://h" select the same profile
-// (profile.CanonicalHost), so both must compare equal to the key a later
-// command builds for the same host.
-func hostOf(hostKey string) string {
-	host, _, _ := strings.Cut(hostKey, "/oidc")
-	host = strings.TrimSuffix(host, "/")
-	u, err := url.Parse(host)
+// issuedFor is the identity a host key ("<host>/oidc/accounts/<id>"), an
+// issuer ("<host>/oidc" or "<host>/oidc/accounts/<id>") or a host names: the
+// canonical host (profile.CanonicalHost: scheme and host, without the default
+// port, lowercased since hostnames are case-insensitive) and the account ID,
+// "" when the value has none.
+type issuedFor struct {
+	host      string
+	accountID string
+}
+
+// accountPathPrefix precedes the account ID in an account host key and in the
+// issuer of an account token.
+const accountPathPrefix = "/oidc/accounts/"
+
+func parseIssuedFor(hostKey string) issuedFor {
+	u, err := url.Parse(hostKey)
 	if err != nil || u.Hostname() == "" {
-		return host
+		return issuedFor{host: hostKey}
 	}
-	if port := u.Port(); (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
-		u.Host = strings.TrimSuffix(u.Host, ":"+port)
+	id := issuedFor{host: strings.ToLower(profile.CanonicalHost(u.Scheme + "://" + u.Host))}
+	if rest, ok := strings.CutPrefix(u.Path, accountPathPrefix); ok {
+		id.accountID, _, _ = strings.Cut(rest, "/")
 	}
-	return u.String()
+	return id
+}
+
+// sameIssuer reports whether two host keys, issuers or hosts name the same
+// host and, when both name an account, the same account. A discovery login
+// records the bare host of an account, and a workspace token's issuer names
+// no account, so a missing account ID on one side matches any on the other.
+func sameIssuer(a, b string) bool {
+	x, y := parseIssuedFor(a), parseIssuedFor(b)
+	if x.host != y.host {
+		return false
+	}
+	return x.accountID == "" || y.accountID == "" || x.accountID == y.accountID
 }
 
 // Token loads the OAuth2 token for the given OAuthArgument from the cache. If

@@ -81,6 +81,6 @@ trace musterr $CLI auth token --profile legacy-other-issuer
 title "A legacy entry whose token has no issuer claim cannot be verified and is refused"
 trace musterr $CLI auth token --profile legacy-opaque
 
-# The warnings are printed from one goroutine per profile, in no fixed order, so stderr is left out.
+# The warnings are printed from one goroutine per profile, in no fixed order, so stderr goes to a log file.
 title "auth profiles reports the refused entries as invalid"
-trace $CLI auth profiles 2> /dev/null
+trace $CLI auth profiles 2> LOG.profiles
