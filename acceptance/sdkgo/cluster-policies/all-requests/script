@@ -1,11 +1,11 @@
 ID=$($CLI cluster-policies create --name all-requests --definition '{}' | jq -r .policy_id)
 # Drops the create's requests, so that the log below holds only the get's.
-print_requests.py --get --dms > /dev/null
+print_requests.py --get --dms > LOG.create-requests
 
 # The other cases filter the log to the policy paths, which would hide a request that
 # only one SDK sends, such as another config lookup. An empty cache makes the get look
 # up the host's metadata, as a get that runs alone does.
 export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/get-cache"
 title "every request of a get, with no path filter"
-trace $CLI cluster-policies get $ID > /dev/null
+trace $CLI cluster-policies get $ID > LOG.get
 trace print_requests.py --get --dms

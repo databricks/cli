@@ -1,5 +1,5 @@
-$CLI cluster-policies create --name agent --definition '{}' > /dev/null
-$CLI cluster-policies list > /dev/null
+$CLI cluster-policies create --name agent --definition '{}' > LOG.create
+$CLI cluster-policies list > LOG.list
 
 # KD-7: the User-Agent of a request.
 title "the User-Agent of a create and a list"
