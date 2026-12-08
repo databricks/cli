@@ -181,7 +181,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the doc comment of a new test function when the change is test-only;
    otherwise those passes come up empty for exactly the changes where the
    comment is the point. Notes in acceptance tests count too. Grep the
-   added lines of `'*/test.toml'`, `'*/script*'` and `'*/_script'` with
+   added lines of `'*/test.toml'`, `'*/script'`, `'*/script.prepare'`,
+   `'*/script.cleanup'` and `'*/_script'` with
    `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
    `title "Badness: ..."` in scripts. Check each against the golden output
    and the `script` titles, and grep the API or helper names it mentions
