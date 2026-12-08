@@ -2,6 +2,13 @@
 # only the last matching rule, and any owner on that line can approve.
 *                                       @databricks/eng-deco-cli
 
+# Generated commands and Go SDK files. Narrower rules below keep their owners.
+/cmd/workspace/                         @databricks/eng-deco-cli @databricks/eng-deco-platform
+/cmd/account/                           @databricks/eng-deco-cli @databricks/eng-deco-platform
+/cmd/sdkgo_test.go                      @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.nextchanges/cli/                      @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.gitattributes                         @databricks/eng-deco-cli @databricks/eng-deco-platform
+
 # Bundles
 /bundle/                                @databricks/eng-deco-cli @databricks/eng-deco-dabs
 /bundle/configsync/                     @databricks/eng-deco-cli @databricks/eng-deco-dabs @databricks/eng-deco-dabs-ws
