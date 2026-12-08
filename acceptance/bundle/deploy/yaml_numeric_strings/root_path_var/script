@@ -1,10 +1,10 @@
-title "deployed by a CLI before #7814, which interpolated the variable 2.10 as 2.1"
+title "deploy with the variable quoted as the number 2.10 is interpolated"
 update_file.py databricks.yml 'default: 2.10' 'default: "2.1"'
 trace $CLI bundle deploy
 trace $CLI bundle summary -o json | jq .workspace.root_path
 update_file.py databricks.yml 'default: "2.1"' 'default: 2.10'
 
-title "same config, newer CLI, fresh checkout (CI)"
+title "the unquoted number deploys to the same root on a fresh checkout"
 rm -rf .databricks
 trace $CLI bundle summary -o json | jq .workspace.root_path
 trace $CLI bundle plan

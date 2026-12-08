@@ -1,5 +1,5 @@
 
-=== deployed by a CLI before #7814, which formatted the name 2024.10 as 2024.1
+=== deploy with the name quoted as the number 2024.10 is formatted
 
 >>> [CLI] bundle deploy
 Bundle "2024.1" path: /Workspace/Users/[USERNAME]/.bundle/2024.1/default
@@ -11,7 +11,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle summary -o json
 "/Workspace/Users/[USERNAME]/.bundle/2024.1/default"
 
-=== same config, newer CLI, local state kept
+=== the unquoted number deploys to the same root
 
 >>> [CLI] bundle summary -o json
 "/Workspace/Users/[USERNAME]/.bundle/2024.1/default"
@@ -29,7 +29,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle -o json
 "/Workspace/Users/[USERNAME]/.bundle/2024.1"
 
-=== a later fresh checkout finds the state
+=== a fresh checkout finds the state
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

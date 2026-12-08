@@ -1,6 +1,7 @@
-# The CLI before #7814 formatted an unquoted YAML number used in a string field, so
-# `name: 2024.10` deployed as "2024.1". These tests stand in for that CLI by first deploying
-# the config with the number quoted as it was formatted, then switch back to the number as
-# the user wrote it and run the same deploy again, which is what an upgrade does.
+# An unquoted YAML number in a string field is sent formatted (`name: 2024.10` deploys as
+# "2024.1"), and the identity of existing deployments depends on that: the workspace root and
+# state path, resource names that are IDs, job_run trigger values. Each test deploys with the
+# number quoted as it is formatted, then switches to the number as written and deploys again,
+# which must change nothing. #7814 kept the text as written and was reverted for that reason.
 RecordRequests = true
 Ignore = ["tmp.*"]

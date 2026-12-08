@@ -1,10 +1,10 @@
-title "deployed by a CLI before #7814, which formatted the name 2024.10 as 2024.1"
+title "deploy with the name quoted as the number 2024.10 is formatted"
 update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'
 trace $CLI bundle deploy
 trace $CLI bundle summary -o json | jq .workspace.root_path
 update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
 
-title "same config, newer CLI, local state kept"
+title "the unquoted number deploys to the same root"
 trace $CLI bundle summary -o json | jq .workspace.root_path
 trace $CLI bundle plan
 
@@ -15,6 +15,6 @@ trace print_requests.py //jobs/reset | jq -c '.body.new_settings.deployment | {m
 # The root is unchanged, so no second root appears.
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle" -o json | jq -c '.[] | .path'
 
-title "a later fresh checkout finds the state"
+title "a fresh checkout finds the state"
 rm -rf .databricks
 trace $CLI bundle plan

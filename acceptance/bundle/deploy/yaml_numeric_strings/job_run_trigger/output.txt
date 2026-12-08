@@ -1,5 +1,5 @@
 
-=== deployed by a CLI before #7814, which stored the numbers 3.10 and 2.50 as 3.1 and 2.5
+=== deploy with the numbers 3.10 and 2.50 quoted as they are formatted
 
 >>> [CLI] bundle deploy
 Bundle "job-run-trigger" path: /Workspace/Users/[USERNAME]/.bundle/job-run-trigger/default
@@ -30,7 +30,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== same config, newer CLI
+=== the unquoted numbers store the same trigger values and do not re-fire
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

@@ -1,5 +1,5 @@
 
-=== deployed by a CLI before #7814, which interpolated the variable 2.10 as 2.1
+=== deploy with the variable quoted as the number 2.10 is interpolated
 
 >>> [CLI] bundle deploy
 Bundle "root-path-var" path: /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1
@@ -11,7 +11,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle summary -o json
 "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1"
 
-=== same config, newer CLI, fresh checkout (CI)
+=== the unquoted number deploys to the same root on a fresh checkout
 
 >>> [CLI] bundle summary -o json
 "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1"

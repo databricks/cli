@@ -1,5 +1,5 @@
 
-=== deployed by a CLI before #7814, which formatted the scope name 007 as 7
+=== deploy with the scope name quoted as the number 007 is formatted
 
 >>> [CLI] bundle deploy
 Bundle "resource-name" path: /Workspace/Users/[USERNAME]/.bundle/resource-name/default
@@ -14,7 +14,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] secrets list-scopes -o json
 7
 
-=== same config, newer CLI
+=== the unquoted number keeps the scope and its secret
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
