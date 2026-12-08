@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -122,11 +123,11 @@ func push(ctx context.Context, src name.Reference, n names, d destination) (*Res
 	}
 	desc, err := remote.Get(src, readOptions...)
 	if err != nil {
-		return nil, fmt.Errorf("read source image %s: %w", src, err)
+		return nil, fmt.Errorf("read source image %s: %w", src, redactQuery(err))
 	}
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest stays the same.
 	if err := remote.Push(dst, desc, append(options, guard)...); err != nil {
-		return nil, pushError(err, dst, n, d)
+		return nil, pushError(redactQuery(err), dst, n, d)
 	}
 	return &Result{
 		Name:              "software-artifacts/" + repository,
@@ -146,6 +147,28 @@ func pushError(err error, dst name.Tag, n names, d destination) error {
 	// DAR sets and may change its own limits, so the error links them.
 	// The text does not blame size, because a push can fail for many reasons.
 	return fmt.Errorf("push image %s: %w. If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: %s", dst, err, d.limitsURL)
+}
+
+// redactQuery replaces, in place, the query values in the URL of a *url.Error in err, because a storage URL for a
+// blob can hold a signed query. go-containerregistry returns this error unformatted, so later messages use the new URL.
+func redactQuery(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	u, parseErr := url.Parse(urlErr.URL)
+	if parseErr != nil {
+		// The URL of a url.Parse error does not parse.
+		urlErr.URL, _, _ = strings.Cut(urlErr.URL, "?")
+		return err
+	}
+	query := u.Query()
+	for key := range query {
+		query[key] = []string{"REDACTED"}
+	}
+	u.RawQuery = query.Encode()
+	urlErr.URL = u.String()
+	return err
 }
 
 // darLimitationsURL returns the DAR limitations docs for the workspace's cloud.

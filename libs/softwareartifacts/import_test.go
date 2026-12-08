@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,9 @@ import (
 )
 
 const darToken = "dar-token"
+
+// signature stands for the signed query of a storage URL, which errors must never print.
+const signature = "secret-signature"
 
 var testNames = names{catalog: "main", schema: "training", artifact: "cuda", tag: "13.4.1"}
 
@@ -320,37 +324,39 @@ func TestPushErrors(t *testing.T) {
 		},
 		{
 			name:       "403 from DAR",
-			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusForbidden, 0) },
+			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusForbidden) },
 			wantStatus: http.StatusForbidden,
 			wantAccess: true,
 		},
 		{
 			name:       "413 from DAR",
-			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusRequestEntityTooLarge, 0) },
+			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, http.StatusRequestEntityTooLarge) },
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 		{
-			name:       "403 from a storage host",
-			newDAR:     func(t *testing.T) string { return newRejectingRegistry(t, 0, http.StatusForbidden) },
+			name: "403 from a storage host",
+			newDAR: func(t *testing.T) string {
+				darHost, _ := newStorageRegistry(t, func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(http.StatusForbidden)
+				})
+				return darHost
+			},
 			wantStatus: http.StatusForbidden,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateHome(t)
-			src := newTestRegistry(t, nil)
-			img, err := random.Image(1024, 1)
-			require.NoError(t, err)
-			srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
-			require.NoError(t, remote.Push(srcRef, img))
+			srcRef := newSourceImage(t)
 			darHost := tt.newDAR(t)
 
-			_, err = push(t.Context(), srcRef, testNames, destination{
+			_, err := push(t.Context(), srcRef, testNames, destination{
 				host:      darHost,
 				tokens:    staticTokens(darToken),
 				identity:  `profile "dev"`,
 				limitsURL: limitsURL,
 			})
 			require.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: ")
+			assert.NotContains(t, err.Error(), signature)
 			transportErr, ok := errors.AsType[*transport.Error](err)
 			require.True(t, ok)
 			assert.Equal(t, tt.wantStatus, transportErr.StatusCode)
@@ -365,27 +371,120 @@ func TestPushErrors(t *testing.T) {
 	}
 }
 
-// newRejectingRegistry starts a registry that answers each blob upload start with darStatus.
-// With darStatus 0, it moves each upload to a storage host that answers with storageStatus.
-func newRejectingRegistry(t *testing.T, darStatus, storageStatus int) string {
-	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(storageStatus)
-	}))
+func TestPushRedactsSignedQueryWhenStorageClosesConnection(t *testing.T) {
+	isolateHome(t)
+	srcRef := newSourceImage(t)
+	darHost, storageHost := newStorageRegistry(t, closeConnection(t))
+
+	_, err := push(t.Context(), srcRef, testNames, destination{host: darHost, tokens: staticTokens(darToken)})
+	require.ErrorContains(t, err, `"http://`+storageHost+`/upload?X-Amz-Expires=REDACTED&X-Amz-Signature=REDACTED"`)
+	assert.NotContains(t, err.Error(), signature)
+	_, ok := errors.AsType[*url.Error](err)
+	assert.True(t, ok)
+}
+
+func TestPushRedactsSignedQueryWhenSourceRedirectFails(t *testing.T) {
+	isolateHome(t)
+	storage := httptest.NewServer(closeConnection(t))
 	t.Cleanup(storage.Close)
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/" {
+			http.Redirect(w, r, storage.URL+"/manifest?X-Amz-Signature="+signature, http.StatusTemporaryRedirect)
+		}
+	}))
+	t.Cleanup(source.Close)
+	srcRef := parseReference(t, source.Listener.Addr().String()+"/nvidia/cuda:13.4.1")
+
+	_, err := push(t.Context(), srcRef, testNames, destination{host: "dar.invalid", tokens: staticTokens(darToken)})
+	require.ErrorContains(t, err, `read source image `)
+	assert.ErrorContains(t, err, `"`+storage.URL+`/manifest?X-Amz-Signature=REDACTED"`)
+	assert.NotContains(t, err.Error(), signature)
+	_, ok := errors.AsType[*url.Error](err)
+	assert.True(t, ok)
+}
+
+func TestRedactQuery(t *testing.T) {
+	inner := errors.New("connection reset")
+	for _, tt := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "query values",
+			err:  &url.Error{Op: "Patch", URL: "https://storage.test/blob?X-Amz-Signature=" + signature + "&X-Amz-Expires=300", Err: inner},
+			want: `Patch "https://storage.test/blob?X-Amz-Expires=REDACTED&X-Amz-Signature=REDACTED": connection reset`,
+		},
+		{
+			name: "URL that does not parse",
+			err:  &url.Error{Op: "parse", URL: "https://storage.test/%zz?X-Amz-Signature=" + signature, Err: inner},
+			want: `parse "https://storage.test/%zz": connection reset`,
+		},
+		{
+			name: "no URL error",
+			err:  inner,
+			want: "connection reset",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := redactQuery(tt.err)
+			assert.EqualError(t, got, tt.want)
+			assert.ErrorIs(t, got, inner)
+		})
+	}
+}
+
+func newSourceImage(t *testing.T) name.Reference {
+	src := newTestRegistry(t, nil)
+	img, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, img))
+	return srcRef
+}
+
+// newRejectingRegistry starts a registry that answers each blob upload start with status.
+func newRejectingRegistry(t *testing.T, status int) string {
 	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v2/":
 		case r.Method == http.MethodHead:
 			w.WriteHeader(http.StatusNotFound)
-		case darStatus != 0:
-			w.WriteHeader(darStatus)
 		default:
-			w.Header().Set("Location", storage.URL+"/upload")
-			w.WriteHeader(http.StatusAccepted)
+			w.WriteHeader(status)
 		}
 	}))
 	t.Cleanup(dar.Close)
 	return dar.Listener.Addr().String()
+}
+
+// newStorageRegistry starts a registry that moves each blob upload to a signed URL on a storage host, which
+// storage serves. It returns the registry host and the storage host.
+func newStorageRegistry(t *testing.T, storage http.HandlerFunc) (string, string) {
+	storageServer := httptest.NewServer(storage)
+	t.Cleanup(storageServer.Close)
+	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v2/":
+		case r.Method == http.MethodHead:
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.Header().Set("Location", storageServer.URL+"/upload?X-Amz-Signature="+signature+"&X-Amz-Expires=300")
+			w.WriteHeader(http.StatusAccepted)
+		}
+	}))
+	t.Cleanup(dar.Close)
+	return dar.Listener.Addr().String(), storageServer.Listener.Addr().String()
+}
+
+// closeConnection closes the connection without a response, so that http.Client returns a *url.Error.
+func closeConnection(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if assert.NoError(t, err) {
+			assert.NoError(t, conn.Close())
+		}
+	}
 }
 
 func TestProfileOrHost(t *testing.T) {
