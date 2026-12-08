@@ -3,6 +3,7 @@
 package quality_monitor_v2
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,36 +19,42 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "quality-monitor-v2",
-		Short: `*Beta* Deprecated: Please use the Data Quality Monitoring API instead (REST: /api/data-quality/v1/monitors).`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "quality-monitor-v2",
+	Short:   `*Beta* Deprecated: Please use the Data Quality Monitoring API instead (REST: /api/data-quality/v1/monitors).`,
+	GroupID: "qualitymonitor",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Beta and may change without notice.
 
 Deprecated: Please use the Data Quality Monitoring API instead (REST:
   /api/data-quality/v1/monitors). Manage data quality of UC objects (currently
-  support schema).`,
-		GroupID: "qualitymonitor",
-		RunE:    root.ReportUnknownSubcommand,
+  support schema).`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
-
 	// Add methods
-	cmd.AddCommand(newCreateQualityMonitor())
+	createQualityMonitorCmd := newCreateQualityMonitor()
+	root.RegisterGenerateSkeleton[qualitymonitorv2.QualityMonitor](createQualityMonitorCmd)
+	cmd.AddCommand(createQualityMonitorCmd)
 	cmd.AddCommand(newDeleteQualityMonitor())
 	cmd.AddCommand(newGetQualityMonitor())
 	cmd.AddCommand(newListQualityMonitor())
-	cmd.AddCommand(newUpdateQualityMonitor())
+	updateQualityMonitorCmd := newUpdateQualityMonitor()
+	root.RegisterGenerateSkeleton[qualitymonitorv2.QualityMonitor](updateQualityMonitorCmd)
+	cmd.AddCommand(updateQualityMonitorCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-quality-monitor command
@@ -140,10 +147,6 @@ Create a quality monitor.
 	for _, fn := range createQualityMonitorOverrides {
 		fn(cmd, &createQualityMonitorReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createQualityMonitorReq.QualityMonitor)
 
 	return cmd
 }
@@ -443,10 +446,6 @@ Update a quality monitor.
 	for _, fn := range updateQualityMonitorOverrides {
 		fn(cmd, &updateQualityMonitorReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateQualityMonitorReq.QualityMonitor)
 
 	return cmd
 }

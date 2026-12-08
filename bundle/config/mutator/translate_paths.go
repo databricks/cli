@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/notebook"
@@ -131,13 +130,9 @@ func (t *translateContext) rewritePath(
 		return "", nil
 	}
 
-	url, err := url.Parse(input)
-	if err != nil {
-		return "", err
-	}
-
-	// If the file path has scheme, it's a full path and we don't need to transform it
-	if url.Scheme != "" {
+	// If the file path has scheme, it's a full path and we don't need to transform it.
+	// A path that is not a valid URL, such as "New Notebook 12:17:43.ipynb", is a local path.
+	if u, err := url.Parse(input); err == nil && u.Scheme != "" {
 		return "", nil
 	}
 
@@ -161,6 +156,15 @@ func (t *translateContext) rewritePath(
 	// Normalize paths to separated by forward slashes.
 	localPath = filepath.ToSlash(localPath)
 	localRelPath = filepath.ToSlash(localRelPath)
+
+	// The path after -e or --editable can also be a project folder, with optional extras such as ./project[test].
+	// The result is not cached: the cache key has no flag, so a later "-r ./project" would get the
+	// "-e" result instead of its error.
+	if opts.Mode == paths.TranslateModeEnvironmentPipFlag && (flag == "-e" || flag == "--editable") {
+		if interp, ok := t.translateEditableFolder(flag, localRelPath); ok {
+			return interp, nil
+		}
+	}
 
 	// Convert local path into workspace path via specified function.
 	var interp string
@@ -251,6 +255,20 @@ func (t *translateContext) translateFilePath(ctx context.Context, literal, local
 	return path.Join(t.remoteRoot, localRelPath), nil
 }
 
+// translateEditableFolder maps a project folder after flag (-e or --editable), with optional extras
+// such as [test], to its deployed folder. It reports false if the path is not a folder in the sync root.
+func (t *translateContext) translateEditableFolder(flag, localRelPath string) (string, bool) {
+	folder, extras := localRelPath, ""
+	if i := strings.LastIndex(localRelPath, "["); i > 0 && strings.HasSuffix(localRelPath, "]") {
+		folder, extras = localRelPath[:i], localRelPath[i:]
+	}
+	info, err := t.b.SyncRoot.Stat(folder)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	return flag + " " + path.Join(t.remoteRoot, folder) + extras, true
+}
+
 func (t *translateContext) translateDirectoryPath(ctx context.Context, literal, localFullPath, localRelPath string) (string, error) {
 	if t.skipLocalFileValidation {
 		return path.Join(t.remoteRoot, localRelPath), nil
@@ -320,28 +338,19 @@ func (t *translateContext) rewriteValue(ctx context.Context, p dyn.Path, v dyn.V
 }
 
 func applyTranslations(ctx context.Context, b *bundle.Bundle, t *translateContext, translations []func(context.Context, dyn.Value) (dyn.Value, error)) diag.Diagnostics {
-	switch {
-	case b.IsImmutableFolder():
-		// Reject an explicit workspace.file_path: immutable bundles control that path
-		// automatically (it is set to the content-addressed snapshot location after upload).
-		// A user-supplied value would be silently discarded, so we error early instead.
+	if b.IsImmutableFolder() {
+		// Reject an explicit workspace.file_path: immutable bundles set it
+		// automatically to the content-addressed snapshot location. A user-supplied
+		// value would be silently discarded during path translation, so we error early.
 		if loc := b.Config.GetLocation("workspace.file_path"); loc.File != "" {
 			return diag.Diagnostics{{
 				Severity:  diag.Error,
-				Summary:   "workspace.file_path cannot be configured when experimental.immutable_folder is true",
-				Locations: []dyn.Location{loc},
+				Summary:   "workspace.file_path cannot be configured when workspace.sync_mode is immutable",
+				Locations: []diag.Location{loc},
 			}}
 		}
-		// Use a placeholder referencing workspace.snapshot_path so that paths are stored
-		// as ${workspace.snapshot_path}/src/files/<rel> during validate. After
-		// snapshot.Upload() sets workspace.snapshot_path, a variable-resolution pass
-		// expands these references to the actual content-addressed paths.
-		t.remoteRoot = "${workspace.snapshot_path}/src/files"
-	case config.IsExplicitlyEnabled(t.b.Config.Presets.SourceLinkedDeployment):
-		t.remoteRoot = t.b.SyncRootPath
-	default:
-		t.remoteRoot = t.b.Config.Workspace.FilePath
 	}
+	t.remoteRoot = b.RemoteFilePath()
 
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		var err error
@@ -385,34 +394,4 @@ func (m *translatePathsDashboards) Apply(ctx context.Context, b *bundle.Bundle) 
 		t.applyDashboardTranslations,
 		t.applyGenieSpaceTranslations,
 	})
-}
-
-// gatherFallbackPaths collects the fallback paths for relative paths in the configuration.
-// Read more about the motivation for this functionality in the "fallback" path translation tests.
-func gatherFallbackPaths(v dyn.Value, typ string) (map[string]string, error) {
-	fallback := make(map[string]string)
-	pattern := dyn.NewPattern(dyn.Key("resources"), dyn.Key(typ), dyn.AnyKey())
-
-	// Previous behavior was to use a resource's location as the base path to resolve
-	// relative paths in its definition. With the introduction of [dyn.Value] throughout,
-	// we can use the location of the [dyn.Value] of the relative path itself.
-	//
-	// This is more flexible, as resources may have overrides that are not
-	// located in the same directory as the resource configuration file.
-	//
-	// To maintain backwards compatibility, we allow relative paths to be resolved using
-	// the original approach as fallback if the [dyn.Value] location cannot be resolved.
-	_, err := dyn.MapByPattern(v, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		key := p[2].Key()
-		dir, err := locationDirectory(v.Location())
-		if err != nil {
-			return dyn.InvalidValue, fmt.Errorf("unable to determine directory for %s: %w", p, err)
-		}
-		fallback[key] = dir
-		return v, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return fallback, nil
 }

@@ -52,12 +52,10 @@ r["tasks"].append({
 EOF
 
 title "Detect and save changes"
-echo
 cp databricks.yml databricks.yml.backup
 $CLI bundle config-remote-sync --save
 
 title "Configuration changes"
-echo
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
@@ -66,7 +64,7 @@ envsubst < databricks.yml > databricks.yml.resolved
 mv databricks.yml.resolved databricks.yml
 
 # Deploy the updated configuration to sync state
-$CLI bundle deploy
+trace $CLI bundle deploy -qq
 
 title "Rename b_task, replace a_task notebook_path, add synced_task"
 rename_job_id="$(read_id.py rename_task_job)"
@@ -99,11 +97,9 @@ r["tasks"].append({
 EOF
 
 title "Detect task key rename"
-echo
 cp databricks.yml databricks.yml.backup2
 $CLI bundle config-remote-sync --save
 
 title "Configuration changes for task key rename"
-echo
 trace diff.py databricks.yml.backup2 databricks.yml
 rm databricks.yml.backup2

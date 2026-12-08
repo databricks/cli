@@ -3,22 +3,12 @@ package sandbox
 import (
 	"context"
 	"fmt"
-	"strings"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/spf13/cobra"
-)
-
-// Bounds for `start`'s "wait until Running" poll. StartSandbox returns
-// immediately with status="Creating", so we poll until it actually
-// reaches Running. 10 min covers the observed cold-start range
-// (5–13 min); stuck sandboxes surface as a timeout, not a hang.
-const (
-	startPollInterval = 2 * time.Second
-	startWaitTimeout  = 10 * time.Minute
 )
 
 func newStartCommand() *cobra.Command {
@@ -62,30 +52,22 @@ Example:
 			s := spin(ctx, "Starting "+sandboxID+"…")
 			defer s.Close()
 
-			updated, err := api.start(ctx, sandboxID)
+			current, err := api.get(ctx, sandboxID)
+			if err != nil {
+				return fmt.Errorf("failed to start sandbox %s: %w", sandboxID, err)
+			}
+			updated, err := api.waitForRunning(ctx, sandboxID, current, true, func(_ *sdk.Sandbox) { s.Update("Starting " + sandboxID + "…") })
 			if err != nil {
 				s.fail("Failed to start " + sandboxID)
 				return fmt.Errorf("failed to start sandbox %s: %w", sandboxID, err)
 			}
-
-			_ = setGatewayHost(ctx, profile, updated.GatewayHost)
-			_ = upsertSandbox(ctx, profile, updated.SandboxID, updated.Name)
-
-			// Already up — short-circuit so we don't pretend to wait
-			// when there's nothing to wait for.
-			if strings.EqualFold(updated.Status, "running") {
-				s.ok("Already running " + cmdio.Bold(ctx, updated.SandboxID))
+			_ = upsertSandbox(ctx, profile, sandboxResourceID(updated), sandboxLabel(updated))
+			if sandboxStatus(current) == "Running" {
+				s.ok("Already running " + cmdio.Bold(ctx, sandboxResourceID(updated)))
 				return nil
 			}
 
-			final, err := waitForRunning(ctx, api, s, updated.SandboxID)
-			if err != nil {
-				s.fail("Failed to start " + sandboxID)
-				return err
-			}
-			_ = upsertSandbox(ctx, profile, final.SandboxID, final.Name)
-
-			s.ok("Started " + cmdio.Bold(ctx, final.SandboxID))
+			s.ok("Started " + cmdio.Bold(ctx, sandboxResourceID(updated)))
 			return nil
 		},
 	}
@@ -93,34 +75,19 @@ Example:
 	return cmd
 }
 
-// waitForRunning polls the sandbox until it reaches Running or the timeout
-// elapses. The spinner is updated with the elapsed seconds each poll so the
-// user can tell progress is happening, and a transition to an unexpected
-// terminal state (Stopped / Terminated / Failed) short-circuits with a
-// useful error rather than waiting out the full timeout.
-func waitForRunning(ctx context.Context, api *sandboxAPI, s *spinner, id string) (*sandboxEntry, error) {
-	start := time.Now()
-	deadline := start.Add(startWaitTimeout)
-	for {
-		sb, err := api.get(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("polling status of %s: %w", id, err)
-		}
-		switch strings.ToLower(sb.Status) {
-		case "running":
-			return sb, nil
-		case "stopped", "terminated", "failed":
-			return nil, fmt.Errorf("sandbox %s reached unexpected state %q while starting", id, sb.Status)
-		}
-		elapsed := time.Since(start).Round(time.Second)
-		s.Update(fmt.Sprintf("Starting %s… (%s)", id, elapsed))
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("sandbox %s did not reach Running within %s (last seen %s)", id, startWaitTimeout, sb.Status)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(startPollInterval):
-		}
+// ensureRunning starts the sandbox before port forwarding opens a connection.
+// The caller must not have a spinner open.
+func ensureRunning(ctx context.Context, api *sandboxAPI, id string, current *sdk.Sandbox) (*sdk.Sandbox, error) {
+	if sandboxStatus(current) == "Running" {
+		return current, nil
 	}
+	s := spin(ctx, "Starting "+cmdio.Bold(ctx, id)+"…")
+	defer s.Close()
+	sb, err := api.waitForRunning(ctx, id, current, true, func(_ *sdk.Sandbox) { s.Update("Starting " + id + "…") })
+	if err != nil {
+		s.fail("Failed to start " + id)
+		return nil, err
+	}
+	s.ok("Started " + cmdio.Bold(ctx, id))
+	return sb, nil
 }

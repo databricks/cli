@@ -3,6 +3,7 @@
 package service_principals_v2
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,40 +18,48 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "service-principals-v2",
-		Short: `*Public Preview* Identities for use with jobs, automated tools, and systems such as scripts, apps, and CI/CD platforms.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "service-principals-v2",
+	Short:   `*Public Preview* Identities for use with jobs, automated tools, and systems such as scripts, apps, and CI/CD platforms.`,
+	GroupID: "iam",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Public Preview and may change without notice.
 
 Identities for use with jobs, automated tools, and systems such as scripts,
   apps, and CI/CD platforms. Databricks recommends creating service principals
   to run production jobs or modify production data. If all processes that act on
   production data run with service principals, interactive users do not need any
   write, delete, or modify privileges in production. This eliminates the risk of
-  a user overwriting production data by accident.`,
-		GroupID: "iam",
-		RunE:    root.ReportUnknownSubcommand,
+  a user overwriting production data by accident.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_PREVIEW",
+		"launch_stage_display": "Public Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[iam.CreateServicePrincipalRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newUpdate())
+	patchCmd := newPatch()
+	root.RegisterGenerateSkeleton[iam.PatchServicePrincipalRequest](patchCmd)
+	cmd.AddCommand(patchCmd)
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[iam.UpdateServicePrincipalRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -131,10 +140,6 @@ Create a service principal.
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -415,10 +420,6 @@ Update service principal details.
 		fn(cmd, &patchReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &patchReq)
-
 	return cmd
 }
 
@@ -504,10 +505,6 @@ Replace service principal.
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
 
 	return cmd
 }

@@ -3,6 +3,7 @@
 package secrets_uc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,39 +23,43 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "secrets-uc",
-		Short: `*Public Preview* A secret is a Unity Catalog securable object that stores sensitive credential data (such as passwords, tokens, and keys) within a three-level namespace (**catalog_name.schema_name.secret_name**).`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "secrets-uc",
+	Short:   `A secret is a Unity Catalog securable object that stores sensitive credential data (such as passwords, tokens, and keys) within a three-level namespace (**catalog_name.schema_name.secret_name**).`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
 
-A secret is a Unity Catalog securable object that stores sensitive credential
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `A secret is a Unity Catalog securable object that stores sensitive credential
   data (such as passwords, tokens, and keys) within a three-level namespace
   (**catalog_name.schema_name.secret_name**).
 
   Secrets can be managed using standard Unity Catalog permissions and are scoped
-  to a schema within a catalog.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
+  to a schema within a catalog.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreateSecret())
+	createSecretCmd := newCreateSecret()
+	root.RegisterGenerateSkeleton[catalog.Secret](createSecretCmd)
+	cmd.AddCommand(createSecretCmd)
 	cmd.AddCommand(newDeleteSecret())
 	cmd.AddCommand(newGetSecret())
 	cmd.AddCommand(newListSecrets())
-	cmd.AddCommand(newUpdateSecret())
+	updateSecretCmd := newUpdateSecret()
+	root.RegisterGenerateSkeleton[catalog.Secret](updateSecretCmd)
+	cmd.AddCommand(updateSecretCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-secret command
@@ -81,10 +86,8 @@ func newCreateSecret() *cobra.Command {
 	cmd.Flags().StringVar(&createSecretReq.Secret.Owner, "owner", createSecretReq.Secret.Owner, `The owner of the secret.`)
 
 	cmd.Use = "create-secret NAME CATALOG_NAME SCHEMA_NAME VALUE"
-	cmd.Short = `*Public Preview* Create a secret.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Create a secret.
+	cmd.Short = `Create a secret.`
+	cmd.Long = `Create a secret.
 
   Creates a new secret in Unity Catalog.
 
@@ -99,15 +102,14 @@ Create a secret.
     NAME: The name of the secret, relative to its parent schema.
     CATALOG_NAME: The name of the catalog where the schema and the secret reside.
     SCHEMA_NAME: The name of the schema where the secret resides.
-    VALUE: The secret value to store. This field is input-only and is not returned in
-      responses — use the **effective_value** field (via GetSecret with
-      **include_value** set to true) to read the secret value. The maximum size
-      is 60 KiB (pre-encryption). Accepted content includes passwords, tokens,
-      keys, and other sensitive credential data.`
+    VALUE: The secret value to store, such as a password, token, or key. It is never
+      returned in responses. To read it, call GetSecret with **include_value**
+      set to true and use the **effective_value** field. The maximum size is 60
+      KiB before encryption.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -178,10 +180,6 @@ Create a secret.
 		fn(cmd, &createSecretReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createSecretReq.Secret)
-
 	return cmd
 }
 
@@ -200,10 +198,8 @@ func newDeleteSecret() *cobra.Command {
 	var deleteSecretReq catalog.DeleteSecretRequest
 
 	cmd.Use = "delete-secret FULL_NAME"
-	cmd.Short = `*Public Preview* Delete a secret.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Delete a secret.
+	cmd.Short = `Delete a secret.`
+	cmd.Long = `Delete a secret.
 
   Deletes a secret by its three-level (fully qualified) name.
 
@@ -214,8 +210,8 @@ Delete a secret.
       **catalog_name.schema_name.secret_name**).`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -262,28 +258,33 @@ func newGetSecret() *cobra.Command {
 
 	var getSecretReq catalog.GetSecretRequest
 
-	cmd.Use = "get-secret FULL_NAME"
-	cmd.Short = `*Public Preview* Get a secret.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
+	cmd.Flags().BoolVar(&getSecretReq.IncludeValue, "include-value", getSecretReq.IncludeValue, `Whether to include the secret value in the response.`)
 
-Get a secret.
+	cmd.Use = "get-secret FULL_NAME"
+	cmd.Short = `Get a secret.`
+	cmd.Long = `Get a secret.
 
   Gets a secret by its three-level (fully qualified) name.
 
-  You must be a metastore admin, the owner of the secret, or have the **MANAGE**
-  privilege on the secret.
+  You must be a metastore admin or the owner of the secret, or have the
+  **MANAGE** privilege on the secret (together with **USE CATALOG** on its
+  catalog and **USE SCHEMA** on its schema), on its schema (together with **USE
+  CATALOG** on its catalog), or on its catalog. Alternatively, you can have the
+  **READ_SECRET**, **WRITE_SECRET**, or **REFERENCE_SECRET** privilege on the
+  secret, its schema, or its catalog, together with **USE CATALOG** on its
+  catalog and **USE SCHEMA** on its schema.
 
-  The secret value isn't returned by default. To retrieve it, you must also have
-  the **READ_SECRET** privilege and set **include_value** to true in the
-  request.
+  The secret value isn't returned by default. To retrieve it, set
+  **include_value** to true in the request; this requires ownership of the
+  secret or the **READ_SECRET** privilege.
 
   Arguments:
     FULL_NAME: The three-level (fully qualified) name of the secret (for example,
       **catalog_name.schema_name.secret_name**).`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -347,23 +348,25 @@ func newListSecrets() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-secrets"
-	cmd.Short = `*Public Preview* List secrets.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
+	cmd.Short = `List secrets.`
+	cmd.Long = `List secrets.
 
-List secrets.
+  Lists the secrets in a schema.
 
-  Lists secrets in Unity Catalog.
+  With **USE CATALOG** on the catalog and **USE SCHEMA** on the schema, the
+  response contains the secrets that you own or hold a privilege on. Metastore
+  admins, principals with the **MANAGE** privilege on the catalog, and
+  principals with the **MANAGE** privilege on the schema together with **USE
+  CATALOG** on the catalog see every secret in the schema.
 
-  You must be a metastore admin, the owner of the secret, or have the **MANAGE**
-  privilege on the secret.
-
-  Both **catalog_name** and **schema_name** must be specified together to filter
-  secrets within a specific schema. Results are paginated; use the
-  **page_token** field from the response to retrieve subsequent pages.`
+  Secrets are listed within a single schema, so both **catalog_name** and
+  **schema_name** must be specified. Results are paginated; pass the
+  **next_page_token** value from the response as **page_token** to retrieve the
+  next page.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -422,41 +425,45 @@ func newUpdateSecret() *cobra.Command {
 	cmd.Flags().StringVar(&updateSecretReq.Secret.Owner, "owner", updateSecretReq.Secret.Owner, `The owner of the secret.`)
 
 	cmd.Use = "update-secret FULL_NAME UPDATE_MASK NAME CATALOG_NAME SCHEMA_NAME VALUE"
-	cmd.Short = `*Public Preview* Update a secret.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Update a secret.
+	cmd.Short = `Update a secret.`
+	cmd.Long = `Update a secret.
 
   Updates an existing secret in Unity Catalog.
 
-  You must be the owner of the secret or a metastore admin. If you are a
-  metastore admin, only the **owner** field can be changed.
+  To change **value**, you must be the owner of the secret, or have the
+  **WRITE_SECRET** privilege on it together with **USE CATALOG** on its catalog
+  and **USE SCHEMA** on its schema. To change **comment** or **expire_time**,
+  you must be the owner or have the **MANAGE** privilege on the secret (together
+  with **USE CATALOG** on its catalog and **USE SCHEMA** on its schema), on its
+  schema (together with **USE CATALOG** on its catalog), or on its catalog. To
+  change **owner**, you must be the owner, a metastore admin, or have the
+  **MANAGE** privilege on the secret (together with **USE CATALOG** on its
+  catalog and **USE SCHEMA** on its schema), on its schema (together with **USE
+  CATALOG** on its catalog), or on its catalog. A metastore admin can change
+  only the **owner** field.
 
-  Use the **update_mask** field to specify which fields to update. Supported
-  updatable fields include **value**, **comment**, **owner**, and
-  **expire_time**.
+  Use the **update_mask** field to specify which fields to update.
 
   Arguments:
     FULL_NAME: The three-level (fully qualified) name of the secret (for example,
       **catalog_name.schema_name.secret_name**).
     UPDATE_MASK: The field mask specifying which fields of the secret to update. - If
       **update_mask** is **"*"**, all fields specified in **secret** are
-      updated. - If **update_mask** specifies one or more fields, only those
-      fields are updated. Each specified field must be set in **secret**.
-      Supported fields: **value**, **comment**, **owner**, **expire_time**. To
-      change the secret name, delete and recreate the secret.
+      updated. - To update individual fields, list them in **update_mask** and
+      supply their values in **secret**. Supported fields: **value**,
+      **comment**, **owner**, **expire_time**. To change the secret name, delete
+      and recreate the secret.
     NAME: The name of the secret, relative to its parent schema.
     CATALOG_NAME: The name of the catalog where the schema and the secret reside.
     SCHEMA_NAME: The name of the schema where the secret resides.
-    VALUE: The secret value to store. This field is input-only and is not returned in
-      responses — use the **effective_value** field (via GetSecret with
-      **include_value** set to true) to read the secret value. The maximum size
-      is 60 KiB (pre-encryption). Accepted content includes passwords, tokens,
-      keys, and other sensitive credential data.`
+    VALUE: The secret value to store, such as a password, token, or key. It is never
+      returned in responses. To read it, call GetSecret with **include_value**
+      set to true and use the **effective_value** field. The maximum size is 60
+      KiB before encryption.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -531,10 +538,6 @@ Update a secret.
 	for _, fn := range updateSecretOverrides {
 		fn(cmd, &updateSecretReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateSecretReq.Secret)
 
 	return cmd
 }

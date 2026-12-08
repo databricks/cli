@@ -34,14 +34,61 @@ type Downloader struct {
 	sourceDir string
 	configDir string
 	basePath  string
+
+	// downloadSparkPythonFiles controls whether workspace files referenced by a
+	// spark_python_task are downloaded. It is opt-in because a Python file often
+	// imports sibling files that are not captured, so downloading only the entry
+	// point can produce a job that fails at runtime with missing imports.
+	downloadSparkPythonFiles bool
+}
+
+// DownloaderOption configures a Downloader.
+type DownloaderOption func(*Downloader)
+
+// WithSparkPythonFiles enables downloading workspace files referenced by a
+// spark_python_task.
+func WithSparkPythonFiles() DownloaderOption {
+	return func(n *Downloader) {
+		n.downloadSparkPythonFiles = true
+	}
+}
+
+// addFile records a workspace object to save at targetPath. Two different objects can map to the
+// same local path (same name in different directories); keeping one would point every reference at
+// the wrong code, so that is an error.
+func (n *Downloader) addFile(targetPath string, f exportFile) error {
+	if existing, ok := n.files[targetPath]; ok && !sameWorkspaceObject(existing.path, f.path) {
+		return fmt.Errorf("%s and %s would both be saved as %s; rename one of them in the workspace and update the task or library that refers to it", existing.path, f.path, filepath.ToSlash(targetPath))
+	}
+	n.files[targetPath] = f
+	return nil
+}
+
+// sameWorkspaceObject reports whether two workspace paths name the same object: "/Workspace/Users/x"
+// and "/Users/x" are aliases, and a job or pipeline may use both forms for one notebook.
+func sameWorkspaceObject(a, b string) bool {
+	return ensureWorkspacePrefix(a) == ensureWorkspacePrefix(b)
 }
 
 func (n *Downloader) MarkTaskForDownload(ctx context.Context, task *jobs.Task) error {
-	if task.NotebookTask == nil {
-		return nil
+	if task.NotebookTask != nil {
+		return n.markNotebookForDownload(ctx, &task.NotebookTask.NotebookPath)
 	}
 
-	return n.markNotebookForDownload(ctx, &task.NotebookTask.NotebookPath)
+	if n.downloadSparkPythonFiles && task.SparkPythonTask != nil && isWorkspaceFileTask(task.SparkPythonTask.Source, task.SparkPythonTask.PythonFile) {
+		return n.markFileForDownload(ctx, &task.SparkPythonTask.PythonFile)
+	}
+
+	return nil
+}
+
+// isWorkspaceFileTask reports whether a task file lives in the Databricks
+// workspace and should be downloaded. Files sourced from Git (source: GIT) are
+// left to the Git repository, and python_file also accepts cloud URIs
+// (dbfs:/, s3:/, adls:/, gcs:/) which are not workspace paths; per the Jobs API,
+// workspace files are absolute and begin with "/".
+func isWorkspaceFileTask(source jobs.Source, filePath string) bool {
+	return source != jobs.SourceGit && strings.HasPrefix(filePath, "/")
 }
 
 func (n *Downloader) MarkPipelineLibraryForDownload(ctx context.Context, lib *pipelines.PipelineLibrary) error {
@@ -65,9 +112,12 @@ func (n *Downloader) markFileForDownload(ctx context.Context, filePath *string) 
 	relPath := n.relativePath(*filePath)
 	targetPath := filepath.Join(n.sourceDir, relPath)
 
-	n.files[targetPath] = exportFile{
+	err = n.addFile(targetPath, exportFile{
 		path:   *filePath,
 		format: workspace.ExportFormatSource,
+	})
+	if err != nil {
+		return err
 	}
 
 	rel, err := filepath.Rel(n.configDir, targetPath)
@@ -96,13 +146,17 @@ func (n *Downloader) MarkDirectoryForDownload(ctx context.Context, dirPath *stri
 	}
 
 	for _, obj := range objects {
-		if obj.ObjectType == workspace.ObjectTypeDirectory {
+		switch obj.ObjectType {
+		case workspace.ObjectTypeDirectory:
 			continue
-		}
-
-		err := n.markFileForDownload(ctx, &obj.Path)
-		if err != nil {
-			return err
+		case workspace.ObjectTypeNotebook:
+			if err := n.markNotebookForDownload(ctx, &obj.Path); err != nil {
+				return err
+			}
+		default:
+			if err := n.markFileForDownload(ctx, &obj.Path); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -197,9 +251,12 @@ func (n *Downloader) markNotebookForDownload(ctx context.Context, notebookPath *
 
 	targetPath := filepath.Join(n.sourceDir, relPath)
 
-	n.files[targetPath] = exportFile{
+	err = n.addFile(targetPath, exportFile{
 		path:   *notebookPath,
 		format: format,
+	})
+	if err != nil {
+		return err
 	}
 
 	// Update the notebook path to be relative to the config dir
@@ -217,6 +274,9 @@ func (n *Downloader) MarkTasksForDownload(ctx context.Context, tasks []jobs.Task
 	for _, task := range tasks {
 		if task.NotebookTask != nil {
 			paths = append(paths, task.NotebookTask.NotebookPath)
+		}
+		if n.downloadSparkPythonFiles && task.SparkPythonTask != nil && isWorkspaceFileTask(task.SparkPythonTask.Source, task.SparkPythonTask.PythonFile) {
+			paths = append(paths, task.SparkPythonTask.PythonFile)
 		}
 	}
 	if len(paths) > 0 {
@@ -350,11 +410,15 @@ func writeAndClose(dst io.WriteCloser, src io.Reader) error {
 	return err
 }
 
-func NewDownloader(w *databricks.WorkspaceClient, sourceDir, configDir string) *Downloader {
-	return &Downloader{
+func NewDownloader(w *databricks.WorkspaceClient, sourceDir, configDir string, opts ...DownloaderOption) *Downloader {
+	n := &Downloader{
 		files:     make(map[string]exportFile),
 		w:         w,
 		sourceDir: sourceDir,
 		configDir: configDir,
 	}
+	for _, opt := range opts {
+		opt(n)
+	}
+	return n
 }

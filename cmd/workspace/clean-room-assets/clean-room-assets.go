@@ -3,6 +3,7 @@
 package clean_room_assets
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,34 +19,42 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "clean-room-assets",
-		Short: `Clean room assets are data and code objects — Tables, volumes, and notebooks that are shared with the clean room.`,
-		Long: `Clean room assets are data and code objects — Tables, volumes, and notebooks
-  that are shared with the clean room.`,
-		GroupID: "cleanrooms",
-		RunE:    root.ReportUnknownSubcommand,
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "clean-room-assets",
+	Short:   `Clean room assets are data and code objects — Tables, volumes, and notebooks that are shared with the clean room.`,
+	GroupID: "cleanrooms",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Clean room assets are data and code objects — Tables, volumes, and notebooks
+  that are shared with the clean room.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateCleanRoomAssetReview())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[cleanrooms.CleanRoomAsset](createCmd)
+	cmd.AddCommand(createCmd)
+	createCleanRoomAssetReviewCmd := newCreateCleanRoomAssetReview()
+	root.RegisterGenerateSkeleton[cleanrooms.CreateCleanRoomAssetReviewRequest](createCleanRoomAssetReviewCmd)
+	cmd.AddCommand(createCleanRoomAssetReviewCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[cleanrooms.CleanRoomAsset](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -69,6 +78,7 @@ func newCreate() *cobra.Command {
 	cmd.Flags().StringVar(&createReq.Asset.CleanRoomName, "clean-room-name", createReq.Asset.CleanRoomName, `The name of the clean room this asset belongs to.`)
 	// TODO: complex arg: foreign_table
 	// TODO: complex arg: foreign_table_local_details
+	// TODO: complex arg: jar_analysis
 	// TODO: complex arg: notebook
 	// TODO: complex arg: table
 	// TODO: complex arg: table_local_details
@@ -96,9 +106,17 @@ func newCreate() *cobra.Command {
       *shared_catalog*.*shared_schema*.*asset_name*
 
       For notebooks, the name is the notebook file name. For jar analyses, the
-      name is the jar analysis name.
+      name is the jar analysis name. For Genie spaces, the name is derived from
+      the clean room; the caller does not choose it.
     ASSET_TYPE: The type of the asset.
-      Supported values: [FOREIGN_TABLE, NOTEBOOK_FILE, TABLE, VIEW, VOLUME]`
+      Supported values: [
+        FOREIGN_TABLE,
+        JAR_ANALYSIS,
+        NOTEBOOK_FILE,
+        TABLE,
+        VIEW,
+        VOLUME,
+      ]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -162,10 +180,6 @@ func newCreate() *cobra.Command {
 		fn(cmd, &createReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq.Asset)
-
 	return cmd
 }
 
@@ -186,6 +200,7 @@ func newCreateCleanRoomAssetReview() *cobra.Command {
 
 	cmd.Flags().Var(&createCleanRoomAssetReviewJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: complex arg: jar_analysis_review
 	// TODO: complex arg: notebook_review
 
 	cmd.Use = "create-clean-room-asset-review CLEAN_ROOM_NAME ASSET_TYPE NAME"
@@ -194,13 +209,23 @@ func newCreateCleanRoomAssetReview() *cobra.Command {
 
 Create a review (e.g. approval) for an asset.
 
-  Submit an asset review
+  Submit a review of the latest asset version on behalf of the caller's
+  collaborator. The caller must have the MODIFY CLEAN ROOM privilege. The review
+  etag must match the latest version; reviews of earlier versions are rejected.
 
   Arguments:
-    CLEAN_ROOM_NAME: Name of the clean room
-    ASSET_TYPE: Asset type. Can either be NOTEBOOK_FILE or JAR_ANALYSIS.
-      Supported values: [FOREIGN_TABLE, NOTEBOOK_FILE, TABLE, VIEW, VOLUME]
-    NAME: Name of the asset`
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the asset.
+    ASSET_TYPE: Reviews support NOTEBOOK_FILE and JAR_ANALYSIS assets.
+      Supported values: [
+        FOREIGN_TABLE,
+        JAR_ANALYSIS,
+        NOTEBOOK_FILE,
+        TABLE,
+        VIEW,
+        VOLUME,
+      ]
+    NAME: The name identifies the asset within the clean room. For notebooks, this
+      is the notebook file name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -253,10 +278,6 @@ Create a review (e.g. approval) for an asset.
 		fn(cmd, &createCleanRoomAssetReviewReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createCleanRoomAssetReviewReq)
-
 	return cmd
 }
 
@@ -283,7 +304,14 @@ func newDelete() *cobra.Command {
   Arguments:
     CLEAN_ROOM_NAME: Name of the clean room.
     ASSET_TYPE: The type of the asset.
-      Supported values: [FOREIGN_TABLE, NOTEBOOK_FILE, TABLE, VIEW, VOLUME]
+      Supported values: [
+        FOREIGN_TABLE,
+        JAR_ANALYSIS,
+        NOTEBOOK_FILE,
+        TABLE,
+        VIEW,
+        VOLUME,
+      ]
     NAME: The fully qualified name of the asset, it is same as the name field in
       CleanRoomAsset.`
 
@@ -351,7 +379,14 @@ func newGet() *cobra.Command {
   Arguments:
     CLEAN_ROOM_NAME: Name of the clean room.
     ASSET_TYPE: The type of the asset.
-      Supported values: [FOREIGN_TABLE, NOTEBOOK_FILE, TABLE, VIEW, VOLUME]
+      Supported values: [
+        FOREIGN_TABLE,
+        JAR_ANALYSIS,
+        NOTEBOOK_FILE,
+        TABLE,
+        VIEW,
+        VOLUME,
+      ]
     NAME: The fully qualified name of the asset, it is same as the name field in
       CleanRoomAsset.`
 
@@ -426,6 +461,10 @@ func newList() *cobra.Command {
 	cmd.Short = `List assets.`
 	cmd.Long = `List assets.
 
+  List the assets in a clean room. Listed assets do not include their asset-type
+  specific details, such as table columns or notebook content; use the get
+  method to retrieve them.
+
   Arguments:
     CLEAN_ROOM_NAME: Name of the clean room.`
 
@@ -489,6 +528,7 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().StringVar(&updateReq.Asset.CleanRoomName, "clean-room-name", updateReq.Asset.CleanRoomName, `The name of the clean room this asset belongs to.`)
 	// TODO: complex arg: foreign_table
 	// TODO: complex arg: foreign_table_local_details
+	// TODO: complex arg: jar_analysis
 	// TODO: complex arg: notebook
 	// TODO: complex arg: table
 	// TODO: complex arg: table_local_details
@@ -506,7 +546,14 @@ func newUpdate() *cobra.Command {
   Arguments:
     CLEAN_ROOM_NAME: Name of the clean room.
     ASSET_TYPE: The type of the asset.
-      Supported values: [FOREIGN_TABLE, NOTEBOOK_FILE, TABLE, VIEW, VOLUME]
+      Supported values: [
+        FOREIGN_TABLE,
+        JAR_ANALYSIS,
+        NOTEBOOK_FILE,
+        TABLE,
+        VIEW,
+        VOLUME,
+      ]
     NAME: A fully qualified name that uniquely identifies the asset within the clean
       room. This is also the name displayed in the clean room UI.
 
@@ -514,7 +561,8 @@ func newUpdate() *cobra.Command {
       *shared_catalog*.*shared_schema*.*asset_name*
 
       For notebooks, the name is the notebook file name. For jar analyses, the
-      name is the jar analysis name.`
+      name is the jar analysis name. For Genie spaces, the name is derived from
+      the clean room; the caller does not choose it.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -566,10 +614,6 @@ func newUpdate() *cobra.Command {
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq.Asset)
 
 	return cmd
 }

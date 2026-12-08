@@ -5,14 +5,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newMkdirCommand() *cobra.Command {
+func newMkdirCommand(filerForPath PathResolver) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "mkdir DIR_PATH",
 		// Alias `mkdirs` for this command exists for legacy purposes. This command
 		// is called databricks fs mkdirs in our legacy CLI: https://github.com/databricks/databricks-cli
 		Aliases: []string{"mkdirs"},
 		Short:   "Make directories.",
-		Long:    `Make directories in DBFS and UC Volumes. Mkdir will create directories along the path to the argument directory.`,
+		Long:    `Make directories in DBFS, UC Volumes and UC Skills. Mkdir will create directories along the path to the argument directory.`,
 		Args:    root.ExactArgs(1),
 		PreRunE: root.MustWorkspaceClient,
 	}
@@ -29,6 +29,7 @@ func newMkdirCommand() *cobra.Command {
 	}
 
 	v := newValidArgs()
+	v.filerForPathFunc = filerForPath
 	v.onlyDirs = true
 	cmd.ValidArgsFunction = v.Validate
 

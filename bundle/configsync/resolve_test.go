@@ -6,10 +6,14 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,9 +36,9 @@ func TestResolveSelectors_NoSelectors(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	result, _, err := resolveSelectors("resources.jobs.test_job.name", b, OperationReplace)
+	result, err := resolveSelectors("resources.jobs.test_job.name", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.name", result.String())
+	assert.Equal(t, "resources.jobs.test_job.name", result.path.String())
 }
 
 func TestResolveSelectors_NumericIndices(t *testing.T) {
@@ -57,13 +61,13 @@ func TestResolveSelectors_NumericIndices(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	result, _, err := resolveSelectors("resources.jobs.test_job.tasks[0].task_key", b, OperationReplace)
+	result, err := resolveSelectors("resources.jobs.test_job.tasks[0].task_key", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.tasks[0].task_key", result.String())
+	assert.Equal(t, "resources.jobs.test_job.tasks[0].task_key", result.path.String())
 
-	result, _, err = resolveSelectors("resources.jobs.test_job.tasks[1].task_key", b, OperationReplace)
+	result, err = resolveSelectors("resources.jobs.test_job.tasks[1].task_key", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.tasks[1].task_key", result.String())
+	assert.Equal(t, "resources.jobs.test_job.tasks[1].task_key", result.path.String())
 }
 
 func TestResolveSelectors_KeyValueSelector(t *testing.T) {
@@ -90,13 +94,13 @@ func TestResolveSelectors_KeyValueSelector(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	result, _, err := resolveSelectors("resources.jobs.test_job.tasks[task_key='main'].notebook_task.notebook_path", b, OperationReplace)
+	result, err := resolveSelectors("resources.jobs.test_job.tasks[task_key='main'].notebook_task.notebook_path", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.tasks[1].notebook_task.notebook_path", result.String())
+	assert.Equal(t, "resources.jobs.test_job.tasks[1].notebook_task.notebook_path", result.path.String())
 
-	result, _, err = resolveSelectors("resources.jobs.test_job.tasks[task_key='setup'].notebook_task.notebook_path", b, OperationReplace)
+	result, err = resolveSelectors("resources.jobs.test_job.tasks[task_key='setup'].notebook_task.notebook_path", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.tasks[0].notebook_task.notebook_path", result.String())
+	assert.Equal(t, "resources.jobs.test_job.tasks[0].notebook_task.notebook_path", result.path.String())
 }
 
 func TestResolveSelectors_SelectorNotFound(t *testing.T) {
@@ -120,7 +124,7 @@ func TestResolveSelectors_SelectorNotFound(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	_, _, err = resolveSelectors("resources.jobs.test_job.tasks[task_key='nonexistent'].notebook_task.notebook_path", b, OperationReplace)
+	_, err = resolveSelectors("resources.jobs.test_job.tasks[task_key='nonexistent'].notebook_task.notebook_path", b, OperationReplace)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no array element found with task_key='nonexistent'")
 }
@@ -143,7 +147,7 @@ func TestResolveSelectors_SelectorOnNonArray(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	_, _, err = resolveSelectors("resources.jobs.test_job[task_key='main'].name", b, OperationReplace)
+	_, err = resolveSelectors("resources.jobs.test_job[task_key='main'].name", b, OperationReplace)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot apply [task_key='main'] selector to non-array value")
 }
@@ -174,9 +178,9 @@ func TestResolveSelectors_NestedSelectors(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	result, _, err := resolveSelectors("resources.jobs.test_job.tasks[task_key='main'].libraries[0].pypi.package", b, OperationReplace)
+	result, err := resolveSelectors("resources.jobs.test_job.tasks[task_key='main'].libraries[0].pypi.package", b, OperationReplace)
 	require.NoError(t, err)
-	assert.Equal(t, "resources.jobs.test_job.tasks[1].libraries[0].pypi.package", result.String())
+	assert.Equal(t, "resources.jobs.test_job.tasks[1].libraries[0].pypi.package", result.path.String())
 }
 
 func TestResolveSelectors_WildcardNotSupported(t *testing.T) {
@@ -200,52 +204,333 @@ func TestResolveSelectors_WildcardNotSupported(t *testing.T) {
 
 	mutator.DefaultMutators(ctx, b)
 
-	_, _, err = resolveSelectors("resources.jobs.test_job.tasks.*.task_key", b, OperationReplace)
+	_, err = resolveSelectors("resources.jobs.test_job.tasks.*.task_key", b, OperationReplace)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "wildcards not allowed in path")
 }
 
-func TestYamlFileIndex(t *testing.T) {
-	// Simulate a sequence that was sorted alphabetically by a mutator.
-	// Original YAML order: notebook_task (line 10), python_wheel_task (line 20), pipeline_task (line 30), extra (line 40)
-	// Sorted order:        extra (line 40), notebook_task (line 10), pipeline_task (line 30), python_wheel_task (line 20)
-	seq := []dyn.Value{
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 40}}), // extra
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 10}}), // notebook_task
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 30}}), // pipeline_task
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 20}}), // python_wheel_task
+func TestTouchesFields(t *testing.T) {
+	fields := []dyn.Path{
+		dyn.MustPathFromString("resources.jobs.job.tasks[0].libraries"),
+		dyn.MustPathFromString("resources.clusters.cluster.libraries"),
 	}
 
-	assert.Equal(t, 3, yamlFileIndex(seq, 0)) // extra: 3 elements before it in YAML
-	assert.Equal(t, 0, yamlFileIndex(seq, 1)) // notebook_task: first in YAML
-	assert.Equal(t, 2, yamlFileIndex(seq, 2)) // pipeline_task: 2 elements before it
-	assert.Equal(t, 1, yamlFileIndex(seq, 3)) // python_wheel_task: 1 element before it
+	tests := []struct {
+		path      string
+		operation OperationType
+		want      bool
+	}{
+		{
+			path:      "resources.jobs.job.tasks[0].libraries[0].whl",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0].libraries",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0].libraries",
+			operation: OperationRemove,
+			want:      true,
+		},
+		// A cluster's libraries are matched by their path, so an unresolved one shows up
+		// as a removed element and an added one.
+		{
+			path:      "resources.clusters.cluster.libraries[0]",
+			operation: OperationRemove,
+			want:      true,
+		},
+		{
+			path:      "resources.clusters.cluster.libraries[*]",
+			operation: OperationAdd,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0]",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0]",
+			operation: OperationRemove,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.tasks[*]",
+			operation: OperationAdd,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.tasks[1].libraries[0].whl",
+			operation: OperationReplace,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.max_concurrent_runs",
+			operation: OperationReplace,
+			want:      false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+" "+string(tt.operation), func(t *testing.T) {
+			path, err := structpath.ParsePattern(tt.path)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, touchesFields(fields, path, tt.operation))
+		})
+	}
 }
 
-func TestYamlFileIndex_MultipleFiles(t *testing.T) {
-	// Tasks from two different files, sorted alphabetically by mutator.
-	// File A (lines 10, 20): task_a, task_b
-	// File B (lines 5, 15): task_c, task_d
-	// Sorted order: task_a (A:10), task_b (A:20), task_c (B:5), task_d (B:15)
-	seq := []dyn.Value{
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 10}}), // task_a
-		dyn.NewValue(nil, []dyn.Location{{File: "a.yml", Line: 20}}), // task_b
-		dyn.NewValue(nil, []dyn.Location{{File: "b.yml", Line: 5}}),  // task_c
-		dyn.NewValue(nil, []dyn.Location{{File: "b.yml", Line: 15}}), // task_d
+func TestIsInheritedRunAsPath(t *testing.T) {
+	tests := []struct {
+		resourceKey string
+		fieldPath   string
+		want        bool
+	}{
+		{"resources.jobs.my_job", "run_as", true},
+		{"resources.jobs.my_job", "run_as.user_name", true},
+		{"resources.jobs.job with spaces", "run_as.user_name", true},
+		{"resources.jobs.job.with.dots", "run_as.service_principal_name", true},
+		{"resources.alerts.my_alert", "run_as", true},
+		{"resources.alerts.my_alert", "run_as.user_name", true},
+		{"resources.alerts.alert with spaces", "run_as.service_principal_name", true},
+		{"resources.jobs.my_job", "run_as_user_name", false},
+		{"resources.jobs.my_job", "tags['dev']", false},
+		{"resources.pipelines.my_pipeline", "run_as.user_name", false},
+		{"resources.clusters.my_cluster", "run_as.user_name", false},
 	}
-
-	// Indices are relative to each file
-	assert.Equal(t, 0, yamlFileIndex(seq, 0)) // task_a: first in file A
-	assert.Equal(t, 1, yamlFileIndex(seq, 1)) // task_b: second in file A
-	assert.Equal(t, 0, yamlFileIndex(seq, 2)) // task_c: first in file B
-	assert.Equal(t, 1, yamlFileIndex(seq, 3)) // task_d: second in file B
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, isInheritedRunAsPath(tt.resourceKey, tt.fieldPath), "%s / %s", tt.resourceKey, tt.fieldPath)
+	}
 }
 
-func TestYamlFileIndex_NoLocation(t *testing.T) {
-	seq := []dyn.Value{
-		dyn.NewValue(nil, nil),
-		dyn.NewValue(nil, nil),
+func TestResolveChanges_InheritedRunAsSwitch(t *testing.T) {
+	tests := []struct {
+		name        string
+		yamlContent string
+		resourceKey string
+	}{
+		{
+			name: "alert inherits bundle run_as",
+			yamlContent: `bundle:
+  name: test
+run_as:
+  user_name: user@example.com
+resources:
+  alerts:
+    my_alert:
+      display_name: My Alert
+`,
+			resourceKey: "resources.alerts.my_alert",
+		},
+		{
+			name: "quoted job key inherits bundle run_as",
+			yamlContent: `bundle:
+  name: test
+run_as:
+  user_name: user@example.com
+resources:
+  jobs:
+    "job with spaces":
+      name: Spaced Job
+`,
+			resourceKey: "resources.jobs.job with spaces",
+		},
 	}
-	assert.Equal(t, 0, yamlFileIndex(seq, 0))
-	assert.Equal(t, 1, yamlFileIndex(seq, 1))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := logdiag.InitContext(t.Context())
+			tmpDir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(tt.yamlContent), 0o644))
+
+			b, err := bundle.Load(ctx, tmpDir)
+			require.NoError(t, err)
+			mutator.DefaultMutators(ctx, b)
+			require.NoError(t, b.Config.MarkMutatorEntry(ctx))
+			b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
+			require.NoError(t, b.Config.MarkMutatorExit(ctx))
+			bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+			require.False(t, logdiag.HasError(ctx))
+
+			changes := Changes{
+				tt.resourceKey: ResourceChanges{
+					"run_as.user_name":              {Operation: OperationRemove},
+					"run_as.service_principal_name": {Operation: OperationAdd, Value: "11111111-2222-3333-4444-555555555555"},
+				},
+			}
+
+			preResolved, _ := LoadPreResolvedConfig(ctx, b)
+			fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+			require.NoError(t, err)
+			assert.Empty(t, skippedResources)
+			assert.Zero(t, skipped)
+			assert.Len(t, fieldChanges, 1)
+			assert.Equal(t, OperationRemove, changes[tt.resourceKey]["run_as.user_name"].Operation)
+		})
+	}
+
+	t.Run("alert inherited run_as removal without replacement reports partial", func(t *testing.T) {
+		ctx := logdiag.InitContext(t.Context())
+		tmpDir := t.TempDir()
+		yamlContent := `bundle:
+  name: test
+run_as:
+  user_name: user@example.com
+resources:
+  alerts:
+    my_alert:
+      display_name: My Alert
+`
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+
+		b, err := bundle.Load(ctx, tmpDir)
+		require.NoError(t, err)
+		mutator.DefaultMutators(ctx, b)
+		require.NoError(t, b.Config.MarkMutatorEntry(ctx))
+		b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
+		require.NoError(t, b.Config.MarkMutatorExit(ctx))
+		bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+		require.False(t, logdiag.HasError(ctx))
+
+		resourceKey := "resources.alerts.my_alert"
+		changes := Changes{
+			resourceKey: ResourceChanges{
+				"run_as": {Operation: OperationRemove},
+			},
+		}
+
+		preResolved, _ := LoadPreResolvedConfig(ctx, b)
+		fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+		require.NoError(t, err)
+		assert.Empty(t, fieldChanges)
+		assert.Equal(t, []SkippedChange{{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges}}, skippedResources)
+		assert.Equal(t, 1, skipped)
+		assert.Equal(t, OperationSkip, changes[resourceKey]["run_as"].Operation)
+	})
+}
+
+func TestResolveChanges_RemovedDefaultReportedAsUnapplied(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+
+	yamlContent := `bundle:
+  name: test
+resources:
+  jobs:
+    "job with spaces":
+      name: Spaced Job
+`
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+
+	resourceKey := "resources.jobs.job with spaces"
+	changes := Changes{
+		resourceKey: ResourceChanges{
+			"tags['dev']": {Operation: OperationRemove},
+		},
+	}
+
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	_, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []SkippedChange{{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges}}, skippedResources)
+	assert.Equal(t, 1, skipped)
+	assert.Equal(t, OperationSkip, changes[resourceKey]["tags['dev']"].Operation)
+}
+
+func TestResolveChanges_SkippedUnderWrittenRemoval(t *testing.T) {
+	yamlContent := `bundle:
+  name: test
+variables:
+  spark_conf:
+    default:
+      spark.a: "1"
+resources:
+  jobs:
+    my_job:
+      name: My Job
+      tasks:
+        - task_key: main
+          libraries:
+            - whl: ./dist/pkg.whl
+          new_cluster:
+            spark_conf: ${var.spark_conf}
+        - task_key: other
+          libraries:
+            - whl: ./dist/other.whl
+`
+	loadBundle := func(t *testing.T) (*bundle.Bundle, dyn.Value) {
+		t.Helper()
+		ctx := logdiag.InitContext(t.Context())
+		tmpDir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+		b, err := bundle.Load(ctx, tmpDir)
+		require.NoError(t, err)
+		mutator.DefaultMutators(ctx, b)
+		preResolved, _ := LoadPreResolvedConfig(ctx, b)
+		return b, preResolved
+	}
+
+	t.Run("deleted task covers its skipped unresolved library", func(t *testing.T) {
+		b, preResolved := loadBundle(t)
+		unresolved := []dyn.Path{dyn.MustPathFromString("resources.jobs.my_job.tasks[0].libraries")}
+		changes := Changes{
+			"resources.jobs.my_job": ResourceChanges{
+				"tasks[task_key='main']":                  {Operation: OperationRemove},
+				"tasks[task_key='main'].libraries[0].whl": {Operation: OperationRemove},
+			},
+		}
+		_, skippedResources, skipped, err := ResolveChanges(logdiag.InitContext(t.Context()), b, changes, preResolved, unresolved)
+		require.NoError(t, err)
+		assert.Empty(t, skippedResources)
+		assert.Equal(t, 1, skipped)
+		assert.Equal(t, OperationRemove, changes["resources.jobs.my_job"]["tasks[task_key='main']"].Operation)
+		assert.Equal(t, OperationSkip, changes["resources.jobs.my_job"]["tasks[task_key='main'].libraries[0].whl"].Operation)
+	})
+
+	t.Run("sibling unresolved library still reports partial", func(t *testing.T) {
+		b, preResolved := loadBundle(t)
+		unresolved := []dyn.Path{
+			dyn.MustPathFromString("resources.jobs.my_job.tasks[0].libraries"),
+			dyn.MustPathFromString("resources.jobs.my_job.tasks[1].libraries"),
+		}
+		changes := Changes{
+			"resources.jobs.my_job": ResourceChanges{
+				"tasks[task_key='main']":                   {Operation: OperationRemove},
+				"tasks[task_key='main'].libraries[0].whl":  {Operation: OperationRemove},
+				"tasks[task_key='other'].libraries[0].whl": {Operation: OperationReplace, Value: "/remote/other.whl"},
+			},
+		}
+		_, skippedResources, _, err := ResolveChanges(logdiag.InitContext(t.Context()), b, changes, preResolved, unresolved)
+		require.NoError(t, err)
+		assert.Equal(t, []SkippedChange{{ResourceKey: "resources.jobs.my_job", Reason: SkipReasonUnappliedChanges}}, skippedResources)
+	})
+
+	t.Run("renamed task does not suppress skipped child", func(t *testing.T) {
+		b, preResolved := loadBundle(t)
+		changes := Changes{
+			"resources.jobs.my_job": ResourceChanges{
+				"tasks[task_key='main']": {Operation: OperationRemove},
+				"tasks[task_key='renamed']": {
+					Operation: OperationAdd,
+					Value: map[string]any{
+						"task_key":    "renamed",
+						"libraries":   []any{map[string]any{"whl": "./dist/pkg.whl"}},
+						"new_cluster": map[string]any{"spark_conf": "${var.spark_conf}"},
+					},
+				},
+				"tasks[task_key='main'].new_cluster.spark_conf['spark.b']": {Operation: OperationAdd, Value: "2"},
+			},
+		}
+		fieldChanges, skippedResources, _, err := ResolveChanges(logdiag.InitContext(t.Context()), b, changes, preResolved, nil)
+		require.NoError(t, err)
+		require.Len(t, fieldChanges, 1)
+		assert.Equal(t, OperationReplace, fieldChanges[0].Change.Operation)
+		assert.Equal(t, "renamed", fieldChanges[0].Change.Value)
+		assert.Equal(t, []SkippedChange{{ResourceKey: "resources.jobs.my_job", Reason: SkipReasonUnappliedChanges}}, skippedResources)
+	})
 }

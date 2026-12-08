@@ -1,5 +1,6 @@
 
 === First summary, should not have id and modified_status should be created
+
 >>> [CLI] bundle summary -o json
 {
   "id": null,
@@ -8,11 +9,13 @@
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.bar
+Created jobs.foo
+Files: 6 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Second summary, should have id and modified status should be absent
+
 >>> [CLI] bundle summary -o json
 
 >>> cat out.summary.json
@@ -32,6 +35,7 @@ Deployment complete!
 }
 
 === Read metadata object from the workspace
+
 >>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/state/metadata.json
 
 >>> cat metadata.json
@@ -68,6 +72,7 @@ Deployment complete!
   "extra": {}
 }
 === Check that metadata contains created job ids
+
 >>> cat metadata.json
           "id": "[JOB_1_ID]",
 
@@ -75,6 +80,7 @@ Deployment complete!
           "id": "[JOB_2_ID]",
 
 === Check that metadata contains bundle name, target, and mode
+
 >>> cat metadata.json
 "deploy-jobs-check-metadata-[UNIQUE_NAME]"
 
@@ -91,5 +97,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 
-Deleting files...
-Destroy complete!
+Destroy: 2 deleted

@@ -2,6 +2,8 @@ package run
 
 import (
 	"errors"
+	"io"
+	"net/url"
 	"testing"
 	"time"
 
@@ -9,6 +11,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -18,13 +22,11 @@ import (
 
 func TestConvertPythonParams(t *testing.T) {
 	job := &resources.Job{
-		JobSettings: jobs.JobSettings{
-			Tasks: []jobs.Task{
-				{PythonWheelTask: &jobs.PythonWheelTask{
-					PackageName: "my_test_code",
-					EntryPoint:  "run",
-				}},
-			},
+		Tasks: []jobs.Task{
+			{PythonWheelTask: &jobs.PythonWheelTask{
+				PackageName: "my_test_code",
+				EntryPoint:  "run",
+			}},
 		},
 	}
 	b := &bundle.Bundle{
@@ -58,7 +60,7 @@ func TestConvertPythonParams(t *testing.T) {
 
 func TestJobRunnerCancel(t *testing.T) {
 	job := &resources.Job{
-		BaseResource: resources.BaseResource{ID: "123"},
+		ID: "123",
 	}
 	b := &bundle.Bundle{
 		Config: config.Root{
@@ -102,7 +104,7 @@ func TestJobRunnerCancel(t *testing.T) {
 
 func TestJobRunnerCancelWithNoActiveRuns(t *testing.T) {
 	job := &resources.Job{
-		BaseResource: resources.BaseResource{ID: "123"},
+		ID: "123",
 	}
 	b := &bundle.Bundle{
 		Config: config.Root{
@@ -141,8 +143,8 @@ func TestJobRunnerRestart(t *testing.T) {
 		},
 	} {
 		job := &resources.Job{
-			BaseResource: resources.BaseResource{ID: "123"},
-			JobSettings:  jobSettings,
+			ID:          "123",
+			JobSettings: jobSettings,
 		}
 		b := &bundle.Bundle{
 			Config: config.Root{
@@ -170,7 +172,7 @@ func TestJobRunnerRestart(t *testing.T) {
 			{RunId: 2},
 		}, nil)
 
-		// Mock the runner cancelling existing job runs.
+		// Mock the runner canceling existing job runs.
 		mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
 			Poll: func(time time.Duration, f func(j *jobs.Run)) (*jobs.Run, error) {
 				return nil, nil
@@ -207,7 +209,7 @@ func TestJobRunnerRestart(t *testing.T) {
 
 func TestJobRunnerRunNoWaitGetRunFails(t *testing.T) {
 	job := &resources.Job{
-		BaseResource: resources.BaseResource{ID: "123"},
+		ID: "123",
 	}
 	b := &bundle.Bundle{
 		Config: config.Root{
@@ -242,11 +244,9 @@ func TestJobRunnerRunNoWaitGetRunFails(t *testing.T) {
 
 func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 	job := &resources.Job{
-		BaseResource: resources.BaseResource{ID: "123"},
-		JobSettings: jobs.JobSettings{
-			Continuous: &jobs.Continuous{
-				PauseStatus: jobs.PauseStatusUnpaused,
-			},
+		ID: "123",
+		Continuous: &jobs.Continuous{
+			PauseStatus: jobs.PauseStatusUnpaused,
 		},
 	}
 	b := &bundle.Bundle{
@@ -293,49 +293,111 @@ func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestRunPageURL(t *testing.T) {
-	ctx := t.Context()
-	tests := []struct {
-		name     string
-		raw      string
-		expected string
+// fakeWaiter returns a waiter whose polls return errs in order, then a finished run. A poll
+// listed in progressBeforeFailure reports progress before failing, as a wait does when its
+// connection drops after earlier polls succeeded.
+func fakeWaiter(errs []error, progressBeforeFailure map[int]bool, timeouts *[]time.Duration) *jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse] {
+	return &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
+		RunId: 1,
+		Poll: func(timeout time.Duration, onProgress func(*jobs.Run)) (*jobs.Run, error) {
+			poll := len(*timeouts)
+			*timeouts = append(*timeouts, timeout)
+			run := &jobs.Run{RunId: 1}
+			if poll < len(errs) {
+				if progressBeforeFailure[poll] {
+					onProgress(run)
+				}
+				return nil, errs[poll]
+			}
+			onProgress(run)
+			return run, nil
+		},
+	}
+}
+
+func TestWaitForRunRetries(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	runsGetURL := "https://example.test/api/2.2/jobs/runs/get?run_id=1"
+	eof := &url.Error{Op: "Get", URL: runsGetURL, Err: io.ErrUnexpectedEOF}
+	connLost := &url.Error{Op: "Get", URL: runsGetURL, Err: errors.New("http2: client connection lost")}
+	// The SDK halts with a plain error on the INTERNAL_ERROR life cycle state.
+	runFailed := errors.New("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR")
+	for _, tc := range []struct {
+		name                  string
+		errs                  []error
+		progressBeforeFailure map[int]bool
+		wantPolls             int
+		wantErr               error
 	}{
 		{
-			"legacy fragment form preserves workspace selector",
-			"https://myworkspace.databricks.test/?o=900800700600#job/123/run/456",
-			"https://myworkspace.databricks.test/jobs/123/runs/456?o=900800700600",
+			name:      "unexpected EOF",
+			errs:      []error{eof},
+			wantPolls: 2,
 		},
 		{
-			"no workspace selector",
-			"https://myworkspace.databricks.test/#job/123/run/456",
-			"https://myworkspace.databricks.test/jobs/123/runs/456",
+			name:      "http2 connection lost",
+			errs:      []error{connLost},
+			wantPolls: 2,
 		},
 		{
-			"http host with port",
-			"http://127.0.0.1:8080/?o=900800700600#job/1/run/2",
-			"http://127.0.0.1:8080/jobs/1/runs/2?o=900800700600",
-		},
-		// Unexpected formats are returned unchanged because the conversion is cosmetic.
-		{
-			"already modern path is left as-is",
-			"https://myworkspace.databricks.test/jobs/123/runs/456?o=900800700600",
-			"https://myworkspace.databricks.test/jobs/123/runs/456?o=900800700600",
+			name:      "not transient",
+			errs:      []error{runFailed},
+			wantPolls: 1,
+			wantErr:   runFailed,
 		},
 		{
-			"incomplete fragment is left as-is",
-			"https://myworkspace.databricks.test/?o=900800700600#job/123",
-			"https://myworkspace.databricks.test/?o=900800700600#job/123",
+			name:      "consecutive failures exhaust the budget",
+			errs:      []error{eof, eof, eof},
+			wantPolls: 3,
+			wantErr:   eof,
 		},
 		{
-			"empty job id is left as-is",
-			"https://myworkspace.databricks.test/?o=900800700600#job//run/456",
-			"https://myworkspace.databricks.test/?o=900800700600#job//run/456",
+			name:                  "a successful poll starts the budget over",
+			errs:                  []error{eof, eof, eof, eof},
+			progressBeforeFailure: map[int]bool{2: true},
+			wantPolls:             5,
 		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, runPageURL(ctx, tt.raw))
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var timeouts []time.Duration
+			progress := 0
+			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ })
+			require.Len(t, timeouts, tc.wantPolls)
+			// Restarted waits get only what is left of the first one's timeout.
+			for i := 1; i < len(timeouts); i++ {
+				assert.Less(t, timeouts[i], timeouts[i-1])
+			}
+			if tc.wantErr != nil {
+				assert.ErrorIs(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), run.RunId)
+			assert.Equal(t, 1+len(tc.progressBeforeFailure), progress)
 		})
 	}
+}
+
+func TestWaitForRunWithoutProgressCallback(t *testing.T) {
+	// The cancel wait of --restart has no progress callback.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	var timeouts []time.Duration
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil)
+	require.NoError(t, err)
+	assert.Len(t, timeouts, 2)
+}
+
+func TestWaitForRunStopsAtDeadline(t *testing.T) {
+	// The retry pause outlasts the whole timeout, so no time is left for a second wait.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "20")
+	saved := jobRunTimeout
+	jobRunTimeout = 10 * time.Millisecond
+	t.Cleanup(func() { jobRunTimeout = saved })
+
+	var timeouts []time.Duration
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil)
+	assert.Len(t, timeouts, 1)
+	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }

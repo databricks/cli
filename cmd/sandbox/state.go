@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/env"
 )
 
@@ -18,10 +18,7 @@ import (
 type stateFile struct {
 	// Profile name → default sandbox ID.
 	Defaults map[string]string `json:"defaults"`
-	// Profile name → SSH gateway hostname returned by the manager for any
-	// sandbox in that workspace. Cached so `ssh <id>` does not need to fetch
-	// the sandbox just to learn where to connect. Empty until the first
-	// command that reads a sandbox response populates it.
+	// Legacy gateway entries are retained only to clean them up on deletion.
 	GatewayHosts map[string]string `json:"gatewayHosts,omitempty"`
 	// Profile name → cached (id, name) pairs, used purely for local
 	// name-based resolution (`sandbox ssh my-project` finds the matching
@@ -87,24 +84,12 @@ func saveState(ctx context.Context, state *stateFile) error {
 		return err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return err
 	}
 
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("writing %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("renaming %s to %s: %w", tmp, path, err)
-	}
-	return nil
+	return atomicfile.Write(path, data, 0o600, atomicfile.MkDir(0o700))
 }
 
 func getDefault(ctx context.Context, profile string) string {
@@ -136,62 +121,6 @@ func clearDefault(ctx context.Context, profile string) error {
 		return nil
 	}
 	delete(state.Defaults, profile)
-	return saveState(ctx, state)
-}
-
-// getGatewayHost returns the cached SSH gateway hostname for the workspace
-// behind `profile`, or "" if nothing has been cached yet.
-func getGatewayHost(ctx context.Context, profile string) string {
-	state, err := loadState(ctx)
-	if err != nil {
-		return ""
-	}
-	return state.GatewayHosts[profile]
-}
-
-// allGatewayHosts returns the deduplicated set of gateway hosts cached
-// across every profile, sorted for deterministic output. Used by the
-// SSH-config writer to emit one Host stanza per unique gateway so a
-// user with multiple workspaces in different regions doesn't lose
-// IDE Remote-SSH config for the earlier-registered ones when they
-// register against a new workspace.
-func allGatewayHosts(ctx context.Context) []string {
-	state, err := loadState(ctx)
-	if err != nil {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(state.GatewayHosts))
-	for _, h := range state.GatewayHosts {
-		if h != "" {
-			seen[h] = struct{}{}
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for h := range seen {
-		out = append(out, h)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// setGatewayHost caches the SSH gateway hostname for `profile`. No-op when
-// `host` is empty or already equal to the cached value, so callers can pipe
-// every Sandbox response through here without churning the state file.
-func setGatewayHost(ctx context.Context, profile, host string) error {
-	if host == "" {
-		return nil
-	}
-	state, err := loadState(ctx)
-	if err != nil {
-		return err
-	}
-	if state.GatewayHosts[profile] == host {
-		return nil
-	}
-	if state.GatewayHosts == nil {
-		state.GatewayHosts = make(map[string]string)
-	}
-	state.GatewayHosts[profile] = host
 	return saveState(ctx, state)
 }
 

@@ -3,6 +3,7 @@
 package genie
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,34 +20,47 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "genie",
-		Short: `Genie provides a no-code experience for business users, powered by AI/BI.`,
-		Long: `Genie provides a no-code experience for business users, powered by AI/BI.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "genie",
+	Short:   `Genie provides a no-code experience for business users, powered by AI/BI.`,
+	GroupID: "dashboards",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Genie provides a no-code experience for business users, powered by AI/BI.
   Analysts set up spaces that business users can use to ask questions using
   natural language. Genie uses data registered to Unity Catalog and requires at
   least CAN USE permission on a Pro or Serverless SQL warehouse. Also,
-  Databricks Assistant must be enabled.`,
-		GroupID: "dashboards",
-		RunE:    root.ReportUnknownSubcommand,
+  Databricks Assistant must be enabled.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreateMessage())
-	cmd.AddCommand(newCreateMessageComment())
-	cmd.AddCommand(newCreateSpace())
+	createMessageCmd := newCreateMessage()
+	root.RegisterGenerateSkeleton[dashboards.GenieCreateConversationMessageRequest](createMessageCmd)
+	cmd.AddCommand(createMessageCmd)
+	createMessageCommentCmd := newCreateMessageComment()
+	root.RegisterGenerateSkeleton[dashboards.GenieCreateMessageCommentRequest](createMessageCommentCmd)
+	cmd.AddCommand(createMessageCommentCmd)
+	createSpaceCmd := newCreateSpace()
+	root.RegisterGenerateSkeleton[dashboards.GenieCreateSpaceRequest](createSpaceCmd)
+	cmd.AddCommand(createSpaceCmd)
 	cmd.AddCommand(newDeleteConversation())
 	cmd.AddCommand(newDeleteConversationMessage())
 	cmd.AddCommand(newDownloadMessageAttachmentVisualization())
 	cmd.AddCommand(newExecuteMessageAttachmentQuery())
 	cmd.AddCommand(newExecuteMessageQuery())
 	cmd.AddCommand(newGenerateDownloadFullQueryResult())
-	cmd.AddCommand(newGenieCreateEvalRun())
+	cmd.AddCommand(newGenieCancelResponse())
+	genieCreateEvalRunCmd := newGenieCreateEvalRun()
+	root.RegisterGenerateSkeleton[dashboards.GenieCreateEvalRunRequest](genieCreateEvalRunCmd)
+	cmd.AddCommand(genieCreateEvalRunCmd)
 	cmd.AddCommand(newGenieGetEvalResultDetails())
 	cmd.AddCommand(newGenieGetEvalRun())
 	cmd.AddCommand(newGenieListEvalResults())
@@ -62,17 +76,21 @@ func New() *cobra.Command {
 	cmd.AddCommand(newListConversations())
 	cmd.AddCommand(newListMessageComments())
 	cmd.AddCommand(newListSpaces())
-	cmd.AddCommand(newSendMessageFeedback())
-	cmd.AddCommand(newStartConversation())
+	sendMessageFeedbackCmd := newSendMessageFeedback()
+	root.RegisterGenerateSkeleton[dashboards.GenieSendMessageFeedbackRequest](sendMessageFeedbackCmd)
+	cmd.AddCommand(sendMessageFeedbackCmd)
+	startConversationCmd := newStartConversation()
+	root.RegisterGenerateSkeleton[dashboards.GenieStartConversationMessageRequest](startConversationCmd)
+	cmd.AddCommand(startConversationCmd)
 	cmd.AddCommand(newTrashSpace())
-	cmd.AddCommand(newUpdateSpace())
+	updateSpaceCmd := newUpdateSpace()
+	root.RegisterGenerateSkeleton[dashboards.GenieUpdateSpaceRequest](updateSpaceCmd)
+	cmd.AddCommand(updateSpaceCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-message command
@@ -101,12 +119,15 @@ func newCreateMessage() *cobra.Command {
 	cmd.Flags().BoolVar(&createMessageReq.EnableVisualization, "enable-visualization", createMessageReq.EnableVisualization, `Enable visualization generation.`)
 
 	cmd.Use = "create-message SPACE_ID CONVERSATION_ID CONTENT"
-	cmd.Short = `Create conversation message.`
-	cmd.Long = `Create conversation message.
+	cmd.Short = `Chat mode: Send a message.`
+	cmd.Long = `Chat mode: Send a message.
 
-  Create new message in a [conversation](:method:genie/startconversation). The
-  AI response uses all previously created messages in the conversation to
-  respond.
+  Sends a new message in a chat-mode
+  [conversation](:method:genie/startconversation). The AI response uses all
+  previously created messages in the conversation to respond. The message is
+  processed asynchronously. Poll [Get a conversation
+  message](:method:genie/getmessage) until its status is COMPLETED,
+  FAILED, or CANCELLED.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the conversation is started.
@@ -181,10 +202,6 @@ func newCreateMessage() *cobra.Command {
 		fn(cmd, &createMessageReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createMessageReq)
-
 	return cmd
 }
 
@@ -206,10 +223,10 @@ func newCreateMessageComment() *cobra.Command {
 	cmd.Flags().Var(&createMessageCommentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "create-message-comment SPACE_ID CONVERSATION_ID MESSAGE_ID CONTENT"
-	cmd.Short = `*Public Preview* Create message comment.`
+	cmd.Short = `*Public Preview* Add a comment to a message.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Create message comment.
+Add a comment to a message.
 
   Create a comment on a conversation message.
 
@@ -276,10 +293,6 @@ Create message comment.
 		fn(cmd, &createMessageCommentReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createMessageCommentReq)
-
 	return cmd
 }
 
@@ -300,23 +313,26 @@ func newCreateSpace() *cobra.Command {
 
 	cmd.Flags().Var(&createSpaceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createSpaceReq.Description, "description", createSpaceReq.Description, `Optional description.`)
-	cmd.Flags().StringVar(&createSpaceReq.ParentPath, "parent-path", createSpaceReq.ParentPath, `Parent folder path where the space will be registered.`)
-	cmd.Flags().StringVar(&createSpaceReq.Title, "title", createSpaceReq.Title, `Optional title override.`)
+	cmd.Flags().StringVar(&createSpaceReq.Description, "description", createSpaceReq.Description, `Description of the space, up to 16384 bytes.`)
+	cmd.Flags().StringVar(&createSpaceReq.ParentPath, "parent-path", createSpaceReq.ParentPath, `Path of the workspace folder in which to create the space.`)
+	cmd.Flags().StringVar(&createSpaceReq.Title, "title", createSpaceReq.Title, `Display name of the new space.`)
 
 	cmd.Use = "create-space WAREHOUSE_ID SERIALIZED_SPACE"
-	cmd.Short = `Create Genie Space.`
-	cmd.Long = `Create Genie Space.
+	cmd.Short = `Create a Genie space.`
+	cmd.Long = `Create a Genie space.
 
   Creates a Genie space from a serialized payload.
 
   Arguments:
-    WAREHOUSE_ID: Warehouse to associate with the new space
-    SERIALIZED_SPACE: The contents of the Genie Space in serialized string form. Use the [Get
-      Genie Space](:method:genie/getspace) API to retrieve an example response,
-      which includes the serialized_space field. This field provides the
-      structure of the JSON string that represents the space's layout and
-      components.`
+    WAREHOUSE_ID: ID of the SQL warehouse that runs the queries Genie generates for the
+      space, as a 16-character hexadecimal string.
+    SERIALIZED_SPACE: Configuration of the new space as a JSON string. The configuration must
+      include at least one table, metric view, volume, MCP connection, or
+      sub-agent data source. To copy an existing space, use the value that [Get
+      Genie Space](:method:genie/getspace) returns when
+      include_serialized_space is true. For the JSON format and its validation
+      rules, see
+      https://docs.databricks.com/aws/en/genie-agents/conversation-api.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -375,10 +391,6 @@ func newCreateSpace() *cobra.Command {
 		fn(cmd, &createSpaceReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createSpaceReq)
-
 	return cmd
 }
 
@@ -397,10 +409,12 @@ func newDeleteConversation() *cobra.Command {
 	var deleteConversationReq dashboards.GenieDeleteConversationRequest
 
 	cmd.Use = "delete-conversation SPACE_ID CONVERSATION_ID"
-	cmd.Short = `Delete conversation.`
-	cmd.Long = `Delete conversation.
+	cmd.Short = `Delete a conversation.`
+	cmd.Long = `Delete a conversation.
 
-  Delete a conversation.
+  Deletes a conversation and all of its messages. Users can delete their own
+  conversations. Deleting another user's conversation requires at least CAN
+  MANAGE permission on the space.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the conversation is located.
@@ -457,10 +471,8 @@ func newDeleteConversationMessage() *cobra.Command {
 	var deleteConversationMessageReq dashboards.GenieDeleteConversationMessageRequest
 
 	cmd.Use = "delete-conversation-message SPACE_ID CONVERSATION_ID MESSAGE_ID"
-	cmd.Short = `Delete conversation message.`
-	cmd.Long = `Delete conversation message.
-
-  Delete a conversation message.
+	cmd.Short = `Delete a conversation message.`
+	cmd.Long = `Delete a conversation message.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the message is located.
@@ -519,10 +531,8 @@ func newDownloadMessageAttachmentVisualization() *cobra.Command {
 	var downloadMessageAttachmentVisualizationReq dashboards.DownloadMessageAttachmentVisualizationRequest
 
 	cmd.Use = "download-message-attachment-visualization NAME"
-	cmd.Short = `*Beta* Download message attachment visualization.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Download message attachment visualization.
+	cmd.Short = `Download an attachment visualization.`
+	cmd.Long = `Download an attachment visualization.
 
   Download a rendered image of a message visualization attachment. The response
   body is the raw PNG image, not a JSON payload. This is only available if the
@@ -533,8 +543,8 @@ Download message attachment visualization.
       spaces/{space_id}/conversations/{conversation_id}/messages/{message_id}/attachments/{attachment_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -584,8 +594,8 @@ func newExecuteMessageAttachmentQuery() *cobra.Command {
 	var executeMessageAttachmentQueryReq dashboards.GenieExecuteMessageAttachmentQueryRequest
 
 	cmd.Use = "execute-message-attachment-query SPACE_ID CONVERSATION_ID MESSAGE_ID ATTACHMENT_ID"
-	cmd.Short = `Execute message attachment SQL query.`
-	cmd.Long = `Execute message attachment SQL query.
+	cmd.Short = `Execute an attachment SQL query.`
+	cmd.Long = `Execute an attachment SQL query.
 
   Execute the SQL for a message query attachment. Use this API when the query
   attachment has expired and needs to be re-executed.
@@ -717,8 +727,8 @@ func newGenerateDownloadFullQueryResult() *cobra.Command {
 	var generateDownloadFullQueryResultReq dashboards.GenieGenerateDownloadFullQueryResultRequest
 
 	cmd.Use = "generate-download-full-query-result SPACE_ID CONVERSATION_ID MESSAGE_ID ATTACHMENT_ID"
-	cmd.Short = `Generate full query result download.`
-	cmd.Long = `Generate full query result download.
+	cmd.Short = `Start a full query-result download.`
+	cmd.Long = `Start a full query-result download.
 
   Initiates a new SQL execution and returns a download_id and
   download_id_signature that you can use to track the progress of the
@@ -732,12 +742,10 @@ func newGenerateDownloadFullQueryResult() *cobra.Command {
   ### **Warning: Databricks strongly recommends that you protect the URLs that
   are returned by the EXTERNAL_LINKS disposition.**
 
-  When you use the EXTERNAL_LINKS disposition, a short-lived, URL is
-  generated, which can be used to download the results directly from . As a
-  short-lived is embedded in this URL, you should protect the URL.
-
-  Because URLs are already generated with embedded temporary s, you must not set
-  an Authorization header in the download requests.
+  When you use the EXTERNAL_LINKS disposition, a short-lived cloud-storage URL
+  is generated to download the results. The URL contains temporary access
+  credentials, so protect it and do not set an Authorization header in the
+  download request.
 
   See [Execute Statement](:method:statementexecution/executestatement) for more
   details.
@@ -789,6 +797,72 @@ func newGenerateDownloadFullQueryResult() *cobra.Command {
 	return cmd
 }
 
+// start genie-cancel-response command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var genieCancelResponseOverrides []func(
+	*cobra.Command,
+	*dashboards.GenieCancelResponseRequest,
+)
+
+func newGenieCancelResponse() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var genieCancelResponseReq dashboards.GenieCancelResponseRequest
+
+	cmd.Use = "genie-cancel-response AGENT_ID CONVERSATION_ID RESPONSE_ID"
+	cmd.Short = `Agent mode: Cancel a response.`
+	cmd.Long = `Agent mode: Cancel a response.
+
+  Cancels an in-flight agent-mode response. response_id is the id returned in
+  the response.created event from the agent-mode responses endpoint. The
+  response stops at the next agent boundary and its terminal state is returned.
+
+  Arguments:
+    AGENT_ID: The ID of the Genie agent (synonymous with the Genie space ID).
+    CONVERSATION_ID: The ID of the conversation containing the response.
+    RESPONSE_ID: The ID of the response to cancel (the id from the response.created
+      event).`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		genieCancelResponseReq.AgentId = args[0]
+		genieCancelResponseReq.ConversationId = args[1]
+		genieCancelResponseReq.ResponseId = args[2]
+
+		response, err := w.Genie.GenieCancelResponse(ctx, genieCancelResponseReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range genieCancelResponseOverrides {
+		fn(cmd, &genieCancelResponseReq)
+	}
+
+	return cmd
+}
+
 // start genie-create-eval-run command
 
 // Slice with functions to override default command behavior.
@@ -809,12 +883,16 @@ func newGenieCreateEvalRun() *cobra.Command {
 	// TODO: array: benchmark_question_ids
 
 	cmd.Use = "genie-create-eval-run SPACE_ID"
-	cmd.Short = `*Beta* Create eval run for benchmarks.`
+	cmd.Short = `*Beta* Start a benchmark evaluation run.`
 	cmd.Long = `This command is in Beta and may change without notice.
 
-Create eval run for benchmarks.
+Start a benchmark evaluation run.
 
-  Create and run evaluations for multiple benchmark questions in a Genie space.
+  Starts a benchmark evaluation run that asks Genie each selected benchmark
+  question in a Genie space and compares every response with the benchmark SQL.
+  The run executes asynchronously: the response is the new run with its current
+  status. If it is still running, poll with the get method until the status is
+  terminal.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluations will be
@@ -865,10 +943,6 @@ Create eval run for benchmarks.
 		fn(cmd, &genieCreateEvalRunReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &genieCreateEvalRunReq)
-
 	return cmd
 }
 
@@ -892,7 +966,10 @@ func newGenieGetEvalResultDetails() *cobra.Command {
 
 Get benchmark evaluation result details.
 
-  Get details for evaluation results.
+  Gets the full result for one benchmark question in an evaluation run: its
+  assessment and the reasons for it, Genie's response with the SQL execution
+  result, and the expected response from the benchmark. The result must belong
+  to the given run.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluation run is
@@ -953,17 +1030,19 @@ func newGenieGetEvalRun() *cobra.Command {
 	var genieGetEvalRunReq dashboards.GenieGetEvalRunRequest
 
 	cmd.Use = "genie-get-eval-run SPACE_ID EVAL_RUN_ID"
-	cmd.Short = `*Beta* Get benchmark evaluation run.`
+	cmd.Short = `*Beta* Get a benchmark evaluation run.`
 	cmd.Long = `This command is in Beta and may change without notice.
 
-Get benchmark evaluation run.
+Get a benchmark evaluation run.
 
-  Get evaluation run details.
+  Gets the current status and summary counts of a benchmark evaluation run. Poll
+  this method until eval_run_status is terminal: DONE, EVALUATION_CANCELLED or
+  EVALUATION_TIMEOUT.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluation run is
       located.
-    EVAL_RUN_ID: `
+    EVAL_RUN_ID: The ID of the evaluation run, as returned when the run was created.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1020,12 +1099,15 @@ func newGenieListEvalResults() *cobra.Command {
 	cmd.Flags().StringVar(&genieListEvalResultsReq.PageToken, "page-token", genieListEvalResultsReq.PageToken, `Opaque token to retrieve the next page of results.`)
 
 	cmd.Use = "genie-list-eval-results SPACE_ID EVAL_RUN_ID"
-	cmd.Short = `*Beta* List benchmark evaluation results.`
+	cmd.Short = `*Beta* List results for a benchmark evaluation run.`
 	cmd.Long = `This command is in Beta and may change without notice.
 
-List benchmark evaluation results.
+List results for a benchmark evaluation run.
 
-  List evaluation results for a specific evaluation run.
+  Lists the results of a benchmark evaluation run, one per benchmark question.
+  Each entry carries the result status and a snapshot of the question and
+  benchmark answer; the assessment and Genie's response are available through
+  the result details method.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluation run is
@@ -1087,12 +1169,13 @@ func newGenieListEvalRuns() *cobra.Command {
 	cmd.Flags().StringVar(&genieListEvalRunsReq.PageToken, "page-token", genieListEvalRunsReq.PageToken, `Token to get the next page of results.`)
 
 	cmd.Use = "genie-list-eval-runs SPACE_ID"
-	cmd.Short = `*Beta* List all evaluation runs in the space.`
+	cmd.Short = `*Beta* List benchmark evaluation runs.`
 	cmd.Long = `This command is in Beta and may change without notice.
 
-List all evaluation runs in the space.
+List benchmark evaluation runs.
 
-  Lists all evaluation runs in a space.
+  Lists the benchmark evaluation runs in a Genie space with the current status
+  and summary counts of each run.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluation run is
@@ -1149,8 +1232,8 @@ func newGetDownloadFullQueryResult() *cobra.Command {
 	var getDownloadFullQueryResultReq dashboards.GenieGetDownloadFullQueryResultRequest
 
 	cmd.Use = "get-download-full-query-result SPACE_ID CONVERSATION_ID MESSAGE_ID ATTACHMENT_ID DOWNLOAD_ID DOWNLOAD_ID_SIGNATURE"
-	cmd.Short = `Get download full query result.`
-	cmd.Long = `Get download full query result.
+	cmd.Short = `Get full query-result download status.`
+	cmd.Long = `Get full query-result download status.
 
   After [Generating a Full Query Result
   Download](:method:genie/generatedownloadfullqueryresult) and successfully
@@ -1165,12 +1248,10 @@ func newGetDownloadFullQueryResult() *cobra.Command {
   ### **Warning: Databricks strongly recommends that you protect the URLs that
   are returned by the EXTERNAL_LINKS disposition.**
 
-  When you use the EXTERNAL_LINKS disposition, a short-lived, URL is
-  generated, which can be used to download the results directly from . As a
-  short-lived is embedded in this URL, you should protect the URL.
-
-  Because URLs are already generated with embedded temporary s, you must not set
-  an Authorization header in the download requests.
+  When you use the EXTERNAL_LINKS disposition, a short-lived cloud-storage URL
+  is generated to download the results. The URL contains temporary access
+  credentials, so protect it and do not set an Authorization header in the
+  download request.
 
   See [Execute Statement](:method:statementexecution/executestatement) for more
   details.
@@ -1242,10 +1323,11 @@ func newGetMessage() *cobra.Command {
 	var getMessageReq dashboards.GenieGetConversationMessageRequest
 
 	cmd.Use = "get-message SPACE_ID CONVERSATION_ID MESSAGE_ID"
-	cmd.Short = `Get conversation message.`
-	cmd.Long = `Get conversation message.
+	cmd.Short = `Get a conversation message.`
+	cmd.Long = `Get a conversation message.
 
-  Get message from conversation.
+  Gets a message from a chat-mode or agent-mode conversation. For a complete
+  agent-mode transcript, use the List conversation items endpoint.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the target conversation is
@@ -1307,12 +1389,12 @@ func newGetMessageAttachmentQueryResult() *cobra.Command {
 	var getMessageAttachmentQueryResultReq dashboards.GenieGetMessageAttachmentQueryResultRequest
 
 	cmd.Use = "get-message-attachment-query-result SPACE_ID CONVERSATION_ID MESSAGE_ID ATTACHMENT_ID"
-	cmd.Short = `Get message attachment SQL query result.`
-	cmd.Long = `Get message attachment SQL query result.
+	cmd.Short = `Get an attachment SQL result.`
+	cmd.Long = `Get an attachment SQL result.
 
-  Get the result of SQL query if the message has a query attachment. This is
-  only available if a message has a query attachment and the message status is
-  EXECUTING_QUERY OR COMPLETED.
+  Gets the result of the SQL query in a message's query attachment. The result
+  is available only while the message status is EXECUTING_QUERY or
+  COMPLETED.
 
   Arguments:
     SPACE_ID: Genie space ID
@@ -1512,8 +1594,8 @@ func newGetSpace() *cobra.Command {
 	cmd.Flags().BoolVar(&getSpaceReq.IncludeSerializedSpace, "include-serialized-space", getSpaceReq.IncludeSerializedSpace, `Whether to include the serialized space export in the response.`)
 
 	cmd.Use = "get-space SPACE_ID"
-	cmd.Short = `Get Genie Space.`
-	cmd.Long = `Get Genie Space.
+	cmd.Short = `Get a Genie space.`
+	cmd.Long = `Get a Genie space.
 
   Get details of a Genie Space.
 
@@ -1574,10 +1656,10 @@ func newListConversationComments() *cobra.Command {
 	cmd.Flags().StringVar(&listConversationCommentsReq.PageToken, "page-token", listConversationCommentsReq.PageToken, `Pagination token for getting the next page of results.`)
 
 	cmd.Use = "list-conversation-comments SPACE_ID CONVERSATION_ID"
-	cmd.Short = `*Public Preview* List conversation comments.`
+	cmd.Short = `*Public Preview* List all comments in a conversation.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-List conversation comments.
+List all comments in a conversation.
 
   List all comments across all messages in a conversation.
 
@@ -1643,7 +1725,9 @@ func newListConversationMessages() *cobra.Command {
 	cmd.Short = `List conversation messages.`
 	cmd.Long = `List conversation messages.
 
-  List messages in a conversation
+  Lists messages in a chat-mode or agent-mode conversation. Agent-mode messages
+  are returned as GenieMessage projections. Use the List conversation items
+  endpoint for the complete reasoning and tool-call history.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the conversation is located
@@ -1705,10 +1789,13 @@ func newListConversations() *cobra.Command {
 	cmd.Flags().StringVar(&listConversationsReq.PageToken, "page-token", listConversationsReq.PageToken, `Token to get the next page of results.`)
 
 	cmd.Use = "list-conversations SPACE_ID"
-	cmd.Short = `List conversations in a Genie Space.`
-	cmd.Long = `List conversations in a Genie Space.
+	cmd.Short = `List conversations.`
+	cmd.Long = `List conversations.
 
-  Get a list of conversations in a Genie Space.
+  Lists the conversations in a Genie space. By default the list contains only
+  the caller's own conversations, ordered by most recent activity. With
+  include_all, it contains every user's conversations in the space, ordered by
+  creation time with the newest first.
 
   Arguments:
     SPACE_ID: The ID of the Genie space to retrieve conversations from.`
@@ -1767,10 +1854,10 @@ func newListMessageComments() *cobra.Command {
 	cmd.Flags().StringVar(&listMessageCommentsReq.PageToken, "page-token", listMessageCommentsReq.PageToken, `Pagination token for getting the next page of results.`)
 
 	cmd.Use = "list-message-comments SPACE_ID CONVERSATION_ID MESSAGE_ID"
-	cmd.Short = `*Public Preview* List message comments.`
+	cmd.Short = `*Public Preview* List comments on a message.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-List message comments.
+List comments on a message.
 
   List comments on a specific conversation message.
 
@@ -1838,7 +1925,8 @@ func newListSpaces() *cobra.Command {
 	cmd.Short = `List Genie spaces.`
 	cmd.Long = `List Genie spaces.
 
-  Get list of Genie Spaces.`
+  Lists the Genie spaces that the caller can access, most recently updated
+  first.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -1894,10 +1982,10 @@ func newSendMessageFeedback() *cobra.Command {
 	cmd.Flags().StringVar(&sendMessageFeedbackReq.Comment, "comment", sendMessageFeedbackReq.Comment, `Optional text feedback that will be stored as a comment.`)
 
 	cmd.Use = "send-message-feedback SPACE_ID CONVERSATION_ID MESSAGE_ID RATING"
-	cmd.Short = `Send message feedback.`
-	cmd.Long = `Send message feedback.
+	cmd.Short = `Send feedback on a message.`
+	cmd.Long = `Send feedback on a message.
 
-  Send feedback for a message.
+  Sends feedback for a message in a chat-mode or agent-mode conversation.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the message is located.
@@ -1966,10 +2054,6 @@ func newSendMessageFeedback() *cobra.Command {
 		fn(cmd, &sendMessageFeedbackReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &sendMessageFeedbackReq)
-
 	return cmd
 }
 
@@ -1999,10 +2083,13 @@ func newStartConversation() *cobra.Command {
 	cmd.Flags().BoolVar(&startConversationReq.EnableVisualization, "enable-visualization", startConversationReq.EnableVisualization, `Enable visualization generation.`)
 
 	cmd.Use = "start-conversation SPACE_ID CONTENT"
-	cmd.Short = `Start conversation.`
-	cmd.Long = `Start conversation.
+	cmd.Short = `Chat mode: Start a conversation.`
+	cmd.Long = `Chat mode: Start a conversation.
 
-  Start a new conversation.
+  Starts a new chat-mode conversation and sends its first message. The message
+  is processed asynchronously. Poll [Get a conversation
+  message](:method:genie/getmessage) until its status is COMPLETED,
+  FAILED, or CANCELLED.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where you want to start a
@@ -2076,10 +2163,6 @@ func newStartConversation() *cobra.Command {
 		fn(cmd, &startConversationReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &startConversationReq)
-
 	return cmd
 }
 
@@ -2098,8 +2181,8 @@ func newTrashSpace() *cobra.Command {
 	var trashSpaceReq dashboards.GenieTrashSpaceRequest
 
 	cmd.Use = "trash-space SPACE_ID"
-	cmd.Short = `Trash Genie Space.`
-	cmd.Long = `Trash Genie Space.
+	cmd.Short = `Trash a Genie space.`
+	cmd.Long = `Trash a Genie space.
 
   Move a Genie Space to the trash.
 
@@ -2158,18 +2241,20 @@ func newUpdateSpace() *cobra.Command {
 
 	cmd.Flags().Var(&updateSpaceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateSpaceReq.Description, "description", updateSpaceReq.Description, `Optional description.`)
+	cmd.Flags().StringVar(&updateSpaceReq.Description, "description", updateSpaceReq.Description, `New description for the space, up to 16384 bytes.`)
 	cmd.Flags().StringVar(&updateSpaceReq.Etag, "etag", updateSpaceReq.Etag, `ETag returned by a previous GET or UPDATE.`)
 	cmd.Flags().StringVar(&updateSpaceReq.ParentPath, "parent-path", updateSpaceReq.ParentPath, `Parent workspace folder path to move this Genie space under.`)
-	cmd.Flags().StringVar(&updateSpaceReq.SerializedSpace, "serialized-space", updateSpaceReq.SerializedSpace, `The contents of the Genie Space in serialized string form (full replacement).`)
-	cmd.Flags().StringVar(&updateSpaceReq.Title, "title", updateSpaceReq.Title, `Optional title override.`)
-	cmd.Flags().StringVar(&updateSpaceReq.WarehouseId, "warehouse-id", updateSpaceReq.WarehouseId, `Optional warehouse override.`)
+	cmd.Flags().StringVar(&updateSpaceReq.SerializedSpace, "serialized-space", updateSpaceReq.SerializedSpace, `New configuration of the space as a JSON string.`)
+	cmd.Flags().StringVar(&updateSpaceReq.Title, "title", updateSpaceReq.Title, `New display name for the space.`)
+	cmd.Flags().StringVar(&updateSpaceReq.WarehouseId, "warehouse-id", updateSpaceReq.WarehouseId, `ID of the SQL warehouse that runs the queries Genie generates for the space.`)
 
 	cmd.Use = "update-space SPACE_ID"
-	cmd.Short = `Update Genie Space.`
-	cmd.Long = `Update Genie Space.
+	cmd.Short = `Update a Genie space.`
+	cmd.Long = `Update a Genie space.
 
-  Updates a Genie space with a serialized payload.
+  Updates a Genie space. Replaces the whole configuration when
+  serialized_space is set and changes the title, description, warehouse or
+  folder when those fields are set; omitted fields keep their current values.
 
   Arguments:
     SPACE_ID: Genie space ID`
@@ -2218,10 +2303,6 @@ func newUpdateSpace() *cobra.Command {
 	for _, fn := range updateSpaceOverrides {
 		fn(cmd, &updateSpaceReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateSpaceReq)
 
 	return cmd
 }

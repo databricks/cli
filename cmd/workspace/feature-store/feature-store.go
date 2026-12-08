@@ -3,6 +3,7 @@
 package feature_store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,43 +19,51 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "feature-store",
-		Short: `A feature store is a centralized repository that enables data scientists to find and share features.`,
-		Long: `A feature store is a centralized repository that enables data scientists to
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "feature-store",
+	Short:   `A feature store is a centralized repository that enables data scientists to find and share features.`,
+	GroupID: "ml",
+
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `A feature store is a centralized repository that enables data scientists to
   find and share features. Using a feature store also ensures that the code used
   to compute feature values is the same during model training and when the model
   is used for inference.
 
   An online store is a low-latency database used for feature lookup during
-  real-time model inference or serve feature for real-time applications.`,
-		GroupID: "ml",
+  real-time model inference or serve feature for real-time applications.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreateOnlineStore())
+	createOnlineStoreCmd := newCreateOnlineStore()
+	root.RegisterGenerateSkeleton[ml.OnlineStore](createOnlineStoreCmd)
+	cmd.AddCommand(createOnlineStoreCmd)
 	cmd.AddCommand(newDeleteOnlineStore())
 	cmd.AddCommand(newDeleteOnlineTable())
 	cmd.AddCommand(newGetOnlineStore())
 	cmd.AddCommand(newListOnlineStores())
-	cmd.AddCommand(newPublishTable())
-	cmd.AddCommand(newUpdateOnlineStore())
+	publishTableCmd := newPublishTable()
+	root.RegisterGenerateSkeleton[ml.PublishTableRequest](publishTableCmd)
+	cmd.AddCommand(publishTableCmd)
+	updateOnlineStoreCmd := newUpdateOnlineStore()
+	root.RegisterGenerateSkeleton[ml.OnlineStore](updateOnlineStoreCmd)
+	cmd.AddCommand(updateOnlineStoreCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-online-store command
@@ -144,10 +153,6 @@ func newCreateOnlineStore() *cobra.Command {
 	for _, fn := range createOnlineStoreOverrides {
 		fn(cmd, &createOnlineStoreReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createOnlineStoreReq.OnlineStore)
 
 	return cmd
 }
@@ -462,10 +467,6 @@ func newPublishTable() *cobra.Command {
 		fn(cmd, &publishTableReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &publishTableReq)
-
 	return cmd
 }
 
@@ -493,6 +494,12 @@ func newUpdateOnlineStore() *cobra.Command {
 	cmd.Use = "update-online-store NAME UPDATE_MASK CAPACITY"
 	cmd.Short = `Update an Online Feature Store.`
 	cmd.Long = `Update an Online Feature Store.
+
+  Update an Online Feature Store.
+
+  This update is not guaranteed to be atomic: when a request changes multiple
+  fields, some may be applied while others fail. On a failed response, treat the
+  update as partially applied and retry until it succeeds.
 
   Arguments:
     NAME: The name of the online store. This is the unique identifier for the online
@@ -556,10 +563,6 @@ func newUpdateOnlineStore() *cobra.Command {
 	for _, fn := range updateOnlineStoreOverrides {
 		fn(cmd, &updateOnlineStoreReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateOnlineStoreReq.OnlineStore)
 
 	return cmd
 }

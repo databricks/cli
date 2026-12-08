@@ -1,7 +1,6 @@
-Local = true
 Cloud = false
 
-# This reproduces databricks/cli#5171. The behaviour is OS-specific (see _script),
+# This reproduces databricks/cli#5171. The behavior is OS-specific (see _script),
 # so the actual test cases live in the posix/ and windows/ leaf directories, each
 # GOOS-gated with its own golden. This directory only holds the shared _script,
 # the notebook fixture, and the config they inherit.
@@ -10,5 +9,4 @@ Cloud = false
 # comparison; only the captured command output is.
 Ignore = ["export/"]
 
-[Env]
-MSYS_NO_PATHCONV = "1"
+Env.MSYS_NO_PATHCONV = "1"

@@ -3,13 +3,16 @@
 package network_connectivity
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/spf13/cobra"
 )
@@ -18,11 +21,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "network-connectivity",
-		Short: `These APIs provide configurations for the network connectivity of your workspaces for serverless compute resources.`,
-		Long: `These APIs provide configurations for the network connectivity of your
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "network-connectivity",
+	Short:   `These APIs provide configurations for the network connectivity of your workspaces for serverless compute resources.`,
+	GroupID: "settings",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `These APIs provide configurations for the network connectivity of your
   workspaces for serverless compute resources. This API provides stable subnets
   for your workspace so that you can configure your firewalls on your Azure
   Storage accounts to allow access from Databricks. You can also use the API to
@@ -30,32 +38,38 @@ func New() *cobra.Command {
   compute resources to your Azure resources using Azure Private Link. See
   [configure serverless secure connectivity].
 
-  [configure serverless secure connectivity]: https://learn.microsoft.com/azure/databricks/security/network/serverless-network-security`,
-		GroupID: "settings",
-		RunE:    root.ReportUnknownSubcommand,
+  [configure serverless secure connectivity]: https://learn.microsoft.com/azure/databricks/security/network/serverless-network-security`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreateNetworkConnectivityConfiguration())
-	cmd.AddCommand(newCreatePrivateEndpointRule())
+	createNetworkConnectivityConfigurationCmd := newCreateNetworkConnectivityConfiguration()
+	root.RegisterGenerateSkeleton[settings.CreateNetworkConnectivityConfiguration](createNetworkConnectivityConfigurationCmd)
+	cmd.AddCommand(createNetworkConnectivityConfigurationCmd)
+	createPrivateEndpointRuleCmd := newCreatePrivateEndpointRule()
+	root.RegisterGenerateSkeleton[settings.CreatePrivateEndpointRule](createPrivateEndpointRuleCmd)
+	cmd.AddCommand(createPrivateEndpointRuleCmd)
 	cmd.AddCommand(newDeleteNetworkConnectivityConfiguration())
 	cmd.AddCommand(newDeletePrivateEndpointRule())
 	cmd.AddCommand(newGetNetworkConnectivityConfiguration())
 	cmd.AddCommand(newGetPrivateEndpointRule())
 	cmd.AddCommand(newListNetworkConnectivityConfigurations())
 	cmd.AddCommand(newListPrivateEndpointRules())
-	cmd.AddCommand(newUpdatePrivateEndpointRule())
+	updateNetworkConnectivityConfigCmd := newUpdateNetworkConnectivityConfig()
+	root.RegisterGenerateSkeleton[settings.NetworkConnectivityConfiguration](updateNetworkConnectivityConfigCmd)
+	cmd.AddCommand(updateNetworkConnectivityConfigCmd)
+	updatePrivateEndpointRuleCmd := newUpdatePrivateEndpointRule()
+	root.RegisterGenerateSkeleton[settings.UpdatePrivateEndpointRule](updatePrivateEndpointRuleCmd)
+	cmd.AddCommand(updatePrivateEndpointRuleCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-network-connectivity-configuration command
@@ -159,10 +173,6 @@ func newCreateNetworkConnectivityConfiguration() *cobra.Command {
 		fn(cmd, &createNetworkConnectivityConfigurationReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createNetworkConnectivityConfigurationReq.NetworkConnectivityConfig)
-
 	return cmd
 }
 
@@ -254,10 +264,6 @@ func newCreatePrivateEndpointRule() *cobra.Command {
 	for _, fn := range createPrivateEndpointRuleOverrides {
 		fn(cmd, &createPrivateEndpointRuleReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createPrivateEndpointRuleReq.PrivateEndpointRule)
 
 	return cmd
 }
@@ -647,6 +653,98 @@ func newListPrivateEndpointRules() *cobra.Command {
 	return cmd
 }
 
+// start update-network-connectivity-config command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateNetworkConnectivityConfigOverrides []func(
+	*cobra.Command,
+	*settings.UpdateNetworkConnectivityConfigRequest,
+)
+
+func newUpdateNetworkConnectivityConfig() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateNetworkConnectivityConfigReq settings.UpdateNetworkConnectivityConfigRequest
+	updateNetworkConnectivityConfigReq.NetworkConnectivityConfig = settings.NetworkConnectivityConfiguration{}
+	var updateNetworkConnectivityConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateNetworkConnectivityConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().StringVar(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.AccountId, "account-id", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.AccountId, `Your Databricks account ID.`)
+	cmd.Flags().Int64Var(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.BillingWorkspaceId, "billing-workspace-id", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.BillingWorkspaceId, `The workspace to which charges for this network connectivity configuration are attributed.`)
+	cmd.Flags().Int64Var(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.CreationTime, "creation-time", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.CreationTime, `Time in epoch milliseconds when this object was created.`)
+	// TODO: complex arg: egress_config
+	cmd.Flags().StringVar(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.Name, "name", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.Name, `The name of the network connectivity configuration.`)
+	cmd.Flags().StringVar(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.NetworkConnectivityConfigId, "network-connectivity-config-id", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.NetworkConnectivityConfigId, `Databricks network connectivity configuration ID.`)
+	cmd.Flags().StringVar(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.Region, "region", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.Region, `The region for the network connectivity configuration.`)
+	cmd.Flags().Int64Var(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.UpdatedTime, "updated-time", updateNetworkConnectivityConfigReq.NetworkConnectivityConfig.UpdatedTime, `Time in epoch milliseconds when this object was updated.`)
+
+	cmd.Use = "update-network-connectivity-config NETWORK_CONNECTIVITY_CONFIG_ID UPDATE_MASK"
+	cmd.Short = `*Public Preview* Update a network connectivity configuration.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update a network connectivity configuration.
+
+  Updates the name or billing workspace for a network connectivity
+  configuration.
+
+  Arguments:
+    NETWORK_CONNECTIVITY_CONFIG_ID: Your Network Connectivity Configuration ID.
+    UPDATE_MASK: Must contain at least one of name or billing_workspace_id.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := updateNetworkConnectivityConfigJson.Unmarshal(&updateNetworkConnectivityConfigReq.NetworkConnectivityConfig)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateNetworkConnectivityConfigReq.NetworkConnectivityConfigId = args[0]
+		if args[1] != "" {
+			updateMaskArray := strings.Split(args[1], ",")
+			updateNetworkConnectivityConfigReq.UpdateMask = *fieldmask.New(updateMaskArray)
+		}
+
+		response, err := a.NetworkConnectivity.UpdateNetworkConnectivityConfig(ctx, updateNetworkConnectivityConfigReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateNetworkConnectivityConfigOverrides {
+		fn(cmd, &updateNetworkConnectivityConfigReq)
+	}
+
+	return cmd
+}
+
 // start update-private-endpoint-rule command
 
 // Slice with functions to override default command behavior.
@@ -735,10 +833,6 @@ func newUpdatePrivateEndpointRule() *cobra.Command {
 	for _, fn := range updatePrivateEndpointRuleOverrides {
 		fn(cmd, &updatePrivateEndpointRuleReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePrivateEndpointRuleReq.PrivateEndpointRule)
 
 	return cmd
 }

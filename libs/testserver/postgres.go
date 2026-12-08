@@ -3,7 +3,9 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,7 +104,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 
 	// Check for duplicate
 	if _, exists := s.PostgresProjects[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "project with such id already exists in the workspace")
+		return postgresErrorResponse(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace.")
 	}
 
 	now := nowTime()
@@ -150,8 +152,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 				project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = project.Spec.DefaultEndpointSettings.SuspendTimeoutDuration
 			}
 		}
-		// Clear spec so it's not returned in response (API only returns status)
-		project.Spec = nil
+		project.Spec = echoedSpec[postgres.ProjectSpec](nil, req.Body, "", projectOneofGroups, projectInputOnlySpecFields...)
 	}
 
 	s.PostgresProjects[name] = project
@@ -196,6 +197,10 @@ func (s *FakeWorkspace) PostgresProjectList() Response {
 
 // PostgresProjectUpdate updates a postgres project.
 func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response {
+	if resp := validateUpdateMask(req, projectUpdateMaskPaths, projectOneofGroups); resp != nil {
+		return *resp
+	}
+
 	defer s.LockUnlock()()
 
 	project, exists := s.PostgresProjects[name]
@@ -221,6 +226,12 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 		if updateProject.Spec.DisplayName != "" {
 			project.Status.DisplayName = updateProject.Spec.DisplayName
 		}
+		// Verified against a real workspace: dropping the field from config sends a
+		// mask naming it with no value in the body, and the API keeps the previous
+		// value rather than clearing it. So a removal never takes effect.
+		if updateProject.Spec.HistoryRetentionDuration != nil {
+			project.Status.HistoryRetentionDuration = updateProject.Spec.HistoryRetentionDuration
+		}
 		if updateProject.Spec.DefaultEndpointSettings != nil {
 			if project.Status.DefaultEndpointSettings == nil {
 				project.Status.DefaultEndpointSettings = &postgres.ProjectDefaultEndpointSettings{}
@@ -231,12 +242,18 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 			if updateProject.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu != 0 {
 				project.Status.DefaultEndpointSettings.AutoscalingLimitMaxCu = updateProject.Spec.DefaultEndpointSettings.AutoscalingLimitMaxCu
 			}
+			if updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration != nil {
+				project.Status.DefaultEndpointSettings.SuspendTimeoutDuration = updateProject.Spec.DefaultEndpointSettings.SuspendTimeoutDuration
+			}
 		}
 	}
 
+	project.Spec = echoedSpec(project.Spec, req.Body, req.URL.Query().Get("update_mask"), projectOneofGroups, projectInputOnlySpecFields...)
 	project.UpdateTime = nowTime()
 	s.PostgresProjects[name] = project
 
+	// Whole-spec mask + a body that omits default_endpoint_settings keeps the stored
+	// settings. Until 2026-11-02 the real API returned 500 here when they were non-default.
 	return Response{
 		Body: s.createOperationLocked(project.Name, project),
 	}
@@ -352,10 +369,10 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 	// Apply user-provided spec fields to status (where input fields are surfaced).
 	if branch.Spec != nil {
 		branch.Status.IsProtected = branch.Spec.IsProtected
+		branch.Status.ExpireTime = branch.Spec.ExpireTime
 	}
 
-	// Clear spec - API only returns status
-	branch.Spec = nil
+	branch.Spec = echoedSpec[postgres.BranchSpec](nil, req.Body, "", branchOneofGroups, branchInputOnlySpecFields...)
 
 	s.PostgresBranches[name] = branch
 
@@ -419,6 +436,10 @@ func (s *FakeWorkspace) PostgresBranchList(parent string) Response {
 
 // PostgresBranchUpdate updates a postgres branch.
 func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response {
+	if resp := validateUpdateMask(req, branchUpdateMaskPaths, branchOneofGroups); resp != nil {
+		return *resp
+	}
+
 	defer s.LockUnlock()()
 
 	branch, exists := s.PostgresBranches[name]
@@ -442,8 +463,12 @@ func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response 
 			branch.Status = &postgres.BranchStatus{}
 		}
 		branch.Status.IsProtected = updateBranch.Spec.IsProtected
+		if updateBranch.Spec.ExpireTime != nil {
+			branch.Status.ExpireTime = updateBranch.Spec.ExpireTime
+		}
 	}
 
+	branch.Spec = echoedSpec(branch.Spec, req.Body, req.URL.Query().Get("update_mask"), branchOneofGroups, branchInputOnlySpecFields...)
 	branch.UpdateTime = nowTime()
 	s.PostgresBranches[name] = branch
 
@@ -491,6 +516,72 @@ func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),
+	}
+}
+
+var snapshotScheduleUpdateMaskPaths = []string{"schedule"}
+
+// PostgresSnapshotScheduleGet retrieves a branch's snapshot schedule. The
+// schedule is intrinsic to the branch: for a branch that never had one set, the
+// API returns an empty schedule rather than 404, so the fake mirrors that.
+func (s *FakeWorkspace) PostgresSnapshotScheduleGet(name string) Response {
+	defer s.LockUnlock()()
+
+	branchName := strings.TrimSuffix(name, "/snapshot-schedule")
+	if _, exists := s.PostgresBranches[branchName]; !exists {
+		return postgresNotFoundResponse("branch")
+	}
+
+	schedule, exists := s.PostgresSnapshotSchedules[name]
+	if !exists {
+		schedule = postgres.SnapshotSchedule{Name: name}
+	}
+
+	return Response{
+		Body: schedule,
+	}
+}
+
+// PostgresSnapshotScheduleUpdate sets a branch's snapshot schedule. There is no
+// create/delete endpoint; the schedule is managed entirely through this update.
+// An empty schedule set disables automatic snapshots.
+func (s *FakeWorkspace) PostgresSnapshotScheduleUpdate(req Request, name string) Response {
+	if resp := validateUpdateMask(req, snapshotScheduleUpdateMaskPaths, nil); resp != nil {
+		return *resp
+	}
+
+	defer s.LockUnlock()()
+
+	branchName := strings.TrimSuffix(name, "/snapshot-schedule")
+	branch, exists := s.PostgresBranches[branchName]
+	if !exists {
+		return postgresNotFoundResponse("branch")
+	}
+
+	// Snapshots are only allowed on the root (default) branch; the backend
+	// rejects a schedule on any branch created off another.
+	if branch.Status == nil || !branch.Status.Default {
+		return postgresErrorResponse(400, "BAD_REQUEST", "not allowed to snapshot non-root branch")
+	}
+
+	var updateSchedule postgres.SnapshotSchedule
+	if len(req.Body) > 0 {
+		if err := json.Unmarshal(req.Body, &updateSchedule); err != nil {
+			return Response{
+				StatusCode: 400,
+				Body:       fmt.Sprintf("cannot unmarshal request body: %v", err),
+			}
+		}
+	}
+
+	schedule := postgres.SnapshotSchedule{
+		Name:     name,
+		Schedule: updateSchedule.Schedule,
+	}
+	s.PostgresSnapshotSchedules[name] = schedule
+
+	return Response{
+		Body: s.createOperationLocked(name, schedule),
 	}
 }
 
@@ -587,8 +678,7 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 		endpoint.Status.Disabled = endpoint.Spec.Disabled
 	}
 
-	// Clear spec - API only returns status
-	endpoint.Spec = nil
+	endpoint.Spec = echoedSpec[postgres.EndpointSpec](nil, req.Body, "", endpointOneofGroups)
 
 	s.PostgresEndpoints[name] = endpoint
 
@@ -654,7 +744,288 @@ func (s *FakeWorkspace) PostgresEndpointList(parent string) Response {
 }
 
 // PostgresEndpointUpdate updates a postgres endpoint.
+// The update_mask paths each postgres Update accepts, as probed against the real
+// API. The backend rejects anything else with 400, most notably the members of a
+// oneof: it masks them together under the group name and refuses the individual
+// field names. Without these lists the fake accepts any mask and hides that class
+// of bug until a cloud run.
+var endpointUpdateMaskPaths = []string{
+	// The Terraform provider masks the whole spec and sends every field in the
+	// body; the API accepts that.
+	"spec",
+
+	"spec.autoscaling_limit_max_cu",
+	"spec.autoscaling_limit_min_cu",
+	"spec.disabled",
+	"spec.group.enable_readable_secondaries",
+	"spec.group.max",
+	"spec.group.min",
+
+	// A message is maskable on its own, which is how a bundle that adds a whole
+	// settings block reaches the API. Probed on a real endpoint 2026-08-31: both
+	// spec.settings and spec.settings.pg_settings get past mask validation.
+	"spec.settings",
+	"spec.settings.pg_settings",
+
+	"spec.suspension",
+}
+
+var branchUpdateMaskPaths = []string{
+	// The Terraform provider masks the whole spec.
+	"spec",
+
+	"spec.is_protected",
+
+	// expire_time, no_expiry and ttl are three sides of one oneof.
+	"spec.expiration",
+}
+
+var projectUpdateMaskPaths = []string{
+	// The Terraform provider masks the whole spec plus both initial_* specs.
+	"spec",
+	"initial_branch_spec",
+	"initial_endpoint_spec",
+
+	"spec.budget_policy_id",
+	"spec.custom_tags",
+	"spec.default_branch",
+	"spec.default_endpoint_settings",
+	"spec.default_endpoint_settings.autoscaling_limit_max_cu",
+	"spec.default_endpoint_settings.autoscaling_limit_min_cu",
+	"spec.default_endpoint_settings.pg_settings",
+	"spec.display_name",
+	"spec.enable_pg_native_login",
+	"spec.history_retention_duration",
+
+	// default_endpoint_settings.no_suspension and .suspend_timeout_duration are
+	// two sides of one oneof.
+	"spec.default_endpoint_settings.suspension",
+}
+
+// The oneof groups under each spec, mapped to the body fields that can populate them.
+// A mask that names a message expands to the oneof groups beneath it, and each of those
+// must be populated in the request body, even though a plain optional field beneath the
+// same message may be omitted. Probed against a real workspace on 2026-08-31:
+// update_mask=spec.default_endpoint_settings with a body carrying only the autoscaling
+// limits is rejected with "Field 'spec.default_endpoint_settings.suspension' is in
+// update_mask but not provided in request", while the equally absent pg_settings under
+// the same message is tolerated.
+var endpointOneofGroups = map[string][]string{
+	"spec.suspension": {"spec.no_suspension", "spec.suspend_timeout_duration"},
+}
+
+var branchOneofGroups = map[string][]string{
+	"spec.expiration": {"spec.expire_time", "spec.no_expiry", "spec.ttl"},
+}
+
+var projectOneofGroups = map[string][]string{
+	"spec.default_endpoint_settings.suspension": {
+		"spec.default_endpoint_settings.no_suspension",
+		"spec.default_endpoint_settings.suspend_timeout_duration",
+	},
+}
+
+// unpopulatedOneofGroup returns the first oneof group the mask covers but the body does
+// not populate.
+//
+// Only two mask shapes are known to require a group: the group itself, and the nested
+// message directly enclosing it. Masking the top-level spec does not, at either depth.
+// All three were probed against a real workspace on 2026-08-31:
+//
+//	spec.default_endpoint_settings           rejects a body without a suspension field
+//	spec (project, one level above that)     accepts it
+//	spec (endpoint, suspension right below)  accepts it
+//
+// So the rule is not "every group under the mask" and not "every group one level under
+// the mask" either. Rather than guess at the real shape, this only reproduces what was
+// measured; widen it when there is a probe to back the wider rule.
+func unpopulatedOneofGroup(mask string, body map[string]any, groups map[string][]string) string {
+	for group, members := range groups {
+		if !maskCovers(mask, group) {
+			continue
+		}
+		populated := false
+		for _, member := range members {
+			if bodyHasPath(body, strings.Split(member, ".")) {
+				populated = true
+				break
+			}
+		}
+		if !populated {
+			return group
+		}
+	}
+	return ""
+}
+
+func maskCovers(mask, path string) bool {
+	for entry := range strings.SplitSeq(mask, ",") {
+		entry = strings.TrimSpace(entry)
+		// A nested message only: masking the top-level spec does not pull in groups.
+		if entry == path || (entry == parentPath(path) && strings.Contains(entry, ".")) {
+			return true
+		}
+	}
+	return false
+}
+
+// parentPath returns path with its last segment removed, or "" when it has only one.
+func parentPath(path string) string {
+	before, _, ok := strings.CutLast(path, ".")
+	if !ok {
+		return ""
+	}
+	return before
+}
+
+// missingMaskedField returns the first update_mask path the API would reject
+// because the mask names it but the request body carries no value for it, which is
+// how a removal from bundle config reaches the API. Verified against a real
+// workspace: "Field 'spec.history_retention_duration' is in update_mask but not
+// provided in request".
+func missingMaskedField(req Request, oneofGroups map[string][]string) string {
+	mask := req.URL.Query().Get("update_mask")
+	if mask == "" || len(req.Body) == 0 {
+		return ""
+	}
+	var body map[string]any
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return ""
+	}
+	for path := range strings.SplitSeq(mask, ",") {
+		path = strings.TrimSpace(path)
+		if _, ok := oneofGroups[path]; ok {
+			// A group is not a body field of its own; a member populates it instead, which
+			// unpopulatedOneofGroup checks.
+			continue
+		}
+		parts := strings.Split(path, ".")
+		if path == "" || path == "*" || len(parts) < 2 {
+			// A whole message the request omits is tolerated: the Terraform provider
+			// masks initial_branch_spec and initial_endpoint_spec without sending
+			// either, and the API accepts that.
+			continue
+		}
+		// Only a field whose parent the request does carry must itself be present.
+		if bodyHasPath(body, parts[:len(parts)-1]) && !bodyHasPath(body, parts) {
+			return path
+		}
+	}
+	return ""
+}
+
+func bodyHasPath(node any, parts []string) bool {
+	for _, part := range parts {
+		m, ok := node.(map[string]any)
+		if !ok {
+			return false
+		}
+		node, ok = m[part]
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func missingMaskedFieldResponse(path string) Response {
+	return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Field '%s' is in update_mask but not provided in request", path))
+}
+
+// validateUpdateMask mirrors the API's rejection of unknown update_mask paths.
+// Returns nil when every path is accepted.
+func validateUpdateMask(req Request, allowed []string, oneofGroups map[string][]string) *Response {
+	mask := req.URL.Query().Get("update_mask")
+	if mask == "" {
+		return nil
+	}
+	wildcard := false
+	for path := range strings.SplitSeq(mask, ",") {
+		path = strings.TrimSpace(path)
+		if path == "*" {
+			// The API accepts the wildcard, then requires every field populated;
+			// see wildcardMissingField.
+			wildcard = true
+			continue
+		}
+		if path == "" || slices.Contains(allowed, path) {
+			continue
+		}
+		resp := postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown field path in update_mask: '%s'", path))
+		return &resp
+	}
+	var body map[string]any
+	_ = json.Unmarshal(req.Body, &body)
+	if wildcard {
+		if path := wildcardMissingField(body, allowed, oneofGroups); path != "" {
+			resp := missingMaskedFieldResponse(path)
+			return &resp
+		}
+		return nil
+	}
+	// An unknown path is reported ahead of a missing one, matching the API.
+	if path := missingMaskedField(req, oneofGroups); path != "" {
+		resp := missingMaskedFieldResponse(path)
+		return &resp
+	}
+	if group := unpopulatedOneofGroup(mask, body, oneofGroups); group != "" {
+		resp := missingMaskedFieldResponse(group)
+		return &resp
+	}
+	return nil
+}
+
+// wildcardMissingField returns the first spec field that update_mask=* requires but the
+// body does not carry. The wildcard expands to every settable leaf, and — unlike a bare
+// message mask — the API then demands each one be present (probed against a real
+// workspace: * with a create-shaped body is rejected field by field). The required set is
+// the leaf paths of `allowed`: an entry with no more-specific entry beneath it, a oneof
+// group counting as satisfied by any of its members.
+func wildcardMissingField(body map[string]any, allowed []string, oneofGroups map[string][]string) string {
+	var required []string
+	for _, p := range allowed {
+		if !strings.HasPrefix(p, "spec.") {
+			// "spec" itself and the initial_* specs are not spec leaves.
+			continue
+		}
+		isParent := false
+		for _, q := range allowed {
+			if q != p && strings.HasPrefix(q, p+".") {
+				isParent = true
+				break
+			}
+		}
+		if !isParent {
+			required = append(required, p)
+		}
+	}
+	slices.Sort(required)
+	for _, p := range required {
+		if members, ok := oneofGroups[p]; ok {
+			satisfied := false
+			for _, m := range members {
+				if bodyHasPath(body, strings.Split(m, ".")) {
+					satisfied = true
+					break
+				}
+			}
+			if !satisfied {
+				return p
+			}
+			continue
+		}
+		if !bodyHasPath(body, strings.Split(p, ".")) {
+			return p
+		}
+	}
+	return ""
+}
+
 func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Response {
+	if resp := validateUpdateMask(req, endpointUpdateMaskPaths, endpointOneofGroups); resp != nil {
+		return *resp
+	}
+
 	defer s.LockUnlock()()
 
 	endpoint, exists := s.PostgresEndpoints[name]
@@ -689,6 +1060,7 @@ func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Respons
 		endpoint.Status.Disabled = updateEndpoint.Spec.Disabled
 	}
 
+	endpoint.Spec = echoedSpec(endpoint.Spec, req.Body, req.URL.Query().Get("update_mask"), endpointOneofGroups)
 	endpoint.UpdateTime = nowTime()
 	s.PostgresEndpoints[name] = endpoint
 
@@ -775,7 +1147,7 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 		}
 		existing.UpdateTime = now
 		existing.Status = status
-		existing.Spec = nil
+		existing.Spec = echoedSpec[postgres.DatabaseDatabaseSpec](nil, req.Body, "", nil)
 		s.PostgresDatabases[name] = existing
 
 		return Response{
@@ -789,14 +1161,14 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 	database.CreateTime = now
 	database.UpdateTime = now
 
-	// Mirror spec onto status; the real API only echoes Status on GET.
+	// Mirror spec onto status.
 	status := &postgres.DatabaseDatabaseStatus{
 		DatabaseId:       databaseID,
 		PostgresDatabase: database.Spec.PostgresDatabase,
 		Role:             database.Spec.Role,
 	}
 	database.Status = status
-	database.Spec = nil
+	database.Spec = echoedSpec[postgres.DatabaseDatabaseSpec](nil, req.Body, "", nil)
 
 	s.PostgresDatabases[name] = database
 
@@ -892,6 +1264,7 @@ func (s *FakeWorkspace) PostgresDatabaseUpdate(req Request, name string) Respons
 		database.Status.DatabaseId = databaseID
 	}
 
+	database.Spec = echoedSpec(database.Spec, req.Body, req.URL.Query().Get("update_mask"), nil)
 	database.UpdateTime = nowTime()
 	s.PostgresDatabases[name] = database
 
@@ -901,7 +1274,7 @@ func (s *FakeWorkspace) PostgresDatabaseUpdate(req Request, name string) Respons
 }
 
 // databaseStatusFromSpec mirrors the real Postgres Database server's behavior of
-// echoing the spec onto Status while leaving Spec=nil on GET responses.
+// echoing the spec onto Status.
 func databaseStatusFromSpec(spec *postgres.DatabaseDatabaseSpec) *postgres.DatabaseDatabaseStatus {
 	status := &postgres.DatabaseDatabaseStatus{}
 	if spec == nil {
@@ -944,6 +1317,264 @@ func (s *FakeWorkspace) PostgresDatabaseDelete(name string) Response {
 	}
 
 	delete(s.PostgresDatabases, name)
+	// The Data API is a sub-resource of the database and goes away with it.
+	delete(s.PostgresDataApis, name+dataApiSuffix)
+
+	return Response{
+		Body: s.createOperationLocked(name, nil),
+	}
+}
+
+// dataApiSuffix is the final segment of a Data API's resource name:
+// "projects/{project_id}/branches/{branch_id}/databases/{database_id}/data-api".
+const dataApiSuffix = "/data-api"
+
+// dataApiUpdateMaskPaths is the update_mask the fake accepts: the whole spec,
+// which is what the CLI sends. The real API also accepts leaf paths, which reset
+// an omitted field instead of keeping it; the CLI never sends them, so the fake
+// does not model them.
+var dataApiUpdateMaskPaths = []string{"spec"}
+
+// dataApiNotEnabledMessage is the message the real API answers a get, update, or
+// delete with when the database's Data API is not enabled.
+const dataApiNotEnabledMessage = "Data API is not enabled for this database"
+
+// dataApiNotEnabledResponse is the 404 the real API returns for a Data API that
+// is not enabled.
+func dataApiNotEnabledResponse() Response {
+	return postgresErrorResponse(404, "NOT_FOUND", dataApiNotEnabledMessage)
+}
+
+// readWriteEndpointLocked returns the read-write endpoint of a branch (caller
+// must hold lock).
+func (s *FakeWorkspace) readWriteEndpointLocked(branchName string) (postgres.Endpoint, bool) {
+	prefix := branchName + "/endpoints/"
+	for name, endpoint := range s.PostgresEndpoints {
+		if strings.HasPrefix(name, prefix) && endpoint.Status != nil && endpoint.Status.EndpointType == postgres.EndpointTypeEndpointTypeReadWrite {
+			return endpoint, true
+		}
+	}
+	return postgres.Endpoint{}, false
+}
+
+// withDataApiURLLocked returns the Data API with status.url set the way the real
+// API reports it: https://{read-write endpoint host}/api/2.0/workspace/{workspace
+// ID}/rest/{Postgres database name}. It is derived from the current endpoint and
+// database on every response rather than stored. The caller must hold the lock
+// and have passed dataApiPreconditionLocked.
+func (s *FakeWorkspace) withDataApiURLLocked(dataApi postgres.DataApi) postgres.DataApi {
+	branchName, _, _ := strings.Cut(dataApi.Parent, "/databases/")
+	endpoint, _ := s.readWriteEndpointLocked(branchName)
+	database := s.PostgresDatabases[dataApi.Parent]
+
+	status := *dataApi.Status
+	status.Url = fmt.Sprintf("https://%s/api/2.0/workspace/%d/rest/%s", endpoint.Status.Hosts.Host, TestWorkspaceID, database.Status.PostgresDatabase)
+	dataApi.Status = &status
+	return dataApi
+}
+
+// dataApiPreconditionLocked returns the error the API answers a Data API create,
+// get, or update with when its database is missing (404) or the database's
+// branch has no read-write endpoint (400), which the backend requires to serve
+// the Data API. Returns nil when the request may proceed (caller must hold lock).
+func (s *FakeWorkspace) dataApiPreconditionLocked(databaseName string) *Response {
+	// Project and branch deletion do not cascade to databases in this fake, so
+	// check the ancestors first, as PostgresDatabaseGet does.
+	branchName, _, _ := strings.Cut(databaseName, "/databases/")
+	projectName, _, _ := strings.Cut(branchName, "/branches/")
+	if _, exists := s.PostgresProjects[projectName]; !exists {
+		resp := postgresNotFoundResponse("project")
+		return &resp
+	}
+	if _, exists := s.PostgresBranches[branchName]; !exists {
+		resp := postgresNotFoundResponse("branch")
+		return &resp
+	}
+	if _, exists := s.PostgresDatabases[databaseName]; !exists {
+		resp := postgresNotFoundResponse("database")
+		return &resp
+	}
+	if _, ok := s.readWriteEndpointLocked(branchName); !ok {
+		resp := postgresErrorResponse(400, "BAD_REQUEST", "Data API requires a read-write endpoint on branch "+branchName)
+		return &resp
+	}
+	return nil
+}
+
+// dataApiDefaultStatus is the status the real API reports right after enabling
+// the Data API with only db_schemas set: the server defaults, which the status
+// echoes because it reports every setting in effect.
+func dataApiDefaultStatus() *postgres.DataApiDataApiStatus {
+	return &postgres.DataApiDataApiStatus{
+		AvailableSchemas:         []string{"public"},
+		DbAggregatesEnabled:      true,
+		DbSchemas:                []string{"public"},
+		JwtRoleClaimKey:          ".sub",
+		OpenapiMode:              postgres.OpenApiModeOpenApiModeDisabled,
+		ServerCorsAllowedOrigins: []string{"none"},
+	}
+}
+
+// applyDataApiSpec returns the status after applying the fields the spec sets,
+// the way the real API applies a create or an update_mask=spec update: a field
+// the request omits keeps its current value.
+func applyDataApiSpec(current *postgres.DataApiDataApiStatus, spec *postgres.DataApiDataApiSpec) *postgres.DataApiDataApiStatus {
+	status := *current
+	status.ForceSendFields = slices.Clone(current.ForceSendFields)
+	if spec == nil {
+		return &status
+	}
+	applyDataApiBool(&status, spec, "DbAggregatesEnabled", &status.DbAggregatesEnabled, spec.DbAggregatesEnabled)
+	applyDataApiBool(&status, spec, "ServerTimingEnabled", &status.ServerTimingEnabled, spec.ServerTimingEnabled)
+	if spec.DbExtraSearchPath != nil {
+		status.DbExtraSearchPath = spec.DbExtraSearchPath
+	}
+	if spec.DbMaxRows != 0 {
+		status.DbMaxRows = spec.DbMaxRows
+	}
+	if spec.DbSchemas != nil {
+		status.DbSchemas = spec.DbSchemas
+	}
+	if spec.JwtCacheMaxLifetime != nil {
+		status.JwtCacheMaxLifetime = spec.JwtCacheMaxLifetime
+	}
+	if spec.JwtRoleClaimKey != "" {
+		status.JwtRoleClaimKey = spec.JwtRoleClaimKey
+	}
+	if spec.OpenapiMode != "" {
+		status.OpenapiMode = spec.OpenapiMode
+	}
+	if spec.ServerCorsAllowedOrigins != nil {
+		status.ServerCorsAllowedOrigins = spec.ServerCorsAllowedOrigins
+	}
+	return &status
+}
+
+// applyDataApiBool sets a bool status field when the spec sets it. A false sent
+// explicitly is recorded in the spec's ForceSendFields, so it counts as set. Once
+// set, the real API reports the bool even when it is false, so the status forces
+// it too; a bool that was never set and is false is omitted.
+func applyDataApiBool(status *postgres.DataApiDataApiStatus, spec *postgres.DataApiDataApiSpec, field string, dst *bool, value bool) {
+	if !value && !slices.Contains(spec.ForceSendFields, field) {
+		return
+	}
+	*dst = value
+	if !slices.Contains(status.ForceSendFields, field) {
+		status.ForceSendFields = append(status.ForceSendFields, field)
+	}
+}
+
+// PostgresDataApiCreate enables the Data API on a database. At most one Data API
+// exists per database, so a second create returns ALREADY_EXISTS.
+func (s *FakeWorkspace) PostgresDataApiCreate(req Request, parent string) Response {
+	defer s.LockUnlock()()
+
+	if errResp := s.dataApiPreconditionLocked(parent); errResp != nil {
+		return *errResp
+	}
+
+	name := parent + dataApiSuffix
+	if _, exists := s.PostgresDataApis[name]; exists {
+		return postgresErrorResponse(409, "ALREADY_EXISTS", "Data API is already enabled for this database")
+	}
+
+	var dataApi postgres.DataApi
+	if len(req.Body) > 0 {
+		if err := json.Unmarshal(req.Body, &dataApi); err != nil {
+			return Response{
+				StatusCode: 400,
+				Body:       fmt.Sprintf("cannot unmarshal request body: %v", err),
+			}
+		}
+	}
+
+	// The real API rejects enabling the Data API with an empty spec. A field sent
+	// explicitly with its zero value is recorded in ForceSendFields, so it counts.
+	if dataApi.Spec == nil || reflect.ValueOf(*dataApi.Spec).IsZero() {
+		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!")
+	}
+
+	now := nowTime()
+	dataApi.Name = name
+	dataApi.Parent = parent
+	dataApi.CreateTime = now
+	dataApi.UpdateTime = now
+	dataApi.Status = applyDataApiSpec(dataApiDefaultStatus(), dataApi.Spec)
+	// spec is INPUT_ONLY: GET only returns status.
+	dataApi.Spec = nil
+
+	s.PostgresDataApis[name] = dataApi
+
+	return Response{
+		Body: s.createOperationLocked(name, s.withDataApiURLLocked(dataApi)),
+	}
+}
+
+// PostgresDataApiGet retrieves the Data API of a database.
+func (s *FakeWorkspace) PostgresDataApiGet(name string) Response {
+	defer s.LockUnlock()()
+
+	if errResp := s.dataApiPreconditionLocked(strings.TrimSuffix(name, dataApiSuffix)); errResp != nil {
+		return *errResp
+	}
+
+	dataApi, exists := s.PostgresDataApis[name]
+	if !exists {
+		return dataApiNotEnabledResponse()
+	}
+
+	return Response{
+		Body: s.withDataApiURLLocked(dataApi),
+	}
+}
+
+// PostgresDataApiUpdate updates the Data API configuration of a database.
+func (s *FakeWorkspace) PostgresDataApiUpdate(req Request, name string) Response {
+	if resp := validateUpdateMask(req, dataApiUpdateMaskPaths, nil); resp != nil {
+		return *resp
+	}
+
+	defer s.LockUnlock()()
+
+	if errResp := s.dataApiPreconditionLocked(strings.TrimSuffix(name, dataApiSuffix)); errResp != nil {
+		return *errResp
+	}
+
+	dataApi, exists := s.PostgresDataApis[name]
+	if !exists {
+		return dataApiNotEnabledResponse()
+	}
+
+	var updateDataApi postgres.DataApi
+	if len(req.Body) > 0 {
+		if err := json.Unmarshal(req.Body, &updateDataApi); err != nil {
+			return Response{
+				StatusCode: 400,
+				Body:       fmt.Sprintf("cannot unmarshal request body: %v", err),
+			}
+		}
+	}
+
+	// The "spec" mask keeps the current value of a field the request omits.
+	dataApi.Status = applyDataApiSpec(dataApi.Status, updateDataApi.Spec)
+	dataApi.UpdateTime = nowTime()
+	s.PostgresDataApis[name] = dataApi
+
+	return Response{
+		Body: s.createOperationLocked(name, s.withDataApiURLLocked(dataApi)),
+	}
+}
+
+// PostgresDataApiDelete disables the Data API of a database. The database and
+// its data are not affected.
+func (s *FakeWorkspace) PostgresDataApiDelete(name string) Response {
+	defer s.LockUnlock()()
+
+	if _, exists := s.PostgresDataApis[name]; !exists {
+		return dataApiNotEnabledResponse()
+	}
+
+	delete(s.PostgresDataApis, name)
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),
@@ -973,7 +1604,7 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	name := "catalogs/" + catalogID
 
 	if _, exists := s.PostgresCatalogs[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "catalog with such id already exists")
+		return postgresErrorResponse(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
 	}
 
 	now := nowTime()
@@ -1031,8 +1662,7 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 var roleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{3,62}$`)
 
 // roleStatusFromSpec mirrors the real Postgres Role server's behavior of echoing
-// the spec onto Status (plus default-deriving fields the user did not specify)
-// while leaving Spec=nil on GET responses.
+// the spec onto Status (plus default-deriving fields the user did not specify).
 func roleStatusFromSpec(spec *postgres.RoleRoleSpec) *postgres.RoleRoleStatus {
 	status := &postgres.RoleRoleStatus{}
 	if spec == nil {
@@ -1120,7 +1750,7 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 		existing.UpdateTime = now
 		existing.Status = roleStatusFromSpec(role.Spec)
 		existing.Status.RoleId = roleID
-		existing.Spec = nil
+		existing.Spec = echoedSpec[postgres.RoleRoleSpec](nil, req.Body, "", nil, roleInputOnlySpecFields...)
 		s.PostgresRoles[name] = existing
 
 		return Response{
@@ -1136,7 +1766,7 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 
 	role.Status = roleStatusFromSpec(role.Spec)
 	role.Status.RoleId = roleID
-	role.Spec = nil
+	role.Spec = echoedSpec[postgres.RoleRoleSpec](nil, req.Body, "", nil, roleInputOnlySpecFields...)
 
 	s.PostgresRoles[name] = role
 
@@ -1235,6 +1865,7 @@ func (s *FakeWorkspace) PostgresRoleUpdate(req Request, name string) Response {
 		role.Status.RoleId = roleID
 	}
 
+	role.Spec = echoedSpec(role.Spec, req.Body, req.URL.Query().Get("update_mask"), nil, roleInputOnlySpecFields...)
 	role.UpdateTime = nowTime()
 	s.PostgresRoles[name] = role
 
@@ -1322,6 +1953,10 @@ func (s *FakeWorkspace) createOperationLocked(resourceName string, response any)
 		resourceType = "Catalog"
 	case strings.HasPrefix(resourceName, "synced_tables/"):
 		resourceType = "SyncedTable"
+	case strings.HasSuffix(resourceName, "/snapshot-schedule"):
+		resourceType = "SnapshotSchedule"
+	case strings.HasSuffix(resourceName, dataApiSuffix):
+		resourceType = "DataApi"
 	case strings.Contains(resourceName, "/endpoints/"):
 		resourceType = "Endpoint"
 	case strings.Contains(resourceName, "/databases/"):
@@ -1399,14 +2034,32 @@ func (s *FakeWorkspace) PostgresSyncedTableGet(name string) Response {
 	return Response{Body: table}
 }
 
-// PostgresSyncedTableDelete deletes a postgres synced table.
+// PostgresSyncedTableDelete deletes a postgres synced table. When the workspace
+// simulates eventual consistency, deletion is asynchronous and slow: the record is
+// not removed but left in DELETING, so GET keeps returning it and a create for the
+// same name keeps hitting 409 — the stuck-teardown race WaitAfterDelete waits out.
+// Otherwise (the default, and terraform, which recreates without polling) it is
+// removed immediately.
 func (s *FakeWorkspace) PostgresSyncedTableDelete(name string) Response {
 	defer s.LockUnlock()()
 
-	if _, exists := s.PostgresSyncedTables[name]; !exists {
+	table, exists := s.PostgresSyncedTables[name]
+	if !exists {
 		return postgresNotFoundResponse("synced table")
 	}
-	delete(s.PostgresSyncedTables, name)
+
+	if !s.eventualConsistency {
+		delete(s.PostgresSyncedTables, name)
+		return Response{Body: s.createOperationLocked(name, nil)}
+	}
+
+	if table.Status == nil {
+		table.Status = &postgres.SyncedTableSyncedTableStatus{}
+	}
+	table.Status.DetailedState = postgres.SyncedTableStateSyncedTableOffline
+	table.Status.UnityCatalogProvisioningState = postgres.ProvisioningInfoStateDeleting
+	s.PostgresSyncedTables[name] = table
+
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 

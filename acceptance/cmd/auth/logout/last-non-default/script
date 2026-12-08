@@ -1,25 +1,17 @@
 sethome "./home"
 
-cat > "./home/.databrickscfg" <<EOF
-; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
-[DEFAULT]
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
 
-; The only non-default profile
-[only-profile]
-host = ${DATABRICKS_HOST}
-auth_type = databricks-cli
-EOF
-
-title "Initial config\n"
+title "Initial config"
 cat "./home/.databrickscfg"
 
 title "Delete the only non-default profile"
 trace $CLI auth logout --profile only-profile --auto-approve --delete
 
-title "Backup file should exist\n"
+title "Backup file should exist"
 assert_backup_exists
 
-title "Config after logout — DEFAULT section with comment should remain\n"
+title "Config after logout — DEFAULT section with comment should remain"
 cat "./home/.databrickscfg"
 
 cp "./home/.databrickscfg" "./out.databrickscfg"

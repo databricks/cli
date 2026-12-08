@@ -3,6 +3,7 @@
 package warehouses
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,27 +22,37 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "warehouses",
-		Short: `A SQL warehouse is a compute resource that lets you run SQL commands on data objects within Databricks SQL.`,
-		Long: `A SQL warehouse is a compute resource that lets you run SQL commands on data
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "warehouses",
+	Short:   `A SQL warehouse is a compute resource that lets you run SQL commands on data objects within Databricks SQL.`,
+	GroupID: "sql",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `A SQL warehouse is a compute resource that lets you run SQL commands on data
   objects within Databricks SQL. Compute resources are infrastructure resources
-  that provide processing capabilities in the cloud.`,
-		GroupID: "sql",
-		RunE:    root.ReportUnknownSubcommand,
+  that provide processing capabilities in the cloud.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateDefaultWarehouseOverride())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[sql.CreateWarehouseRequest](createCmd)
+	cmd.AddCommand(createCmd)
+	createDefaultWarehouseOverrideCmd := newCreateDefaultWarehouseOverride()
+	root.RegisterGenerateSkeleton[sql.DefaultWarehouseOverride](createDefaultWarehouseOverrideCmd)
+	cmd.AddCommand(createDefaultWarehouseOverrideCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newDeleteDefaultWarehouseOverride())
-	cmd.AddCommand(newEdit())
+	editCmd := newEdit()
+	root.RegisterGenerateSkeleton[sql.EditWarehouseRequest](editCmd)
+	cmd.AddCommand(editCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetDefaultWarehouseOverride())
 	cmd.AddCommand(newGetPermissionLevels())
@@ -49,19 +60,25 @@ func New() *cobra.Command {
 	cmd.AddCommand(newGetWorkspaceWarehouseConfig())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListDefaultWarehouseOverrides())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newSetWorkspaceWarehouseConfig())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[sql.WarehousePermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	setWorkspaceWarehouseConfigCmd := newSetWorkspaceWarehouseConfig()
+	root.RegisterGenerateSkeleton[sql.SetWorkspaceWarehouseConfigRequest](setWorkspaceWarehouseConfigCmd)
+	cmd.AddCommand(setWorkspaceWarehouseConfigCmd)
 	cmd.AddCommand(newStart())
 	cmd.AddCommand(newStop())
-	cmd.AddCommand(newUpdateDefaultWarehouseOverride())
-	cmd.AddCommand(newUpdatePermissions())
+	updateDefaultWarehouseOverrideCmd := newUpdateDefaultWarehouseOverride()
+	root.RegisterGenerateSkeleton[sql.DefaultWarehouseOverride](updateDefaultWarehouseOverrideCmd)
+	cmd.AddCommand(updateDefaultWarehouseOverrideCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[sql.WarehousePermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -90,16 +107,19 @@ func newCreate() *cobra.Command {
 	cmd.Flags().IntVar(&createReq.AutoStopMins, "auto-stop-mins", createReq.AutoStopMins, `The amount of time in minutes that a SQL warehouse must be idle (i.e., no RUNNING queries) before it is automatically stopped.`)
 	// TODO: complex arg: channel
 	cmd.Flags().StringVar(&createReq.ClusterSize, "cluster-size", createReq.ClusterSize, `Size of the clusters allocated for this warehouse.`)
-	cmd.Flags().StringVar(&createReq.CreatorName, "creator-name", createReq.CreatorName, `warehouse creator name.`)
+	cmd.Flags().StringVar(&createReq.CreatorName, "creator-name", createReq.CreatorName, `Name of the user who created the warehouse.`)
 	cmd.Flags().BoolVar(&createReq.EnablePhoton, "enable-photon", createReq.EnablePhoton, `Configures whether the warehouse should use Photon optimized clusters.`)
 	cmd.Flags().BoolVar(&createReq.EnableServerlessCompute, "enable-serverless-compute", createReq.EnableServerlessCompute, `Configures whether the warehouse should use serverless compute.`)
 	cmd.Flags().StringVar(&createReq.InstanceProfileArn, "instance-profile-arn", createReq.InstanceProfileArn, `Deprecated.`)
+	cmd.Flags().IntVar(&createReq.MaxDbu, "max-dbu", createReq.MaxDbu, `Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour.`)
 	cmd.Flags().IntVar(&createReq.MaxNumClusters, "max-num-clusters", createReq.MaxNumClusters, `Maximum number of clusters that the autoscaler will create to handle concurrent queries.`)
 	cmd.Flags().IntVar(&createReq.MinNumClusters, "min-num-clusters", createReq.MinNumClusters, `Minimum number of available clusters that will be maintained for this SQL warehouse.`)
-	cmd.Flags().StringVar(&createReq.Name, "name", createReq.Name, `Logical name for the cluster.`)
-	cmd.Flags().Var(&createReq.SpotInstancePolicy, "spot-instance-policy", `Configurations whether the endpoint should use spot instances. Supported values: [COST_OPTIMIZED, POLICY_UNSPECIFIED, RELIABILITY_OPTIMIZED]`)
+	cmd.Flags().StringVar(&createReq.Name, "name", createReq.Name, `Logical name for the warehouse.`)
+	cmd.Flags().Float64Var(&createReq.ReydenClusterSizeMultiplier, "reyden-cluster-size-multiplier", createReq.ReydenClusterSizeMultiplier, `Cluster size multiplier for Reyden warehouses.`)
+	cmd.Flags().Var(&createReq.SpotInstancePolicy, "spot-instance-policy", `Configures whether the warehouse should use spot instances. Supported values: [COST_OPTIMIZED, POLICY_UNSPECIFIED, RELIABILITY_OPTIMIZED]`)
+	cmd.Flags().IntVar(&createReq.StatementTimeout, "statement-timeout", createReq.StatementTimeout, `Maximum time in seconds that a statement can run on this warehouse before it is cancelled.`)
 	// TODO: complex arg: tags
-	cmd.Flags().Var(&createReq.WarehouseType, "warehouse-type", `Warehouse type: PRO or CLASSIC. Supported values: [CLASSIC, PRO, TYPE_UNSPECIFIED]`)
+	cmd.Flags().Var(&createReq.WarehouseType, "warehouse-type", `Warehouse type: PRO, CLASSIC, or REALTIME. Supported values: [CLASSIC, PRO, REALTIME, TYPE_UNSPECIFIED]`)
 
 	cmd.Use = "create"
 	cmd.Short = `Create a warehouse.`
@@ -169,10 +189,6 @@ func newCreate() *cobra.Command {
 		fn(cmd, &createReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
-
 	return cmd
 }
 
@@ -195,7 +211,7 @@ func newCreateDefaultWarehouseOverride() *cobra.Command {
 	cmd.Flags().Var(&createDefaultWarehouseOverrideJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, "name", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, `The resource name of the default warehouse override.`)
-	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The specific warehouse ID when type is CUSTOM.`)
+	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The ID of the SQL warehouse to preselect when type is CUSTOM.`)
 
 	cmd.Use = "create-default-warehouse-override DEFAULT_WAREHOUSE_OVERRIDE_ID TYPE"
 	cmd.Short = `*Beta* Create default warehouse override.`
@@ -204,7 +220,8 @@ func newCreateDefaultWarehouseOverride() *cobra.Command {
 Create default warehouse override.
 
   Creates a new default warehouse override for a user. Users can create their
-  own override. Admins can create overrides for any user.
+  own override. Admins can create overrides for any user. If the user already
+  has an override, the request fails with ALREADY_EXISTS.
 
   Arguments:
     DEFAULT_WAREHOUSE_OVERRIDE_ID: Required. The ID to use for the override, which will become the final
@@ -271,10 +288,6 @@ Create default warehouse override.
 	for _, fn := range createDefaultWarehouseOverrideOverrides {
 		fn(cmd, &createDefaultWarehouseOverrideReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createDefaultWarehouseOverrideReq.DefaultWarehouseOverride)
 
 	return cmd
 }
@@ -452,16 +465,19 @@ func newEdit() *cobra.Command {
 	cmd.Flags().IntVar(&editReq.AutoStopMins, "auto-stop-mins", editReq.AutoStopMins, `The amount of time in minutes that a SQL warehouse must be idle (i.e., no RUNNING queries) before it is automatically stopped.`)
 	// TODO: complex arg: channel
 	cmd.Flags().StringVar(&editReq.ClusterSize, "cluster-size", editReq.ClusterSize, `Size of the clusters allocated for this warehouse.`)
-	cmd.Flags().StringVar(&editReq.CreatorName, "creator-name", editReq.CreatorName, `warehouse creator name.`)
+	cmd.Flags().StringVar(&editReq.CreatorName, "creator-name", editReq.CreatorName, `Name of the user who created the warehouse.`)
 	cmd.Flags().BoolVar(&editReq.EnablePhoton, "enable-photon", editReq.EnablePhoton, `Configures whether the warehouse should use Photon optimized clusters.`)
 	cmd.Flags().BoolVar(&editReq.EnableServerlessCompute, "enable-serverless-compute", editReq.EnableServerlessCompute, `Configures whether the warehouse should use serverless compute.`)
 	cmd.Flags().StringVar(&editReq.InstanceProfileArn, "instance-profile-arn", editReq.InstanceProfileArn, `Deprecated.`)
+	cmd.Flags().IntVar(&editReq.MaxDbu, "max-dbu", editReq.MaxDbu, `Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour.`)
 	cmd.Flags().IntVar(&editReq.MaxNumClusters, "max-num-clusters", editReq.MaxNumClusters, `Maximum number of clusters that the autoscaler will create to handle concurrent queries.`)
 	cmd.Flags().IntVar(&editReq.MinNumClusters, "min-num-clusters", editReq.MinNumClusters, `Minimum number of available clusters that will be maintained for this SQL warehouse.`)
-	cmd.Flags().StringVar(&editReq.Name, "name", editReq.Name, `Logical name for the cluster.`)
-	cmd.Flags().Var(&editReq.SpotInstancePolicy, "spot-instance-policy", `Configurations whether the endpoint should use spot instances. Supported values: [COST_OPTIMIZED, POLICY_UNSPECIFIED, RELIABILITY_OPTIMIZED]`)
+	cmd.Flags().StringVar(&editReq.Name, "name", editReq.Name, `Logical name for the warehouse.`)
+	cmd.Flags().Float64Var(&editReq.ReydenClusterSizeMultiplier, "reyden-cluster-size-multiplier", editReq.ReydenClusterSizeMultiplier, `Cluster size multiplier for Reyden warehouses.`)
+	cmd.Flags().Var(&editReq.SpotInstancePolicy, "spot-instance-policy", `Configures whether the warehouse should use spot instances. Supported values: [COST_OPTIMIZED, POLICY_UNSPECIFIED, RELIABILITY_OPTIMIZED]`)
+	cmd.Flags().IntVar(&editReq.StatementTimeout, "statement-timeout", editReq.StatementTimeout, `Maximum time in seconds that a statement can run on this warehouse before it is cancelled.`)
 	// TODO: complex arg: tags
-	cmd.Flags().Var(&editReq.WarehouseType, "warehouse-type", `Warehouse type: PRO or CLASSIC. Supported values: [CLASSIC, PRO, TYPE_UNSPECIFIED]`)
+	cmd.Flags().Var(&editReq.WarehouseType, "warehouse-type", `Warehouse type: PRO, CLASSIC, or REALTIME. Supported values: [CLASSIC, PRO, REALTIME, TYPE_UNSPECIFIED]`)
 
 	cmd.Use = "edit ID"
 	cmd.Short = `Update a warehouse.`
@@ -546,10 +562,6 @@ func newEdit() *cobra.Command {
 	for _, fn := range editOverrides {
 		fn(cmd, &editReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &editReq)
 
 	return cmd
 }
@@ -646,8 +658,9 @@ func newGetDefaultWarehouseOverride() *cobra.Command {
 Get default warehouse override.
 
   Returns the default warehouse override for a user. Users can fetch their own
-  override. Admins can fetch overrides for any user. If no override exists, the
-  UI will fallback to the workspace default warehouse.
+  override. Admins can fetch overrides for any user. If the user has no
+  override, the request fails with NOT_FOUND and the workspace default
+  warehouse is used.
 
   Arguments:
     NAME: Required. The resource name of the default warehouse override to retrieve.
@@ -1123,10 +1136,6 @@ func newSetPermissions() *cobra.Command {
 		fn(cmd, &setPermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
-
 	return cmd
 }
 
@@ -1153,7 +1162,7 @@ func newSetWorkspaceWarehouseConfig() *cobra.Command {
 	cmd.Flags().BoolVar(&setWorkspaceWarehouseConfigReq.EnableServerlessCompute, "enable-serverless-compute", setWorkspaceWarehouseConfigReq.EnableServerlessCompute, `Deprecated: only setting this to true is allowed.`)
 	// TODO: array: enabled_warehouse_types
 	// TODO: complex arg: global_param
-	cmd.Flags().StringVar(&setWorkspaceWarehouseConfigReq.GoogleServiceAccount, "google-service-account", setWorkspaceWarehouseConfigReq.GoogleServiceAccount, `GCP only: Google Service Account used to pass to cluster to access Google Cloud Storage.`)
+	cmd.Flags().StringVar(&setWorkspaceWarehouseConfigReq.GoogleServiceAccount, "google-service-account", setWorkspaceWarehouseConfigReq.GoogleServiceAccount, `GCP only: Google service account that the warehouse clusters use to access Google Cloud Storage.`)
 	cmd.Flags().StringVar(&setWorkspaceWarehouseConfigReq.InstanceProfileArn, "instance-profile-arn", setWorkspaceWarehouseConfigReq.InstanceProfileArn, `AWS Only: The instance profile used to pass an IAM role to the SQL warehouses.`)
 	cmd.Flags().Var(&setWorkspaceWarehouseConfigReq.SecurityPolicy, "security-policy", `Security policy for warehouses. Supported values: [DATA_ACCESS_CONTROL, NONE, PASSTHROUGH]`)
 	// TODO: complex arg: sql_configuration_parameters
@@ -1207,10 +1216,6 @@ func newSetWorkspaceWarehouseConfig() *cobra.Command {
 	for _, fn := range setWorkspaceWarehouseConfigOverrides {
 		fn(cmd, &setWorkspaceWarehouseConfigReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setWorkspaceWarehouseConfigReq)
 
 	return cmd
 }
@@ -1425,7 +1430,7 @@ func newUpdateDefaultWarehouseOverride() *cobra.Command {
 
 	cmd.Flags().BoolVar(&updateDefaultWarehouseOverrideReq.AllowMissing, "allow-missing", updateDefaultWarehouseOverrideReq.AllowMissing, `If set to true, and the override is not found, a new override will be created.`)
 	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, "name", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, `The resource name of the default warehouse override.`)
-	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The specific warehouse ID when type is CUSTOM.`)
+	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The ID of the SQL warehouse to preselect when type is CUSTOM.`)
 
 	cmd.Use = "update-default-warehouse-override NAME UPDATE_MASK TYPE"
 	cmd.Short = `*Beta* Update default warehouse override.`
@@ -1434,11 +1439,14 @@ func newUpdateDefaultWarehouseOverride() *cobra.Command {
 Update default warehouse override.
 
   Updates an existing default warehouse override for a user. Users can update
-  their own override. Admins can update overrides for any user.
+  their own override. Admins can update overrides for any user. If the user has
+  no override, the request fails with NOT_FOUND unless allow_missing is
+  true.
 
   Arguments:
     NAME: The resource name of the default warehouse override. Format:
-      default-warehouse-overrides/{default_warehouse_override_id}
+      default-warehouse-overrides/{default_warehouse_override_id} Responses
+      always contain the numeric user ID, even when the request used me.
     UPDATE_MASK: Required. Field mask specifying which fields to update. Only the fields
       specified in the mask will be updated. Use "*" to update all fields. When
       allow_missing is true, this field is ignored and all fields are applied.
@@ -1507,10 +1515,6 @@ Update default warehouse override.
 	for _, fn := range updateDefaultWarehouseOverrideOverrides {
 		fn(cmd, &updateDefaultWarehouseOverrideReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride)
 
 	return cmd
 }
@@ -1600,10 +1604,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }

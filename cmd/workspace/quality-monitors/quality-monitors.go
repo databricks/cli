@@ -3,6 +3,7 @@
 package quality_monitors
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "quality-monitors",
-		Short: `Deprecated: Please use the Data Quality Monitors API instead (REST: /api/data-quality/v1/monitors), which manages both Data Profiling and Anomaly Detection.`,
-		Long: `Deprecated: Please use the Data Quality Monitors API instead (REST:
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "quality-monitors",
+	Short:   `Deprecated: Please use the Data Quality Monitors API instead (REST: /api/data-quality/v1/monitors), which manages both Data Profiling and Anomaly Detection.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Deprecated: Please use the Data Quality Monitors API instead (REST:
   /api/data-quality/v1/monitors), which manages both Data Profiling and Anomaly
   Detection.
 
@@ -32,32 +38,35 @@ func New() *cobra.Command {
   owner of the table (or its parent schema or parent catalog). Viewing the
   dashboard, computed metrics, or monitor configuration only requires the user
   to have **SELECT** privileges on the table (along with **USE_SCHEMA** and
-  **USE_CATALOG**).`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  **USE_CATALOG**).`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCancelRefresh())
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[catalog.CreateMonitor](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetRefresh())
 	cmd.AddCommand(newListRefreshes())
-	cmd.AddCommand(newRegenerateDashboard())
+	regenerateDashboardCmd := newRegenerateDashboard()
+	root.RegisterGenerateSkeleton[catalog.RegenerateDashboardRequest](regenerateDashboardCmd)
+	cmd.AddCommand(regenerateDashboardCmd)
 	cmd.AddCommand(newRunRefresh())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[catalog.UpdateMonitor](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start cancel-refresh command
@@ -242,10 +251,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -630,10 +635,6 @@ func newRegenerateDashboard() *cobra.Command {
 		fn(cmd, &regenerateDashboardReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &regenerateDashboardReq)
-
 	return cmd
 }
 
@@ -816,10 +817,6 @@ func newUpdate() *cobra.Command {
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
 
 	return cmd
 }

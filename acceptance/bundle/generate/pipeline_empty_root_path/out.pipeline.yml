@@ -1,0 +1,5 @@
+resources:
+  pipelines:
+    out:
+      name: my_pipeline
+      root_path: src/pl

@@ -3,6 +3,7 @@
 package llm_proxy_partner_powered_enforce
 
 import (
+	"context"
 	"errors"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,32 +18,36 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "llm-proxy-partner-powered-enforce",
-		Short: `Determines if the account-level partner-powered setting value is enforced upon the workspace-level partner-powered setting.`,
-		Long: `Determines if the account-level partner-powered setting value is enforced upon
-  the workspace-level partner-powered setting`,
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:   "llm-proxy-partner-powered-enforce",
+	Short: `Determines if the account-level partner-powered setting value is enforced upon the workspace-level partner-powered setting.`,
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Determines if the account-level partner-powered setting value is enforced upon
+  the workspace-level partner-powered setting`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
 
 	// Add methods
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateLlmProxyPartnerPoweredEnforceRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get command
@@ -165,10 +170,6 @@ func newUpdate() *cobra.Command {
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
 
 	return cmd
 }

@@ -3,6 +3,9 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // renderSkeletonService renders service.go.tmpl for a service whose methods
@@ -38,51 +41,44 @@ func renderSkeletonService(t *testing.T) string {
 				Request:    &EntityJSON{PascalName: "GetRequest"},
 				Response:   &EntityJSON{IsEmptyResponse: true},
 			},
+			{
+				Name:       "HttpRequest",
+				CanUseJson: true,
+				Request:    &EntityJSON{PascalName: "HttpRequest"},
+				Response:   &EntityJSON{IsEmptyResponse: true},
+			},
 		},
 	}
 	batch := &CommandsBlock{Services: []*ServiceJSON{svc}}
-	if err := batch.Resolve(); err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
+	require.NoError(t, batch.Resolve())
 
 	tmpl := parseTemplate("service", "templates/service.go.tmpl")
 	var sb strings.Builder
-	if err := tmpl.ExecuteTemplate(&sb, "service.go.tmpl", svc); err != nil {
-		t.Fatalf("render: %v", err)
-	}
+	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", svc))
 	return sb.String()
 }
 
 func TestTemplateWiresGenerateSkeleton(t *testing.T) {
 	src := renderSkeletonService(t)
 
-	// Plain request body: skeleton targets the request struct itself.
-	if !strings.Contains(src, "root.RegisterGenerateSkeleton(cmd, &createReq)") {
-		t.Errorf("expected skeleton call for Create targeting &createReq\n%s", src)
-	}
-
-	// Request-body-field command: skeleton targets the body field, matching the
-	// --json unmarshal target.
-	if !strings.Contains(src, "root.RegisterGenerateSkeleton(cmd, &updateReq.Resource)") {
-		t.Errorf("expected skeleton call for Update targeting &updateReq.Resource\n%s", src)
-	}
-
-	// The skeleton target must match the --json unmarshal target for that method.
-	if !strings.Contains(src, "updateJson.Unmarshal(&updateReq.Resource)") {
-		t.Errorf("expected --json unmarshal into &updateReq.Resource\n%s", src)
-	}
+	assert.Contains(t, src, "createCmd := newCreate()\n\t\troot.RegisterGenerateSkeleton[testpkg.CreateRequest](createCmd)\n\t\tcmd.AddCommand(createCmd)")
+	assert.Contains(t, src, "root.RegisterGenerateSkeleton[testpkg.Resource](updateCmd)")
+	assert.Contains(t, src, "updateJson.Unmarshal(&updateReq.Resource)")
 }
 
 func TestTemplateSkipsGenerateSkeletonForNonJSON(t *testing.T) {
 	src := renderSkeletonService(t)
 
-	// Get does not accept --json, so it gets no skeleton flag. Exactly the two
-	// JSON commands (Create, Update) are wired; count so a rename can't make the
-	// absence check pass vacuously.
-	if got := strings.Count(src, "root.RegisterGenerateSkeleton("); got != 2 {
-		t.Errorf("expected 2 skeleton calls (Create, Update), got %d\n%s", got, src)
-	}
-	if strings.Contains(src, "root.RegisterGenerateSkeleton(cmd, &getReq)") {
-		t.Errorf("did not expect a skeleton call for the non-JSON Get command\n%s", src)
-	}
+	assert.Equal(t, 2, strings.Count(src, "root.RegisterGenerateSkeleton["))
+	assert.Contains(t, src, "cmd.AddCommand(newGet())")
+	assert.Contains(t, src, "cmd.AddCommand(newHttpRequest())")
+}
+
+func TestTemplateSharesSkeletonAfterSDKSelection(t *testing.T) {
+	src := renderWidgets(t, map[string]bool{"widgets": true})
+	build := funcSource(t, src, "func buildCommand(ctx context.Context, cmd *cobra.Command)")
+	assert.Contains(t, build, "createCmd := newCreate(ctx)\n\troot.RegisterGenerateSkeleton[compute.CreateWidget](createCmd)\n\tcmd.AddCommand(createCmd)")
+	assert.Equal(t, 1, strings.Count(src, "root.RegisterGenerateSkeleton["))
+	assert.NotContains(t, funcSource(t, src, "func newCreateModular() *cobra.Command"), "compute.")
+	assert.NotContains(t, funcSource(t, src, "func newCreateLegacy() *cobra.Command"), "RegisterGenerateSkeleton")
 }

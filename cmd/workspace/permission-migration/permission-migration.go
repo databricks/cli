@@ -3,6 +3,7 @@
 package permission_migration
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,32 +19,36 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "permission-migration",
-		Short: `APIs for migrating acl permissions, used only by the ucx tool: https://github.com/databrickslabs/ucx.`,
-		Long: `APIs for migrating acl permissions, used only by the ucx tool:
-  https://github.com/databrickslabs/ucx`,
-		GroupID: "iam",
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "permission-migration",
+	Short:   `APIs for migrating acl permissions, used only by the ucx tool: https://github.com/databrickslabs/ucx.`,
+	GroupID: "iam",
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `APIs for migrating acl permissions, used only by the ucx tool:
+  https://github.com/databrickslabs/ucx`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
-
 	// Add methods
-	cmd.AddCommand(newMigratePermissions())
+	migratePermissionsCmd := newMigratePermissions()
+	root.RegisterGenerateSkeleton[iam.MigratePermissionsRequest](migratePermissionsCmd)
+	cmd.AddCommand(migratePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start migrate-permissions command
@@ -138,10 +143,6 @@ func newMigratePermissions() *cobra.Command {
 	for _, fn := range migratePermissionsOverrides {
 		fn(cmd, &migratePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &migratePermissionsReq)
 
 	return cmd
 }

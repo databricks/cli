@@ -1,5 +1,6 @@
 
 === Initial deployment
+
 >>> [CLI] bundle validate
 Name: update-postgres-branch-[UNIQUE_NAME]
 Target: default
@@ -19,13 +20,14 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created postgres_branches.dev_branch
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
->>> [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",
@@ -44,6 +46,7 @@ Deployment complete!
 }
 
 === Verify no_change (no changes)
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -51,13 +54,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
 === Update is_protected to true and re-deploy
+
 >>> update_file.py databricks.yml is_protected: false is_protected: true
 
 >>> cat databricks.yml
@@ -95,13 +98,13 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated postgres_branches.dev_branch
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
->>> [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",
@@ -120,6 +123,7 @@ Deployment complete!
 }
 
 === Restore is_protected to false
+
 >>> update_file.py databricks.yml is_protected: true is_protected: false
 
 >>> [CLI] bundle plan
@@ -131,13 +135,13 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated postgres_branches.dev_branch
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
->>> [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",
@@ -170,5 +174,4 @@ All data stored in them will be permanently lost:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 2 deleted

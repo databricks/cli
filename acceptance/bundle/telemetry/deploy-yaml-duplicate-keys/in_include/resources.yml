@@ -1,0 +1,5 @@
+resources:
+  jobs:
+    my_job:
+      name: first
+      name: second

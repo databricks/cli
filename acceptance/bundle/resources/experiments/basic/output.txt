@@ -1,5 +1,6 @@
 
 === create the experiment
+
 >>> export EXPERIMENT_ARTIFACT_LOCATION=s3://original-[UNIQUE_NAME]
 
 >>> export EXPERIMENT_NAME_PREFIX=original
@@ -11,13 +12,9 @@ create experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/experiment-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+>>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [NUMID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID]
 {
   "name": "/Users/[USERNAME]/original-[UNIQUE_NAME]",
   "artifact_location": "s3://original-[UNIQUE_NAME]",
@@ -50,6 +47,7 @@ Deployment complete!
 }
 
 === update the name
+
 >>> export EXPERIMENT_NAME_PREFIX=new-name
 
 >>> envsubst
@@ -59,13 +57,9 @@ update experiments.my_experiment
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/experiment-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+>>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [NUMID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID]
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://original-[UNIQUE_NAME]",
@@ -98,6 +92,7 @@ Deployment complete!
 }
 
 === updating the artifact location should cause a recreation
+
 >>> export EXPERIMENT_ARTIFACT_LOCATION=s3://new-[UNIQUE_NAME]
 
 >>> envsubst
@@ -107,13 +102,9 @@ recreate experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/experiment-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+>>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [NUMID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://new-[UNIQUE_NAME]",
@@ -146,17 +137,14 @@ Deployment complete!
 }
 
 === adding a new tag should be a no-op
+
 >>> envsubst
 
 >>> [CLI] bundle plan
 
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/experiment-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+>>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [NUMID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://new-[UNIQUE_NAME]",
@@ -194,5 +182,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/experiment-basic-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

@@ -3,6 +3,7 @@
 package serving_endpoints
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,11 +20,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "serving-endpoints",
-		Short: `The Serving Endpoints API allows you to create, update, and delete model serving endpoints.`,
-		Long: `The Serving Endpoints API allows you to create, update, and delete model
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "serving-endpoints",
+	Short:   `The Serving Endpoints API allows you to create, update, and delete model serving endpoints.`,
+	GroupID: "serving",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `The Serving Endpoints API allows you to create, update, and delete model
   serving endpoints.
 
   You can use a serving endpoint to serve models from the Databricks Model
@@ -35,19 +41,22 @@ func New() *cobra.Command {
   serving endpoint can have at most ten served entities. You can configure
   traffic settings to define how requests should be routed to your served
   entities behind an endpoint. Additionally, you can configure the scale of
-  resources that should be applied to each served entity.`,
-		GroupID: "serving",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  resources that should be applied to each served entity.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newBuildLogs())
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateProvisionedThroughputEndpoint())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[serving.CreateServingEndpoint](createCmd)
+	cmd.AddCommand(createCmd)
+	createProvisionedThroughputEndpointCmd := newCreateProvisionedThroughputEndpoint()
+	root.RegisterGenerateSkeleton[serving.CreatePtEndpointRequest](createProvisionedThroughputEndpointCmd)
+	cmd.AddCommand(createProvisionedThroughputEndpointCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newExportMetrics())
 	cmd.AddCommand(newGet())
@@ -57,22 +66,41 @@ func New() *cobra.Command {
 	cmd.AddCommand(newHttpRequest())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newLogs())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newPut())
-	cmd.AddCommand(newPutAiGateway())
-	cmd.AddCommand(newQuery())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdateConfig())
-	cmd.AddCommand(newUpdateNotifications())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateProvisionedThroughputEndpointConfig())
+	patchCmd := newPatch()
+	root.RegisterGenerateSkeleton[serving.PatchServingEndpointTags](patchCmd)
+	cmd.AddCommand(patchCmd)
+	patchTelemetryConfigCmd := newPatchTelemetryConfig()
+	root.RegisterGenerateSkeleton[serving.PatchTelemetryConfigRequest](patchTelemetryConfigCmd)
+	cmd.AddCommand(patchTelemetryConfigCmd)
+	putCmd := newPut()
+	root.RegisterGenerateSkeleton[serving.PutRequest](putCmd)
+	cmd.AddCommand(putCmd)
+	putAiGatewayCmd := newPutAiGateway()
+	root.RegisterGenerateSkeleton[serving.PutAiGatewayRequest](putAiGatewayCmd)
+	cmd.AddCommand(putAiGatewayCmd)
+	queryCmd := newQuery()
+	root.RegisterGenerateSkeleton[serving.QueryEndpointInput](queryCmd)
+	cmd.AddCommand(queryCmd)
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[serving.ServingEndpointPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updateConfigCmd := newUpdateConfig()
+	root.RegisterGenerateSkeleton[serving.EndpointCoreConfigInput](updateConfigCmd)
+	cmd.AddCommand(updateConfigCmd)
+	updateNotificationsCmd := newUpdateNotifications()
+	root.RegisterGenerateSkeleton[serving.UpdateInferenceEndpointNotifications](updateNotificationsCmd)
+	cmd.AddCommand(updateNotificationsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[serving.ServingEndpointPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateProvisionedThroughputEndpointConfigCmd := newUpdateProvisionedThroughputEndpointConfig()
+	root.RegisterGenerateSkeleton[serving.UpdateProvisionedThroughputEndpointConfigRequest](updateProvisionedThroughputEndpointConfigCmd)
+	cmd.AddCommand(updateProvisionedThroughputEndpointConfigCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start build-logs command
@@ -164,7 +192,7 @@ func newCreate() *cobra.Command {
 	// TODO: complex arg: ai_gateway
 	cmd.Flags().StringVar(&createReq.BudgetPolicyId, "budget-policy-id", createReq.BudgetPolicyId, `The budget policy to be applied to the serving endpoint.`)
 	// TODO: complex arg: config
-	cmd.Flags().StringVar(&createReq.Description, "description", createReq.Description, ``)
+	cmd.Flags().StringVar(&createReq.Description, "description", createReq.Description, `The description of the serving endpoint.`)
 	// TODO: complex arg: email_notifications
 	// TODO: array: rate_limits
 	cmd.Flags().BoolVar(&createReq.RouteOptimized, "route-optimized", createReq.RouteOptimized, `Enable route optimization for the serving endpoint.`)
@@ -245,10 +273,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -340,10 +364,6 @@ Create a new PT serving endpoint.`
 		fn(cmd, &createProvisionedThroughputEndpointReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createProvisionedThroughputEndpointReq)
-
 	return cmd
 }
 
@@ -363,7 +383,10 @@ func newDelete() *cobra.Command {
 
 	cmd.Use = "delete NAME"
 	cmd.Short = `Delete a serving endpoint.`
-	cmd.Long = `Delete a serving endpoint.`
+	cmd.Long = `Delete a serving endpoint.
+
+  Arguments:
+    NAME: The name of the serving endpoint to delete.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -975,9 +998,82 @@ func newPatch() *cobra.Command {
 		fn(cmd, &patchReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &patchReq)
+	return cmd
+}
+
+// start patch-telemetry-config command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchTelemetryConfigOverrides []func(
+	*cobra.Command,
+	*serving.PatchTelemetryConfigRequest,
+)
+
+func newPatchTelemetryConfig() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchTelemetryConfigReq serving.PatchTelemetryConfigRequest
+	var patchTelemetryConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchTelemetryConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	// TODO: complex arg: telemetry_config
+
+	cmd.Use = "patch-telemetry-config NAME"
+	cmd.Short = `Update the telemetry config of a serving endpoint.`
+	cmd.Long = `Update the telemetry config of a serving endpoint.
+
+  Updates the telemetry configuration of a serving endpoint.
+
+  Arguments:
+    NAME: The name of the serving endpoint whose telemetry configuration is being
+      updated. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := patchTelemetryConfigJson.Unmarshal(&patchTelemetryConfigReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchTelemetryConfigReq.Name = args[0]
+
+		response, err := w.ServingEndpoints.PatchTelemetryConfig(ctx, patchTelemetryConfigReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchTelemetryConfigOverrides {
+		fn(cmd, &patchTelemetryConfigReq)
+	}
 
 	return cmd
 }
@@ -1057,10 +1153,6 @@ Update rate limits of a serving endpoint.
 	for _, fn := range putOverrides {
 		fn(cmd, &putReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &putReq)
 
 	return cmd
 }
@@ -1144,10 +1236,6 @@ func newPutAiGateway() *cobra.Command {
 	for _, fn := range putAiGatewayOverrides {
 		fn(cmd, &putAiGatewayReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &putAiGatewayReq)
 
 	return cmd
 }
@@ -1240,10 +1328,6 @@ func newQuery() *cobra.Command {
 		fn(cmd, &queryReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &queryReq)
-
 	return cmd
 }
 
@@ -1321,10 +1405,6 @@ func newSetPermissions() *cobra.Command {
 	for _, fn := range setPermissionsOverrides {
 		fn(cmd, &setPermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
 
 	return cmd
 }
@@ -1426,10 +1506,6 @@ func newUpdateConfig() *cobra.Command {
 		fn(cmd, &updateConfigReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateConfigReq)
-
 	return cmd
 }
 
@@ -1507,10 +1583,6 @@ func newUpdateNotifications() *cobra.Command {
 		fn(cmd, &updateNotificationsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateNotificationsReq)
-
 	return cmd
 }
 
@@ -1587,10 +1659,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }
@@ -1689,10 +1757,6 @@ Update config of a PT serving endpoint.
 	for _, fn := range updateProvisionedThroughputEndpointConfigOverrides {
 		fn(cmd, &updateProvisionedThroughputEndpointConfigReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateProvisionedThroughputEndpointConfigReq)
 
 	return cmd
 }

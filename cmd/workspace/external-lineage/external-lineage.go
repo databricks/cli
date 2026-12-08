@@ -3,6 +3,7 @@
 package external_lineage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "external-lineage",
-		Short: `*Public Preview* External Lineage APIs enable defining and managing lineage relationships between Databricks objects and external systems.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "external-lineage",
+	Short:   `*Public Preview* External Lineage APIs enable defining and managing lineage relationships between Databricks objects and external systems.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Public Preview and may change without notice.
 
 External Lineage APIs enable defining and managing lineage relationships
   between Databricks objects and external systems. These APIs allow users to
@@ -30,27 +36,32 @@ External Lineage APIs enable defining and managing lineage relationships
   external metadata objects.
 
   With these APIs, users can create, update, delete, and list lineage
-  relationships with support for column-level mappings and custom properties.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
+  relationships with support for column-level mappings and custom properties.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_PREVIEW",
+		"launch_stage_display": "Public Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreateExternalLineageRelationship())
-	cmd.AddCommand(newDeleteExternalLineageRelationship())
-	cmd.AddCommand(newListExternalLineageRelationships())
-	cmd.AddCommand(newUpdateExternalLineageRelationship())
+	createExternalLineageRelationshipCmd := newCreateExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.CreateRequestExternalLineage](createExternalLineageRelationshipCmd)
+	cmd.AddCommand(createExternalLineageRelationshipCmd)
+	deleteExternalLineageRelationshipCmd := newDeleteExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.DeleteExternalLineageRelationshipRequest](deleteExternalLineageRelationshipCmd)
+	cmd.AddCommand(deleteExternalLineageRelationshipCmd)
+	listExternalLineageRelationshipsCmd := newListExternalLineageRelationships()
+	root.RegisterGenerateSkeleton[catalog.ListExternalLineageRelationshipsRequest](listExternalLineageRelationshipsCmd)
+	cmd.AddCommand(listExternalLineageRelationshipsCmd)
+	updateExternalLineageRelationshipCmd := newUpdateExternalLineageRelationship()
+	root.RegisterGenerateSkeleton[catalog.UpdateRequestExternalLineage](updateExternalLineageRelationshipCmd)
+	cmd.AddCommand(updateExternalLineageRelationshipCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-external-lineage-relationship command
@@ -152,10 +163,6 @@ Create an external lineage relationship.
 		fn(cmd, &createExternalLineageRelationshipReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createExternalLineageRelationshipReq.ExternalLineageRelationship)
-
 	return cmd
 }
 
@@ -224,10 +231,6 @@ Delete an external lineage relationship.
 	for _, fn := range deleteExternalLineageRelationshipOverrides {
 		fn(cmd, &deleteExternalLineageRelationshipReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &deleteExternalLineageRelationshipReq)
 
 	return cmd
 }
@@ -315,10 +318,6 @@ List external lineage relationships.
 		fn(cmd, &listExternalLineageRelationshipsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &listExternalLineageRelationshipsReq)
-
 	return cmd
 }
 
@@ -353,17 +352,10 @@ Update an external lineage relationship.
   metadata object and another external metadata object.
 
   Arguments:
-    UPDATE_MASK: The field mask must be a single string, with multiple fields separated by
-      commas (no spaces). The field path is relative to the resource object,
-      using a dot (.) to navigate sub-fields (e.g., author.given_name).
-      Specification of elements in sequence or map fields is not allowed, as
-      only the entire collection field can be specified. Field names must
-      exactly match the resource field names.
-
-      A field mask of * indicates full replacement. It’s recommended to
-      always explicitly list the fields being updated and avoid using *
-      wildcards, as it can lead to unintended results if the API changes in the
-      future.
+    UPDATE_MASK: The fields of the relationship to update. The field mask must be a single
+      string, with multiple fields separated by commas (no spaces), for example
+      columns,properties. The source and target identify the relationship
+      and cannot be changed.
     SOURCE: Source object of the external lineage relationship.
     TARGET: Target object of the external lineage relationship.`
 
@@ -432,10 +424,6 @@ Update an external lineage relationship.
 	for _, fn := range updateExternalLineageRelationshipOverrides {
 		fn(cmd, &updateExternalLineageRelationshipReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateExternalLineageRelationshipReq.ExternalLineageRelationship)
 
 	return cmd
 }

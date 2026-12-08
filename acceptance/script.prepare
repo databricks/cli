@@ -4,28 +4,34 @@
 # or override this in their own script.prepare or script.
 export DATABRICKS_AUTH_STORAGE=plaintext
 
-errcode() {
-    # Temporarily disable 'set -e' to prevent the script from exiting on error
-    set +e
-    # Execute the provided command with all arguments
-    "$@"
-    local exit_code=$?
-    # Re-enable 'set -e' if it was previously set
-    set -e
-    if [ $exit_code -ne 0 ]; then
-        >&2 printf "\nExit code: $exit_code\n"
+# Agent installs must stay inside test homes, even when the developer overrides
+# the agent home in their shell. Tests can set their own overrides afterward.
+unset CODEX_HOME COPILOT_HOME
+
+# print_telemetry_events prints each telemetry event uploaded since the last call, one per line, shaped by the jq filter
+# it is given. The filter reads each databricks_cli_log entry. print_requests.py clears the recorded requests, so the
+# next call sees only the next command's upload. It fails when no request was recorded, hence the file check.
+print_telemetry_events() {
+    if [ -f "$OUT_REQUESTS" ]; then
+        print_requests.py --oneline //telemetry-ext | jq -c ".body.protoLogs[] | fromjson | .entry.databricks_cli_log | $1"
     fi
 }
 
+# Assert that a command fails: the test fails if it succeeds, also inside a pipeline (scripts run
+# with pipefail); on the expected failure the script continues. Use it for every expected failure.
+# The exit code is saved in MUSTERR_EXIT_CODE, not printed. Print it only where the exact code is
+# what the test checks (a killed process, a script exit code passed through by `bundle run`):
+#   printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+# MUSTERR_EXIT_CODE is not set when musterr runs in a subshell (in a pipeline, or `trace VAR=x musterr`).
 musterr() {
     # Temporarily disable 'set -e' to prevent the script from exiting on error
     set +e
     # Execute the provided command with all arguments
     "$@"
-    local exit_code=$?
+    MUSTERR_EXIT_CODE=$?
     # Re-enable 'set -e'
     set -e
-    if [ $exit_code -eq 0 ]; then
+    if [ $MUSTERR_EXIT_CODE -eq 0 ]; then
         >&2 printf "\nUnexpected success\n"
         exit 1
     fi
@@ -70,7 +76,10 @@ git-repo-init() {
 
 title() {
     local label="$1"
-    printf "\n=== %b" "$label"
+    # Print a trailing newline so the header is self-contained: it no longer
+    # relies on a following `trace` (which prepends one) to terminate the line,
+    # and output that is not a `trace` no longer gets mashed onto the header.
+    printf "\n=== %b\n" "$label"
 }
 
 withdir() {
@@ -109,8 +118,36 @@ retry() {
     env -u MSYS_NO_PATHCONV retry.py "$@"
 }
 
+add_repl() {
+    # Same MSYS_NO_PATHCONV workaround as envsubst above: otherwise Python cannot
+    # find add_repl.py on Windows.
+    env -u MSYS_NO_PATHCONV add_repl.py "$@"
+}
+
+# setup_custom_host sets CUSTOM_HOST to the test server reached as localhost
+# instead of 127.0.0.1, which stands in for a host shared by several workspaces,
+# and WORKSPACE_ID to the workspace ID that the test server reports. Call it
+# once per test, while DATABRICKS_HOST is still set: add_repl gives a repeated
+# replacement name a suffix, so a second call adds duplicate replacements.
+setup_custom_host() {
+    export CUSTOM_HOST=${DATABRICKS_HOST/127.0.0.1/localhost}
+    add_repl "$CUSTOM_HOST" CUSTOM_HOST
+    add_repl "${CUSTOM_HOST#*://}" CUSTOM_HOSTNAME
+    WORKSPACE_ID=$(curl -s "$DATABRICKS_HOST/.well-known/databricks-config" | jq -r .workspace_id)
+    export WORKSPACE_ID
+}
+
+nostamp() {
+    # Same MSYS_NO_PATHCONV workaround as envsubst above: otherwise Python cannot
+    # find nostamp.py on Windows.
+    env -u MSYS_NO_PATHCONV nostamp.py "$@"
+}
+
+# The engine_terraform_* and deployment_history_enabled keys reflect matrix settings, so they
+# legitimately diverge across variants. Drop them here so this shared helper stays
+# matrix-agnostic; engine selection is asserted in bundle/telemetry/deploy.
 print_telemetry_bool_values() {
-    jq -r 'select(.path? == "/telemetry-ext") | (.body.protoLogs // [])[] | fromjson | ( (.entry // .) | (.databricks_cli_log.bundle_deploy_event.experimental.bool_values // []) ) | map("\(.key) \(.value)") | .[]' out.requests.txt | sort
+    jq -r 'select(.path? == "/telemetry-ext") | (.body.protoLogs // [])[] | fromjson | ( (.entry // .) | (.databricks_cli_log.bundle_deploy_event.experimental.bool_values // []) ) | map("\(.key) \(.value)") | .[]' "$OUT_REQUESTS" | sed -E '/^(engine_terraform_|deployment_history_enabled )/d' | sort
 }
 
 sethome() {
@@ -165,4 +202,25 @@ readplanarg() {
     else
         printf ""
     fi
+}
+
+# unset_ci_env clears CI and the CI/CD provider markers, so a test behaves the
+# same in CI as on a laptop. The provider list mirrors listCiCdProviders in the
+# Go SDK's useragent/cicd.go (read by useragent.CiCdProvider()); keep it in
+# sync when the SDK adds a provider. PROJECT_ID alone defeats the Google Cloud
+# Build check, which requires all of its variables.
+unset_ci_env() {
+    unset CI GITHUB_ACTIONS GITLAB_CI JENKINS_URL TF_BUILD CIRCLECI TRAVIS BITBUCKET_BUILD_NUMBER PROJECT_ID CODEBUILD_BUILD_ARN TFC_RUN_ID
+}
+
+# require_uc_warehouse skips a cloud run unless the workspace has Unity Catalog
+# and a SQL warehouse, and points the CLI at that warehouse. Tests that run SQL
+# on cloud call it: the shared classic warehouses of the non-UC workspaces are
+# unreliable to start, and CloudEnvs cannot tell azure-prod-ucws from azure-prod.
+require_uc_warehouse() {
+    if [ -n "${CLOUD_ENV:-}" ] && { [ -z "${TEST_METASTORE_ID:-}" ] || [ -z "${TEST_DEFAULT_WAREHOUSE_ID:-}" ]; }; then
+        echo "SKIP_TEST: needs a Unity Catalog workspace with a warehouse (TEST_METASTORE_ID, TEST_DEFAULT_WAREHOUSE_ID)"
+        exit 0
+    fi
+    export DATABRICKS_WAREHOUSE_ID=$TEST_DEFAULT_WAREHOUSE_ID
 }

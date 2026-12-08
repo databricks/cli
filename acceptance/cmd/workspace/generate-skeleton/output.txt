@@ -1,7 +1,7 @@
 
-=== Plain --json request body: full skeleton is the whole request struct
+=== A bare flag prints the full body without authentication
 
->>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton-full
+>>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
 {
   "budget_policy_id": "",
   "endpoint_type": "",
@@ -10,17 +10,17 @@
   "usage_policy_id": ""
 }
 
-=== Plain --json request body: required-only keeps just the mandatory fields
+=== Required mode keeps only serialization-required fields
 
->>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton-required-only
+>>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=required
 {
   "endpoint_type": "",
   "name": ""
 }
 
-=== Request-body-field command: full skeleton, positional args relaxed
+=== A nested request body does not require path arguments
 
->>> [CLI] entity-tag-assignments create --generate-skeleton-full
+>>> [CLI] --profile skeleton-offline entity-tag-assignments create --generate-skeleton=full
 {
   "entity_name": "",
   "entity_type": "",
@@ -31,17 +31,131 @@
   "updated_by": ""
 }
 
-=== Request-body-field command: required-only recurses into the body field
+=== Required mode recurses into the nested request body
 
->>> [CLI] entity-tag-assignments create --generate-skeleton-required-only
+>>> [CLI] --profile skeleton-offline entity-tag-assignments create --generate-skeleton=required
 {
   "entity_name": "",
   "entity_type": "",
   "tag_key": ""
 }
 
-=== The two skeleton flags are mutually exclusive
-Error: if any flags in the group [generate-skeleton-full generate-skeleton-required-only] are set none of the others can be; [generate-skeleton-full generate-skeleton-required-only] were all set
+=== Account commands work without an account profile
 
-=== A skeleton flag is incompatible with --json
-Error: --generate-skeleton-full cannot be combined with --json
+>>> [CLI] --profile skeleton-offline account storage create --generate-skeleton=required
+{
+  "root_bucket_info": {},
+  "storage_configuration_name": ""
+}
+
+=== Maps have no example keys, and output is JSON when piped
+
+>>> [CLI] --profile skeleton-offline --output json instance-pools create --generate-skeleton=full
+json.custom_tags = {};
+
+=== Unknown modes and empty modes fail
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
+Error: invalid argument "invalid" for "--generate-skeleton" flag: value "invalid" is not one of "full", "required"
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a fillable JSON request body and exit without authentication (full or required).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
+Error: invalid argument "" for "--generate-skeleton" flag: value "" is not one of "full", "required"
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a fillable JSON request body and exit without authentication (full or required).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== Request inputs cannot be silently ignored
+
+>>> musterr [CLI] --profile skeleton-offline jobs create --generate-skeleton --json {}
+Error: --generate-skeleton cannot be combined with --json
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+Error: --generate-skeleton cannot be combined with --budget-policy-id
+
+>>> musterr [CLI] --profile skeleton-offline clusters create --generate-skeleton --no-wait
+Error: --generate-skeleton cannot be combined with --no-wait
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+Error: --generate-skeleton cannot be combined with positional arguments
+
+>>> musterr [CLI] --profile skeleton-offline --output text vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton requires --output=json; omit --output or select json
+
+=== Help advertises the single option beside --json
+
+>>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --help
+Create an endpoint.
+
+  Create a new endpoint.
+
+  Arguments:
+    NAME: Name of the AI Search endpoint. The name must be unique within the
+      workspace, have at most 50 characters, contain only lowercase letters,
+      digits, hyphens, underscores and periods, and start and end with a letter
+      or digit.
+    ENDPOINT_TYPE: Type of endpoint to create. STANDARD endpoints are optimized for
+      low-latency queries and support Target QPS scaling. STORAGE_OPTIMIZED
+      endpoints hold much larger indexes and index faster, with higher query
+      latency. See
+      https://docs.databricks.com/aws/en/ai-search/ai-search#endpoint-options.
+      Supported values: [STANDARD, STORAGE_OPTIMIZED]
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a fillable JSON request body and exit without authentication (full or required).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== No requests were made
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

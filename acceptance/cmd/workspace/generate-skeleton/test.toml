@@ -1,3 +1,2 @@
-# --generate-skeleton is offline and not bundle-aware; run it once instead of per-engine.
-[EnvMatrix]
-DATABRICKS_BUNDLE_ENGINE = []
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+RecordRequests = true

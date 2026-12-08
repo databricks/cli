@@ -1,0 +1,336 @@
+package main
+
+import (
+	"go/ast"
+	"go/parser"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"text/template"
+
+	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func serviceTemplate() *template.Template {
+	return parseTemplate("service", "templates/service.go.tmpl")
+}
+
+func TestServiceImportsNameEachPackage(t *testing.T) {
+	s := &ServiceJSON{Name: "Settings", Package: &PackageRef{Name: "compute"}}
+	s.Subservices = []*ServiceJSON{{Name: "Widgets", ParentService: s}}
+	imports, err := newServiceImports(serviceTemplate(), s)
+	require.NoError(t, err)
+	assert.Equal(t, "clusterpolicies.Policy", imports.qualify("clusterpolicies/v2.Policy"))
+	assert.Equal(t, "clusterpolicies.ListPoliciesRequest",
+		imports.qualify("clusterpolicies/v2.ListPoliciesRequest"))
+	// The classic package, the template's imports and the subservices keep their names.
+	assert.Equal(t, "computev1", imports.alias("compute/v1"))
+	assert.Equal(t, "flagsv3", imports.alias("flags/v3"))
+	assert.Equal(t, "sdktimev1", imports.alias("sdktime/v1"))
+	assert.Equal(t, "widgetsv1", imports.alias("widgets/v1"))
+	assert.Equal(t, []ModularImport{
+		{Alias: "clusterpolicies", Path: "github.com/databricks/sdk-go/clusterpolicies/v2"},
+		{Alias: "computev1", Path: "github.com/databricks/sdk-go/compute/v1"},
+		{Alias: "flagsv3", Path: "github.com/databricks/sdk-go/flags/v3"},
+		{Alias: "sdktimev1", Path: "github.com/databricks/sdk-go/sdktime/v1"},
+		{Alias: "widgetsv1", Path: "github.com/databricks/sdk-go/widgets/v1"},
+	}, imports.list())
+}
+
+// TestFieldLiteralWritesEveryField checks that fieldLiteral writes each field of
+// sdkgo.Field, so that climod.go holds all of climod's mapping of a field.
+func TestFieldLiteralWritesEveryField(t *testing.T) {
+	var f sdkgo.Field
+	want := map[string]string{}
+	v := reflect.ValueOf(&f).Elem()
+	for i := range v.NumField() {
+		name := v.Type().Field(i).Name
+		switch fv := v.Field(i); fv.Kind() {
+		case reflect.String:
+			fv.SetString(name + "Value")
+			want[name] = name + "Value"
+		case reflect.Bool:
+			fv.SetBool(true)
+			want[name] = "true"
+		default:
+			t.Fatalf("sdkgo.Field.%s is a %s, which this test can't set", name, fv.Kind())
+		}
+	}
+
+	expr, err := parser.ParseExpr("sdkgo.Field{" + fieldLiteral(&f) + "}")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, elt := range expr.(*ast.CompositeLit).Elts {
+		kv := elt.(*ast.KeyValueExpr)
+		switch lit := kv.Value.(type) {
+		case *ast.BasicLit:
+			s, err := strconv.Unquote(lit.Value)
+			require.NoError(t, err)
+			got[kv.Key.(*ast.Ident).Name] = s
+		case *ast.Ident:
+			got[kv.Key.(*ast.Ident).Name] = lit.Name
+		}
+	}
+	assert.Equal(t, want, got)
+}
+
+func TestStringPointer(t *testing.T) {
+	assert.Equal(t, "item.Name", stringPointer("item", str("Name")))
+	value := &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeString}
+	assert.Equal(t, "&item.Name", stringPointer("item", value))
+}
+
+func TestPlanModularGroups(t *testing.T) {
+	create, list, get := createWidgetWithoutTimestamp(), listWidgets(), getWidget()
+	s := testService(create, list, get)
+
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		testPlanner(), map[string]bool{"widgets": true}, serviceTemplate())
+	require.NoError(t, err)
+
+	assert.Equal(t, []ModularImport{
+		{Alias: "widgets", Path: "github.com/databricks/sdk-go/widgets/v1"},
+	}, s.ModularImports)
+
+	mod := create.Modular
+	require.NotNil(t, mod)
+	assert.Equal(t, "widgets.CreateWidgetRequest", create.ModularRequest)
+	assert.Equal(t, "widgets.NewClient", mod.New)
+	assert.Equal(t, "createReq", mod.Req)
+	assert.Equal(t, "&createReq", mod.JSONTarget)
+	var flags []string
+	for _, f := range mod.Flags {
+		flags = append(flags, f.Name+" "+f.Kind+" "+f.Target+" "+f.GoType)
+	}
+	assert.Equal(t, []string{
+		"name ptr createReq.Name string",
+		"size ptr createReq.Size int",
+		"kind enum createReq.Kind widgets.Kind",
+	}, flags)
+	require.Len(t, mod.Args, 1)
+	assert.Equal(t, "createReq.Id", mod.Args[0].Target)
+	assert.True(t, mod.Args[0].Pointer)
+	require.Len(t, mod.Required, 1)
+	assert.Equal(t, "createReq.Owner", mod.Required[0].Target)
+	assert.Equal(t, "string", mod.Required[0].GoType)
+
+	require.NotNil(t, list.Modular)
+	assert.Equal(t, &ModularListJSON{
+		Method:   "ListWidgets",
+		Items:    "Widgets",
+		Response: "widgets.ListWidgetsResponse",
+		Item:     "widgets.Widget",
+	}, list.Modular.List)
+
+	// The get command's name prompt has no name and id fields, so it stays legacy, and
+	// still gets its modular override hooks.
+	assert.Nil(t, get.Modular)
+	assert.Equal(t, "widgets.GetWidgetRequest", get.ModularRequest)
+
+	// Only create has --json, so the mapping holds its request and the messages and
+	// enums of its fields.
+	require.Contains(t, files, "cmd/workspace/widgets/climod.go")
+	mapping := string(files["cmd/workspace/widgets/climod.go"])
+	assert.Contains(t, mapping, "package widgets\n")
+	assert.Contains(t, mapping, `"widgets/v1.CreateWidgetRequest": {Fields: map[string]*sdkgo.Field{`)
+	assert.Contains(t, mapping, `"widgets/v1.Part": {Fields: map[string]*sdkgo.Field{`)
+	assert.Contains(t, mapping, `"kind":        {Go: "Kind", Type: "string", Enum: "widgets/v1.Kind"},`)
+	assert.Contains(t, mapping, `"widgets/v1.Kind": {Go: "Kind", Values: []sdkgo.EnumValue{`)
+	assert.NotContains(t, mapping, "ListWidgetsResponse")
+}
+
+func TestPlanModularGroupsSkipsOtherGroups(t *testing.T) {
+	create := createWidgetWithoutTimestamp()
+	s := testService(create)
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		testPlanner(), map[string]bool{"clusters": true}, serviceTemplate())
+	require.NoError(t, err)
+	assert.Empty(t, files)
+	assert.Nil(t, create.Modular)
+	assert.Empty(t, create.ModularRequest)
+	assert.Empty(t, s.ModularImports)
+}
+
+// renderService plans service s with p for groups and returns its rendered command file.
+func renderService(
+	t *testing.T, s *ServiceJSON, p *modularPlanner, groups map[string]bool,
+) string {
+	tmpl := serviceTemplate()
+	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, p, groups, tmpl)
+	require.NoError(t, err)
+	var sb strings.Builder
+	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s))
+	src, err := formatSource([]byte(stripTrailingWhitespace(sb.String())))
+	require.NoError(t, err)
+	return string(src)
+}
+
+// renderWidgets renders the create, list and get commands of the widgets service for
+// groups.
+func renderWidgets(t *testing.T, groups map[string]bool) string {
+	s := testService(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
+	return renderService(t, s, testPlanner(), groups)
+}
+
+// funcSource returns the declaration of the top-level function that starts with decl.
+func funcSource(t *testing.T, src, decl string) string {
+	start := strings.Index(src, "\n"+decl+" {\n")
+	require.GreaterOrEqual(t, start, 0, "no %q in the rendered file", decl)
+	end := strings.Index(src[start:], "\n}\n")
+	require.GreaterOrEqual(t, end, 0)
+	return src[start+1 : start+end+3]
+}
+
+func TestServiceTemplateRendersModularConstructors(t *testing.T) {
+	src := renderWidgets(t, map[string]bool{"widgets": true})
+
+	assert.Contains(t, src, `widgets "github.com/databricks/sdk-go/widgets/v1"`)
+	assert.Contains(t, src, "createCmd := newCreate(ctx)\n")
+	assert.Contains(t, src, "cmd.AddCommand(createCmd)\n")
+	assert.Contains(t, src, "cmd.AddCommand(newList(ctx))\n")
+	assert.Contains(t, src, "cmd.AddCommand(newGet())\n")
+
+	assert.Equal(t, `func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "widgets", newCreateLegacy, newCreateModular)
+}
+`, funcSource(t, src, "func newCreate(ctx context.Context) *cobra.Command"))
+	assert.Contains(t, src, "var createModularOverrides []func(\n"+
+		"\t*cobra.Command,\n\t*widgets.CreateWidgetRequest,\n)\n")
+
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	for _, line := range []string{
+		"var createReq widgets.CreateWidgetRequest",
+		`cmd.Flags().Var(&createJson, "json", ` +
+			"`either inline JSON string or @path/to/file.json with request body`)",
+		`flags.PtrVar(cmd.Flags(), &createReq.Name, "name", ` + "``)",
+		`flags.PtrVar(cmd.Flags(), &createReq.Size, "size", ` + "``)",
+		`flags.EnumVar(cmd.Flags(), &createReq.Kind, "kind", "Kind", ` +
+			"`Supported values: [SMALL]`, \"SMALL\")",
+		`cmd.Use = "create ID"`,
+		"c, err := sdkgo.NewClient(ctx, w.Config, widgets.NewClient)",
+		"diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, " +
+			`"widgets/v1.CreateWidgetRequest")`,
+		"createReq.Id = &args[0]",
+		"createReq.Owner = new(string)",
+		"response, err := c.CreateWidget(ctx, createReq)",
+		"return cmdio.Render(cmdio.WithSortedKeys(ctx), response)",
+		"for _, fn := range createModularOverrides {",
+	} {
+		assert.Contains(t, create, "\t"+line+"\n")
+	}
+	assert.NotContains(t, create, "compute.")
+
+	list := funcSource(t, src, "func newListModular() *cobra.Command")
+	for _, line := range []string{
+		"response, err := c.ListWidgets(sdkgo.WithPaginationUserAgent(ctx), listReq)",
+		"items := sdkgo.Page(response, err, func(r *widgets.ListWidgetsResponse) " +
+			"[]widgets.Widget { return r.Widgets })",
+		"return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)",
+	} {
+		assert.Contains(t, list, "\t"+line+"\n")
+	}
+
+	// The get command has no modular plan, so it keeps its one legacy constructor, and
+	// still gets its modular override hooks.
+	assert.Contains(t, src, "\nfunc newGet() *cobra.Command {\n")
+	assert.NotContains(t, src, "newGetLegacy")
+	assert.NotContains(t, src, "newGetModular")
+	assert.Contains(t, src, "var getModularOverrides []func(\n"+
+		"\t*cobra.Command,\n\t*widgets.GetWidgetRequest,\n)\n")
+}
+
+// TestServiceTemplateKeepsTheLegacyConstructor checks that a command of a modular group
+// has the legacy constructor that it has in a group that isn't modular.
+func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
+	classic := renderWidgets(t, nil)
+	assert.NotContains(t, classic, "Modular")
+	modular := renderWidgets(t, map[string]bool{"widgets": true})
+
+	for _, name := range []string{"Create", "List"} {
+		want := funcSource(t, classic, "func new"+name+"() *cobra.Command")
+		got := funcSource(t, modular, "func new"+name+"Legacy() *cobra.Command")
+		assert.Equal(t, want, strings.Replace(got, name+"Legacy()", name+"()", 1), name)
+	}
+	assert.Equal(t,
+		funcSource(t, classic, "func newGet() *cobra.Command"),
+		funcSource(t, modular, "func newGet() *cobra.Command"))
+}
+
+// TestServiceTemplateHidesThePaginationFlags checks that the modular constructor of a
+// list command hides its pagination flags, with the help of its legacy constructor.
+func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
+	render := func(groups map[string]bool) string {
+		pageToken := &FieldJSON{Name: "page_token", Entity: &EntityJSON{IsString: true}}
+		pageSize := &FieldJSON{Name: "page_size", Entity: &EntityJSON{IsInt: true}}
+		list := listWidgets()
+		list.AllFields = []*FieldJSON{pageToken, pageSize}
+		list.Pagination = &PaginationJSON{Token: &TokenJSON{PollField: pageToken}, Limit: pageSize}
+		p := testPlanner()
+		p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields = map[string]*sdkgo.Field{
+			"page_token": str("PageToken"),
+			"page_size":  {Go: "PageSize", Pointer: true, Type: sdkgo.JSONTypeInteger},
+		}
+		p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
+			Iterator: "ListWidgetsIter",
+			Item:     "widgets/v1.Widget",
+		}
+		return renderService(t, testService(list), p, groups)
+	}
+
+	legacy := funcSource(t, render(nil), "func newList() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().StringVar(&listReq.PageToken, "page-token", listReq.PageToken, ` +
+			"`Pagination token.`)",
+		`cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, ` +
+			"`Number of results per API page.`)",
+	} {
+		assert.Contains(t, legacy, "\t"+line+"\n")
+	}
+
+	modular := funcSource(t, render(map[string]bool{"widgets": true}),
+		"func newListModular() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().IntVar(&listLimit, "limit", 0, ` + "`Maximum number of results to return.`)",
+		`flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", ` + "`Pagination token.`)",
+		`cmd.Flags().Lookup("page-token").Hidden = true`,
+		`flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", ` +
+			"`Number of results per API page.`)",
+		`cmd.Flags().Lookup("page-size").Hidden = true`,
+		"items := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)",
+	} {
+		assert.Contains(t, modular, "\t"+line+"\n")
+	}
+}
+
+func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
+	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
+	testCases := []struct {
+		name  string
+		field *sdkgo.Field
+		err   string
+	}{
+		{
+			name:  "a schema",
+			field: &sdkgo.Field{Go: "Part", Type: sdkgo.JSONTypeObject, Ref: gone},
+			err:   "climod has no schema widgets/v1.Gone",
+		},
+		{
+			name:  "an enum",
+			field: &sdkgo.Field{Go: "Kind", Type: sdkgo.JSONTypeString, Enum: gone},
+			err:   "climod has no enum widgets/v1.Gone for field part of " + gadgetKey,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			gadget := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{"part": tc.field}}
+			doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{gadgetKey: gadget}}
+			mod := &ModularJSON{ModularPlan: &ModularPlan{JSONSchema: gadgetKey}}
+			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{{Modular: mod}}}
+			_, err := renderMapping(s, doc)
+			assert.EqualError(t, err, tc.err)
+		})
+	}
+}

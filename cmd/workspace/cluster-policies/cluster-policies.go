@@ -3,6 +3,7 @@
 package cluster_policies
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "cluster-policies",
-		Short: `You can use cluster policies to control users' ability to configure clusters based on a set of rules.`,
-		Long: `You can use cluster policies to control users' ability to configure clusters
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "cluster-policies",
+	Short:   `You can use cluster policies to control users' ability to configure clusters based on a set of rules.`,
+	GroupID: "compute",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `You can use cluster policies to control users' ability to configure clusters
   based on a set of rules. These rules specify which attributes or attribute
   values can be used during cluster creation. Cluster policies have ACLs that
   limit their use to specific users and groups.
@@ -44,32 +50,39 @@ func New() *cobra.Command {
 
   If no policies exist in the workspace, the Policy drop-down doesn't appear.
   Only admin users can create, edit, and delete policies. Admin users also have
-  access to all policies.`,
-		GroupID: "compute",
-		RunE:    root.ReportUnknownSubcommand,
+  access to all policies.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newEdit())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[compute.CreatePolicy](createCmd)
+	cmd.AddCommand(createCmd)
+	deleteCmd := newDelete()
+	root.RegisterGenerateSkeleton[compute.DeletePolicy](deleteCmd)
+	cmd.AddCommand(deleteCmd)
+	editCmd := newEdit()
+	root.RegisterGenerateSkeleton[compute.EditPolicy](editCmd)
+	cmd.AddCommand(editCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[compute.ClusterPolicyPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[compute.ClusterPolicyPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -146,10 +159,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -248,10 +257,6 @@ func newDelete() *cobra.Command {
 	for _, fn := range deleteOverrides {
 		fn(cmd, &deleteReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &deleteReq)
 
 	return cmd
 }
@@ -359,10 +364,6 @@ func newEdit() *cobra.Command {
 	for _, fn := range editOverrides {
 		fn(cmd, &editReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &editReq)
 
 	return cmd
 }
@@ -737,10 +738,6 @@ func newSetPermissions() *cobra.Command {
 		fn(cmd, &setPermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
-
 	return cmd
 }
 
@@ -829,10 +826,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/annotation"
 	"github.com/databricks/cli/internal/clijson"
 	"github.com/databricks/cli/libs/dyn"
@@ -112,17 +114,53 @@ func (d *annotationHandler) addAnnotations(typ reflect.Type, s jsonschema.Schema
 
 	for k, v := range s.Properties {
 		item := ta.Fields[k]
-		if item.Description == "" {
-			item.Description = annotation.Placeholder
-			d.missingAnnotations.SetField(refPath, k, annotation.Descriptor{Description: annotation.Placeholder})
+		if item.Description == "" || item.Description == annotation.Placeholder {
+			if text := boilerplateDescription(typ, k); text != "" {
+				item.Description = text
+				d.missingAnnotations.SetField(refPath, k, annotation.Descriptor{Description: text})
+			} else if item.Description == "" {
+				item.Description = annotation.Placeholder
+				d.missingAnnotations.SetField(refPath, k, annotation.Descriptor{Description: annotation.Placeholder})
+			}
 		}
 		assignAnnotation(v, item)
 	}
 	return s
 }
 
-// Writes the annotations file back in canonical form, adding placeholder
-// descriptions for fields that have no documentation anywhere. Entries for
+const resourceLifecycleDescription = "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed."
+
+// boilerplateDescription returns the description that reads the same for every
+// resource type: that of its entry under "resources" and that of its
+// "lifecycle" field. It returns "" for every other field.
+//
+// The generator writes the text to the annotations file where the field has no
+// description or a placeholder. From then on it is an entry like any other:
+// hand edits are kept, and changing the text here does not update it. The entry
+// under "resources" spells the resource name in lower case, so an acronym or
+// product name ("MCP", "Genie") needs such an edit.
+func boilerplateDescription(typ reflect.Type, k string) string {
+	switch {
+	case typ == reflect.TypeFor[config.Resources]():
+		desc, ok := config.SupportedResources()[k]
+		if !ok {
+			// Not in SupportedResources yet: the field gets a placeholder, which
+			// a run after the type is added there replaces.
+			return ""
+		}
+		name := strings.ReplaceAll(desc.SingularName, "_", " ")
+		return fmt.Sprintf("The %s definitions for the bundle, where each key is the name of the %s.", name, name)
+	// In the resources package only resource types have a lifecycle field.
+	case k == "lifecycle" && typ.PkgPath() == reflect.TypeFor[resources.Job]().PkgPath():
+		return resourceLifecycleDescription
+	default:
+		return ""
+	}
+}
+
+// Writes the annotations file back in canonical form, adding a description for
+// fields that have no documentation anywhere: the boilerplate text where there
+// is one (see boilerplateDescription), a placeholder otherwise. Entries for
 // fields that no longer exist in the config are dropped with a warning.
 func (d *annotationHandler) syncWithMissingAnnotations(outputPath string, g *typeGraph) error {
 	updated, err := mergeAnnotationFiles(d.fileAnnotations, d.missingAnnotations)
@@ -158,14 +196,16 @@ func assignAnnotation(s *jsonschema.Schema, a annotation.Descriptor) {
 		s.DeprecationMessage = a.DeprecationMessage
 	}
 
-	// Private-preview fields are hidden from completions and surfaced to
-	// downstream codegen via the launch stage: pydabs reads
-	// x-databricks-launch-stage from jsonschema.json to mark these fields
-	// experimental. Only the private-preview stage is emitted into the published
-	// schema — nothing consumes the others there; they surface only as the
-	// description prefix below and the per-value enumDescriptions labels.
+	// Private-preview fields are hidden from completions.
 	if a.LaunchStage == clijson.LaunchStagePrivatePreview {
 		s.DoNotSuggest = true
+	}
+
+	// Emit the launch stage for every field the contract stamps (GA included) so
+	// downstream codegen can read each field's stability, not just private
+	// preview. Fields the contract leaves unstamped stay empty. pydabs reads
+	// x-databricks-launch-stage from jsonschema.json.
+	if a.LaunchStage != "" {
 		s.LaunchStage = string(a.LaunchStage)
 	}
 

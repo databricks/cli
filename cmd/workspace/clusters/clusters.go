@@ -3,6 +3,7 @@
 package clusters
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,11 +20,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "clusters",
-		Short: `The Clusters API allows you to create, start, edit, list, terminate, and delete clusters.`,
-		Long: `The Clusters API allows you to create, start, edit, list, terminate, and
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "clusters",
+	Short:   `The Clusters API allows you to create, start, edit, list, terminate, and delete clusters.`,
+	GroupID: "compute",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `The Clusters API allows you to create, start, edit, list, terminate, and
   delete clusters.
 
   Databricks maps cluster node instance types to compute units known as DBUs.
@@ -48,44 +54,69 @@ func New() *cobra.Command {
   IMPORTANT: Databricks retains cluster configuration information for terminated
   clusters for 30 days. To keep an all-purpose cluster configuration even after
   it has been terminated for more than 30 days, an administrator can pin a
-  cluster to the cluster list.`,
-		GroupID: "compute",
-		RunE:    root.ReportUnknownSubcommand,
+  cluster to the cluster list.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newChangeOwner())
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newEdit())
-	cmd.AddCommand(newEvents())
+	changeOwnerCmd := newChangeOwner()
+	root.RegisterGenerateSkeleton[compute.ChangeClusterOwner](changeOwnerCmd)
+	cmd.AddCommand(changeOwnerCmd)
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[compute.CreateCluster](createCmd)
+	cmd.AddCommand(createCmd)
+	deleteCmd := newDelete()
+	root.RegisterGenerateSkeleton[compute.DeleteCluster](deleteCmd)
+	cmd.AddCommand(deleteCmd)
+	editCmd := newEdit()
+	root.RegisterGenerateSkeleton[compute.EditCluster](editCmd)
+	cmd.AddCommand(editCmd)
+	eventsCmd := newEvents()
+	root.RegisterGenerateSkeleton[compute.GetEvents](eventsCmd)
+	cmd.AddCommand(eventsCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListNodeTypes())
 	cmd.AddCommand(newListZones())
-	cmd.AddCommand(newPermanentDelete())
-	cmd.AddCommand(newPin())
-	cmd.AddCommand(newResize())
-	cmd.AddCommand(newRestart())
-	cmd.AddCommand(newSetPermissions())
+	permanentDeleteCmd := newPermanentDelete()
+	root.RegisterGenerateSkeleton[compute.PermanentDeleteCluster](permanentDeleteCmd)
+	cmd.AddCommand(permanentDeleteCmd)
+	pinCmd := newPin()
+	root.RegisterGenerateSkeleton[compute.PinCluster](pinCmd)
+	cmd.AddCommand(pinCmd)
+	resizeCmd := newResize()
+	root.RegisterGenerateSkeleton[compute.ResizeCluster](resizeCmd)
+	cmd.AddCommand(resizeCmd)
+	restartCmd := newRestart()
+	root.RegisterGenerateSkeleton[compute.RestartCluster](restartCmd)
+	cmd.AddCommand(restartCmd)
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[compute.ClusterPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
 	cmd.AddCommand(newSparkVersions())
-	cmd.AddCommand(newStart())
-	cmd.AddCommand(newUnpin())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	startCmd := newStart()
+	root.RegisterGenerateSkeleton[compute.StartCluster](startCmd)
+	cmd.AddCommand(startCmd)
+	unpinCmd := newUnpin()
+	root.RegisterGenerateSkeleton[compute.UnpinCluster](unpinCmd)
+	cmd.AddCommand(unpinCmd)
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[compute.UpdateCluster](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[compute.ClusterPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start change-owner command
@@ -114,7 +145,7 @@ func newChangeOwner() *cobra.Command {
   be supplied as an argument to owner_username.
 
   Arguments:
-    CLUSTER_ID:
+    CLUSTER_ID: The ID of the cluster whose owner is changed.
     OWNER_USERNAME: New owner of the cluster_id after this RPC.`
 
 	cmd.Annotations = make(map[string]string)
@@ -173,10 +204,6 @@ func newChangeOwner() *cobra.Command {
 		fn(cmd, &changeOwnerReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &changeOwnerReq)
-
 	return cmd
 }
 
@@ -212,7 +239,7 @@ func newCreate() *cobra.Command {
 	// TODO: complex arg: cluster_log_conf
 	cmd.Flags().StringVar(&createReq.ClusterName, "cluster-name", createReq.ClusterName, `Cluster name requested by the user.`)
 	// TODO: map via StringToStringVar: custom_tags
-	cmd.Flags().Var(&createReq.DataSecurityMode, "data-security-mode", `Supported values: [
+	cmd.Flags().Var(&createReq.DataSecurityMode, "data-security-mode", `Data security mode decides what data governance model to use when accessing data from a cluster. Supported values: [
   DATA_SECURITY_MODE_AUTO,
   DATA_SECURITY_MODE_DEDICATED,
   DATA_SECURITY_MODE_STANDARD,
@@ -224,6 +251,7 @@ func newCreate() *cobra.Command {
   SINGLE_USER,
   USER_ISOLATION,
 ]`)
+	cmd.Flags().Var(&createReq.DependencyMode, "dependency-mode", `Controls dependency configuration for the cluster. Supported values: [DEPENDENCY_MODE_AUTO, DEPENDENCY_MODE_CLUSTER_LIBRARIES, DEPENDENCY_MODE_ENVIRONMENTS]`)
 	// TODO: complex arg: docker_image
 	cmd.Flags().StringVar(&createReq.DriverInstancePoolId, "driver-instance-pool-id", createReq.DriverInstancePoolId, `The optional ID of the instance pool for the driver of the cluster belongs.`)
 	// TODO: complex arg: driver_node_type_flexibility
@@ -234,7 +262,7 @@ func newCreate() *cobra.Command {
 	// TODO: array: init_scripts
 	cmd.Flags().StringVar(&createReq.InstancePoolId, "instance-pool-id", createReq.InstancePoolId, `The optional ID of the instance pool to which the cluster belongs.`)
 	cmd.Flags().BoolVar(&createReq.IsSingleNode, "is-single-node", createReq.IsSingleNode, `This field can only be used when kind = CLASSIC_PREVIEW.`)
-	cmd.Flags().Var(&createReq.Kind, "kind", `Supported values: [CLASSIC_PREVIEW]`)
+	cmd.Flags().Var(&createReq.Kind, "kind", `The kind of compute described by this compute specification. Supported values: [CLASSIC_PREVIEW]`)
 	cmd.Flags().StringVar(&createReq.NodeTypeId, "node-type-id", createReq.NodeTypeId, `This field encodes, through a single value, the resources available to each of the Spark nodes in this cluster.`)
 	cmd.Flags().IntVar(&createReq.NumWorkers, "num-workers", createReq.NumWorkers, `Number of worker nodes that this cluster should have.`)
 	cmd.Flags().StringVar(&createReq.PolicyId, "policy-id", createReq.PolicyId, `The ID of the cluster policy used to create the cluster if applicable.`)
@@ -342,10 +370,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -465,10 +489,6 @@ func newDelete() *cobra.Command {
 		fn(cmd, &deleteReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &deleteReq)
-
 	return cmd
 }
 
@@ -503,7 +523,7 @@ func newEdit() *cobra.Command {
 	// TODO: complex arg: cluster_log_conf
 	cmd.Flags().StringVar(&editReq.ClusterName, "cluster-name", editReq.ClusterName, `Cluster name requested by the user.`)
 	// TODO: map via StringToStringVar: custom_tags
-	cmd.Flags().Var(&editReq.DataSecurityMode, "data-security-mode", `Supported values: [
+	cmd.Flags().Var(&editReq.DataSecurityMode, "data-security-mode", `Data security mode decides what data governance model to use when accessing data from a cluster. Supported values: [
   DATA_SECURITY_MODE_AUTO,
   DATA_SECURITY_MODE_DEDICATED,
   DATA_SECURITY_MODE_STANDARD,
@@ -515,6 +535,7 @@ func newEdit() *cobra.Command {
   SINGLE_USER,
   USER_ISOLATION,
 ]`)
+	cmd.Flags().Var(&editReq.DependencyMode, "dependency-mode", `Controls dependency configuration for the cluster. Supported values: [DEPENDENCY_MODE_AUTO, DEPENDENCY_MODE_CLUSTER_LIBRARIES, DEPENDENCY_MODE_ENVIRONMENTS]`)
 	// TODO: complex arg: docker_image
 	cmd.Flags().StringVar(&editReq.DriverInstancePoolId, "driver-instance-pool-id", editReq.DriverInstancePoolId, `The optional ID of the instance pool for the driver of the cluster belongs.`)
 	// TODO: complex arg: driver_node_type_flexibility
@@ -525,7 +546,7 @@ func newEdit() *cobra.Command {
 	// TODO: array: init_scripts
 	cmd.Flags().StringVar(&editReq.InstancePoolId, "instance-pool-id", editReq.InstancePoolId, `The optional ID of the instance pool to which the cluster belongs.`)
 	cmd.Flags().BoolVar(&editReq.IsSingleNode, "is-single-node", editReq.IsSingleNode, `This field can only be used when kind = CLASSIC_PREVIEW.`)
-	cmd.Flags().Var(&editReq.Kind, "kind", `Supported values: [CLASSIC_PREVIEW]`)
+	cmd.Flags().Var(&editReq.Kind, "kind", `The kind of compute described by this compute specification. Supported values: [CLASSIC_PREVIEW]`)
 	cmd.Flags().StringVar(&editReq.NodeTypeId, "node-type-id", editReq.NodeTypeId, `This field encodes, through a single value, the resources available to each of the Spark nodes in this cluster.`)
 	cmd.Flags().IntVar(&editReq.NumWorkers, "num-workers", editReq.NumWorkers, `Number of worker nodes that this cluster should have.`)
 	cmd.Flags().StringVar(&editReq.PolicyId, "policy-id", editReq.PolicyId, `The ID of the cluster policy used to create the cluster if applicable.`)
@@ -632,10 +653,6 @@ func newEdit() *cobra.Command {
 	for _, fn := range editOverrides {
 		fn(cmd, &editReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &editReq)
 
 	return cmd
 }
@@ -758,10 +775,6 @@ func newEvents() *cobra.Command {
 	for _, fn := range eventsOverrides {
 		fn(cmd, &eventsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &eventsReq)
 
 	return cmd
 }
@@ -1246,10 +1259,6 @@ func newPermanentDelete() *cobra.Command {
 		fn(cmd, &permanentDeleteReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &permanentDeleteReq)
-
 	return cmd
 }
 
@@ -1345,10 +1354,6 @@ func newPin() *cobra.Command {
 	for _, fn := range pinOverrides {
 		fn(cmd, &pinReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &pinReq)
 
 	return cmd
 }
@@ -1470,10 +1475,6 @@ func newResize() *cobra.Command {
 		fn(cmd, &resizeReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &resizeReq)
-
 	return cmd
 }
 
@@ -1500,7 +1501,7 @@ func newRestart() *cobra.Command {
 
 	cmd.Flags().Var(&restartJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&restartReq.RestartUser, "restart-user", restartReq.RestartUser, ``)
+	cmd.Flags().StringVar(&restartReq.RestartUser, "restart-user", restartReq.RestartUser, `User name recorded in the RESTARTING cluster event as the user who restarted the cluster.`)
 
 	cmd.Use = "restart CLUSTER_ID"
 	cmd.Short = `Restart cluster.`
@@ -1593,10 +1594,6 @@ func newRestart() *cobra.Command {
 		fn(cmd, &restartReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &restartReq)
-
 	return cmd
 }
 
@@ -1686,10 +1683,6 @@ func newSetPermissions() *cobra.Command {
 	for _, fn := range setPermissionsOverrides {
 		fn(cmd, &setPermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
 
 	return cmd
 }
@@ -1858,10 +1851,6 @@ func newStart() *cobra.Command {
 		fn(cmd, &startReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &startReq)
-
 	return cmd
 }
 
@@ -1957,10 +1946,6 @@ func newUnpin() *cobra.Command {
 	for _, fn := range unpinOverrides {
 		fn(cmd, &unpinReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &unpinReq)
 
 	return cmd
 }
@@ -2090,10 +2075,6 @@ func newUpdate() *cobra.Command {
 		fn(cmd, &updateReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
-
 	return cmd
 }
 
@@ -2182,10 +2163,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }

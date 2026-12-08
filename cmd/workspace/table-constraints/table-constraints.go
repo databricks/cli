@@ -3,6 +3,7 @@
 package table_constraints
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "table-constraints",
-		Short: `Primary key and foreign key constraints encode relationships between fields in tables.`,
-		Long: `Primary key and foreign key constraints encode relationships between fields in
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "table-constraints",
+	Short:   `Primary key and foreign key constraints encode relationships between fields in tables.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Primary key and foreign key constraints encode relationships between fields in
   tables.
 
   Primary and foreign keys are informational only and are not enforced. Foreign
@@ -34,25 +40,24 @@ func New() *cobra.Command {
 
   You can declare primary keys and foreign keys as part of the table
   specification during table creation. You can also add or drop constraints on
-  existing tables.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
+  existing tables.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[catalog.CreateTableConstraint](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -77,6 +82,9 @@ func newCreate() *cobra.Command {
 	cmd.Long = `Create a table constraint.
 
   Creates a new table constraint.
+
+  A foreign key can only be created after the key that it references exists on
+  the parent table. Constraints cannot be declared on views.
 
   For the table constraint creation to succeed, the user must satisfy both of
   these conditions: - the user must have the **USE_CATALOG** privilege on the
@@ -128,10 +136,6 @@ func newCreate() *cobra.Command {
 		fn(cmd, &createReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
-
 	return cmd
 }
 
@@ -164,7 +168,8 @@ func newDelete() *cobra.Command {
   on the table's schema, and be the owner of the table.
 
   Arguments:
-    FULL_NAME: Full name of the table referenced by the constraint.
+    FULL_NAME: The full name of the table that the constraint is declared on, in the form
+      catalog.schema.table.
     CONSTRAINT_NAME: The name of the constraint to delete.
     CASCADE: If true, try deleting all child constraints of the current constraint. If
       false, reject this operation if the current constraint has any child

@@ -3,6 +3,7 @@
 package materialized_features
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,37 +19,43 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "materialized-features",
-		Short: `Materialized Features are columns in tables and views that can be directly used as features to train and serve ML models.`,
-		Long: `Materialized Features are columns in tables and views that can be directly
-  used as features to train and serve ML models.`,
-		GroupID: "ml",
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "materialized-features",
+	Short:   `Materialized Features are columns in tables and views that can be directly used as features to train and serve ML models.`,
+	GroupID: "ml",
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Materialized Features are columns in tables and views that can be directly
+  used as features to train and serve ML models.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreateFeatureTag())
+	createFeatureTagCmd := newCreateFeatureTag()
+	root.RegisterGenerateSkeleton[ml.FeatureTag](createFeatureTagCmd)
+	cmd.AddCommand(createFeatureTagCmd)
 	cmd.AddCommand(newDeleteFeatureTag())
 	cmd.AddCommand(newGetFeatureLineage())
 	cmd.AddCommand(newGetFeatureTag())
 	cmd.AddCommand(newListFeatureTags())
-	cmd.AddCommand(newUpdateFeatureTag())
+	updateFeatureTagCmd := newUpdateFeatureTag()
+	root.RegisterGenerateSkeleton[ml.FeatureTag](updateFeatureTagCmd)
+	cmd.AddCommand(updateFeatureTagCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-feature-tag command
@@ -132,10 +139,6 @@ func newCreateFeatureTag() *cobra.Command {
 	for _, fn := range createFeatureTagOverrides {
 		fn(cmd, &createFeatureTagReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createFeatureTagReq.FeatureTag)
 
 	return cmd
 }
@@ -465,10 +468,6 @@ func newUpdateFeatureTag() *cobra.Command {
 	for _, fn := range updateFeatureTagOverrides {
 		fn(cmd, &updateFeatureTagReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateFeatureTagReq.FeatureTag)
 
 	return cmd
 }

@@ -1,14 +1,14 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.sample job's"quotes
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename task to new_task_2 remotely
 
 === Sync the rename into config (no redeploy)
 Detected changes in 1 resource(s):
 
-Resource: resources.jobs.sample_job
+Resource: resources.jobs.sample job's"quotes
   tasks[task_key='new_task']: remove
   tasks[task_key='new_task_2']: add
 
@@ -17,30 +17,20 @@ Resource: resources.jobs.sample_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -6,11 +6,11 @@
-     sample_job:
+@@ -6,5 +6,5 @@
+     "sample job's\"quotes":
        tasks:
 -        - task_key: new_task
--          notebook_task:
--            notebook_path: /Users/{{workspace_user_name}}/new_task
--          new_cluster:
--            spark_version: 13.3.x-snapshot-scala2.12
-+        - new_cluster:
-             node_type_id: [NODE_TYPE_ID]
-             num_workers: 1
-+            spark_version: 13.3.x-snapshot-scala2.12
-+          notebook_task:
-+            notebook_path: '/Users/{{workspace_user_name}}/new_task'
-+          task_key: new_task_2
-
- targets:
++        - task_key: new_task_2
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/new_task
 
 === Rename task back to new_task remotely
 
 === Sync the revert into config
 Detected changes in 1 resource(s):
 
-Resource: resources.jobs.sample_job
+Resource: resources.jobs.sample job's"quotes
   tasks[task_key='new_task']: add
   tasks[task_key='new_task_2']: remove
 
@@ -49,19 +39,18 @@ Resource: resources.jobs.sample_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -12,5 +12,5 @@
+@@ -6,5 +6,5 @@
+     "sample job's\"quotes":
+       tasks:
+-        - task_key: new_task_2
++        - task_key: new_task
            notebook_task:
-             notebook_path: '/Users/{{workspace_user_name}}/new_task'
--          task_key: new_task_2
-+          task_key: new_task
-
- targets:
+             notebook_path: /Users/{{workspace_user_name}}/new_task
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
-  delete resources.jobs.sample_job
+  delete resources.jobs.sample job's"quotes
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

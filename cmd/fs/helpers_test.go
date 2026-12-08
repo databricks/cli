@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/fakefs"
 	"github.com/databricks/cli/libs/filer"
+	databrickscfg "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -39,6 +40,33 @@ func TestFilerForPathForInvalidScheme(t *testing.T) {
 
 	_, _, err = filerForPath(ctx, "file:/a")
 	assert.ErrorContains(t, err, "invalid scheme")
+}
+
+func TestFilerForPathForDbfsScheme(t *testing.T) {
+	tcases := []struct {
+		fullPath string
+		path     string
+		filer    filer.Filer
+	}{
+		{"dbfs:/Volumes/foo/bar/baz", "/Volumes/foo/bar/baz", &filer.FilesClient{}},
+		{"dbfs:/Skills/foo/bar/baz", "/Skills/foo/bar/baz", &filer.FilesClient{}},
+		{"dbfs:/foo/bar/baz", "/foo/bar/baz", &filer.DbfsClient{}},
+	}
+
+	for _, tc := range tcases {
+		t.Run(tc.fullPath, func(t *testing.T) {
+			m := mocks.NewMockWorkspaceClient(t)
+			m.WorkspaceClient.Config = &databrickscfg.Config{}
+			ctx := cmdctx.SetWorkspaceClient(t.Context(), m.WorkspaceClient)
+
+			f, path, err := filerForPath(ctx, tc.fullPath)
+			require.NoError(t, err)
+			assert.Equal(t, tc.path, path)
+			unwrapper, ok := f.(interface{ Unwrap() filer.Filer })
+			require.True(t, ok, "remote filers retry reads")
+			assert.IsType(t, tc.filer, unwrapper.Unwrap())
+		})
+	}
 }
 
 func testWindowsFilerForPath(t *testing.T, ctx context.Context, fullPath string) {
@@ -126,7 +154,8 @@ func TestGetValidArgsFunctionLocalCompletionWindows(t *testing.T) {
 
 	v, cmd, _ := setupTest(t)
 	completions, directive := v.Validate(cmd, []string{}, "dir/")
-	assert.Equal(t, []string{"dir\\dirA\\", "dir\\dirB\\", "dir\\fileA", "dbfs:/"}, completions)
+	// The typed "dir/" is kept so the shell's prefix match still accepts the candidates.
+	assert.Equal(t, []string{"dir/dirA\\", "dir/dirB\\", "dir/fileA", "dbfs:/"}, completions)
 	assert.Equal(t, cobra.ShellCompDirectiveNoSpace, directive)
 }
 
@@ -149,4 +178,20 @@ func TestGetValidArgsFunctionNotCompletedArgument(t *testing.T) {
 
 	assert.Nil(t, completions)
 	assert.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive)
+}
+
+func TestSplitPath(t *testing.T) {
+	cases := []struct{ input, scheme, name string }{
+		{"./local/file", "", "./local/file"},
+		{"dbfs:/foo", "dbfs", "/foo"},
+		{"my-sandbox:/foo:bar", "my-sandbox", "/foo:bar"},
+		{":/foo", "", "/foo"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.input, func(t *testing.T) {
+			scheme, name := SplitPath(tc.input)
+			assert.Equal(t, tc.scheme, scheme)
+			assert.Equal(t, tc.name, name)
+		})
+	}
 }

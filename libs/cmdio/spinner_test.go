@@ -1,23 +1,50 @@
 package cmdio
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
+	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
+// TestSpinnerSuffixOnFakeTTY runs the spinner the way a command does, with
+// stderr that only poses as a terminal. Bubble Tea sizes nothing it can't
+// query, so the spinner must still be drawn at a usable width.
+func TestSpinnerSuffixOnFakeTTY(t *testing.T) {
+	stderr := &syncBuffer{}
+	ctx := env.Set(env.Set(t.Context(), "COLUMNS", ""), "LINES", "")
+	// The terminal flags come from TestOptions, not the process (TERM=dumb
+	// would make the spinner a no-op). The test size is cleared so the spinner
+	// takes the production path, fallbackWindowSize.
+	c := NewTestIOWith(nil, io.Discard, FakeTTY(stderr), TestOptions{StderrTTY: true})
+	c.teaWindowSize = nil
+	ctx = InContext(ctx, c)
+	sp := c.NewSpinner(ctx)
+	defer sp.Close()
+
+	sp.Update("Uploading")
+	require.Eventually(t, func() bool {
+		return strings.Contains(stderr.String(), "Uploading")
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
 func TestSpinnerModelInit(t *testing.T) {
-	m := newSpinnerModel()
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
 	assert.False(t, m.quitting)
 	assert.Empty(t, m.suffix)
 	assert.NotNil(t, m.spinner)
 }
 
 func TestSpinnerModelUpdateSuffixMsg(t *testing.T) {
-	m := newSpinnerModel()
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
 	msg := suffixMsg("processing files")
 
 	updatedModel, _ := m.Update(msg)
@@ -28,7 +55,7 @@ func TestSpinnerModelUpdateSuffixMsg(t *testing.T) {
 }
 
 func TestSpinnerModelUpdateQuitMsg(t *testing.T) {
-	m := newSpinnerModel()
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
 	msg := quitMsg{}
 
 	updatedModel, cmd := m.Update(msg)
@@ -39,20 +66,20 @@ func TestSpinnerModelUpdateQuitMsg(t *testing.T) {
 }
 
 func TestSpinnerModelViewActive(t *testing.T) {
-	m := newSpinnerModel()
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
 	m.suffix = "loading"
 
-	view := m.View()
+	view := m.render()
 
 	assert.NotEmpty(t, view)
 	assert.Contains(t, view, "loading")
 }
 
 func TestSpinnerModelViewQuitting(t *testing.T) {
-	m := newSpinnerModel()
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
 	m.quitting = true
 
-	view := m.View()
+	view := m.render()
 
 	assert.Empty(t, view)
 }
@@ -147,4 +174,14 @@ func TestSpinnerStructConcurrentClose(t *testing.T) {
 
 	// Additional Close should still be safe
 	sp.Close()
+}
+
+func TestSpinnerGlyphFollowsRenderer(t *testing.T) {
+	// lipgloss v2 styles always emit color; the glyph must still follow the
+	// renderer's profile, which is NoTTY for a writer without color.
+	m := newSpinnerModel(MockDiscard(t.Context()), &bytes.Buffer{})
+	assert.NotContains(t, m.render(), "\x1b")
+
+	m.glyph = &Renderer{profile: colorprofile.ANSI}
+	assert.Contains(t, m.render(), "\x1b[92m")
 }

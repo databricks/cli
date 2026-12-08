@@ -2,14 +2,19 @@
 package tableview
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
 const (
@@ -21,27 +26,46 @@ const (
 	headerLines = 2
 )
 
-var (
-	searchHighlightStyle = lipgloss.NewStyle().Background(lipgloss.Color("228")).Foreground(lipgloss.Color("0"))
-	cursorStyle          = lipgloss.NewStyle().Background(lipgloss.Color("57")).Foreground(lipgloss.Color("229"))
-	footerStyle          = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	searchStyle          = lipgloss.NewStyle().Foreground(lipgloss.Color("229"))
-)
-
 // Run displays tabular data in an interactive browser.
 // Writes to w (typically stdout). Blocks until user quits.
-func Run(w io.Writer, columns []string, rows [][]string) error {
+func Run(ctx context.Context, w io.Writer, columns []string, rows [][]string) error {
+	return RunWithOptions(ctx, w, columns, rows, RunOptions{})
+}
+
+// RunOptions adjusts [RunWithOptions]. The zero value behaves like [Run].
+type RunOptions struct {
+	// Input replaces the program's default input (os.Stdin) when non-nil.
+	Input io.Reader
+
+	// Width and Height, when both positive, are delivered as the initial
+	// window size. Bubble Tea only detects the size of a terminal writer, so
+	// tests that render into a buffer need them.
+	Width, Height int
+}
+
+// RunWithOptions is [Run] with the adjustments in opts. It exists so tests can
+// drive the browser through pipes.
+func RunWithOptions(ctx context.Context, w io.Writer, columns []string, rows [][]string, opts RunOptions) error {
 	all := renderTableLines(columns, rows)
 	header := all[:headerLines]
 	dataLines := all[headerLines:]
 
+	r, _ := cmdio.NewRenderer(ctx, w)
 	m := model{
-		header: header,
-		lines:  dataLines,
-		cursor: 0,
+		header:               header,
+		lines:                dataLines,
+		cursor:               0,
+		searchHighlightStyle: r.NewStyle().Background(lipgloss.Color("228")).Foreground(lipgloss.Color("0")),
+		cursorStyle:          r.NewStyle().Background(lipgloss.Color("57")).Foreground(lipgloss.Color("229")),
+		footerStyle:          r.NewStyle().Foreground(lipgloss.Color("241")),
+		searchStyle:          r.NewStyle().Foreground(lipgloss.Color("229")),
 	}
 
-	p := tea.NewProgram(m, tea.WithOutput(w))
+	teaOpts := append(cmdio.TeaContextOptions(ctx, w), tea.WithColorProfile(r.Profile()))
+	if opts.Width > 0 && opts.Height > 0 {
+		teaOpts = append(teaOpts, tea.WithWindowSize(opts.Width, opts.Height))
+	}
+	p := cmdio.NewTeaProgram(m, opts.Input, w, nil, teaOpts...)
 	_, err := p.Run()
 	return err
 }
@@ -109,7 +133,7 @@ func findMatches(lines []string, query string) []int {
 }
 
 // highlightSearch applies search match highlighting to a single line.
-func highlightSearch(line, query string) string {
+func (m model) highlightSearch(line, query string) string {
 	if query == "" {
 		return line
 	}
@@ -126,7 +150,7 @@ func highlightSearch(line, query string) string {
 			break
 		}
 		b.WriteString(line[pos : pos+idx])
-		b.WriteString(searchHighlightStyle.Render(line[pos+idx : pos+idx+qLen]))
+		b.WriteString(m.searchHighlightStyle.Render(line[pos+idx : pos+idx+qLen]))
 		pos += idx + qLen
 	}
 	return b.String()
@@ -137,9 +161,9 @@ func highlightSearch(line, query string) string {
 func (m model) renderContent() string {
 	result := make([]string, len(m.lines))
 	for i, line := range m.lines {
-		rendered := highlightSearch(line, m.searchQuery)
+		rendered := m.highlightSearch(line, m.searchQuery)
 		if i == m.cursor {
-			rendered = cursorStyle.Render(rendered)
+			rendered = m.cursorStyle.Render(rendered)
 		}
 		result[i] = rendered
 	}
@@ -159,6 +183,12 @@ type model struct { //nolint:recvcheck // value receivers for tea.Model interfac
 	searchQuery string
 	matchLines  []int // indices into lines
 	matchIdx    int
+
+	// Styles, minted from a writer-scoped renderer in Run.
+	searchHighlightStyle lipgloss.Style
+	cursorStyle          lipgloss.Style
+	footerStyle          lipgloss.Style
+	searchStyle          lipgloss.Style
 }
 
 func (m model) dataRowCount() int {
@@ -179,21 +209,27 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Reserve room for the sticky header above the viewport.
 		height := msg.Height - fh - len(m.header)
 		if !m.ready {
-			m.viewport = viewport.New(msg.Width, height)
+			m.viewport = viewport.New(viewport.WithWidth(msg.Width), viewport.WithHeight(height))
 			m.viewport.SetHorizontalStep(horizontalScrollStep)
 			m.viewport.SetContent(m.renderContent())
 			m.ready = true
 		} else {
-			m.viewport.Width = msg.Width
-			m.viewport.Height = height
+			m.viewport.SetWidth(msg.Width)
+			m.viewport.SetHeight(height)
 		}
 		return m, nil
+	}
 
-	case tea.KeyMsg:
+	if in, ok := teainput.Decode(msg); ok {
 		if m.searching {
-			return m.updateSearch(msg)
+			return m.updateSearch(in)
 		}
-		return m.updateNormal(msg)
+		// Text-only events are not keys. The viewport would match their raw
+		// text as a key name, e.g. "down" from a typed burst.
+		if in.Key == "" {
+			return m, nil
+		}
+		return m.updateNormal(msg, in.Key)
 	}
 
 	var cmd tea.Cmd
@@ -201,14 +237,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+// updateNormal handles a key outside search mode. msg is the raw message,
+// passed on to the viewport for keys the table doesn't handle itself.
+func (m model) updateNormal(msg tea.Msg, key string) (tea.Model, tea.Cmd) {
+	switch key {
 	case "q", "esc", "ctrl+c":
 		return m, tea.Quit
 	case "/":
 		m.searching = true
 		m.searchInput = ""
-		m.viewport.Height--
+		m.viewport.SetHeight(m.viewport.Height() - 1)
 		return m, nil
 	case "n":
 		if len(m.matchLines) > 0 {
@@ -233,10 +271,10 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.moveCursor(1)
 		return m, nil
 	case "pgup", "b":
-		m.moveCursor(-m.viewport.Height)
+		m.moveCursor(-m.viewport.Height())
 		return m, nil
-	case "pgdown", "f", " ":
-		m.moveCursor(m.viewport.Height)
+	case "pgdown", "f", "space":
+		m.moveCursor(m.viewport.Height())
 		return m, nil
 	case "g":
 		m.cursor = 0
@@ -267,23 +305,23 @@ func (m *model) moveCursor(delta int) {
 
 // scrollToCursor ensures the cursor line is visible in the viewport.
 func (m *model) scrollToCursor() {
-	top := m.viewport.YOffset
-	bottom := top + m.viewport.Height - 1
+	top := m.viewport.YOffset()
+	bottom := top + m.viewport.Height() - 1
 	if m.cursor < top {
 		m.viewport.SetYOffset(m.cursor)
 	} else if m.cursor > bottom {
-		m.viewport.SetYOffset(m.cursor - m.viewport.Height + 1)
+		m.viewport.SetYOffset(m.cursor - m.viewport.Height() + 1)
 	}
 }
 
-func (m model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m model) updateSearch(in teainput.Event) (tea.Model, tea.Cmd) {
+	switch in.Key {
 	case "enter":
 		m.searching = false
 		m.searchQuery = m.searchInput
 		m.matchLines = findMatches(m.lines, m.searchQuery)
 		m.matchIdx = 0
-		m.viewport.Height++
+		m.viewport.SetHeight(m.viewport.Height() + 1)
 		// Move cursor to first match and re-render.
 		if len(m.matchLines) > 0 {
 			m.cursor = m.matchLines[0]
@@ -296,23 +334,23 @@ func (m model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc", "ctrl+c":
 		m.searching = false
 		m.searchInput = ""
-		m.viewport.Height++
+		m.viewport.SetHeight(m.viewport.Height() + 1)
 		return m, nil
 	case "backspace":
-		if len(m.searchInput) > 0 {
-			m.searchInput = m.searchInput[:len(m.searchInput)-1]
+		if _, size := utf8.DecodeLastRuneInString(m.searchInput); size > 0 {
+			m.searchInput = m.searchInput[:len(m.searchInput)-size]
 		}
 		return m, nil
 	default:
-		// Only accept printable characters.
-		if len(msg.String()) == 1 || msg.Type == tea.KeyRunes {
-			m.searchInput += msg.String()
-		}
+		// Typed or pasted text; non-printable keys carry none.
+		m.searchInput += teainput.FirstLine(in.Text)
 		return m, nil
 	}
 }
 
-func (m model) View() string {
+func (m model) View() tea.View { return tea.NewView(m.render()) }
+
+func (m model) render() string {
 	if !m.ready {
 		return "Loading..."
 	}
@@ -324,8 +362,8 @@ func (m model) View() string {
 
 func (m model) renderFooter() string {
 	if m.searching {
-		prompt := searchStyle.Render("/ " + m.searchInput + "█")
-		return footerStyle.Render(fmt.Sprintf("%d rows", m.dataRowCount())) + "\n" + prompt
+		prompt := m.searchStyle.Render("/ " + m.searchInput + "█")
+		return m.footerStyle.Render(fmt.Sprintf("%d rows", m.dataRowCount())) + "\n" + prompt
 	}
 
 	parts := []string{fmt.Sprintf("%d rows", m.dataRowCount())}
@@ -342,5 +380,5 @@ func (m model) renderFooter() string {
 	pct := int(m.viewport.ScrollPercent() * 100)
 	parts = append(parts, fmt.Sprintf("%d%%", pct))
 
-	return footerStyle.Render(strings.Join(parts, " | "))
+	return m.footerStyle.Render(strings.Join(parts, " | "))
 }

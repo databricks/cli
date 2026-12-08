@@ -1,9 +1,11 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	sshclient "github.com/databricks/cli/experimental/ssh/internal/client"
@@ -23,6 +25,18 @@ type SetupOptions struct {
 	AutoStartCluster bool
 	// Delay before shutting down the SSH tunnel, will be added as a --shutdown-delay flag to the ProxyCommand
 	ShutdownDelay time.Duration
+	// Maximum number of concurrent SSH clients the server accepts, will be added as a --max-clients
+	// flag to the ProxyCommand. Fixed when the server job is submitted, so the ProxyCommand is the
+	// only place it can be set for a host configured through setup.
+	MaxClients int
+	// Maximum lifetime of the SSH server, will be added as a --server-timeout flag to the ProxyCommand.
+	// Also fixed at submission time.
+	ServerTimeout time.Duration
+	// Whether detached work prevents idle shutdown, added as --keep-detached-processes
+	// to the ProxyCommand. Fixed at
+	// submission time like the two above, so this is the only place a host configured through
+	// setup can ask for it.
+	KeepDetachedProcesses bool
 	// Optional path to the local ssh config. Defaults to ~/.ssh/config
 	SSHConfigPath string
 	// Optional path to the local directory to store SSH keys. Defaults to ~/.databricks/ssh-tunnel-keys
@@ -39,17 +53,37 @@ func generateHostConfig(ctx context.Context, opts SetupOptions, proxyCommand str
 		return "", fmt.Errorf("failed to get local keys folder: %w", err)
 	}
 
-	hostConfig := sshconfig.GenerateHostConfig(opts.HostName, "root", identityFilePath, proxyCommand)
+	// The ProxyCommand writes this file before the connection reaches host key
+	// verification, so it does not have to exist yet. It carries no directory override, so
+	// resolve the default one here as well.
+	knownHostsPath, err := sshconfig.GetKnownHostsPath(ctx, opts.ClusterID, "")
+	if err != nil {
+		return "", err
+	}
+
+	// The ProxyCommand pins the server's key under the cluster ID (the session ID for a
+	// dedicated cluster), but the block is written as `Host <opts.HostName>`. When the
+	// user-facing name differs from the cluster ID, ssh would look the key up under the name
+	// and fail strict checking, so pass the cluster ID as HostKeyAlias to match the pinned
+	// entry (DECO-27882).
+	hostConfig := sshconfig.GenerateHostConfig(opts.HostName, "root", identityFilePath, knownHostsPath, opts.ClusterID, proxyCommand)
 	return hostConfig, nil
 }
 
 // clusterSelectionPrompt is a package-level var so tests can replace it with a mock.
 var clusterSelectionPrompt = defaultClusterSelectionPrompt
 
+// defaultClusterSelectionPrompt asks the user to pick one of the workspace's
+// clusters and returns its ID.
+//
+// Cluster names need not be unique, so the items are a list rather than a map
+// keyed by name: two clusters with the same name must both stay selectable.
+// Colliding names get the cluster ID appended, so the rows differ and the
+// prompt's search (which matches names) finds each one by ID.
 func defaultClusterSelectionPrompt(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Loading clusters.")
-	clusters, err := client.Clusters.ClusterDetailsClusterNameToClusterIdMap(ctx, compute.ListClustersRequest{
+	clusters, err := client.Clusters.ListAll(ctx, compute.ListClustersRequest{
 		FilterBy: &compute.ListClustersFilterBy{
 			ClusterSources: []compute.ClusterSource{compute.ClusterSourceApi, compute.ClusterSourceUi},
 		},
@@ -58,14 +92,38 @@ func defaultClusterSelectionPrompt(ctx context.Context, client *databricks.Works
 	if err != nil {
 		return "", fmt.Errorf("failed to load names for Clusters drop-down. Please manually specify cluster argument. Original error: %w", err)
 	}
-	id, err := cmdio.Select(ctx, clusters, "The cluster to connect to")
-	if err != nil {
-		return "", err
+
+	count := make(map[string]int, len(clusters))
+	for _, c := range clusters {
+		count[c.ClusterName]++
 	}
-	return id, nil
+	items := make([]cmdio.Tuple, 0, len(clusters))
+	for _, c := range clusters {
+		name := c.ClusterName
+		if count[name] > 1 {
+			name = fmt.Sprintf("%s (%s)", name, c.ClusterId)
+		}
+		items = append(items, cmdio.Tuple{Name: name, Id: c.ClusterId})
+	}
+	slices.SortFunc(items, func(a, b cmdio.Tuple) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Id, b.Id))
+	})
+	return cmdio.SelectOrdered(ctx, items, "The cluster to connect to")
 }
 
 func Setup(ctx context.Context, client *databricks.WorkspaceClient, opts SetupOptions) error {
+	// Reject invalid server-lifecycle flag values before the cluster picker and
+	// cluster-access check: these values don't depend on cluster details.
+	if opts.MaxClients < 1 {
+		return fmt.Errorf("--max-clients must be at least 1, got %d", opts.MaxClients)
+	}
+	if opts.ServerTimeout < time.Second {
+		return fmt.Errorf("--server-timeout must be at least 1s, got %s", opts.ServerTimeout)
+	}
+	if opts.ShutdownDelay > opts.ServerTimeout {
+		return fmt.Errorf("--shutdown-delay (%s) cannot be longer than --server-timeout (%s)", opts.ShutdownDelay, opts.ServerTimeout)
+	}
+
 	if opts.ClusterID == "" {
 		id, err := clusterSelectionPrompt(ctx, client)
 		if err != nil {
@@ -87,10 +145,18 @@ func Setup(ctx context.Context, client *databricks.WorkspaceClient, opts SetupOp
 	// omits --cluster, the ID is only known after the interactive picker above,
 	// so building it earlier would serialize an empty --cluster= flag.
 	clientOpts := sshclient.ClientOptions{
-		ClusterID:        opts.ClusterID,
-		AutoStartCluster: opts.AutoStartCluster,
-		ShutdownDelay:    opts.ShutdownDelay,
-		Profile:          opts.Profile,
+		ClusterID:             opts.ClusterID,
+		AutoStartCluster:      opts.AutoStartCluster,
+		ShutdownDelay:         opts.ShutdownDelay,
+		MaxClients:            opts.MaxClients,
+		ServerTimeout:         opts.ServerTimeout,
+		KeepDetachedProcesses: opts.KeepDetachedProcesses,
+		Profile:               opts.Profile,
+	}
+	// The ProxyCommand is persisted in the SSH config, so reject values that would produce a
+	// tunnel that can never work (e.g. --max-clients=0) here rather than at first `ssh <name>`.
+	if err := clientOpts.Validate(); err != nil {
+		return err
 	}
 	proxyCommand, err := clientOpts.ToProxyCommand()
 	if err != nil {

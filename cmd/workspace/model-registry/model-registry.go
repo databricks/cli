@@ -3,6 +3,7 @@
 package model_registry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,33 +19,49 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "model-registry",
-		Short: `Note: This API reference documents APIs for the Workspace Model Registry.`,
-		Long: `Note: This API reference documents APIs for the Workspace Model Registry.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "model-registry",
+	Short:   `Note: This API reference documents APIs for the Workspace Model Registry.`,
+	GroupID: "ml",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Note: This API reference documents APIs for the Workspace Model Registry.
   Databricks recommends using [Models in Unity
   Catalog](/api/workspace/registeredmodels) instead. Models in Unity Catalog
   provides centralized model governance, cross-workspace access, lineage, and
   deployment. Workspace Model Registry will be deprecated in the future.
 
   The Workspace Model Registry is a centralized model repository and a UI and
-  set of APIs that enable you to manage the full lifecycle of MLflow Models.`,
-		GroupID: "ml",
-		RunE:    root.ReportUnknownSubcommand,
+  set of APIs that enable you to manage the full lifecycle of MLflow Models.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newApproveTransitionRequest())
-	cmd.AddCommand(newCreateComment())
-	cmd.AddCommand(newCreateModel())
-	cmd.AddCommand(newCreateModelVersion())
-	cmd.AddCommand(newCreateTransitionRequest())
-	cmd.AddCommand(newCreateWebhook())
+	approveTransitionRequestCmd := newApproveTransitionRequest()
+	root.RegisterGenerateSkeleton[ml.ApproveTransitionRequest](approveTransitionRequestCmd)
+	cmd.AddCommand(approveTransitionRequestCmd)
+	createCommentCmd := newCreateComment()
+	root.RegisterGenerateSkeleton[ml.CreateComment](createCommentCmd)
+	cmd.AddCommand(createCommentCmd)
+	createModelCmd := newCreateModel()
+	root.RegisterGenerateSkeleton[ml.CreateModelRequest](createModelCmd)
+	cmd.AddCommand(createModelCmd)
+	createModelVersionCmd := newCreateModelVersion()
+	root.RegisterGenerateSkeleton[ml.CreateModelVersionRequest](createModelVersionCmd)
+	cmd.AddCommand(createModelVersionCmd)
+	createTransitionRequestCmd := newCreateTransitionRequest()
+	root.RegisterGenerateSkeleton[ml.CreateTransitionRequest](createTransitionRequestCmd)
+	cmd.AddCommand(createTransitionRequestCmd)
+	createWebhookCmd := newCreateWebhook()
+	root.RegisterGenerateSkeleton[ml.CreateRegistryWebhook](createWebhookCmd)
+	cmd.AddCommand(createWebhookCmd)
 	cmd.AddCommand(newDeleteComment())
 	cmd.AddCommand(newDeleteModel())
 	cmd.AddCommand(newDeleteModelTag())
@@ -52,7 +69,9 @@ func New() *cobra.Command {
 	cmd.AddCommand(newDeleteModelVersionTag())
 	cmd.AddCommand(newDeleteTransitionRequest())
 	cmd.AddCommand(newDeleteWebhook())
-	cmd.AddCommand(newGetLatestVersions())
+	getLatestVersionsCmd := newGetLatestVersions()
+	root.RegisterGenerateSkeleton[ml.GetLatestVersionsRequest](getLatestVersionsCmd)
+	cmd.AddCommand(getLatestVersionsCmd)
 	cmd.AddCommand(newGetModel())
 	cmd.AddCommand(newGetModelVersion())
 	cmd.AddCommand(newGetModelVersionDownloadUri())
@@ -61,27 +80,49 @@ func New() *cobra.Command {
 	cmd.AddCommand(newListModels())
 	cmd.AddCommand(newListTransitionRequests())
 	cmd.AddCommand(newListWebhooks())
-	cmd.AddCommand(newRejectTransitionRequest())
-	cmd.AddCommand(newRenameModel())
+	rejectTransitionRequestCmd := newRejectTransitionRequest()
+	root.RegisterGenerateSkeleton[ml.RejectTransitionRequest](rejectTransitionRequestCmd)
+	cmd.AddCommand(rejectTransitionRequestCmd)
+	renameModelCmd := newRenameModel()
+	root.RegisterGenerateSkeleton[ml.RenameModelRequest](renameModelCmd)
+	cmd.AddCommand(renameModelCmd)
 	cmd.AddCommand(newSearchModelVersions())
 	cmd.AddCommand(newSearchModels())
-	cmd.AddCommand(newSetModelTag())
-	cmd.AddCommand(newSetModelVersionTag())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newTestRegistryWebhook())
-	cmd.AddCommand(newTransitionStage())
-	cmd.AddCommand(newUpdateComment())
-	cmd.AddCommand(newUpdateModel())
-	cmd.AddCommand(newUpdateModelVersion())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateWebhook())
+	setModelTagCmd := newSetModelTag()
+	root.RegisterGenerateSkeleton[ml.SetModelTagRequest](setModelTagCmd)
+	cmd.AddCommand(setModelTagCmd)
+	setModelVersionTagCmd := newSetModelVersionTag()
+	root.RegisterGenerateSkeleton[ml.SetModelVersionTagRequest](setModelVersionTagCmd)
+	cmd.AddCommand(setModelVersionTagCmd)
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[ml.RegisteredModelPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	testRegistryWebhookCmd := newTestRegistryWebhook()
+	root.RegisterGenerateSkeleton[ml.TestRegistryWebhookRequest](testRegistryWebhookCmd)
+	cmd.AddCommand(testRegistryWebhookCmd)
+	transitionStageCmd := newTransitionStage()
+	root.RegisterGenerateSkeleton[ml.TransitionModelVersionStageDatabricks](transitionStageCmd)
+	cmd.AddCommand(transitionStageCmd)
+	updateCommentCmd := newUpdateComment()
+	root.RegisterGenerateSkeleton[ml.UpdateComment](updateCommentCmd)
+	cmd.AddCommand(updateCommentCmd)
+	updateModelCmd := newUpdateModel()
+	root.RegisterGenerateSkeleton[ml.UpdateModelRequest](updateModelCmd)
+	cmd.AddCommand(updateModelCmd)
+	updateModelVersionCmd := newUpdateModelVersion()
+	root.RegisterGenerateSkeleton[ml.UpdateModelVersionRequest](updateModelVersionCmd)
+	cmd.AddCommand(updateModelVersionCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[ml.RegisteredModelPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateWebhookCmd := newUpdateWebhook()
+	root.RegisterGenerateSkeleton[ml.UpdateRegistryWebhook](updateWebhookCmd)
+	cmd.AddCommand(updateWebhookCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start approve-transition-request command
@@ -191,10 +232,6 @@ func newApproveTransitionRequest() *cobra.Command {
 		fn(cmd, &approveTransitionRequestReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &approveTransitionRequestReq)
-
 	return cmd
 }
 
@@ -288,10 +325,6 @@ func newCreateComment() *cobra.Command {
 		fn(cmd, &createCommentReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createCommentReq)
-
 	return cmd
 }
 
@@ -380,10 +413,6 @@ func newCreateModel() *cobra.Command {
 		fn(cmd, &createModelReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createModelReq)
-
 	return cmd
 }
 
@@ -404,8 +433,8 @@ func newCreateModelVersion() *cobra.Command {
 
 	cmd.Flags().Var(&createModelVersionJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createModelVersionReq.Description, "description", createModelVersionReq.Description, `Optional description for model version.`)
-	cmd.Flags().StringVar(&createModelVersionReq.RunId, "run-id", createModelVersionReq.RunId, `MLflow run ID for correlation, if source was generated by an experiment run in MLflow tracking server.`)
+	cmd.Flags().StringVar(&createModelVersionReq.Description, "description", createModelVersionReq.Description, `Description of the model version.`)
+	cmd.Flags().StringVar(&createModelVersionReq.RunId, "run-id", createModelVersionReq.RunId, `ID of the MLflow run that produced the model artifacts, if source comes from a run in the MLflow tracking server.`)
 	cmd.Flags().StringVar(&createModelVersionReq.RunLink, "run-link", createModelVersionReq.RunLink, `MLflow run link - this is the exact link of the run that generated this model version, potentially hosted at another instance of MLflow.`)
 	// TODO: array: tags
 
@@ -416,8 +445,11 @@ func newCreateModelVersion() *cobra.Command {
   Creates a model version.
 
   Arguments:
-    NAME: Register model under this name
-    SOURCE: URI indicating the location of the model artifacts.`
+    NAME: Name of the existing registered model to create the version under.
+    SOURCE: URI of the model artifacts to register, such as the artifact path of an
+      MLflow run or a models:/<model_name>/<version> URI of an existing
+      READY model version. The registry copies the artifacts asynchronously,
+      so the new version starts in PENDING_REGISTRATION status.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -475,10 +507,6 @@ func newCreateModelVersion() *cobra.Command {
 	for _, fn := range createModelVersionOverrides {
 		fn(cmd, &createModelVersionReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createModelVersionReq)
 
 	return cmd
 }
@@ -581,10 +609,6 @@ func newCreateTransitionRequest() *cobra.Command {
 		fn(cmd, &createTransitionRequestReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createTransitionRequestReq)
-
 	return cmd
 }
 
@@ -657,10 +681,6 @@ func newCreateWebhook() *cobra.Command {
 	for _, fn := range createWebhookOverrides {
 		fn(cmd, &createWebhookReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createWebhookReq)
 
 	return cmd
 }
@@ -1193,10 +1213,6 @@ func newGetLatestVersions() *cobra.Command {
 	for _, fn := range getLatestVersionsOverrides {
 		fn(cmd, &getLatestVersionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &getLatestVersionsReq)
 
 	return cmd
 }
@@ -1817,10 +1833,6 @@ func newRejectTransitionRequest() *cobra.Command {
 		fn(cmd, &rejectTransitionRequestReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &rejectTransitionRequestReq)
-
 	return cmd
 }
 
@@ -1906,10 +1918,6 @@ func newRenameModel() *cobra.Command {
 		fn(cmd, &renameModelReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &renameModelReq)
-
 	return cmd
 }
 
@@ -1931,7 +1939,7 @@ func newSearchModelVersions() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var searchModelVersionsLimit int
 
-	cmd.Flags().StringVar(&searchModelVersionsReq.Filter, "filter", searchModelVersionsReq.Filter, `String filter condition, like "name='my-model-name'".`)
+	cmd.Flags().StringVar(&searchModelVersionsReq.Filter, "filter", searchModelVersionsReq.Filter, `Filter condition on name, run_id, source or tags.<key>.`)
 	cmd.Flags().Int64Var(&searchModelVersionsReq.MaxResults, "max-results", searchModelVersionsReq.MaxResults, `Maximum number of models desired.`)
 	// TODO: array: order_by
 
@@ -2149,10 +2157,6 @@ func newSetModelTag() *cobra.Command {
 		fn(cmd, &setModelTagReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setModelTagReq)
-
 	return cmd
 }
 
@@ -2252,10 +2256,6 @@ func newSetModelVersionTag() *cobra.Command {
 		fn(cmd, &setModelVersionTagReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setModelVersionTagReq)
-
 	return cmd
 }
 
@@ -2333,10 +2333,6 @@ func newSetPermissions() *cobra.Command {
 	for _, fn := range setPermissionsOverrides {
 		fn(cmd, &setPermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
 
 	return cmd
 }
@@ -2435,10 +2431,6 @@ func newTestRegistryWebhook() *cobra.Command {
 	for _, fn := range testRegistryWebhookOverrides {
 		fn(cmd, &testRegistryWebhookReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &testRegistryWebhookReq)
 
 	return cmd
 }
@@ -2554,10 +2546,6 @@ func newTransitionStage() *cobra.Command {
 		fn(cmd, &transitionStageReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &transitionStageReq)
-
 	return cmd
 }
 
@@ -2645,10 +2633,6 @@ func newUpdateComment() *cobra.Command {
 		fn(cmd, &updateCommentReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateCommentReq)
-
 	return cmd
 }
 
@@ -2734,10 +2718,6 @@ func newUpdateModel() *cobra.Command {
 		fn(cmd, &updateModelReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateModelReq)
-
 	return cmd
 }
 
@@ -2758,13 +2738,13 @@ func newUpdateModelVersion() *cobra.Command {
 
 	cmd.Flags().Var(&updateModelVersionJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateModelVersionReq.Description, "description", updateModelVersionReq.Description, `If provided, updates the description for this registered_model.`)
+	cmd.Flags().StringVar(&updateModelVersionReq.Description, "description", updateModelVersionReq.Description, `New description for the model version.`)
 
 	cmd.Use = "update-model-version NAME VERSION"
 	cmd.Short = `Update model version.`
 	cmd.Long = `Update model version.
 
-  Updates the model version.
+  Updates the description of a model version.
 
   Arguments:
     NAME: Name of the registered model
@@ -2826,10 +2806,6 @@ func newUpdateModelVersion() *cobra.Command {
 	for _, fn := range updateModelVersionOverrides {
 		fn(cmd, &updateModelVersionReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateModelVersionReq)
 
 	return cmd
 }
@@ -2907,10 +2883,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }
@@ -3000,10 +2972,6 @@ func newUpdateWebhook() *cobra.Command {
 	for _, fn := range updateWebhookOverrides {
 		fn(cmd, &updateWebhookReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateWebhookReq)
 
 	return cmd
 }

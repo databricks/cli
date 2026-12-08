@@ -4,10 +4,18 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
   at experimental.use_legacy_run_as
   in databricks.yml:5:22
 
+Warning: run_as identity "abcd" is not in bundle top-level permissions
+  in databricks.yml:8:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: abcd
+      level: CAN_VIEW
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_telemetry_bool_values
 dms_compat_auto true
@@ -19,6 +27,8 @@ experimental.use_legacy_run_as true
 has_classic_interactive_compute true
 has_classic_job_compute false
 has_serverless_compute false
+has_spark_python_task true
+immutable_snapshot_used false
 local.cache.attempt true
 local.cache.miss true
 permissions_section_set false

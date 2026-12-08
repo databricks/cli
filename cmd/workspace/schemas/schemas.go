@@ -3,6 +3,7 @@
 package schemas
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,36 +19,42 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "schemas",
-		Short: `A schema (also called a database) is the second layer of Unity Catalog’s three-level namespace.`,
-		Long: `A schema (also called a database) is the second layer of Unity Catalog’s
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "schemas",
+	Short:   `A schema (also called a database) is the second layer of Unity Catalog’s three-level namespace.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `A schema (also called a database) is the second layer of Unity Catalog’s
   three-level namespace. A schema organizes tables, views, and functions. To
   access (or list) a table or view in a schema, users must have the USE_SCHEMA
   data permission on the schema and its parent catalog, and they must have the
-  SELECT permission on the table or view.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
+  SELECT permission on the table or view.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[catalog.CreateSchema](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[catalog.UpdateSchema](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -68,9 +75,10 @@ func newCreate() *cobra.Command {
 	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&createReq.Comment, "comment", createReq.Comment, `User-provided free-form text description.`)
-	cmd.Flags().Int64Var(&createReq.CustomMaxRetentionHours, "custom-max-retention-hours", createReq.CustomMaxRetentionHours, `Custom maximum retention period in hours for the schema.`)
+	cmd.Flags().Int64Var(&createReq.CustomMaxRetentionHours, "custom-max-retention-hours", createReq.CustomMaxRetentionHours, `Dropped objects in the schema remain recoverable for this number of hours before they are permanently purged.`)
 	// TODO: map via StringToStringVar: properties
-	cmd.Flags().StringVar(&createReq.StorageRoot, "storage-root", createReq.StorageRoot, `Storage root URL for managed tables within schema.`)
+	// TODO: complex arg: secret_storage
+	cmd.Flags().StringVar(&createReq.StorageRoot, "storage-root", createReq.StorageRoot, `Managed tables and volumes in the schema are stored under this storage root URL.`)
 
 	cmd.Use = "create NAME CATALOG_NAME"
 	cmd.Short = `Create a schema.`
@@ -141,10 +149,6 @@ func newCreate() *cobra.Command {
 		fn(cmd, &createReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
-
 	return cmd
 }
 
@@ -172,7 +176,7 @@ func newDelete() *cobra.Command {
   owner of the schema or an owner of the parent catalog.
 
   Arguments:
-    FULL_NAME: Full name of the schema.`
+    FULL_NAME: Full name of the schema, in the form catalog_name.schema_name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -223,7 +227,7 @@ func newGet() *cobra.Command {
 
 	var getReq catalog.GetSchemaRequest
 
-	cmd.Flags().BoolVar(&getReq.IncludeBrowse, "include-browse", getReq.IncludeBrowse, `Whether to include schemas in the response for which the principal can only access selective metadata for.`)
+	cmd.Flags().BoolVar(&getReq.IncludeBrowse, "include-browse", getReq.IncludeBrowse, `Whether to return the schema when the principal can only access selective metadata for it through the BROWSE privilege.`)
 
 	cmd.Use = "get FULL_NAME"
 	cmd.Short = `Get a schema.`
@@ -234,7 +238,7 @@ func newGet() *cobra.Command {
   privilege on the schema.
 
   Arguments:
-    FULL_NAME: Full name of the schema.`
+    FULL_NAME: Full name of the schema, in the form catalog_name.schema_name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -290,7 +294,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().BoolVar(&listReq.IncludeBrowse, "include-browse", listReq.IncludeBrowse, `Whether to include schemas in the response for which the principal can only access selective metadata for.`)
+	cmd.Flags().BoolVar(&listReq.IncludeBrowse, "include-browse", listReq.IncludeBrowse, `Whether to include schemas for which the principal can only access selective metadata through the BROWSE privilege.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -379,11 +383,12 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&updateReq.Comment, "comment", updateReq.Comment, `User-provided free-form text description.`)
-	cmd.Flags().Int64Var(&updateReq.CustomMaxRetentionHours, "custom-max-retention-hours", updateReq.CustomMaxRetentionHours, `Custom maximum retention period in hours for the schema.`)
-	cmd.Flags().Var(&updateReq.EnablePredictiveOptimization, "enable-predictive-optimization", `Whether predictive optimization should be enabled for this object and objects under it. Supported values: [DISABLE, ENABLE, INHERIT]`)
+	cmd.Flags().Int64Var(&updateReq.CustomMaxRetentionHours, "custom-max-retention-hours", updateReq.CustomMaxRetentionHours, `Dropped objects in the schema remain recoverable for this number of hours before they are permanently purged.`)
+	cmd.Flags().Var(&updateReq.EnablePredictiveOptimization, "enable-predictive-optimization", `Whether predictive optimization is enabled for this schema and the objects under it. Supported values: [DISABLE, ENABLE, INHERIT]`)
 	cmd.Flags().StringVar(&updateReq.NewName, "new-name", updateReq.NewName, `New name for the schema.`)
-	cmd.Flags().StringVar(&updateReq.Owner, "owner", updateReq.Owner, `Username of current owner of schema.`)
+	cmd.Flags().StringVar(&updateReq.Owner, "owner", updateReq.Owner, `The user or group that owns the schema.`)
 	// TODO: map via StringToStringVar: properties
+	// TODO: complex arg: secret_storage
 
 	cmd.Use = "update FULL_NAME"
 	cmd.Short = `Update a schema.`
@@ -396,7 +401,7 @@ func newUpdate() *cobra.Command {
   the parent catalog.
 
   Arguments:
-    FULL_NAME: Full name of the schema.`
+    FULL_NAME: Full name of the schema, in the form catalog_name.schema_name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -442,10 +447,6 @@ func newUpdate() *cobra.Command {
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
 
 	return cmd
 }

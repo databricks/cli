@@ -1,17 +1,34 @@
-title "Plain --json request body: full skeleton is the whole request struct\n"
-trace $CLI vector-search-endpoints create-endpoint --generate-skeleton-full
+title "A bare flag prints the full body without authentication"
+trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
 
-title "Plain --json request body: required-only keeps just the mandatory fields\n"
-trace $CLI vector-search-endpoints create-endpoint --generate-skeleton-required-only
+title "Required mode keeps only serialization-required fields"
+trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=required
 
-title "Request-body-field command: full skeleton, positional args relaxed\n"
-trace $CLI entity-tag-assignments create --generate-skeleton-full
+title "A nested request body does not require path arguments"
+trace $CLI --profile skeleton-offline entity-tag-assignments create --generate-skeleton=full
 
-title "Request-body-field command: required-only recurses into the body field\n"
-trace $CLI entity-tag-assignments create --generate-skeleton-required-only
+title "Required mode recurses into the nested request body"
+trace $CLI --profile skeleton-offline entity-tag-assignments create --generate-skeleton=required
 
-title "The two skeleton flags are mutually exclusive\n"
-musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton-full --generate-skeleton-required-only
+title "Account commands work without an account profile"
+trace $CLI --profile skeleton-offline account storage create --generate-skeleton=required
 
-title "A skeleton flag is incompatible with --json\n"
-musterr $CLI jobs create --generate-skeleton-full --json '{}'
+title "Maps have no example keys, and output is JSON when piped"
+trace $CLI --profile skeleton-offline --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
+
+title "Unknown modes and empty modes fail"
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
+
+title "Request inputs cannot be silently ignored"
+trace musterr $CLI --profile skeleton-offline jobs create --generate-skeleton --json '{}'
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+trace musterr $CLI --profile skeleton-offline clusters create --generate-skeleton --no-wait
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+trace musterr $CLI --profile skeleton-offline --output text vector-search-endpoints create-endpoint --generate-skeleton
+
+title "Help advertises the single option beside --json"
+trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --help
+
+title "No requests were made"
+trace test ! -s "$OUT_REQUESTS"

@@ -191,7 +191,7 @@ multi-query mode, the same parameter set is applied to every statement.`,
 			case queryOutputModeStaticTable:
 				return renderStaticTable(cmd.OutOrStdout(), columns, rows)
 			default:
-				return renderInteractiveTable(cmd.OutOrStdout(), columns, rows)
+				return renderInteractiveTable(ctx, cmd.OutOrStdout(), columns, rows)
 			}
 		},
 	}
@@ -217,7 +217,7 @@ multi-query mode, the same parameter set is applied to every statement.`,
 // resolveSQLs collects SQL statements from --file paths, positional args, and
 // stdin via sqlcli.Collect, then runs each through cleanSQL (the warehouse
 // statement API doesn't care about line comments, so we strip them up front
-// to normalise the wire payload). Returns just the SQL strings so the rest of
+// to normalize the wire payload). Returns just the SQL strings so the rest of
 // this command's flow stays unchanged; the Source labels sqlcli adds are
 // dropped on the floor (this command surfaces statement_id, not source).
 func resolveSQLs(ctx context.Context, cmd *cobra.Command, args, filePaths []string) ([]string, error) {
@@ -289,7 +289,7 @@ func executeAndPoll(ctx context.Context, client *sqlexec.Client, statement strin
 	go func() {
 		select {
 		case <-sigCh:
-			log.Infof(ctx, "Received interrupt, cancelling query %s", statementID)
+			log.Infof(ctx, "Received interrupt, canceling query %s", statementID)
 			pollCancel()
 		case <-pollCtx.Done():
 		}
@@ -299,7 +299,7 @@ func executeAndPoll(ctx context.Context, client *sqlexec.Client, statement strin
 	// Called on any poll exit due to context cancellation (signal or parent).
 	cancelStatement := func() {
 		// Detach from any cancellation on the inbound ctx (the caller might
-		// have cancelled the parent before invoking this path): WithoutCancel
+		// have canceled the parent before invoking this path): WithoutCancel
 		// preserves values but drops cancellation so the cancel RPC actually
 		// reaches the warehouse.
 		cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelTimeout)
@@ -333,7 +333,7 @@ func executeAndPoll(ctx context.Context, client *sqlexec.Client, statement strin
 	if err != nil {
 		if pollCtx.Err() != nil {
 			cancelStatement()
-			cmdio.LogString(ctx, "Query cancelled.")
+			cmdio.LogString(ctx, "Query canceled.")
 			return nil, root.ErrAlreadyPrinted
 		}
 		return nil, err
@@ -374,7 +374,7 @@ func presentQueryError(err error) error {
 		}
 		return errors.New(msg)
 	case sql.StatementStateCanceled:
-		return errors.New("query was cancelled")
+		return errors.New("query was canceled")
 	case sql.StatementStateClosed:
 		return errors.New("query was closed before results could be fetched")
 	default:

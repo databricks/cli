@@ -2,12 +2,14 @@ package cmdio
 
 import (
 	"context"
+	"io"
 	"strings"
 	"time"
 
-	bubblespinner "github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	bubblespinner "charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 )
 
@@ -36,6 +38,9 @@ type pagerModel[T any] struct {
 	iter    listing.Iterator[T]
 	pager   *templatePager
 	spinner bubblespinner.Model
+	// spinnerRenderer renders the spinner's style to the profile lipgloss v1
+	// used, which the program's profile (see teaColorProfile) may exceed.
+	spinnerRenderer *Renderer
 	// fetch is bound at construction with the caller's context captured
 	// so we don't have to stash ctx on the struct (tea.Cmd has no ctx
 	// parameter of its own). It takes the paging state as arguments and
@@ -48,10 +53,21 @@ type pagerModel[T any] struct {
 	total    int
 
 	// Keep only one fetch in flight at a time: the iterator is not safe
-	// to read from two goroutines. If SPACE or ENTER arrives while
-	// fetching, drainAll is recorded and the pending batchMsg chains
-	// the next fetch.
-	fetching   bool
+	// to read from two goroutines. If ENTER arrives while fetching,
+	// drainAll is recorded and the pagePrintedMsg that follows the
+	// fetched page chains the next fetch.
+	fetching bool
+	// printing is set from a batchMsg until its pagePrintedMsg: tea runs
+	// every returned Cmd on its own goroutine, so a fetch or Quit issued
+	// before the page's print reaches the event loop can overtake it and
+	// the page's rows are lost or reordered. Keys wait for it.
+	printing    bool
+	quitPending bool
+	// quitting is set once Quit is returned. Quitting waits for the
+	// terminal's answer (see NewTeaProgram), so a fetch still in flight can
+	// land in the meantime; its page is dropped and no further fetch starts,
+	// as it was when Quit ended the program at once.
+	quitting   bool
 	drainAll   bool
 	hasPrinted bool
 	iterDone   bool
@@ -62,6 +78,7 @@ type pagerModel[T any] struct {
 // struct has to hold onto a context.
 func newPagerModel[T any](
 	ctx context.Context,
+	out io.Writer,
 	iter listing.Iterator[T],
 	pager *templatePager,
 	pageSize, limit int,
@@ -73,6 +90,7 @@ func newPagerModel[T any](
 		pageSize: pageSize,
 		limit:    limit,
 	}
+	m.spinnerRenderer, _ = NewRenderer(ctx, out)
 	m.fetch = func(pageSize, limit, total int) tea.Cmd {
 		return func() tea.Msg { return m.doFetch(ctx, pageSize, limit, total) }
 	}
@@ -100,6 +118,10 @@ type batchMsg struct {
 	done  bool
 	err   error
 }
+
+// pagePrintedMsg follows a page's print in the same tea.Sequence, so
+// when Update sees it the page's lines are already queued for output.
+type pagePrintedMsg struct{}
 
 func (m *pagerModel[T]) Init() tea.Cmd {
 	m.fetching = true
@@ -154,59 +176,76 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case batchMsg:
 		m.fetching = false
+		if m.quitting {
+			return m, nil
+		}
 		if msg.err != nil {
 			m.err = msg.err
 			return m, tea.Quit
 		}
 		m.total += msg.count
 		m.hasPrinted = true
-		// One Println cmd (not N) keeps the batch ordered even though
-		// tea.Sequence dispatches each cmd on its own goroutine.
+		// One Println for the whole batch: tea.Sequence delivers each
+		// cmd's message before running the next, so what follows it in
+		// the same Sequence lands after the page is queued for output.
 		var printCmd tea.Cmd
 		if len(msg.lines) > 0 {
 			printCmd = tea.Println(strings.Join(msg.lines, "\n"))
 		}
-		switch {
-		case msg.done:
+		if msg.done {
 			m.iterDone = true
 			return m, tea.Sequence(printCmd, tea.Quit)
-		case m.drainAll:
-			m.fetching = true
-			return m, tea.Sequence(printCmd, m.fetch(m.pageSize, m.limit, m.total))
-		default:
-			return m, printCmd
 		}
+		m.printing = true
+		return m, tea.Sequence(printCmd, func() tea.Msg { return pagePrintedMsg{} })
 
-	case tea.KeyMsg:
+	case pagePrintedMsg:
+		m.printing = false
+		switch {
+		case m.quitPending:
+			m.quitting = true
+			return m, tea.Quit
+		case m.drainAll && !m.iterDone && m.err == nil:
+			m.fetching = true
+			return m, m.fetch(m.pageSize, m.limit, m.total)
+		}
+		return m, nil
+
+	}
+
+	if in, ok := teainput.Decode(msg); ok && !in.Paste {
 		if m.iterDone {
 			return m, nil
 		}
-		return m.handleKey(msg)
+		return m.handleKey(in.Key)
 	}
 	return m, nil
 }
 
-func (m *pagerModel[T]) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type { //nolint:exhaustive // the pager only cares about a few keys
-	case tea.KeyEnter:
+func (m *pagerModel[T]) handleKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "enter":
 		return m, m.startDrain()
-	case tea.KeyEsc, tea.KeyCtrlC:
-		return m, tea.Quit
-	case tea.KeySpace:
+	case "esc", "alt+esc", "ctrl+c", "q", "Q": // two quick Esc presses arrive as Alt+Esc
+		return m, m.quit()
+	case "space":
 		return m, m.startAdvance()
-	case tea.KeyRunes:
-		switch msg.String() {
-		case " ":
-			return m, m.startAdvance()
-		case "q", "Q":
-			return m, tea.Quit
-		}
 	}
 	return m, nil
+}
+
+// quit waits for a pending page print so its rows are not dropped.
+func (m *pagerModel[T]) quit() tea.Cmd {
+	if m.printing {
+		m.quitPending = true
+		return nil
+	}
+	m.quitting = true
+	return tea.Quit
 }
 
 func (m *pagerModel[T]) startAdvance() tea.Cmd {
-	if m.drainAll || m.fetching {
+	if m.drainAll || m.fetching || m.printing {
 		return nil
 	}
 	m.fetching = true
@@ -218,21 +257,23 @@ func (m *pagerModel[T]) startDrain() tea.Cmd {
 		return nil
 	}
 	m.drainAll = true
-	// If a fetch is already in flight, its batchMsg will see drainAll
-	// and chain the next fetch. Otherwise kick one off here.
-	if m.fetching {
+	// If a fetch or a page print is pending, its pagePrintedMsg will see
+	// drainAll and chain the next fetch. Otherwise kick one off here.
+	if m.fetching || m.printing {
 		return nil
 	}
 	m.fetching = true
 	return m.fetch(m.pageSize, m.limit, m.total)
 }
 
-func (m *pagerModel[T]) View() string {
+func (m *pagerModel[T]) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *pagerModel[T]) render() string {
 	switch {
 	case m.iterDone || m.err != nil:
 		return ""
 	case m.fetching:
-		return m.spinner.View() + " " + pagerLoadingText
+		return m.spinnerRenderer.Render(m.spinner.View()) + " " + pagerLoadingText
 	case m.drainAll || !m.hasPrinted:
 		return ""
 	default:

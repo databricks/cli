@@ -1,0 +1,13 @@
+{
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    },
+    {
+      "node": "resources.postgres_roles.owner",
+      "label": "${resources.postgres_roles.owner.id}"
+    }
+  ],
+  "action": "skip"
+}

@@ -9,7 +9,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/databricks-sdk-go/listing"
 )
 
@@ -103,15 +103,22 @@ func renderIteratorPagedTemplateCore[T any](
 		rowT:      rowT,
 		headerStr: headerTemplate,
 	}
-	m := newPagerModel(ctx, iter, pager, pageSize, limitFromContext(ctx))
-	p := tea.NewProgram(
-		m,
+	m := newPagerModel(ctx, out, iter, pager, pageSize, limitFromContext(ctx))
+	teaOpts := []tea.ProgramOption{
 		tea.WithInput(in),
-		tea.WithOutput(out),
+		tea.WithColorProfile(teaColorProfile(fromContext(ctx).capabilities, SupportsColor(ctx, out))),
 		// Match spinner: let SIGINT reach the process rather than the TUI
 		// so Ctrl+C also interrupts a stalled iterator fetch.
 		tea.WithoutSignalHandler(),
-	)
+	}
+	// NewTestIO's synthetic window size, at the height that keeps v1's fallback
+	// page size of 50 rows.
+	var size *tea.WindowSizeMsg
+	if c := fromContext(ctx); c.teaWindowSize != nil {
+		size = &tea.WindowSizeMsg{Width: c.teaWindowSize.Width, Height: pagerFallbackPageSize + pagerViewOverhead}
+	}
+	teaOpts = append(teaOpts, teaContextOptions(ctx, out, size)...)
+	p := NewTeaProgram(m, in, out, nil, teaOpts...)
 	// Unlike cmdio.NewSpinner, the pager doesn't need to acquire/release
 	// through cmdIO: p.Run is blocking and tea restores the terminal on
 	// its own before returning, so there's no other tea.Program that could

@@ -33,6 +33,9 @@ type SchemaJSON struct {
 type SchemaFieldJSON struct {
 	Description string `json:"description,omitempty"`
 	Ref         string `json:"ref,omitempty"`
+	// ItemsRef is the schema of the message that a list field's items or a map
+	// field's values hold.
+	ItemsRef    string `json:"items_ref,omitempty"`
 	Deprecated  bool   `json:"deprecated,omitempty"`
 	LaunchStage string `json:"launch_stage,omitempty"`
 	// Behaviors is x-databricks-field-behaviors (e.g. IMMUTABLE).
@@ -67,9 +70,18 @@ type EnumEntryJSON struct {
 }
 
 type ServiceListRefJSON struct {
-	NamedIdMap           *PascalRef `json:"named_id_map,omitempty"`
-	IsLegacyEmptyRequest bool       `json:"is_legacy_empty_request,omitempty"`
-	Request              *PascalRef `json:"request,omitempty"`
+	NamedIdMap *PascalRef `json:"named_id_map,omitempty"`
+	// NamedIDFields is set exactly when NamedIdMap is.
+	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
+	IsLegacyEmptyRequest bool               `json:"is_legacy_empty_request,omitempty"`
+	Request              *PascalRef         `json:"request,omitempty"`
+}
+
+// NamedIDFieldsJSON gives the JSON field names to follow from an item of the list
+// method to its name and to its ID.
+type NamedIDFieldsJSON struct {
+	NamePath []string `json:"name_path,omitempty"`
+	IDPath   []string `json:"id_path,omitempty"`
 }
 
 type ServiceJSON struct {
@@ -109,7 +121,10 @@ type MethodJSON struct {
 	// Summary is the method's own summary (operation summary / API-reference
 	// title), distinct from the first sentence of the description.
 	Summary string `json:"summary,omitempty"`
-	Path    string `json:"path,omitempty"`
+	// Verb is the operation's uppercase HTTP verb (e.g. GET). Path alone does not
+	// identify an operation, since several verbs can share one path.
+	Verb string `json:"verb,omitempty"`
+	Path string `json:"path,omitempty"`
 
 	IsLegacyEmptyRequest           bool `json:"is_legacy_empty_request,omitempty"`
 	CanUseJson                     bool `json:"can_use_json,omitempty"`

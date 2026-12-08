@@ -3,6 +3,7 @@
 package global_init_scripts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "global-init-scripts",
-		Short: `The Global Init Scripts API enables Workspace administrators to configure global initialization scripts for their workspace.`,
-		Long: `The Global Init Scripts API enables Workspace administrators to configure
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "global-init-scripts",
+	Short:   `The Global Init Scripts API enables Workspace administrators to configure global initialization scripts for their workspace.`,
+	GroupID: "compute",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `The Global Init Scripts API enables Workspace administrators to configure
   global initialization scripts for their workspace. These scripts run on every
   node in every cluster in the workspace.
 
@@ -30,28 +36,29 @@ func New() *cobra.Command {
   to global init scripts. Global init scripts are run in order. If the init
   script returns with a bad exit code, the Apache Spark container fails to
   launch and init scripts with later position are skipped. If enough containers
-  fail, the entire cluster fails with a GLOBAL_INIT_SCRIPT_FAILURE error code.`,
-		GroupID: "compute",
-		RunE:    root.ReportUnknownSubcommand,
+  fail, the entire cluster fails with a GLOBAL_INIT_SCRIPT_FAILURE error code.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[compute.GlobalInitScriptCreateRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[compute.GlobalInitScriptUpdateRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -78,11 +85,13 @@ func newCreate() *cobra.Command {
 	cmd.Short = `Create init script.`
 	cmd.Long = `Create init script.
 
-  Creates a new global init script in this workspace.
+  Creates a new global init script in this workspace. The number of global init
+  scripts per workspace is limited.
 
   Arguments:
-    NAME: The name of the script
-    SCRIPT: The Base64-encoded content of the script.`
+    NAME: The name of the script. The name must be unique within the workspace.
+    SCRIPT: The Base64-encoded content of the script. The decoded content must not be
+      empty and cannot exceed 64 KB.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -140,10 +149,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -378,8 +383,9 @@ func newUpdate() *cobra.Command {
 
   Arguments:
     SCRIPT_ID: The ID of the global init script.
-    NAME: The name of the script
-    SCRIPT: The Base64-encoded content of the script.`
+    NAME: The name of the script. The name must be unique within the workspace.
+    SCRIPT: The Base64-encoded content of the script. The decoded content must not be
+      empty and cannot exceed 64 KB.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -437,10 +443,6 @@ func newUpdate() *cobra.Command {
 	for _, fn := range updateOverrides {
 		fn(cmd, &updateReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
 
 	return cmd
 }

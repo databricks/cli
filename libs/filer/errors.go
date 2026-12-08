@@ -1,6 +1,9 @@
 package filer
 
-import "io/fs"
+import (
+	"errors"
+	"io/fs"
+)
 
 // fileAlreadyExistsError is returned when attempting to write a file at a path
 // that already exists, without using the OverwriteIfExists WriteMode flag.
@@ -89,6 +92,13 @@ func (err directoryNotEmptyError) Is(other error) bool {
 	return other == fs.ErrInvalid
 }
 
+// IsDirectoryNotEmpty reports whether err says a directory could not be
+// deleted because it is not empty.
+func IsDirectoryNotEmpty(err error) bool {
+	_, ok := errors.AsType[directoryNotEmptyError](err)
+	return ok
+}
+
 // cannotDeleteRootError is returned when attempting to delete the root path
 // of the filer. Deleting the root is not allowed as it would break subsequent
 // file operations.
@@ -106,6 +116,10 @@ func (err cannotDeleteRootError) Is(other error) bool {
 // when attempting to create a directory but lacking write permissions.
 type permissionError struct {
 	path string
+	// err is the underlying API error, preserved so callers can inspect its
+	// error_code (e.g. to distinguish a real permission denial from a workspace
+	// directory that is at its child-node limit, which the API also reports as 403).
+	err error
 }
 
 func (err permissionError) Error() string {
@@ -114,4 +128,8 @@ func (err permissionError) Error() string {
 
 func (err permissionError) Is(other error) bool {
 	return other == fs.ErrPermission
+}
+
+func (err permissionError) Unwrap() error {
+	return err.err
 }

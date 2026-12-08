@@ -1,15 +1,17 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Modify max_concurrent_runs, description, and add timeout
+=== Modify max_concurrent_runs, description, num_workers, and add timeout
+
 === Detect and save changes
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
   description: replace
   max_concurrent_runs: replace
+  tasks[task_key='main'].new_cluster.num_workers: replace
   timeout_seconds: add
 
 
@@ -42,6 +44,13 @@ Resource: resources.jobs.my_job
 +            Main processing task that runs the notebook.
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
+@@ -29,5 +28,5 @@
+             spark_version: 13.3.x-snapshot-scala2.12
+             node_type_id: [NODE_TYPE_ID]
+-            num_workers: 1 # inline comment about workers
++            num_workers: 2 # inline comment about workers
+
+       # Tags for categorization
 @@ -40,4 +39,5 @@
          - {name: catalog, default: main}
          - {name: schema, default: dev}
@@ -49,11 +58,16 @@ Resource: resources.jobs.my_job
 
  targets:
 
+=== A second sync finds nothing to change
+
+>>> [CLI] bundle config-remote-sync --save
+No changes detected.
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

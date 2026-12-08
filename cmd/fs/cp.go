@@ -18,9 +18,10 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// Default number of concurrent file copy operations. This is a conservative
-// default that should be sufficient to fully utilize the available bandwidth
-// in most cases.
+// defaultConcurrency is the number of files copied in parallel. Each in-flight
+// file drives Files API requests (a single-shot PUT, or the multipart
+// control-plane calls), which allow only ~10 concurrent requests, so this stays
+// conservative regardless of whether multipart upload is enabled.
 const defaultConcurrency = 8
 
 // errInvalidConcurrency is returned when the value of the concurrency
@@ -37,6 +38,11 @@ type copy struct {
 	sourceScheme string
 	targetScheme string
 
+	// showProgress renders an upload progress bar. It is set only for a single
+	// large-file copy to a Volume, not for recursive copies (where many files
+	// would each fight for the spinner line).
+	showProgress bool
+
 	mu sync.Mutex // protect output from concurrent writes
 }
 
@@ -47,20 +53,20 @@ type copy struct {
 //
 // The method does not take care of retrying on error; this is considered to
 // be the responsibility of the Filer implementation. If a file copy fails,
-// the error is returned and the other copies are cancelled.
+// the error is returned and the other copies are canceled.
 func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) error {
 	if !c.recursive {
 		return fmt.Errorf("source path %s is a directory. Please specify the --recursive flag", sourceDir)
 	}
 
-	// Create a cancellable context purely for the purpose of having a way to
+	// Create a cancelable context purely for the purpose of having a way to
 	// cancel the goroutines in case of error walking the directory.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	// Pool of workers to process copy operations in parallel. The created
 	// context is the real context for this operation. It is shared by the
-	// walking function and the goroutines and can be cancelled manually
+	// walking function and the goroutines and can be canceled manually
 	// by calling the cancel() function of its parent context.
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(c.concurrency)
@@ -91,7 +97,7 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 
 		g.Go(func() error {
 			// Goroutines are queued and may start after the context is already
-			// cancelled (e.g. a prior copy failed). This check aims to avoid
+			// canceled (e.g. a prior copy failed). This check aims to avoid
 			// starting work that will inevitably fail.
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -123,20 +129,31 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 	}
 	defer r.Close()
 
+	// For a single large-file copy, attach a progress callback to the context
+	// that the Files filer forwards to the upload engine, rendering an upload bar.
+	// The spinner is stopped before any event line is emitted so its final frame
+	// does not overwrite it.
+	closeProgress := func() {}
+	if c.showProgress {
+		fn, stop := newProgressFunc(ctx)
+		ctx = filer.WithUploadProgress(ctx, fn)
+		closeProgress = stop
+	}
+
+	var writeErr error
 	if c.overwrite {
-		err = c.targetFiler.Write(ctx, targetPath, r, filer.OverwriteIfExists)
-		if err != nil {
-			return err
-		}
+		writeErr = c.targetFiler.Write(ctx, targetPath, r, filer.OverwriteIfExists)
 	} else {
-		err = c.targetFiler.Write(ctx, targetPath, r)
-		// skip if file already exists
-		if err != nil && errors.Is(err, fs.ErrExist) {
-			return c.emitFileSkippedEvent(ctx, sourcePath, targetPath)
-		}
-		if err != nil {
-			return err
-		}
+		writeErr = c.targetFiler.Write(ctx, targetPath, r)
+	}
+	closeProgress()
+
+	// skip if file already exists
+	if !c.overwrite && writeErr != nil && errors.Is(writeErr, fs.ErrExist) {
+		return c.emitFileSkippedEvent(ctx, sourcePath, targetPath)
+	}
+	if writeErr != nil {
+		return writeErr
 	}
 	return c.emitFileCopiedEvent(ctx, sourcePath, targetPath)
 }
@@ -189,13 +206,13 @@ func trimTrailingDirSeparators(path string) string {
 	return strings.TrimRight(path, string(os.PathSeparator))
 }
 
-func newCpCommand() *cobra.Command {
+func newCpCommand(filerForPath PathResolver) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cp SOURCE_PATH TARGET_PATH",
 		Short: "Copy files and directories.",
-		Long: `Copy files and directories to and from any paths on DBFS, UC Volumes or your local filesystem.
+		Long: `Copy files and directories to and from any paths on DBFS, UC Volumes, UC Skills or your local filesystem.
 
-	  For paths in DBFS and UC Volumes, it is required that you specify the "dbfs" scheme.
+	  For paths in DBFS, UC Volumes and UC Skills, it is required that you specify the "dbfs" scheme.
 	  For example: dbfs:/foo/bar.
 
 	  Recursively copying a directory will copy all files inside directory
@@ -229,21 +246,15 @@ func newCpCommand() *cobra.Command {
 			return err
 		}
 
-		// Get target filer and target path without scheme
+		// Get target filer and target path without scheme.
 		fullTargetPath := args[1]
 		targetFiler, targetPath, err := filerForPath(ctx, fullTargetPath)
 		if err != nil {
 			return err
 		}
 
-		c.sourceScheme = ""
-		if isDbfsPath(fullSourcePath) {
-			c.sourceScheme = "dbfs"
-		}
-		c.targetScheme = ""
-		if isDbfsPath(fullTargetPath) {
-			c.targetScheme = "dbfs"
-		}
+		c.sourceScheme, _ = SplitPath(fullSourcePath)
+		c.targetScheme, _ = SplitPath(fullTargetPath)
 
 		c.sourceFiler = sourceFiler
 		c.targetFiler = targetFiler
@@ -258,6 +269,10 @@ func newCpCommand() *cobra.Command {
 		if sourceInfo.IsDir() {
 			return c.cpDirToDir(ctx, sourcePath, targetPath)
 		}
+
+		// A single large file copied to a Volume goes through the multipart engine,
+		// which reports progress; render an upload bar for it.
+		c.showProgress = filer.MultipartUploadEnabled(ctx) && strings.HasPrefix(targetPath, "/Volumes/")
 
 		// If target path has a trailing separator, trim it and let case 2 handle it
 		if hasTrailingDirSeparator(fullTargetPath) {
@@ -275,6 +290,7 @@ func newCpCommand() *cobra.Command {
 	}
 
 	v := newValidArgs()
+	v.filerForPathFunc = filerForPath
 	// The copy command has two paths that can be completed (SOURCE_PATH & TARGET_PATH)
 	v.pathArgCount = 2
 	cmd.ValidArgsFunction = v.Validate

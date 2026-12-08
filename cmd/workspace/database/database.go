@@ -3,6 +3,7 @@
 package database
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,34 +20,55 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "database",
-		Short: `*Public Preview* Database Instances provide access to a database via REST API or direct SQL.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "database",
+	Short:   `*Public Preview* Database Instances provide access to a database via REST API or direct SQL.`,
+	GroupID: "database",
+	Build:   buildCommand,
+}
 
-Database Instances provide access to a database via REST API or direct SQL.`,
-		GroupID: "database",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Database Instances provide access to a database via REST API or direct SQL.
+
+  For new workloads, Databricks recommends the [Postgres API], which supports
+  the latest Lakebase features.
+
+  [Postgres API]: https://docs.databricks.com/api/postgres/v1/postgres`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_PREVIEW",
+		"launch_stage_display": "Public Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreateDatabaseCatalog())
-	cmd.AddCommand(newCreateDatabaseInstance())
-	cmd.AddCommand(newCreateDatabaseInstanceRole())
-	cmd.AddCommand(newCreateDatabaseTable())
-	cmd.AddCommand(newCreateSyncedDatabaseTable())
+	createDatabaseCatalogCmd := newCreateDatabaseCatalog()
+	root.RegisterGenerateSkeleton[database.DatabaseCatalog](createDatabaseCatalogCmd)
+	cmd.AddCommand(createDatabaseCatalogCmd)
+	createDatabaseInstanceCmd := newCreateDatabaseInstance()
+	root.RegisterGenerateSkeleton[database.DatabaseInstance](createDatabaseInstanceCmd)
+	cmd.AddCommand(createDatabaseInstanceCmd)
+	createDatabaseInstanceRoleCmd := newCreateDatabaseInstanceRole()
+	root.RegisterGenerateSkeleton[database.DatabaseInstanceRole](createDatabaseInstanceRoleCmd)
+	cmd.AddCommand(createDatabaseInstanceRoleCmd)
+	createDatabaseTableCmd := newCreateDatabaseTable()
+	root.RegisterGenerateSkeleton[database.DatabaseTable](createDatabaseTableCmd)
+	cmd.AddCommand(createDatabaseTableCmd)
+	createSyncedDatabaseTableCmd := newCreateSyncedDatabaseTable()
+	root.RegisterGenerateSkeleton[database.SyncedDatabaseTable](createSyncedDatabaseTableCmd)
+	cmd.AddCommand(createSyncedDatabaseTableCmd)
 	cmd.AddCommand(newDeleteDatabaseCatalog())
 	cmd.AddCommand(newDeleteDatabaseInstance())
 	cmd.AddCommand(newDeleteDatabaseInstanceRole())
 	cmd.AddCommand(newDeleteDatabaseTable())
 	cmd.AddCommand(newDeleteSyncedDatabaseTable())
 	cmd.AddCommand(newFindDatabaseInstanceByUid())
-	cmd.AddCommand(newGenerateDatabaseCredential())
+	generateDatabaseCredentialCmd := newGenerateDatabaseCredential()
+	root.RegisterGenerateSkeleton[database.GenerateDatabaseCredentialRequest](generateDatabaseCredentialCmd)
+	cmd.AddCommand(generateDatabaseCredentialCmd)
 	cmd.AddCommand(newGetDatabaseCatalog())
 	cmd.AddCommand(newGetDatabaseInstance())
 	cmd.AddCommand(newGetDatabaseInstanceRole())
@@ -56,16 +78,20 @@ Database Instances provide access to a database via REST API or direct SQL.`,
 	cmd.AddCommand(newListDatabaseInstanceRoles())
 	cmd.AddCommand(newListDatabaseInstances())
 	cmd.AddCommand(newListSyncedDatabaseTables())
-	cmd.AddCommand(newUpdateDatabaseCatalog())
-	cmd.AddCommand(newUpdateDatabaseInstance())
-	cmd.AddCommand(newUpdateSyncedDatabaseTable())
+	updateDatabaseCatalogCmd := newUpdateDatabaseCatalog()
+	root.RegisterGenerateSkeleton[database.DatabaseCatalog](updateDatabaseCatalogCmd)
+	cmd.AddCommand(updateDatabaseCatalogCmd)
+	updateDatabaseInstanceCmd := newUpdateDatabaseInstance()
+	root.RegisterGenerateSkeleton[database.DatabaseInstance](updateDatabaseInstanceCmd)
+	cmd.AddCommand(updateDatabaseInstanceCmd)
+	updateSyncedDatabaseTableCmd := newUpdateSyncedDatabaseTable()
+	root.RegisterGenerateSkeleton[database.SyncedDatabaseTable](updateSyncedDatabaseTableCmd)
+	cmd.AddCommand(updateSyncedDatabaseTableCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-database-catalog command
@@ -86,7 +112,7 @@ func newCreateDatabaseCatalog() *cobra.Command {
 
 	cmd.Flags().Var(&createDatabaseCatalogJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().BoolVar(&createDatabaseCatalogReq.Catalog.CreateDatabaseIfNotExists, "create-database-if-not-exists", createDatabaseCatalogReq.Catalog.CreateDatabaseIfNotExists, ``)
+	cmd.Flags().BoolVar(&createDatabaseCatalogReq.Catalog.CreateDatabaseIfNotExists, "create-database-if-not-exists", createDatabaseCatalogReq.Catalog.CreateDatabaseIfNotExists, `If true, the database named in database_name is created in the instance when it does not already exist, with the calling user as its owner.`)
 
 	cmd.Use = "create-database-catalog NAME DATABASE_INSTANCE_NAME DATABASE_NAME"
 	cmd.Short = `*Public Preview* Create a Database Catalog.`
@@ -94,10 +120,20 @@ func newCreateDatabaseCatalog() *cobra.Command {
 
 Create a Database Catalog.
 
+  Create a Database Catalog.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Create
+  a catalog].
+
+  [Create a catalog]: https://docs.databricks.com/api/postgres/v1/create-catalog
+
   Arguments:
-    NAME: The name of the catalog in UC.
+    NAME: The name of the catalog in Unity Catalog.
     DATABASE_INSTANCE_NAME: The name of the DatabaseInstance housing the database.
-    DATABASE_NAME: The name of the database (in an instance) associated with the catalog.`
+    DATABASE_NAME: The name of the Postgres database in the instance that the catalog
+      registers. The database must already exist unless
+      create_database_if_not_exists is true. The system databases postgres,
+      databricks_system, template0 and template1 cannot be registered.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -159,10 +195,6 @@ Create a Database Catalog.
 		fn(cmd, &createDatabaseCatalogReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createDatabaseCatalogReq.Catalog)
-
 	return cmd
 }
 
@@ -208,8 +240,17 @@ func newCreateDatabaseInstance() *cobra.Command {
 
 Create a Database Instance.
 
+  Create a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Create
+  a project].
+
+  [Create a project]: https://docs.databricks.com/api/postgres/v1/create-project
+
   Arguments:
-    NAME: The name of the instance. This is the unique identifier for the instance.`
+    NAME: The name of the instance. This is the unique identifier for the instance.
+      Must be 1 to 63 characters long, contain only letters, digits and hyphens,
+      start with a letter, and not contain consecutive hyphens.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -277,10 +318,6 @@ Create a Database Instance.
 		fn(cmd, &createDatabaseInstanceReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createDatabaseInstanceReq.DatabaseInstance)
-
 	return cmd
 }
 
@@ -312,6 +349,13 @@ func newCreateDatabaseInstanceRole() *cobra.Command {
 	cmd.Use = "create-database-instance-role INSTANCE_NAME NAME"
 	cmd.Short = `Create a role for a Database Instance.`
 	cmd.Long = `Create a role for a Database Instance.
+
+  Create a role for a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Create
+  a role].
+
+  [Create a role]: https://docs.databricks.com/api/postgres/v1/create-role
 
   Arguments:
     INSTANCE_NAME:
@@ -376,10 +420,6 @@ func newCreateDatabaseInstanceRole() *cobra.Command {
 		fn(cmd, &createDatabaseInstanceRoleReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createDatabaseInstanceRoleReq.DatabaseInstanceRole)
-
 	return cmd
 }
 
@@ -401,8 +441,8 @@ func newCreateDatabaseTable() *cobra.Command {
 
 	cmd.Flags().Var(&createDatabaseTableJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createDatabaseTableReq.Table.DatabaseInstanceName, "database-instance-name", createDatabaseTableReq.Table.DatabaseInstanceName, `Name of the target database instance.`)
-	cmd.Flags().StringVar(&createDatabaseTableReq.Table.LogicalDatabaseName, "logical-database-name", createDatabaseTableReq.Table.LogicalDatabaseName, `Target Postgres database object (logical database) name for this table.`)
+	cmd.Flags().StringVar(&createDatabaseTableReq.Table.DatabaseInstanceName, "database-instance-name", createDatabaseTableReq.Table.DatabaseInstanceName, `The name of the database instance that hosts the Postgres table.`)
+	cmd.Flags().StringVar(&createDatabaseTableReq.Table.LogicalDatabaseName, "logical-database-name", createDatabaseTableReq.Table.LogicalDatabaseName, `The name of the Postgres database in the instance that contains the table.`)
 
 	cmd.Use = "create-database-table NAME"
 	cmd.Short = `*Public Preview* Create a Database Table.`
@@ -410,12 +450,22 @@ func newCreateDatabaseTable() *cobra.Command {
 
 Create a Database Table.
 
-  Create a Database Table. Useful for registering pre-existing PG tables in UC.
-  See CreateSyncedDatabaseTable for creating synced tables in PG from a source
-  table in UC.
+  Create a Database Table. This registers a table that already exists in a
+  Postgres database of a database instance as a table in Unity Catalog. The
+  Postgres database, schema and table must already exist; the request does not
+  create them. Repeating the request for the same table succeeds, and a request
+  for a name that is already registered from a different database or instance
+  fails. To create a Postgres table from a Unity Catalog source table instead,
+  use [Create a Synced Database Table].
+
+  [Create a Synced Database Table]: https://docs.databricks.com/api/workspace/database/createsynceddatabasetable
 
   Arguments:
-    NAME: Full three-part (catalog, schema, table) name of the table.`
+    NAME: Full three-part (catalog, schema, table) name of the table in Unity
+      Catalog. The catalog must be a standard or default storage catalog;
+      database tables cannot be registered in a database catalog. The schema and
+      table parts must match the schema and table names of the Postgres table
+      that is registered.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -471,10 +521,6 @@ Create a Database Table.
 		fn(cmd, &createDatabaseTableReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createDatabaseTableReq.Table)
-
 	return cmd
 }
 
@@ -506,6 +552,18 @@ func newCreateSyncedDatabaseTable() *cobra.Command {
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
 Create a Synced Database Table.
+
+  Create a Synced Database Table.
+
+  The table and its data synchronization pipeline are provisioned
+  asynchronously. The response reflects the initial state; use Get a Synced
+  Database Table to follow the data synchronization status until the table is
+  online.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Create
+  a synced table].
+
+  [Create a synced table]: https://docs.databricks.com/api/postgres/v1/create-synced-table
 
   Arguments:
     NAME: Full three-part (catalog, schema, table) name of the table.`
@@ -564,10 +622,6 @@ Create a Synced Database Table.
 		fn(cmd, &createSyncedDatabaseTableReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createSyncedDatabaseTableReq.SyncedTable)
-
 	return cmd
 }
 
@@ -589,7 +643,18 @@ func newDeleteDatabaseCatalog() *cobra.Command {
 	cmd.Short = `*Public Preview* Delete a Database Catalog.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Delete a Database Catalog.`
+Delete a Database Catalog.
+
+  Delete a Database Catalog. This removes the catalog from Unity Catalog, while
+  the Postgres database and its tables remain in the instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Delete
+  a catalog].
+
+  [Delete a catalog]: https://docs.databricks.com/api/postgres/v1/delete-catalog
+
+  Arguments:
+    NAME: The Unity Catalog name of the catalog to delete.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -641,13 +706,20 @@ func newDeleteDatabaseInstance() *cobra.Command {
 	var deleteDatabaseInstanceReq database.DeleteDatabaseInstanceRequest
 
 	cmd.Flags().BoolVar(&deleteDatabaseInstanceReq.Force, "force", deleteDatabaseInstanceReq.Force, `By default, an instance cannot be deleted if it has descendant instances created via PITR.`)
-	cmd.Flags().BoolVar(&deleteDatabaseInstanceReq.Purge, "purge", deleteDatabaseInstanceReq.Purge, `Deprecated.`)
+	cmd.Flags().BoolVar(&deleteDatabaseInstanceReq.Purge, "purge", deleteDatabaseInstanceReq.Purge, `Deprecated: omitting the field or setting it to true hard deletes the instance.`)
 
 	cmd.Use = "delete-database-instance NAME"
 	cmd.Short = `*Public Preview* Delete a Database Instance.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
 Delete a Database Instance.
+
+  Delete a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Delete
+  a project].
+
+  [Delete a project]: https://docs.databricks.com/api/postgres/v1/delete-project
 
   Arguments:
     NAME: Name of the instance to delete.`
@@ -708,7 +780,12 @@ func newDeleteDatabaseInstanceRole() *cobra.Command {
 	cmd.Short = `Delete a role for a Database Instance.`
 	cmd.Long = `Delete a role for a Database Instance.
 
-  Deletes a role for a Database Instance.`
+  Deletes a role for a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Delete
+  a role].
+
+  [Delete a role]: https://docs.databricks.com/api/postgres/v1/delete-role`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true
@@ -767,7 +844,18 @@ func newDeleteDatabaseTable() *cobra.Command {
 	cmd.Short = `*Public Preview* Delete a Database Table.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Delete a Database Table.`
+Delete a Database Table.
+
+  Delete a Database Table. This removes the table from Unity Catalog only; the
+  Postgres table and its data are kept. Tables in a database catalog cannot be
+  deleted with this method, and synced tables must be deleted with [Delete a
+  Synced Database Table].
+
+  [Delete a Synced Database Table]: https://docs.databricks.com/api/workspace/database/deletesynceddatabasetable
+
+  Arguments:
+    NAME: Specifies the database table by its full three-part (catalog, schema,
+      table) name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -818,13 +906,24 @@ func newDeleteSyncedDatabaseTable() *cobra.Command {
 
 	var deleteSyncedDatabaseTableReq database.DeleteSyncedDatabaseTableRequest
 
-	cmd.Flags().BoolVar(&deleteSyncedDatabaseTableReq.PurgeData, "purge-data", deleteSyncedDatabaseTableReq.PurgeData, `Optional.`)
+	cmd.Flags().BoolVar(&deleteSyncedDatabaseTableReq.PurgeData, "purge-data", deleteSyncedDatabaseTableReq.PurgeData, `When true, the Postgres table is also dropped from the database.`)
 
 	cmd.Use = "delete-synced-database-table NAME"
 	cmd.Short = `*Public Preview* Delete a Synced Database Table.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Delete a Synced Database Table.`
+Delete a Synced Database Table.
+
+  Delete a Synced Database Table.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Delete
+  a synced table].
+
+  [Delete a synced table]: https://docs.databricks.com/api/postgres/v1/delete-synced-table
+
+  Arguments:
+    NAME: Specifies the synced table by its full three-part (catalog, schema, table)
+      name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -875,13 +974,15 @@ func newFindDatabaseInstanceByUid() *cobra.Command {
 
 	var findDatabaseInstanceByUidReq database.FindDatabaseInstanceByUidRequest
 
-	cmd.Flags().StringVar(&findDatabaseInstanceByUidReq.Uid, "uid", findDatabaseInstanceByUidReq.Uid, `UID of the cluster to get.`)
+	cmd.Flags().StringVar(&findDatabaseInstanceByUidReq.Uid, "uid", findDatabaseInstanceByUidReq.Uid, `UID of the instance to get, as returned in the uid field of the instance.`)
 
 	cmd.Use = "find-database-instance-by-uid"
 	cmd.Short = `*Public Preview* Find a Database Instance by uid.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Find a Database Instance by uid.`
+Find a Database Instance by uid.
+
+  Find a Database Instance by its uid rather than by name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -936,13 +1037,24 @@ func newGenerateDatabaseCredential() *cobra.Command {
 
 	// TODO: array: claims
 	// TODO: array: instance_names
-	cmd.Flags().StringVar(&generateDatabaseCredentialReq.RequestId, "request-id", generateDatabaseCredentialReq.RequestId, ``)
+	cmd.Flags().StringVar(&generateDatabaseCredentialReq.RequestId, "request-id", generateDatabaseCredentialReq.RequestId, `A client-generated identifier for this request, such as a UUID.`)
 
 	cmd.Use = "generate-database-credential"
 	cmd.Short = `*Public Preview* Generates a credential that can be used to access database instances.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Generates a credential that can be used to access database instances.`
+Generates a credential that can be used to access database instances.
+
+  Generates a short-lived OAuth token for connecting to database instances.
+  Connect with the caller's Databricks identity as the Postgres user and the
+  returned token as the password. For details about OAuth token authentication,
+  see [About authentication].
+
+  For new workloads, Databricks recommends the Postgres API equivalent:
+  [Generate a database credential].
+
+  [About authentication]: https://docs.databricks.com/aws/en/oltp/projects/authentication
+  [Generate a database credential]: https://docs.databricks.com/api/postgres/v1/generate-database-credential`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -988,10 +1100,6 @@ Generates a credential that can be used to access database instances.`
 		fn(cmd, &generateDatabaseCredentialReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &generateDatabaseCredentialReq)
-
 	return cmd
 }
 
@@ -1013,7 +1121,17 @@ func newGetDatabaseCatalog() *cobra.Command {
 	cmd.Short = `*Public Preview* Get a Database Catalog.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Get a Database Catalog.`
+Get a Database Catalog.
+
+  Get a Database Catalog.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Get a
+  catalog].
+
+  [Get a catalog]: https://docs.databricks.com/api/postgres/v1/get-catalog
+
+  Arguments:
+    NAME: The Unity Catalog name of the catalog to retrieve.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1071,8 +1189,15 @@ func newGetDatabaseInstance() *cobra.Command {
 
 Get a Database Instance.
 
+  Get a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Get a
+  project].
+
+  [Get a project]: https://docs.databricks.com/api/postgres/v1/get-project
+
   Arguments:
-    NAME: Name of the cluster to get.`
+    NAME: Name of the instance to get.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1128,7 +1253,12 @@ func newGetDatabaseInstanceRole() *cobra.Command {
 	cmd.Short = `Get a role for a Database Instance.`
 	cmd.Long = `Get a role for a Database Instance.
 
-  Gets a role for a Database Instance.`
+  Gets a role for a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Get a
+  role].
+
+  [Get a role]: https://docs.databricks.com/api/postgres/v1/get-role`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true
@@ -1188,7 +1318,17 @@ func newGetDatabaseTable() *cobra.Command {
 	cmd.Short = `*Public Preview* Get a Database Table.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Get a Database Table.`
+Get a Database Table.
+
+  Get a Database Table. The request fails if the name refers to a synced table
+  or to a table that is not a database table; for synced tables, use [Get a
+  Synced Database Table].
+
+  [Get a Synced Database Table]: https://docs.databricks.com/api/workspace/database/getsynceddatabasetable
+
+  Arguments:
+    NAME: Specifies the database table by its full three-part (catalog, schema,
+      table) name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1244,7 +1384,18 @@ func newGetSyncedDatabaseTable() *cobra.Command {
 	cmd.Short = `*Public Preview* Get a Synced Database Table.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-Get a Synced Database Table.`
+Get a Synced Database Table.
+
+  Get a Synced Database Table.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [Get a
+  synced table].
+
+  [Get a synced table]: https://docs.databricks.com/api/postgres/v1/get-synced-table
+
+  Arguments:
+    NAME: Specifies the synced table by its full three-part (catalog, schema, table)
+      name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1391,11 +1542,12 @@ func newListDatabaseInstanceRoles() *cobra.Command {
 	cmd.Short = `List roles for a Database Instance.`
 	cmd.Long = `List roles for a Database Instance.
 
-  START OF PG ROLE APIs Section These APIs are marked a PUBLIC with stage <
-  PUBLIC_PREVIEW. With more recent Lakebase V2 plans, we don't plan to ever
-  advance these to PUBLIC_PREVIEW. These APIs will remain effectively
-  undocumented/UI-only and we'll aim for a new public roles API as part of V2
-  PuPr.`
+  List roles for a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [List
+  roles].
+
+  [List roles]: https://docs.databricks.com/api/postgres/v1/list-roles`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true
@@ -1470,7 +1622,14 @@ func newListDatabaseInstances() *cobra.Command {
 	cmd.Short = `*Public Preview* List Database Instances.`
 	cmd.Long = `This command is in Public Preview and may change without notice.
 
-List Database Instances.`
+List Database Instances.
+
+  List Database Instances.
+
+  For new workloads, Databricks recommends the Postgres API equivalent: [List
+  projects].
+
+  [List projects]: https://docs.databricks.com/api/postgres/v1/list-projects`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1540,7 +1699,7 @@ func newListSyncedDatabaseTables() *cobra.Command {
 	cmd.Short = `List all synced database tables in a Database Instance.`
 	cmd.Long = `List all synced database tables in a Database Instance.
 
-  This API is currently unimplemented, but exposed for Terraform support.
+  List synced database tables in a Database Instance.
 
   Arguments:
     INSTANCE_NAME: Name of the instance to get synced tables for.`
@@ -1605,7 +1764,7 @@ func newUpdateDatabaseCatalog() *cobra.Command {
 
 	cmd.Flags().Var(&updateDatabaseCatalogJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().BoolVar(&updateDatabaseCatalogReq.DatabaseCatalog.CreateDatabaseIfNotExists, "create-database-if-not-exists", updateDatabaseCatalogReq.DatabaseCatalog.CreateDatabaseIfNotExists, ``)
+	cmd.Flags().BoolVar(&updateDatabaseCatalogReq.DatabaseCatalog.CreateDatabaseIfNotExists, "create-database-if-not-exists", updateDatabaseCatalogReq.DatabaseCatalog.CreateDatabaseIfNotExists, `If true, the database named in database_name is created in the instance when it does not already exist, with the calling user as its owner.`)
 
 	cmd.Use = "update-database-catalog NAME UPDATE_MASK DATABASE_INSTANCE_NAME DATABASE_NAME"
 	cmd.Short = `Update a Database Catalog.`
@@ -1614,10 +1773,13 @@ func newUpdateDatabaseCatalog() *cobra.Command {
   This API is currently unimplemented, but exposed for Terraform support.
 
   Arguments:
-    NAME: The name of the catalog in UC.
+    NAME: The name of the catalog in Unity Catalog.
     UPDATE_MASK: The list of fields to update. Setting this field is not yet supported.
     DATABASE_INSTANCE_NAME: The name of the DatabaseInstance housing the database.
-    DATABASE_NAME: The name of the database (in an instance) associated with the catalog.`
+    DATABASE_NAME: The name of the Postgres database in the instance that the catalog
+      registers. The database must already exist unless
+      create_database_if_not_exists is true. The system databases postgres,
+      databricks_system, template0 and template1 cannot be registered.`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true
@@ -1681,10 +1843,6 @@ func newUpdateDatabaseCatalog() *cobra.Command {
 		fn(cmd, &updateDatabaseCatalogReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateDatabaseCatalogReq.DatabaseCatalog)
-
 	return cmd
 }
 
@@ -1724,11 +1882,21 @@ func newUpdateDatabaseInstance() *cobra.Command {
 
 Update a Database Instance.
 
+  Update a Database Instance.
+
+  For new workloads, Databricks recommends the Postgres API equivalents: [Update
+  a project] and [Update an endpoint].
+
+  [Update a project]: https://docs.databricks.com/api/postgres/v1/update-project
+  [Update an endpoint]: https://docs.databricks.com/api/postgres/v1/update-endpoint
+
   Arguments:
     NAME: The name of the instance. This is the unique identifier for the instance.
+      Must be 1 to 63 characters long, contain only letters, digits and hyphens,
+      start with a letter, and not contain consecutive hyphens.
     UPDATE_MASK: The list of fields to update. If unspecified, all fields will be updated
-      when possible. To wipe out custom_tags, specify custom_tags in the
-      update_mask with an empty custom_tags map.`
+      when possible. Use "*" to update every field. To wipe out custom_tags,
+      specify custom_tags in the update_mask with an empty custom_tags list.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
@@ -1776,10 +1944,6 @@ Update a Database Instance.
 		fn(cmd, &updateDatabaseInstanceReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateDatabaseInstanceReq.DatabaseInstance)
-
 	return cmd
 }
 
@@ -1814,7 +1978,8 @@ func newUpdateSyncedDatabaseTable() *cobra.Command {
 
   Arguments:
     NAME: Full three-part (catalog, schema, table) name of the table.
-    UPDATE_MASK: The list of fields to update. Setting this field is not yet supported.`
+    UPDATE_MASK: The list of fields to update. Updatable paths include
+      spec.accelerated_sync and *.`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true
@@ -1864,10 +2029,6 @@ func newUpdateSyncedDatabaseTable() *cobra.Command {
 	for _, fn := range updateSyncedDatabaseTableOverrides {
 		fn(cmd, &updateSyncedDatabaseTableReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateSyncedDatabaseTableReq.SyncedTable)
 
 	return cmd
 }

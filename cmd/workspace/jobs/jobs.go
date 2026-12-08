@@ -3,6 +3,7 @@
 package jobs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,11 +20,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "jobs",
-		Short: `The Jobs API allows you to create, edit, and delete jobs.`,
-		Long: `The Jobs API allows you to create, edit, and delete jobs.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "jobs",
+	Short:   `The Jobs API allows you to create, edit, and delete jobs.`,
+	GroupID: "lakeflow",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `The Jobs API allows you to create, edit, and delete jobs.
 
   You can use a Databricks job to run a data processing or data analysis task in
   a Databricks cluster with scalable resources. Your job can consist of a single
@@ -40,21 +46,30 @@ func New() *cobra.Command {
 
   [Databricks CLI]: https://docs.databricks.com/dev-tools/cli/index.html
   [Secrets CLI]: https://docs.databricks.com/dev-tools/cli/secrets-cli.html
-  [Secrets utility]: https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-secrets`,
-		GroupID: "lakeflow",
-		RunE:    root.ReportUnknownSubcommand,
+  [Secrets utility]: https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-secrets`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCancelAllRuns())
-	cmd.AddCommand(newCancelRun())
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteRun())
+	cancelAllRunsCmd := newCancelAllRuns()
+	root.RegisterGenerateSkeleton[jobs.CancelAllRuns](cancelAllRunsCmd)
+	cmd.AddCommand(cancelAllRunsCmd)
+	cancelRunCmd := newCancelRun()
+	root.RegisterGenerateSkeleton[jobs.CancelRun](cancelRunCmd)
+	cmd.AddCommand(cancelRunCmd)
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[jobs.CreateJob](createCmd)
+	cmd.AddCommand(createCmd)
+	deleteCmd := newDelete()
+	root.RegisterGenerateSkeleton[jobs.DeleteJob](deleteCmd)
+	cmd.AddCommand(deleteCmd)
+	deleteRunCmd := newDeleteRun()
+	root.RegisterGenerateSkeleton[jobs.DeleteRun](deleteRunCmd)
+	cmd.AddCommand(deleteRunCmd)
 	cmd.AddCommand(newExportRun())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
@@ -63,20 +78,32 @@ func New() *cobra.Command {
 	cmd.AddCommand(newGetRunOutput())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListRuns())
-	cmd.AddCommand(newRepairRun())
-	cmd.AddCommand(newReset())
-	cmd.AddCommand(newRunNow())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newSubmit())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	repairRunCmd := newRepairRun()
+	root.RegisterGenerateSkeleton[jobs.RepairRun](repairRunCmd)
+	cmd.AddCommand(repairRunCmd)
+	resetCmd := newReset()
+	root.RegisterGenerateSkeleton[jobs.ResetJob](resetCmd)
+	cmd.AddCommand(resetCmd)
+	runNowCmd := newRunNow()
+	root.RegisterGenerateSkeleton[jobs.RunNow](runNowCmd)
+	cmd.AddCommand(runNowCmd)
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[jobs.JobPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	submitCmd := newSubmit()
+	root.RegisterGenerateSkeleton[jobs.SubmitRun](submitCmd)
+	cmd.AddCommand(submitCmd)
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[jobs.UpdateJob](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[jobs.JobPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start cancel-all-runs command
@@ -149,10 +176,6 @@ func newCancelAllRuns() *cobra.Command {
 		fn(cmd, &cancelAllRunsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &cancelAllRunsReq)
-
 	return cmd
 }
 
@@ -187,7 +210,7 @@ func newCancelRun() *cobra.Command {
   still be running when this request completes.
 
   Arguments:
-    RUN_ID: This field is required.`
+    RUN_ID: The canonical identifier of the run to cancel.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -229,14 +252,14 @@ func newCancelRun() *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
 				}
-				id, err := cmdio.Select(ctx, names, "This field is required")
+				id, err := cmdio.Select(ctx, names, "The canonical identifier of the run to cancel")
 				if err != nil {
 					return err
 				}
 				args = append(args, id)
 			}
 			if len(args) != 1 {
-				return errors.New("expected to have this field is required")
+				return errors.New("expected to have the canonical identifier of the run to cancel")
 			}
 			_, err = fmt.Sscan(args[0], &cancelRunReq.RunId)
 			if err != nil {
@@ -279,10 +302,6 @@ func newCancelRun() *cobra.Command {
 	for _, fn := range cancelRunOverrides {
 		fn(cmd, &cancelRunReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &cancelRunReq)
 
 	return cmd
 }
@@ -348,10 +367,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -454,10 +469,6 @@ func newDelete() *cobra.Command {
 		fn(cmd, &deleteReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &deleteReq)
-
 	return cmd
 }
 
@@ -559,10 +570,6 @@ func newDeleteRun() *cobra.Command {
 		fn(cmd, &deleteRunReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &deleteRunReq)
-
 	return cmd
 }
 
@@ -586,7 +593,9 @@ func newExportRun() *cobra.Command {
 	cmd.Short = `Export and retrieve a job run.`
 	cmd.Long = `Export and retrieve a job run.
 
-  Export and retrieve the job run task.
+  Export and retrieve the job run task. Only notebook task runs can be exported.
+  For a multi-task job run, pass the run_id of the individual notebook task
+  run rather than the ID of the job run.
 
   Arguments:
     RUN_ID: The canonical identifier for the run. This field is required.`
@@ -1220,6 +1229,7 @@ func newRepairRun() *cobra.Command {
 	cmd.Flags().Var(&repairRunJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: dbt_commands
+	cmd.Flags().StringVar(&repairRunReq.DurationTarget, "duration-target", repairRunReq.DurationTarget, `The window the run aims to finish within, in hours, for a Cost-optimized serverless run.`)
 	// TODO: array: jar_params
 	// TODO: map via StringToStringVar: job_parameters
 	cmd.Flags().Int64Var(&repairRunReq.LatestRepairId, "latest-repair-id", repairRunReq.LatestRepairId, `The ID of the latest repair.`)
@@ -1336,10 +1346,6 @@ func newRepairRun() *cobra.Command {
 		fn(cmd, &repairRunReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &repairRunReq)
-
 	return cmd
 }
 
@@ -1407,10 +1413,6 @@ func newReset() *cobra.Command {
 		fn(cmd, &resetReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &resetReq)
-
 	return cmd
 }
 
@@ -1438,6 +1440,7 @@ func newRunNow() *cobra.Command {
 	cmd.Flags().Var(&runNowJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: dbt_commands
+	cmd.Flags().StringVar(&runNowReq.DurationTarget, "duration-target", runNowReq.DurationTarget, `The window the run aims to finish within, in hours, for a Cost-optimized serverless run.`)
 	cmd.Flags().StringVar(&runNowReq.IdempotencyToken, "idempotency-token", runNowReq.IdempotencyToken, `An optional token to guarantee the idempotency of job run requests.`)
 	// TODO: array: jar_params
 	// TODO: map via StringToStringVar: job_parameters
@@ -1551,10 +1554,6 @@ func newRunNow() *cobra.Command {
 		fn(cmd, &runNowReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &runNowReq)
-
 	return cmd
 }
 
@@ -1645,10 +1644,6 @@ func newSetPermissions() *cobra.Command {
 		fn(cmd, &setPermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
-
 	return cmd
 }
 
@@ -1677,12 +1672,15 @@ func newSubmit() *cobra.Command {
 
 	// TODO: array: access_control_list
 	cmd.Flags().StringVar(&submitReq.BudgetPolicyId, "budget-policy-id", submitReq.BudgetPolicyId, `The user specified id of the budget policy to use for this one-time run.`)
+	cmd.Flags().StringVar(&submitReq.DurationTarget, "duration-target", submitReq.DurationTarget, `The window the run aims to finish within, in hours, for a Cost-optimized serverless run.`)
 	// TODO: complex arg: email_notifications
+	// TODO: array: environment_variables
 	// TODO: array: environments
 	// TODO: complex arg: git_source
 	// TODO: complex arg: health
 	cmd.Flags().StringVar(&submitReq.IdempotencyToken, "idempotency-token", submitReq.IdempotencyToken, `An optional token that can be used to guarantee the idempotency of job run requests.`)
 	// TODO: complex arg: notification_settings
+	cmd.Flags().Var(&submitReq.PerformanceTarget, "performance-target", `The performance mode on a serverless one-time run. Supported values: [PERFORMANCE_OPTIMIZED, STANDARD]`)
 	// TODO: complex arg: queue
 	// TODO: complex arg: run_as
 	cmd.Flags().StringVar(&submitReq.RunName, "run-name", submitReq.RunName, `An optional name for the run.`)
@@ -1768,10 +1766,6 @@ func newSubmit() *cobra.Command {
 	for _, fn := range submitOverrides {
 		fn(cmd, &submitReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &submitReq)
 
 	return cmd
 }
@@ -1878,10 +1872,6 @@ func newUpdate() *cobra.Command {
 		fn(cmd, &updateReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateReq)
-
 	return cmd
 }
 
@@ -1970,10 +1960,6 @@ func newUpdatePermissions() *cobra.Command {
 	for _, fn := range updatePermissionsOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
 
 	return cmd
 }

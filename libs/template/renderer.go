@@ -29,6 +29,9 @@ type renderer struct {
 	// this "dot" value
 	config map[string]any
 
+	// Exposed to templates as .workspace when set, see templateData.
+	workspace *workspaceContext
+
 	// A base template with helper functions and user defined templates in the
 	// library directory loaded. This is cloned for each project template computation
 	// during file tree walk
@@ -60,6 +63,11 @@ type renderer struct {
 	// an explicit {{skip}} directive for that directory in the template.
 	visitedDirs []string
 
+	// Slash-separated paths of the files persisted by persistToDisk, relative to
+	// the output directory. Only files that survived the skip patterns are
+	// recorded, so a file removed by a {{skip}} directive is not listed here.
+	persistedPaths []string
+
 	// [fs.FS] that holds the template's file tree.
 	srcFS fs.FS
 }
@@ -75,20 +83,16 @@ func newRenderer(
 	// Initialize new template, with helper functions loaded
 	tmpl := template.New("").Funcs(helpers)
 
-	// Find user-defined templates in the library directory
-	matches, err := fs.Glob(templateFS, path.Join(libraryDir, "*"))
+	// Parse the shared library before the template's own, so a same-named
+	// definition in the template's library takes precedence.
+	tmpl, err := parseLibrary(tmpl, sharedLibraryFS, "*")
 	if err != nil {
 		return nil, err
 	}
 
-	// Parse user-defined templates.
-	// Note: we do not call [ParseFS] with the glob directly because
-	// it returns an error if no files match the pattern.
-	if len(matches) != 0 {
-		tmpl, err = tmpl.ParseFS(templateFS, matches...)
-		if err != nil {
-			return nil, err
-		}
+	tmpl, err = parseLibrary(tmpl, templateFS, path.Join(libraryDir, "*"))
+	if err != nil {
+		return nil, err
 	}
 
 	srcFS, err := fs.Sub(templateFS, path.Clean(templateDir))
@@ -107,6 +111,19 @@ func newRenderer(
 		visitedDirs:  make([]string, 0),
 		srcFS:        srcFS,
 	}, nil
+}
+
+// parseLibrary parses files in fsys matching pattern into tmpl, tolerating no matches
+// (unlike [template.Template.ParseFS], which errors when nothing matches).
+func parseLibrary(tmpl *template.Template, fsys fs.FS, pattern string) (*template.Template, error) {
+	matches, err := fs.Glob(fsys, pattern)
+	if err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		return tmpl, nil
+	}
+	return tmpl.ParseFS(fsys, matches...)
 }
 
 // Executes the template by applying config on it. Returns the materialized template
@@ -132,7 +149,7 @@ func (r *renderer) executeTemplate(templateDefinition string) (string, error) {
 
 	// Execute template and get result
 	result := strings.Builder{}
-	err = tmpl.Execute(&result, r.config)
+	err = tmpl.Execute(&result, templateData(r.config, r.workspace))
 	if err != nil {
 		// Parse and return a more readable error for missing values that are used
 		// by the template definition but are not provided in the passed config.
@@ -344,6 +361,7 @@ func (r *renderer) persistToDisk(ctx context.Context, out filer.Filer) error {
 		if err != nil {
 			return err
 		}
+		r.persistedPaths = append(r.persistedPaths, file.RelPath())
 	}
 
 	// Ensure all visited directories exist, preserving the template's directory structure.

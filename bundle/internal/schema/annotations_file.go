@@ -8,9 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	yaml3 "go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/databricks/cli/bundle/internal/annotation"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
@@ -63,7 +64,10 @@ const annotationsFileHeader = `# This file contains the documentation the CLI ow
 #
 # Running "task generate-schema" keeps this file in sync with the
 # configuration structure: it adds placeholders for new undocumented fields
-# and drops entries for fields that no longer exist.
+# and drops entries for fields that no longer exist. For a new resource type
+# it writes the standard description of the entry under "resources" and of
+# the "lifecycle" field instead of a placeholder; edit them like any other
+# entry.
 `
 
 // descriptorKeys is the set of YAML keys a node carries inline (the JSON tags
@@ -264,9 +268,9 @@ func saveAnnotationsFile(path string, data annotation.File, g *typeGraph) ([]str
 
 	// Style every top-level key so all nested scalars render in literal block
 	// style, matching the formatting of the previous annotation files.
-	style := map[string]yaml3.Style{}
+	style := map[string]yaml.Style{}
 	for k := range root {
-		style[k] = yaml3.LiteralStyle
+		style[k] = yaml.LiteralStyle
 	}
 	err = yamlsaver.NewSaverWithStyle(style).SaveAsYAML(root, path, true)
 	if err != nil {
@@ -322,7 +326,7 @@ func (s *fileSaver) block(typeKey string) (map[string]dyn.Value, error) {
 			return nil, err
 		}
 		if len(node) > 0 {
-			out[edge.name] = dyn.NewValue(node, []dyn.Location{{Line: line}})
+			out[edge.name] = dyn.NewValue(node, []diag.Location{{Line: line}})
 			line++
 		}
 	}
@@ -349,7 +353,7 @@ func (s *fileSaver) node(typeKey string, edge fieldEdge) (map[string]dyn.Value, 
 			return nil, err
 		}
 		if v.Kind() != dyn.KindNil {
-			out[typeDocKey] = v.WithLocations([]dyn.Location{{Line: lineTypeDoc}})
+			out[typeDocKey] = v.WithLocations([]diag.Location{{Line: lineTypeDoc}})
 		}
 
 		child, err := s.block(edge.typ)
@@ -357,7 +361,7 @@ func (s *fileSaver) node(typeKey string, edge fieldEdge) (map[string]dyn.Value, 
 			return nil, err
 		}
 		if len(child) > 0 {
-			out[fieldsKey] = dyn.NewValue(child, []dyn.Location{{Line: lineFields}})
+			out[fieldsKey] = dyn.NewValue(child, []diag.Location{{Line: lineFields}})
 		}
 	}
 	return out, nil

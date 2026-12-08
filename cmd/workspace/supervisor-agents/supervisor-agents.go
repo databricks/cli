@@ -3,6 +3,7 @@
 package supervisor_agents
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,25 +21,35 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "supervisor-agents",
-		Short: `*Beta* Manage Supervisor Agents and related resources.`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "supervisor-agents",
+	Short:   `*Beta* Manage legacy Supervisor Agents and related resources.`,
+	GroupID: "agentbricks",
+	Build:   buildCommand,
+}
 
-Manage Supervisor Agents and related resources.`,
-		GroupID: "agentbricks",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Manage legacy Supervisor Agents and related resources.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
-
 	// Add methods
-	cmd.AddCommand(newCreateExample())
-	cmd.AddCommand(newCreateSupervisorAgent())
-	cmd.AddCommand(newCreateTool())
+	createExampleCmd := newCreateExample()
+	root.RegisterGenerateSkeleton[supervisoragents.Example](createExampleCmd)
+	cmd.AddCommand(createExampleCmd)
+	createSupervisorAgentCmd := newCreateSupervisorAgent()
+	root.RegisterGenerateSkeleton[supervisoragents.SupervisorAgent](createSupervisorAgentCmd)
+	cmd.AddCommand(createSupervisorAgentCmd)
+	createToolCmd := newCreateTool()
+	root.RegisterGenerateSkeleton[supervisoragents.Tool](createToolCmd)
+	cmd.AddCommand(createToolCmd)
 	cmd.AddCommand(newDeleteExample())
 	cmd.AddCommand(newDeleteSupervisorAgent())
 	cmd.AddCommand(newDeleteTool())
@@ -50,18 +61,26 @@ Manage Supervisor Agents and related resources.`,
 	cmd.AddCommand(newListExamples())
 	cmd.AddCommand(newListSupervisorAgents())
 	cmd.AddCommand(newListTools())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdateExample())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateSupervisorAgent())
-	cmd.AddCommand(newUpdateTool())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[supervisoragents.SupervisorAgentPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updateExampleCmd := newUpdateExample()
+	root.RegisterGenerateSkeleton[supervisoragents.Example](updateExampleCmd)
+	cmd.AddCommand(updateExampleCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[supervisoragents.SupervisorAgentPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateSupervisorAgentCmd := newUpdateSupervisorAgent()
+	root.RegisterGenerateSkeleton[supervisoragents.SupervisorAgent](updateSupervisorAgentCmd)
+	cmd.AddCommand(updateSupervisorAgentCmd)
+	updateToolCmd := newUpdateTool()
+	root.RegisterGenerateSkeleton[supervisoragents.Tool](updateToolCmd)
+	cmd.AddCommand(updateToolCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-example command
@@ -82,7 +101,7 @@ func newCreateExample() *cobra.Command {
 
 	cmd.Flags().Var(&createExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "create-example PARENT QUESTION GUIDELINES"
 	cmd.Short = `*Beta* Create an example for a Supervisor Agent.`
@@ -95,8 +114,9 @@ Create an example for a Supervisor Agent.
   Arguments:
     PARENT: Parent resource where this example will be created. Format:
       supervisor-agents/{supervisor_agent_id}
-    QUESTION: The example question.
-    GUIDELINES: Guidelines for answering the question.`
+    QUESTION: The sample question the example teaches the agent to answer.
+    GUIDELINES: Guidelines for answering the question, such as which tool to use or how to
+      cite sources.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -160,10 +180,6 @@ Create an example for a Supervisor Agent.
 		fn(cmd, &createExampleReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createExampleReq.Example)
-
 	return cmd
 }
 
@@ -185,9 +201,9 @@ func newCreateSupervisorAgent() *cobra.Command {
 
 	cmd.Flags().Var(&createSupervisorAgentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Description, "description", createSupervisorAgentReq.SupervisorAgent.Description, `Description of what this agent can do (user-facing).`)
-	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Instructions, "instructions", createSupervisorAgentReq.SupervisorAgent.Instructions, `Optional natural-language instructions for the supervisor agent.`)
-	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Name, "name", createSupervisorAgentReq.SupervisorAgent.Name, `The resource name of the SupervisorAgent.`)
+	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Description, "description", createSupervisorAgentReq.SupervisorAgent.Description, `A summary of what the agent does.`)
+	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Instructions, "instructions", createSupervisorAgentReq.SupervisorAgent.Instructions, `Natural-language guidelines for how the supervisor should respond and how it should delegate requests to its tools and subagents.`)
+	cmd.Flags().StringVar(&createSupervisorAgentReq.SupervisorAgent.Name, "name", createSupervisorAgentReq.SupervisorAgent.Name, `The resource name of the Supervisor Agent.`)
 
 	cmd.Use = "create-supervisor-agent DISPLAY_NAME"
 	cmd.Short = `*Beta* Create a Supervisor Agent.`
@@ -195,10 +211,14 @@ func newCreateSupervisorAgent() *cobra.Command {
 
 Create a Supervisor Agent.
 
-  Creates a new Supervisor Agent.
+  Creates a Supervisor Agent together with its serving endpoint and MLflow
+  experiment. Tools and subagents are added to the agent afterwards with the
+  Tool methods.
 
   Arguments:
-    DISPLAY_NAME: The display name of the Supervisor Agent, unique at workspace level.`
+    DISPLAY_NAME: The display name of the Supervisor Agent. It must be unique among the
+      agents in the workspace. Creating an agent with a display name that is
+      already in use fails with ALREADY_EXISTS.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -254,10 +274,6 @@ Create a Supervisor Agent.
 		fn(cmd, &createSupervisorAgentReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createSupervisorAgentReq.SupervisorAgent)
-
 	return cmd
 }
 
@@ -280,10 +296,10 @@ func newCreateTool() *cobra.Command {
 	cmd.Flags().Var(&createToolJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: complex arg: app
-	cmd.Flags().StringVar(&createToolReq.Tool.Description, "description", createToolReq.Tool.Description, `Description of what this tool does (user-facing).`)
+	cmd.Flags().StringVar(&createToolReq.Tool.Description, "description", createToolReq.Tool.Description, `A description of what the tool does.`)
 	// TODO: complex arg: genie_space
 	// TODO: complex arg: knowledge_assistant
-	cmd.Flags().StringVar(&createToolReq.Tool.Name, "name", createToolReq.Tool.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}.`)
+	cmd.Flags().StringVar(&createToolReq.Tool.Name, "name", createToolReq.Tool.Name, `The resource name of the Tool.`)
 	// TODO: complex arg: uc_connection
 	// TODO: complex arg: uc_function
 	// TODO: complex arg: volume
@@ -294,24 +310,19 @@ func newCreateTool() *cobra.Command {
 
 Create a Tool.
 
-  Creates a Tool under a Supervisor Agent. Specify one of "genie_space",
-  "knowledge_assistant", "uc_function", "uc_connection", "app", "volume",
-  "dashboard", "table", "vector_search_index", "catalog", "schema",
-  "supervisor_agent", "web_search", "skill" in the request body. The legacy
-  values "lakeview_dashboard" and "uc_table" are also accepted and remain
-  equivalent to "dashboard" and "table" respectively.
+  Creates a Tool under a Supervisor Agent. Set tool_type and the matching spec
+  field in the same request, for example tool_type "genie_space" with the
+  genie_space field.
 
   Arguments:
     PARENT: Parent resource where this tool will be created. Format:
       supervisor-agents/{supervisor_agent_id}
-    TOOL_ID: The ID to use for the tool, which will become the final component of the
-      tool's resource name.
-    TOOL_TYPE: Tool type. Must be one of: "genie_space", "knowledge_assistant",
-      "uc_function", "uc_connection", "uc_mcp", "app", "volume", "dashboard",
-      "serving_endpoint", "table", "vector_search_index", "catalog", "schema",
-      "supervisor_agent", "web_search", "skill". The legacy values
-      "lakeview_dashboard" and "uc_table" are also accepted and remain
-      equivalent to "dashboard" and "table" respectively.`
+    TOOL_ID: The ID to use for the tool. It becomes the final component of the tool's
+      resource name. It can contain letters, digits, underscores, periods and
+      hyphens, and must be 4 to 63 characters long.
+    TOOL_TYPE: The type of tool to attach. It must match the spec field that is set in
+      the same request: "genie_space", "knowledge_assistant", "uc_function",
+      "uc_connection", "app", or "volume".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -368,10 +379,6 @@ Create a Tool.
 	for _, fn := range createToolOverrides {
 		fn(cmd, &createToolReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createToolReq.Tool)
 
 	return cmd
 }
@@ -457,7 +464,8 @@ func newDeleteSupervisorAgent() *cobra.Command {
 
 Delete a Supervisor Agent.
 
-  Deletes a Supervisor Agent.
+  Deletes a Supervisor Agent together with the resources created for it,
+  including its tools, examples, serving endpoint and MLflow experiment.
 
   Arguments:
     NAME: The resource name of the Supervisor Agent. Format:
@@ -979,7 +987,8 @@ func newListSupervisorAgents() *cobra.Command {
 
 List Supervisor Agents.
 
-  Lists Supervisor Agents.`
+  Lists the Supervisor Agents in the workspace that the caller has permission to
+  view.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1036,7 +1045,7 @@ func newListTools() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listToolsLimit int
 
-	cmd.Flags().IntVar(&listToolsReq.PageSize, "page-size", listToolsReq.PageSize, ``)
+	cmd.Flags().IntVar(&listToolsReq.PageSize, "page-size", listToolsReq.PageSize, `The maximum number of tools to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listToolsLimit, "limit", 0, `Maximum number of results to return.`)
@@ -1173,10 +1182,6 @@ Set supervisor agent permissions.
 		fn(cmd, &setPermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
-
 	return cmd
 }
 
@@ -1198,7 +1203,7 @@ func newUpdateExample() *cobra.Command {
 
 	cmd.Flags().Var(&updateExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "update-example NAME UPDATE_MASK QUESTION GUIDELINES"
 	cmd.Short = `*Beta* Update an example in a Supervisor Agent.`
@@ -1213,8 +1218,9 @@ Update an example in a Supervisor Agent.
       supervisor-agents/{supervisor_agent_id}/examples/{example_id}
     UPDATE_MASK: Comma-delimited list of fields to update on the example. Allowed values:
       question, guidelines. Examples: - question - question,guidelines
-    QUESTION: The example question.
-    GUIDELINES: Guidelines for answering the question.`
+    QUESTION: The sample question the example teaches the agent to answer.
+    GUIDELINES: Guidelines for answering the question, such as which tool to use or how to
+      cite sources.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1281,10 +1287,6 @@ Update an example in a Supervisor Agent.
 	for _, fn := range updateExampleOverrides {
 		fn(cmd, &updateExampleReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateExampleReq.Example)
 
 	return cmd
 }
@@ -1365,10 +1367,6 @@ Update supervisor agent permissions.
 		fn(cmd, &updatePermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
-
 	return cmd
 }
 
@@ -1390,9 +1388,9 @@ func newUpdateSupervisorAgent() *cobra.Command {
 
 	cmd.Flags().Var(&updateSupervisorAgentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Description, "description", updateSupervisorAgentReq.SupervisorAgent.Description, `Description of what this agent can do (user-facing).`)
-	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Instructions, "instructions", updateSupervisorAgentReq.SupervisorAgent.Instructions, `Optional natural-language instructions for the supervisor agent.`)
-	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Name, "name", updateSupervisorAgentReq.SupervisorAgent.Name, `The resource name of the SupervisorAgent.`)
+	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Description, "description", updateSupervisorAgentReq.SupervisorAgent.Description, `A summary of what the agent does.`)
+	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Instructions, "instructions", updateSupervisorAgentReq.SupervisorAgent.Instructions, `Natural-language guidelines for how the supervisor should respond and how it should delegate requests to its tools and subagents.`)
+	cmd.Flags().StringVar(&updateSupervisorAgentReq.SupervisorAgent.Name, "name", updateSupervisorAgentReq.SupervisorAgent.Name, `The resource name of the Supervisor Agent.`)
 
 	cmd.Use = "update-supervisor-agent NAME UPDATE_MASK DISPLAY_NAME"
 	cmd.Short = `*Beta* Update a Supervisor Agent.`
@@ -1400,14 +1398,19 @@ func newUpdateSupervisorAgent() *cobra.Command {
 
 Update a Supervisor Agent.
 
-  Updates a Supervisor Agent. The fields that are required depend on the paths
-  specified in update_mask. Only fields included in the mask will be updated.
+  Updates a Supervisor Agent. Only the fields listed in update_mask are
+  changed. All other fields keep their current values.
 
   Arguments:
-    NAME: The resource name of the SupervisorAgent. Format:
-      supervisor-agents/{supervisor_agent_id}
-    UPDATE_MASK: Field mask for fields to be updated.
-    DISPLAY_NAME: The display name of the Supervisor Agent, unique at workspace level.`
+    NAME: The resource name of the Supervisor Agent. Format:
+      supervisor-agents/{supervisor_agent_id} The server assigns the name when
+      the agent is created.
+    UPDATE_MASK: Comma-separated list of the fields to update. Supported values are
+      display_name, description and instructions. The request fails if the
+      mask is empty or names any other field.
+    DISPLAY_NAME: The display name of the Supervisor Agent. It must be unique among the
+      agents in the workspace. Creating an agent with a display name that is
+      already in use fails with ALREADY_EXISTS.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1468,10 +1471,6 @@ Update a Supervisor Agent.
 		fn(cmd, &updateSupervisorAgentReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateSupervisorAgentReq.SupervisorAgent)
-
 	return cmd
 }
 
@@ -1494,10 +1493,10 @@ func newUpdateTool() *cobra.Command {
 	cmd.Flags().Var(&updateToolJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: complex arg: app
-	cmd.Flags().StringVar(&updateToolReq.Tool.Description, "description", updateToolReq.Tool.Description, `Description of what this tool does (user-facing).`)
+	cmd.Flags().StringVar(&updateToolReq.Tool.Description, "description", updateToolReq.Tool.Description, `A description of what the tool does.`)
 	// TODO: complex arg: genie_space
 	// TODO: complex arg: knowledge_assistant
-	cmd.Flags().StringVar(&updateToolReq.Tool.Name, "name", updateToolReq.Tool.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}.`)
+	cmd.Flags().StringVar(&updateToolReq.Tool.Name, "name", updateToolReq.Tool.Name, `The resource name of the Tool.`)
 	// TODO: complex arg: uc_connection
 	// TODO: complex arg: uc_function
 	// TODO: complex arg: volume
@@ -1513,15 +1512,15 @@ Update a Tool.
   recreate it.
 
   Arguments:
-    NAME: Full resource name:
-      supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
-    UPDATE_MASK: Field mask for fields to be updated.
-    TOOL_TYPE: Tool type. Must be one of: "genie_space", "knowledge_assistant",
-      "uc_function", "uc_connection", "uc_mcp", "app", "volume", "dashboard",
-      "serving_endpoint", "table", "vector_search_index", "catalog", "schema",
-      "supervisor_agent", "web_search", "skill". The legacy values
-      "lakeview_dashboard" and "uc_table" are also accepted and remain
-      equivalent to "dashboard" and "table" respectively.`
+    NAME: The resource name of the Tool. Format:
+      supervisor-agents/{supervisor_agent_id}/tools/{tool_id} The server builds
+      the name from the parent agent and the tool ID.
+    UPDATE_MASK: Comma-separated list of fields to update. The only supported value is
+      description. The request fails if the mask is empty or names any other
+      field.
+    TOOL_TYPE: The type of tool to attach. It must match the spec field that is set in
+      the same request: "genie_space", "knowledge_assistant", "uc_function",
+      "uc_connection", "app", or "volume".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1581,10 +1580,6 @@ Update a Tool.
 	for _, fn := range updateToolOverrides {
 		fn(cmd, &updateToolReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateToolReq.Tool)
 
 	return cmd
 }

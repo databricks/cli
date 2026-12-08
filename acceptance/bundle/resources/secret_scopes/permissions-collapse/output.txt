@@ -1,12 +1,14 @@
 
 === create secret scope with duplicate permissions
+
 >>> [CLI] bundle plan
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/secret-scope-collapse-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created secret_scopes.my_scope
+Created secret_scopes.my_scope.permissions
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] secrets list-scopes -o json
 {
@@ -15,6 +17,7 @@ Deployment complete!
 }
 
 === verify permissions are collapsed correctly
+
 >>> [CLI] secrets list-acls test-scope-collapse-[UNIQUE_NAME]
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}
@@ -26,5 +29,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/secret-scope-collapse-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

@@ -21,12 +21,17 @@
         "environment_key": "ssh_tunnel_serverless",
         "notebook_task": {
           "base_parameters": {
+            "accelerator": "GPU_1xA10",
             "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "4",
+            "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-serverless-gpu-test-ssh-tunnel-keys",
             "serverless": "true",
             "sessionId": "serverless-gpu-test",
             "shutdownDelay": "10m0s",
+            "usagePolicyId": "",
             "version": "[CLI_VERSION]"
           },
           "notebook_path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/serverless-gpu-test/ssh-server-bootstrap"

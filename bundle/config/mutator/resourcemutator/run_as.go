@@ -6,9 +6,11 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -31,44 +33,44 @@ func (m *setRunAs) Name() string {
 	return "SetRunAs"
 }
 
-func reportRunAsNotSupported(resourceType string, location dyn.Location, currentUser, runAsUser string) diag.Diagnostics {
+func reportRunAsNotSupported(resourceType string, location diag.Location, currentUser, runAsUser string) diag.Diagnostics {
 	return diag.Diagnostics{{
 		Summary: fmt.Sprintf("%s do not support a setting a run_as user that is different from the owner.\n"+
 			"Current identity: %s. Run as identity: %s.\n"+
 			"See https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.", resourceType, currentUser, runAsUser),
-		Locations: []dyn.Location{location},
+		Locations: []diag.Location{location},
 		Severity:  diag.Error,
 	}}
+}
+
+// Resource groups (by plural name) whose API does not support a run_as identity
+// different from the deploying user. Dashboards are not listed because only those
+// with embed_credentials set are affected; validateRunAs checks them individually.
+var runAsUnsupportedResources = []string{
+	"model_serving_endpoints",
+	"quality_monitors",
+	"data_quality_monitors",
+	"apps",
 }
 
 func validateRunAs(b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	neitherSpecifiedErr := diag.Diagnostics{{
-		Summary:   "run_as section must specify exactly one identity. Neither service_principal_name nor user_name is specified",
-		Locations: []dyn.Location{b.Config.GetLocation("run_as")},
-		Severity:  diag.Error,
-	}}
-
-	// Fail fast if neither service_principal_name nor user_name are specified, but the
-	// run_as section is present.
-	if b.Config.Value().Get("run_as").Kind() == dyn.KindNil {
-		return neitherSpecifiedErr
-	}
-
-	// Fail fast if one or both of service_principal_name and user_name are specified,
-	// but with empty values.
+	identityCount := 0
 	runAs := b.Config.RunAs
-	if runAs.ServicePrincipalName == "" && runAs.UserName == "" {
-		return neitherSpecifiedErr
+	if runAs != nil {
+		for _, identity := range []string{runAs.UserName, runAs.ServicePrincipalName, runAs.GroupName} {
+			if identity != "" {
+				identityCount++
+			}
+		}
 	}
-
-	if runAs.UserName != "" && runAs.ServicePrincipalName != "" {
-		diags = diags.Extend(diag.Diagnostics{{
-			Summary:   "run_as section cannot specify both user_name and service_principal_name",
-			Locations: []dyn.Location{b.Config.GetLocation("run_as")},
+	if identityCount != 1 {
+		return diag.Diagnostics{{
+			Summary:   "run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name",
+			Locations: []diag.Location{b.Config.GetLocation("run_as")},
 			Severity:  diag.Error,
-		}})
+		}}
 	}
 
 	identity := runAs.ServicePrincipalName
@@ -77,50 +79,46 @@ func validateRunAs(b *bundle.Bundle) diag.Diagnostics {
 	}
 
 	// All resources are supported if the run_as identity is the same as the current deployment identity.
-	if identity == b.Config.Workspace.CurrentUser.UserName {
+	if runAs.GroupName == "" && identity == b.Config.Workspace.CurrentUser.UserName {
 		return diags
 	}
 
-	// Model serving endpoints do not support run_as in the API.
-	if len(b.Config.Resources.ModelServingEndpoints) > 0 {
-		diags = diags.Extend(reportRunAsNotSupported(
-			"model_serving_endpoints",
-			b.Config.GetLocation("resources.model_serving_endpoints"),
-			b.Config.Workspace.CurrentUser.UserName,
-			identity,
-		))
-	}
-
-	// Monitors do not support run_as in the API.
-	if len(b.Config.Resources.QualityMonitors) > 0 {
-		diags = diags.Extend(reportRunAsNotSupported(
-			"quality_monitors",
-			b.Config.GetLocation("resources.quality_monitors"),
-			b.Config.Workspace.CurrentUser.UserName,
-			identity,
-		))
-	}
-
-	// Dashboards do not support run_as in the API.
-	if len(b.Config.Resources.Dashboards) > 0 {
-		for key, dashboard := range b.Config.Resources.Dashboards {
-			if !dashboard.EmbedCredentials {
-				continue
+	if runAs.GroupName != "" {
+		identity = fmt.Sprintf("group %q", runAs.GroupName)
+		for _, alert := range b.Config.Resources.Alerts {
+			if alert.RunAs == nil {
+				return diag.Errorf("alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert")
 			}
-			diags = diags.Extend(reportRunAsNotSupported(
-				"dashboards with embed_credentials set to true",
-				b.Config.GetLocation("resources.dashboards."+key),
-				b.Config.Workspace.CurrentUser.UserName,
-				identity,
-			))
 		}
 	}
 
-	// Apps do not support run_as in the API.
-	if len(b.Config.Resources.Apps) > 0 {
+	// Errors are reported in AllResources order. Dashboards are checked inside
+	// the loop to keep their place in that order.
+	for _, group := range b.Config.Resources.AllResources() {
+		resourceType := group.Description.PluralName
+
+		// Dashboards only reject run_as when embed_credentials is set, so check each one.
+		if resourceType == "dashboards" {
+			for key, dashboard := range b.Config.Resources.Dashboards {
+				if !dashboard.EmbedCredentials {
+					continue
+				}
+				diags = diags.Extend(reportRunAsNotSupported(
+					"dashboards with embed_credentials set to true",
+					b.Config.GetLocationOf(structpath.NewPath(nil, "resources", "dashboards", key)),
+					b.Config.Workspace.CurrentUser.UserName,
+					identity,
+				))
+			}
+			continue
+		}
+
+		if len(group.Resources) == 0 || !slices.Contains(runAsUnsupportedResources, resourceType) {
+			continue
+		}
 		diags = diags.Extend(reportRunAsNotSupported(
-			"apps",
-			b.Config.GetLocation("resources.apps"),
+			resourceType,
+			b.Config.GetLocation("resources."+resourceType),
 			b.Config.Workspace.CurrentUser.UserName,
 			identity,
 		))
@@ -141,6 +139,7 @@ func setRunAsForJobs(b *bundle.Bundle) {
 			continue
 		}
 		job.RunAs = &jobs.JobRunAs{
+			GroupName:            runAs.GroupName,
 			ServicePrincipalName: runAs.ServicePrincipalName,
 			UserName:             runAs.UserName,
 		}
@@ -159,6 +158,7 @@ func setRunAsForPipelines(b *bundle.Bundle) {
 			continue
 		}
 		pipeline.RunAs = &pipelines.RunAs{
+			GroupName:            runAs.GroupName,
 			ServicePrincipalName: runAs.ServicePrincipalName,
 			UserName:             runAs.UserName,
 		}
@@ -215,10 +215,10 @@ func setPipelineOwnersToRunAsIdentity(b *bundle.Bundle) {
 
 func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// Track the use of the legacy run_as mode.
-	b.Metrics.AddBoolValue("experimental.use_legacy_run_as", b.Config.Experimental != nil && b.Config.Experimental.UseLegacyRunAs)
+	b.Telemetry.UseLegacyRunAs = new(b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
 
 	// Track whether top level run_as is set.
-	b.Metrics.AddBoolValue("run_as_set", b.Config.Value().Get("run_as").Kind() != dyn.KindInvalid)
+	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").Kind() != dyn.KindInvalid)
 
 	// Mutator is a no-op if run_as is not specified in the bundle
 	if b.Config.Value().Get("run_as").Kind() == dyn.KindInvalid {
@@ -227,14 +227,17 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 
 	// User has opted to use the legacy behavior of run_as with the
 	// experimental.use_legacy_run_as flag.
-	if b.Config.Experimental != nil && b.Config.Experimental.UseLegacyRunAs {
+	if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs) {
+		if b.Config.Value().Get("run_as").Get("group_name").Kind() != dyn.KindInvalid {
+			return diag.Errorf("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity")
+		}
 		setPipelineOwnersToRunAsIdentity(b)
 		setRunAsForJobs(b)
 		return diag.Diagnostics{
 			{
 				Severity:  diag.Warning,
 				Summary:   "You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.",
-				Paths:     []dyn.Path{dyn.MustPathFromString("experimental.use_legacy_run_as")},
+				Paths:     structpath.NewPathSlice("experimental", "use_legacy_run_as"),
 				Locations: b.Config.GetLocations("experimental.use_legacy_run_as"),
 			},
 		}

@@ -1,0 +1,21 @@
+bundle:
+  name: notebook-output-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  jobs:
+    notebook_job:
+      name: notebook-output-$UNIQUE_NAME
+      tasks:
+        - task_key: notebook_task
+          notebook_task:
+            notebook_path: ./notebook.py
+
+    print_job:
+      name: notebook-print-$UNIQUE_NAME
+      tasks:
+        - task_key: print_task
+          notebook_task:
+            notebook_path: ./print_only.py

@@ -3,6 +3,7 @@
 package token_management
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,38 +19,48 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "token-management",
-		Short: `Enables administrators to get all tokens and delete tokens for other users.`,
-		Long: `Enables administrators to get all tokens and delete tokens for other users.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "token-management",
+	Short:   `Enables administrators to get all tokens and delete tokens for other users.`,
+	GroupID: "settings",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Enables administrators to get all tokens and delete tokens for other users.
   Admins can either get every token, get a specific token by ID, or get all
-  tokens for a particular user.`,
-		GroupID: "settings",
-		RunE:    root.ReportUnknownSubcommand,
+  tokens for a particular user.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreateOboToken())
+	createOboTokenCmd := newCreateOboToken()
+	root.RegisterGenerateSkeleton[settings.CreateOboTokenRequest](createOboTokenCmd)
+	cmd.AddCommand(createOboTokenCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateTokenManagement())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[settings.TokenPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[settings.TokenPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateTokenManagementCmd := newUpdateTokenManagement()
+	root.RegisterGenerateSkeleton[settings.UpdateTokenManagementRequest](updateTokenManagementCmd)
+	cmd.AddCommand(updateTokenManagementCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-obo-token command
@@ -69,8 +80,9 @@ func newCreateOboToken() *cobra.Command {
 
 	cmd.Flags().Var(&createOboTokenJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().BoolVar(&createOboTokenReq.AutoscopeEnabled, "autoscope-enabled", createOboTokenReq.AutoscopeEnabled, `Whether to enable autoscoping for this token.`)
+	cmd.Flags().BoolVar(&createOboTokenReq.AutoscopeEnabled, "autoscope-enabled", createOboTokenReq.AutoscopeEnabled, `Deprecated: use disable_autoscoping instead.`)
 	cmd.Flags().StringVar(&createOboTokenReq.Comment, "comment", createOboTokenReq.Comment, `Comment that describes the purpose of the token.`)
+	cmd.Flags().BoolVar(&createOboTokenReq.DisableAutoscoping, "disable-autoscoping", createOboTokenReq.DisableAutoscoping, `Whether to opt this token out of autoscoping.`)
 	cmd.Flags().Int64Var(&createOboTokenReq.LifetimeSeconds, "lifetime-seconds", createOboTokenReq.LifetimeSeconds, `The number of seconds before the token expires.`)
 	// TODO: array: scopes
 
@@ -152,10 +164,6 @@ func newCreateOboToken() *cobra.Command {
 	for _, fn := range createOboTokenOverrides {
 		fn(cmd, &createOboTokenReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createOboTokenReq)
 
 	return cmd
 }
@@ -532,10 +540,6 @@ func newSetPermissions() *cobra.Command {
 		fn(cmd, &setPermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setPermissionsReq)
-
 	return cmd
 }
 
@@ -609,10 +613,6 @@ func newUpdatePermissions() *cobra.Command {
 		fn(cmd, &updatePermissionsReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updatePermissionsReq)
-
 	return cmd
 }
 
@@ -632,6 +632,8 @@ func newUpdateTokenManagement() *cobra.Command {
 	var updateTokenManagementJson flags.JsonFlag
 
 	cmd.Flags().Var(&updateTokenManagementJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().BoolVar(&updateTokenManagementReq.DisableAutoscoping, "disable-autoscoping", updateTokenManagementReq.DisableAutoscoping, `Whether to opt this token out of autoscoping. Wire name: 'disable_autoscoping'.`)
 
 	cmd.Use = "update-token-management TOKEN_ID"
 	cmd.Short = `Update an on-behalf token.`
@@ -688,10 +690,6 @@ func newUpdateTokenManagement() *cobra.Command {
 	for _, fn := range updateTokenManagementOverrides {
 		fn(cmd, &updateTokenManagementReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &updateTokenManagementReq)
 
 	return cmd
 }

@@ -3,6 +3,7 @@
 package consumer_personalization_requests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,24 +19,28 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "consumer-personalization-requests",
-		Short: `*Public Preview* Personalization Requests allow customers to interact with the individualized Marketplace listing flow.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "consumer-personalization-requests",
+	Short:   `Personalization Requests allow customers to interact with the individualized Marketplace listing flow.`,
+	GroupID: "marketplace",
+	Build:   buildCommand,
+}
 
-Personalization Requests allow customers to interact with the individualized
-  Marketplace listing flow.`,
-		GroupID: "marketplace",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Personalization Requests allow customers to interact with the individualized
+  Marketplace listing flow.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[marketplace.CreatePersonalizationRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
 
@@ -43,8 +48,6 @@ Personalization Requests allow customers to interact with the individualized
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -72,16 +75,14 @@ func newCreate() *cobra.Command {
 	cmd.Flags().Var(&createReq.RecipientType, "recipient-type", `Supported values: [DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS, DELTA_SHARING_RECIPIENT_TYPE_OPEN]`)
 
 	cmd.Use = "create LISTING_ID"
-	cmd.Short = `*Public Preview* Create a personalization request.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Create a personalization request.
+	cmd.Short = `Create a personalization request.`
+	cmd.Long = `Create a personalization request.
 
   Create a personalization request for a listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -126,10 +127,6 @@ Create a personalization request.
 		fn(cmd, &createReq)
 	}
 
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
-
 	return cmd
 }
 
@@ -148,17 +145,15 @@ func newGet() *cobra.Command {
 	var getReq marketplace.GetPersonalizationRequestRequest
 
 	cmd.Use = "get LISTING_ID"
-	cmd.Short = `*Public Preview* Get the personalization request for a listing.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Get the personalization request for a listing.
+	cmd.Short = `Get the personalization request for a listing.`
+	cmd.Long = `Get the personalization request for a listing.
 
   Get the personalization request for a listing. Each consumer can make at
   *most* one personalization request for a listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -220,16 +215,14 @@ func newList() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list"
-	cmd.Short = `*Public Preview* List all personalization requests.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-List all personalization requests.
+	cmd.Short = `List all personalization requests.`
+	cmd.Long = `List all personalization requests.
 
   List personalization requests for a consumer across all listings.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)

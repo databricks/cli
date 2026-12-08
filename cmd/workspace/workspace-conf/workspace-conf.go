@@ -3,6 +3,7 @@
 package workspace_conf
 
 import (
+	"context"
 	"errors"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,29 +18,33 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "workspace-conf",
-		Short:   `This API allows updating known workspace settings for advanced users.`,
-		Long:    `This API allows updating known workspace settings for advanced users.`,
-		GroupID: "settings",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "workspace-conf",
+	Short:   `This API allows updating known workspace settings for advanced users.`,
+	GroupID: "settings",
+	Build:   buildCommand,
+}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This API allows updating known workspace settings for advanced users.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newGetStatus())
-	cmd.AddCommand(newSetStatus())
+	setStatusCmd := newSetStatus()
+	root.RegisterGenerateSkeleton[settings.WorkspaceConf](setStatusCmd)
+	cmd.AddCommand(setStatusCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get-status command
@@ -161,10 +166,6 @@ func newSetStatus() *cobra.Command {
 	for _, fn := range setStatusOverrides {
 		fn(cmd, &setStatusReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &setStatusReq)
 
 	return cmd
 }

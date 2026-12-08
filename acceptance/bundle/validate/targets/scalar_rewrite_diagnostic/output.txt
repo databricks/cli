@@ -1,0 +1,48 @@
+
+>>> [CLI] bundle validate
+Error: expected map, found bool
+  at targets
+  in databricks.yml:4:10
+
+
+Found 1 error
+
+=== malformed-targets
+
+>>> [CLI] bundle validate -t dev
+Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expected a map or sequence, found string
+
+
+Found 1 error
+
+=== malformed-environments
+
+>>> [CLI] bundle validate -t dev
+Warning: expected map, found string
+  at environments.old.variables
+  in databricks.yml:2:42
+
+Name: shapes
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/shapes/dev
+
+Found 1 warning
+
+=== sequence-targets
+
+>>> [CLI] bundle validate -t dev
+Error: failed to rewrite [TEST_TMP_DIR]/sequence-targets/databricks.yml: expected a map or sequence, found string
+
+
+Found 1 error
+
+=== toplevel
+
+>>> [CLI] bundle validate -o json -t dev
+Warning: expected map, found bool
+  at environments
+  in databricks.yml:3:15
+
+json.variables.x.value = "target_value";

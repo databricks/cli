@@ -7,16 +7,16 @@ Error: this bind operation requires user confirmation, but the current console d
 To proceed, use --auto-approve after reviewing the plan above.
 
 
-Exit code: 1
-
 === Deploy bundle:
+
 >>> [CLI] bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bind-job-[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check that job is not bound and not updated with config from bundle:
+
 >>> [CLI] jobs get [JOB_ID]
 {
   "job_id": [JOB_ID],
@@ -33,4 +33,5 @@ Deployment complete!
   }
 }
 
-=== Delete the pre-defined job [JOB_ID]:0
+=== Delete the pre-defined job [JOB_ID]:
+0

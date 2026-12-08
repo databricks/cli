@@ -1,0 +1,10 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+use_compat_manifest
+
+# A failed lookup of the latest release falls back to the release the
+# compatibility manifest names, so the command still lists the skills.
+trace $CLI aitools list --output json | list_fields
+
+title "The lookup fails, so the manifest of the fallback release is fetched"
+trace print_requests.py --get '^//telemetry-ext' '^//.well-known'

@@ -3,6 +3,8 @@
 package private_access
 
 import (
+	"context"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -15,32 +17,38 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "private-access",
-		Short:   `These APIs manage private access settings for this account.`,
-		Long:    `These APIs manage private access settings for this account.`,
-		GroupID: "provisioning",
-		RunE:    root.ReportUnknownSubcommand,
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "private-access",
+	Short:   `These APIs manage private access settings for this account.`,
+	GroupID: "provisioning",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `These APIs manage private access settings for this account.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[provisioning.CreatePrivateAccessSettingsRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newReplace())
+	replaceCmd := newReplace()
+	root.RegisterGenerateSkeleton[provisioning.PrivateAccessSettings](replaceCmd)
+	cmd.AddCommand(replaceCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -118,10 +126,6 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &createReq)
 
 	return cmd
 }
@@ -373,10 +377,6 @@ func newReplace() *cobra.Command {
 	for _, fn := range replaceOverrides {
 		fn(cmd, &replaceReq)
 	}
-
-	// Register --generate-skeleton after overrides so it wraps any RunE they
-	// installed; --generate-skeleton then short-circuits the whole command.
-	root.RegisterGenerateSkeleton(cmd, &replaceReq.CustomerFacingPrivateAccessSettings)
 
 	return cmd
 }

@@ -1,0 +1,8 @@
+# Duplicate keys in a mapping are reported as warnings: YAML requires keys to be unique.
+trace $CLI bundle validate
+
+# The later value replaces the earlier one as a whole: maps are not merged ("a" is gone).
+trace $CLI bundle validate -o json | jq '.resources.jobs.j | {name, max_concurrent_runs, tags}'
+
+# In strict mode, the warnings fail validation.
+musterr trace $CLI bundle validate --strict

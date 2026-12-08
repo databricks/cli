@@ -1,0 +1,30 @@
+{
+  "action": "update",
+  "new_state": {
+    "value": {
+      "default_endpoint_settings": {
+        "autoscaling_limit_max_cu": 4,
+        "autoscaling_limit_min_cu": 0.5,
+        "suspend_timeout_duration": "300s"
+      },
+      "display_name": "Original Name",
+      "history_retention_duration": "604800s",
+      "pg_version": 16,
+      "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    }
+  },
+  "changes": {
+    "display_name": {
+      "action": "update",
+      "old": "Updated Name",
+      "new": "Original Name",
+      "remote": "Updated Name"
+    },
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    }
+  }
+}

@@ -24,7 +24,7 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 	testUser := s.CurrentUser()
 
 	// Server appends these tags automatically to experiments.
-	// We replicate that behaviour in the test server as well.
+	// We replicate that behavior in the test server as well.
 	appendTags := []ml.ExperimentTag{
 		{
 			Key:   "mlflow.ownerId",
@@ -71,6 +71,8 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 		ArtifactLocation: experiment.ArtifactLocation,
 		Tags:             append(experiment.Tags, appendTags...),
 		LifecycleStage:   "active",
+		// Echo back like the real GetExperiment; omitting this immutable field triggers a spurious recreate.
+		TraceLocation: experiment.TraceLocation,
 	}
 
 	s.Experiments[experimentId] = ml.GetExperimentResponse{
@@ -107,7 +109,7 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 	if updateReq.NewName != "" {
 		experiment.Experiment.Name = updateReq.NewName
 
-		// The server modifies the value of the tag as well. Mimic that behaviour
+		// The server modifies the value of the tag as well. Mimic that behavior
 		// in the test server as well.
 		for i := range experiment.Experiment.Tags {
 			if experiment.Experiment.Tags[i].Key == "mlflow.experiment.sourceName" {
