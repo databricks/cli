@@ -52,10 +52,9 @@ trace musterr $CLI bundle deploy
 title "Redeploy the bundle with the --force flag and confirm that the out of band modification is ignored:"
 trace $CLI bundle deploy --force
 
-print_requests.py //api/2.0/lakeview/dashboards //api/2.0/workspace/mkdirs | \
-    jq 'select(.path != "/api/2.0/workspace/mkdirs" or (.body.path | contains("/default/resources")))' > LOG.requests
-jq 'select(.method == "PATCH")' LOG.requests > out.patch.requests.txt
-jq 'select(.method == "POST")' LOG.requests > out.post.requests.txt
+print_requests.py --keep --method PATCH //api/2.0/lakeview/dashboards > out.patch.requests.txt
+print_requests.py --method POST //api/2.0/lakeview/dashboards //api/2.0/workspace/mkdirs | \
+    jq 'select(.path != "/api/2.0/workspace/mkdirs" or (.body.path | contains("/default/resources")))' > out.post.requests.txt
 
 title "A saved plan still requires consent to overwrite drift since the last deployment"
 edit_remotely "$DASHBOARD_ID" > LOG.remote-update
