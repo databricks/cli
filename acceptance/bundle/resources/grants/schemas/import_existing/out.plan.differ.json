@@ -22,26 +22,6 @@
       ]
     }
   },
-  "remote_state": {
-    "securable_type": "schema",
-    "full_name": "main.schema_grants_import_[UNIQUE_NAME]",
-    "__embed__": [
-      {
-        "principal": "deco-test-user@databricks.com",
-        "privileges": [
-          "MANAGE",
-          "USE_SCHEMA"
-        ]
-      },
-      {
-        "principal": "[USERNAME]",
-        "privileges": [
-          "CREATE_TABLE",
-          "MANAGE"
-        ]
-      }
-    ]
-  },
   "changes": {
     "[principal='deco-test-user@databricks.com']": {
       "action": "update",

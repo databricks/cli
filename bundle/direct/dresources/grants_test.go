@@ -190,8 +190,16 @@ func TestGrantsIDFromState(t *testing.T) {
 		state        any
 		id           string
 	}{
-		{"schemas.grants", &GrantsState{SecurableType: "schema", FullName: "main.foo"}, "schema/main.foo"},
-		{"catalogs.grants", &GrantsState{SecurableType: "catalog", FullName: "main"}, "catalog/main"},
+		{
+			resourceType: "schemas.grants",
+			state:        &GrantsState{SecurableType: "schema", FullName: "main.foo"},
+			id:           "schema/main.foo",
+		},
+		{
+			resourceType: "catalogs.grants",
+			state:        &GrantsState{SecurableType: "catalog", FullName: "main"},
+			id:           "catalog/main",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.resourceType, func(t *testing.T) {
