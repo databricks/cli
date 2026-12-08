@@ -809,13 +809,15 @@ func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response 
 		return strings.Compare(a.ResourceKey, b.ResourceKey)
 	})
 
-	response := bundledeployments.ListOperationsResponse{
-		Operations: make([]bundledeployments.Operation, len(ops)),
-	}
+	bodies := make([]map[string]any, len(ops))
 	for i, op := range ops {
-		response.Operations[i] = *op
+		body, err := operationBody(op)
+		if err != nil {
+			return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
+		}
+		bodies[i] = body
 	}
-	return Response{Body: response}
+	return Response{Body: map[string]any{"operations": bodies}}
 }
 
 // dmsEnrollmentFeatures lists the rollout features the service knows.
