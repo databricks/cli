@@ -16,4 +16,7 @@ const (
 
 	// A key repeated in a YAML mapping.
 	YAMLDuplicateKey ID = "YAMLDUPKEY"
+
+	// The selected target is not defined in the bundle configuration.
+	NoSuchTarget ID = "NOSUCHTARGET"
 )

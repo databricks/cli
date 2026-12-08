@@ -1,0 +1,52 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+sync() {
+  $CLI bundle config-remote-sync -o json > tmp.json
+  trace jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
+  cp databricks.yml databricks.yml.backup
+  $CLI bundle config-remote-sync --save > /dev/null
+  trace diff.py databricks.yml.backup databricks.yml
+  rm databricks.yml.backup tmp.json
+}
+
+# Deploys the app with env_vars, as the Apps UI does when an env var is edited.
+deploy_in_ui() {
+  $CLI apps deploy $UNIQUE_NAME --no-wait --json '{
+    "source_code_path": "'$source_code_path'",
+    "mode": "SNAPSHOT",
+    "command": ["python", "app.py"],
+    "env_vars": '"$1"'
+  }' > /dev/null
+}
+
+$CLI bundle deploy
+source_code_path=$($CLI apps get $UNIQUE_NAME --output json | jq -r '.active_deployment.source_code_path')
+
+title "Remove OLD_FLAG in the UI"
+deploy_in_ui '[{"name": "GREETING", "value": "hello"}, {"name": "API_TOKEN", "value_from": "my-secret"}]'
+
+title "Sync removes it and keeps the other env vars' value and value_from as the file writes them"
+sync
+
+$CLI bundle deploy
+
+title "Add NEW_VAR in the UI"
+deploy_in_ui '[{"name": "GREETING", "value": "hello"}, {"name": "API_TOKEN", "value_from": "my-secret"}, {"name": "NEW_VAR", "value": "secret-value"}]'
+
+title "Sync leaves the env vars whole, since the Apps API does not return NEW_VAR's value and deploy rejects an env var without one"
+sync
+
+title "Deploy and plan again"
+$CLI bundle deploy
+trace $CLI bundle plan
+
+title "Rename GREETING in the UI"
+deploy_in_ui '[{"name": "SALUTATION", "value": "hi"}, {"name": "API_TOKEN", "value_from": "my-secret"}]'
+
+title "Sync leaves the env vars whole, since SALUTATION would keep GREETING's value"
+sync
