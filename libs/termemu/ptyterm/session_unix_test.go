@@ -42,6 +42,16 @@ func skipUnlessLinuxOrDarwin(t testing.TB) {
 	}
 }
 
+// skipUnlessLinux skips a test whose outcome depends on the terminal outliving
+// its session leader. darwin revokes the terminal when the leader exits, so a
+// descendant cannot hold it open there (see Drain). Linux keeps it open.
+func skipUnlessLinux(t testing.TB) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("darwin revokes the terminal when the leader exits, so a descendant cannot hold it open")
+	}
+}
+
 // waitForExit waits for the exit and for the output to end, so the screen is
 // final when it returns. It returns ErrOutputTruncated if the drain gave up.
 func waitForExit(t *testing.T, s *ptyterm.Session) (termemu.ExitStatus, error) {
@@ -344,7 +354,7 @@ func TestWaitReturnsStatusReapedBeforeDeadlinePassed(t *testing.T) {
 // at the cap, drainLimit, so the truncation shows there. The cap is shortened so
 // the test does not wait out the default.
 func TestWaitReportsExitWhileDescendantKeepsPrinting(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
+	skipUnlessLinux(t)
 	defer ptyterm.SetDrainLimit(300 * time.Millisecond)()
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (while :; do echo tick; sleep 0.1; done) & echo started"}, ptyterm.Options{})
 
@@ -383,6 +393,7 @@ func TestHeldPromptShowsDuringDrainWithoutWaitingForIdle(t *testing.T) {
 // that detaches would. The exit status is still available from Wait, and Drain
 // reports the truncation. Close still releases the grandchild.
 func TestGrandchildHoldingTerminalTruncatesOutput(t *testing.T) {
+	skipUnlessLinux(t)
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; sleep 30 & echo started"}, ptyterm.Options{})
 	ptytermtest.WaitFor(t, s, "started")
 
@@ -528,6 +539,7 @@ func pidAfter(t *testing.T, text, label string) int {
 // after the cutoff. The screen must not change after Drain returns, so a
 // caller's snapshot is final.
 func TestOutputAfterCutoffIsNotIngested(t *testing.T) {
+	skipUnlessLinux(t)
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
 	ptytermtest.WaitFor(t, s, "early")
 
@@ -537,6 +549,27 @@ func TestOutputAfterCutoffIsNotIngested(t *testing.T) {
 
 	// "late" lands 3 s after the start. Checking at about 4 s covers that, so an
 	// ingesting pump would have changed the screen by now.
+	time.Sleep(2 * time.Second)
+	assert.Equal(t, gen, s.Screen().Generation())
+	assert.NotContains(t, s.Screen().Snapshot().Text(), "late")
+	assert.NotContains(t, string(s.RawTail()), "late")
+}
+
+// The darwin form of TestOutputAfterCutoffIsNotIngested. The terminal is revoked
+// when the leader exits, so the descendant's later write fails rather than
+// reaching the screen, and the drain ends without truncation. What still holds
+// is that nothing written after the exit is ingested.
+func TestOutputAfterExitIsNotIngestedWhereExitRevokesTerminal(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("checks the darwin form, where the terminal is revoked at the leader's exit")
+	}
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
+	ptytermtest.WaitFor(t, s, "early")
+
+	_, err := waitForExit(t, s)
+	require.NoError(t, err)
+	gen := s.Screen().Generation()
+
 	time.Sleep(2 * time.Second)
 	assert.Equal(t, gen, s.Screen().Generation())
 	assert.NotContains(t, s.Screen().Snapshot().Text(), "late")
@@ -675,7 +708,7 @@ func TestCancelingContextKillsChild(t *testing.T) {
 // its input. termenv relies on both to decide how to draw.
 func TestScreenAnswersColorAndCursorQueries(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
-	script := `stty -icanon -echo min 0 time 10; printf '\033]11;?\033\\\033[6n'; IFS= read -r -n 64 -t 2 reply; stty sane; printf 'reply=%s\nreply-end\n' "$(printf '%s' "$reply" | cat -v)"`
+	script := `stty -icanon -echo min 0 time 10; printf '\033]11;?\033\\\033[6n'; IFS= read -r -n 64 -t 2 reply; rc=$?; stty sane; printf 'rc=%s reply=%s\nreply-end\n' "$rc" "$(printf '%s' "$reply" | cat -v)"`
 	s := ptytermtest.Start(t, []string{"/bin/bash", "-c", script}, ptyterm.Options{})
 
 	// "reply-end" is printed after the reply line, so once it shows, the whole
@@ -709,7 +742,10 @@ func TestWaitShowsTrailingRun(t *testing.T) {
 func TestIdleGapKeepsValueSplitWithinGap(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	const value = "/tmp/abcdef"
+	// The split is 5 ms and the gap 500 ms: a loaded runner can delay the second
+	// write by more than the default 20 ms, but not by half a second.
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.005; printf 'def/rest'; sleep 5"}, ptyterm.Options{
+		HoldGap:    500 * time.Millisecond,
 		TextFilter: func(text string) string { return strings.ReplaceAll(text, value, "[D]") },
 	})
 	require.Eventually(t, func() bool {
@@ -873,6 +909,7 @@ func TestRawLogErrorVisibleWhileProgramRuns(t *testing.T) {
 // open holds the drain until drainIdle. Drain reports both, so neither hides the
 // other.
 func TestRawLogErrorAndTruncationBothReportedByDrain(t *testing.T) {
+	skipUnlessLinux(t)
 	log := &failingWriter{errs: []error{errors.New("no space left on device")}}
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 30) & echo ready"}, ptyterm.Options{RawLog: log})
 	ptytermtest.WaitFor(t, s, "ready")

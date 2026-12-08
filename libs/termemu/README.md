@@ -38,6 +38,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 - `ScrubEnv` removes the 24 agent-detection variables (`agentEnvVars`) and `COLUMNS` and `LINES`. The `ptytest` binary also pins the color and CI variables.
 - `Close` sends TERM to the group, allows `termGrace` (1 s), then sends KILL. A status reaped after a harness kill is marked `Killed`.
 - After exit, `Drain` reads the PTY until it ends, until `drainIdle` (2 s) of silence, or until `drainLimit` (10 s) after the exit. A cut-off drain reports `ErrOutputTruncated`, which tape prints as a note.
+- The truncation case needs a terminal that outlives its session leader. Linux keeps it open while a descendant holds the slave. darwin revokes the terminal when the leader exits (`VNOP_REVOKE` in xnu's `kern_exit.c`), so the PTY ends at the exit and `Drain` reports nil. The tests that expect truncation are Linux-only; darwin has a variant of the output-after-exit test that checks what still holds there.
 - `Wait` returns the status without waiting for output. `Drain` waits for output. Once `Drain` returns nil or `ErrOutputTruncated`, no more output reaches the screen. A `Drain` that its context ended returns the context's error and leaves the pump running.
 - A stalled `RawLog` write holds the output pump, and the drains after an exit and `Close` wait on it without these bounds.
 - On Windows, `Open`, `Start`, `Signal`, `Close` and `PendingInput` return `ErrUnsupported`, so a test that needs a PTY sets `GOOS.windows = false`.

@@ -315,7 +315,11 @@ func (s *Session) RawLogError() error {
 
 // Drain waits until the output has ended: the PTY reached its end, or the drain
 // gave up after drainIdle of silence following the exit, or at drainLimit after
-// it. In the last case Drain reports ErrOutputTruncated. If the PTY failed for
+// it. In the last case Drain reports ErrOutputTruncated.
+// That case needs a terminal that outlives its leader, which is Linux. darwin
+// revokes the terminal when the leader exits, so a descendant's descriptor fails
+// and the PTY ends at once: Drain reports nil there, even while a descendant
+// keeps running. If the PTY failed for
 // any other reason, Drain reports that error, wrapped, and the output may be
 // missing for a reason the caller must not blame on late output. If RawLog
 // failed, Drain reports its first write error, since the caller asked for those

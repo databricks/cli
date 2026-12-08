@@ -29,3 +29,20 @@ func TestReplySinkIsNotAffectedByMasterWriteDeadline(t *testing.T) {
 	_, err = s.replies.Write([]byte("\x1b[1;1R"))
 	assert.NoError(t, err)
 }
+
+// The answers to queries must reach the child's input queue. A child reads them
+// with its own timing, which differs between systems, so this counts the queued
+// bytes directly. The child stays alive without reading, so nothing drains them.
+func TestScreenAnswersReachInputQueue(t *testing.T) {
+	s, err := Start(t.Context(), []string{"/bin/sh", "-c", `stty -icanon -echo; printf '\033]11;?\033\\\033[6n'; printf ready; sleep 5`}, Options{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+
+	require.Eventually(t, func() bool {
+		return s.Screen().FlushSnapshot(false).Contains("ready")
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		n, err := PendingInput(s.pty.Slave())
+		return err == nil && n >= len("\x1b[1;1R")
+	}, 5*time.Second, 10*time.Millisecond)
+}
