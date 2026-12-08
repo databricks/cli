@@ -42,6 +42,10 @@ func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, er
 		if !slices.ContainsFunc(allowed, structPath.HasPatternPrefix) {
 			return dyn.InvalidValue, fmt.Errorf("--input-only-fields path %q is not an input-only field of %s", path, group)
 		}
+		readable, _ := dyn.GetByPath(value, fieldPath)
+		if readable.IsValid() && readable.Kind() != dyn.KindNil {
+			return dyn.InvalidValue, fmt.Errorf("--input-only-fields path %q was returned by the %s read API and cannot be replaced", path, group)
+		}
 		input, err := EscapeResourceValue(pair.Value)
 		if err != nil {
 			return dyn.InvalidValue, err

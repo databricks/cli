@@ -138,8 +138,8 @@ Example:
 		if key == "" {
 			return fmt.Errorf("cannot derive a resource key for %s %q; specify --key", description.SingularName, existingID)
 		}
-		if strings.ContainsAny(key, `/\`) || key == "." || key == ".." {
-			return fmt.Errorf("--key must not contain a path separator or be %q", key)
+		if strings.ContainsAny(key, `./\[]`) {
+			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
 		}
 		value, err = generate.CompleteResourceValue(group, value, inputs)
 		if err != nil {
@@ -155,13 +155,12 @@ Example:
 		}
 
 		filename := filepath.Join(configDir, key+"."+description.SingularName+".yml")
-		result := map[string]dyn.Value{
-			"resources": dyn.V(map[string]dyn.Value{
-				group: dyn.V(map[string]dyn.Value{key: value}),
-			}),
-		}
+		result := dyn.NewMapping()
+		result.SetLoc("resources", nil, dyn.V(map[string]dyn.Value{
+			group: dyn.V(map[string]dyn.Value{key: value}),
+		}))
 		if variables.IsValid() {
-			result["variables"] = variables
+			result.SetLoc("variables", nil, variables)
 		}
 		err = yamlsaver.NewPrivateSaver().SaveAsYAML(result, filename, force)
 		if err != nil {
@@ -179,7 +178,7 @@ Example:
 		cmdio.LogString(ctx, description.SingularTitle+" configuration successfully saved to "+filepath.ToSlash(filename))
 		warnIfNotIncluded(ctx, bundle, filename)
 		if bind {
-			return deployment.BindResource(command, key, existingID, true, false, true)
+			return deployment.BindResource(command, group+"."+key, existingID, true, false, true)
 		}
 		return nil
 	}

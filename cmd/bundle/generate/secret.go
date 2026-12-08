@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
 type secretValueFile struct {
@@ -34,7 +33,7 @@ func prepareSecretValue(root, target, key string, value dyn.Value) (dyn.Value, d
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return dyn.InvalidValue, dyn.InvalidValue, nil, err
 	}
-	values[variable], err = json.Marshal(dynvar.Unescape(secret))
+	values[variable], err = json.Marshal(secret)
 	if err != nil {
 		return dyn.InvalidValue, dyn.InvalidValue, nil, err
 	}

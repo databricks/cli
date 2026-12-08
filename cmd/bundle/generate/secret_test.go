@@ -30,7 +30,7 @@ func TestPrepareSecretValueUsesLocalOverride(test *testing.T) {
 	assert.Equal(test, overrides, secretFile.path)
 	var saved map[string]json.RawMessage
 	require.NoError(test, json.Unmarshal(secretFile.data, &saved))
-	assert.JSONEq(test, `"test-${literal}-value"`, string(saved[variable]))
+	assert.JSONEq(test, `"test-$${literal}-value"`, string(saved[variable]))
 	assert.Equal(test, "9007199254740993", string(saved["other"]))
 	existing, err := os.ReadFile(overrides)
 	require.NoError(test, err)
@@ -44,4 +44,21 @@ func TestPrepareSecretValueRejectsMalformedOverride(test *testing.T) {
 	require.NoError(test, os.WriteFile(overrides, []byte(`[]`), 0o600))
 	_, _, _, err := prepareSecretValue(root, "production", "example", dyn.V(map[string]dyn.Value{"value": dyn.V("test-value")}))
 	assert.ErrorContains(test, err, "expected a JSON object")
+}
+
+func TestPrepareSecretValueKeysDoNotCollide(test *testing.T) {
+	root := test.TempDir()
+	value := dyn.V(map[string]dyn.Value{"value": dyn.V("test-value")})
+	keys := []string{"with.dots", "with_dots", "with-dots", "with[dots]", "with dots", "变量"}
+	seen := make(map[string]bool)
+	for _, key := range keys {
+		actual, _, _, err := prepareSecretValue(root, "production", key, value)
+		require.NoError(test, err)
+		reference, ok := dynvar.PureReferenceToPath(actual.Get("value").MustString())
+		require.True(test, ok)
+		require.Len(test, reference, 2)
+		assert.Equal(test, "var", reference[0].Key())
+		assert.False(test, seen[reference[1].Key()], "duplicate variable for %q", key)
+		seen[reference[1].Key()] = true
+	}
 }

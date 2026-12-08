@@ -47,6 +47,13 @@ func TestCompleteResourceValue(test *testing.T) {
 			error:  `path "name" is not an input-only field`,
 		},
 		{
+			name:   "readable input-only field override rejected",
+			group:  "postgres_synced_tables",
+			remote: `{"branch":"projects/actual/branches/main"}`,
+			inputs: `{"branch":"projects/different/branches/main"}`,
+			error:  `path "branch" was returned by the postgres_synced_tables read API and cannot be replaced`,
+		},
+		{
 			name:   "supplement must be object",
 			group:  "catalogs",
 			remote: `{"name":"example"}`,
