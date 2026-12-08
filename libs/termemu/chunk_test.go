@@ -317,3 +317,27 @@ func TestChunkInvarianceInsertMode(t *testing.T) {
 		}
 	}
 }
+
+// insertWrapCases are insert-mode streams whose result must not depend on the
+// read boundaries. Each one is fed whole, then split at every byte offset, and
+// every split must give the same screen as the whole write.
+var insertWrapCases = []struct {
+	name       string
+	cols, rows int
+	stream     string
+	want       string
+}{
+	{"full row, CSI split after ESC", 4, 2, "abcd\x1b[4hX", "abcd\nX"},
+}
+
+func TestChunkInvarianceInsertWrapCases(t *testing.T) {
+	for _, tc := range insertWrapCases {
+		t.Run(tc.name, func(t *testing.T) {
+			want := snapshotAfterChunksSized(t, tc.cols, tc.rows, tc.stream)
+			require.Equal(t, tc.want, want.Text())
+			for i := 0; i <= len(tc.stream); i++ {
+				requireSameSnapshot(t, want, snapshotAfterChunksSized(t, tc.cols, tc.rows, tc.stream[:i], tc.stream[i:]), "split at byte %d", i)
+			}
+		})
+	}
+}

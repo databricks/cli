@@ -659,6 +659,11 @@ func keepsWrapPending(before escState, tok []byte, after escState) bool {
 	case before.state == ansi.StringState:
 		return true
 	case before.state == ansi.EscapeState:
+		// The ESC came in an earlier write. When the rest is a whole CSI, its final
+		// byte decides, as it does when the ESC arrives in the same write.
+		if tok[0] == '[' {
+			return keepsWrapCSI(tok[len(tok)-1])
+		}
 		return keepsWrapEsc(tok[0])
 	case before.state != ansi.NormalState:
 		return keepsWrapCSI(tok[len(tok)-1])
