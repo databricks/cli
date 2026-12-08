@@ -16,16 +16,26 @@ trace $CLI account storage create --generate-skeleton=required
 title "Maps have no example keys"
 trace $CLI --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
 
-title "Recursive jobs tasks expand once before stopping"
-trace $CLI jobs create --generate-skeleton | jq '{task_key: .tasks[0].for_each_task.task.task_key, terminal_task: .tasks[0].for_each_task.task.for_each_task.task}'
+title "Recursive jobs tasks expand twice before stopping"
+trace $CLI jobs create --generate-skeleton | gron.py | grep -E '^json\.tasks\[0\]\.for_each_task\.task\.(task_key|for_each_task\.task) ='
 
 title "Global logging flags still apply"
 trace $CLI --debug --log-file LOG.skeleton --log-level error --log-format json vector-search-endpoints create-endpoint --generate-skeleton=required
 trace test -s LOG.skeleton
 
+title "Agent attribution does not prevent offline generation"
+trace $CLI --skills-invoked=databricks-core,unknown vector-search-endpoints create-endpoint --generate-skeleton=required
+
+title "The deprecated progress-format flag remains compatible"
+trace $CLI --progress-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+
 title "Unknown modes and empty modes fail"
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
+
+title "Modes use an equals sign"
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton required
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton full
 
 title "Request inputs cannot be silently ignored"
 trace musterr $CLI jobs create --generate-skeleton --json '{}'

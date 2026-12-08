@@ -44,7 +44,7 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 				}
 				if globalFlags.Lookup(flag.Name) == flag {
 					switch flag.Name {
-					case "debug", "log-file", "log-level", "log-format", "output":
+					case "debug", "log-file", "log-level", "log-format", "output", skillsInvokedFlag, "progress-format":
 						return
 					}
 				}
@@ -58,6 +58,9 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 				return errors.New("--generate-skeleton requires --output=json; omit --output or select json")
 			}
 			if len(args) != 0 {
+				if len(args) == 1 && (args[0] == "full" || args[0] == "required") {
+					return fmt.Errorf("--generate-skeleton cannot be combined with positional arguments; use --generate-skeleton=%s to select the mode", args[0])
+				}
 				return errors.New("--generate-skeleton cannot be combined with positional arguments")
 			}
 			return nil

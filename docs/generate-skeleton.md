@@ -32,8 +32,10 @@ Do not combine skeleton generation with positional arguments or command-specific
 input flags such as `--json`, `--no-wait`, an inherited service flag like `--var`,
 or a request-field flag: those inputs would otherwise be ignored. Authentication
 and bundle context flags such as `--profile` and `--target` are also rejected.
-Global logging flags still apply. Output is always JSON. Omit `--output`, or
-explicitly select `--output json`; `--output text` is an error.
+Global logging and agent-attribution flags still apply. The deprecated
+`--progress-format` remains accepted with its existing deprecation warning.
+Output is always JSON. Omit `--output`, or explicitly select `--output json`;
+`--output text` is an error.
 
 This option generates API request bodies, not bundle configuration or a complete
 JSON schema. A skeleton is not a ready-to-submit request.

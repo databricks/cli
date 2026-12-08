@@ -53,13 +53,11 @@
 >>> [CLI] --output json instance-pools create --generate-skeleton=full
 json.custom_tags = {};
 
-=== Recursive jobs tasks expand once before stopping
+=== Recursive jobs tasks expand twice before stopping
 
 >>> [CLI] jobs create --generate-skeleton
-{
-  "task_key": "",
-  "terminal_task": {}
-}
+json.tasks[0].for_each_task.task.for_each_task.task = {};
+json.tasks[0].for_each_task.task.task_key = "";
 
 === Global logging flags still apply
 
@@ -70,6 +68,23 @@ json.custom_tags = {};
 }
 
 >>> test -s LOG.skeleton
+
+=== Agent attribution does not prevent offline generation
+
+>>> [CLI] --skills-invoked=databricks-core,unknown vector-search-endpoints create-endpoint --generate-skeleton=required
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+=== The deprecated progress-format flag remains compatible
+
+>>> [CLI] --progress-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+Flag --progress-format has been deprecated, this flag is no longer functional
+{
+  "endpoint_type": "",
+  "name": ""
+}
 
 === Unknown modes and empty modes fail
 
@@ -118,6 +133,14 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
+
+=== Modes use an equals sign
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton required
+Error: --generate-skeleton cannot be combined with positional arguments; use --generate-skeleton=required to select the mode
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton full
+Error: --generate-skeleton cannot be combined with positional arguments; use --generate-skeleton=full to select the mode
 
 === Request inputs cannot be silently ignored
 
