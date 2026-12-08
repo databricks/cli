@@ -20,3 +20,14 @@ Error: cannot derive a resource key from the name "🚀"; use --key to set one
 
 
 >>> find.py --expect 0 ^(resources|src)/
+
+>>> musterr [CLI] bundle generate cluster-policy --existing-id [POLICY_ID]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
+
+>>> find.py --expect 0 ^(resources|src)/
+
+>>> [CLI] bundle generate cluster-policy --existing-id [POLICY_ID] --key rocket
+Cluster Policy configuration successfully saved to resources/rocket.cluster_policy.yml
+
+>>> [CLI] bundle validate -o json
+["rocket"]

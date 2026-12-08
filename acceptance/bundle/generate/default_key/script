@@ -20,3 +20,11 @@ DASHBOARD_ID=$(MSYS_NO_PATHCONV=1 $CLI lakeview create --json "{\"display_name\"
 add_repl "$DASHBOARD_ID" DASHBOARD_ID
 trace musterr $CLI bundle generate dashboard --existing-id $DASHBOARD_ID
 trace find.py --expect 0 '^(resources|src)/'
+
+POLICY_ID=$($CLI cluster-policies create --json '{"name": "🚀", "definition": "{}"}' | jq -r .policy_id)
+add_repl "$POLICY_ID" POLICY_ID
+trace musterr $CLI bundle generate cluster-policy --existing-id "$POLICY_ID"
+trace find.py --expect 0 '^(resources|src)/'
+trace $CLI bundle generate cluster-policy --existing-id "$POLICY_ID" --key rocket
+trace $CLI bundle validate -o json | jq -c '.resources.cluster_policies | keys'
+rm -rf resources

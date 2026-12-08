@@ -21,7 +21,6 @@ import (
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -134,10 +133,10 @@ Example:
 		}
 		key := command.Flag("key").Value.String()
 		if key == "" {
-			key = textutil.NormalizeString(resourceName)
-		}
-		if key == "" {
-			return fmt.Errorf("cannot derive a resource key for %s %q; specify --key", description.SingularName, existingID)
+			key, err = resourceKeyFromName(resourceName)
+			if err != nil {
+				return err
+			}
 		}
 		if strings.ContainsAny(key, `./\[]`) {
 			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
