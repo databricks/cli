@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// skipUnlessLinux skips a test whose outcome depends on the terminal outliving
+// its session leader. darwin revokes the terminal when the leader exits, so a
+// descendant cannot hold it open there (see Drain).
+func skipUnlessLinux(t testing.TB) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("darwin revokes the terminal when the leader exits, so a descendant cannot hold it open")
+	}
+}
 
 // --env TERM=... must win over --term, so a test can pick its TERM with --env,
 // the same way it sets any other variable.
@@ -61,6 +72,7 @@ func TestRunAppliesReplacementsBeforeLayout(t *testing.T) {
 // never changes. The report must still show the status, then the truncation
 // note, as an exit command would, and not the status alone.
 func TestRunFailureAfterExitNotesTruncationOnPTY(t *testing.T) {
+	skipUnlessLinux(t)
 	args := []string{"--timeout", "30s", "--", "sh", "-c", "trap '' HUP; sleep 30 & exit 7"}
 	var stdout, stderr bytes.Buffer
 	code := run(args, strings.NewReader("wait \"never\" --timeout 1s\n"), &stdout, &stderr)
@@ -213,6 +225,7 @@ func TestIgnoredSignalsHelper(t *testing.T) {
 // on stderr, where a reader sees it without comparing a golden. The stdout report
 // carries the same note, and a failing run already prints it on stderr.
 func TestRunTruncationNoteReachesStderrOnPass(t *testing.T) {
+	skipUnlessLinux(t)
 	args := []string{"--timeout", "30s", "--", "sh", "-c", "trap '' HUP; sleep 30 & exit 0"}
 	var stdout, stderr bytes.Buffer
 	code := run(args, strings.NewReader("expect-exit 0\n"), &stdout, &stderr)
