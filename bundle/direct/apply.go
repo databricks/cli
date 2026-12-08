@@ -155,6 +155,8 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
+	// Neither an adapter without DoDelete nor a first-attempt typed-missing result
+	// establishes a deletion.
 	deleted := d.Adapter.HasDoDelete() && err == nil
 	managedByParent := isManagedByParent(err)
 	if err != nil && !apierr.IsMissing(err) && !managedByParent {
@@ -162,6 +164,8 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+		// After accepted teardown, multiple engine-visible attempts permit counting
+		// a delete, not proving causation. SDK-internal retries can be undercounted.
 		deleted = deleteAttempts > 1
 	}
 
