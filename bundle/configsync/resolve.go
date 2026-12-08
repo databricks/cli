@@ -37,6 +37,22 @@ type FieldChange struct {
 	originalPath string
 }
 
+// pendingChange is a change ResolveChanges is about to locate, with the list it is an element
+// change of, if any.
+type pendingChange struct {
+	fieldPath string
+	change    *ConfigChangeDesc
+	list      *listGroup
+}
+
+// listGroup is a list written as changes to its elements. start and skipped are the result
+// length and skip count before its first element change, so it can be left whole.
+type listGroup struct {
+	path           string
+	change         *ConfigChangeDesc
+	start, skipped int
+}
+
 // resolvedChange locates a change in the source YAML.
 type resolvedChange struct {
 	// path is relative to the block, with merged indices still in place.
@@ -85,7 +101,7 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				element, _ = dyn.GetByPath(currentValue, dyn.Path{dyn.Index(idx)})
 				currentValue = element
 			}
-			steps = append(steps, sequenceStep{
+			step := sequenceStep{
 				component:    component,
 				sequencePath: sequencePath,
 				element:      element,
@@ -93,7 +109,13 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				// which is how an add to a positionally-diffed list arrives. There is
 				// no element to route by, so it is placed like any other new element.
 				newElement: !element.IsValid(),
-			})
+			}
+			// An add at a position inserts a new element before the one there.
+			if operation == OperationAdd && component == len(nodes)-1 {
+				step.before, step.element, step.newElement = element, dyn.Value{}, true
+				currentValue = dyn.Value{}
+			}
+			steps = append(steps, step)
 			continue
 		}
 
@@ -269,8 +291,46 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedInheritedRunAs []string
 		wroteRunAs := false
 
+		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
-			configChange := resourceChanges[fieldPath]
+			change := resourceChanges[fieldPath]
+			if change.elements == nil {
+				pending = append(pending, pendingChange{fieldPath: fieldPath, change: change})
+				continue
+			}
+			list := &listGroup{path: fieldPath, change: change}
+			for _, element := range change.elements {
+				pending = append(pending, pendingChange{fieldPath: element.path, change: element.change, list: list})
+			}
+		}
+
+		// A list written as changes to its elements is applied whole or not at all, so the
+		// file never holds only part of the remote's edits to it.
+		var list *listGroup
+		finishList := func() {
+			if list == nil {
+				return
+			}
+			for _, element := range list.change.elements {
+				if element.change.Operation == OperationSkip {
+					result = result[:list.start]
+					skipped = list.skipped + 1
+					leaveUnapplied(ctx, list.change, resourcePath.String()+"."+list.path, element.change.Reason)
+					break
+				}
+			}
+			list = nil
+		}
+
+		for _, p := range pending {
+			if p.list != list {
+				finishList()
+				list = p.list
+				if list != nil {
+					list.start, list.skipped = len(result), skipped
+				}
+			}
+			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
 
 			if configChange.dropsConfigOnlyFields {
@@ -371,6 +431,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
+				// Editing it element by element would edit every resource that uses it.
+				skipReason = "the list or its element is shared through a YAML anchor"
+			}
 			if skipReason != "" {
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
@@ -494,6 +558,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
+		finishList()
+
 		if !wroteRunAs {
 			for _, fieldPath := range removedInheritedRunAs {
 				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, "the field is not written in the configuration")
@@ -553,6 +619,31 @@ func hasAncestor(fieldPath string, ancestors []*structpath.PathNode) bool {
 		return false
 	}
 	return slices.ContainsFunc(ancestors, parsed.HasPrefix)
+}
+
+// sharedAlong reports whether a destination's path, in the file it is written to, goes through
+// a node shared through a YAML anchor. A new element only goes through its sequence.
+func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, resourceFile string, destinations []routeDestination) bool {
+	for _, destination := range destinations {
+		path := destination.path
+		if operation == OperationAdd && path.Parent() != nil {
+			if _, isKey := path.StringKey(); !isKey {
+				path = path.Parent()
+			}
+		}
+		file := resolved.leaf.Location().File
+		if destination.block != nil {
+			file = destination.block.file
+		}
+		if file == "" {
+			file = resourceFile
+		}
+		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
+		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
+			return true
+		}
+	}
+	return false
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
