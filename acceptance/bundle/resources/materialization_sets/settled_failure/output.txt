@@ -35,7 +35,6 @@ update
 === The delete settles FAILED the same way: the destroy fails with the operation's error and
 
 === keeps the set, and the features that depend on it, in state.
-
 >>> musterr [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.features.failfeat
@@ -43,6 +42,8 @@ The following resources will be deleted:
   delete resources.materialization_sets.set1
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted, 3 failed
 
 Error: cannot delete resources.features.failfeat: dependency failed: resources.materialization_sets.set1
 
