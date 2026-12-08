@@ -353,14 +353,18 @@ func within[T any](ctx context.Context, running *atomic.Int32, f func() (T, erro
 	resc := make(chan result, 1)
 	running.Add(1)
 	go func() {
-		defer running.Add(-1)
+		var res result
+		// The count drops before the result is sent, so that a caller that
+		// got the result sees the goroutine as done, and an Upload right
+		// after a finished one is not skipped.
 		defer func() {
 			if r := recover(); r != nil {
-				resc <- result{err: fmt.Errorf("panic: %v", r)}
+				res = result{err: fmt.Errorf("panic: %v", r)}
 			}
+			running.Add(-1)
+			resc <- res
 		}()
-		v, err := f()
-		resc <- result{v, err}
+		res.v, res.err = f()
 	}()
 	select {
 	case res := <-resc:

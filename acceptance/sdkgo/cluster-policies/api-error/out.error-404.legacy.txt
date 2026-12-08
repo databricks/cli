@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies get missing
+Error: Can't find a cluster policy with id: missing.

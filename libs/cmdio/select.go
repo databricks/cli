@@ -124,7 +124,7 @@ func RunSelect(ctx context.Context, opts SelectOptions) (int, error) {
 	if !c.capabilities.SupportsPrompt() {
 		return 0, fmt.Errorf("expected to have %s", opts.Label)
 	}
-	m, err := newSelectModel(opts, c.capabilities.SupportsStderrColor())
+	m, err := newSelectModel(opts, c.capabilities.termColor && c.capabilities.stderrIsTTY)
 	if err != nil {
 		return 0, err
 	}

@@ -360,7 +360,8 @@ resources:
 				},
 			}
 
-			fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+			preResolved, _ := LoadPreResolvedConfig(ctx, b)
+			fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
 			require.NoError(t, err)
 			assert.Empty(t, skippedResources)
 			assert.Zero(t, skipped)
@@ -399,7 +400,8 @@ resources:
 			},
 		}
 
-		fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+		preResolved, _ := LoadPreResolvedConfig(ctx, b)
+		fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
 		require.NoError(t, err)
 		assert.Empty(t, fieldChanges)
 		assert.Equal(t, []SkippedChange{{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges}}, skippedResources)
@@ -441,7 +443,8 @@ resources:
 		},
 	}
 
-	fieldChanges, _, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
 	require.NoError(t, err)
 	assert.Empty(t, fieldChanges)
 	assert.Equal(t, 2, skipped)
@@ -473,7 +476,8 @@ resources:
 		},
 	}
 
-	_, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	_, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []SkippedChange{{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges}}, skippedResources)
 	assert.Equal(t, 1, skipped)
@@ -509,7 +513,8 @@ resources:
 		b, err := bundle.Load(ctx, tmpDir)
 		require.NoError(t, err)
 		mutator.DefaultMutators(ctx, b)
-		return b, LoadPreResolvedConfig(ctx, b)
+		preResolved, _ := LoadPreResolvedConfig(ctx, b)
+		return b, preResolved
 	}
 
 	t.Run("deleted task covers its skipped unresolved library", func(t *testing.T) {

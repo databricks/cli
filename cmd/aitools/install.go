@@ -663,7 +663,9 @@ func newPicker(form *huh.Form, searching func() bool) *pickerModel {
 
 // runPicker runs the picker p and returns huh.ErrUserAborted when the user
 // cancels it, with Esc or Ctrl+C. The picker draws on stderr, so a redirected
-// stdout gets none of it.
+// stdout gets none of it. runPicker takes no context, so its program passes no
+// cmdio.TeaContextOptions: Bubble Tea reads the process's environment, and an
+// MSYS2 pty or FakeTTY on stderr gets no window size.
 func runPicker(p *pickerModel) error {
 	return runPickerWith(p, os.Stdin, os.Stderr)
 }
@@ -671,9 +673,11 @@ func runPicker(p *pickerModel) error {
 // runPickerWith is runPicker reading keys from in and drawing on out, so tests
 // can drive a picker through pipes. Shift+Enter submits and Shift+Backspace
 // deletes, as in the forms run through cmdio.RunHuhField; the picker runs its
-// form in its own program, which would otherwise miss that filter.
+// form in its own program, which would otherwise miss that filter. The program
+// is cmdio's, so on a terminal it also waits for the terminal's answers before
+// it quits.
 func runPickerWith(p *pickerModel, in io.Reader, out io.Writer) error {
-	_, err := tea.NewProgram(p, tea.WithInput(in), tea.WithOutput(out), tea.WithFilter(cmdio.ShiftKeysAsPlain)).Run()
+	_, err := cmdio.NewTeaProgram(p, in, out, cmdio.ShiftKeysAsPlain).Run()
 	return pickerError(p.canceled, err)
 }
 

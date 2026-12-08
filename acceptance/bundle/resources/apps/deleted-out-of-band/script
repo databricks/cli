@@ -1,0 +1,18 @@
+# The state records the app as deployed with RELEASE=v1, but the app was deleted out
+# of band: the server has no app by that name, so the plan reads 404. The testserver
+# keeps an app deleted with `apps delete` in DELETING, so seed the state instead.
+mkdir -p .databricks/bundle/default
+envsubst < state.json.tmpl > .databricks/bundle/default/resources.json
+
+# The local config changed config.env since that deploy, so the plan classifies a
+# config change for an app that is missing remotely.
+title "Plan creates the missing app"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.apps.myapp
+
+title "Deploy creates the app"
+trace $CLI bundle deploy
+trace print_requests.py //apps
+
+title "Plan is a no-op after the deploy"
+trace $CLI bundle plan

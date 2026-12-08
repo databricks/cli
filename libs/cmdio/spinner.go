@@ -160,7 +160,7 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 	teaOpts := []tea.ProgramOption{
 		tea.WithInput(nil),
 		tea.WithOutput(c.err),
-		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.SupportsStderrColor())),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY)),
 
 		// Note: We don't let tea capture signals to match current behavior.
 		// This allows Ctrl-C to immediately terminate instead of being captured by Bubble Tea.
