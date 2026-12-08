@@ -1,4 +1,4 @@
-# Contributing to the Databricks CLI
+# Contributing to the Databricks CLI 🤝
 
 Thank you for your interest in the Databricks CLI.
 
