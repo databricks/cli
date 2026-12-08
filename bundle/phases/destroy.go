@@ -140,20 +140,10 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		// already deleted remotely, so applying their Delete only cleans up stale
 		// state and is not a destruction to report. Attempted operations that did not
 		// complete count as failed.
-		deleted, failed := 0, 0
-		for _, a := range plan.GetActions() {
-			if a.ActionType != deployplan.Delete || a.IsChildResource() || a.IsStateOnly() {
-				continue
-			}
-			if a.Applied {
-				deleted++
-			} else if a.Attempted {
-				failed++
-			}
-		}
-		summary := fmt.Sprintf("Destroy: %d deleted", deleted)
-		if failed > 0 {
-			summary += fmt.Sprintf(", %d failed", failed)
+		counts := plan.CountAppliedTopLevelDeletes()
+		summary := fmt.Sprintf("Destroy: %d deleted", counts.Delete)
+		if counts.Failed > 0 {
+			summary += fmt.Sprintf(", %d failed", counts.Failed)
 		}
 		cmdio.LogString(ctx, summary)
 	}

@@ -101,8 +101,20 @@ type AppliedCounts struct {
 // are excluded entirely and an applied re-key is unchanged, matching CountActions. A failed
 // recreate can still count a completed deletion.
 func (p *Plan) CountApplied() AppliedCounts {
+	return p.countApplied(false)
+}
+
+// CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
+func (p *Plan) CountAppliedTopLevelDeletes() AppliedCounts {
+	return p.countApplied(true)
+}
+
+func (p *Plan) countApplied(topLevelDeletesOnly bool) AppliedCounts {
 	var c AppliedCounts
-	for _, entry := range p.Plan {
+	for key, entry := range p.Plan {
+		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
+			continue
+		}
 		switch entry.Action {
 		case Create:
 			if entry.Applied {

@@ -165,7 +165,8 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 }
 
 // goneAfterDeleteResource models a delete error followed by a read that can confirm the resource
-// is gone, without establishing who deleted it.
+// is gone, without establishing who deleted it. On UC secrets, a retry of an applied delete
+// failed with a 400 "Path resolution failed" instead of a NotFound.
 type goneAfterDeleteResource struct {
 	deleteCalls  int
 	deleteErrors []error
@@ -217,7 +218,8 @@ func (*goneAfterDeleteResource) OverrideChangeDesc(ctx context.Context, path *st
 }
 
 // A single DoDelete call can fail although the resource is gone; that alone says nothing about
-// whether this call or another actor deleted it.
+// whether this call or another actor deleted it. Engine-visible retries are covered by
+// acceptance/bundle/resources/secrets/delete_transient_500.
 func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	var logs bytes.Buffer
 	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
