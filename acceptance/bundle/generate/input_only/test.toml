@@ -1,0 +1,4 @@
+CloudEnvs.azure = false
+CloudEnvs.gcp = false
+Cloud = true
+Ignore = [".databricks", "databricks.yml", "inputs.json", "generated"]

@@ -91,10 +91,8 @@ func resourceToValue(group string, adapter *dresources.Adapter, state any) (dyn.
 		if adapter.IsInternalIDField(structPath) {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}
-		for _, pattern := range excluded {
-			if structPath.HasPatternPrefix(pattern) {
-				return dyn.InvalidValue, dyn.ErrDrop
-			}
+		if slices.ContainsFunc(excluded, structPath.HasPatternPrefix) {
+			return dyn.InvalidValue, dyn.ErrDrop
 		}
 		return value, nil
 	})

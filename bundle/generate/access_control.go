@@ -140,7 +140,7 @@ func accessControlID(state any) (string, error) {
 func secretScopePermissions(ctx context.Context, client *databricks.WorkspaceClient, acls []workspace.AclItem) ([]resources.SecretScopePermission, error) {
 	var permissions []resources.SecretScopePermission
 	for _, acl := range acls {
-		groups, err := client.Groups.ListAll(ctx, iam.ListGroupsRequest{Filter: fmt.Sprintf("displayName eq %q", acl.Principal)})
+		groups, err := client.GroupsV2.ListAll(ctx, iam.ListGroupsRequest{Filter: fmt.Sprintf("displayName eq %q", acl.Principal)})
 		if err != nil {
 			return nil, fmt.Errorf("identifying secret scope principal %q: %w", acl.Principal, err)
 		}

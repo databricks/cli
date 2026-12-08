@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -17,7 +18,7 @@ import (
 func CompleteResourceValue(group string, value, inputs dyn.Value) (dyn.Value, error) {
 	fields, ok := inputs.AsMap()
 	if !ok {
-		return dyn.InvalidValue, fmt.Errorf("--input-only-fields must be a JSON object mapping resource field paths to values")
+		return dyn.InvalidValue, errors.New("--input-only-fields must be a JSON object mapping resource field paths to values")
 	}
 	var allowed []*structpath.PatternNode
 	for _, lifecycle := range []*dresources.ResourceLifecycleConfig{dresources.GetResourceConfig(group), dresources.GetGeneratedResourceConfig(group)} {

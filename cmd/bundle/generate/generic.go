@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -106,7 +107,7 @@ Example:
 
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		if existingID == "" {
-			return fmt.Errorf("--existing-id must not be empty")
+			return errors.New("--existing-id must not be empty")
 		}
 		inputOnlyFields.SetStdin(command.InOrStdin())
 		raw, err := inputOnlyFields.Raw()

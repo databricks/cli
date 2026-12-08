@@ -30,7 +30,6 @@ func TestConvertPipelinePreservesWritableSettings(test *testing.T) {
 		Name:            "generated-pipeline",
 		Storage:         "/Volumes/catalog/schema/volume/pipeline",
 		Edition:         "ADVANCED",
-		Development:     false,
 		ForceSendFields: []string{"Development"},
 	}
 	value, err := generate.ConvertPipelineToValue(pipeline, "", "")

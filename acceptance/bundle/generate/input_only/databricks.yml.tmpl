@@ -1,0 +1,38 @@
+bundle:
+  name: generate-inputs-source-$UNIQUE_NAME
+  engine: direct
+
+sync:
+  paths: []
+
+resources:
+  schemas:
+    pipeline_storage:
+      name: generate_inputs_pipeline_$UNIQUE_NAME
+      catalog_name: main
+
+  postgres_projects:
+    source_project:
+      project_id: generate-inputs-$UNIQUE_NAME
+      display_name: Generate input-only fields
+      pg_version: 17
+
+  postgres_catalogs:
+    source_catalog:
+      catalog_id: generate_inputs_$UNIQUE_NAME
+      branch: ${resources.postgres_projects.source_project.id}/branches/production
+      postgres_database: appdb
+      create_database_if_missing: true
+
+  postgres_synced_tables:
+    source_table:
+      synced_table_id: ${resources.postgres_catalogs.source_catalog.catalog_id}.public.trips_synced
+      branch: ${resources.postgres_projects.source_project.id}/branches/production
+      postgres_database: appdb
+      primary_key_columns: [tpep_pickup_datetime]
+      scheduling_policy: SNAPSHOT
+      source_table_full_name: main.generate_inputs_source_$UNIQUE_NAME.trips
+      create_database_objects_if_missing: true
+      new_pipeline_spec:
+        storage_catalog: ${resources.schemas.pipeline_storage.catalog_name}
+        storage_schema: ${resources.schemas.pipeline_storage.name}

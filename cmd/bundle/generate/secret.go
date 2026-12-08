@@ -20,7 +20,7 @@ type secretValueFile struct {
 func prepareSecretValue(root, target, key string, value dyn.Value) (dyn.Value, dyn.Value, *secretValueFile, error) {
 	secret, ok := value.Get("value").AsString()
 	if !ok {
-		return dyn.InvalidValue, dyn.InvalidValue, nil, fmt.Errorf("the secret read API did not return its value")
+		return dyn.InvalidValue, dyn.InvalidValue, nil, errors.New("the secret read API did not return its value")
 	}
 	variable := fmt.Sprintf("generated_secret_%x", key)
 	overridesPath := filepath.Join(root, mutator.VariableOverridesPath(target))
