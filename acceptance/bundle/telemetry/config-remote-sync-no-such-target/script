@@ -23,4 +23,8 @@ trace print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .en
 trace $CLI bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:" -o json
 trace $CLI bundle config-remote-sync -t typo -p myprofile -o json
 
+# Any other load error still fails with selected resources.
+update_file.py databricks.yml "  prod: {}" "  prod: {"
+trace $CLI bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:$job_id" -o json
+
 trace print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
