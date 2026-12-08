@@ -55,8 +55,8 @@ func describeSDKGoAPIError(err error) error {
 	if !ok {
 		return err
 	}
-	if msg := apiErr.Message(); strings.TrimSpace(msg) != "" {
-		return &describedError{msg: msg, err: err}
+	if diag.HasSDKGoErrorMessage(apiErr) {
+		return &describedError{msg: apiErr.Message(), err: err}
 	}
 	// HTTPStatusCode is -1 for an error that no HTTP response made, which has no status to name.
 	if apiErr.HTTPStatusCode() < 0 {

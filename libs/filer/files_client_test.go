@@ -517,6 +517,9 @@ func TestFilesAPIErrorText(t *testing.T) {
 
 	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
 	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
+
+	whitespaceMessage := apierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`))
+	assert.EqualError(t, describeFilesError(whitespaceMessage, "read", "/p"), "read /p: Files API returned HTTP 500 Internal Server Error")
 }
 
 // The CLI adds its auth guidance to a Files API 401 or 403 that describeFilesError describes,

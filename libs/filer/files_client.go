@@ -308,7 +308,7 @@ func (e filesAPIError) Unwrap() error {
 func describeFilesError(err error, op, absPath string) error {
 	// Only a bare error: a wrapped one already has context from its wrapper.
 	aerr, ok := err.(*apierr.APIError) //nolint:errorlint // must not match wrapped errors
-	if !ok || aerr.Message() != "" || aerr.HTTPStatusCode() < 0 {
+	if !ok || diag.HasSDKGoErrorMessage(aerr) || aerr.HTTPStatusCode() < 0 {
 		return err
 	}
 	return filesAPIError{op: op, absPath: absPath, err: aerr}

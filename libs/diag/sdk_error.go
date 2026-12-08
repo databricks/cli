@@ -61,6 +61,13 @@ func FormatHTTPStatus(statusCode int) string {
 	return status
 }
 
+// HasSDKGoErrorMessage reports whether an API error of the modular Go SDK
+// (github.com/databricks/sdk-go) has a message to print. A message of only whitespace would
+// print as nothing, so the CLI describes such an error as one without a message.
+func HasSDKGoErrorMessage(apiErr *sdkgoapierr.APIError) bool {
+	return strings.TrimSpace(apiErr.Message()) != ""
+}
+
 // SDKGoErrorCode returns the error_code of the JSON body of an API error of the modular Go SDK
 // (github.com/databricks/sdk-go) as the classic SDK formats it, or "" when the body has none.
 // sdk-go keeps only the canonical code that it maps the error_code to. Like the classic SDK
