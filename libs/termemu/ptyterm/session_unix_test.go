@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/termemu/ptyterm/ptytermtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/term"
 )
 
 // The tests below run real shells and utilities on a real PTY. They rely on
@@ -711,16 +713,68 @@ func TestCancelingContextKillsChild(t *testing.T) {
 // Terminals answer queries from programs. A program asks for the background
 // color (OSC 11) and the cursor position (DSR 6), and the answers come back on
 // its input. termenv relies on both to decide how to draw.
+//
+// The child is this test binary, not a shell. On darwin, bash's read -n -t
+// timed out with no bytes although the answers were queued, so the child reads
+// its own input in raw mode with a bounded wait.
 func TestScreenAnswersColorAndCursorQueries(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	script := `stty -icanon -echo min 0 time 10; printf '\033]11;?\033\\\033[6n'; IFS= read -r -n 64 -t 2 reply; rc=$?; stty sane; printf 'rc=%s reply=%s\nreply-end\n' "$rc" "$(printf '%s' "$reply" | cat -v)"`
-	s := ptytermtest.Start(t, []string{"/bin/bash", "-c", script}, ptyterm.Options{})
+	helper := "PTYTERM_HELPER=queries '" + os.Args[0] + "' -test.run='^TestHelperTerminalQueries$'"
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
 
 	// "reply-end" is printed after the reply line, so once it shows, the whole
 	// reply line is on the screen. Waiting for "reply=" could stop mid-line.
 	snap := ptytermtest.WaitFor(t, s, "reply-end")
 	assert.Contains(t, snap.Text(), "^[]11;rgb:")
 	assert.Contains(t, snap.Text(), "^[[1;1R")
+}
+
+// TestHelperTerminalQueries is the child for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=queries.
+func TestHelperTerminalQueries(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "queries" {
+		t.Skip("helper process, run by TestScreenAnswersColorAndCursorQueries")
+	}
+	// Raw mode comes first: in canonical mode the answers would wait in the line
+	// buffer for a newline that never comes.
+	fd := int(os.Stdin.Fd())
+	state, err := term.MakeRaw(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = term.Restore(fd, state) }()
+
+	fmt.Print("\x1b]11;?\x1b\\\x1b[6n")
+
+	input := make(chan []byte)
+	go func() {
+		for {
+			buf := make([]byte, 64)
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				input <- buf[:n]
+			}
+			if err != nil {
+				close(input)
+				return
+			}
+		}
+	}()
+	osc := regexp.MustCompile(`\x1b\]11;`)
+	cpr := regexp.MustCompile(`\x1b\[[0-9]+;[0-9]+R`)
+	var got []byte
+	deadline := time.Now().Add(2 * time.Second)
+	for !(osc.Match(got) && cpr.Match(got)) && time.Now().Before(deadline) {
+		select {
+		case chunk, ok := <-input:
+			if !ok {
+				input = nil
+				continue
+			}
+			got = append(got, chunk...)
+		case <-time.After(time.Until(deadline)):
+		}
+	}
+	fmt.Printf("reply=%s\nreply-end\n", strings.ReplaceAll(string(got), "\x1b", "^["))
 }
 
 // A prompt ends in a printable run with no newline after it. The screen shows
