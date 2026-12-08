@@ -70,6 +70,9 @@ func TestIsTransientRead(t *testing.T) {
 	assert.False(t, IsTransientRead(ctx, errors.New("boom")))
 }
 
+// errTransient is a 504 the SDK does not retry.
+var errTransient = &apierr.APIError{StatusCode: http.StatusGatewayTimeout, Message: "TEMPORARILY_UNAVAILABLE"}
+
 // testContext shortens the pause between attempts.
 func testContext(t *testing.T) context.Context {
 	return env.Set(t.Context(), IntervalMsVariable, "1")
@@ -85,7 +88,7 @@ func TestInterval(t *testing.T) {
 func TestWithRetriesUntilSuccess(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	got, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	got, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		if calls <= MaxRetries {
 			return 0, errors.New("fail")
@@ -100,7 +103,7 @@ func TestWithRetriesUntilSuccess(t *testing.T) {
 func TestWithGivesUp(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		return 0, errors.New("fail")
 	})
@@ -111,7 +114,7 @@ func TestWithGivesUp(t *testing.T) {
 func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return false }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return false }, func(context.Context) (int, error) {
 		calls++
 		return 0, errors.New("fail")
 	})
@@ -122,7 +125,7 @@ func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 func TestWithStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(env.Set(t.Context(), IntervalMsVariable, "3600000"))
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		cancel()
 		return 0, errors.New("fail")
@@ -157,4 +160,25 @@ func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, 1, calls)
+}
+
+// isNotExist reports a missing file, as the retrying filer does.
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func TestIntervalOverridesGivenPause(t *testing.T) {
+	ctx := t.Context()
+	assert.Equal(t, time.Second, Interval(ctx, time.Second))
+	assert.Equal(t, 100*time.Millisecond, Interval(env.Set(ctx, IntervalMsVariable, "100"), time.Second))
+}
+
+func TestWithMarksTheContextItGivesFn(t *testing.T) {
+	ctx := t.Context()
+	assert.False(t, RetriedByCaller(ctx))
+	_, err := With(ctx, func(context.Context, error) bool { return false }, func(ctx context.Context) (int, error) {
+		assert.True(t, RetriedByCaller(ctx))
+		return 0, nil
+	})
+	require.NoError(t, err)
 }

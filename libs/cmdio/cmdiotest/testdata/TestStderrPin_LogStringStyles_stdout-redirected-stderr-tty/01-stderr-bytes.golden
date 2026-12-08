@@ -1,1 +1,1 @@
-"renderer color: true\nhelper: red\nrenderer: \x1b[1mbold\x1b[0m\n"
+"renderer color: true\nhelper: red\nrenderer: \x1b[1mbold\x1b[m\n"

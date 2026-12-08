@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
 	"path/filepath"
@@ -95,17 +98,6 @@ func pathParamsMismatch(m *MethodJSON, cm *climodMethod) classicOnly {
 	return ""
 }
 
-// excludedFromPrompts are the commands that service.go.tmpl gives no name prompt.
-var excludedFromPrompts = []string{
-	"workspace get-status",
-	"provider-exchanges get",
-	"provider-exchanges delete",
-	"provider-exchanges delete-listing-from-exchange",
-	"provider-exchanges list-exchanges-for-listing",
-	"provider-exchanges list-listings-for-exchange",
-	"storage-credentials get",
-}
-
 // ModularPlan is how a command calls the modular Go SDK.
 type ModularPlan struct {
 	// Group is the command's group as sdkgo.NewCommand names it.
@@ -180,8 +172,10 @@ type FlagPlan struct {
 	EnumValues []string
 
 	// Hidden reports a flag that the command hides: that of a field the API pages with,
-	// such as --page-token, which the command writes after --limit.
+	// such as --page-token, which the command writes after --limit. Usage is the help
+	// of a hidden flag, or "" for its field's summary.
 	Hidden bool
+	Usage  string
 }
 
 // ListPlan is how a command iterates over the items of a list method of sdk-go.
@@ -237,18 +231,13 @@ func newModularPlanner(
 	return &modularPlanner{climod: doc, classic: classic, byKey: byKey, hooks: hooks}
 }
 
-// hookRE matches the registration of a method's override hook, such as
-// "listOverrides = append(listOverrides, listOverride)", and captures the method's camel
-// name. A service's own hooks, cmdOverrides, run on the service's command, which both
-// SDKs share.
-var hookRE = regexp.MustCompile(`\b([a-z][A-Za-z0-9]*)Overrides\s*=\s*append\(`)
-
 // findOverrideHooks returns the override hooks that the hand-written files next to each
 // service's generated file under targetDir register.
 func findOverrideHooks(
 	targetDir string, services []*ServiceJSON,
 ) (map[*ServiceJSON]map[string]string, error) {
 	hooks := map[*ServiceJSON]map[string]string{}
+	fset := token.NewFileSet()
 	for _, s := range services {
 		generated := filepath.Join(targetDir, filepath.FromSlash(serviceFilename(s)))
 		files, err := filepath.Glob(filepath.Join(filepath.Dir(generated), "*.go"))
@@ -259,22 +248,59 @@ func findOverrideHooks(
 			if file == generated || strings.HasSuffix(file, "_test.go") {
 				continue
 			}
-			b, err := os.ReadFile(file)
+			methods, err := hookedMethods(fset, file)
 			if err != nil {
 				return nil, err
 			}
-			for _, match := range hookRE.FindAllStringSubmatch(string(b), -1) {
-				if match[1] == "cmd" {
-					continue
-				}
+			for _, name := range methods {
 				if hooks[s] == nil {
 					hooks[s] = map[string]string{}
 				}
-				hooks[s][match[1]] = filepath.Base(file)
+				hooks[s][name] = filepath.Base(file)
 			}
 		}
 	}
 	return hooks, nil
+}
+
+// hookedMethods returns the camel names of the methods whose override hooks file
+// registers, with an assignment such as "listOverrides = append(listOverrides,
+// listOverride)". A service's own hooks, cmdOverrides, run on the service's command,
+// which both SDKs share, so they are left out.
+func hookedMethods(fset *token.FileSet, file string) ([]string, error) {
+	f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	var methods []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) != len(assign.Rhs) {
+			return true
+		}
+		for i, lhs := range assign.Lhs {
+			ident, ok := lhs.(*ast.Ident)
+			if !ok || !isAppend(assign.Rhs[i]) {
+				continue
+			}
+			name, ok := strings.CutSuffix(ident.Name, "Overrides")
+			if ok && name != "" && name != "cmd" {
+				methods = append(methods, name)
+			}
+		}
+		return true
+	})
+	return methods, nil
+}
+
+// isAppend reports whether e calls the built-in append.
+func isAppend(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fun, ok := call.Fun.(*ast.Ident)
+	return ok && fun.Name == "append"
 }
 
 // join returns the sdk-go method of m, or why m has none.
@@ -300,7 +326,7 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if reason != "" {
 		return nil, reason
 	}
-	if s.hasNamePrompt(m) {
+	if s.HasNamePrompt(m) {
 		prompt, reason := p.planPrompt(s)
 		if reason != "" {
 			return nil, reason
@@ -350,7 +376,7 @@ func (p *modularPlanner) planCall(
 		bodySchema = mf.Ref
 	}
 
-	if m.canUseJSON() {
+	if m.HasJSONFlag() {
 		classicKey := pkg + "." + m.Request.PascalName
 		if m.RequestBodyField != nil {
 			classicKey = pkg + "." + m.RequestBodyField.Entity.PascalName
@@ -377,12 +403,15 @@ func (p *modularPlanner) planCall(
 		return FieldPlan{Field: f, InBody: inBody, Climod: mf}, ""
 	}
 
-	for _, b := range flagBindings(m) {
-		fp, reason := target(b.field)
+	for _, f := range slices.Concat(m.FieldFlags(), m.PaginationFlags()) {
+		if f.Todo != "" {
+			continue
+		}
+		fp, reason := target(f.Field)
 		if reason != "" {
 			return nil, reason
 		}
-		flag, reason := p.planFlag(fp, b)
+		flag, reason := p.planFlag(fp, f)
 		if reason != "" {
 			return nil, reason
 		}
@@ -440,21 +469,21 @@ func (p *modularPlanner) planCall(
 	return plan, ""
 }
 
-// planFlag returns how flag b sets its field fp.
-func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classicOnly) {
-	flag := FlagPlan{FieldPlan: fp, Name: b.flag, Hidden: b.hidden}
+// planFlag returns how flag f sets its field fp.
+func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicOnly) {
+	flag := FlagPlan{FieldPlan: fp, Name: f.Name, Hidden: f.Hidden, Usage: f.Usage}
 	e := fp.Field.Entity
 	mf := fp.Climod
 	if mf.OneofVariant != "" {
-		return flag, classicOnlyf("flag --%s sets a member of a oneof", b.flag)
+		return flag, classicOnlyf("flag --%s sets a member of a oneof", f.Name)
 	}
 	switch {
-	case b.param:
+	case f.Param:
 		if reason := wellKnownMismatch(fp); reason != "" {
 			return flag, reason
 		}
 		return flag, classicOnlyf(
-			"flag --%s is a %s, %s", b.flag, mf.Type, wellKnownUnparsed)
+			"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
 	case len(e.Enum) > 0:
 		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
 			return flag, reason
@@ -630,26 +659,6 @@ func (s *ServiceJSON) commandGroup() string {
 	return name
 }
 
-// hasNamePrompt reports whether service.go.tmpl gives command m a prompt that lists the
-// names of the service's items when its one positional argument is missing.
-func (s *ServiceJSON) hasNamePrompt(m *MethodJSON) bool {
-	request := m.Request
-	if m.RequestBodyField != nil {
-		request = m.RequestBodyField.Entity
-	}
-	noPrompt := m.IsCrudCreate ||
-		slices.Contains(excludedFromPrompts, s.KebabName()+" "+m.KebabName())
-	singleArg := m.HasRequiredPositionalArguments && request != nil &&
-		len(m.RequiredPositionalArguments) == 1 && len(request.RequiredFields) == 1
-	namedIDMap := s.List != nil && s.List.NamedIdMap != nil && m.PascalName() != "List"
-	return !noPrompt && singleArg && namedIDMap
-}
-
-func (m *MethodJSON) canUseJSON() bool {
-	// The service template never gives http-request a --json flag.
-	return m.CanUseJson && m.Request != nil && m.KebabName() != "http-request"
-}
-
 func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 	s := p.climod.Schemas[schema]
 	if s == nil {
@@ -804,128 +813,4 @@ func describe(f *sdkgo.Field) string {
 
 func isScalar(f *sdkgo.Field) bool {
 	return goType(f) != ""
-}
-
-// flagBinding is a request field that a command reads from a flag.
-type flagBinding struct {
-	field *FieldJSON
-
-	// flag is the flag's name.
-	flag string
-
-	// classic is the Go variable that the flag writes.
-	classic string
-
-	// param reports that the flag is a string that the command parses into the
-	// field, as for a timestamp.
-	param bool
-
-	// hidden reports a flag that service.go.tmpl hides: that of a field the API pages
-	// with, such as --page-token.
-	hidden bool
-}
-
-// clusterEvents is the path of the method that service.go.tmpl gives the pagination
-// flags of cli_v0.
-const clusterEvents = "/api/2.1/clusters/events"
-
-// flagBindings returns the request fields that service.go.tmpl gives a flag, in the
-// order of its flags. It follows the template's choice of fields field by field.
-func flagBindings(m *MethodJSON) []flagBinding {
-	request := m.Request
-	if m.RequestBodyField != nil {
-		request = m.RequestBodyField.Entity
-	}
-	if m.IsLegacyEmptyRequest || request == nil {
-		return nil
-	}
-	reqVar := m.CamelName() + "Req"
-	bodyObj := func(f *FieldJSON) string {
-		if m.RequestBodyField != nil && !f.IsPath && !f.IsQuery {
-			return reqVar + "." + m.RequestBodyField.PascalName() + "." + f.PascalName()
-		}
-		return reqVar + "." + f.PascalName()
-	}
-	bind := func(f *FieldJSON) flagBinding {
-		return flagBinding{field: f, flag: f.KebabName(), classic: bodyObj(f)}
-	}
-	pg := m.Pagination
-
-	var out []flagBinding
-	if !m.IsJsonOnly {
-		hasPageSize := slices.ContainsFunc(m.AllFields, func(f *FieldJSON) bool {
-			return !f.Required && f.KebabName() == "page-size"
-		})
-		for _, f := range m.AllFields {
-			if f.Required {
-				continue
-			}
-			e := f.Entity
-			switch {
-			case pg != nil && isPaginationField(m, f):
-			case pg != nil && f.KebabName() == "limit" && hasPageSize:
-			case pg != nil && f.KebabName() == "limit":
-				out = append(out, flagBinding{
-					field:   f,
-					flag:    "page-size",
-					classic: bodyObj(f),
-					hidden:  true,
-				})
-			case e.IsObject, e.IsAny, e.ArrayValue != nil, e.MapValue != nil,
-				f.IsComputed, f.IsOutputOnly:
-			case e.IsDuration || e.IsTimestamp || e.IsFieldMask:
-				out = append(out, flagBinding{
-					field:   f,
-					flag:    f.KebabName(),
-					classic: f.CamelName() + "Param",
-					param:   true,
-				})
-			default:
-				out = append(out, bind(f))
-			}
-		}
-	}
-	if pg == nil {
-		return out
-	}
-	hidden := func(f *FieldJSON) {
-		out = append(out, flagBinding{
-			field:   f,
-			flag:    f.KebabName(),
-			classic: reqVar + "." + f.PascalName(),
-			hidden:  true,
-		})
-	}
-	if m.Path == clusterEvents {
-		for _, f := range m.AllFields {
-			if f.Name == "offset" {
-				hidden(f)
-			}
-		}
-	} else if pg.Token != nil && pg.Token.PollField != nil {
-		hidden(pg.Token.PollField)
-	}
-	if pg.Offset != nil {
-		hidden(pg.Offset)
-	}
-	if pg.Limit != nil && pg.Limit.KebabName() != "limit" {
-		hidden(pg.Limit)
-	}
-	if pg.MaxResults != nil {
-		hidden(pg.MaxResults)
-	}
-	return out
-}
-
-// isPaginationField reports whether f is a field that service.go.tmpl gives one of the
-// hidden pagination flags, or none, instead of a regular flag.
-func isPaginationField(m *MethodJSON, f *FieldJSON) bool {
-	pg := m.Pagination
-	token := pg.Token != nil && pg.Token.PollField != nil
-	isToken := token && f.Name == pg.Token.PollField.Name
-	return isToken && m.Path != clusterEvents ||
-		pg.Offset != nil && f.Name == pg.Offset.Name ||
-		pg.Limit != nil && f.Name == pg.Limit.Name ||
-		pg.MaxResults != nil && f.Name == pg.MaxResults.Name ||
-		m.Path == clusterEvents && (f.Name == "offset" || f.Name == "limit")
 }

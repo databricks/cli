@@ -17,6 +17,8 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/spf13/cobra"
 )
 
@@ -27,6 +29,9 @@ type trigger struct {
 	// bundlePath is the repository-relative path to the bundle's configuration file.
 	bundlePath string
 	target     string
+
+	// profile is the -p flag, which the commands that this one suggests need too.
+	profile string
 }
 
 // Auto-deploy infers only these providers. Any other host takes --git-provider, since
@@ -134,6 +139,74 @@ func parseGitProvider(value string) (gitwebhooks.GitProvider, error) {
 		names[i] = p.name
 	}
 	return "", fmt.Errorf("--git-provider %s is not supported. Supported values: %s", value, strings.Join(names, ", "))
+}
+
+// loadTrigger loads the bundle and returns the trigger of its target, with the API to look it up.
+func loadTrigger(cmd *cobra.Command) (trigger, *gitwebhooks.API, error) {
+	b, err := loadBundle(cmd, nil)
+	if err != nil {
+		return trigger{}, nil, err
+	}
+	t, err := resolveTrigger(b)
+	if err != nil {
+		return trigger{}, nil, err
+	}
+	if f := cmd.Flag("profile"); f != nil && f.Changed {
+		t.profile = f.Value.String()
+	}
+	api, err := gitwebhooks.New(b.WorkspaceClient(cmd.Context()))
+	return t, api, err
+}
+
+// createCommand is the command that creates the trigger of the bundle's target.
+func (t trigger) createCommand() string {
+	command := "databricks bundle deployment auto-deploy create -t " + shellquote.BashArg(t.target)
+	if t.profile != "" {
+		command += " -p " + shellquote.BashArg(t.profile)
+	}
+	return command
+}
+
+// bundleFilter matches the triggers of every target of the bundle.
+func (t trigger) bundleFilter() string {
+	return fmt.Sprintf("repo_url = %s AND trigger_config.dabs_deploy.bundle_yml_repo_path = %s", quote(t.repoURL), quote(t.bundlePath))
+}
+
+// targetFilter matches the trigger of the bundle's target. The service has at most one.
+func (t trigger) targetFilter() string {
+	return t.bundleFilter() + " AND trigger_config.dabs_deploy.deployment_mode = " + quote(t.target)
+}
+
+// quote quotes s as an AIP-160 string. Not strconv.Quote: the filter takes only \" and \\ as escapes.
+func quote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
+// lookupTrigger returns the trigger of the bundle's target, or nil if it has none that the caller
+// can view.
+func lookupTrigger(ctx context.Context, api *gitwebhooks.API, t trigger) (*gitwebhooks.WebhookTrigger, error) {
+	// The first match is the only one, so stop there: the service pages over all of the
+	// repository's triggers, and the page with the match can still have a next page.
+	found, err := api.ListWebhookTriggers(ctx, gitwebhooks.ListWebhookTriggersRequest{Filter: t.targetFilter()}).Next(ctx)
+	if errors.Is(err, listing.ErrNoMoreItems) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &found, nil
+}
+
+// findTrigger returns the trigger of the bundle's target, or an error if it has none.
+func findTrigger(ctx context.Context, api *gitwebhooks.API, t trigger) (*gitwebhooks.WebhookTrigger, error) {
+	found, err := lookupTrigger(ctx, api, t)
+	if err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, fmt.Errorf("target %s has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: %s", t.target, t.createCommand())
+	}
+	return found, nil
 }
 
 // resolveProvider returns the provider flag if set, or the one inferred from the repository URL.
