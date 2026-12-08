@@ -185,7 +185,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
    `title "Badness: ..."` in scripts. Check each against the golden output
    and the `script` titles, and grep the API or helper names it mentions
-   in the code and the pinned SDK.
+   in the code and the pinned SDK. List the removed lines too
+   (`^-.*(#|Badness)`): a change can delete a note while the output still
+   has the bug, so check that the golden output at `TARGET` no longer
+   shows what each removed note described.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
