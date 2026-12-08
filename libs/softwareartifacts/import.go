@@ -39,7 +39,8 @@ type Result struct {
 	Digest            string `json:"digest"`
 }
 
-// Import copies a source image or index as is into Databricks Artifact Registry, authenticated as w.
+// Import copies a source image into Databricks Artifact Registry, authenticated as w. A registry image or index is
+// copied as is, and a local image keeps its config.
 func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*Result, error) {
 	if err := checkAuthType(w.Config.AuthType); err != nil {
 		return nil, err
@@ -138,7 +139,7 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		readOptions = append(readOptions, guard)
 	}
 
-	local, err := lookUpLocal(ctx, store, n.source)
+	local, err := lookUpLocal(ctx, store, src)
 	if local.tempFile != "" {
 		defer removeTempFile(ctx, local.tempFile)
 	}
@@ -153,8 +154,11 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		desc, err := remote.Get(src, readOptions...)
 		if err != nil {
 			err = fmt.Errorf("read source image %s: %w", src, redactQuery(err))
-			if local.unreachable != nil {
+			switch {
+			case local.unreachable != nil:
 				return nil, fmt.Errorf("%w. The local Docker image store was not checked, because %w", err, local.unreachable)
+			case local.notFound:
+				return nil, fmt.Errorf("%w. The local Docker image store at %s does not have it", err, store.endpoint)
 			}
 			return nil, err
 		}

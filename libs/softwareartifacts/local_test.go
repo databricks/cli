@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
@@ -33,32 +37,71 @@ import (
 
 const localSource = "nvidia/cuda:13.4.1"
 
-func TestPushLocalImage(t *testing.T) {
-	isolateHome(t)
-	tempDir := isolateTempDir(t)
-	img, err := random.Image(1024, 2)
-	require.NoError(t, err)
-	dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
-	daemon := &fakeDocker{image: img}
-	var stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+func TestPushLocalImageKeepsTheExportedConfig(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		manifestID bool
+	}{
+		{name: "classic image store, where the image ID is the config digest"},
+		{name: "containerd image store, where the image ID is the manifest digest", manifestID: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			tempDir := isolateTempDir(t)
+			img := platformImage(t, v1.Platform{OS: "linux", Architecture: "arm64", Variant: "v8"})
+			dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+			daemon := &fakeDocker{image: img, manifestID: tt.manifestID}
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
 
-	got, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
-	require.NoError(t, err)
+			got, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
+			require.NoError(t, err)
 
-	assert.Equal(t, "Reading "+localSource+" from the local Docker image store\n", stderr.String())
-	inspected, err := daemon.ImageInspect(ctx, localSource)
+			assert.Equal(t, "Reading "+localSource+" from the local Docker image store (linux/arm64/v8)\n", stderr.String())
+			pushed, err := remote.Image(parseReference(t, got.RegistryImage), darAuth())
+			require.NoError(t, err)
+			pushedConfig, err := pushed.ConfigName()
+			require.NoError(t, err)
+			exportedConfig, err := img.ConfigName()
+			require.NoError(t, err)
+			assert.Equal(t, exportedConfig, pushedConfig)
+			pushedDigest, err := pushed.Digest()
+			require.NoError(t, err)
+			assert.Equal(t, pushedDigest.String(), got.Digest)
+			assert.Len(t, daemon.saved, 1)
+			assert.Empty(t, exportFiles(t, tempDir))
+		})
+	}
+}
+
+func TestPushGivesTheDaemonAnExplicitReference(t *testing.T) {
+	img := platformImage(t, v1.Platform{OS: "linux", Architecture: "amd64"})
+	digest, err := img.Digest()
 	require.NoError(t, err)
-	pushed, err := remote.Image(parseReference(t, got.RegistryImage), darAuth())
-	require.NoError(t, err)
-	configDigest, err := pushed.ConfigName()
-	require.NoError(t, err)
-	assert.Equal(t, inspected.ID, configDigest.String())
-	pushedDigest, err := pushed.Digest()
-	require.NoError(t, err)
-	assert.Equal(t, pushedDigest.String(), got.Digest)
-	assert.Equal(t, 1, daemon.saved)
-	assert.Empty(t, exportFiles(t, tempDir))
+	for _, tt := range []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "untagged", source: "trainer", want: "index.docker.io/library/trainer:latest"},
+		{name: "tagged", source: "registry.example.test/team/trainer:1.4", want: "registry.example.test/team/trainer:1.4"},
+		{name: "digest", source: "registry.example.test/team/trainer@" + digest.String(), want: "registry.example.test/team/trainer@" + digest.String()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			isolateTempDir(t)
+			dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+			daemon := &fakeDocker{image: img}
+			n := localNames()
+			n.source = tt.source
+
+			_, err := push(cmdio.MockDiscard(t.Context()), parseReference(t, tt.source), n, destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
+			require.NoError(t, err)
+
+			assert.Equal(t, []string{tt.want}, daemon.inspected)
+			assert.Equal(t, []string{tt.want}, daemon.saved)
+		})
+	}
 }
 
 func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
@@ -71,8 +114,16 @@ func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
 			store: func(*testing.T) *localStore { return &localStore{client: &fakeDocker{}} },
 		},
 		{
-			name:  "daemon not reachable",
-			store: unreachableStore,
+			name:  "connection refused",
+			store: func(t *testing.T) *localStore { return daemonStore(t, closedPort()) },
+		},
+		{
+			name:  "socket or named pipe does not exist",
+			store: func(t *testing.T) *localStore { return daemonStore(t, missingSocket(t)) },
+		},
+		{
+			name:  "socket file without a listener",
+			store: func(t *testing.T) *localStore { return daemonStore(t, staleSocket(t)) },
 		},
 		{
 			name:  "missing Docker context",
@@ -85,6 +136,7 @@ func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateHome(t)
+			store := tt.store(t)
 			src := newTestRegistry(t, nil)
 			img, err := random.Image(1024, 1)
 			require.NoError(t, err)
@@ -96,13 +148,46 @@ func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
 			n := localNames()
 			n.source = srcRef.String()
 
-			got, err := push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, tt.store(t))
+			got, err := push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store)
 			require.NoError(t, err)
 
 			assert.Equal(t, "Reading "+srcRef.String()+" from its registry\n", stderr.String())
 			want, err := img.Digest()
 			require.NoError(t, err)
 			assert.Equal(t, want.String(), got.Digest)
+		})
+	}
+}
+
+func TestPushFailsWhenTheDaemonCannotBeUsed(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		host    func(*testing.T) string
+		wantErr string
+	}{
+		{
+			name:    "permission denied on the socket",
+			host:    deniedSocket,
+			wantErr: "permission denied",
+		},
+		{
+			name:    "host name does not resolve",
+			host:    func(*testing.T) string { return "tcp://docker.invalid:2375" },
+			wantErr: "lookup docker.invalid",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateHome(t)
+			store := daemonStore(t, tt.host(t))
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+
+			_, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store)
+
+			require.ErrorContains(t, err, "connect to the Docker daemon at "+store.endpoint.host+": ")
+			assert.ErrorContains(t, err, tt.wantErr)
+			assert.ErrorContains(t, err, ". Fix access to Docker, or pass --pull to read the image from its registry")
+			assert.Empty(t, stderr.String(), "the import read the registry")
 		})
 	}
 }
@@ -123,19 +208,32 @@ func TestPushFailsOnOtherDaemonErrors(t *testing.T) {
 
 func TestPushReportsTheLocalStoreAndTheRegistryFailure(t *testing.T) {
 	for _, tt := range []struct {
-		name        string
-		store       func(*testing.T) *localStore
-		unreachable func(*localStore) string
+		name  string
+		store func(*testing.T) *localStore
+		local func(*localStore) string
 	}{
 		{
-			name:        "daemon not reachable",
-			store:       unreachableStore,
-			unreachable: func(s *localStore) string { return "the Docker daemon at " + s.endpoint.host + " is not reachable: " },
+			name: "image not in the local store",
+			store: func(*testing.T) *localStore {
+				return &localStore{client: &fakeDocker{}, endpoint: dockerEndpoint{host: "unix:///home/me/.colima/default/docker.sock", contextName: "colima"}}
+			},
+			local: func(*localStore) string {
+				return `. The local Docker image store at unix:///home/me/.colima/default/docker.sock (Docker context "colima") does not have it`
+			},
 		},
 		{
-			name:        "missing Docker context",
-			store:       func(*testing.T) *localStore { return &localStore{missingContext: contextNotFoundError{name: "gone"}} },
-			unreachable: func(*localStore) string { return `the current Docker context "gone" does not exist` },
+			name:  "connection refused",
+			store: func(t *testing.T) *localStore { return daemonStore(t, closedPort()) },
+			local: func(s *localStore) string {
+				return ". The local Docker image store was not checked, because no Docker daemon runs at " + s.endpoint.host + ": "
+			},
+		},
+		{
+			name:  "missing Docker context",
+			store: func(*testing.T) *localStore { return &localStore{missingContext: contextNotFoundError{name: "gone"}} },
+			local: func(*localStore) string {
+				return `. The local Docker image store was not checked, because the current Docker context "gone" does not exist`
+			},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,7 +245,7 @@ func TestPushReportsTheLocalStoreAndTheRegistryFailure(t *testing.T) {
 			_, err := push(cmdio.MockDiscard(t.Context()), srcRef, localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store)
 
 			require.ErrorContains(t, err, "read source image "+srcRef.String()+": ")
-			assert.ErrorContains(t, err, ". The local Docker image store was not checked, because "+tt.unreachable(store))
+			assert.ErrorContains(t, err, tt.local(store))
 			registryErr, ok := errors.AsType[*transport.Error](err)
 			require.True(t, ok)
 			assert.Equal(t, http.StatusNotFound, registryErr.StatusCode)
@@ -159,7 +257,7 @@ func TestPushRemovesTheExportFile(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		newDAR  func(*testing.T) string
-		export  func(cancel context.CancelCauseFunc, tempDir string) io.Reader
+		export  func(t *testing.T, cancel context.CancelCauseFunc, tempDir string) io.Reader
 		wantErr string
 	}{
 		{
@@ -174,13 +272,19 @@ func TestPushRemovesTheExportFile(t *testing.T) {
 		{
 			name:    "export is not a tarball",
 			newDAR:  func(t *testing.T) string { return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host },
-			export:  func(context.CancelCauseFunc, string) io.Reader { return strings.NewReader("not a tarball") },
+			export:  func(*testing.T, context.CancelCauseFunc, string) io.Reader { return strings.NewReader("not a tarball") },
 			wantErr: "read the export of " + localSource,
+		},
+		{
+			name:    "export has two images",
+			newDAR:  func(t *testing.T) string { return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host },
+			export:  func(t *testing.T, _ context.CancelCauseFunc, _ string) io.Reader { return twoImageExport(t) },
+			wantErr: "the export of " + localSource + " from the local Docker image store has 2 images, and the import takes one. Pass --pull to read the image from its registry",
 		},
 		{
 			name:   "context is canceled during the export",
 			newDAR: func(t *testing.T) string { return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host },
-			export: func(cancel context.CancelCauseFunc, tempDir string) io.Reader {
+			export: func(_ *testing.T, cancel context.CancelCauseFunc, tempDir string) io.Reader {
 				return &cancelingExport{cancel: cancel, dir: tempDir}
 			},
 			wantErr: "export " + localSource + " from the local Docker image store: interrupt signal received",
@@ -195,7 +299,7 @@ func TestPushRemovesTheExportFile(t *testing.T) {
 			defer cancel(nil)
 			daemon := &fakeDocker{image: img}
 			if tt.export != nil {
-				daemon.export = tt.export(cancel, tempDir)
+				daemon.export = tt.export(t, cancel, tempDir)
 			}
 
 			_, err = push(ctx, parseReference(t, localSource), localNames(), destination{host: tt.newDAR(t), tokens: staticTokens(darToken)}, &localStore{client: daemon})
@@ -297,12 +401,16 @@ func TestImportChecksTheLocalStoreOnlyWithoutPull(t *testing.T) {
 type fakeDocker struct {
 	image      v1.Image
 	inspectErr error
+	// manifestID makes the image ID the manifest digest, as in the containerd image store of Docker.
+	manifestID bool
 	// export replaces the export of image.
-	export io.Reader
-	saved  int
+	export    io.Reader
+	inspected []string
+	saved     []string
 }
 
 func (f *fakeDocker) ImageInspect(_ context.Context, imageID string, _ ...client.ImageInspectOption) (client.ImageInspectResult, error) {
+	f.inspected = append(f.inspected, imageID)
 	var result client.ImageInspectResult
 	switch {
 	case f.inspectErr != nil:
@@ -310,7 +418,11 @@ func (f *fakeDocker) ImageInspect(_ context.Context, imageID string, _ ...client
 	case f.image == nil:
 		return result, fmt.Errorf("no such image: %s: %w", imageID, cerrdefs.ErrNotFound)
 	}
-	id, err := f.image.ConfigName()
+	digest := f.image.ConfigName
+	if f.manifestID {
+		digest = f.image.Digest
+	}
+	id, err := digest()
 	if err != nil {
 		return result, err
 	}
@@ -319,19 +431,26 @@ func (f *fakeDocker) ImageInspect(_ context.Context, imageID string, _ ...client
 }
 
 func (f *fakeDocker) ImageSave(_ context.Context, imageIDs []string, _ ...client.ImageSaveOption) (client.ImageSaveResult, error) {
-	f.saved++
+	f.saved = append(f.saved, imageIDs...)
 	if f.export != nil {
 		return io.NopCloser(f.export), nil
 	}
-	tag, err := name.NewTag(imageIDs[0])
+	ref, err := name.ParseReference(imageIDs[0])
 	if err != nil {
 		return nil, err
 	}
 	var export bytes.Buffer
-	if err := tarball.Write(tag, f.image, &export); err != nil {
+	if err := tarball.Write(ref, f.image, &export); err != nil {
 		return nil, err
 	}
 	return io.NopCloser(&export), nil
+}
+
+// Dialer fails, because the fake has no endpoint. The import dials only after a connection failure of the Moby client.
+func (f *fakeDocker) Dialer() func(context.Context) (net.Conn, error) {
+	return func(context.Context) (net.Conn, error) {
+		return nil, errors.New("the fake Docker daemon has no endpoint")
+	}
 }
 
 func (f *fakeDocker) Close() error {
@@ -356,15 +475,94 @@ func (e *cancelingExport) Read([]byte) (int, error) {
 	return 0, errors.New("http: read on closed response body")
 }
 
-// unreachableStore has a real Moby client for an address that nothing listens on.
-func unreachableStore(t *testing.T) *localStore {
-	server := httptest.NewServer(http.NotFoundHandler())
-	host := "tcp://" + server.Listener.Addr().String()
-	server.Close()
+// twoImageExport is an export that holds two images, as the export of a whole repository does.
+func twoImageExport(t *testing.T) io.Reader {
+	images := map[name.Reference]v1.Image{}
+	for _, tag := range []string{"nvidia/cuda:13.4.0", "nvidia/cuda:13.4.1"} {
+		img, err := random.Image(1024, 1)
+		require.NoError(t, err)
+		images[parseReference(t, tag)] = img
+	}
+	var export bytes.Buffer
+	require.NoError(t, tarball.MultiRefWrite(images, &export))
+	return &export
+}
+
+// platformImage is a random image whose config names platform.
+func platformImage(t *testing.T, platform v1.Platform) v1.Image {
+	img, err := random.Image(1024, 2)
+	require.NoError(t, err)
+	config, err := img.ConfigFile()
+	require.NoError(t, err)
+	config.OS = platform.OS
+	config.Architecture = platform.Architecture
+	config.Variant = platform.Variant
+	img, err = mutate.ConfigFile(img, config)
+	require.NoError(t, err)
+	return img
+}
+
+// daemonStore has a real Moby client for host.
+func daemonStore(t *testing.T, host string) *localStore {
 	c, err := client.New(client.WithHost(host))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, c.Close()) })
 	return &localStore{client: c, endpoint: dockerEndpoint{host: host}}
+}
+
+// closedPort returns a TCP endpoint where nothing listens.
+func closedPort() string {
+	server := httptest.NewServer(http.NotFoundHandler())
+	host := "tcp://" + server.Listener.Addr().String()
+	server.Close()
+	return host
+}
+
+// missingSocket returns an endpoint whose socket, or named pipe on Windows, does not exist.
+func missingSocket(t *testing.T) string {
+	if runtime.GOOS == "windows" {
+		return "npipe:////./pipe/databricks-cli-test-no-docker-engine"
+	}
+	return "unix://" + filepath.Join(socketDir(t), "docker.sock")
+}
+
+// staleSocket returns an endpoint whose socket file exists with no listener, as after a crash of the daemon.
+func staleSocket(t *testing.T) string {
+	skipOnWindows(t)
+	path := filepath.Join(socketDir(t), "docker.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	require.NoError(t, err)
+	listener.SetUnlinkOnClose(false)
+	require.NoError(t, listener.Close())
+	return "unix://" + path
+}
+
+// deniedSocket returns an endpoint whose socket has a listener, but gives no permission to connect.
+func deniedSocket(t *testing.T) string {
+	skipOnWindows(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root can connect to any socket")
+	}
+	path := filepath.Join(socketDir(t), "docker.sock")
+	listener, err := net.Listen("unix", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
+	require.NoError(t, os.Chmod(path, 0))
+	return "unix://" + path
+}
+
+func skipOnWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Docker on Windows listens on a named pipe")
+	}
+}
+
+// socketDir returns a new directory with a short path, for a socket.
+func socketDir(t *testing.T) string {
+	dir, err := os.MkdirTemp("", "docker") //nolint:usetesting // A socket path has a limit of 104 bytes on macOS, and t.TempDir paths can be longer.
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(dir)) })
+	return dir
 }
 
 func localNames() names {

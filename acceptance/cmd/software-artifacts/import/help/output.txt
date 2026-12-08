@@ -3,14 +3,16 @@
 Import a container image into Databricks Artifact Registry as catalog.schema.artifact:tag.
 
 The command looks for the source in the local Docker image store first. When the
-store does not have it, or Docker is not reachable, the command reads the source
+store does not have it, or no Docker daemon runs, the command reads the source
 from its registry and copies the image, or the multi-platform image index, as is.
 The source registry uses the credentials of the Docker config. With --pull, the
 command reads only the registry. Use --pull in CI, so that a local image with the
 same name cannot replace the registry image.
 
-A local image is exported to a temp file of about its uncompressed size, so the
-temp directory needs that much free space.
+A local image is imported for one platform, the platform that the Docker daemon
+exports. To copy every platform of a registry index, use --pull. A local image is
+exported to a temp file of about its uncompressed size, so the temp directory
+needs that much free space.
 
 Omitted image details are prompted for when the terminal is interactive.
 
