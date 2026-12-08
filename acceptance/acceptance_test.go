@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -165,17 +166,13 @@ func TestInprocessMode(t *testing.T) {
 		t.Skip("Already tested by TestAccept")
 	}
 	if os.Getenv("CLOUD_ENV") != "" {
-		t.Skip("No need to run this as integration test.")
+		t.Skip("No need to run this as a cloud test.")
 	}
 	if os.Getenv(selection.EnvVar) != "" {
 		// The two selftests below only run if this branch changed them, so the
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
-
-	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
-	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
-	// Run the "deco env flip workspace" command to configure a workspace.
 
 	// Keep this to a single cheap test: it only needs to catch in-process mode
 	// rotting, and every testAccept call redoes the whole setup. This used to run
@@ -543,7 +540,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
 	}
 
-	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
 	t.Setenv("DEFAULT_SPARK_VERSION", "13.3.x-snapshot-scala2.12")
 
 	nodeTypeID := getNodeTypeID(cloudEnv)
@@ -1104,6 +1100,13 @@ func runTest(t *testing.T,
 	cmd.Env = append(cmd.Env, "COMMAND_TIMER_DISABLE=1")
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull)
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_SYSTEM="+os.DevNull)
+
+	if !isRunningOnCloud {
+		// The testserver answers at once, so the CLI's 15s pause between retries (libs/retry) only
+		// slows tests down. On cloud the real pause gives a failing backend time to recover. A
+		// test's Env, applied below, can still set its own.
+		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+	}
 
 	for _, kv := range testEnv {
 		key, value, _ := strings.Cut(kv, "=")

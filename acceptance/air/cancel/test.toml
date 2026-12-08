@@ -4,7 +4,7 @@
 Pattern = "HEAD /"
 Response.Body = ''
 
-# Cancel by ID verifies each run is an AIR run via runs/get before cancelling.
+# Cancel by ID verifies each run is an AIR run via runs/get before canceling.
 # Stubs match on path only, so every ID resolves to this AIR run.
 [[Server]]
 Pattern = "GET /api/2.2/jobs/runs/get"

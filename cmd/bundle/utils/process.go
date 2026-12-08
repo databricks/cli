@@ -284,7 +284,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
-		// it even when the deploy fails or is cancelled before deployCore runs.
+		// it even when the deploy fails or is canceled before deployCore runs.
 		b.Metrics.StateEngine = stateDesc.Engine.ThisOrDefault()
 	}
 
@@ -561,6 +561,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// ones it recorded.
 	if !opts.SkipInitialize {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

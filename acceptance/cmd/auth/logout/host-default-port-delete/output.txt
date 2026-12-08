@@ -1,0 +1,17 @@
+
+=== Logout by the host with the default port
+
+>>> [CLI] auth logout https://h.test:443 --delete --auto-approve
+Warn: [hostmetadata] failed to fetch host metadata for https://h.test:443, will skip for 1m0s
+Logged out of and deleted profile "dev".
+
+=== Config after logout: dev removed, prod kept
+; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
+[DEFAULT]
+
+[__settings__]
+default_profile = prod
+
+[prod]
+host      = https://h.test
+auth_type = databricks-cli

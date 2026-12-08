@@ -415,7 +415,7 @@ func (r *ResourceCluster) OverrideChangeDesc(ctx context.Context, p *structpath.
 
 	case "libraries":
 		// Without a libraries section the bundle does not manage the cluster's libraries, matching
-		// the behaviour before the field existed: job runs install their task libraries cluster-wide,
+		// the behavior before the field existed: job runs install their task libraries cluster-wide,
 		// so what the cluster reports is not drift. With no section, New is nil and the difference
 		// arrives as a single whole-field change; `libraries: []` keeps New non-nil and stays managed.
 		if p.String() == "libraries" && change.New == nil {

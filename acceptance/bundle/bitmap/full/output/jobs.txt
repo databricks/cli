@@ -1367,3 +1367,14 @@
 1519 resources.jobs.*.permissions[*].user_name
 1520 resources.jobs.*.permissions[*].service_principal_name
 1521 resources.jobs.*.permissions[*].group_name
+5445 resources.jobs.*.schedule.sql_condition.file
+5446 resources.jobs.*.schedule.sql_condition.file.path
+5447 resources.jobs.*.schedule.sql_condition.file.source
+5448 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_pool_id
+5449 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_pool_id
+5450 resources.jobs.*.trigger.sql_condition.file
+5451 resources.jobs.*.trigger.sql_condition.file.path
+5452 resources.jobs.*.trigger.sql_condition.file.source
+5453 resources.jobs.*.triggers[*].sql_condition.file
+5454 resources.jobs.*.triggers[*].sql_condition.file.path
+5455 resources.jobs.*.triggers[*].sql_condition.file.source

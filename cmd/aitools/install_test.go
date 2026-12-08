@@ -17,14 +17,16 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -2548,24 +2550,46 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 	p := newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	assert.Contains(t, p.View(), agentPickerHelp)
+	assert.Contains(t, p.View().Content, agentPickerHelp)
 
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled)
+	_, cmd := p.Update(teainput.Press("esc"))
+	assert.True(t, p.canceled)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
-	assert.Empty(t, p.View(), "a cancelled picker leaves nothing on screen")
-	assert.ErrorIs(t, pickerError(p.cancelled, nil), huh.ErrUserAborted)
+	assert.Empty(t, p.View().Content, "a canceled picker leaves nothing on screen")
+	assert.ErrorIs(t, pickerError(p.canceled, nil), huh.ErrUserAborted)
 
 	field = agentPickerField(installer.ScopeGlobal, options, &selected)
 	p = newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd = p.Update(teainput.Press("ctrl+c"))
 	assert.Equal(t, tea.InterruptMsg{}, cmd())
 	assert.ErrorIs(t, pickerError(false, tea.ErrInterrupted), huh.ErrUserAborted)
 }
 
+// Shift+Backspace deletes in a picker and Shift+Enter submits it, as in the
+// forms run through cmdio.RunHuhField.
+func TestPickerShiftKeysActAsPlainKeys(t *testing.T) {
+	in, inW := io.Pipe()
+	defer inW.Close()
+
+	// In the kitty keyboard protocol Shift+Backspace is CSI 127 ; 2 u and
+	// Shift+Enter with Caps Lock on is CSI 13 ; 66 u. The latter submits the
+	// field, so the keys typed after it never reach the form. Without that,
+	// they would turn the value into "hellox!".
+	go func() {
+		_, _ = inW.Write([]byte("hellox\x1b[127;2u\x1b[13;66u"))
+		time.Sleep(time.Second)
+		_, _ = inW.Write([]byte("!\r"))
+	}()
+
+	var value string
+	p := newPicker(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name").Value(&value))).WithShowHelp(false), nil)
+	require.NoError(t, runPickerWith(p, in, &bytes.Buffer{}))
+	assert.Equal(t, "hello", value)
+}
+
 // While the agent picker searches, the first Esc only leaves the search.
-func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
+func TestAgentPickerEscLeavesSearchBeforeCanceling(t *testing.T) {
 	options := []huh.Option[string]{huh.NewOption("Cursor", "cursor"), huh.NewOption("Claude Code", "claude")}
 
 	var selected []string
@@ -2573,24 +2597,24 @@ func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
 	p := newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	p.Update(teainput.Press("/"))
 	require.True(t, field.GetFiltering())
 
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.False(t, p.cancelled, "the first Esc leaves the search")
+	p.Update(teainput.Press("esc"))
+	assert.False(t, p.canceled, "the first Esc leaves the search")
 	assert.False(t, field.GetFiltering())
 
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled, "Esc outside the search cancels the picker")
+	p.Update(teainput.Press("esc"))
+	assert.True(t, p.canceled, "Esc outside the search cancels the picker")
 }
 
 func TestPickerError(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
-		name      string
-		cancelled bool
-		err       error
-		want      error
+		name     string
+		canceled bool
+		err      error
+		want     error
 	}{
 		{"completed", false, nil, nil},
 		{"esc", true, nil, huh.ErrUserAborted},
@@ -2599,7 +2623,7 @@ func TestPickerError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, pickerError(tc.cancelled, tc.err))
+			assert.Equal(t, tc.want, pickerError(tc.canceled, tc.err))
 		})
 	}
 }

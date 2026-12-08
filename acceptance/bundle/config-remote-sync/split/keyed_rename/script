@@ -57,7 +57,7 @@ trace grep -c "task_key: zzz" databricks.yml
 rm databricks.yml.backup
 
 
-# A key change whose element also had a field edited cannot be recognised as one
+# A key change whose element also had a field edited cannot be recognized as one
 # rename, so the halves would route apart: the removal deletes the element from
 # both blocks while the addition recreates it in one, collapsing the split and
 # moving timeout_seconds out of the target scope. It has to be left for a later run.

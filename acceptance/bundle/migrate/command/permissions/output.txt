@@ -18,6 +18,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "migrate-basic-test" path: /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 4 unchanged

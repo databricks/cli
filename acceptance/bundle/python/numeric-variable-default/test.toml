@@ -1,0 +1,8 @@
+Badness = 'A whole float from 2^63 to 2^64 fails: Python returns an int that the YAML loader cannot parse as int64.'
+Ignore = [".databricks", "__pycache__", "tmp.json"]
+
+# The position depends on the size of the Python output, which includes paths.
+# The separator before the file name is a backslash on Windows.
+[[Repls]]
+Old = '[\\/]__generated_by_python__\.yml:\d+:\d+'
+New = '/__generated_by_python__.yml:[POS]'

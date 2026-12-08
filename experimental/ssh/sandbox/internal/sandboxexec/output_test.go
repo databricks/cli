@@ -21,8 +21,8 @@ import (
 )
 
 func TestOutputReattachesWithoutRestartingCommand(t *testing.T) {
-	for _, cancelled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "rotation", true: "cancellation"}[cancelled], func(t *testing.T) {
+	for _, canceled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "rotation", true: "cancellation"}[canceled], func(t *testing.T) {
 			var starts, attaches atomic.Int32
 			rpc := grpc.NewServer()
 			rpc.RegisterService(&grpc.ServiceDesc{
@@ -78,7 +78,7 @@ func TestOutputReattachesWithoutRestartingCommand(t *testing.T) {
 			first, err := output.Recv()
 			require.NoError(t, err)
 			require.Equal(t, int64(7), first.GetSequenceNumber())
-			if cancelled {
+			if canceled {
 				cancel()
 				_, err := output.Recv()
 				require.Equal(t, codes.Canceled, status.Code(err))
@@ -283,7 +283,7 @@ func TestOutputCancelsAttachRetry(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("attach was not attempted")
 			}
-			// Let a failed first receive enter its backoff before cancelling.
+			// Let a failed first receive enter its backoff before canceling.
 			select {
 			case err := <-result:
 				t.Fatalf("receive returned before cancellation: %v", err)
@@ -326,7 +326,10 @@ func TestOutputAttachRetryExhaustion(t *testing.T) {
 			}()
 			select {
 			case err := <-result:
-				require.Equal(t, code, status.Code(err))
+				// The retry budget can expire while an attach is in flight (likely
+				// on slow runners); Output then reports the budget's DeadlineExceeded
+				// instead of the server's last code.
+				require.Contains(t, []codes.Code{code, codes.DeadlineExceeded}, status.Code(err))
 			case <-time.After(65 * time.Second):
 				t.Fatal("attach retries did not exhaust within their bound")
 			}

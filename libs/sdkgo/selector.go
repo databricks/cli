@@ -17,31 +17,30 @@ const (
 	modularSDK = "modular"
 )
 
-// UseModular reports whether the commands of group use the modular Go SDK. With
-// DATABRICKS_CLI_GO_SDK unset, group uses its entry in modularByDefault; "legacy" and
-// "modular" select that SDK for every command that supports both. Any other value is an
-// error, which the command returns before it sends a request. Only the environment decides:
-// the CLI never switches SDKs by itself, as after a failure.
-func UseModular(ctx context.Context, group string) (bool, error) {
-	return useModular(ctx, group, modularByDefault)
-}
-
-func useModular(ctx context.Context, group string, defaults map[string]bool) (bool, error) {
-	var modular bool
+// selectModular reports whether the commands of group use the modular Go SDK. With
+// DATABRICKS_CLI_GO_SDK unset, group uses its entry in defaults; "legacy" and "modular"
+// select that SDK for every command that supports both. Any other value is an error,
+// which the command returns before it sends a request. Only the environment decides: the
+// CLI never switches SDKs by itself, as after a failure.
+func selectModular(
+	ctx context.Context, group string, defaults map[string]bool,
+) (bool, error) {
 	switch value := env.Get(ctx, EnvVar); value {
 	case "":
-		modular = defaults[group]
+		return defaults[group], nil
 	case legacySDK:
-		modular = false
+		return false, nil
 	case modularSDK:
-		modular = true
+		return true, nil
 	default:
 		return false, fmt.Errorf("invalid value %q for %s: valid values are %q and %q, or unset for the default of each command", value, EnvVar, legacySDK, modularSDK)
 	}
+}
+
+func logSelection(ctx context.Context, group string, modular bool) {
 	sdk := legacySDK
 	if modular {
 		sdk = modularSDK
 	}
 	log.Debugf(ctx, "Using the %s Go SDK for %s commands", sdk, group)
-	return modular, nil
 }
