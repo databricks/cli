@@ -4,6 +4,7 @@
 >>> fault.py GET /api/2.0/sql/warehouses/* 400 0 1
 
 >>> [CLI] bundle deploy
+Bundle "create-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Error: cannot create resources.sql_warehouses.mywarehouse: waiting after creating id=[MYWAREHOUSE_ID]: Fault injected by test. (400 INJECTED)
 

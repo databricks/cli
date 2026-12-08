@@ -4,6 +4,7 @@
 >>> fault.py GET /api/2.0/sql/warehouses/* 500 0 3
 
 >>> [CLI] bundle deploy
+Bundle "dms-create-wait-pending-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-wait-pending-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-wait-pending-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.sql_warehouses.mywarehouse: waiting after creating id=[UUID][0]: Fault injected by test. (500 INJECTED)
 
@@ -28,6 +29,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> fault.py GET /api/2.0/sql/warehouses/* 500 0 1
 
 >>> [CLI] bundle deploy
+Bundle "dms-create-wait-pending-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-wait-pending-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-wait-pending-[UNIQUE_NAME]/default/files...
 Created sql_warehouses.mywarehouse
 Files: 2 uploaded, 0 deleted

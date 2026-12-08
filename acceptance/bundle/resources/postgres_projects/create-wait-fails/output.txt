@@ -4,6 +4,7 @@
 >>> fault.py GET /api/2.0/postgres/projects/*/operations/* 400 0 1
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot create resources.postgres_projects.my_project: Fault injected by test. (400 INJECTED)
 

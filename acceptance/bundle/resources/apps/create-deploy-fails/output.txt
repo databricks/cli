@@ -4,6 +4,7 @@
 >>> fault.py POST /api/2.0/apps/*/deployments 400 0 2
 
 >>> [CLI] bundle deploy
+Bundle "create-deploy-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.apps.myapp: waiting after creating id=[UNIQUE_NAME]: Fault injected by test. (400 INJECTED)
 

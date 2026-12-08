@@ -4,6 +4,7 @@
 >>> fault.py GET /api/2.1/clusters/get 400 0 1
 
 >>> [CLI] bundle deploy
+Bundle "create-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Error: cannot create resources.clusters.mycluster: waiting after creating id=[MYCLUSTER_ID]: Fault injected by test. (400 INJECTED)
 
