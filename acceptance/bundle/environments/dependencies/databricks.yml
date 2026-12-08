@@ -47,11 +47,18 @@ resources:
               - "org.example:lib:[1.0,2.0)"
               - "dist/*.whl"
               - "./acme-*"
+              - "${resources.volumes.libs.volume_path}/pkg.whl"
               - "/Workspace/Users/test@databricks.com/test-package.whl"
               - "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0"
               - "beautifulsoup4[security, tests] ~= 4.12.3"
               - "requests[security] @ https://github.com/psf/requests/archive/refs/heads/main.zip"
               - "--find-links=/Workspace/Users/test"
+
+  volumes:
+    libs:
+      catalog_name: main
+      schema_name: default
+      name: libs
 
   pipelines:
     test_pipeline:
