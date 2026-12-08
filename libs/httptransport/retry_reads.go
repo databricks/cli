@@ -116,11 +116,12 @@ func (t *readRetrier) httpTimeout() time.Duration {
 		return time.Duration(t.cfg.HTTPTimeoutSeconds) * time.Second
 	}
 	// The SDK's default when http_timeout_seconds is unset (httpclient.defaultHTTPTimeout).
-	return defaultHTTPTimeout
+	return DefaultHTTPTimeout
 }
 
-// defaultHTTPTimeout mirrors the SDK's default inactivity timeout, which it does not export.
-const defaultHTTPTimeout = 60 * time.Second
+// DefaultHTTPTimeout mirrors the SDK's per-request inactivity timeout when the config sets none
+// (httpclient.defaultHTTPTimeout, which is unexported).
+const DefaultHTTPTimeout = 60 * time.Second
 
 // outlastsDeadline reports whether ctx would expire within d, in which case the caller is better
 // served by the 500 now than by a deadline error later.
