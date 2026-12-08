@@ -38,8 +38,6 @@ workspace:
 resources:
   apps:
     app:
-      compute_size: MEDIUM
-      forward_user_access_token: true
       name: myapp
       source_code_path: .
 

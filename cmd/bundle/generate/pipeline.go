@@ -123,11 +123,11 @@ like catalogs, schemas, and compute configurations per target.`,
 		if err != nil {
 			return err
 		}
-		v, err = generate.PrepareResourceValue(ctx, w, "pipelines", pipelineId, pipeline, v)
+		v, err = generate.PrepareResourceValue(ctx, w, "pipelines", pipelineId, pipeline, v, options.preserveExisting)
 		if err != nil {
 			return err
 		}
-		v, err = options.complete("pipelines", v)
+		v, err = options.complete(ctx, "pipelines", v)
 		if err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ like catalogs, schemas, and compute configurations per target.`,
 			return fmt.Errorf("failed to rename file %s. DABs uses the resource type as a sub-extension for generated content, please rename it to %s, err: %w", oldFilename, filename, err)
 		}
 
-		saver := yamlsaver.NewSaverWithStyle(
+		saver := yamlsaver.NewPrivateSaverWithStyle(
 			// Including all CreatePipeline and nested fields which are map[string]string type
 			map[string]yaml.Style{
 				"spark_conf":    yaml.DoubleQuotedStyle,

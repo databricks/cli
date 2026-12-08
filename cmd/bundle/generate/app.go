@@ -119,11 +119,11 @@ per target environment.`,
 		if err != nil {
 			return err
 		}
-		v, err = generate.AddResourceAccessControl(ctx, w, "apps", appName, app, v)
+		v, err = generate.AddResourceAccessControl(ctx, w, "apps", appName, app, v, options.preserveExisting)
 		if err != nil {
 			return err
 		}
-		v, err = options.complete("apps", v)
+		v, err = options.complete(ctx, "apps", v)
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ per target environment.`,
 
 		filename := filepath.Join(configDir, appKey+".app.yml")
 
-		saver := yamlsaver.NewSaver()
+		saver := yamlsaver.NewPrivateSaver()
 		err = saver.SaveAsYAML(result, filename, force)
 		if err != nil {
 			return err

@@ -125,11 +125,11 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 	if err != nil {
 		return err
 	}
-	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "genie_spaces", genieSpace.SpaceId, genieSpace, v)
+	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "genie_spaces", genieSpace.SpaceId, genieSpace, v, g.options.preserveExisting)
 	if err != nil {
 		return err
 	}
-	v, err = g.options.complete("genie_spaces", v)
+	v, err = g.options.complete(ctx, "genie_spaces", v)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 
 	// Save the configuration to the resource directory.
 	resourcePath := filepath.Join(g.resourceDir, key+".genie_space.yml")
-	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+	saver := yamlsaver.NewPrivateSaverWithStyle(map[string]yaml.Style{
 		"title": yaml.DoubleQuotedStyle,
 	})
 

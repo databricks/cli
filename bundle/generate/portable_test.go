@@ -53,6 +53,18 @@ func TestPortableResourceValue(test *testing.T) {
 			expected: `{"name":"example"}`,
 		},
 		{
+			name:     "app omits server default compute and forwarding echoes",
+			group:    "apps",
+			value:    `{"name":"example","compute_size":"MEDIUM","forward_user_access_token":true,"config":{"env":[{"name":"MODE","value":"actual"}]}}`,
+			expected: `{"name":"example","config":{"env":[{"name":"MODE","value":"actual"}]}}`,
+		},
+		{
+			name:     "app preserves nondefault compute and explicit false forwarding",
+			group:    "apps",
+			value:    `{"name":"example","compute_size":"LARGE","forward_user_access_token":false}`,
+			expected: `{"name":"example","compute_size":"LARGE","forward_user_access_token":false}`,
+		},
+		{
 			name:     "other lifecycle controls and app resource permissions remain",
 			group:    "apps",
 			value:    `{"name":"example","lifecycle":{"started":false,"prevent_destroy":true},"resources":[{"name":"job","job":{"id":"123","permission":"IS_OWNER"}}]}`,

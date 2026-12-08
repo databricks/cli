@@ -29,6 +29,10 @@ func NewPrivateSaver() *saver {
 	return &saver{private: true}
 }
 
+func NewPrivateSaverWithStyle(nodesWithStyle map[string]yaml.Style) *saver {
+	return &saver{nodesWithStyle: nodesWithStyle, private: true}
+}
+
 func NewSaverWithStyle(nodesWithStyle map[string]yaml.Style) *saver {
 	return &saver{
 		nodesWithStyle: nodesWithStyle,

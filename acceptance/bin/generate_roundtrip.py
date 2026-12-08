@@ -4,6 +4,8 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 
 from print_state import CLI, get_file_resources, get_resources_for_lookup
@@ -12,7 +14,7 @@ from verify_no_drift import check_plan
 
 def run(*args, cwd=None):
     result = subprocess.run([CLI, *args], cwd=cwd, text=True, capture_output=True)
-    print(f"bundle {' '.join(args[1:])}", flush=True)
+    print(f"databricks {' '.join(args)}", flush=True)
     print(result.stdout, end="", flush=True)
     print(result.stderr, end="", flush=True)
     result.check_returncode()
@@ -178,11 +180,188 @@ def local_path(value, directory, config):
     return directory / value
 
 
-def compare(expected, actual, path, original_dir, generated_dir, original, generated):
+def readable_resource(group, remote):
+    value = deepcopy(remote)
+    if group == "secret_scopes":
+        for target, source in {
+            "backend_type": "scope_backend_type",
+            "keyvault_metadata": "backend_azure_keyvault",
+        }.items():
+            if source in remote:
+                value[target] = remote[source]
+    if group == "database_instances":
+        for field in ("enable_pg_native_login", "enable_readable_secondaries", "stopped"):
+            value[field] = remote.get(f"effective_{field}", False)
+        for field in ("node_count", "retention_window_in_days", "custom_tags", "usage_policy_id"):
+            if f"effective_{field}" in remote:
+                value[field] = remote[f"effective_{field}"]
+        if remote.get("parent_instance_ref") and "effective_lsn" in remote["parent_instance_ref"]:
+            value["parent_instance_ref"]["lsn"] = remote["parent_instance_ref"]["effective_lsn"]
+    if group == "synced_database_tables":
+        for field in ("database_instance_name", "logical_database_name"):
+            if f"effective_{field}" in remote:
+                value[field] = remote[f"effective_{field}"]
+    if group == "data_quality_monitors":
+        profiling = value.get("data_profiling_config") or {}
+        if "effective_warehouse_id" in profiling:
+            profiling["warehouse_id"] = profiling["effective_warehouse_id"]
+    if group in {"postgres_catalogs", "postgres_roles"}:
+        fields = (
+            ("branch", "postgres_database")
+            if group == "postgres_catalogs"
+            else ("attributes", "auth_method", "identity_type", "membership_roles", "postgres_role")
+        )
+        for field in fields:
+            if field in (remote.get("status") or {}):
+                value[field] = remote["status"][field]
+    return value
+
+
+def read_baselines(plan, identities):
+    permission_objects = {
+        "alerts": "alertsv2",
+        "apps": "apps",
+        "clusters": "clusters",
+        "cluster_policies": "cluster-policies",
+        "instance_pools": "instance-pools",
+        "dashboards": "dashboards",
+        "genie_spaces": "genie",
+        "genie_agents": "genie",
+        "database_instances": "database-instances",
+        "postgres_projects": "database-projects",
+        "jobs": "jobs",
+        "experiments": "experiments",
+        "models": "registered-models",
+        "model_serving_endpoints": "serving-endpoints",
+        "pipelines": "pipelines",
+        "sql_warehouses": "sql/warehouses",
+        "vector_search_endpoints": "vector-search-endpoints",
+    }
+    permission_ids = {
+        "model_serving_endpoints": "endpoint_id",
+        "models": "model_id",
+        "postgres_projects": "project_id",
+        "vector_search_endpoints": "endpoint_uuid",
+    }
+    grant_types = {
+        "catalogs": "catalog",
+        "schemas": "schema",
+        "external_locations": "external_location",
+        "volumes": "volume",
+        "registered_models": "function",
+        "feature_specs": "function",
+        "secrets": "secret",
+        "vector_search_indexes": "table",
+        "model_services": "model_service",
+        "mcp_services": "mcp_service",
+        "model_provider_services": "model_provider_service",
+    }
+    check_plan_resources(plan, identities)
+    baselines = {}
+    for node, resource_id in sorted(identities.items()):
+        group = node.split(".", 1)[0]
+        remote = plan[f"resources.{node}"].get("remote_state")
+        if not isinstance(remote, dict):
+            raise AssertionError(f"Original plan has no readable baseline for {node}")
+        value = readable_resource(group, remote)
+        if group in permission_objects:
+            object_id = str(remote[permission_ids[group]]) if group in permission_ids else resource_id
+            access = json.loads(run("-o", "json", "permissions", "get", permission_objects[group], object_id))
+            value["permissions"] = [
+                {
+                    **{
+                        key: entry[key]
+                        for key in ("user_name", "group_name", "service_principal_name")
+                        if entry.get(key)
+                    },
+                    "level": permission["permission_level"],
+                }
+                for entry in access.get("access_control_list", [])
+                for permission in entry.get("all_permissions", [])
+                if not permission.get("inherited", False)
+            ]
+        if group in grant_types:
+            value["grants"] = []
+            page_token = ""
+            while True:
+                args = ["-o", "json", "grants", "get", grant_types[group], resource_id]
+                if page_token:
+                    args += ["--page-token", page_token]
+                access = json.loads(run(*args))
+                value["grants"].extend(
+                    {"principal": entry["principal"], "privileges": entry.get("privileges", [])}
+                    for entry in access.get("privilege_assignments", [])
+                    if entry.get("principal")
+                )
+                page_token = access.get("next_page_token")
+                if not page_token:
+                    break
+        if group == "secret_scopes":
+            access = json.loads(run("-o", "json", "secrets", "list-acls", resource_id))
+            value["permissions"] = [{"principal": entry["principal"], "level": entry["permission"]} for entry in access]
+        baselines[node] = value
+    return baselines
+
+
+def normalize_privileges(privileges):
+    if "ALL_PRIVILEGES" in privileges:
+        return sorted(
+            {"ALL_PRIVILEGES"}
+            | (set(privileges) & {"EXTERNAL_USE_LOCATION", "EXTERNAL_USE_SCHEMA", "MANAGE", "READ_METADATA"})
+        )
+    return sorted(privileges)
+
+
+def access_control_entries(entries, path, principal_names=False):
+    result = []
+    for entry in entries:
+        value = deepcopy(entry)
+        if "privileges" in value:
+            value["privileges"] = normalize_privileges(value["privileges"])
+        if principal_names and path.startswith("resources.secret_scopes.") and "principal" not in value:
+            principal_fields = [
+                field for field in ("user_name", "group_name", "service_principal_name") if field in value
+            ]
+            if len(principal_fields) != 1:
+                raise AssertionError(f"Invalid secret scope principal at {path}")
+            value["principal"] = value.pop(principal_fields[0])
+        result.append(json.dumps(value, sort_keys=True))
+    return Counter(result)
+
+
+def compare(expected, actual, path, original_dir, generated_dir, original, generated, readable=None, authored=True):
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             raise AssertionError(f"Generated configuration loses object {path}")
-        for key, value in expected.items():
+        baseline = readable if isinstance(readable, dict) else {}
+        if (
+            path.startswith("resources.genie_spaces.")
+            and path.count(".") == 2
+            and "serialized_space" in expected
+            and "file_path" not in expected
+            and "file_path" in actual
+        ):
+            actual = actual.copy()
+            sidecar = local_path(actual.pop("file_path"), generated_dir, generated).resolve()
+            if not sidecar.is_relative_to(generated_dir.resolve()) or not sidecar.is_file():
+                raise AssertionError(
+                    f"Generated sidecar is missing or outside the generated bundle at {path}.file_path"
+                )
+            compare(
+                expected["serialized_space"],
+                sidecar.read_text(encoding="utf-8"),
+                f"{path}.serialized_space",
+                original_dir,
+                generated_dir,
+                original,
+                generated,
+                readable=baseline.get("serialized_space"),
+                authored=authored,
+            )
+        keys = expected.keys() | actual.keys()
+        if path.count(".") == 2:
+            keys |= {key for key in ("permissions", "grants") if baseline.get(key)}
+        for key in sorted(keys):
             if path.count(".") == 2 and (
                 key in {"id", "modified_status"}
                 or (key == "url" and not path.startswith("resources.external_locations."))
@@ -191,21 +370,49 @@ def compare(expected, actual, path, original_dir, generated_dir, original, gener
             if key == "metadata_file_path" and re.fullmatch(r"resources\.(jobs|pipelines)\.[^.]+\.deployment", path):
                 continue
             if key not in actual:
-                raise AssertionError(f"Generated configuration loses {path}.{key}")
-            compare(value, actual[key], f"{path}.{key}", original_dir, generated_dir, original, generated)
+                if (key in expected and authored) or (key in {"permissions", "grants"} and baseline.get(key)):
+                    raise AssertionError(f"Generated configuration loses {path}.{key}")
+                continue
+            if key not in expected and key not in baseline:
+                raise AssertionError(f"Generated configuration adds {path}.{key}")
+            compare(
+                expected[key] if key in expected else baseline[key],
+                actual[key],
+                f"{path}.{key}",
+                original_dir,
+                generated_dir,
+                original,
+                generated,
+                readable=baseline.get(key),
+                authored=authored and key in expected,
+            )
     elif isinstance(expected, list):
         if path.endswith((".permissions", ".grants", ".privileges")):
             if not isinstance(actual, list):
                 raise AssertionError(f"Generated configuration changes list {path}")
-            for entry in expected:
-                if entry not in actual:
+            if path.endswith(".privileges"):
+                if normalize_privileges(expected) != normalize_privileges(actual):
+                    raise AssertionError(f"Generated configuration changes access control at {path}")
+            else:
+                if authored and access_control_entries(expected, path) - access_control_entries(actual, path):
                     raise AssertionError(f"Generated configuration loses access control at {path}")
+                baseline = expected if readable is None else readable
+                if access_control_entries(baseline, path, True) != access_control_entries(actual, path, True):
+                    raise AssertionError(f"Generated configuration changes access control at {path}")
         else:
             if not isinstance(actual, list) or len(expected) != len(actual):
                 raise AssertionError(f"Generated configuration changes list {path}")
             for index, (expected_item, actual_item) in enumerate(zip(expected, actual, strict=True)):
                 compare(
-                    expected_item, actual_item, f"{path}[{index}]", original_dir, generated_dir, original, generated
+                    expected_item,
+                    actual_item,
+                    f"{path}[{index}]",
+                    original_dir,
+                    generated_dir,
+                    original,
+                    generated,
+                    readable=readable[index] if isinstance(readable, list) and index < len(readable) else None,
+                    authored=authored,
                 )
     elif (
         isinstance(expected, str)
@@ -286,6 +493,16 @@ def check_plan_resources(plan, resources):
         raise AssertionError(f"Generated plan omits declared resources: {missing}")
 
 
+def check_resource_set(expected, actual):
+    if expected.keys() != actual.keys():
+        raise AssertionError("Generation changes the declared resource set")
+
+
+def check_identities(expected, actual):
+    if expected != actual:
+        raise AssertionError("Generated deployment replaces resource identities")
+
+
 def main():
     original_dir = Path.cwd()
     original = json.loads(run("bundle", "validate", "-o", "json"))
@@ -294,6 +511,10 @@ def main():
     identities = {node: state[node]["id"] for node in expected}
     if not identities:
         raise AssertionError("Round-trip fixture contains no declarative resources")
+
+    baseline_file = original_dir / "LOG.generation-baseline"
+    baseline_file.write_text(run("bundle", "plan", "-o", "json"))
+    baselines = read_baselines(json.loads(baseline_file.read_text())["plan"], identities)
 
     generated_dir = original_dir / "generated"
     generated_dir.mkdir()
@@ -318,8 +539,7 @@ def main():
 
     generated = json.loads(run("bundle", "validate", "-o", "json", cwd=generated_dir))
     generated_nodes = resource_nodes(generated)
-    if expected.keys() != generated_nodes.keys():
-        raise AssertionError("Generation changes the declared resource set")
+    check_resource_set(expected, generated_nodes)
     for node, resource in expected.items():
         compare(
             resolve(resource, original, state),
@@ -329,6 +549,7 @@ def main():
             generated_dir,
             original,
             generated,
+            readable=baselines[node],
         )
 
     for node, resource_id in sorted(identities.items()):
@@ -343,8 +564,7 @@ def main():
     os.chdir(generated_dir)
     generated_state = get_file_resources(None)
     actual_identities = {node: generated_state[node]["id"] for node in identities}
-    if identities != actual_identities:
-        raise AssertionError("Generated deployment replaces resource identities")
+    check_identities(identities, actual_identities)
     receipt = {
         "compared_resources": sorted(expected),
         "preserved_identities": actual_identities,

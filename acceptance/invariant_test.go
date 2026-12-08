@@ -33,11 +33,10 @@ var LackingInvariantTest = map[string]bool{
 // EnvMatrix["INPUT_CONFIG"] of invariantTestConfig, so the invariant suite never runs them.
 // The list may only shrink: add a template to INPUT_CONFIG and remove it here to run it.
 var UnlistedInvariantConfigs = map[string]bool{
-	"app_lifecycle_ref.yml.tmpl":          true,
-	"materialization_set.yml.tmpl":        true,
-	"mcp_service.yml.tmpl":                true,
-	"model_provider_service.yml.tmpl":     true,
-	"postgres_snapshot_schedule.yml.tmpl": true,
+	"app_lifecycle_ref.yml.tmpl":      true,
+	"materialization_set.yml.tmpl":    true,
+	"mcp_service.yml.tmpl":            true,
+	"model_provider_service.yml.tmpl": true,
 }
 
 // TestInvariantConfigsCoverage ensures that the invariant test configs in

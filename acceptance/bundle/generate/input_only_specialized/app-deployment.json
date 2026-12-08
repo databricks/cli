@@ -1,0 +1,8 @@
+{
+  "command": ["python", "app.py"],
+  "git_source": {"branch": "main", "source_code_path": "app"},
+  "env_vars": [
+    {"name": "GREETING", "value": "actual-authored-greeting"},
+    {"name": "API_TOKEN", "value_from": "authored-resource"}
+  ]
+}

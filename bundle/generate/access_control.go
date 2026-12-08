@@ -2,6 +2,7 @@ package generate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -10,27 +11,30 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-func PrepareResourceValue(ctx context.Context, client *databricks.WorkspaceClient, group, id string, remote any, value dyn.Value) (dyn.Value, error) {
+func PrepareResourceValue(ctx context.Context, client *databricks.WorkspaceClient, group, id string, remote any, value dyn.Value, preserveExisting bool) (dyn.Value, error) {
 	value, err := EscapeResourceValue(value)
 	if err != nil {
 		return dyn.InvalidValue, err
 	}
-	return AddResourceAccessControl(ctx, client, group, id, remote, value)
+	return AddResourceAccessControl(ctx, client, group, id, remote, value, preserveExisting)
 }
 
-func AddResourceAccessControl(ctx context.Context, client *databricks.WorkspaceClient, group, id string, remote any, value dyn.Value) (dyn.Value, error) {
+func AddResourceAccessControl(ctx context.Context, client *databricks.WorkspaceClient, group, id string, remote any, value dyn.Value, preserveExisting bool) (dyn.Value, error) {
 	for _, field := range []string{"permissions", "grants"} {
 		subgroup := group + "." + field
 		implementation, ok := dresources.SupportedResources[subgroup]
@@ -57,6 +61,10 @@ func AddResourceAccessControl(ctx context.Context, client *databricks.WorkspaceC
 		}
 		access, err := adapter.DoRead(ctx, subID)
 		if err != nil {
+			if !preserveExisting && errors.Is(err, apierr.ErrPermissionDenied) {
+				logdiag.LogDiag(ctx, diag.Warningf("Omitting %s because access was denied. Obtain permission to read the access controls, or use --preserve-existing to require a complete export.", subgroup)[0])
+				continue
+			}
 			return dyn.InvalidValue, fmt.Errorf("reading %s: %w", subgroup, err)
 		}
 		var entries any

@@ -77,11 +77,18 @@ func TestCompleteResourceValue(test *testing.T) {
 			error:  "config.env[0].value or config.env[0].value_from",
 		},
 		{
-			name:   "empty app env value is not deployable",
-			group:  "apps",
-			remote: `{"name":"example","config":{"env":[{"name":"MODE"}]}}`,
-			inputs: `{"config.env[0].value":""}`,
-			error:  "config.env[0].value or config.env[0].value_from",
+			name:     "explicit empty app env value is preserved",
+			group:    "apps",
+			remote:   `{"name":"example","config":{"env":[{"name":"MODE"}]}}`,
+			inputs:   `{"config.env[0].value":""}`,
+			expected: `{"name":"example","config":{"env":[{"name":"MODE","value":""}]}}`,
+		},
+		{
+			name:     "readable complete app env values remain",
+			group:    "apps",
+			remote:   `{"name":"example","config":{"env":[{"name":"EMPTY","value":""},{"name":"MODE","value":"actual"},{"name":"WAREHOUSE","value_from":"warehouse"}]}}`,
+			inputs:   `{}`,
+			expected: `{"name":"example","config":{"env":[{"name":"EMPTY","value":""},{"name":"MODE","value":"actual"},{"name":"WAREHOUSE","value_from":"warehouse"}]}}`,
 		},
 		{
 			name:     "complete actual app env value and resource reference",

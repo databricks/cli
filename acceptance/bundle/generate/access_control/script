@@ -1,0 +1,37 @@
+job_id=$($CLI jobs create --json @job.json | jq -r .job_id)
+warehouse_id=$($CLI warehouses create --json @warehouse.json | jq -r .id)
+add_repl "$job_id" JOB_ID
+add_repl "$warehouse_id" WAREHOUSE_ID
+
+for resource in job sql-warehouse; do
+    if [ "$resource" = job ]; then
+        resource_id=$job_id
+        object_type=jobs
+        key=job
+    else
+        resource_id=$warehouse_id
+        object_type=sql/warehouses
+        key=sql_warehouse
+    fi
+
+    title "Portable $resource generation warns and omits an unreadable ACL"
+    trace fault.py "GET /api/2.0/permissions/$object_type/*" 403 0 1 PERMISSION_DENIED
+    trace $CLI bundle generate "$resource" --existing-id "$resource_id" --key "$key"
+
+    title "Explicit $resource adoption requires the complete ACL"
+    trace fault.py "GET /api/2.0/permissions/$object_type/*" 403 0 1 PERMISSION_DENIED
+    trace musterr $CLI bundle generate "$resource" --existing-id "$resource_id" --key "strict_$key" --preserve-existing
+
+    title "Other $resource ACL read errors remain fatal"
+    trace fault.py "GET /api/2.0/permissions/$object_type/*" 400 0 1 INVALID_PARAMETER_VALUE
+    trace musterr $CLI bundle generate "$resource" --existing-id "$resource_id" --key "invalid_$key"
+done
+
+title "Resource read denial remains fatal in both command paths"
+trace fault.py "GET /api/*/jobs/get" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle generate job --existing-id "$job_id" --key unreadable_job
+trace fault.py "GET /api/2.0/sql/warehouses/*" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle generate sql-warehouse --existing-id "$warehouse_id" --key unreadable_warehouse
+
+$CLI bundle validate -o json > LOG.config
+trace python3 verify.py

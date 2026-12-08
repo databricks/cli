@@ -35,12 +35,12 @@
     },
     "body": {
       "description": "",
-      "name": "app-config-[UNIQUE_NAME]"
+      "name": "app-[UNIQUE_NAME]"
     }
   },
   {
     "method": "PUT",
-    "path": "/api/2.0/permissions/apps/app-config-[UNIQUE_NAME]",
+    "path": "/api/2.0/permissions/apps/app-[UNIQUE_NAME]",
     "body": {
       "access_control_list": [
         {

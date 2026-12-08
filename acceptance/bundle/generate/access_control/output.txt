@@ -1,0 +1,93 @@
+
+=== Portable job generation warns and omits an unreadable ACL
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job
+Warning: Omitting jobs.permissions because access was denied. Obtain permission to read the access controls, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption requires the complete ACL
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Other job ACL read errors remain fatal
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key invalid_job
+Error: reading jobs.permissions: Fault injected by test.
+
+=== Portable sql-warehouse generation warns and omits an unreadable ACL
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse
+Warning: Omitting sql_warehouses.permissions because access was denied. Obtain permission to read the access controls, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption requires the complete ACL
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Other sql-warehouse ACL read errors remain fatal
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key invalid_sql_warehouse
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+=== Resource read denial remains fatal in both command paths
+
+>>> fault.py GET /api/*/jobs/get 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key unreadable_job
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> fault.py GET /api/2.0/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key unreadable_warehouse
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> python3 verify.py
+Portable ACL denial succeeds; strict adoption and unrelated failures leave no output.

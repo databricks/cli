@@ -210,11 +210,11 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 	if err != nil {
 		return err
 	}
-	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "dashboards", dashboard.DashboardId, dashboard, v)
+	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "dashboards", dashboard.DashboardId, dashboard, v, d.options.preserveExisting)
 	if err != nil {
 		return err
 	}
-	v, err = d.options.complete("dashboards", v)
+	v, err = d.options.complete(ctx, "dashboards", v)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 
 	// Save the configuration to the resource directory.
 	resourcePath := filepath.Join(d.resourceDir, key+".dashboard.yml")
-	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+	saver := yamlsaver.NewPrivateSaverWithStyle(map[string]yaml.Style{
 		"display_name": yaml.DoubleQuotedStyle,
 	})
 

@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
 
+import json
 import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(os.environ["TESTROOT"]) / "bin"))
-from generate_roundtrip import check_plan_resources, compare, file_contents, input_only_fields, resolve
+from generate_roundtrip import (
+    check_identities,
+    check_plan_resources,
+    check_resource_set,
+    compare,
+    file_contents,
+    input_only_fields,
+    read_baselines,
+    readable_resource,
+    resolve,
+    resource_nodes,
+)
 
 config = {
     "workspace": {"root_path": "/Workspace/root", "file_path": "/Workspace/root/files"},
@@ -47,8 +60,146 @@ original = root / "original"
 generated = root / "generated"
 
 
-def check(expected, actual, path):
-    compare(expected, actual, path, original, generated, config, config)
+def check(expected, actual, path, readable=None):
+    compare(expected, actual, path, original, generated, config, config, readable=readable)
+
+
+job = "resources.jobs.foo"
+authored_job = {"tags": {"perm_group": "users"}}
+rejects(
+    lambda: check(authored_job, {"tags": {"perm_group": "users", "injected": "changed"}}, job),
+    "adds resources.jobs.foo.tags.injected",
+)
+rejects(lambda: check(authored_job, {"tags": {}}, job), "loses resources.jobs.foo.tags.perm_group")
+rejects(
+    lambda: check(authored_job, {"tags": {"perm_group": "changed"}}, job, {"tags": {"perm_group": "changed"}}),
+    "changes resources.jobs.foo.tags.perm_group",
+)
+rejects(
+    lambda: check(authored_job, {"tags": {}}, job, authored_job),
+    "loses resources.jobs.foo.tags.perm_group",
+)
+readable_job = {**authored_job, "max_concurrent_runs": 1}
+check(authored_job, readable_job, job, readable_job)
+check(authored_job, authored_job, job, readable_job)
+rejects(
+    lambda: check(authored_job, {**readable_job, "max_concurrent_runs": 2}, job, readable_job),
+    "changes resources.jobs.foo.max_concurrent_runs",
+)
+rejects(
+    lambda: check(authored_job, {"tags": {"perm_group": "users", "injected": "changed"}}, job, readable_job),
+    "adds resources.jobs.foo.tags.injected",
+)
+rejects(
+    lambda: check({"tasks": [{"task_key": "task"}]}, {"tasks": [{"task_key": "task", "injected": "changed"}]}, job),
+    "adds resources.jobs.foo.tasks[0].injected",
+)
+check({"name": "job", "id": "old"}, {"name": "job", "id": "new"}, job)
+rejects(
+    lambda: check({"tags": {"id": "old"}}, {"tags": {"id": "new"}}, job),
+    "changes resources.jobs.foo.tags.id",
+)
+
+permissions = job + ".permissions"
+reader = {"level": "CAN_VIEW", "group_name": "users"}
+owner = {"level": "IS_OWNER", "user_name": "owner@example.test"}
+injected = {"level": "CAN_MANAGE", "group_name": "extra"}
+check([reader, owner], [owner, reader], permissions)
+rejects(lambda: check([reader], [reader, injected], permissions), "changes access control")
+rejects(lambda: check([reader], [{**reader, "level": "CAN_MANAGE"}], permissions), "loses access control")
+rejects(lambda: check([reader], [reader, reader], permissions), "changes access control")
+check([reader], [owner, reader], permissions, [reader, owner])
+rejects(lambda: check([reader], [reader], permissions, [reader, owner]), "changes access control")
+rejects(lambda: check([reader], [owner, reader, injected], permissions, [reader, owner]), "changes access control")
+rejects(lambda: check([reader], [owner, reader, owner], permissions, [reader, owner]), "changes access control")
+check({}, {"permissions": [reader, owner]}, job, {"permissions": [owner, reader]})
+rejects(lambda: check({}, {}, job, {"permissions": [owner]}), "loses resources.jobs.foo.permissions")
+
+grants = "resources.schemas.foo.grants"
+grant = {"principal": "users", "privileges": ["USE_SCHEMA", "CREATE_TABLE"]}
+check([grant], [{**grant, "privileges": ["CREATE_TABLE", "USE_SCHEMA"]}], grants)
+rejects(
+    lambda: check([grant], [grant, {"principal": "extra", "privileges": ["MANAGE"]}], grants),
+    "changes access control",
+)
+check(
+    [{"principal": "users", "privileges": ["ALL_PRIVILEGES"]}],
+    [{"principal": "users", "privileges": ["SELECT", "ALL_PRIVILEGES"]}],
+    grants,
+)
+for excluded in ("EXTERNAL_USE_LOCATION", "EXTERNAL_USE_SCHEMA", "MANAGE", "READ_METADATA"):
+    rejects(
+        lambda excluded=excluded: check(
+            [{"principal": "users", "privileges": ["ALL_PRIVILEGES"]}],
+            [{"principal": "users", "privileges": ["ALL_PRIVILEGES", excluded]}],
+            grants,
+        ),
+        "loses access control",
+    )
+
+secret_permissions = "resources.secret_scopes.foo.permissions"
+secret_reader = {"group_name": "users", "level": "READ"}
+secret_baseline = [{"principal": "users", "level": "READ"}, {"principal": "owner@example.test", "level": "MANAGE"}]
+check(
+    [secret_reader],
+    [secret_reader, {"user_name": "owner@example.test", "level": "MANAGE"}],
+    secret_permissions,
+    secret_baseline,
+)
+rejects(
+    lambda: check(
+        [secret_reader],
+        [{"user_name": "users", "level": "READ"}, {"user_name": "owner@example.test", "level": "MANAGE"}],
+        secret_permissions,
+        secret_baseline,
+    ),
+    "loses access control",
+)
+
+with patch(
+    "generate_roundtrip.run",
+    return_value=json.dumps(
+        {
+            "access_control_list": [
+                {"group_name": "users", "all_permissions": [{"permission_level": "CAN_VIEW"}]},
+                {"user_name": "owner@example.test", "all_permissions": [{"permission_level": "IS_OWNER"}]},
+                {"group_name": "inherited", "all_permissions": [{"permission_level": "CAN_MANAGE", "inherited": True}]},
+            ]
+        }
+    ),
+) as read:
+    baseline = read_baselines({job: {"remote_state": readable_job}}, {"jobs.foo": "123"})["jobs.foo"]
+    assert baseline == {**readable_job, "permissions": [reader, owner]}
+    read.assert_called_once_with("-o", "json", "permissions", "get", "jobs", "123")
+with patch(
+    "generate_roundtrip.run",
+    side_effect=[
+        '{"privilege_assignments":[],"next_page_token":"next"}',
+        json.dumps({"privilege_assignments": [grant]}),
+    ],
+) as read:
+    baseline = read_baselines(
+        {"resources.schemas.foo": {"remote_state": {"name": "schema"}}}, {"schemas.foo": "catalog.schema"}
+    )["schemas.foo"]
+    assert baseline["grants"] == [grant]
+    assert read.call_count == 2
+    assert read.call_args.args == ("-o", "json", "grants", "get", "schema", "catalog.schema", "--page-token", "next")
+with patch("generate_roundtrip.run", return_value='[{"principal":"users","permission":"READ"}]'):
+    baseline = read_baselines(
+        {"resources.secret_scopes.foo": {"remote_state": {"scope": "scope", "scope_backend_type": "DATABRICKS"}}},
+        {"secret_scopes.foo": "scope"},
+    )["secret_scopes.foo"]
+    assert baseline["backend_type"] == "DATABRICKS"
+    assert baseline["permissions"] == [{"principal": "users", "level": "READ"}]
+rejects(lambda: read_baselines({job: {}}, {"jobs.foo": "123"}), "no readable baseline")
+rejects(lambda: read_baselines({}, {"jobs.foo": "123"}), "omits declared resources")
+remote_instance = {"effective_stopped": True, "parent_instance_ref": {"effective_lsn": "live-lsn"}}
+instance_baseline = readable_resource("database_instances", remote_instance)
+assert instance_baseline["stopped"] is True
+assert instance_baseline["enable_pg_native_login"] is False
+assert instance_baseline["parent_instance_ref"]["lsn"] == "live-lsn"
+assert "lsn" not in remote_instance["parent_instance_ref"]
+assert readable_resource("data_quality_monitors", {"data_profiling_config": None}) == {"data_profiling_config": None}
 
 
 space = "resources.genie_spaces.foo.serialized_space"
@@ -58,6 +209,20 @@ rejects(
     lambda: check('{"version":1,"data_sources":{"tables":[1]}}', '{"version":2,"data_sources":{"tables":[]}}', space),
     "changes JSON content",
 )
+inline_space = {"serialized_space": '{"version":1,"data_sources":{"tables":[1]}}'}
+generated_space = {"serialized_space": '{"version":2,"data_sources":{"tables":[1]}}', "file_path": "space.json"}
+check(inline_space, generated_space, "resources.genie_spaces.foo")
+rejects(
+    lambda: check(inline_space, {**generated_space, "file_path": "bad-space.json"}, "resources.genie_spaces.foo"),
+    "changes JSON content",
+)
+for invalid_sidecar in ("missing-space.json", "../original/dashboard.json"):
+    rejects(
+        lambda invalid_sidecar=invalid_sidecar: check(
+            inline_space, {**generated_space, "file_path": invalid_sidecar}, "resources.genie_spaces.foo"
+        ),
+        "Generated sidecar is missing or outside",
+    )
 schema = "resources.vector_search_indexes.foo.direct_access_index_spec.schema_json"
 check(
     '{"a":"integer","b":"array<long>","c":"short","d":"byte"}',
@@ -142,4 +307,12 @@ rejects(
     lambda: check_plan_resources({"resources.jobs.foo": {"action": "skip"}}, ["jobs.foo", "jobs.bar"]),
     "resources.jobs.bar",
 )
+declared = resource_nodes(config)
+check_resource_set(declared, {"jobs.foo": {"name": "generated"}})
+rejects(lambda: check_resource_set(declared, {}), "changes the declared resource set")
+rejects(lambda: check_resource_set(declared, {"jobs.bar": {}}), "changes the declared resource set")
+rejects(lambda: check_resource_set(declared, {**declared, "jobs.injected": {}}), "changes the declared resource set")
+check_identities({"jobs.foo": "123"}, {"jobs.foo": "123"})
+rejects(lambda: check_identities({"jobs.foo": "123"}, {"jobs.foo": "456"}), "replaces resource identities")
+rejects(lambda: check_identities({"jobs.foo": "123"}, {}), "replaces resource identities")
 print("Plan coverage passed")

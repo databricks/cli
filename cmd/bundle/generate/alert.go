@@ -136,11 +136,11 @@ After generation, you can deploy this alert to other targets using:
 		if err != nil {
 			return err
 		}
-		v, err = generate.PrepareResourceValue(ctx, w, "alerts", alert.Id, alert, v)
+		v, err = generate.PrepareResourceValue(ctx, w, "alerts", alert.Id, alert, v, options.preserveExisting)
 		if err != nil {
 			return err
 		}
-		v, err = options.complete("alerts", v)
+		v, err = options.complete(ctx, "alerts", v)
 		if err != nil {
 			return err
 		}
@@ -175,7 +175,7 @@ After generation, you can deploy this alert to other targets using:
 
 		// Save configuration file
 		configPath := filepath.Join(configDir, alertKey+".alert.yml")
-		saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+		saver := yamlsaver.NewPrivateSaverWithStyle(map[string]yaml.Style{
 			"display_name": yaml.DoubleQuotedStyle,
 		})
 

@@ -17,7 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-func ReadResource(ctx context.Context, client *databricks.WorkspaceClient, group, id string) (dyn.Value, string, error) {
+func ReadResource(ctx context.Context, client *databricks.WorkspaceClient, group, id string, preserveExisting bool) (dyn.Value, string, error) {
 	adapter, err := dresources.NewAdapter(dresources.SupportedResources[group], group, client)
 	if err != nil {
 		return dyn.InvalidValue, "", err
@@ -35,7 +35,7 @@ func ReadResource(ctx context.Context, client *databricks.WorkspaceClient, group
 	if err != nil {
 		return dyn.InvalidValue, "", err
 	}
-	value, err = AddResourceAccessControl(ctx, client, group, id, remote, value)
+	value, err = AddResourceAccessControl(ctx, client, group, id, remote, value, preserveExisting)
 	return value, generationResourceName(group, id, name), err
 }
 

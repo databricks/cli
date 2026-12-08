@@ -51,9 +51,9 @@ Error: if any flags in the group [preserve-existing resource] are set none of th
 >>> musterr [CLI] bundle generate genie-space --resource existing --preserve-existing
 Error: if any flags in the group [preserve-existing resource] are set none of the others can be; [preserve-existing resource] were all set
 
-=== App generation requires actual deployment env values before writing output
+=== Explicit adoption and completion require actual deployment env values before writing output
 
->>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --preserve-existing
 Loading app 'completion-app' configuration
 Error: the apps read API did not return required generation inputs: config.env[0].value or config.env[0].value_from, config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
 
@@ -61,7 +61,7 @@ Error: the apps read API did not return required generation inputs: config.env[0
 Loading app 'completion-app' configuration
 Error: --input-only-fields path "config.env[0].name" is not an input-only field of apps
 
->>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields {"config.env[0].value":"actual-authored-greeting"}
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @partial-app-inputs.json
 Loading app 'completion-app' configuration
 Error: the apps read API did not return required generation inputs: config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
 
@@ -85,9 +85,12 @@ App configuration successfully saved to resources/generated_app.app.yml
 
 >>> python3 verify.py portable
 Generated job preserves the actual authored trigger, including its input-only condition.
-Generated app preserves the command and actual authored env inputs with the requested start-state policy.
+Generated app preserves actual env inputs, Git source, and the requested start-state policy in private YAML.
 
 === Explicit adoption preserves the existing app start state
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key generated_job --input-only-fields @inputs.json --force
+Job configuration successfully saved to resources/generated_job.job.yml
 
 >>> [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json --preserve-existing --force
 Loading app 'completion-app' configuration
@@ -95,4 +98,16 @@ App configuration successfully saved to resources/generated_app.app.yml
 
 >>> python3 verify.py preserve
 Generated job preserves the actual authored trigger, including its input-only condition.
-Generated app preserves the command and actual authored env inputs with the requested start-state policy.
+Generated app preserves actual env inputs, Git source, and the requested start-state policy in private YAML.
+
+=== Portable app generation omits incomplete inline config and server defaults
+
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --force
+Loading app 'completion-app' configuration
+Warning: Omitting incomplete inline app config because the Apps read API does not return config.env values. Keep those settings in app.yml or supply their actual values with --input-only-fields. Use --preserve-existing to require a complete export.
+
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py incomplete
+Generated job preserves the actual authored trigger, including its input-only condition.
+Portable app generation leaves incomplete config in the source and omits server defaults.

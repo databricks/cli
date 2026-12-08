@@ -1,0 +1,7 @@
+{
+  "name": "Access control generation",
+  "cluster_size": "2X-Small",
+  "min_num_clusters": 1,
+  "max_num_clusters": 1,
+  "warehouse_type": "CLASSIC"
+}

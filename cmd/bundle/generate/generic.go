@@ -80,7 +80,7 @@ Example:
 			return root.ErrAlreadyPrinted
 		}
 
-		value, resourceName, err := generate.ReadResource(ctx, bundle.WorkspaceClient(ctx), group, existingID)
+		value, resourceName, err := generate.ReadResource(ctx, bundle.WorkspaceClient(ctx), group, existingID, options.preserveExisting)
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ Example:
 		if strings.ContainsAny(key, `./\[]`) {
 			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
 		}
-		value, err = options.complete(group, value)
+		value, err = options.complete(ctx, group, value)
 		if err != nil {
 			return err
 		}

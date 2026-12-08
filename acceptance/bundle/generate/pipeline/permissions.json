@@ -1,0 +1,6 @@
+{
+  "access_control_list": [
+    {"user_name": "developer@example.test", "permission_level": "IS_OWNER"},
+    {"group_name": "users", "permission_level": "CAN_VIEW"}
+  ]
+}

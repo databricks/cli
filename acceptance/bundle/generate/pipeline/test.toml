@@ -32,23 +32,6 @@ Response.Body = '''
 '''
 
 [[Server]]
-Pattern = "GET /api/2.0/permissions/pipelines/1234"
-Response.Body = '''
-{
-    "access_control_list": [
-        {
-            "user_name": "developer@example.test",
-            "all_permissions": [{"permission_level": "IS_OWNER"}]
-        },
-        {
-            "group_name": "users",
-            "all_permissions": [{"permission_level": "CAN_VIEW"}]
-        }
-    ]
-}
-'''
-
-[[Server]]
 Pattern = "GET /api/2.0/workspace/get-status"
 Response.Body = '''
 {

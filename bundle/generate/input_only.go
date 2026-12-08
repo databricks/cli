@@ -148,14 +148,7 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 		}
 	}
 	if group == "apps" {
-		entries, _ := value.Get("config").Get("env").AsSequence()
-		for index, entry := range entries {
-			text, _ := entry.Get("value").AsString()
-			reference, _ := entry.Get("value_from").AsString()
-			if text == "" && reference == "" {
-				missing = append(missing, fmt.Sprintf("config.env[%d].value or config.env[%d].value_from", index, index))
-			}
-		}
+		missing = append(missing, MissingAppEnvInputs(value)...)
 	}
 	if group == "model_provider_services" {
 		secretFields, err := missingProviderSecrets(value)
@@ -169,6 +162,19 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 		return fmt.Errorf("the %s read API did not return required generation inputs: %s; supply their actual values with --input-only-fields '{\"field.path\": value}' (or @file.json)", group, strings.Join(slices.Compact(missing), ", "))
 	}
 	return nil
+}
+
+func MissingAppEnvInputs(value dyn.Value) []string {
+	entries, _ := value.Get("config").Get("env").AsSequence()
+	var missing []string
+	for index, entry := range entries {
+		_, hasValue := entry.Get("value").AsString()
+		reference, _ := entry.Get("value_from").AsString()
+		if !hasValue && reference == "" {
+			missing = append(missing, fmt.Sprintf("config.env[%d].value or config.env[%d].value_from", index, index))
+		}
+	}
+	return missing
 }
 
 func missingProviderSecrets(value dyn.Value) ([]string, error) {

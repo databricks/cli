@@ -50,6 +50,7 @@ EnvMatrix.INPUT_CONFIG = [
   "postgres_endpoint.yml.tmpl",
   "postgres_project.yml.tmpl",
   "postgres_role.yml.tmpl",
+  "postgres_snapshot_schedule.yml.tmpl",
   "postgres_synced_table.yml.tmpl",
   "quality_monitor.yml.tmpl",
   "registered_model.yml.tmpl",

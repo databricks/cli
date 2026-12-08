@@ -126,11 +126,11 @@ After generation, you can deploy this job to other targets using:
 		if err != nil {
 			return err
 		}
-		v, err = generate.PrepareResourceValue(ctx, w, "jobs", strconv.FormatInt(jobId, 10), job, v)
+		v, err = generate.PrepareResourceValue(ctx, w, "jobs", strconv.FormatInt(jobId, 10), job, v, options.preserveExisting)
 		if err != nil {
 			return err
 		}
-		v, err = options.complete("jobs", v)
+		v, err = options.complete(ctx, "jobs", v)
 		if err != nil {
 			return err
 		}
@@ -161,7 +161,7 @@ After generation, you can deploy this job to other targets using:
 			return fmt.Errorf("failed to rename file %s. DABs uses the resource type as a sub-extension for generated content, please rename it to %s, err: %w", oldFilename, filename, err)
 		}
 
-		saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+		saver := yamlsaver.NewPrivateSaverWithStyle(map[string]yaml.Style{
 			// Including all JobSettings and nested fields which are map[string]string type
 			"spark_conf":  yaml.DoubleQuotedStyle,
 			"custom_tags": yaml.DoubleQuotedStyle,

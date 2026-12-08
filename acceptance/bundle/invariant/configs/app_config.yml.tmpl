@@ -4,7 +4,7 @@ bundle:
 resources:
   apps:
     foo:
-      name: app-config-$UNIQUE_NAME
+      name: app-$UNIQUE_NAME
       source_code_path: ./app
       config:
         command: ["flask", "--app", "app", "run"]

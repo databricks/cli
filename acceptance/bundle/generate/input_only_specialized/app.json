@@ -1,0 +1,14 @@
+{
+  "name": "completion-app",
+  "git_repository": {
+    "url": "https://github.test/fixtures/app",
+    "provider": "gitHub"
+  },
+  "git_source": {"branch": "main", "source_code_path": "app"},
+  "resources": [
+    {
+      "name": "authored-resource",
+      "secret": {"scope": "scope", "key": "key", "permission": "READ"}
+    }
+  ]
+}

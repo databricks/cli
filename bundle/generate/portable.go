@@ -12,6 +12,11 @@ func PortableResourceValue(group string, value dyn.Value) (dyn.Value, error) {
 			return current, nil
 		}
 		field := path[0].Key()
+		if group == "apps" {
+			if field == "compute_size" && current.MustString() == "MEDIUM" || field == "forward_user_access_token" && current.MustBool() {
+				return dyn.InvalidValue, dyn.ErrDrop
+			}
+		}
 		if group == "pipelines" && slices.Contains([]string{"storage", "edition", "development"}, field) {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}

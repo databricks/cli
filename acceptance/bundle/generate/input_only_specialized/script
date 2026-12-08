@@ -10,10 +10,14 @@ trace musterr $CLI bundle generate genie-space --resource existing --input-only-
 trace musterr $CLI bundle generate dashboard --resource existing --preserve-existing
 trace musterr $CLI bundle generate genie-space --resource existing --preserve-existing
 
-title "App generation requires actual deployment env values before writing output"
-trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app
+$CLI apps create --json @app.json --no-wait > LOG.setup
+$CLI apps deploy completion-app --json @app-deployment.json --no-wait >> LOG.setup
+$CLI apps get completion-app > LOG.remote
+
+title "Explicit adoption and completion require actual deployment env values before writing output"
+trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --preserve-existing
 trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields '{"config.env[0].name":"replacement"}'
-trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields '{"config.env[0].value":"actual-authored-greeting"}'
+trace musterr $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields @partial-app-inputs.json
 trace find.py --expect 0 '^(resources|src)/'
 
 job_id=$($CLI jobs create --json @job.json | jq -r .job_id)
@@ -30,6 +34,12 @@ $CLI bundle validate -o json > LOG.config
 trace python3 verify.py portable
 
 title "Explicit adoption preserves the existing app start state"
+trace $CLI bundle generate job --existing-id "$job_id" --key generated_job --input-only-fields @inputs.json --force
 trace $CLI bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json --preserve-existing --force
 $CLI bundle validate -o json > LOG.config
 trace python3 verify.py preserve
+
+title "Portable app generation omits incomplete inline config and server defaults"
+trace $CLI bundle generate app --existing-id completion-app --key generated_app --force
+$CLI bundle validate -o json > LOG.config
+trace python3 verify.py incomplete

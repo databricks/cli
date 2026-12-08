@@ -439,6 +439,10 @@ func generateAppBundle(ctx context.Context, w *databricks.WorkspaceClient, app *
 	if err != nil {
 		return "", fmt.Errorf("failed to convert app to value: %w", err)
 	}
+	v, err = generate.PortableResourceValue("apps", v)
+	if err != nil {
+		return "", fmt.Errorf("failed to make app configuration portable: %w", err)
+	}
 
 	// Check for app.yml or app.yaml and inline its contents
 	appConfigFile, err := inlineAppConfigFile(&v)
