@@ -141,8 +141,10 @@ func errorText(err error) string {
 // DATABRICKS_CLI_GO_SDK=modular builds differently.
 func TestModularCommandsMatchLegacy(t *testing.T) {
 	// PreRunE resolves credentials from the process environment, which must hold none,
-	// so that it fails the same way on every machine.
+	// so that it fails the same way on every machine. With an account host,
+	// MustWorkspaceClient, MustAccountClient and no PreRunE each give a different result.
 	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_HOST", "https://accounts.cloud.databricks.test")
 
 	legacy := buildCommands(t, "legacy")
 	modular := buildCommands(t, "modular")
