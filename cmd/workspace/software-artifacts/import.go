@@ -34,6 +34,10 @@ Omitted image details are prompted for when the terminal is interactive.
 
 Databricks Artifact Registry requires OAuth. Run databricks auth login, or set
 DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET for OAuth M2M.`,
+		Annotations: map[string]string{
+			"launch_stage":         "PUBLIC_PREVIEW",
+			"launch_stage_display": "Public Preview",
+		},
 		Args:    root.NoArgs,
 		PreRunE: root.MustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, _ []string) error {
