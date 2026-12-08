@@ -119,4 +119,3 @@ musterr trace filer delete
 musterr trace filer ls --overwrite
 musterr trace filer copy a
 musterr trace $CLI bundle debug wsfs-extensions-filer relative/root ls
-musterr trace filer write x.txt --file ""

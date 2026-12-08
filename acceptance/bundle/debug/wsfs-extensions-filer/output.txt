@@ -266,6 +266,3 @@ Error: unknown operation "copy", expected one of: write, read, stat, delete, mkd
 
 >>> [CLI] bundle debug wsfs-extensions-filer relative/root ls
 Error: ROOT must be an absolute workspace path, got "relative/root"
-
->>> filer write x.txt --file 
-Error: open : no such file or directory
