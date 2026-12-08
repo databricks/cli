@@ -1,0 +1,1 @@
+* Send `env_variables` from `databricks air run` to the Jobs API as a named environment-variables entry, so the scheduler sees them (e.g. for AI Runtime native ingress) instead of only the in-container launcher.

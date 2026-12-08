@@ -94,6 +94,41 @@ func TestBuildSubmitPayload(t *testing.T) {
 	require.Len(t, at.Deployments, 1)
 	assert.Equal(t, "/d/command.sh", at.Deployments[0].CommandPath)
 	assert.Equal(t, jobs.ComputeSpec{AcceleratorType: jobs.ComputeSpecAcceleratorTypeGpu8xH100, AcceleratorCount: 16}, at.Deployments[0].Compute)
+
+	// No env_variables: no run-level entry, no task key reference, and neither
+	// key appears in the wire form.
+	assert.Empty(t, p.EnvironmentVariables)
+	assert.Empty(t, task.EnvironmentVariablesKey)
+	payloadJSON, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.NotContains(t, string(payloadJSON), "environment_variables")
+}
+
+// TestBuildSubmitPayloadEnvVariables covers the inline env-var entry: plain
+// env_variables ride a named run-level entry that the task references, so the
+// scheduler sees them; env_vars.json only feeds the in-container launcher.
+func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
+	cfg := &runConfig{
+		ExperimentName: "exp",
+		Command:        new("x"),
+		Compute:        &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
+		EnvVariables:   map[string]string{"ENABLE_AIR_MODEL_SERVER": "true", "LOG_LEVEL": "debug"},
+	}
+
+	p := buildSubmitPayload(cfg, "/d/command.sh", "5", "", snapshotResult{}, nil)
+
+	require.Len(t, p.EnvironmentVariables, 1)
+	entry := p.EnvironmentVariables[0]
+	assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
+	require.NotNil(t, entry.Spec)
+	assert.Equal(t, cfg.EnvVariables, entry.Spec.Variables)
+	require.Len(t, p.Tasks, 1)
+	assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
+
+	// The wire entry nests the values under spec.variables.
+	entryJSON, err := json.Marshal(p.EnvironmentVariables)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"ENABLE_AIR_MODEL_SERVER":"true","LOG_LEVEL":"debug"}}}]`, string(entryJSON))
 }
 
 func TestBuildSubmitPayloadB300(t *testing.T) {
