@@ -1,6 +1,6 @@
 ---
 name: pr-checklist
-description: Checklist to run before submitting a PR
+description: Checklist to run before submitting a PR, and the rules for writing or editing its description
 ---
 
 Before submitting a PR, run these commands to match what CI checks. CI uses the full variants (not the `-q` diff-only wrappers), so `./task lint-q` alone is insufficient.
@@ -48,6 +48,22 @@ After the commands above pass, scrub the diff before pushing. The quick version:
 Follow `.github/PULL_REQUEST_TEMPLATE.md` exactly. Use its section headings (`## Changes`, `## Why`, `## Tests`) in the same order, and fill each one in. Do not invent new sections (`## Summary`, `## Test plan`, etc.), do not drop sections, and do not leave the HTML comment placeholders in the final body — replace them with real content. If a section genuinely does not apply (e.g. a docs-only change has no test steps), say so explicitly under that heading rather than removing it.
 
 **RULE: Be concise in the PR summary.** Overly verbose descriptions tend to be ignored by reviewers. Let the diff speak for itself and only describe at a high level what you have implemented/what components were touched.
+
+Aim for under 1,500 characters; over 3,000 is too long for a change one reviewer reads in one sitting. What each section holds:
+
+- **Changes**: the user-visible behavior changes (commands, flags, config fields, output), a few bullets. Internal changes get one line, not a file-by-file walk.
+- **Why**: the reason or the linked issue, in one or two sentences. Add one line for each trade-off or limit a user or reviewer must know, for example "a saved plan applies the deploy-time secret, not the plan-time one".
+- **Tests**: the test directories that cover the change and the one fact that shows it works. Don't list every test, command or CI job: CI and the Regression test report show that.
+
+A description is too long when it:
+
+- restates the diff or walks through case-by-case logic (that belongs in code comments or tests);
+- lists every test, fixture or command that was run;
+- grew a paragraph per review round;
+- carries self-review logs, review findings, coverage tables or "not covered" inventories (post them as a PR comment if a reviewer needs them);
+- promises compatibility nobody needs, such as loading files written by another CLI version.
+
+A description is wrong when a claim no longer matches the code (a removed helper, a gap that was fixed, an approach a later commit changed) or the diff has a user-visible change it doesn't mention. After every review round or fix commit, rewrite the description as a whole so it describes the PR as it is now. Never append.
 
 When using `gh pr create`, read `.github/PULL_REQUEST_TEMPLATE.md` first and base `--body` on it.
 

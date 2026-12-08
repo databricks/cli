@@ -12,6 +12,8 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 
 **RULE: Keep each PR focused on one change.** Put unrelated cleanups, fixes, refactors and dependency bumps in a separate PR.
 
+**RULE: Keep the PR description short and current.** Use only the template's `## Changes`, `## Why` and `## Tests`, and aim for under 1,500 characters. Changes: what changes for users, in a few bullets, not a walk through the files. Why: one or two sentences and the linked issue, plus one line for each decision a reviewer must agree with. Tests: which tests cover the change and what shows it works; CI and the Regression test report show the rest. Self-review notes, review-round logs and coverage tables go in a PR comment, not the description. After every review round or fix, rewrite the description so it describes the PR as it is now; never append. Details: `.agents/skills/pr-checklist/SKILL.md`.
+
 **RULE: Before adding a new helper, search the codebase for an existing one.** Common homes: `libs/` (notably `libs/cmdio/`, `libs/env/`, `libs/filer/`, `libs/dyn/`, `libs/structs/`), `acceptance/bin/` (acceptance test helpers), `internal/mocks/` (generated mocks).
 
 **RULE: Use American English spelling in code, comments, and docs (color, behavior).** API wire values such as `CANCELLED` keep their upstream spelling.
