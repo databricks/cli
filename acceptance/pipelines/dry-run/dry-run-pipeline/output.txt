@@ -13,7 +13,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][1]
 
 Update ID: [UUID][1]
 {
@@ -31,7 +31,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][2]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][2]
 
 Update ID: [UUID][2]
 {

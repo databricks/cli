@@ -8,7 +8,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle run my_pipeline -t prod
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][1]
 
 Update ID: [UUID][1]
 
@@ -28,7 +28,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle run my_pipeline -t dev
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][2]/updates/[UUID][3]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][2]/updates/[UUID][3]
 
 Update ID: [UUID][3]
 
@@ -48,7 +48,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][2]/updates/[UUID][4]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][2]/updates/[UUID][4]
 
 Update ID: [UUID][4]
 
@@ -75,7 +75,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle run my_pipeline -t dev_preset_off
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][5]/updates/[UUID][6]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][5]/updates/[UUID][6]
 
 Update ID: [UUID][6]
 
