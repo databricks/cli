@@ -217,10 +217,9 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}
 
 	// From here on the files are uploaded, so report them however the rest of the
-	// deploy turns out. Deferred rather than repeated at each of the returns below, so
-	// that a new early return cannot silently drop it. On success logDeploySummary
-	// prints this line itself, between the per-resource lines and the resource summary,
-	// and sets the flag so the defer does not print it twice.
+	// deploy turns out. After deployCore, Deploy reports them between the per-resource
+	// lines and the resource summary and sets this flag, even on failure. The defer
+	// covers earlier returns without repeating this report at each one.
 	filesReported := false
 	defer func() {
 		if !filesReported {
