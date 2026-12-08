@@ -7,10 +7,11 @@ $CLI warehouses create --name starting --cluster-size Large --max-num-clusters 1
 STARTING_ID=$(jq -r .id LOG.starting)
 $CLI warehouses stop $STARTING_ID --no-wait
 $CLI warehouses start $STARTING_ID --no-wait
+rm -f "$OUT_REQUESTS"
 
 trace $CLI warehouses list
 trace $CLI warehouses list --page-size 3
 trace $CLI warehouses list -o json
 
 title "Recorded requests"
-trace print_requests.py --get //sql/warehouses --method GET
+trace print_requests.py --get //sql/warehouses

@@ -54,7 +54,7 @@ ID                                    Name                        Size    State
 
 === Recorded requests
 
->>> print_requests.py --get //sql/warehouses --method GET
+>>> print_requests.py --get //sql/warehouses
 {
   "method": "GET",
   "path": "/api/2.0/sql/warehouses"

@@ -5,15 +5,6 @@
 
 >>> print_requests.py --get //sql/warehouses
 {
-  "method": "POST",
-  "path": "/api/2.0/sql/warehouses",
-  "body": {
-    "cluster_size": "2X-Small",
-    "max_num_clusters": 1,
-    "name": "setup"
-  }
-}
-{
   "method": "DELETE",
   "path": "/api/2.0/sql/warehouses/[UUID]"
 }

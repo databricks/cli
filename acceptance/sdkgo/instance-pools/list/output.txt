@@ -26,14 +26,6 @@
 
 >>> print_requests.py --get //instance-pools
 {
-  "method": "POST",
-  "path": "/api/2.0/instance-pools/create",
-  "body": {
-    "instance_pool_name": "created",
-    "node_type_id": "r5d.large"
-  }
-}
-{
   "method": "GET",
   "path": "/api/2.0/instance-pools/list"
 }

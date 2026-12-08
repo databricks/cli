@@ -13,12 +13,7 @@
 
 === Recorded requests
 
->>> print_requests.py --get //sql/warehouses/
-{
-  "method": "POST",
-  "path": "/api/2.0/sql/warehouses/[UUID]/stop",
-  "body": {}
-}
+>>> print_requests.py --get //sql/warehouses
 {
   "method": "POST",
   "path": "/api/2.0/sql/warehouses/[UUID]/start",
