@@ -26,9 +26,12 @@ func RemoteEtag(remoteState any) (string, error) {
 	return etag, nil
 }
 
-// recoverEtagWrite validates the remote etag before matches proves the full intended
-// payload is present. Its bounded loop re-reads only while an unmatched payload has
-// the original etag; it never retries a write with a refreshed token.
+// recoverEtagWrite checks ambiguous write failures with one initial read and at
+// most retry.MaxRetries additional reads. It adopts remote state only when its
+// etag is nonempty and matches confirms the full intended writable payload.
+// Unmatched payloads are re-read only while they retain originalEtag. Read or
+// token errors, a changed unmatched token, exhaustion, or cancellation stop
+// recovery. It never retries a write with a fresh token.
 func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr error, read func(context.Context) (T, error), matches func(T) bool) (T, bool) {
 	var zero T
 	if !isAmbiguousEtagWriteError(ctx, updateErr) {

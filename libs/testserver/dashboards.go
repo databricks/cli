@@ -53,7 +53,7 @@ func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSc
 		}
 	}
 
-	// Lakeview stores request-level catalog/schema overrides on every dataset (undocumented).
+	// Apply dataset_catalog and dataset_schema overrides to all datasets
 	if datasets, ok := dashboardContent["datasets"].([]any); ok {
 		for _, dataset := range datasets {
 			if datasetMap, ok := dataset.(map[string]any); ok {

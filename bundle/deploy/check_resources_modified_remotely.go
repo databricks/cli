@@ -53,6 +53,7 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 			diags = diags.Extend(diag.FromErr(err))
 			continue
 		}
+		// Removed resources will be destroyed; older state may not have a deployment etag.
 		for _, name := range slices.Sorted(maps.Keys(group.Resources)) {
 			path := structpath.NewPath(nil, "resources", resourceType, name)
 			key := path.String()
@@ -62,6 +63,7 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 			}
 			etag, err := adapter.DoReadEtag(ctx, baseline.ID)
 			if apierr.IsMissing(err) {
+				// Missing resources follow the normal recreate path.
 				continue
 			}
 			if err != nil {
