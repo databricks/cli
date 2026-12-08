@@ -1,7 +1,7 @@
 
 === A bare flag prints the full body without authentication
 
->>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+>>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton
 {
   "budget_policy_id": "",
   "endpoint_type": "",
@@ -12,7 +12,7 @@
 
 === Required mode keeps only serialization-required fields
 
->>> [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=required
+>>> [CLI] vector-search-endpoints create-endpoint --generate-skeleton=required
 {
   "endpoint_type": "",
   "name": ""
@@ -20,7 +20,7 @@
 
 === A nested request body does not require path arguments
 
->>> [CLI] --profile skeleton-offline entity-tag-assignments create --generate-skeleton=full
+>>> [CLI] entity-tag-assignments create --generate-skeleton=full
 {
   "entity_name": "",
   "entity_type": "",
@@ -33,7 +33,7 @@
 
 === Required mode recurses into the nested request body
 
->>> [CLI] --profile skeleton-offline entity-tag-assignments create --generate-skeleton=required
+>>> [CLI] entity-tag-assignments create --generate-skeleton=required
 {
   "entity_name": "",
   "entity_type": "",
@@ -42,16 +42,34 @@
 
 === Account commands work without an account profile
 
->>> [CLI] --profile skeleton-offline account storage create --generate-skeleton=required
+>>> [CLI] account storage create --generate-skeleton=required
 {
   "root_bucket_info": {},
   "storage_configuration_name": ""
 }
 
-=== Maps have no example keys, and output is JSON when piped
+=== Maps have no example keys
 
->>> [CLI] --profile skeleton-offline --output json instance-pools create --generate-skeleton=full
+>>> [CLI] --output json instance-pools create --generate-skeleton=full
 json.custom_tags = {};
+
+=== Recursive jobs tasks expand once before stopping
+
+>>> [CLI] jobs create --generate-skeleton
+{
+  "task_key": "",
+  "terminal_task": {}
+}
+
+=== Global logging flags still apply
+
+>>> [CLI] --debug --log-file LOG.skeleton --log-level error --log-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+>>> test -s LOG.skeleton
 
 === Unknown modes and empty modes fail
 
@@ -103,26 +121,37 @@ Global Flags:
 
 === Request inputs cannot be silently ignored
 
->>> musterr [CLI] --profile skeleton-offline jobs create --generate-skeleton --json {}
+>>> musterr [CLI] jobs create --generate-skeleton --json {}
 Error: --generate-skeleton cannot be combined with --json
 
->>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
 Error: --generate-skeleton cannot be combined with --budget-policy-id
 
->>> musterr [CLI] --profile skeleton-offline clusters create --generate-skeleton --no-wait
+>>> musterr [CLI] clusters create --generate-skeleton --no-wait
 Error: --generate-skeleton cannot be combined with --no-wait
 
->>> musterr [CLI] --profile skeleton-offline apps deploy --generate-skeleton --var key=value
+>>> musterr [CLI] apps deploy --generate-skeleton --var key=value
 Error: --generate-skeleton cannot be combined with --var
 
->>> musterr [CLI] --profile skeleton-offline pipelines create --generate-skeleton --var key=value
+>>> musterr [CLI] pipelines create --generate-skeleton --var key=value
 Error: --generate-skeleton cannot be combined with --var
 
->>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+>>> musterr [CLI] vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
 Error: --generate-skeleton cannot be combined with positional arguments
 
->>> musterr [CLI] --profile skeleton-offline --output text vector-search-endpoints create-endpoint --generate-skeleton
+>>> musterr [CLI] --output text vector-search-endpoints create-endpoint --generate-skeleton
 Error: --generate-skeleton requires --output=json; omit --output or select json
+
+=== Authentication and bundle context flags cannot be silently ignored
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --profile
+
+>>> musterr [CLI] --target prod vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --target
+
+>>> musterr [CLI] --profile skeleton-offline --target prod vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --profile, --target
 
 === Help advertises the single option beside --json
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func renderSkeletonService(t *testing.T) string {
 	tmpl := parseTemplate("service", "templates/service.go.tmpl")
 	var sb strings.Builder
 	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", svc))
-	return sb.String()
+	return testdiff.NormalizeNewlines(sb.String())
 }
 
 func TestTemplateWiresGenerateSkeleton(t *testing.T) {

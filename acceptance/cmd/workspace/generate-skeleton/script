@@ -1,33 +1,45 @@
 title "A bare flag prints the full body without authentication"
-trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+trace $CLI vector-search-endpoints create-endpoint --generate-skeleton
 
 title "Required mode keeps only serialization-required fields"
-trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=required
+trace $CLI vector-search-endpoints create-endpoint --generate-skeleton=required
 
 title "A nested request body does not require path arguments"
-trace $CLI --profile skeleton-offline entity-tag-assignments create --generate-skeleton=full
+trace $CLI entity-tag-assignments create --generate-skeleton=full
 
 title "Required mode recurses into the nested request body"
-trace $CLI --profile skeleton-offline entity-tag-assignments create --generate-skeleton=required
+trace $CLI entity-tag-assignments create --generate-skeleton=required
 
 title "Account commands work without an account profile"
-trace $CLI --profile skeleton-offline account storage create --generate-skeleton=required
+trace $CLI account storage create --generate-skeleton=required
 
-title "Maps have no example keys, and output is JSON when piped"
-trace $CLI --profile skeleton-offline --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
+title "Maps have no example keys"
+trace $CLI --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
+
+title "Recursive jobs tasks expand once before stopping"
+trace $CLI jobs create --generate-skeleton | jq '{task_key: .tasks[0].for_each_task.task.task_key, terminal_task: .tasks[0].for_each_task.task.for_each_task.task}'
+
+title "Global logging flags still apply"
+trace $CLI --debug --log-file LOG.skeleton --log-level error --log-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+trace test -s LOG.skeleton
 
 title "Unknown modes and empty modes fail"
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
 trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
 
 title "Request inputs cannot be silently ignored"
-trace musterr $CLI --profile skeleton-offline jobs create --generate-skeleton --json '{}'
-trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
-trace musterr $CLI --profile skeleton-offline clusters create --generate-skeleton --no-wait
-trace musterr $CLI --profile skeleton-offline apps deploy --generate-skeleton --var key=value
-trace musterr $CLI --profile skeleton-offline pipelines create --generate-skeleton --var key=value
-trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
-trace musterr $CLI --profile skeleton-offline --output text vector-search-endpoints create-endpoint --generate-skeleton
+trace musterr $CLI jobs create --generate-skeleton --json '{}'
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+trace musterr $CLI clusters create --generate-skeleton --no-wait
+trace musterr $CLI apps deploy --generate-skeleton --var key=value
+trace musterr $CLI pipelines create --generate-skeleton --var key=value
+trace musterr $CLI vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+trace musterr $CLI --output text vector-search-endpoints create-endpoint --generate-skeleton
+
+title "Authentication and bundle context flags cannot be silently ignored"
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+trace musterr $CLI --target prod vector-search-endpoints create-endpoint --generate-skeleton
+trace musterr $CLI --profile skeleton-offline --target prod vector-search-endpoints create-endpoint --generate-skeleton
 
 title "Help advertises the single option beside --json"
 trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --help

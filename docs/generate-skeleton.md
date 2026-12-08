@@ -23,15 +23,17 @@ path and query parameters are not added to it.
 
 Edit the placeholders before submitting the body. Strings, enums, timestamps,
 durations, and base64 data start as `""`; numbers start as `0`, and booleans as
-`false`. Arrays show one example element. Maps and recursive references use
-`{}` because no fixed keys or finite expansion are available. Arbitrary JSON
-values use `null`. Object keys are sorted for stable output.
+`false`. Arrays show one example element. Maps use `{}` because they have no
+fixed keys. Recursive types expand twice along each branch, then stop at an
+empty object or array. Arbitrary JSON values use `null`. Object keys are sorted
+for stable output.
 
 Do not combine skeleton generation with positional arguments or command-specific
 input flags such as `--json`, `--no-wait`, an inherited service flag like `--var`,
-or a request-field flag: those inputs would otherwise be ignored. Output is always
-JSON. Omit `--output`, or explicitly select `--output json`; `--output text` is an
-error.
+or a request-field flag: those inputs would otherwise be ignored. Authentication
+and bundle context flags such as `--profile` and `--target` are also rejected.
+Global logging flags still apply. Output is always JSON. Omit `--output`, or
+explicitly select `--output json`; `--output text` is an error.
 
 This option generates API request bodies, not bundle configuration or a complete
 JSON schema. A skeleton is not a ready-to-submit request.

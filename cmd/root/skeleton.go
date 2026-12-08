@@ -11,7 +11,10 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/cli/libs/structs/structwalk"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -36,9 +39,16 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 			var conflicts []string
 			globalFlags := cmd.Root().PersistentFlags()
 			cmd.Flags().VisitAll(func(flag *pflag.Flag) {
-				if flag.Changed && flag.Name != flagGenerateSkeleton && globalFlags.Lookup(flag.Name) != flag {
-					conflicts = append(conflicts, "--"+flag.Name)
+				if !flag.Changed || flag.Name == flagGenerateSkeleton {
+					return
 				}
+				if globalFlags.Lookup(flag.Name) == flag {
+					switch flag.Name {
+					case "debug", "log-file", "log-level", "log-format", "output":
+						return
+					}
+				}
+				conflicts = append(conflicts, "--"+flag.Name)
 			})
 			slices.Sort(conflicts)
 			if len(conflicts) != 0 {
@@ -71,7 +81,10 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 		if mode == "" {
 			return apiCall(cmd, args)
 		}
-		skeleton := jsonSkeleton(reflect.TypeFor[T](), mode == "required", map[reflect.Type]bool{})
+		skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required")
+		if err != nil {
+			return err
+		}
 		out, err := json.Marshal(skeleton)
 		if err != nil {
 			return err
@@ -80,56 +93,66 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	}
 }
 
-func jsonSkeleton(typ reflect.Type, requiredOnly bool, seen map[reflect.Type]bool) any {
-	switch typ.Kind() {
-	case reflect.Pointer:
-		return jsonSkeleton(typ.Elem(), requiredOnly, seen)
-	case reflect.Struct:
-		switch typ {
-		case reflect.TypeFor[time.Time](), reflect.TypeFor[sdktime.Time](),
-			reflect.TypeFor[duration.Duration](), reflect.TypeFor[fieldmask.FieldMask]():
-			return ""
-		}
-		if seen[typ] {
-			return map[string]any{}
-		}
-		seen[typ] = true
-		defer delete(seen, typ)
-		obj := map[string]any{}
-		for field := range typ.Fields() {
-			if !field.IsExported() {
-				continue
+func jsonSkeleton(typ reflect.Type, requiredOnly bool) (any, error) {
+	var skeleton any
+	containers := map[*structpath.PatternNode]any{}
+	err := structwalk.WalkType(typ, func(path *structpath.PatternNode, typ reflect.Type, field *reflect.StructField) bool {
+		if field != nil {
+			if structaccess.IsFlattenedEmbed(*field) {
+				return true
 			}
 			tag := structtag.JSONTag(field.Tag.Get("json"))
-			name := tag.Name()
-			if name == "-" || requiredOnly && (tag.OmitEmpty() || tag.OmitZero()) {
-				continue
+			if requiredOnly && (tag.OmitEmpty() || tag.OmitZero()) {
+				return false
 			}
-			if name == "" {
-				name = field.Name
+		}
+		for typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		var value any
+		var descend bool
+		switch typ.Kind() {
+		case reflect.Struct:
+			switch typ {
+			case reflect.TypeFor[time.Time](), reflect.TypeFor[sdktime.Time](),
+				reflect.TypeFor[duration.Duration](), reflect.TypeFor[fieldmask.FieldMask]():
+				value = ""
+			default:
+				value = map[string]any{}
+				descend = true
 			}
-			obj[name] = jsonSkeleton(field.Type, requiredOnly, seen)
+		case reflect.Slice, reflect.Array:
+			if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
+				value = ""
+			} else {
+				examples := make([]any, 0, 1)
+				value = &examples
+				descend = true
+			}
+		case reflect.Map:
+			value = map[string]any{}
+		case reflect.String:
+			value = ""
+		case reflect.Bool:
+			value = false
+		case reflect.Float32, reflect.Float64,
+			reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			value = 0
+		default:
+			value = nil
 		}
-		return obj
-	case reflect.Slice:
-		if typ.Elem().Kind() == reflect.Uint8 {
-			return ""
+		if path == nil {
+			skeleton = value
+		} else if path.BracketStar() {
+			parent := containers[path.Parent()].(*[]any)
+			*parent = append(*parent, value)
+		} else {
+			name, _ := path.StringKey()
+			containers[path.Parent()].(map[string]any)[name] = value
 		}
-		return []any{jsonSkeleton(typ.Elem(), requiredOnly, seen)}
-	case reflect.Array:
-		return []any{jsonSkeleton(typ.Elem(), requiredOnly, seen)}
-	case reflect.Map:
-		return map[string]any{}
-	case reflect.String:
-		return ""
-	case reflect.Bool:
-		return false
-	case reflect.Float32, reflect.Float64:
-		return 0.0
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return 0
-	default:
-		return nil
-	}
+		containers[path] = value
+		return descend
+	})
+	return skeleton, err
 }

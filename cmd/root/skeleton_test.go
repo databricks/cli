@@ -17,40 +17,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func skeletonValue(value any, requiredOnly bool) any {
-	return jsonSkeleton(reflect.TypeOf(value), requiredOnly, map[reflect.Type]bool{})
-}
-
-// skeletonJSON builds the full skeleton for the type of v and marshals it,
-// mirroring what --generate-skeleton prints. Comparing the JSON keeps the
-// assertions close to the observed behavior and avoids fighting type-aware lints
-// on any values.
-func skeletonJSON(t *testing.T, value any) string {
+func skeletonJSON(t *testing.T, value any, requiredOnly bool) string {
 	t.Helper()
-	raw, err := json.Marshal(skeletonValue(value, false))
+	skeleton, err := jsonSkeleton(reflect.TypeOf(value), requiredOnly)
+	require.NoError(t, err)
+	raw, err := json.Marshal(skeleton)
 	require.NoError(t, err)
 	return string(raw)
 }
 
 func TestJSONSkeletonPrimitives(t *testing.T) {
-	assert.Equal(t, `""`, skeletonJSON(t, ""))
-	assert.Equal(t, `false`, skeletonJSON(t, false))
-	assert.Equal(t, `0`, skeletonJSON(t, int64(0)))
-	assert.Equal(t, `0`, skeletonJSON(t, float64(0)))
+	assert.Equal(t, `""`, skeletonJSON(t, "", false))
+	assert.Equal(t, `false`, skeletonJSON(t, false, false))
+	assert.Equal(t, `0`, skeletonJSON(t, int64(0), false))
+	assert.Equal(t, `0`, skeletonJSON(t, float64(0), false))
 }
 
 func TestJSONSkeletonPointerIsDereferenced(t *testing.T) {
 	var pointer *string
-	assert.Equal(t, `""`, skeletonJSON(t, pointer))
+	assert.Equal(t, `""`, skeletonJSON(t, pointer, false))
 }
 
 func TestJSONSkeletonSliceShowsOneElement(t *testing.T) {
-	assert.Equal(t, `[""]`, skeletonJSON(t, []string(nil)))
+	assert.Equal(t, `[""]`, skeletonJSON(t, []string(nil), false))
 }
 
 func TestJSONSkeletonMapIsEmptyObject(t *testing.T) {
 	// Maps have no fixed keys, so the shape is an empty object.
-	assert.Equal(t, `{}`, skeletonJSON(t, map[string]string(nil)))
+	assert.Equal(t, `{}`, skeletonJSON(t, map[string]string(nil), false))
 }
 
 func TestJSONSkeletonScalarWrapperTypesAreEmptyString(t *testing.T) {
@@ -77,10 +71,14 @@ func TestJSONSkeletonScalarWrapperTypesAreEmptyString(t *testing.T) {
 			name: "sdk fieldmask.FieldMask",
 			val:  fieldmask.FieldMask{},
 		},
+		{
+			name: "sdk timestamp pointer",
+			val:  (*sdktime.Time)(nil),
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			assert.Equal(t, `""`, skeletonJSON(t, testCase.val))
+			assert.Equal(t, `""`, skeletonJSON(t, testCase.val, false))
 		})
 	}
 }
@@ -100,14 +98,7 @@ func TestJSONSkeletonStructUsesJSONTags(t *testing.T) {
 		Force    []string `json:"-"`
 	}
 
-	want := map[string]any{
-		"renamed":  "",
-		"Untagged": "",
-		"omit_tag": "",
-		"nested":   map[string]any{"value": ""},
-		"items":    []any{map[string]any{"value": ""}},
-	}
-	assert.Equal(t, want, skeletonValue(req{}, false))
+	assert.JSONEq(t, `{"renamed":"","Untagged":"","omit_tag":"","nested":{"value":""},"items":[{"value":""}]}`, skeletonJSON(t, req{}, false))
 }
 
 func TestJSONSkeletonRequiredOnlyDropsOmitempty(t *testing.T) {
@@ -125,11 +116,7 @@ func TestJSONSkeletonRequiredOnlyDropsOmitempty(t *testing.T) {
 		OptNested inner `json:"opt_nested,omitempty"`
 	}
 
-	want := map[string]any{
-		"required": "",
-		"nested":   map[string]any{"req": ""},
-	}
-	assert.Equal(t, want, skeletonValue(req{}, true))
+	assert.JSONEq(t, `{"required":"","nested":{"req":""}}`, skeletonJSON(t, req{}, true))
 }
 
 func TestJSONSkeletonRequiredOnlyRecursesThroughSlices(t *testing.T) {
@@ -141,14 +128,13 @@ func TestJSONSkeletonRequiredOnlyRecursesThroughSlices(t *testing.T) {
 		Items []elem `json:"items"`
 	}
 
-	want := map[string]any{"items": []any{map[string]any{"key": ""}}}
-	assert.Equal(t, want, skeletonValue(req{}, true))
+	assert.JSONEq(t, `{"items":[{"key":""}]}`, skeletonJSON(t, req{}, true))
 }
 
 func TestJSONSkeletonBytesAndArrays(t *testing.T) {
-	assert.Equal(t, `""`, skeletonJSON(t, []byte(nil)))
-	assert.Equal(t, `[0]`, skeletonJSON(t, [1]byte{}))
-	assert.Equal(t, `[""]`, skeletonJSON(t, [1]string{}))
+	assert.Equal(t, `""`, skeletonJSON(t, []byte(nil), false))
+	assert.Equal(t, `[0]`, skeletonJSON(t, [1]byte{}, false))
+	assert.Equal(t, `[""]`, skeletonJSON(t, [1]string{}, false))
 }
 
 func TestJSONSkeletonExpandsSiblingTypes(t *testing.T) {
@@ -160,24 +146,47 @@ func TestJSONSkeletonExpandsSiblingTypes(t *testing.T) {
 		Second child  `json:"second"`
 		Any    any    `json:"any"`
 	}
-	assert.JSONEq(t, `{"first":{"name":""},"second":{"name":""},"any":null}`, skeletonJSON(t, body{}))
+	assert.JSONEq(t, `{"first":{"name":""},"second":{"name":""},"any":null}`, skeletonJSON(t, body{}, false))
 }
 
 func TestJSONSkeletonRecursiveTypeTerminates(t *testing.T) {
-	// A self-referential type would recurse forever without the seen guard; the
-	// back-edge collapses to an empty object.
 	type node struct {
 		Name  string  `json:"name"`
 		Child *node   `json:"child"`
 		Kids  []*node `json:"kids"`
 	}
 
-	want := map[string]any{
-		"name":  "",
-		"child": map[string]any{},
-		"kids":  []any{map[string]any{}},
+	want := `{"name":"","child":{"name":"","child":{},"kids":[{}]},"kids":[{"name":"","child":{},"kids":[{}]}]}`
+	assert.JSONEq(t, want, skeletonJSON(t, node{}, false))
+}
+
+func TestJSONSkeletonRecursiveSliceTerminates(t *testing.T) {
+	type recursive []recursive
+	assert.JSONEq(t, `[[[]]]`, skeletonJSON(t, recursive{}, false))
+}
+
+func TestJSONSkeletonEmbeddedFields(t *testing.T) {
+	type Fields struct {
+		Required string `json:"required"`
+		Optional string `json:"optional,omitempty"`
 	}
-	assert.Equal(t, want, skeletonValue(node{}, false))
+	type PointerFields struct {
+		Pointer string `json:"pointer"`
+	}
+	type TaggedFields struct {
+		Tagged string `json:"tagged"`
+	}
+	type Label string
+	type body struct {
+		Before string `json:"before"`
+		Fields `json:",omitempty"`
+		*PointerFields
+		TaggedFields `json:"named,omitempty"`
+		Label
+		After string `json:"after"`
+	}
+	assert.JSONEq(t, `{"before":"","required":"","optional":"","pointer":"","named":{"tagged":""},"Label":"","after":""}`, skeletonJSON(t, body{}, false))
+	assert.JSONEq(t, `{"before":"","required":"","pointer":"","Label":"","after":""}`, skeletonJSON(t, body{}, true))
 }
 
 // requestBody is a stand-in request struct for the flag-wiring tests.
