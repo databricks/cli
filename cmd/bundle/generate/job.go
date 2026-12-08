@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
@@ -83,6 +82,14 @@ After generation, you can deploy this job to other targets using:
 			return err
 		}
 
+		jobKey := cmd.Flag("key").Value.String()
+		if jobKey == "" {
+			jobKey, err = resourceKeyFromName(job.Settings.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		var opts []generate.DownloaderOption
 		if downloadSparkPythonFiles {
 			opts = append(opts, generate.WithSparkPythonFiles())
@@ -108,11 +115,6 @@ After generation, you can deploy this job to other targets using:
 		v, err := generate.ConvertJobToValue(job)
 		if err != nil {
 			return err
-		}
-
-		jobKey := cmd.Flag("key").Value.String()
-		if jobKey == "" {
-			jobKey = textutil.NormalizeString(job.Settings.Name)
 		}
 
 		result := map[string]dyn.Value{
