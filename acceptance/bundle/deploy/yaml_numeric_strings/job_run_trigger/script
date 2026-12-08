@@ -13,6 +13,7 @@ title "same config, newer CLI"
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.job_runs.my_run
 
+# The stored values are unchanged, so the run does not fire again.
 trace $CLI bundle deploy
 read_id.py my_run > /dev/null
 trace print_requests.py //jobs/run-now

@@ -1,1 +1,0 @@
-Badness = "A variable interpolated into root_path keeps its text since #7814, so the root and the state path move: on a fresh checkout no state is found at the new root, the job is created a second time and the deployment under the old root is orphaned."

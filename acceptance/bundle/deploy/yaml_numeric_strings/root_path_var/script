@@ -9,6 +9,13 @@ rm -rf .databricks
 trace $CLI bundle summary -o json | jq .workspace.root_path
 trace $CLI bundle plan
 
+# The root is unchanged, so the state is found and nothing is created again.
 trace $CLI bundle deploy
-trace $CLI jobs list -o json | jq -r '.[].settings.name'
-trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle/root-path-var" -o json | jq -c '.[] | .path'
+trace print_requests.py //jobs/reset | jq -c '.body.new_settings.deployment | {metadata_file_path}'
+
+# The root is unchanged, so no second root appears.
+trace $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle/root-path-var" -o json | jq -c '.[] | .path'
+
+title "a later fresh checkout finds the moved state"
+rm -rf .databricks
+trace $CLI bundle plan
