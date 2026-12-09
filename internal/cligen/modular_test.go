@@ -83,9 +83,17 @@ func TestStringPointer(t *testing.T) {
 	assert.Equal(t, "&item.Name", stringPointer("item", value))
 }
 
+// testServiceWithLegacyGet is testService whose name prompt reads a nested name, which
+// leaves the get command without a modular plan.
+func testServiceWithLegacyGet(methods ...*MethodJSON) *ServiceJSON {
+	s := testService(methods...)
+	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+	return s
+}
+
 func TestPlanModularGroups(t *testing.T) {
 	create, list, get := createWidgetWithoutTimestamp(), listWidgets(), getWidget()
-	s := testService(create, list, get)
+	s := testServiceWithLegacyGet(create, list, get)
 
 	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
 		testPlanner(), map[string]bool{"widgets": true}, serviceTemplate())
@@ -125,8 +133,8 @@ func TestPlanModularGroups(t *testing.T) {
 		Item:     "widgets.Widget",
 	}, list.Modular.List)
 
-	// The get command's name prompt has no name and id fields, so it stays legacy, and
-	// still gets its modular override hooks.
+	// The get command's name prompt reads a nested name, so it stays legacy, and still
+	// gets its modular override hooks.
 	assert.Nil(t, get.Modular)
 	assert.Equal(t, "widgets.GetWidgetRequest", get.ModularRequest)
 
@@ -171,7 +179,7 @@ func renderService(
 // renderWidgets renders the create, list and get commands of the widgets service for
 // groups.
 func renderWidgets(t *testing.T, groups map[string]bool) string {
-	s := testService(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
+	s := testServiceWithLegacyGet(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
 	return renderService(t, s, testPlanner(), groups)
 }
 

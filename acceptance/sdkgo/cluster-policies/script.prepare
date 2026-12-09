@@ -7,3 +7,13 @@ cluster_policy_fields() {
 cluster_policy_ids() {
     jq -c '[.[].policy_id]'
 }
+
+# trace_fails_on_modular traces a command of a known difference that fails on the modular
+# SDK and succeeds on the legacy one, asserting each outcome.
+trace_fails_on_modular() {
+    if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
+        trace musterr "$@"
+    else
+        trace "$@"
+    fi
+}
