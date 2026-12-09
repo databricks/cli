@@ -32,6 +32,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-[UNI
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.volumes.grants_volume.grants
+    revoke WRITE_VOLUME from deco-test-user@databricks.com
 Updated volumes.grants_volume.grants
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 2 unchanged

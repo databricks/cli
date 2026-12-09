@@ -157,17 +157,22 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 // be confusing to explain wrt permissions. Deleting the resource is a state-only
 // cleanup (see PlanEntry.StateOnly).
 
-func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege, addOnly bool) ([]catalog.PermissionsChange, bool) {
+func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege, addOnly bool) ([]catalog.PermissionsChange, []catalog.PrivilegeAssignment) {
 	changes := make([]catalog.PermissionsChange, 0, len(desiredAssignments)+len(remote))
-	revokes := false
+	var revocations []catalog.PrivilegeAssignment
 	desiredPrincipals := make(map[string]struct{}, len(desiredAssignments))
 	for _, ga := range desiredAssignments {
 		desiredPrincipals[ga.Principal] = struct{}{}
-		var remove []catalog.Privilege
+		var remove, revoked []catalog.Privilege
 		if !addOnly {
-			var losesPrivileges bool
-			remove, losesPrivileges = grantRemovals(ga.Privileges, remote[ga.Principal])
-			revokes = revokes || losesPrivileges
+			remove, revoked = grantRemovals(ga.Privileges, remote[ga.Principal])
+		}
+		if len(revoked) > 0 {
+			revocations = append(revocations, catalog.PrivilegeAssignment{
+				Principal:       ga.Principal,
+				Privileges:      revoked,
+				ForceSendFields: nil,
+			})
 		}
 		changes = append(changes, catalog.PermissionsChange{
 			Principal:       ga.Principal,
@@ -177,7 +182,7 @@ func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote 
 		})
 	}
 	if addOnly {
-		return changes, false
+		return changes, nil
 	}
 
 	// Principals present remotely but no longer desired: revoke everything.
@@ -189,8 +194,14 @@ func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote 
 	}
 	slices.Sort(removedPrincipals)
 	for _, principal := range removedPrincipals {
-		remove, losesPrivileges := grantRemovals(nil, remote[principal])
-		revokes = revokes || losesPrivileges
+		remove, revoked := grantRemovals(nil, remote[principal])
+		if len(revoked) > 0 {
+			revocations = append(revocations, catalog.PrivilegeAssignment{
+				Principal:       principal,
+				Privileges:      revoked,
+				ForceSendFields: nil,
+			})
+		}
 		changes = append(changes, catalog.PermissionsChange{
 			Principal:       principal,
 			Add:             nil,
@@ -198,7 +209,10 @@ func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote 
 			ForceSendFields: nil,
 		})
 	}
-	return changes, revokes
+	slices.SortFunc(revocations, func(left, right catalog.PrivilegeAssignment) int {
+		return strings.Compare(left.Principal, right.Principal)
+	})
+	return changes, revocations
 }
 
 // grantRemovals returns the privileges to revoke for a principal so the backend
@@ -207,20 +221,20 @@ func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote 
 // no-longer-wanted excluded privileges are revoked. Otherwise ALL_PRIVILEGES is
 // removed to clear everything it implies, plus the excluded privileges by name
 // because ALL_PRIVILEGES does not imply them and its removal would leave them behind.
-// The boolean reports net privilege loss after the request re-adds desired privileges.
-func grantRemovals(desired, remotePrivileges []catalog.Privilege) ([]catalog.Privilege, bool) {
+// The second slice reports net privilege loss after the request re-adds desired privileges.
+func grantRemovals(desired, remotePrivileges []catalog.Privilege) ([]catalog.Privilege, []catalog.Privilege) {
 	remove := revokedExcludedPrivileges(desired, remotePrivileges)
-	revokes := len(remove) > 0
 	if slices.Contains(desired, catalog.PrivilegeAllPrivileges) {
-		return remove, revokes
+		return remove, remove
 	}
+	var revoked []catalog.Privilege
 	for _, privilege := range remotePrivileges {
 		if !slices.Contains(desired, privilege) {
-			revokes = true
-			break
+			revoked = append(revoked, privilege)
 		}
 	}
-	return append([]catalog.Privilege{catalog.PrivilegeAllPrivileges}, remove...), revokes
+	slices.Sort(revoked)
+	return append([]catalog.Privilege{catalog.PrivilegeAllPrivileges}, remove...), revoked
 }
 
 // revokedExcludedPrivileges returns the privileges not implied by ALL_PRIVILEGES
@@ -256,26 +270,26 @@ func remoteGrantPrivileges(entry *PlanEntry) map[string][]catalog.Privilege {
 	return result
 }
 
-// GrantsHaveRevocations reports whether applying the plan removes any existing privilege.
+// GrantsRevocations returns the existing privileges each principal loses when applying the plan.
 // It accepts both typed remote state and the untyped state decoded from a saved plan.
-func GrantsHaveRevocations(entry *PlanEntry) (bool, error) {
+func GrantsRevocations(entry *PlanEntry) ([]catalog.PrivilegeAssignment, error) {
 	var desired GrantsState
 	if err := json.Unmarshal(entry.NewState.Value, &desired); err != nil {
-		return false, fmt.Errorf("reading desired grants for approval: %w", err)
+		return nil, fmt.Errorf("reading desired grants for approval: %w", err)
 	}
 	remoteJSON, err := json.Marshal(entry.RemoteState)
 	if err != nil {
-		return false, fmt.Errorf("encoding remote grants for approval: %w", err)
+		return nil, fmt.Errorf("encoding remote grants for approval: %w", err)
 	}
 	var remote GrantsState
 	if err := json.Unmarshal(remoteJSON, &remote); err != nil {
-		return false, fmt.Errorf("reading remote grants for approval: %w", err)
+		return nil, fmt.Errorf("reading remote grants for approval: %w", err)
 	}
 
 	remoteEntry := *entry
 	remoteEntry.RemoteState = &remote
-	_, revokes := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry), entry.AddOnly)
-	return revokes, nil
+	_, revocations := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry), entry.AddOnly)
+	return revocations, nil
 }
 
 func (r *ResourceGrants) listGrants(ctx context.Context, securableType, fullName string) ([]catalog.PrivilegeAssignment, error) {

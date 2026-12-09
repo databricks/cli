@@ -17,6 +17,7 @@ json.privilege_assignments[].privileges[] = "MANAGE";
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke MANAGE from deco-test-user@databricks.com
 
 >>> [CLI] grants get schema main.schema_remove_principal_manage_[UNIQUE_NAME]
 json.privilege_assignments[].principal = "[USERNAME]";

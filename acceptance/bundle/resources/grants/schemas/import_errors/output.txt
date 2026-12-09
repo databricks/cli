@@ -209,6 +209,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-erro
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
 Error: the deployment requires revoking existing grants, but the current console does not support prompting.
 To proceed, use --auto-approve after reviewing the plan above.
 
@@ -248,6 +252,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-erro
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
 Updated schemas.grants_schema.grants
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged

@@ -99,7 +99,11 @@ title "Retry still requires consent before permission or history writes"
 trace $CLI bundle plan
 $CLI bundle plan -o json > plan.json
 trace plan_filter.py resources.schemas.grants_schema.grants < plan.json
-trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace musterr $CLI bundle deploy $(readplanarg plan.json) 2>&1 | contains.py \
+    "revoke CREATE_FUNCTION from $CURRENT_USER_NAME" \
+    "revoke CREATE_TABLE from $CURRENT_USER_NAME" \
+    "!revoke USE_SCHEMA" \
+    "!revoke ALL_PRIVILEGES"
 trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
