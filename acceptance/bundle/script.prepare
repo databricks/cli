@@ -18,3 +18,9 @@ feature_spec_setup() {
     trap feature_spec_cleanup EXIT
     envsubst < databricks.yml.tmpl > databricks.yml
 }
+
+# Prints, for each recorded deploy, how it decided whether to record deployment history and the
+# history calls that failed.
+deployment_history_outcome() {
+    jq 'select(.path? == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event // empty | {deployment_history_check, deployment_history_errors}' "$OUT_REQUESTS"
+}

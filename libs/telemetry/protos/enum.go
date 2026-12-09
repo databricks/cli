@@ -65,3 +65,73 @@ const (
 	GitPackSize5GBTo20GB         GitPackSizeBucket = "PACK_5_GB_TO_20_GB"
 	GitPackSizeOver20GB          GitPackSizeBucket = "PACK_OVER_20_GB"
 )
+
+// DeploymentHistoryCheck is the outcome of deciding whether a deploy records deployment history.
+type DeploymentHistoryCheck string
+
+const (
+	DeploymentHistoryCheckUnspecified        DeploymentHistoryCheck = "TYPE_UNSPECIFIED"
+	DeploymentHistoryCheckEnrolled           DeploymentHistoryCheck = "ENROLLED"
+	DeploymentHistoryCheckNotEnrolled        DeploymentHistoryCheck = "NOT_ENROLLED"
+	DeploymentHistoryCheckNotInPreview       DeploymentHistoryCheck = "NOT_IN_PREVIEW"
+	DeploymentHistoryCheckDMSNotAvailable    DeploymentHistoryCheck = "DMS_NOT_AVAILABLE"
+	DeploymentHistoryCheckError              DeploymentHistoryCheck = "ERROR"
+	DeploymentHistoryCheckTimeout            DeploymentHistoryCheck = "TIMEOUT"
+	DeploymentHistoryCheckSkippedExplicitOn  DeploymentHistoryCheck = "SKIPPED_EXPLICIT_ON"
+	DeploymentHistoryCheckSkippedExplicitOff DeploymentHistoryCheck = "SKIPPED_EXPLICIT_OFF"
+	DeploymentHistoryCheckNotApplicable      DeploymentHistoryCheck = "NOT_APPLICABLE"
+)
+
+// DeploymentHistoryOperation is the deployment history service call that failed.
+type DeploymentHistoryOperation string
+
+const (
+	DeploymentHistoryOperationUnspecified      DeploymentHistoryOperation = "TYPE_UNSPECIFIED"
+	DeploymentHistoryOperationCheckEnrollments DeploymentHistoryOperation = "CHECK_ENROLLMENTS"
+	DeploymentHistoryOperationGetDeployment    DeploymentHistoryOperation = "GET_DEPLOYMENT"
+	DeploymentHistoryOperationCreateDeployment DeploymentHistoryOperation = "CREATE_DEPLOYMENT"
+	DeploymentHistoryOperationUpdateDeployment DeploymentHistoryOperation = "UPDATE_DEPLOYMENT"
+	DeploymentHistoryOperationCreateVersion    DeploymentHistoryOperation = "CREATE_VERSION"
+	DeploymentHistoryOperationRecordOperation  DeploymentHistoryOperation = "RECORD_OPERATION"
+	DeploymentHistoryOperationCompleteVersion  DeploymentHistoryOperation = "COMPLETE_VERSION"
+)
+
+// DeploymentHistoryErrorCode is the API error code of a failed deployment history call, or the
+// client-side class of the failure when the call got no API error.
+type DeploymentHistoryErrorCode string
+
+const (
+	DeploymentHistoryErrorCodeUnspecified DeploymentHistoryErrorCode = "TYPE_UNSPECIFIED"
+	DeploymentHistoryErrorCodeOtherAPI    DeploymentHistoryErrorCode = "OTHER_API_ERROR"
+	DeploymentHistoryErrorCodeTimeout     DeploymentHistoryErrorCode = "CLIENT_TIMEOUT"
+	DeploymentHistoryErrorCodeCanceled    DeploymentHistoryErrorCode = "CLIENT_CANCELED"
+	DeploymentHistoryErrorCodeTransport   DeploymentHistoryErrorCode = "TRANSPORT_ERROR"
+	DeploymentHistoryErrorCodeClient      DeploymentHistoryErrorCode = "CLIENT_ERROR"
+)
+
+// DeploymentHistoryAPIErrorCodes are the API error codes DeploymentHistoryErrorCode names. Any
+// other code is sent as OTHER_API_ERROR.
+var DeploymentHistoryAPIErrorCodes = []DeploymentHistoryErrorCode{
+	"BAD_REQUEST",
+	"INVALID_PARAMETER_VALUE",
+	"INVALID_STATE",
+	"MALFORMED_REQUEST",
+	"UNAUTHENTICATED",
+	"PERMISSION_DENIED",
+	"NOT_FOUND",
+	"RESOURCE_DOES_NOT_EXIST",
+	"ALREADY_EXISTS",
+	"RESOURCE_ALREADY_EXISTS",
+	"RESOURCE_CONFLICT",
+	"ABORTED",
+	"RESOURCE_EXHAUSTED",
+	"RESOURCE_LIMIT_EXCEEDED",
+	"REQUEST_LIMIT_EXCEEDED",
+	"CANCELLED",
+	"INTERNAL_ERROR",
+	"NOT_IMPLEMENTED",
+	"TEMPORARILY_UNAVAILABLE",
+	"DEADLINE_EXCEEDED",
+	"DATA_LOSS",
+	"UNKNOWN",
+}

@@ -577,6 +577,11 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 		}
 	}
 
+	historyCheck := b.Metrics.DeploymentHistoryCheck
+	if historyCheck == "" {
+		historyCheck = protos.DeploymentHistoryCheckNotApplicable
+	}
+
 	telemetry.Log(ctx, protos.DatabricksCliLog{
 		BundleDeployEvent: &protos.BundleDeployEvent{
 			BundleUuid:   bundleUuid,
@@ -604,6 +609,9 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 
 			ResourcesMetadata: collectResourcesMetadata(ctx, b),
 			DeploymentHistory: deploymentHistory,
+
+			DeploymentHistoryCheck:  historyCheck,
+			DeploymentHistoryErrors: b.DeploymentBundle.StateDB.HistoryFailures.Entries(),
 
 			Pydabs: pydabsSection,
 

@@ -7,6 +7,12 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-enrolled-[UNIQ
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> deployment_history_outcome
+{
+  "deployment_history_check": "ENROLLED",
+  "deployment_history_errors": null
+}
+
 >>> print_requests.py --dms //api/2.0/bundle --get
 {
   "method": "GET",

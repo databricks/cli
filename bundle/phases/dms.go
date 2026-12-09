@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -95,6 +96,7 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 			})
 		})
 		if err != nil {
+			recordHistoryFailure(b, protos.DeploymentHistoryOperationUpdateDeployment, err)
 			return fmt.Errorf("failed to update deployment: %w", err)
 		}
 	}
@@ -216,6 +218,7 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
 			return deploymentID, nil
 		}
+		recordHistoryFailure(b, protos.DeploymentHistoryOperationCreateDeployment, err)
 		return "", fmt.Errorf("failed to create deployment: %w", err)
 	}
 	deploymentID, err := dms.DeploymentIDFromName(created.Name)
@@ -250,9 +253,17 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 		},
 	})
 	if err != nil {
+		recordHistoryFailure(b, protos.DeploymentHistoryOperationCreateVersion, err)
 		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
 	return version, nil
+}
+
+// recordHistoryFailure notes a failed history call for deploy telemetry. Such a failure fails the
+// deploy only when the resource state lives in the service.
+func recordHistoryFailure(b *bundle.Bundle, op protos.DeploymentHistoryOperation, err error) {
+	db := &b.DeploymentBundle.StateDB
+	db.HistoryFailures.Record(op, err, db.IsDeploymentMetadataService())
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted

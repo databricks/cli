@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,10 +70,15 @@ func TestBufferFailsOnOversizedState(t *testing.T) {
 	// and the next plan would create it again.
 	s := queued()
 	s.stats.StagedOperationCount = 1
+	s.failures = &Failures{}
 
 	s.RecordOperation(t.Context(), "resources.jobs.foo", false, "id-1", json.RawMessage(strings.Repeat("x", maxStateSize+1)))
 
 	assert.ErrorContains(t, s.Err(), "exceeds the 65536 byte limit")
+	failures := s.failures.Entries()
+	require.Len(t, failures, 1)
+	assert.Equal(t, protos.DeploymentHistoryOperationRecordOperation, failures[0].Operation)
+	assert.True(t, failures[0].Fatal, "a failed upload fails a deploy whose state lives in the service")
 	assert.Empty(t, s.queue)
 	assert.Empty(t, s.pending)
 	assert.Equal(t, 1, s.Stats().OperationRecordingFailureCount)
@@ -173,7 +179,10 @@ func TestHistoryDrainCancelsStalledWriter(t *testing.T) {
 func TestBestEffortBufferKeepsRecordingAfterError(t *testing.T) {
 	b := queued()
 	b.bestEffort = true
+	b.failures = &Failures{}
 	b.RecordOperation(t.Context(), "resources.jobs.foo", false, "id-1", json.RawMessage(strings.Repeat("x", maxStateSize+1)))
+	require.Len(t, b.failures.Entries(), 1)
+	assert.False(t, b.failures.Entries()[0].Fatal)
 	b.RecordOperation(t.Context(), "resources.jobs.bar", false, "id-2", json.RawMessage(`{}`))
 	b.RecordFailure("resources.jobs.bar", "id-2", nil, errors.New("apply failed"))
 	assert.ErrorContains(t, b.Err(), "exceeds")

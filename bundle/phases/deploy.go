@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -166,6 +167,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	defer func() {
 		if b.DeploymentBundle.StateDB.RecordsHistory() {
 			if _, err := b.DeploymentBundle.StateDB.CompleteVersion(ctx, !logdiag.HasError(ctx)); err != nil {
+				recordHistoryFailure(b, protos.DeploymentHistoryOperationCompleteVersion, err)
 				if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
 					logdiag.LogError(ctx, err)
 				} else {
