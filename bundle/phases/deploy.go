@@ -73,7 +73,7 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	}
 	// A first deploy starts without a state, so the command carries no lineage yet. Report
 	// the one it saved, so this deploy can be joined with the deployment's later commands.
-	ctx = statemgmt.WithSavedLineage(ctx, b)
+	statemgmt.ReportSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
