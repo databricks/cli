@@ -175,10 +175,10 @@ type transportError struct {
 func (e transportError) Error() string { return e.err.Error() }
 func (e transportError) Unwrap() error { return e.err }
 
-// unwrapTransportError returns the error of the classic client that err, the error of an
+// UnwrapTransportError returns the error of the classic client that err, the error of an
 // sdk-go call, holds in the *url.Error of net/http, so that it prints as on the classic
 // path. Any other error comes back as is, as does a wrapper of one, whose own text is kept.
-func unwrapTransportError(err error) error {
+func UnwrapTransportError(err error) error {
 	urlErr, ok := err.(*url.Error) //nolint:errorlint // Only the *url.Error itself, as a wrapper adds text.
 	if !ok {
 		return err
