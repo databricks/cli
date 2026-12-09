@@ -131,11 +131,12 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 	if err != nil {
 		return "", nil, err
 	}
-	// Persist the live endpoint UUID, as in DoRead. The index's endpoint_id is
-	// frozen at creation, so it cannot detect same-name endpoint replacement.
-	endpointUuid, err := r.lookupEndpointUuid(ctx, config.EndpointName)
-	if err != nil {
-		return "", nil, err
+	endpointUuid := index.EndpointId
+	if endpointUuid == "" {
+		endpointUuid, err = r.lookupEndpointUuid(ctx, config.EndpointName)
+		if err != nil {
+			return "", nil, err
+		}
 	}
 	config.EndpointUuid = endpointUuid
 	return config.Name, &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}, nil

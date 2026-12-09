@@ -2,6 +2,7 @@
 === Deploy a schema with a registered model and vector search index
 
 >>> [CLI] bundle deploy
+Bundle "drift-vs-index-orphaned-schema-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-schema-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-schema-[UNIQUE_NAME]/default/files...
 Created registered_models.model
 Created schemas.parent

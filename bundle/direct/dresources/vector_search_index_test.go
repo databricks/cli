@@ -15,6 +15,67 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestVectorSearchIndexCreateRecordsAssociatedEndpoint(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		indexEndpoint string
+		liveEndpoint  string
+		wantEndpoint  string
+	}{
+		{
+			name:          "index response identifies the associated endpoint",
+			indexEndpoint: "original-endpoint",
+			wantEndpoint:  "original-endpoint",
+		},
+		{
+			name:         "index response omits endpoint ID",
+			liveEndpoint: "live-endpoint",
+			wantEndpoint: "live-endpoint",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := t.Context()
+			client := mocks.NewMockWorkspaceClient(t)
+			resource := (&ResourceVectorSearchIndex{}).New(client.WorkspaceClient)
+			state := &VectorSearchIndexState{}
+			state.Name = "main.default.index"
+			state.EndpointName = "endpoint"
+			client.GetMockVectorSearchIndexesAPI().EXPECT().
+				CreateIndex(ctx, state.CreateVectorIndexRequest).
+				Return(&vectorsearch.VectorIndex{Name: state.Name, EndpointName: state.EndpointName, EndpointId: test.indexEndpoint}, nil).Once()
+			if test.indexEndpoint == "" {
+				client.GetMockVectorSearchEndpointsAPI().EXPECT().
+					GetEndpointByEndpointName(ctx, "endpoint").
+					Return(&vectorsearch.EndpointInfo{Id: test.liveEndpoint}, nil).Once()
+			}
+			id, remote, err := resource.DoCreate(ctx, state)
+			require.NoError(t, err)
+			assert.Equal(t, state.Name, id)
+			assert.Equal(t, test.wantEndpoint, state.EndpointUuid)
+			assert.Equal(t, test.wantEndpoint, remote.EndpointUuid)
+
+			client.GetMockVectorSearchIndexesAPI().EXPECT().
+				GetIndexByIndexName(ctx, state.Name).
+				Return(&vectorsearch.VectorIndex{Name: state.Name, EndpointName: state.EndpointName, EndpointId: test.indexEndpoint, Status: &vectorsearch.VectorIndexStatus{Ready: true}}, nil).Once()
+			waited, err := resource.WaitAfterCreate(ctx, id, state)
+			require.NoError(t, err)
+			assert.Equal(t, test.wantEndpoint, waited.EndpointUuid)
+
+			client.GetMockVectorSearchIndexesAPI().EXPECT().
+				GetIndexByIndexName(ctx, state.Name).
+				Return(&vectorsearch.VectorIndex{Name: state.Name, EndpointName: state.EndpointName, EndpointId: test.indexEndpoint}, nil).Once()
+			client.GetMockVectorSearchEndpointsAPI().EXPECT().
+				GetEndpointByEndpointName(ctx, state.EndpointName).
+				Return(&vectorsearch.EndpointInfo{Id: "replacement-endpoint"}, nil).Once()
+			current, err := resource.DoRead(ctx, id)
+			require.NoError(t, err)
+			change := &ChangeDesc{Old: state.EndpointUuid}
+			require.NoError(t, resource.OverrideChangeDesc(ctx, structpath.MustParsePath("endpoint_uuid"), change, current))
+			assert.Equal(t, deployplan.Recreate, change.Action)
+		})
+	}
+}
+
 func TestVectorSearchIndexReadsLiveEndpointUUID(t *testing.T) {
 	for _, test := range []struct {
 		name          string

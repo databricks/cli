@@ -2,6 +2,7 @@
 === Deploy a schema with a model, volume, secret, and vector search index
 
 >>> [CLI] bundle deploy
+Bundle "schema-recreate-children-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
 Created registered_models.model
 Created schemas.parent
