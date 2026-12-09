@@ -1,7 +1,2 @@
 bundle:
   name: test-bundle
-
-resources:
-  jobs:
-    foo:
-      name: foo

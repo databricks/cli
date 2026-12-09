@@ -1,13 +1,22 @@
-trace $CLI bundle deploy
+deploy_lineage() {
+    trace $CLI bundle deploy
+    title "$1"
+    jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash' "$OUT_REQUESTS"
+    rm "$OUT_REQUESTS"
+}
+
+# A deploy with nothing to record saves no state, so it has no lineage to report.
+deploy_lineage "Lineage reported by a first deploy that saves no state"
+
+cat >> databricks.yml <<'YAML'
+resources:
+  jobs:
+    foo:
+      name: foo
+YAML
+
+# The first deploy that saves a state starts without a lineage. It reports the one it saved,
+# the same one the next command against the deployment carries.
+deploy_lineage "Lineage reported by the first deploy that saves a state"
 read_lineage.py
-
-# The first deploy starts without a state, so there is no lineage to tag it with when it starts.
-# It reports the lineage it assigned, the same one the next command against the deployment carries.
-title "Lineage reported by the first deploy"
-cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash'
-rm "$OUT_REQUESTS"
-
-trace $CLI bundle deploy
-title "Lineage reported by the second deploy"
-cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash'
-rm "$OUT_REQUESTS"
+deploy_lineage "Lineage reported by the next deploy"

@@ -33,12 +33,10 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
-	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
-	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
@@ -271,7 +269,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		b.MigratingToDirect = !stateDesc.Engine.IsDirect()
 
-		ctx = WithLineage(ctx, stateDesc)
+		ctx = statemgmt.WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
 		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
@@ -794,17 +792,4 @@ func rejectDefinitions(ctx context.Context, b *bundle.Bundle) {
 Pipelines CLI currently only supports Lakeflow Spark Declarative Pipelines development.
 To see an example of a supported pipelines template, create a new Pipelines CLI project with "pipelines init".`))
 	}
-}
-
-// WithLineage tags the user agent and the command's telemetry with the hashed state
-// lineage, so requests and events from different CLI invocations against the same
-// deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
-func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
-	lineage := stateDesc.LineageHash()
-	if lineage == "" {
-		return ctx
-	}
-	telemetry.SetStateLineageHash(ctx, lineage)
-	return useragent.InContext(ctx, "lineage", lineage)
 }

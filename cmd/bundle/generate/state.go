@@ -31,7 +31,7 @@ func loadStateForGenerate(ctx context.Context, b *bundle.Bundle) context.Context
 	if logdiag.HasError(ctx) {
 		return ctx
 	}
-	ctx = utils.WithLineage(ctx, stateDesc)
+	ctx = statemgmt.WithLineage(ctx, stateDesc)
 
 	var state statemgmt.ExportedResourcesMap
 	if stateDesc.Engine.IsDirect() {

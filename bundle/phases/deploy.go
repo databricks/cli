@@ -23,9 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/shortid"
 	"github.com/databricks/cli/libs/sync"
-	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -65,12 +63,6 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
-	// A first deploy starts without a state, so the command carries no lineage yet. Report the one
-	// Apply assigned, which Finalize clears from StateDB, so this deploy can be joined with the
-	// deployment's later commands.
-	if lineage := b.DeploymentBundle.StateDB.Data.Lineage; lineage != "" && telemetry.StateLineageHash(ctx) == "" {
-		telemetry.SetStateLineageHash(ctx, shortid.Hash(lineage))
-	}
 	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
@@ -79,6 +71,9 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if err != nil {
 		logdiag.LogError(ctx, err)
 	}
+	// A first deploy starts without a state, so the command carries no lineage yet. Report
+	// the one it saved, so this deploy can be joined with the deployment's later commands.
+	ctx = statemgmt.WithSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
