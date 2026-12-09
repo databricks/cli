@@ -10,10 +10,13 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -62,7 +65,7 @@ current directory and print a command to run it.`,
 			}
 		}
 
-		printInitSummary(cmd.OutOrStdout(), pending, profileFlag(cmd), aiRuntimeSkillInstalled(cmd.Context()))
+		printInitSummary(cmd.OutOrStdout(), pending, profileFlag(cmd), showSkillInstall(cmd.Context()))
 		return nil
 	}
 	return cmd
@@ -91,17 +94,17 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	}
 	root, err := os.OpenRoot(destRoot)
 	if err != nil {
-		return nil, err
+		return nil, recipeWriteError(recipe, err)
 	}
 	defer root.Close()
-	if err := checkRecipeDestination(root, dir); err != nil {
+	if err := checkRecipeDestination(root, recipe, dir); err != nil {
 		return nil, err
 	}
 	support, err := archive.recipeSupportPaths(recipe, dir)
 	if err != nil {
 		return nil, err
 	}
-	unchanged, err := checkSupportDestinations(root, archive, support)
+	unchanged, err := checkSupportDestinations(root, recipe, archive, support)
 	if err != nil {
 		return nil, err
 	}
@@ -119,10 +122,20 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	return pending, nil
 }
 
+// showSkillInstall reports whether init shows how to install the skill. The
+// switches that hide the skill install text in air help hide it here too.
+func showSkillInstall(ctx context.Context) bool {
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+		return false
+	}
+	return !aiRuntimeSkillInstalled(ctx)
+}
+
 // aiRuntimeSkillInstalled reports whether the install state of the global
 // scope, or of a project scope in the working directory, lists the
-// databricks-ai-runtime skill. It only reads the state; an unreadable state
-// counts as not installed, so init then shows how to install the skill.
+// databricks-ai-runtime skill or a Databricks plugin, which ships it. It only
+// reads the state; an unreadable state counts as not installed, so init then
+// shows how to install the skill.
 func aiRuntimeSkillInstalled(ctx context.Context) bool {
 	for _, dir := range []func(context.Context) (string, error){installer.GlobalSkillsDir, installer.ProjectSkillsDir} {
 		path, err := dir(ctx)
@@ -135,6 +148,11 @@ func aiRuntimeSkillInstalled(ctx context.Context) bool {
 		}
 		if _, ok := state.Skills[aiRuntimeSkill]; ok {
 			return true
+		}
+		for name, record := range state.Plugins {
+			if a := agents.ByName(name); a != nil && a.Plugin != nil && record.Plugin == a.Plugin.ID {
+				return true
+			}
 		}
 	}
 	return false
@@ -152,9 +170,9 @@ func profileFlag(cmd *cobra.Command) *string {
 	return &value
 }
 
-func printInitSummary(w io.Writer, recipe *pendingRecipe, profile *string, skillInstalled bool) {
+func printInitSummary(w io.Writer, recipe *pendingRecipe, profile *string, showInstall bool) {
 	fmt.Fprintln(w, "Welcome to AI Runtime!")
-	if !skillInstalled {
+	if showInstall {
 		fmt.Fprintln(w, "To let your coding agent use AI Runtime, install its skill:")
 		fmt.Fprintln(w, "  "+skillInstallCommand)
 	}

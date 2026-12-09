@@ -130,7 +130,7 @@ func (a *cookbookArchive) readFile(p string) ([]byte, error) {
 // files that already exist with the archive's content, which are not written
 // again. A file that exists with other content, or an existing entry of
 // another kind, is an error.
-func checkSupportDestinations(root *os.Root, archive *cookbookArchive, support map[string]bool) (map[string]bool, error) {
+func checkSupportDestinations(root *os.Root, recipe string, archive *cookbookArchive, support map[string]bool) (map[string]bool, error) {
 	unchanged := map[string]bool{}
 	if len(support) == 0 {
 		return unchanged, nil
@@ -139,7 +139,7 @@ func checkSupportDestinations(root *os.Root, archive *cookbookArchive, support m
 		if !support[entry.path] {
 			return nil
 		}
-		if err := checkDestinationParents(root, entry.path); err != nil {
+		if err := checkDestinationParents(root, recipe, entry.path); err != nil {
 			return err
 		}
 		info, err := root.Lstat(filepath.FromSlash(entry.path))
@@ -147,7 +147,7 @@ func checkSupportDestinations(root *os.Root, archive *cookbookArchive, support m
 			return nil
 		}
 		if err != nil {
-			return err
+			return recipeWriteError(recipe, err)
 		}
 		exists := fmt.Errorf("recipe destination already exists: %s", entry.path)
 		if entry.typeflag == tar.TypeDir {
@@ -161,7 +161,7 @@ func checkSupportDestinations(root *os.Root, archive *cookbookArchive, support m
 		}
 		same, err := sameFileContent(root, entry.path, content)
 		if err != nil {
-			return err
+			return recipeWriteError(recipe, err)
 		}
 		if !same {
 			return exists

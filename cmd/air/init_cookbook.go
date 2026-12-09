@@ -231,10 +231,16 @@ func isSafeCookbookPath(p string) bool {
 	return true
 }
 
+// recipeWriteError reports a failure to write, or to check where to write, the
+// files of recipe.
+func recipeWriteError(recipe string, err error) error {
+	return fmt.Errorf("failed to write recipe %q: %w", recipe, err)
+}
+
 // checkRecipeDestination checks that dir does not exist below root, and that
 // none of its parents is something other than a directory.
-func checkRecipeDestination(root *os.Root, dir string) error {
-	if err := checkDestinationParents(root, dir); err != nil {
+func checkRecipeDestination(root *os.Root, recipe, dir string) error {
+	if err := checkDestinationParents(root, recipe, dir); err != nil {
 		return err
 	}
 	_, err := root.Lstat(filepath.FromSlash(dir))
@@ -242,7 +248,7 @@ func checkRecipeDestination(root *os.Root, dir string) error {
 		return fmt.Errorf("recipe destination already exists: %s", dir)
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return recipeWriteError(recipe, err)
 	}
 	return nil
 }
@@ -250,7 +256,7 @@ func checkRecipeDestination(root *os.Root, dir string) error {
 // checkDestinationParents rejects a parent of p below root that exists as
 // something other than a directory, a symlink included: the recipe could not
 // be written there.
-func checkDestinationParents(root *os.Root, p string) error {
+func checkDestinationParents(root *os.Root, recipe, p string) error {
 	parent := ""
 	for segment := range strings.SplitSeq(path.Dir(p), "/") {
 		if segment == "." {
@@ -262,7 +268,7 @@ func checkDestinationParents(root *os.Root, p string) error {
 			return nil
 		}
 		if err != nil {
-			return err
+			return recipeWriteError(recipe, err)
 		}
 		if !info.IsDir() {
 			return fmt.Errorf("recipe destination already exists: %s", parent)
@@ -314,14 +320,14 @@ func (r *pendingRecipe) writes(p string) bool {
 func (r *pendingRecipe) write() error {
 	root, err := os.OpenRoot(r.destRoot)
 	if err != nil {
-		return fmt.Errorf("failed to write recipe %q: %w", r.name, err)
+		return recipeWriteError(r.name, err)
 	}
 	defer root.Close()
 	if err := r.extract(root); err != nil {
 		for _, p := range slices.Backward(r.created) {
 			_ = root.RemoveAll(filepath.FromSlash(p))
 		}
-		return fmt.Errorf("failed to write recipe %q: %w", r.name, err)
+		return recipeWriteError(r.name, err)
 	}
 	return nil
 }

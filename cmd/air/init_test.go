@@ -370,6 +370,9 @@ func runInit(t *testing.T, ctx context.Context, args ...string) initRun {
 func initContext(t *testing.T, url string) context.Context {
 	t.Chdir(t.TempDir())
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	// The host may set the switches that hide the install text.
+	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
 	return env.Set(ctx, cookbookTarballURLEnv, url)
 }
 
@@ -431,6 +434,106 @@ func TestInitSkipsTheInstallHintWhenTheSkillIsInstalled(t *testing.T) {
 			assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
 		})
 	}
+}
+
+func TestInitSkipsTheInstallHintWhenAPluginIsInstalled(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+	ctx := initContext(t, url)
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	// A plugin install records no skills; the Databricks plugin ships them all.
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion: installer.CurrentSchemaVersion,
+		Skills:        map[string]string{},
+		Plugins: map[string]installer.PluginRecord{
+			"claude-code": {
+				Marketplace: "claude-plugins-official",
+				Plugin:      "databricks",
+			},
+		},
+	}))
+
+	run := runInit(t, ctx)
+	require.NoError(t, run.err)
+	assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
+}
+
+func TestInitShowsTheInstallHintForAnotherPlugin(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		agent  string
+		plugin string
+	}{
+		{
+			name:   "another plugin of a known agent",
+			agent:  "claude-code",
+			plugin: "other",
+		},
+		{
+			name:   "an agent the CLI does not know",
+			agent:  "unknown-agent",
+			plugin: "databricks",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+			ctx := initContext(t, url)
+			dir, err := installer.GlobalSkillsDir(ctx)
+			require.NoError(t, err)
+			require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+				SchemaVersion: installer.CurrentSchemaVersion,
+				Skills:        map[string]string{},
+				Plugins: map[string]installer.PluginRecord{
+					tc.agent: {
+						Marketplace: "claude-plugins-official",
+						Plugin:      tc.plugin,
+					},
+				},
+			}))
+
+			run := runInit(t, ctx)
+			require.NoError(t, run.err)
+			assert.Equal(t, welcomeLine+skillInstallHint+cookbookLine, run.stdout)
+		})
+	}
+}
+
+// The switches that hide the skill install text in air help hide it here,
+// with and without a recipe.
+func TestInitHidesTheInstallHintWhenAgentFeaturesAreOff(t *testing.T) {
+	for _, envVar := range []string{"DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "DATABRICKS_NOT_AN_AGENT"} {
+		t.Run(envVar, func(t *testing.T) {
+			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+			ctx := env.Set(initContext(t, url), envVar, "1")
+
+			run := runInit(t, ctx)
+			require.NoError(t, run.err)
+			assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
+
+			run = runInit(t, ctx, "--recipe", "sft")
+			require.NoError(t, run.err)
+			assert.Equal(t, welcomeLine+cookbookLine+"Recipe downloaded to language-models/sft\nRun the recipe:\n  databricks air run --file language-models/sft/workload.yaml\n", run.stdout)
+		})
+	}
+}
+
+func TestInitWrapsIOErrorsBeforeWriting(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permissions do not stop a directory listing on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a directory without permissions")
+	}
+	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+	ctx := initContext(t, url)
+	require.NoError(t, os.Mkdir("language-models", 0o000))
+	t.Cleanup(func() { _ = os.Chmod("language-models", 0o755) })
+
+	run := runInit(t, ctx, "--recipe", "sft")
+	require.Error(t, run.err)
+	assert.True(t, strings.HasPrefix(run.err.Error(), `failed to write recipe "sft": `), run.err.Error())
+	assert.ErrorIs(t, run.err, os.ErrPermission)
+	assert.Empty(t, run.stdout)
 }
 
 func TestInitShowsTheInstallHintForOtherSkillsOrABrokenState(t *testing.T) {

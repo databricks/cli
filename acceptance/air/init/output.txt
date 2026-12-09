@@ -7,6 +7,12 @@ To let your coding agent use AI Runtime, install its skill:
   databricks aitools install --skills-only --skills databricks-ai-runtime
 Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
 
+=== with agent features turned off, init does not show how to install the skill
+
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 [CLI] air init
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+
 === with --recipe, init also downloads the recipe into the current directory
 
 >>> [CLI] air init --recipe sft-small
@@ -80,6 +86,12 @@ Error: --output json is not supported by databricks air init
 
 >>> DATABRICKS_OUTPUT_FORMAT=json [CLI] air init
 Error: --output json is not supported by databricks air init
+
+=== with the Databricks plugin installed, which ships the skill, init does not show how to install it
+
+>>> [CLI] air init
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
 
 === with the skill installed, init does not show how to install it
 
