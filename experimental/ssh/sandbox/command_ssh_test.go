@@ -319,7 +319,7 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 			cmd.SetErr(io.Discard)
 			err = cmd.ExecuteContext(cmdctx.SetWorkspaceClient(ctx, w))
 			if mismatch {
-				require.ErrorContains(t, err, "workspace or caller changed")
+				require.ErrorContains(t, err, "SSH identity changed; rerun ssh-setup with --overwrite")
 			} else {
 				require.ErrorContains(t, err, "unsupported state")
 			}
