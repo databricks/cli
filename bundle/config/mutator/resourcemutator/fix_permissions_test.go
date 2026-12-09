@@ -52,31 +52,48 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
 	tests := []struct {
-		name, lowerKey, higherKey string
+		name, firstKey, secondKey string
+		tie                       bool
 	}{
 		{
 			name:      "service principal has higher level",
-			lowerKey:  "user_name",
-			higherKey: "service_principal_name",
+			firstKey:  "user_name",
+			secondKey: "service_principal_name",
 		},
 		{
 			name:      "user name has higher level",
-			lowerKey:  "service_principal_name",
-			higherKey: "user_name",
+			firstKey:  "service_principal_name",
+			secondKey: "user_name",
+		},
+		{
+			name:      "first declaration wins a tie",
+			firstKey:  "user_name",
+			secondKey: "service_principal_name",
+			tie:       true,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), tc.lowerKey: dyn.V(principal)}, []diag.Location{{File: "lower.yml", Line: 1}})
-			higherLoc := []diag.Location{{File: "higher.yml", Line: 2}}
-			higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.higherKey: dyn.V(principal)}, higherLoc)
-			result, err := useMaximumLevel(dyn.V([]dyn.Value{lower, higher}), "jobs")
+			firstLevel := "CAN_VIEW"
+			if tc.tie {
+				firstLevel = "CAN_MANAGE"
+			}
+			firstLoc := []diag.Location{{File: "first.yml", Line: 1}}
+			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
+			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
+			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
+			result, err := useMaximumLevel(dyn.V([]dyn.Value{first, second}), "jobs")
 			require.NoError(t, err)
 			permissions := result.MustSequence()
 			require.Len(t, permissions, 1)
 			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
-			assert.Equal(t, principal, permissions[0].Get(tc.higherKey).MustString())
-			assert.Equal(t, higherLoc, permissions[0].Locations())
+			if tc.tie {
+				assert.Equal(t, principal, permissions[0].Get(tc.firstKey).MustString())
+				assert.Equal(t, firstLoc, permissions[0].Locations())
+			} else {
+				assert.Equal(t, principal, permissions[0].Get(tc.secondKey).MustString())
+				assert.Equal(t, secondLoc, permissions[0].Locations())
+			}
 		})
 	}
 }

@@ -186,11 +186,11 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 	for _, principal := range principals {
 		original := maxPermission[principal]
 		level := levelPerPrincipal[principal]
+		// Emit the winning declaration under its original field to retain its source location.
 		if user, _ := dyn.GetValue(original, "user_name").AsString(); iamutil.IsServicePrincipalName(user) {
 			principal = "user_name:" + user
 		}
 		permission := createPermissionFromPrincipal(principal, level)
-		// Keep the entry that sets the level as is: its source location lets config-remote-sync write it back.
 		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
 			permission = original
 		}
