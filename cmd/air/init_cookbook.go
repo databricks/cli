@@ -32,7 +32,10 @@ const (
 	// size, so a wrong or hostile response is not read whole.
 	maxCookbookArchiveBytes = 100 << 20
 	cookbookDownloadTimeout = 2 * time.Minute
-	recipeWorkloadFile      = "workload.yaml"
+	// maxRecipeBytes caps the size of the files written for a recipe, as the
+	// archive is far smaller than what a crafted one could decompress to.
+	maxRecipeBytes     = 100 << 20
+	recipeWorkloadFile = "workload.yaml"
 )
 
 // downloadCookbook returns the gzipped tarball of the cookbook's main branch.
@@ -83,6 +86,7 @@ type cookbookEntry struct {
 	path     string
 	typeflag byte
 	mode     int64
+	size     int64
 }
 
 // cookbookArchive indexes the tarball's entries without their contents, which
@@ -130,7 +134,7 @@ func walkCookbookArchive(data []byte, fn func(entry cookbookEntry, content io.Re
 		if !ok || rel == "" {
 			continue
 		}
-		if err := fn(cookbookEntry{path: rel, typeflag: hdr.Typeflag, mode: hdr.Mode}, tr); err != nil {
+		if err := fn(cookbookEntry{path: rel, typeflag: hdr.Typeflag, mode: hdr.Mode, size: hdr.Size}, tr); err != nil {
 			return err
 		}
 	}
@@ -215,7 +219,8 @@ func isSafeCookbookPath(p string) bool {
 	if p == "" || strings.ContainsRune(p, '\\') || strings.ContainsFunc(p, unicode.IsControl) {
 		return false
 	}
-	if path.IsAbs(p) || filepath.IsAbs(p) || filepath.VolumeName(p) != "" {
+	// IsLocal also rejects names Windows reserves, such as NUL or COM1.
+	if path.IsAbs(p) || filepath.IsAbs(p) || filepath.VolumeName(p) != "" || !filepath.IsLocal(filepath.FromSlash(p)) {
 		return false
 	}
 	for segment := range strings.SplitSeq(p, "/") {
@@ -226,13 +231,57 @@ func isSafeCookbookPath(p string) bool {
 	return true
 }
 
-func checkRecipeDestination(destRoot, dir string) error {
-	_, err := os.Lstat(filepath.Join(destRoot, filepath.FromSlash(dir)))
+// checkRecipeDestination checks that dir does not exist below root, and that
+// none of its parents is something other than a directory.
+func checkRecipeDestination(root *os.Root, dir string) error {
+	if err := checkDestinationParents(root, dir); err != nil {
+		return err
+	}
+	_, err := root.Lstat(filepath.FromSlash(dir))
 	if err == nil {
 		return fmt.Errorf("recipe destination already exists: %s", dir)
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	return nil
+}
+
+// checkDestinationParents rejects a parent of p below root that exists as
+// something other than a directory, a symlink included: the recipe could not
+// be written there.
+func checkDestinationParents(root *os.Root, p string) error {
+	parent := ""
+	for segment := range strings.SplitSeq(path.Dir(p), "/") {
+		if segment == "." {
+			return nil
+		}
+		parent = path.Join(parent, segment)
+		info, err := root.Lstat(filepath.FromSlash(parent))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("recipe destination already exists: %s", parent)
+		}
+	}
+	return nil
+}
+
+// checkRecipeSize rejects a recipe whose files to write add up to more than
+// maxRecipeBytes, before anything is written.
+func checkRecipeSize(r *pendingRecipe) error {
+	var total int64
+	for _, e := range r.archive.entries {
+		if e.typeflag == tar.TypeReg && r.writes(e.path) {
+			total += e.size
+		}
+	}
+	if total > maxRecipeBytes {
+		return fmt.Errorf("failed to write recipe %q: the recipe is larger than %d MiB", r.name, maxRecipeBytes>>20)
 	}
 	return nil
 }
@@ -249,35 +298,46 @@ type pendingRecipe struct {
 	unchanged map[string]bool
 	destRoot  string
 	// created lists the files and outermost directories this command made, in
-	// order, so a failed write can remove them.
+	// order and relative to destRoot, so a failed write can remove them.
 	created []string
 }
 
-// write writes the recipe's files under destRoot. On failure it removes what it
-// created, so a retry does not stop at an existing destination.
+// writes reports whether the archive entry at p is written for the recipe.
+func (r *pendingRecipe) writes(p string) bool {
+	return isInRecipe(p, r.dir) || (r.support[p] && !r.unchanged[p])
+}
+
+// write writes the recipe's files under destRoot. Every file and directory is
+// created through an os.Root, so a symlink cannot lead a write out of destRoot.
+// On failure it removes what it created, so a retry does not stop at an
+// existing destination.
 func (r *pendingRecipe) write() error {
-	err := r.extract()
+	root, err := os.OpenRoot(r.destRoot)
 	if err != nil {
+		return fmt.Errorf("failed to write recipe %q: %w", r.name, err)
+	}
+	defer root.Close()
+	if err := r.extract(root); err != nil {
 		for _, p := range slices.Backward(r.created) {
-			_ = os.RemoveAll(p)
+			_ = root.RemoveAll(filepath.FromSlash(p))
 		}
 		return fmt.Errorf("failed to write recipe %q: %w", r.name, err)
 	}
 	return nil
 }
 
-func (r *pendingRecipe) extract() error {
-	if err := r.mkdirAll(r.dir); err != nil {
+func (r *pendingRecipe) extract(root *os.Root) error {
+	if err := r.mkdirAll(root, r.dir); err != nil {
 		return err
 	}
 	return walkCookbookArchive(r.archive.data, func(entry cookbookEntry, content io.Reader) error {
-		if !isInRecipe(entry.path, r.dir) && (!r.support[entry.path] || r.unchanged[entry.path]) {
+		if !r.writes(entry.path) {
 			return nil
 		}
 		if entry.typeflag == tar.TypeDir {
-			return r.mkdirAll(entry.path)
+			return r.mkdirAll(root, entry.path)
 		}
-		if err := r.mkdirAll(path.Dir(entry.path)); err != nil {
+		if err := r.mkdirAll(root, path.Dir(entry.path)); err != nil {
 			return err
 		}
 		// Only the executable bit is kept; Windows ignores it.
@@ -285,36 +345,35 @@ func (r *pendingRecipe) extract() error {
 		if entry.mode&0o111 != 0 {
 			perm = 0o755
 		}
-		dest := filepath.Join(r.destRoot, filepath.FromSlash(entry.path))
-		f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		f, err := root.OpenFile(filepath.FromSlash(entry.path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 		if err != nil {
 			return err
 		}
-		r.created = append(r.created, dest)
+		r.created = append(r.created, entry.path)
 		_, err = io.Copy(f, content)
 		return errors.Join(err, f.Close())
 	})
 }
 
-// mkdirAll creates the slash-separated dir below destRoot and records the
-// outermost directory it had to create.
-func (r *pendingRecipe) mkdirAll(dir string) error {
+// mkdirAll creates the slash-separated dir below root and records the outermost
+// directory it had to create.
+func (r *pendingRecipe) mkdirAll(root *os.Root, dir string) error {
 	if dir == "." {
 		return nil
 	}
-	if created := firstMissingDir(r.destRoot, dir); created != "" {
+	if created := firstMissingDir(root, dir); created != "" {
 		r.created = append(r.created, created)
 	}
-	return os.MkdirAll(filepath.Join(r.destRoot, filepath.FromSlash(dir)), 0o755)
+	return root.MkdirAll(filepath.FromSlash(dir), 0o755)
 }
 
-// firstMissingDir returns the outermost directory of dir below destRoot that
-// does not exist yet, or "" when they all exist.
-func firstMissingDir(destRoot, dir string) string {
-	current := destRoot
+// firstMissingDir returns the outermost directory of dir below root that does
+// not exist yet, or "" when they all exist.
+func firstMissingDir(root *os.Root, dir string) string {
+	current := ""
 	for segment := range strings.SplitSeq(dir, "/") {
-		current = filepath.Join(current, segment)
-		if _, err := os.Lstat(current); errors.Is(err, fs.ErrNotExist) {
+		current = path.Join(current, segment)
+		if _, err := root.Lstat(filepath.FromSlash(current)); errors.Is(err, fs.ErrNotExist) {
 			return current
 		}
 	}

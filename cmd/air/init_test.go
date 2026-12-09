@@ -110,6 +110,12 @@ func TestIsSafeCookbookPath(t *testing.T) {
 	for _, p := range []string{"", "/sft", "sft/", "a//b", "./sft", "a/./b", "..", "a/../b", "a/..", `a\b`, `C:\sft`, "a\nb", "a\x00b", "a\tb"} {
 		assert.False(t, isSafeCookbookPath(p), "%q", p)
 	}
+	if runtime.GOOS == "windows" {
+		// Windows reserves these names in every directory.
+		for _, p := range []string{"NUL", "a/CON"} {
+			assert.False(t, isSafeCookbookPath(p), "%q", p)
+		}
+	}
 }
 
 func TestResolveRecipe(t *testing.T) {
@@ -118,11 +124,26 @@ func TestResolveRecipe(t *testing.T) {
 		recipe string
 		want   string
 	}{
-		{"sft", "language-models/sft"},
-		{"data", "getting-started/ray/data"},
-		{"language-models/sft", "language-models/sft"},
-		{"vision/train", "vision/train"},
-		{"getting-started/ray/data", "getting-started/ray/data"},
+		{
+			recipe: "sft",
+			want:   "language-models/sft",
+		},
+		{
+			recipe: "data",
+			want:   "getting-started/ray/data",
+		},
+		{
+			recipe: "language-models/sft",
+			want:   "language-models/sft",
+		},
+		{
+			recipe: "vision/train",
+			want:   "vision/train",
+		},
+		{
+			recipe: "getting-started/ray/data",
+			want:   "getting-started/ray/data",
+		},
 	} {
 		got, err := archive.resolve(tc.recipe)
 		require.NoError(t, err, tc.recipe)
@@ -136,14 +157,32 @@ func TestResolveRecipeErrors(t *testing.T) {
 		recipe string
 		want   string
 	}{
-		{"train", `recipe "train" is ambiguous: audio/train, vision/train; use a cookbook-relative path`},
-		{"nope", `recipe "nope" was not found in the AI Runtime Cookbook`},
+		{
+			recipe: "train",
+			want:   `recipe "train" is ambiguous: audio/train, vision/train; use a cookbook-relative path`,
+		},
+		{
+			recipe: "nope",
+			want:   `recipe "nope" was not found in the AI Runtime Cookbook`,
+		},
 		// A directory without a workload.yaml is not a recipe a bare name finds.
-		{"docs", `recipe "docs" was not found in the AI Runtime Cookbook`},
-		{"ray", `recipe "ray" was not found in the AI Runtime Cookbook`},
-		{"language-models/nope", `recipe "language-models/nope" was not found in the AI Runtime Cookbook`},
+		{
+			recipe: "docs",
+			want:   `recipe "docs" was not found in the AI Runtime Cookbook`,
+		},
+		{
+			recipe: "ray",
+			want:   `recipe "ray" was not found in the AI Runtime Cookbook`,
+		},
+		{
+			recipe: "language-models/nope",
+			want:   `recipe "language-models/nope" was not found in the AI Runtime Cookbook`,
+		},
 		// A qualified path names a directory only by its full path.
-		{"models/sft", `recipe "models/sft" was not found in the AI Runtime Cookbook`},
+		{
+			recipe: "models/sft",
+			want:   `recipe "models/sft" was not found in the AI Runtime Cookbook`,
+		},
 	} {
 		_, err := archive.resolve(tc.recipe)
 		assert.EqualError(t, err, tc.want, tc.recipe)
@@ -167,14 +206,38 @@ func TestCheckRecipeRejectsLinksAndSpecialFiles(t *testing.T) {
 		name  string
 		entry testTarEntry
 	}{
-		{"symlink", testTarEntry{name: "r/sft/data", typeflag: tar.TypeSymlink, linkname: "/etc"}},
-		{"symlinked workload", testTarEntry{name: "r/sft/workload.yaml", typeflag: tar.TypeSymlink, linkname: "../other.yaml"}},
-		{"hardlink", testTarEntry{name: "r/sft/passwd", typeflag: tar.TypeLink, linkname: "etc/passwd"}},
-		{"fifo", testTarEntry{name: "r/sft/pipe", typeflag: tar.TypeFifo}},
-		{"device", testTarEntry{name: "r/sft/dev", typeflag: tar.TypeChar}},
-		{"traversal", tarFile("r/sft/../../escape.txt", "x")},
-		{"empty segment", tarFile("r/sft//x.txt", "x")},
-		{"backslash", tarFile(`r/sft/a\b.txt`, "x")},
+		{
+			name:  "symlink",
+			entry: testTarEntry{name: "r/sft/data", typeflag: tar.TypeSymlink, linkname: "/etc"},
+		},
+		{
+			name:  "symlinked workload",
+			entry: testTarEntry{name: "r/sft/workload.yaml", typeflag: tar.TypeSymlink, linkname: "../other.yaml"},
+		},
+		{
+			name:  "hardlink",
+			entry: testTarEntry{name: "r/sft/passwd", typeflag: tar.TypeLink, linkname: "etc/passwd"},
+		},
+		{
+			name:  "fifo",
+			entry: testTarEntry{name: "r/sft/pipe", typeflag: tar.TypeFifo},
+		},
+		{
+			name:  "device",
+			entry: testTarEntry{name: "r/sft/dev", typeflag: tar.TypeChar},
+		},
+		{
+			name:  "traversal",
+			entry: tarFile("r/sft/../../escape.txt", "x"),
+		},
+		{
+			name:  "empty segment",
+			entry: tarFile("r/sft//x.txt", "x"),
+		},
+		{
+			name:  "backslash",
+			entry: tarFile(`r/sft/a\b.txt`, "x"),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			archive := readTestArchive(t, buildCookbookTarball(t,
@@ -226,11 +289,33 @@ func TestRecipeRunCommand(t *testing.T) {
 		want    string
 		ok      bool
 	}{
-		{"linux", nil, "databricks air run --file language-models/sft/workload.yaml", true},
-		{"linux", &profile, "databricks air run --file language-models/sft/workload.yaml -p my-profile", true},
-		{"linux", &spaced, "databricks air run --file language-models/sft/workload.yaml -p 'my profile'", true},
-		{"windows", &spaced, `databricks air run --file language-models/sft/workload.yaml -p "my profile"`, true},
-		{"linux", &control, "", false},
+		{
+			goos: "linux",
+			want: "databricks air run --file language-models/sft/workload.yaml",
+			ok:   true,
+		},
+		{
+			goos:    "linux",
+			profile: &profile,
+			want:    "databricks air run --file language-models/sft/workload.yaml -p my-profile",
+			ok:      true,
+		},
+		{
+			goos:    "linux",
+			profile: &spaced,
+			want:    "databricks air run --file language-models/sft/workload.yaml -p 'my profile'",
+			ok:      true,
+		},
+		{
+			goos:    "windows",
+			profile: &spaced,
+			want:    `databricks air run --file language-models/sft/workload.yaml -p "my profile"`,
+			ok:      true,
+		},
+		{
+			goos:    "linux",
+			profile: &control,
+		},
 	} {
 		got, ok := recipeRunCommand(tc.goos, "language-models/sft", tc.profile)
 		assert.Equal(t, tc.ok, ok)
@@ -382,17 +467,60 @@ func TestInitRejectsBeforeSideEffects(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"json", []string{"--recipe", "sft", "-o", "json"}, "--output json is not supported by databricks air init"},
-		{"json without recipe", []string{"--output", "json"}, "--output json is not supported by databricks air init"},
-		{"empty recipe", []string{"--recipe", ""}, "--recipe must not be empty"},
-		{"empty recipe with equals", []string{"--recipe="}, "--recipe must not be empty"},
-		{"absolute", []string{"--recipe", "/etc"}, `invalid recipe "/etc": use a recipe name or cookbook-relative path`},
-		{"traversal", []string{"--recipe", "../sft"}, `invalid recipe "../sft": use a recipe name or cookbook-relative path`},
-		{"dot", []string{"--recipe", "."}, `invalid recipe ".": use a recipe name or cookbook-relative path`},
-		{"backslash", []string{"--recipe", `language-models\sft`}, `invalid recipe "language-models\\sft": use a recipe name or cookbook-relative path`},
-		{"trailing slash", []string{"--recipe", "language-models/sft/"}, `invalid recipe "language-models/sft/": use a recipe name or cookbook-relative path`},
-		{"control", []string{"--recipe", "sft\n"}, `invalid recipe "sft\n": use a recipe name or cookbook-relative path`},
-		{"positional", []string{"sft"}, ""},
+		{
+			name: "json",
+			args: []string{"--recipe", "sft", "-o", "json"},
+			want: "--output json is not supported by databricks air init",
+		},
+		{
+			name: "json without recipe",
+			args: []string{"--output", "json"},
+			want: "--output json is not supported by databricks air init",
+		},
+		{
+			name: "empty recipe",
+			args: []string{"--recipe", ""},
+			want: "--recipe must not be empty",
+		},
+		{
+			name: "empty recipe with equals",
+			args: []string{"--recipe="},
+			want: "--recipe must not be empty",
+		},
+		{
+			name: "absolute",
+			args: []string{"--recipe", "/etc"},
+			want: `invalid recipe "/etc": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "traversal",
+			args: []string{"--recipe", "../sft"},
+			want: `invalid recipe "../sft": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "dot",
+			args: []string{"--recipe", "."},
+			want: `invalid recipe ".": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "backslash",
+			args: []string{"--recipe", `language-models\sft`},
+			want: `invalid recipe "language-models\\sft": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "trailing slash",
+			args: []string{"--recipe", "language-models/sft/"},
+			want: `invalid recipe "language-models/sft/": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "control",
+			args: []string{"--recipe", "sft\n"},
+			want: `invalid recipe "sft\n": use a recipe name or cookbook-relative path`,
+		},
+		{
+			name: "positional",
+			args: []string{"sft"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, requests := serveCookbook(t, http.StatusOK, testCookbook(t))
@@ -418,9 +546,18 @@ func TestInitRecipeErrorsSkipInstaller(t *testing.T) {
 		recipe string
 		want   string
 	}{
-		{"nope", `recipe "nope" was not found in the AI Runtime Cookbook`},
-		{"train", `recipe "train" is ambiguous: audio/train, vision/train; use a cookbook-relative path`},
-		{"getting-started/ray", `recipe "getting-started/ray" does not contain a workload.yaml`},
+		{
+			recipe: "nope",
+			want:   `recipe "nope" was not found in the AI Runtime Cookbook`,
+		},
+		{
+			recipe: "train",
+			want:   `recipe "train" is ambiguous: audio/train, vision/train; use a cookbook-relative path`,
+		},
+		{
+			recipe: "getting-started/ray",
+			want:   `recipe "getting-started/ray" does not contain a workload.yaml`,
+		},
 	} {
 		t.Run(tc.recipe, func(t *testing.T) {
 			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
@@ -595,33 +732,74 @@ func TestRecipeSupportPaths(t *testing.T) {
 		workload string
 		want     []string
 	}{
-		{"include outside the recipe", rayWorkload("ray_bootstrap.sh", "data"), []string{"getting-started/ray/ray_bootstrap.sh"}},
-		{"project_root prefix", "code_source:\n  root_path: project_root/..\n  include_paths: [ray_bootstrap.sh]\n", []string{"getting-started/ray/ray_bootstrap.sh"}},
-		{"legacy snapshot block", "code_source:\n  snapshot:\n    root_path: ..\n    include_paths: [ray_bootstrap.sh]\n", []string{"getting-started/ray/ray_bootstrap.sh"}},
-		{"whole root without include_paths", rayWorkload(), []string{
-			"getting-started/ray",
-			"getting-started/ray/README.md",
-			"getting-started/ray/ray_bootstrap.sh",
-			"getting-started/ray/train",
-			"getting-started/ray/train/train.py",
-			"getting-started/ray/train/workload.yaml",
-		}},
-		{"a pattern selects the whole root", rayWorkload("'*.sh'"), []string{
-			"getting-started/ray",
-			"getting-started/ray/README.md",
-			"getting-started/ray/ray_bootstrap.sh",
-			"getting-started/ray/train",
-			"getting-started/ray/train/train.py",
-			"getting-started/ray/train/workload.yaml",
-		}},
-		{"root inside the recipe", "code_source:\n  root_path: .\n", nil},
-		{"no code_source", "command: python hello.py\n", nil},
-		{"malformed yaml", "code_source: [\n", nil},
+		{
+			name:     "include outside the recipe",
+			workload: rayWorkload("ray_bootstrap.sh", "data"),
+			want:     []string{"getting-started/ray/ray_bootstrap.sh"},
+		},
+		{
+			name:     "project_root prefix",
+			workload: "code_source:\n  root_path: project_root/..\n  include_paths: [ray_bootstrap.sh]\n",
+			want:     []string{"getting-started/ray/ray_bootstrap.sh"},
+		},
+		{
+			name:     "legacy snapshot block",
+			workload: "code_source:\n  snapshot:\n    root_path: ..\n    include_paths: [ray_bootstrap.sh]\n",
+			want:     []string{"getting-started/ray/ray_bootstrap.sh"},
+		},
+		{
+			name:     "whole root without include_paths",
+			workload: rayWorkload(),
+			want: []string{
+				"getting-started/ray",
+				"getting-started/ray/README.md",
+				"getting-started/ray/ray_bootstrap.sh",
+				"getting-started/ray/train",
+				"getting-started/ray/train/train.py",
+				"getting-started/ray/train/workload.yaml",
+			},
+		},
+		{
+			name:     "a pattern selects the whole root",
+			workload: rayWorkload("'*.sh'"),
+			want: []string{
+				"getting-started/ray",
+				"getting-started/ray/README.md",
+				"getting-started/ray/ray_bootstrap.sh",
+				"getting-started/ray/train",
+				"getting-started/ray/train/train.py",
+				"getting-started/ray/train/workload.yaml",
+			},
+		},
+		{
+			name:     "root inside the recipe",
+			workload: "code_source:\n  root_path: .\n",
+		},
+		{
+			name:     "no code_source",
+			workload: "command: python hello.py\n",
+		},
+		{
+			name:     "malformed yaml",
+			workload: "code_source: [\n",
+		},
 		// air run rejects these itself; the recipe is copied on its own.
-		{"include with traversal", "code_source:\n  root_path: ..\n  include_paths: [../x]\n", nil},
-		{"environment variable root", "code_source:\n  root_path: $HOME/ray\n", nil},
-		{"absolute root", "code_source:\n  root_path: /ray\n", nil},
-		{"home root", "code_source:\n  root_path: ~/ray\n", nil},
+		{
+			name:     "include with traversal",
+			workload: "code_source:\n  root_path: ..\n  include_paths: [../x]\n",
+		},
+		{
+			name:     "environment variable root",
+			workload: "code_source:\n  root_path: $HOME/ray\n",
+		},
+		{
+			name:     "absolute root",
+			workload: "code_source:\n  root_path: /ray\n",
+		},
+		{
+			name:     "home root",
+			workload: "code_source:\n  root_path: ~/ray\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			archive := readTestArchive(t, rayCookbookWithData(t, tc.workload))
@@ -638,7 +816,7 @@ func TestRecipeSupportPathsRejectsUnsafeEntries(t *testing.T) {
 			tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ../../..\n"),
 		))
 		_, err := archive.recipeSupportPaths("sft", "group/sft")
-		assert.EqualError(t, err, `recipe "sft" contains unsupported links or special files`)
+		assert.EqualError(t, err, `recipe "sft" uses a code_source root_path outside the AI Runtime Cookbook`)
 	})
 	t.Run("symlink in an include", func(t *testing.T) {
 		archive := readTestArchive(t, buildCookbookTarball(t,
@@ -734,6 +912,129 @@ func TestInitWriteFailureRemovesSupportFiles(t *testing.T) {
 	run := runInit(t, ctx, "--recipe", "sft")
 	require.Error(t, run.err)
 	entries, err := os.ReadDir("group")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// A recipe directly below the cookbook's top with root_path ".." packages the
+// whole cookbook.
+func TestRecipeSupportPathsRootAtCookbookTop(t *testing.T) {
+	archive := readTestArchive(t, buildCookbookTarball(t,
+		tarFile("README.md", "cookbook\n"),
+		tarFile("sft/workload.yaml", "code_source:\n  root_path: ..\n"),
+		tarFile("shared/util.py", "x = 1\n"),
+	))
+	got, err := archive.recipeSupportPaths("sft", "sft")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"README.md", "shared/util.py"}, slices.Collect(maps.Keys(got)))
+}
+
+func TestRecipeSupportPathsIgnoresOversizedWorkload(t *testing.T) {
+	workload := rayWorkload("ray_bootstrap.sh", "data") + "#" + strings.Repeat("x", maxRecipeWorkloadBytes) + "\n"
+	archive := readTestArchive(t, rayCookbookWithData(t, workload))
+	got, err := archive.recipeSupportPaths("data", "getting-started/ray/data")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestCheckRecipeSizeCapsTheFilesToWrite(t *testing.T) {
+	archive := &cookbookArchive{entries: []cookbookEntry{
+		{
+			path:     "group/sft/workload.yaml",
+			typeflag: tar.TypeReg,
+			size:     maxRecipeBytes,
+		},
+		{
+			path:     "group/bootstrap.sh",
+			typeflag: tar.TypeReg,
+			size:     1,
+		},
+		{
+			path:     "group/other/big.bin",
+			typeflag: tar.TypeReg,
+			size:     maxRecipeBytes,
+		},
+	}}
+	recipe := &pendingRecipe{archive: archive, name: "sft", dir: "group/sft"}
+	assert.NoError(t, checkRecipeSize(recipe))
+
+	recipe.support = map[string]bool{"group/bootstrap.sh": true}
+	assert.EqualError(t, checkRecipeSize(recipe), `failed to write recipe "sft": the recipe is larger than 100 MiB`)
+
+	// A shared file that is already there is not written again.
+	recipe.unchanged = map[string]bool{"group/bootstrap.sh": true}
+	assert.NoError(t, checkRecipeSize(recipe))
+}
+
+func TestInitSameSizeSupportFileWithOtherContentFails(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+	require.NoError(t, os.MkdirAll(filepath.Join("getting-started", "ray"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"), []byte("#!/bin/xx\n"), 0o644))
+
+	run := runInit(t, ctx, "--recipe", "data")
+	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray/ray_bootstrap.sh")
+	assert.Zero(t, *calls)
+}
+
+func TestInitDestinationParentIsAFile(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+	require.NoError(t, os.WriteFile("language-models", []byte("mine"), 0o644))
+
+	run := runInit(t, ctx, "--recipe", "sft")
+	assert.EqualError(t, run.err, "recipe destination already exists: language-models")
+	assert.Zero(t, *calls)
+}
+
+func TestInitSupportParentIsAFile(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+	require.NoError(t, os.MkdirAll("getting-started", 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray"), []byte("mine"), 0o644))
+
+	run := runInit(t, ctx, "--recipe", "data")
+	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray")
+	assert.Zero(t, *calls)
+}
+
+func TestInitDestinationParentIsASymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating a symlink needs extra privileges on Windows")
+	}
+	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	outside := t.TempDir()
+	ctx := initContext(t, url)
+	require.NoError(t, os.Symlink(outside, "language-models"))
+
+	run := runInit(t, ctx, "--recipe", "sft")
+	assert.EqualError(t, run.err, "recipe destination already exists: language-models")
+	assert.Zero(t, *calls)
+	entries, err := os.ReadDir(outside)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// A symlink that appears after the checks cannot lead the write out of the
+// working directory either.
+func TestWriteRecipeDoesNotFollowSymlinksOut(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating a symlink needs extra privileges on Windows")
+	}
+	dest := t.TempDir()
+	outside := t.TempDir()
+	archive := readTestArchive(t, testCookbook(t))
+	recipe := &pendingRecipe{archive: archive, name: "sft", dir: "language-models/sft", destRoot: dest}
+	require.NoError(t, os.Symlink(outside, filepath.Join(dest, "language-models")))
+
+	err := recipe.write()
+	require.Error(t, err)
+	assert.True(t, strings.HasPrefix(err.Error(), `failed to write recipe "sft": `), err.Error())
+	entries, err := os.ReadDir(outside)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }

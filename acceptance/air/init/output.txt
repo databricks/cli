@@ -26,6 +26,26 @@ Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
 Welcome to AI Runtime!
 Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
 
+=== init does not record skills-only for an agent whose CLI is on PATH
+
+>>> [CLI] air init
+Installing Databricks skills for Claude Code...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+{"skills_only_agents":null}
+
+=== while the same install run by the user records it
+
+>>> [CLI] aitools install --skills-only --skills databricks-ai-runtime
+Installing Databricks skills for Claude Code...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+{"skills_only_agents":["claude-code"]}
+
 === with --recipe, init also downloads the recipe into the current directory
 
 >>> [CLI] air init --recipe sft-small
@@ -81,19 +101,19 @@ getting-started/ray/train/workload.yaml
 
 === an existing destination is not touched
 
->>> musterr [CLI] air init --recipe sft-small
+>>> [CLI] air init --recipe sft-small
 Downloading recipe "sft-small"...
 Error: recipe destination already exists: language-models/sft-small
 
 === an unknown recipe
 
->>> musterr [CLI] air init --recipe nope
+>>> [CLI] air init --recipe nope
 Downloading recipe "nope"...
 Error: recipe "nope" was not found in the AI Runtime Cookbook
 
 === JSON output is rejected
 
->>> musterr [CLI] air init --recipe other -o json
+>>> [CLI] air init --recipe other -o json
 Error: --output json is not supported by databricks air init
 
 >>> DATABRICKS_OUTPUT_FORMAT=json [CLI] air init
@@ -101,7 +121,7 @@ Error: --output json is not supported by databricks air init
 
 === a failed skill install writes no recipe
 
->>> musterr [CLI] air init --recipe sft-small
+>>> [CLI] air init --recipe sft-small
 Downloading recipe "sft-small"...
 No supported coding agent config directories found.
 

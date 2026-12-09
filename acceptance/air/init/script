@@ -1,8 +1,10 @@
-# A tarball on disk stands in for GitHub's archive of the cookbook: the test
-# server's stubs serve text, not a gzipped tarball. init runs in work/, so the
-# path is relative to it. GOFIPS140=off keeps the build from downloading the
-# FIPS module the harness selects, whose read-only files no cleanup can remove.
-GOFIPS140=off go run ./cookbook/main.go cookbook.tar.gz
+# cookbook.tar.gz stands in for GitHub's archive of the cookbook, as a local
+# file: the test server's stubs serve text, not a gzipped tarball. Below its
+# ai-runtime-cookbook-main/ directory it holds README.md,
+# language-models/sft-small/ (a recipe with root_path ".") and
+# getting-started/ray/{data,train}/, two recipes whose code_source has
+# root_path ".." and includes the group's ray_bootstrap.sh. init runs in work/,
+# so the path is relative to it.
 export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../cookbook.tar.gz
 
 # Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
@@ -21,6 +23,7 @@ export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
 # finds a command under each PATHEXT extension (e.g. claude.cmd).
 mkdir_bin=$(command -v mkdir)
 rm_bin=$(command -v rm)
+jq_bin=$(command -v jq)
 exts=""
 if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
 filtered_path=""
@@ -52,8 +55,8 @@ list_hint_markers() {
 
 # CLAUDECODE makes the CLI hint other commands; with a session id the hint also
 # writes its throttle marker to the cache. The SDK detects the agent once per
-# process, so with -inprocess this test must run in a process of its own. Turning auto-install off would also
-# silence the hint, so it is unset here.
+# process, so with -inprocess this test must run in a process of its own.
+# Turning auto-install off would also silence the hint, so it is unset here.
 unset_ci_env
 (
   export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=air-init DATABRICKS_CACHE_ENABLED=true DATABRICKS_CACHE_DIR=hint-cache
@@ -78,6 +81,32 @@ list_files() {
 title "without --recipe, init installs the skill"
 trace $CLI air init
 
+# The harness's agent CLI stand-ins (acceptance/internal/fakeagent). With
+# Claude Code's CLI on PATH, a --skills-only that the user chose is recorded so
+# that update keeps the skill files; init chose it, so it is not.
+if [[ -z "${FAKE_AGENT_DIR:-}" ]]; then
+  echo "FAKE_AGENT_DIR is empty: the agent CLI stand-ins were not built" >&2
+  exit 1
+fi
+if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
+  fake_agent_path=$(cygpath -u "$FAKE_AGENT_DIR")
+else
+  fake_agent_path=$FAKE_AGENT_DIR
+fi
+state="${USERPROFILE:-$HOME}/.databricks/aitools/skills/.state.json"
+(
+  export PATH="$fake_agent_path:$PATH" FAKE_AGENT_LOG="$PWD/agent-calls.log"
+
+  title "init does not record skills-only for an agent whose CLI is on PATH"
+  trace $CLI air init
+  "$jq_bin" -c '{skills_only_agents}' "$state"
+
+  title "while the same install run by the user records it"
+  trace $CLI aitools install --skills-only --skills databricks-ai-runtime
+  "$jq_bin" -c '{skills_only_agents}' "$state"
+)
+"$rm_bin" -f agent-calls.log
+
 title "with --recipe, init also downloads the recipe into the current directory"
 trace $CLI air init --recipe sft-small
 list_files language-models
@@ -91,16 +120,16 @@ trace $CLI air init --recipe train
 list_files getting-started/ray
 
 title "an existing destination is not touched"
-trace musterr $CLI air init --recipe sft-small
+musterr trace $CLI air init --recipe sft-small
 
 title "an unknown recipe"
-trace musterr $CLI air init --recipe nope
+musterr trace $CLI air init --recipe nope
 
 title "JSON output is rejected"
-trace musterr $CLI air init --recipe other -o json
+musterr trace $CLI air init --recipe other -o json
 musterr trace DATABRICKS_OUTPUT_FORMAT=json $CLI air init
 
 title "a failed skill install writes no recipe"
 "$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude" language-models
-trace musterr $CLI air init --recipe sft-small
+musterr trace $CLI air init --recipe sft-small
 if [ -e language-models ]; then echo "language-models exists"; else echo "language-models does not exist"; fi

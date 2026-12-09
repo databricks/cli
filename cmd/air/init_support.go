@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -16,7 +17,7 @@ import (
 )
 
 // maxRecipeWorkloadBytes caps the workload.yaml read from the archive; a larger
-// file is not parsed and the recipe is copied on its own.
+// file is not parsed, and the recipe is copied on its own.
 const maxRecipeWorkloadBytes = 1 << 20
 
 // recipeSupportPaths returns the archive paths outside the recipe directory that
@@ -29,6 +30,9 @@ func (a *cookbookArchive) recipeSupportPaths(recipe, dir string) (map[string]boo
 	content, err := a.readFile(dir + "/" + recipeWorkloadFile)
 	if err != nil {
 		return nil, err
+	}
+	if len(content) > maxRecipeWorkloadBytes {
+		return nil, nil
 	}
 	snapshot := recipeSnapshotSource(content)
 	if snapshot == nil {
@@ -43,7 +47,7 @@ func (a *cookbookArchive) recipeSupportPaths(recipe, dir string) (map[string]boo
 	rootPath = strings.TrimPrefix(rootPath, "project_root/")
 	root := path.Join(dir, rootPath)
 	if root == ".." || strings.HasPrefix(root, "../") {
-		return nil, fmt.Errorf("recipe %q contains unsupported links or special files", recipe)
+		return nil, fmt.Errorf("recipe %q uses a code_source root_path outside the AI Runtime Cookbook", recipe)
 	}
 	if isInRecipe(root, dir) {
 		return nil, nil
@@ -94,17 +98,20 @@ func recipeSnapshotSource(content []byte) *snapshotSourceConfig {
 }
 
 // isSelected compares the path as stored, as isInRecipe does, so an entry such
-// as root/../x is selected and rejected rather than skipped.
+// as root/../x is selected and rejected rather than skipped. A selected "." is
+// the cookbook's top directory and selects every entry.
 func isSelected(entryPath string, selected []string) bool {
 	for _, s := range selected {
-		if isInRecipe(entryPath, s) {
+		if s == "." || isInRecipe(entryPath, s) {
 			return true
 		}
 	}
 	return false
 }
 
-// readFile returns the content of the regular file at p in the archive.
+// readFile returns the content of the regular file at p in the archive, read
+// up to one byte past maxRecipeWorkloadBytes, so a caller can tell a larger
+// file apart.
 func (a *cookbookArchive) readFile(p string) ([]byte, error) {
 	var content []byte
 	err := walkCookbookArchive(a.data, func(entry cookbookEntry, r io.Reader) error {
@@ -112,18 +119,18 @@ func (a *cookbookArchive) readFile(p string) ([]byte, error) {
 			return nil
 		}
 		var err error
-		content, err = io.ReadAll(io.LimitReader(r, maxRecipeWorkloadBytes))
+		content, err = io.ReadAll(io.LimitReader(r, maxRecipeWorkloadBytes+1))
 		return err
 	})
 	return content, err
 }
 
-// checkSupportDestinations checks the support paths against what destRoot
-// already holds, so another recipe of the same group can share them. It returns
-// the files that already exist with the archive's content, which are not
-// written again. A file that exists with other content, or an existing entry of
+// checkSupportDestinations checks the support paths against what root already
+// holds, so another recipe of the same group can share them. It returns the
+// files that already exist with the archive's content, which are not written
+// again. A file that exists with other content, or an existing entry of
 // another kind, is an error.
-func checkSupportDestinations(destRoot string, archive *cookbookArchive, support map[string]bool) (map[string]bool, error) {
+func checkSupportDestinations(root *os.Root, archive *cookbookArchive, support map[string]bool) (map[string]bool, error) {
 	unchanged := map[string]bool{}
 	if len(support) == 0 {
 		return unchanged, nil
@@ -132,8 +139,10 @@ func checkSupportDestinations(destRoot string, archive *cookbookArchive, support
 		if !support[entry.path] {
 			return nil
 		}
-		dest := filepath.Join(destRoot, filepath.FromSlash(entry.path))
-		info, err := os.Lstat(dest)
+		if err := checkDestinationParents(root, entry.path); err != nil {
+			return err
+		}
+		info, err := root.Lstat(filepath.FromSlash(entry.path))
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
@@ -147,18 +156,14 @@ func checkSupportDestinations(destRoot string, archive *cookbookArchive, support
 			}
 			return nil
 		}
-		if !info.Mode().IsRegular() {
+		if !info.Mode().IsRegular() || info.Size() != entry.size {
 			return exists
 		}
-		want, err := io.ReadAll(content)
+		same, err := sameFileContent(root, entry.path, content)
 		if err != nil {
 			return err
 		}
-		have, err := os.ReadFile(dest)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(have, want) {
+		if !same {
 			return exists
 		}
 		unchanged[entry.path] = true
@@ -168,4 +173,35 @@ func checkSupportDestinations(destRoot string, archive *cookbookArchive, support
 		return nil, err
 	}
 	return unchanged, nil
+}
+
+// sameFileContent reports whether the file at p below root holds exactly what
+// want reads, without loading either into memory.
+func sameFileContent(root *os.Root, p string, want io.Reader) (bool, error) {
+	f, err := root.Open(filepath.FromSlash(p))
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	have := bufio.NewReader(f)
+	wantBuf := make([]byte, 32<<10)
+	haveBuf := make([]byte, len(wantBuf))
+	for {
+		n, wantErr := io.ReadFull(want, wantBuf)
+		if wantErr != nil && !errors.Is(wantErr, io.EOF) && !errors.Is(wantErr, io.ErrUnexpectedEOF) {
+			return false, wantErr
+		}
+		m, haveErr := io.ReadFull(have, haveBuf[:n])
+		if haveErr != nil && !errors.Is(haveErr, io.EOF) && !errors.Is(haveErr, io.ErrUnexpectedEOF) {
+			return false, haveErr
+		}
+		if m != n || !bytes.Equal(wantBuf[:n], haveBuf[:m]) {
+			return false, nil
+		}
+		if wantErr != nil {
+			// want is done; the file must end here too.
+			_, err := have.ReadByte()
+			return errors.Is(err, io.EOF), nil
+		}
+	}
 }

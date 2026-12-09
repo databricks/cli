@@ -9,8 +9,12 @@ Env.DATABRICKS_AITOOLS_AUTO_INSTALL = "false"
 Ignore = [
     "home",
     "work",
-    "cookbook.tar.gz",
 ]
+
+[[Repls]]
+# Windows:
+Old = 'The system cannot find the file specified.'
+New = 'no such file or directory'
 
 [[Server]]
 Pattern = "GET /test-ref/manifest.json"
