@@ -915,7 +915,7 @@ pipelines list-pipeline-events: classic-only: the items of response field events
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
-pipelines start-update: classic-only: cli.json gives no name and id fields of the PipelineStateInfoNameToPipelineIdMap prompt
+pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go

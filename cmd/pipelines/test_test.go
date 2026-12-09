@@ -415,11 +415,11 @@ func TestWaitForTestUpdateTimeout(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	ctx, stop := withTestWaitTimeout(t.Context(), 20*time.Millisecond)
+	ctx, stop := WithWaitTimeout(t.Context(), 20*time.Millisecond)
 	defer stop()
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	_, err = waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 }
 
 // A timeout that passes between reads fails the next read in the SDK rate limiter, with a bare
@@ -429,23 +429,23 @@ func TestWaitForTestUpdateTimeoutBeforeRead(t *testing.T) {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancelCause(t.Context())
-	cancel(errTestWaitTimeout)
+	cancel(ErrWaitTimeout)
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	_, err = waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 }
 
 func TestWaitReadError(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	readErr := errors.New("403 forbidden")
 	// A real error is kept even if ctx is canceled by now.
-	cancel(errTestWaitTimeout)
+	cancel(ErrWaitTimeout)
 	assert.Equal(t, readErr, waitReadError(ctx, readErr))
 
 	// A context error gets the cause, and keeps the read's own message.
 	canceled := fmt.Errorf("failed to fetch pipeline events: failed in rate limiter: %w", context.Canceled)
 	err := waitReadError(ctx, canceled)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Contains(t, err.Error(), "failed to fetch pipeline events")
 }
@@ -463,13 +463,13 @@ func TestWaitForTestUpdateTimeoutInterruptsRead(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	ctx, stop := withTestWaitTimeout(t.Context(), 20*time.Millisecond)
+	ctx, stop := WithWaitTimeout(t.Context(), 20*time.Millisecond)
 	defer stop()
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	state, err := waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
 	require.Error(t, err)
 	assert.Empty(t, state)
-	assert.ErrorIs(t, context.Cause(ctx), errTestWaitTimeout)
+	assert.ErrorIs(t, context.Cause(ctx), ErrWaitTimeout)
 }
 
 func TestTestTargetResumeCommand(t *testing.T) {
