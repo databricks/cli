@@ -336,20 +336,31 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
-	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
-	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
-	// Additive grants remain pending in file state too. Other first updates can record
-	// pending observations in history. Fence older writers before either is written.
+	// Additive grants leave pending file state too; other first updates can record pending
+	// history. Persist the feature fence remotely before either can be staged.
 	for _, action := range plan.GetActions() {
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
 		entry := plan.Plan[action.ResourceKey]
-		if entry.AddOnly || (b.DeploymentBundle.StateDB.RecordsHistory() &&
-			(entry.Import || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == ""))) {
-			b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
-			break
+		needsAdoptionFence := entry.AddOnly || (b.DeploymentBundle.StateDB.RecordsHistory() &&
+			(entry.Import || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "")))
+		if !needsAdoptionFence {
+			continue
 		}
+		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
+		if err := b.DeploymentBundle.StateDB.Persist(); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("persisting adoption provenance: %w", err))
+			return
+		}
+		statemgmt.PushResourcesState(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+		break
 	}
+
+	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
+	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
+	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
 	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
 		logdiag.LogError(ctx, err)
 		return

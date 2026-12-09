@@ -7,12 +7,29 @@ update jobs.job.permissions
 
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
+=== A failed initial permissions fence upload stops before creating resources or history
+
+>>> fault.py POST /api/2.0/workspace-files/import-file/**resources.json 400 0 1
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Bundle "dms-update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Error: Fault injected by test. (400 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Fdms-update-without-create-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fresources.json?overwrite=true
+HTTP Status: 400 Bad Request
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 3 uploaded, 0 deleted
+
+>>> print_requests.py --dms //permissions/jobs //jobs/create //api/2.0/bundle
+
 === A failed initial update records the resolved ID and actual permissions
 
 >>> fault.py PUT /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> musterr [CLI] bundle deploy --auto-approve
-Bundle "dms-update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Error: cannot update resources.jobs.job.permissions: updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)

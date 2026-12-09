@@ -5,6 +5,12 @@ title "Plan a permissions update before the job ID exists"
 trace $CLI bundle plan
 $CLI bundle plan -o json > plan.json
 
+title "A failed initial permissions fence upload stops before creating resources or history"
+trace fault.py 'POST /api/2.0/workspace-files/import-file/**resources.json' 400 0 1
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "Fault injected by test."
+trace print_requests.py --dms //permissions/jobs //jobs/create //api/2.0/bundle | contains.py '!"method"'
+rm -rf .databricks
+
 title "A failed initial update records the resolved ID and actual permissions"
 trace fault.py 'PUT /api/2.0/permissions/jobs/*' 400 0 1 INVALID_PARAMETER_VALUE
 trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"

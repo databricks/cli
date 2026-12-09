@@ -137,12 +137,13 @@ and removing the block detaches state only. A successful authoritative write or
 matching state-only adoption clears the marker, after which emptying managed
 grants revokes the recorded assignments. A successful add-only write retains it.
 
-Targets record the `adoption_provenance` feature after approval and before
-writable staging when an add-only grants update can leave pending state.
+Targets persist and upload the `adoption_provenance` feature after approval and
+before writable staging when an add-only grants update can leave pending state.
 Deployment history also records it for other first updates, including those
 under newly created parents: they are not plan-time imports, but a failed update
 can still record an `adoption_pending` snapshot. Matching state-only adoption in
-history also enables this feature. Fencing before staging protects recovery from
+history also enables this feature. A failure to save or upload the fence stops
+staging and resource writes. Fencing before staging protects recovery from
 older writers even if the update fails. The feature remains enabled after adoption
 succeeds, so older CLIs without support refuse the target even when no pending
 entries remain. Existing unmarked snapshots retain their previous managed-state

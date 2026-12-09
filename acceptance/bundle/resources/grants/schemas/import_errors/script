@@ -30,6 +30,15 @@ fault.py 'GET /api/2.1/unity-catalog/permissions/**' 504 0 1
 trace $CLI bundle plan -o json | plan_filter.py resources.schemas.grants_schema.grants
 trace print_requests.py //unity-catalog/permissions --get
 
+title "A failed additive grants fence upload stops before permissions or history writes"
+if [ -z "$READPLAN" ]; then
+    fault.py 'GET /api/2.1/unity-catalog/permissions/**' 404 0 1 RESOURCE_DOES_NOT_EXIST
+fi
+trace fault.py 'POST /api/2.0/workspace-files/import-file/**resources.json' 400 0 1
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "Fault injected by test."
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle | contains.py '!"method"'
+rm -rf .databricks
+
 title "A successful late snapshot cannot authorize unplanned revocations"
 if [ -z "$READPLAN" ]; then
     fault.py 'GET /api/2.1/unity-catalog/permissions/**' 404 0 1 RESOURCE_DOES_NOT_EXIST
