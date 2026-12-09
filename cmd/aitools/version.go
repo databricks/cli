@@ -41,10 +41,7 @@ func NewVersionCmd() *cobra.Command {
 			projectDir, projErr := installer.ProjectSkillsDir(ctx)
 			if projErr == nil {
 				if mcp.SamePath(globalDir, projectDir) {
-					if globalState != nil && globalState.Scope == installer.ScopeProject {
-						projectState = globalState
-						globalState = nil
-					}
+					globalState, projectState = splitSharedState(globalState)
 				} else {
 					projectState, err = installer.LoadState(projectDir)
 					if err != nil {

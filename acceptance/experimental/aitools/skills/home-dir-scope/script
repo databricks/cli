@@ -1,10 +1,17 @@
 # Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
 sethome home
 
+# Agent config dirs can also be moved by environment variables. Point them all
+# at the fixture HOME, so the developer's own agents are not detected and
+# nothing is written outside it.
 unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
 export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
 export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
 
+# Agents are also detected by their CLI binary on PATH, so drop every PATH entry
+# that holds one; otherwise the developer's own agents would join the run. That
+# can drop /usr/bin (and /bin on a merged-/usr system), so resolve the commands
+# the script runs first.
 mkdir_bin=$(command -v mkdir)
 rm_bin=$(command -v rm)
 exts=""
@@ -24,6 +31,8 @@ done
 unset IFS
 export PATH="${filtered_path#:}"
 
+# Create Cursor's config dir so `aitools install` detects an agent and opens
+# the agent picker instead of failing before prompting.
 "$mkdir_bin" -p "${USERPROFILE:-$HOME}/.cursor"
 
 testdir=$(pwd)

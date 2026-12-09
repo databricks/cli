@@ -806,6 +806,33 @@ func TestResolveScopeForExplicitProjectFromHomeDirWithGlobalState(t *testing.T) 
 	assert.Contains(t, err.Error(), "Global skills are installed")
 }
 
+func TestResolveScopeForExplicitGlobalFromHomeDirWithProjectState(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installProjectState(t, globalDir)
+	ctx := nonInteractiveCtx(t)
+
+	_, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir)
+	require.ErrorIs(t, err, installer.ErrNothingInstalled)
+	assert.Contains(t, err.Error(), "Project-scoped skills are installed")
+
+	_, err = resolveScopeForUninstall(ctx, false, true, globalDir, globalDir)
+	require.ErrorIs(t, err, installer.ErrNothingInstalled)
+	assert.Contains(t, err.Error(), "Project-scoped skills are installed")
+}
+
+func TestResolveScopeForExplicitGlobalFromHomeDirWithNoStateAllowsLegacy(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	ctx := nonInteractiveCtx(t)
+
+	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
+
+	scope, err := resolveScopeForUninstall(ctx, false, true, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
 func TestResolveScopeForUpdateBothFlagsFromHomeDirUpdatesGlobalOnce(t *testing.T) {
 	globalDir, _ := setupScopeTest(t)
 	installGlobalState(t, globalDir)
@@ -834,6 +861,23 @@ func TestDefaultPromptScopeSelectionFromSymlinkedHomeDirReturnsGlobal(t *testing
 		t.Skipf("symlinks not supported: %v", err)
 	}
 	t.Chdir(link)
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	scope, err := defaultPromptScopeSelection(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
+func TestDefaultPromptScopeSelectionFromSymlinkedDatabricksDirReturnsGlobal(t *testing.T) {
+	home := t.TempDir()
+	globalSkills := filepath.Join(home, ".databricks", "aitools", "skills")
+	require.NoError(t, os.MkdirAll(globalSkills, 0o755))
+
+	other := t.TempDir()
+	if err := os.Symlink(filepath.Join(home, ".databricks"), filepath.Join(other, ".databricks")); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	t.Chdir(other)
 	ctx := env.WithUserHomeDir(t.Context(), home)
 
 	scope, err := defaultPromptScopeSelection(ctx)

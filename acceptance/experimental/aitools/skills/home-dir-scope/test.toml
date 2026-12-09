@@ -2,6 +2,8 @@
 GOOS.windows = false
 Ignore = ["home"]
 
+# Pin TERM so cmdio keeps prompts enabled even if the test runner inherits TERM=dumb.
+Env.TERM = "xterm-256color"
 # Mock server replaces raw.githubusercontent.com for manifest + skill files.
 Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
 Env.DATABRICKS_SKILLS_REF = "test-ref"

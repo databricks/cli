@@ -155,6 +155,19 @@ func parseScopeFlag(scopeFlag string, projectFlag, globalFlag, allowBoth bool) (
 	}
 }
 
+// splitSharedState splits a state loaded from a directory shared by global and
+// project scopes: it belongs to project only when state.Scope is ScopeProject,
+// and to global otherwise (including legacy state files without Scope).
+func splitSharedState(state *installer.InstallState) (globalState, projectState *installer.InstallState) {
+	if state == nil {
+		return nil, nil
+	}
+	if state.Scope == installer.ScopeProject {
+		return nil, state
+	}
+	return state, nil
+}
+
 // detectInstalledScopes checks which scopes have a .state.json file present.
 // When the project and global directories resolve to the same directory (such
 // as running from the home directory), the single state file counts only under
@@ -166,13 +179,8 @@ func detectInstalledScopes(globalDir, projectDir string) (global, project bool, 
 	}
 
 	if mcp.SamePath(globalDir, projectDir) {
-		if globalState == nil {
-			return false, false, nil
-		}
-		if globalState.Scope == installer.ScopeProject {
-			return false, true, nil
-		}
-		return true, false, nil
+		g, p := splitSharedState(globalState)
+		return g != nil, p != nil, nil
 	}
 
 	projectState, err := installer.LoadState(projectDir)
@@ -223,6 +231,9 @@ func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, gl
 		return withExplicitScopeCheck(projectDir, installer.ScopeProject, "update", projectDir, hasGlobal, hasProject)
 	}
 	if globalFlag {
+		if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
+			return nil, scopeNotInstalledError(installer.ScopeGlobal, "update", projectDir, hasGlobal, hasProject)
+		}
 		// Always pass through to the installer layer, which handles legacy installs.
 		return []string{installer.ScopeGlobal}, nil
 	}
@@ -274,6 +285,9 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 		return scopes[0], nil
 	}
 	if globalFlag {
+		if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
+			return "", scopeNotInstalledError(installer.ScopeGlobal, "uninstall", projectDir, hasGlobal, hasProject)
+		}
 		// Always pass through to the installer layer, which handles legacy installs.
 		return installer.ScopeGlobal, nil
 	}
@@ -309,8 +323,11 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 // Returns a helpful error with CWD guidance for project scope and cross-scope hints.
 // The verb parameter (e.g. "update", "uninstall") is used in cross-scope hint messages.
 func withExplicitScopeCheck(dir, scope, verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
-	if scope == installer.ScopeProject && !hasProject {
-		return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
+	if scope == installer.ScopeProject {
+		if !hasProject {
+			return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
+		}
+		return []string{scope}, nil
 	}
 	state, err := installer.LoadState(dir)
 	if err != nil {
