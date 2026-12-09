@@ -1,20 +1,59 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 endpoint_name="vs-endpoint-${UNIQUE_NAME}"
 index_name="main.default.vs_index_${UNIQUE_NAME}"
+table_identity_available=false
+
+observe_table() {
+    local phase="$1"
+    local observation_status
+    if DATABRICKS_DEBUG_HEADERS=false $CLI --output json --log-level debug --log-file ".databricks/table-${phase}-debug.log" tables get "$index_name" > ".databricks/table-${phase}.json" 2> ".databricks/table-${phase}-error.log"; then
+        observation_status=0
+        if jq '{table_id, table_type, created_at, deleted_at} | with_entries(select(.value != null))' ".databricks/table-${phase}.json" > "LOG.table_${phase}"; then
+            if [[ "$phase" == before ]] && jq -e '.table_id | type == "string" and length > 0' ".databricks/table-${phase}.json" > /dev/null; then
+                table_identity_available=true
+            fi
+        else
+            printf 'No supported table representation\n' > "LOG.table_${phase}"
+        fi
+    else
+        observation_status=$?
+        : > "LOG.table_${phase}"
+        grep -oE '[0-9]{3} [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}" || true
+        grep -oE 'API error_code: [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}" || true
+        grep -oE '"error_code"[[:space:]]*:[[:space:]]*"[A-Z_]+"' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}" || true
+    fi
+    printf 'Exit code: %s\n' "$observation_status" >> "LOG.table_${phase}"
+    grep -E '< HTTP/[0-9.]+ [0-9]{3}' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}" || true
+}
 
 cleanup() {
+    local original_status=$?
+    if [[ "$original_status" -ne 0 && "$table_identity_available" == true ]]; then
+        if { [ -f .databricks/deploy-output.log ] && grep -Fq "UC entity $index_name already exists" .databricks/deploy-output.log && grep -Fq '400 RESOURCE_ALREADY_EXISTS' .databricks/deploy-output.log; } || { [ -f LOG.repair_after_endpoint_replacement ] && grep -Fq "UC entity $index_name already exists" LOG.repair_after_endpoint_replacement && grep -Fq '400 RESOURCE_ALREADY_EXISTS' LOG.repair_after_endpoint_replacement; }; then
+            observe_table after || true
+        fi
+    fi
     if [ -f .databricks/initial-plan-debug.log ]; then
         grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads || true
     fi
     if [ -f .databricks/deploy-debug.log ]; then
         grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/deploy-debug.log > LOG.deploy_index_reads || true
     fi
-    trace $CLI bundle destroy --auto-approve
+    if trace $CLI bundle destroy --auto-approve; then
+        return "$original_status"
+    else
+        local cleanup_status=$?
+        if [[ "$original_status" -ne 0 ]]; then
+            return "$original_status"
+        fi
+        return "$cleanup_status"
+    fi
 }
 trap cleanup EXIT
 
 title "Initial deployment"
 trace $CLI bundle deploy
+observe_table before
 
 title "Simulate remote endpoint deletion (index is orphaned, still exists by name)"
 trace $CLI vector-search-endpoints delete-endpoint "${endpoint_name}"
@@ -30,7 +69,7 @@ DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databric
 grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads
 
 title "Deploy recreates endpoint and rebinds index"
-DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve 2>&1 | tee .databricks/deploy-output.log
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
 
 title "One deployment converges both resources"
