@@ -190,6 +190,9 @@ def issue_body(health, issue, recovered, now):
     lines = [
         initial + STATUS_MARKER,
         "",
+        "Maintainer notes: put notes at the very top of this body or in an issue comment. "
+        "Generated sections are overwritten.",
+        "",
         message,
         "",
         "| Workflow | Status | Evidence | Commit |",

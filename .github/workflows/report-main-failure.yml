@@ -28,13 +28,6 @@ on:
 
 permissions: {}
 
-# GitHub replaces pending runs in a concurrency group. Every invocation reads
-# all workflows, and the schedule repairs missed callbacks or failed writes.
-# https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency
-concurrency:
-  group: report-main-failure-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry-run' || 'apply' }}
-  cancel-in-progress: false
-
 jobs:
   report:
     # The "branches" filter matches the head branch of the triggering run, so
@@ -45,6 +38,14 @@ jobs:
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_repository.full_name == github.repository &&
         (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')))
+    # Skipped events must not replace pending reconciliations. GitHub replaces
+    # pending jobs in a concurrency group, so every admitted job reads all
+    # workflows and the schedule repairs missed callbacks or failed writes.
+    # https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency
+    concurrency:
+      group: report-main-failure-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry-run' || 'apply' }}
+      cancel-in-progress: false
+
     # This group is allowed to call the organization's GitHub API.
     runs-on:
       group: databricks-deco-testing-runner-group
