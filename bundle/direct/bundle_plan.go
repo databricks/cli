@@ -308,9 +308,16 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// (apply.Recreate now deletes state on the way through, but pre-fix
 		// state files may still carry a malformed entry). Treat as missing
 		// and let the resource be re-created on this plan.
-		if !hasEntry || dbentry.ID == "" {
+		if !hasEntry || dbentry.ID == "" || dbentry.AdoptionPending {
 			entry.Action = deployplan.Create
-			if !adapter.ResourceConfig().ImportOnPlan || hasUnresolvedIDField(adapter, sv) {
+			if !adapter.ResourceConfig().ImportOnPlan {
+				if dbentry.AdoptionPending {
+					logdiag.LogError(ctx, fmt.Errorf("%s: resource type does not support adoption", errorPrefix))
+					return false
+				}
+				return true
+			}
+			if hasUnresolvedIDField(adapter, sv) {
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -1658,9 +1665,9 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 
-		// New nodes only: a node with state must stay in the plan, otherwise emptying it plans nothing.
-		// Apply drops the state entry once the node is empty, so it is skipped from then on.
-		if _, hasState := db.State[node]; !hasState {
+		// A managed node must stay in the plan when emptied so apply can revoke its grants.
+		// A pending observation confers no ownership, so empty config still leaves its grants alone.
+		if entry, hasState := db.State[node]; !hasState || entry.AdoptionPending {
 			empty, err := adapter.IsEmptyState(newStateConfig)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)

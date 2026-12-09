@@ -502,10 +502,9 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 }
 
 // recordFailure records the failed apply in deployment history. For an adoption
-// without saved state, use the plan's pre-update remote snapshot, never desired
+// without owned state, use the plan's pre-update remote snapshot, never desired
 // state. If preparing the snapshot fails, record only the failure status and cause.
-// Later DMS reads treat a recorded snapshot as managed, so emptying grants revokes
-// the adopted assignments.
+// A failed adoption remains pending: observing assignments does not take ownership of them.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
 	defer func() {
@@ -527,9 +526,10 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 			return err
 		}
 		adoptedState = &dstate.ResourceEntry{
-			ID:        entry.ID,
-			State:     raw,
-			DependsOn: entry.DependsOn,
+			ID:              entry.ID,
+			State:           raw,
+			DependsOn:       entry.DependsOn,
+			AdoptionPending: true,
 		}
 	}
 	return nil

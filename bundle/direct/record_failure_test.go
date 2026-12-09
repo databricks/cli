@@ -54,7 +54,7 @@ func TestRecordFailureRecordsOriginalCauseDespiteSnapshotError(t *testing.T) {
 			resource:     (*emptyIDResource)(nil),
 			resourceType: "fake",
 			remoteState:  &emptyIDState{Name: "actual remote name"},
-			wantState:    `{"state":{"name":"actual remote name"}}`,
+			wantState:    `{"state":{"name":"actual remote name"},"adoption_pending":true}`,
 		},
 	}
 	for _, test := range tests {
@@ -111,6 +111,82 @@ func TestRecordFailureRecordsOriginalCauseDespiteSnapshotError(t *testing.T) {
 			stats := db.OperationBufferStats()
 			assert.Equal(t, 1, stats.OperationRecordingSuccessCount)
 			assert.Zero(t, stats.OperationRecordingPendingCount)
+		})
+	}
+}
+
+func TestRecordFailureAdoptionProvenance(test *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		saveActual bool
+		shadow     bool
+		remote     any
+		wantState  string
+		wantError  string
+	}{
+		{
+			name:      "repeated failure uses the freshest observation",
+			remote:    &emptyIDState{Name: "fresh remote observation"},
+			wantState: `{"state":{"name":"fresh remote observation"},"adoption_pending":true}`,
+		},
+		{
+			name:      "snapshot error retains the earlier pending observation",
+			remote:    make(chan string),
+			wantState: `{"state":{"name":"earlier observation"},"adoption_pending":true}`,
+			wantError: "json: unsupported type: chan string",
+		},
+		{
+			name:       "successful real write wins over the failure fallback",
+			saveActual: true,
+			remote:     &emptyIDState{Name: "pre-write observation"},
+			wantState:  `{"state":{"name":"actual successful write"}}`,
+		},
+		{
+			name:       "shadow buffer keeps the real write instead of the pending fallback",
+			saveActual: true,
+			shadow:     true,
+			remote:     &emptyIDState{Name: "pre-write observation"},
+			wantState:  `{"state":{"name":"actual successful write"}}`,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			client := mocks.NewMockWorkspaceClient(test)
+			ctx := cmdctx.SetWorkspaceClient(test.Context(), client.WorkspaceClient)
+			adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", client.WorkspaceClient)
+			require.NoError(test, err)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+			data := dstate.NewDatabase("lineage", 1)
+			data.Features = map[string]struct{}{dstate.FeatureDeploymentHistory: {}, dstate.FeatureAdoptionProvenance: {}}
+			if testCase.shadow {
+				data.Features = map[string]struct{}{dstate.FeatureDeploymentHistoryShadow: {}, dstate.FeatureAdoptionProvenance: {}}
+			}
+			data.State[unit.ResourceKey] = dstate.ResourceEntry{ID: "remote-id", State: json.RawMessage(`{"name":"earlier observation"}`), AdoptionPending: true}
+			db := &dstate.DeploymentState{}
+			db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
+			require.NoError(test, db.UpgradeToWrite())
+			db.InitializeOperationBuffer(ctx, "deployment", 2, 1)
+			var recorded bundledeployments.UpdateOperationRequest
+			client.GetMockBundleDeploymentsAPI().EXPECT().UpdateOperation(mock.Anything, mock.Anything).
+				Run(func(_ context.Context, request bundledeployments.UpdateOperationRequest) { recorded = request }).
+				Return(&bundledeployments.Operation{SequenceId: 1}, nil)
+			if testCase.saveActual {
+				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil))
+			}
+			cause := errors.New("original apply or wait failure")
+			err = unit.recordFailure(db, &deployplan.PlanEntry{Import: true, ID: "remote-id", RemoteState: testCase.remote}, cause)
+			if testCase.wantError == "" {
+				assert.NoError(test, err)
+			} else {
+				assert.ErrorContains(test, err, testCase.wantError)
+			}
+			_, err = db.Finalize(ctx)
+			require.NoError(test, err)
+			require.NotNil(test, recorded.Operation)
+			assert.Equal(test, bundledeployments.OperationStatusOperationStatusFailed, recorded.Operation.Status)
+			assert.Equal(test, cause.Error(), recorded.Operation.ErrorMessage)
+			assert.Equal(test, "remote-id", recorded.Operation.ResourceId)
+			assert.JSONEq(test, testCase.wantState, recorded.Operation.State)
+			assert.ElementsMatch(test, []string{"status", "error_message", "state", "resource_id"}, recorded.UpdateMask.Paths)
 		})
 	}
 }

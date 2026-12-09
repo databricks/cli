@@ -5,8 +5,11 @@
 Bundle "dms-adopt-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_state.py --no-dms
+false
 
 >>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
 
@@ -26,7 +29,7 @@ HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
-Files: 5 uploaded, 0 deleted
+Files: 6 uploaded, 0 deleted
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle
 {
@@ -56,7 +59,7 @@ Files: 5 uploaded, 0 deleted
   "body": {
     "error_message": "updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
     "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
-    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\",\"__embed__\":[{\"principal\":\"[USERNAME]\",\"privileges\":[\"CREATE_TABLE\"]}]},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}]}",
+    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\",\"__embed__\":[{\"principal\":\"[USERNAME]\",\"privileges\":[\"CREATE_TABLE\"]}]},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}],\"adoption_pending\":true}",
     "status": "OPERATION_STATUS_FAILED"
   }
 }
@@ -94,7 +97,8 @@ Files: 5 uploaded, 0 deleted
           "node": "resources.schemas.grants_schema",
           "label": "${resources.schemas.grants_schema.id}"
         }
-      ]
+      ],
+      "adoption_pending": true
     }
   }
 ]
@@ -119,58 +123,157 @@ Files: 5 uploaded, 0 deleted
       "node": "resources.schemas.grants_schema",
       "label": "${resources.schemas.grants_schema.id}"
     }
-  ]
+  ],
+  "adoption_pending": true
 }
 
-=== Read the failed snapshot as legacy service-backed state and retry
+>>> print_state.py --no-dms
+true
+
+=== Read the pending observation as service-backed state
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
 
-=== Emptying recovered grants plans revocation of the adopted snapshot
+=== The pre-failure saved plan cannot cross the provenance feature upgrade
 
->>> [CLI] bundle plan -o json
+>>> musterr [CLI] bundle deploy --auto-approve --plan before-failure.json
+Error: this plan was created for a different set of state features than the target now has; run 'bundle plan' again
+
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+=== Empty pending grants do not take ownership or revoke the observation
+
+>>> jq -e .plan | has("resources.schemas.grants_schema.grants") | not plan.json
+true
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Files: 9 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+
+>>> print_state.py
 {
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
   "depends_on": [
     {
       "node": "resources.schemas.grants_schema",
       "label": "${resources.schemas.grants_schema.id}"
     }
   ],
-  "action": "update",
-  "new_state": {
-    "value": {
-      "securable_type": "schema",
-      "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
-    }
-  },
-  "changes": {
-    "[principal='[USERNAME]']": {
-      "action": "update",
-      "old": {
-        "principal": "[USERNAME]",
-        "privileges": [
-          "CREATE_TABLE"
+  "adoption_pending": true
+}
+
+=== A repeated failed adoption keeps the freshest actual observation pending
+
+>>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 7 uploaded, 0 deleted
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/3 -o json
+[
+  {
+    "resource_key": "schemas.grants_schema.grants",
+    "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "status": "OPERATION_STATUS_FAILED",
+    "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+    "error_message": "updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "state": {
+      "state": {
+        "securable_type": "schema",
+        "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+        "__embed__": [
+          {
+            "principal": "[USERNAME]",
+            "privileges": [
+              "CREATE_FUNCTION",
+              "CREATE_TABLE"
+            ]
+          }
         ]
       },
-      "remote": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.grants_schema",
+          "label": "${resources.schemas.grants_schema.id}"
+        }
+      ],
+      "adoption_pending": true
+    }
+  }
+]
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
         "principal": "[USERNAME]",
         "privileges": [
+          "CREATE_FUNCTION",
           "CREATE_TABLE"
         ]
       }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
     }
-  }
+  ],
+  "adoption_pending": true
 }
 
-=== Retry the update using the recovered remote snapshot
+=== A same-feature saved plan is stale after the repeated failure
+
+>>> musterr [CLI] bundle deploy --auto-approve --plan before-retry.json
+Error: plan serial 2 does not match state serial 3; the state has been modified since the plan was created. Please run 'bundle plan' again
+
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+=== Retry still requires consent before permission or history writes
 
 >>> [CLI] bundle plan
 update schemas.grants_schema.grants
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> plan_filter.py resources.schemas.grants_schema.grants
 {
+  "id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "depends_on": [
     {
       "node": "resources.schemas.grants_schema",
@@ -178,6 +281,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
     }
   ],
   "action": "update",
+  "adopt": true,
   "new_state": {
     "value": {
       "securable_type": "schema",
@@ -193,19 +297,69 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
     }
   },
   "changes": {
-    "[principal='[USERNAME]'].privileges[0]": {
+    "[principal='[USERNAME]'].privileges": {
       "action": "update",
-      "old": "CREATE_TABLE",
-      "new": "USE_SCHEMA",
-      "remote": "CREATE_TABLE"
+      "old": [
+        "CREATE_FUNCTION",
+        "CREATE_TABLE"
+      ],
+      "new": [
+        "USE_SCHEMA"
+      ],
+      "remote": [
+        "CREATE_FUNCTION",
+        "CREATE_TABLE"
+      ]
     }
   }
 }
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 2 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_FUNCTION",
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "adoption_pending": true
+}
+
+=== Approved success clears pending ownership and records the actual write
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
 Updated schemas.grants_schema.grants
-Files: 7 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle
@@ -213,7 +367,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
   "q": {
-    "version_id": "3"
+    "version_id": "4"
   },
   "body": {
     "cli_version": "[CLI_VERSION]",
@@ -223,13 +377,13 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
         "resource_key": "schemas.grants_schema.grants"
       }
     ],
-    "previous_version_id": "2",
+    "previous_version_id": "3",
     "version_type": "VERSION_TYPE_DEPLOY"
   }
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.grants_schema.grants",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/operations/schemas.grants_schema.grants",
   "q": {
     "update_mask": "state,error_message,resource_id,status"
   },
@@ -242,13 +396,13 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 }
 {
   "method": "POST",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/complete",
   "body": {
     "completion_reason": "VERSION_COMPLETE_SUCCESS"
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/3 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/4 -o json
 [
   {
     "resource_key": "schemas.grants_schema.grants",
@@ -303,3 +457,61 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Removing a pending block detaches its observation without revoking grants
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 3 uploaded, 0 deleted
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
+{
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "delete",
+  "state_only": true
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+
+>>> print_state.py
+null
+
+>>> [CLI] grants get schema main.dms_adopt_grants_[UNIQUE_NAME]
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "CREATE_TABLE",
+      "USE_SCHEMA"
+    ]
+  }
+]
