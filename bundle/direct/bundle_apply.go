@@ -48,6 +48,14 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	b.StateDB.AssertOpenedForWrite()
 	b.RemoteStateCache.Clear()
+	if err := plan.ValidateDependencies(); err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
+	if err := ValidateFormerParents(ctx, b, client, plan); err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	g, err := makeGraph(plan)
 	if err != nil {
@@ -116,7 +124,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		d := &DeploymentUnit{
 			ResourceKey: resourceKey,
 			Adapter:     adapter,
-			DependsOn:   entry.DependsOn,
+			DependsOn:   deployplan.PersistentDependencies(entry.DependsOn),
 			MaxWait:     unitWait,
 		}
 

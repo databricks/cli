@@ -33,6 +33,9 @@ Choose the right category:
  - **`parent_resources`**: Resources whose replacement, including creation after a missing parent, invalidates an existing child even if their names do not change. Each rule names the parent's `resource_type` and the child `field` that explains the cascade. By default that saved field contains the parent's ID. With `id_prefix: true`, the parent is the child's recorded qualified ID without its last component (for example a model's schema). The planner matches managed parents by type and recorded ID, not arbitrary references or ordering-only dependencies. This is independent of `parent_id_fields`, which handles following an in-place parent rename. The current rules cover schema children and vector indexes under endpoints; they do not model catalogs as parents of schemas.
 
 Selecting a created or recreated parent also includes its affected children and their grants or permissions.
+When a child moves to a different parent, selecting the child does not select its former parent.
+Selecting a deleted former parent together with that child applies the move first. Saved plans with this
+ordering use plan version 3; ordinary plans continue to use version 2.
 
 ## Update mask
 

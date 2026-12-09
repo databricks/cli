@@ -40,3 +40,25 @@ trace $CLI grants get table "$schema_name.myindex" | jq '{privilege_assignments}
 
 title "A second plan has nothing to reconcile"
 trace $CLI bundle plan
+
+title "A selected model can move away while its former schema has a pending replacement"
+update_file.py databricks.yml s3://mybucket/b s3://mybucket/c
+update_file.py databricks.yml "schema_name: test_schema_${UNIQUE_NAME}" 'schema_name: default'
+update_file.py databricks.yml 'comment: updated' 'comment: ${resources.registered_models.model.name}'
+$CLI bundle plan --select registered_models.model --output json > .databricks/moving-plan.json
+trace jq -e '.plan["resources.registered_models.model"].action == "recreate" and (.plan | has("resources.schemas.parent") | not) and (.plan | has("resources.volumes.volume") | not) and (.plan | has("resources.secrets.secret") | not) and (.plan | has("resources.vector_search_indexes.index") | not)' .databricks/moving-plan.json
+trace $CLI bundle deploy --auto-approve --plan .databricks/moving-plan.json
+trace $CLI registered-models get main.default.mymodel | jq '{full_name}'
+trace $CLI bundle plan
+
+title "A selected move creates its new managed schema before the model"
+update_file.py databricks.yml "  registered_models:" "    next:
+      catalog_name: main
+      name: new_schema_${UNIQUE_NAME}
+  registered_models:"
+update_file.py databricks.yml 'schema_name: default' "schema_name: new_schema_${UNIQUE_NAME}"
+$CLI bundle plan --select registered_models.model --output json > .databricks/new-parent-plan.json
+trace jq -e '.plan["resources.schemas.next"].action == "create" and .plan["resources.registered_models.model"].action == "recreate" and (.plan | has("resources.schemas.parent") | not)' .databricks/new-parent-plan.json
+trace $CLI bundle deploy --auto-approve --plan .databricks/new-parent-plan.json
+trace $CLI registered-models get "main.new_schema_${UNIQUE_NAME}.mymodel" | jq '{full_name}'
+trace $CLI bundle plan --select registered_models.model

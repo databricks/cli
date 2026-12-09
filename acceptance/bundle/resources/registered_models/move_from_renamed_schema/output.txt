@@ -19,11 +19,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan --output json
 {
   "resources.registered_models.model1": {
-    "id": "main.test-schema1-renamed-[UNIQUE_NAME].mymodel",
     "depends_on": [
       {
         "node": "resources.schemas.schema1",
-        "label": "parent:schema_name"
+        "label": "parent:schema_name",
+        "kind": "former_parent"
       },
       {
         "node": "resources.schemas.schema2",
@@ -137,17 +137,8 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog
 {
-  "method": "PATCH",
-  "path": "/api/2.1/unity-catalog/schemas/main.test-schema1-[UNIQUE_NAME]",
-  "body": {
-    "comment": "",
-    "custom_max_retention_hours": 0,
-    "new_name": "test-schema1-renamed-[UNIQUE_NAME]"
-  }
-}
-{
   "method": "DELETE",
-  "path": "/api/2.1/unity-catalog/models/main.test-schema1-renamed-[UNIQUE_NAME].mymodel"
+  "path": "/api/2.1/unity-catalog/models/main.test-schema1-[UNIQUE_NAME].mymodel"
 }
 {
   "method": "POST",
@@ -156,6 +147,15 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
     "catalog_name": "main",
     "name": "mymodel",
     "schema_name": "test-schema2-[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema1-[UNIQUE_NAME]",
+  "body": {
+    "comment": "",
+    "custom_max_retention_hours": 0,
+    "new_name": "test-schema1-renamed-[UNIQUE_NAME]"
   }
 }
 
@@ -180,7 +180,10 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> update_file.py databricks.yml schema_name: ${resources.schemas.schema2.name} schema_name: ${resources.schemas.schema1.name}
 
->>> jq -e .plan["resources.registered_models.model1"].action == "recreate" and .plan["resources.schemas.schema1"].action == "skip" and (.plan | has("resources.schemas.schema2") | not) .databricks/selected-plan.json
+>>> jq -e .plan_version == 3 and .plan["resources.schemas.schema2"].action == "delete" and .plan["resources.registered_models.model1"].action == "recreate" and any(.plan["resources.registered_models.model1"].depends_on[]; .node == "resources.schemas.schema2" and .kind == "former_parent") .databricks/both-plan.json
+true
+
+>>> jq -e .plan_version == 2 and .plan["resources.registered_models.model1"].action == "recreate" and .plan["resources.schemas.schema1"].action == "skip" and (.plan | has("resources.schemas.schema2") | not) .databricks/selected-plan.json
 true
 
 >>> [CLI] bundle deploy --auto-approve --plan .databricks/selected-plan.json
@@ -199,16 +202,38 @@ delete schemas.schema2
 
 Plan: 0 to add, 0 to change, 1 to delete, 2 unchanged
 
+=== Apply a selected saved v3 plan to move the model before deleting its former schema
+
+>>> jq -e .plan_version == 3 and .plan["resources.schemas.schema1"].action == "delete" and .plan["resources.registered_models.model1"].action == "recreate" and any(.plan["resources.registered_models.model1"].depends_on[]; .node == "resources.schemas.schema1" and .kind == "former_parent") .databricks/selected-v3-plan.json
+true
+
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/selected-v3-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+  delete resources.schemas.schema2
+Deleted schemas.schema1
+Deleted schemas.schema2
+Recreated registered_models.model1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 3 deleted, 0 unchanged
+
+>>> [CLI] registered-models get main.default.moved_[UNIQUE_NAME]
+{
+  "full_name": "main.default.moved_[UNIQUE_NAME]"
+}
+
+>>> musterr [CLI] schemas get main.test-schema1-renamed-[UNIQUE_NAME]
+Error: Schema 'main.test-schema1-renamed-[UNIQUE_NAME]' does not exist.
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.registered_models.model1
-  delete resources.schemas.schema1
-  delete resources.schemas.schema2
-
-This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
-  delete resources.schemas.schema1
-  delete resources.schemas.schema2
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 3 deleted
+Destroy: 1 deleted

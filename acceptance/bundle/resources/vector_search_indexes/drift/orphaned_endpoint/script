@@ -18,12 +18,12 @@ observe_table() {
     else
         observation_status=$?
         : > "LOG.table_${phase}"
-        grep -oE '[0-9]{3} [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}" || true
-        grep -oE 'API error_code: [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}" || true
-        grep -oE '"error_code"[[:space:]]*:[[:space:]]*"[A-Z_]+"' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}" || true
+        if grep -oE '[0-9]{3} [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}"; then :; fi
+        if grep -oE 'API error_code: [A-Z_]+' ".databricks/table-${phase}-error.log" >> "LOG.table_${phase}"; then :; fi
+        if grep -oE '"error_code"[[:space:]]*:[[:space:]]*"[A-Z_]+"' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}"; then :; fi
     fi
     printf 'Exit code: %s\n' "$observation_status" >> "LOG.table_${phase}"
-    grep -E '< HTTP/[0-9.]+ [0-9]{3}' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}" || true
+    if grep -E '< HTTP/[0-9.]+ [0-9]{3}' ".databricks/table-${phase}-debug.log" >> "LOG.table_${phase}"; then :; fi
 }
 
 cleanup() {
@@ -69,10 +69,16 @@ title "Plan restores the missing endpoint and classifies the index by its observ
 DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan --output json > LOG.initial_plan
 grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads
 trace jq -e --arg index "$index_name" '.plan["resources.vector_search_endpoints.vs_endpoint"].action == "create" and (.plan["resources.vector_search_indexes.my_index"] | if .remote_state == null then .action == "create" and .changes.endpoint_uuid.reason == "remote index missing" else .remote_state.name == $index and .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band" end)' LOG.initial_plan
+if [[ -z ${CLOUD_ENV:-} ]]; then
+    jq -e '.plan["resources.vector_search_indexes.my_index"] | .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band"' LOG.initial_plan > LOG.local_plan_assertion
+fi
 
 title "Deploy recreates endpoint and rebinds index"
 DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve 2>&1 | tee .databricks/deploy-output.log > LOG.deploy_execution
 grep -m 1 -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/deploy-debug.log > LOG.deploy_planning_index_read
+if [[ -z ${CLOUD_ENV:-} ]]; then
+    grep -q '< HTTP/[0-9.]* 200 ' LOG.deploy_planning_index_read
+fi
 if grep -q '< HTTP/[0-9.]* 404 ' LOG.deploy_planning_index_read; then
     contains.py 'Created vector_search_endpoints.vs_endpoint' 'Created vector_search_indexes.my_index' 'Resources: 2 created, 0 changed, 0 deleted, 0 unchanged' < LOG.deploy_execution > LOG.deploy_assertions
 else

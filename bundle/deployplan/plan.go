@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -53,9 +54,9 @@ type ActionCounts struct {
 
 // CountActions tallies the plan's actions by category. Order is irrelevant to a
 // tally, so it iterates the plan map directly rather than the sorted GetActions.
-func (p *Plan) CountActions() ActionCounts {
+func (plan *Plan) CountActions() ActionCounts {
 	var c ActionCounts
-	for _, entry := range p.Plan {
+	for _, entry := range plan.Plan {
 		switch entry.Action {
 		case Create:
 			c.Create++
@@ -111,7 +112,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// Validate plan version
-	if plan.PlanVersion != currentPlanVersion {
+	if plan.PlanVersion != currentPlanVersion && plan.PlanVersion != 3 {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
@@ -119,6 +120,9 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	plan.lockmap = newLockmap()
 	if plan.Plan == nil {
 		plan.Plan = make(map[string]*PlanEntry)
+	}
+	if err := plan.ValidateDependencies(); err != nil {
+		return nil, err
 	}
 	return &plan, nil
 }
@@ -164,9 +168,96 @@ func (e *PlanEntry) IsStateOnly() bool {
 type DependsOnEntry struct {
 	Node  string `json:"node"`
 	Label string `json:"label,omitempty"`
+	Kind  string `json:"kind,omitempty"`
 }
 
 const ParentDependencyPrefix = "parent:"
+
+const FormerParentDependencyKind = "former_parent"
+
+func PersistentDependencies(dependencies []DependsOnEntry) []DependsOnEntry {
+	result := make([]DependsOnEntry, 0, len(dependencies))
+	for _, dependency := range dependencies {
+		if dependency.Kind != FormerParentDependencyKind {
+			result = append(result, dependency)
+		}
+	}
+	return result
+}
+
+func ValidatePersistentDependencies(dependencies []DependsOnEntry) error {
+	for _, dependency := range dependencies {
+		if dependency.Kind != "" {
+			return fmt.Errorf("persistent state contains unsupported dependency kind %q", dependency.Kind)
+		}
+	}
+	return nil
+}
+
+func (plan *Plan) SetFreshVersion() {
+	plan.PlanVersion = currentPlanVersion
+	for _, entry := range plan.Plan {
+		for _, dependency := range entry.DependsOn {
+			if dependency.Kind == FormerParentDependencyKind {
+				plan.PlanVersion = 3
+				return
+			}
+		}
+	}
+}
+
+func (plan *Plan) ValidateDependencies() error {
+	if plan.PlanVersion != currentPlanVersion && plan.PlanVersion != 3 {
+		return fmt.Errorf("unsupported plan version %d", plan.PlanVersion)
+	}
+	graph := dagrun.NewGraph()
+	for key := range plan.Plan {
+		graph.AddNode(key)
+	}
+	for key, entry := range plan.Plan {
+		if entry == nil {
+			return fmt.Errorf("invalid empty plan entry %q", key)
+		}
+		for _, dependency := range entry.DependsOn {
+			if dependency.Kind == "" {
+				if _, exists := plan.Plan[dependency.Node]; exists {
+					if entry.Action == Delete {
+						graph.AddDirectedEdge(key, dependency.Node, dependency.Label)
+					} else {
+						graph.AddDirectedEdge(dependency.Node, key, dependency.Label)
+					}
+				} else if entry.Action != Delete {
+					return fmt.Errorf("%s: missing dependency %q", key, dependency.Node)
+				}
+				continue
+			}
+			if dependency.Kind != FormerParentDependencyKind {
+				return fmt.Errorf("%s: unsupported dependency kind %q", key, dependency.Kind)
+			}
+			parent, exists := plan.Plan[dependency.Node]
+			field, valid := strings.CutPrefix(dependency.Label, ParentDependencyPrefix)
+			if plan.PlanVersion != 3 || !exists || parent == nil || dependency.Node == key || !valid || field == "" {
+				return fmt.Errorf("%s: invalid former parent dependency %q", key, dependency.Node)
+			}
+			if entry.Action != Create && entry.Action != Recreate {
+				return fmt.Errorf("%s: invalid action %q for former parent dependency", key, entry.Action)
+			}
+			if _, err := structpath.ParsePath(field); err != nil {
+				return fmt.Errorf("%s: invalid former parent field %q: %w", key, field, err)
+			}
+			if entry.NewState == nil {
+				return fmt.Errorf("%s: former parent dependency has no desired state", key)
+			}
+			switch parent.Action {
+			case Skip, Update, UpdateWithID, Create, Recreate, Delete:
+			default:
+				return fmt.Errorf("%s: invalid former parent action %q", key, parent.Action)
+			}
+			graph.AddDirectedEdge(key, dependency.Node, dependency.Label)
+		}
+	}
+	return graph.DetectCycle()
+}
 
 type Changes map[string]*ChangeDesc
 
@@ -268,9 +359,9 @@ func (c *Changes) HasOnlySingleReason(reason string) bool {
 	return true
 }
 
-func (p *Plan) GetActions() []Action {
-	actions := make([]Action, 0, len(p.Plan))
-	for key, entry := range p.Plan {
+func (plan *Plan) GetActions() []Action {
+	actions := make([]Action, 0, len(plan.Plan))
+	for key, entry := range plan.Plan {
 		actions = append(actions, Action{
 			ResourceKey: key,
 			ActionType:  entry.Action,
@@ -286,37 +377,37 @@ func (p *Plan) GetActions() []Action {
 	return actions
 }
 
-func (p *Plan) WriteLockEntry(resourceKey string) (*PlanEntry, error) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
+func (plan *Plan) WriteLockEntry(resourceKey string) (*PlanEntry, error) {
+	plan.mutex.Lock()
+	defer plan.mutex.Unlock()
 
-	if p.lockmap.TryLock(resourceKey) {
-		return p.Plan[resourceKey], nil
+	if plan.lockmap.TryLock(resourceKey) {
+		return plan.Plan[resourceKey], nil
 	}
 
 	return nil, fmt.Errorf("write lock: concurrent access to %q", resourceKey)
 }
 
-func (p *Plan) ReadLockEntry(resourceKey string) (*PlanEntry, error) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
+func (plan *Plan) ReadLockEntry(resourceKey string) (*PlanEntry, error) {
+	plan.mutex.Lock()
+	defer plan.mutex.Unlock()
 
-	if p.lockmap.TryRLock(resourceKey) {
-		return p.Plan[resourceKey], nil
+	if plan.lockmap.TryRLock(resourceKey) {
+		return plan.Plan[resourceKey], nil
 	}
 	return nil, fmt.Errorf("read lock: concurrent access to %q", resourceKey)
 }
 
-func (p *Plan) WriteUnlockEntry(resourceKey string) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	p.lockmap.Unlock(resourceKey)
+func (plan *Plan) WriteUnlockEntry(resourceKey string) {
+	plan.mutex.Lock()
+	defer plan.mutex.Unlock()
+	plan.lockmap.Unlock(resourceKey)
 }
 
-func (p *Plan) ReadUnlockEntry(resourceKey string) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-	p.lockmap.RUnlock(resourceKey)
+func (plan *Plan) ReadUnlockEntry(resourceKey string) {
+	plan.mutex.Lock()
+	defer plan.mutex.Unlock()
+	plan.lockmap.RUnlock(resourceKey)
 }
 
 // ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
@@ -435,27 +526,27 @@ func matchStar(pattern, s string) bool {
 // dependencies (forward), a deleted one its dependents (reverse) so they are removed
 // together. A delete selection errors if a live resource (not itself being deleted)
 // still references the resource to be deleted; removing it would break the live resource.
-func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
-	before := len(p.Plan)
+func (plan *Plan) FilterToSelected(_ context.Context, selected []string) error {
+	before := len(plan.Plan)
 
-	resolved, err := ResolveSelectors(maps.Keys(p.Plan), selected)
+	resolved, err := ResolveSelectors(maps.Keys(plan.Plan), selected)
 	if err != nil {
 		return err
 	}
 
-	dependents := p.reverseEdges()
+	dependents := plan.reverseEdges()
 
 	queue := make([]string, 0, len(selected))
 	reachable := make(map[string]struct{}, len(selected))
 	for _, key := range resolved {
-		p.enqueueReachable(reachable, &queue, key)
+		plan.enqueueReachable(reachable, &queue, key)
 		// Grants and permissions are modeled as separate plan nodes for internal
 		// reasons, but the user cannot address them via --select. Pull them in as
 		// part of the parent resource so selecting a resource applies its grants
 		// and permissions too. The dependency edge runs sub-node → parent, so the
 		// BFS below would never reach them from the parent otherwise.
-		p.enqueueReachable(reachable, &queue, key+".grants")
-		p.enqueueReachable(reachable, &queue, key+".permissions")
+		plan.enqueueReachable(reachable, &queue, key+".grants")
+		plan.enqueueReachable(reachable, &queue, key+".permissions")
 	}
 
 	// BFS: deleted nodes pull in their dependents (also being deleted); deployed
@@ -465,47 +556,58 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
-		if p.Plan[key].Action == Recreate || p.Plan[key].Action == Create {
-			p.enqueueReachable(reachable, &queue, key+".grants")
-			p.enqueueReachable(reachable, &queue, key+".permissions")
+		if plan.Plan[key].Action == Recreate || plan.Plan[key].Action == Create {
+			plan.enqueueReachable(reachable, &queue, key+".grants")
+			plan.enqueueReachable(reachable, &queue, key+".permissions")
 			for _, dependent := range dependents[key] {
-				for _, dep := range p.Plan[dependent].DependsOn {
+				for _, dep := range plan.Plan[dependent].DependsOn {
 					if dep.Node == key && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {
-						p.enqueueReachable(reachable, &queue, dependent)
-						p.enqueueReachable(reachable, &queue, dependent+".grants")
-						p.enqueueReachable(reachable, &queue, dependent+".permissions")
+						plan.enqueueReachable(reachable, &queue, dependent)
+						plan.enqueueReachable(reachable, &queue, dependent+".grants")
+						plan.enqueueReachable(reachable, &queue, dependent+".permissions")
 					}
 				}
 			}
 		}
-		if p.Plan[key].Action == Delete {
+		if plan.Plan[key].Action == Delete {
 			for _, dependent := range dependents[key] {
 				// Sub-nodes (grants/permissions, 4-part key) are not user-facing dependents
 				// and never trigger the live-dependent error. If they are themselves being
 				// deleted, they must be pulled in alongside their parent.
 				if strings.Count(dependent, ".") >= 3 {
-					if p.Plan[dependent].Action == Delete {
-						p.enqueueReachable(reachable, &queue, dependent)
+					if plan.Plan[dependent].Action == Delete {
+						plan.enqueueReachable(reachable, &queue, dependent)
 					}
 					continue
 				}
-				if p.Plan[dependent].Action == Delete {
+				if plan.Plan[dependent].Action == Delete {
 					// Dependent is also being deleted: pull it in.
-					p.enqueueReachable(reachable, &queue, dependent)
+					plan.enqueueReachable(reachable, &queue, dependent)
 				} else {
 					// Dependent is live (still in config): deleting key would leave
 					// it broken. Report a user-facing error with both names.
 					deleted := strings.TrimPrefix(key, "resources.")
 					live := strings.TrimPrefix(dependent, "resources.")
-					errs = append(errs, fmt.Sprintf("cannot delete %s: %s still references it; remove the reference or also remove %s from the config", deleted, live, live))
+					if slices.ContainsFunc(plan.Plan[dependent].DependsOn, func(dep DependsOnEntry) bool {
+						return dep.Node == key && dep.Kind == FormerParentDependencyKind
+					}) {
+						if _, selected := reachable[dependent]; !selected {
+							errs = append(errs, fmt.Sprintf("cannot delete %s: %s is still deployed in it; also select %s to move it", deleted, live, live))
+						}
+					} else {
+						errs = append(errs, fmt.Sprintf("cannot delete %s: %s still references it; remove the reference or also remove %s from the config", deleted, live, live))
+					}
 				}
 			}
 		} else {
-			for _, dep := range p.Plan[key].DependsOn {
-				if parent := p.Plan[dep.Node]; parent != nil && parent.Action == Delete && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {
+			for _, dep := range plan.Plan[key].DependsOn {
+				if dep.Kind == FormerParentDependencyKind {
 					continue
 				}
-				p.enqueueReachable(reachable, &queue, dep.Node)
+				if parent := plan.Plan[dep.Node]; parent != nil && parent.Action == Delete && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {
+					continue
+				}
+				plan.enqueueReachable(reachable, &queue, dep.Node)
 			}
 		}
 	}
@@ -514,26 +616,26 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		return errors.New(strings.Join(errs, "\n"))
 	}
 
-	for key := range p.Plan {
+	for key := range plan.Plan {
 		if _, ok := reachable[key]; !ok {
-			delete(p.Plan, key)
+			delete(plan.Plan, key)
 		}
 	}
-	for _, entry := range p.Plan {
+	for _, entry := range plan.Plan {
 		entry.DependsOn = slices.DeleteFunc(entry.DependsOn, func(dep DependsOnEntry) bool {
-			return strings.HasPrefix(dep.Label, ParentDependencyPrefix) && p.Plan[dep.Node] == nil
+			return strings.HasPrefix(dep.Label, ParentDependencyPrefix) && plan.Plan[dep.Node] == nil
 		})
 	}
 
-	p.NotSelected = before - len(p.Plan)
+	plan.NotSelected = before - len(plan.Plan)
 	return nil
 }
 
 // reverseEdges returns the reverse of the plan's DependsOn edges: for each node, the
 // nodes that depend on it.
-func (p *Plan) reverseEdges() map[string][]string {
+func (plan *Plan) reverseEdges() map[string][]string {
 	dependents := map[string][]string{}
-	for key, entry := range p.Plan {
+	for key, entry := range plan.Plan {
 		for _, dep := range entry.DependsOn {
 			dependents[dep.Node] = append(dependents[dep.Node], key)
 		}
@@ -543,11 +645,11 @@ func (p *Plan) reverseEdges() map[string][]string {
 
 // enqueueReachable marks key as reachable and appends it to queue, if key exists
 // in the plan and has not been seen before. Missing or already-seen keys are ignored.
-func (p *Plan) enqueueReachable(reachable map[string]struct{}, queue *[]string, key string) {
+func (plan *Plan) enqueueReachable(reachable map[string]struct{}, queue *[]string, key string) {
 	if _, seen := reachable[key]; seen {
 		return
 	}
-	if _, ok := p.Plan[key]; ok {
+	if _, ok := plan.Plan[key]; ok {
 		reachable[key] = struct{}{}
 		*queue = append(*queue, key)
 	}

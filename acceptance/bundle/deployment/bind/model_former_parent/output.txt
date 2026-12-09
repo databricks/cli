@@ -1,0 +1,24 @@
+
+>>> [CLI] bundle deploy
+Bundle "bind-former-parent-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/bind-former-parent-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-former-parent-[UNIQUE_NAME]/default/files...
+Created schemas.old
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deployment bind model main.bind_old_[UNIQUE_NAME].bound_model --auto-approve
+Successfully bound registered_model with an id 'main.bind_old_[UNIQUE_NAME].bound_model'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deployment unbind model
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.old
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.old
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/bind-former-parent-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

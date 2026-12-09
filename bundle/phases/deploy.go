@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -363,6 +364,15 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			logdiag.LogError(ctx, err)
 			return nil
 		}
+	}
+	plan.SetFreshVersion()
+	if err := plan.ValidateDependencies(); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
+	if err := direct.ValidateFormerParents(ctx, &b.DeploymentBundle, b.WorkspaceClient(ctx), plan); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
 	}
 	return plan
 }

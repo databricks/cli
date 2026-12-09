@@ -617,9 +617,56 @@ Resources: 5 created, 2 changed, 5 deleted, 1 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 
+=== A selected model can move away while its former schema has a pending replacement
+
+>>> jq -e .plan["resources.registered_models.model"].action == "recreate" and (.plan | has("resources.schemas.parent") | not) and (.plan | has("resources.volumes.volume") | not) and (.plan | has("resources.secrets.secret") | not) and (.plan | has("resources.vector_search_indexes.index") | not) .databricks/moving-plan.json
+true
+
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/moving-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
+Recreated registered_models.model
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged, 7 not selected
+
+>>> [CLI] registered-models get main.default.mymodel
+{
+  "full_name": "main.default.mymodel"
+}
+
+>>> [CLI] bundle plan
+recreate schemas.parent
+update schemas.parent.grants
+recreate secrets.secret
+recreate vector_search_indexes.index
+update vector_search_indexes.index.grants
+recreate volumes.volume
+
+Plan: 4 to add, 2 to change, 4 to delete, 2 unchanged
+
+=== A selected move creates its new managed schema before the model
+
+>>> jq -e .plan["resources.schemas.next"].action == "create" and .plan["resources.registered_models.model"].action == "recreate" and (.plan | has("resources.schemas.parent") | not) .databricks/new-parent-plan.json
+true
+
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/new-parent-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
+Created schemas.next
+Recreated registered_models.model
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 1 deleted, 0 unchanged, 7 not selected
+
+>>> [CLI] registered-models get main.new_schema_[UNIQUE_NAME].mymodel
+{
+  "full_name": "main.new_schema_[UNIQUE_NAME].mymodel"
+}
+
+>>> [CLI] bundle plan --select registered_models.model
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged, 7 not selected
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.registered_models.model
+  delete resources.schemas.next
   delete resources.schemas.parent
   delete resources.secrets.secret
   delete resources.vector_search_endpoints.endpoint
@@ -627,6 +674,7 @@ The following resources will be deleted:
   delete resources.volumes.volume
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.next
   delete resources.schemas.parent
 
 This action will result in the deletion of the following volumes.
@@ -642,4 +690,4 @@ For Direct Access indexes, all upserted vectors are permanently lost:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default
 
-Destroy: 6 deleted
+Destroy: 7 deleted

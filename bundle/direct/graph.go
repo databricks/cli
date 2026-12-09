@@ -28,7 +28,7 @@ func makeGraph(plan *deployplan.Plan) (*dagrun.Graph, error) {
 
 		for _, dep := range entry.DependsOn {
 			if _, exists := plan.Plan[dep.Node]; exists {
-				if isDelete {
+				if isDelete || dep.Kind == deployplan.FormerParentDependencyKind {
 					g.AddDirectedEdge(resourceKey, dep.Node, dep.Label)
 				} else {
 					g.AddDirectedEdge(dep.Node, resourceKey, dep.Label)

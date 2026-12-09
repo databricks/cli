@@ -25,6 +25,11 @@ create volumes.volume1
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
+=== A volume already moved to the new schema is re-keyed while the old schema is recreated
+
+>>> jq -e .plan["resources.schemas.schema1"].action == "create" and .plan["resources.volumes.volume1"].action == "update_id" and .plan["resources.volumes.volume1"].state_only == true .databricks/moved-volume-plan.json
+true
+
 === With the config renamed to match, the plan finds both at their new names, with the same schema_id and volume_id
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
