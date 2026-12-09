@@ -10,13 +10,11 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
-	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -122,13 +120,10 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	return pending, nil
 }
 
-// showSkillInstall reports whether init shows how to install the skill. The
-// switches that hide the skill install text in air help hide it here too.
+// showSkillInstall reports whether init shows how to install the skill: as
+// in air help, unless agent features are off, and only while it is missing.
 func showSkillInstall(ctx context.Context) bool {
-	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
-		return false
-	}
-	return !aiRuntimeSkillInstalled(ctx)
+	return agentSkillHintsEnabled(ctx) && !aiRuntimeSkillInstalled(ctx)
 }
 
 // aiRuntimeSkillInstalled reports whether the install state of the global

@@ -437,25 +437,43 @@ func TestInitSkipsTheInstallHintWhenTheSkillIsInstalled(t *testing.T) {
 }
 
 func TestInitSkipsTheInstallHintWhenAPluginIsInstalled(t *testing.T) {
-	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	ctx := initContext(t, url)
-	dir, err := installer.GlobalSkillsDir(ctx)
-	require.NoError(t, err)
-	// A plugin install records no skills; the Databricks plugin ships them all.
-	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
-		Skills:        map[string]string{},
-		Plugins: map[string]installer.PluginRecord{
-			"claude-code": {
-				Marketplace: "claude-plugins-official",
-				Plugin:      "databricks",
-			},
+	for _, tc := range []struct {
+		name    string
+		project bool
+	}{
+		{
+			name: "global scope",
 		},
-	}))
+		{
+			name:    "project scope",
+			project: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+			ctx := initContext(t, url)
+			dir, err := installer.GlobalSkillsDir(ctx)
+			if tc.project {
+				dir, err = installer.ProjectSkillsDir(ctx)
+			}
+			require.NoError(t, err)
+			// A plugin install records no skills; the Databricks plugin ships them all.
+			require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+				SchemaVersion: installer.CurrentSchemaVersion,
+				Skills:        map[string]string{},
+				Plugins: map[string]installer.PluginRecord{
+					"claude-code": {
+						Marketplace: "claude-plugins-official",
+						Plugin:      "databricks",
+					},
+				},
+			}))
 
-	run := runInit(t, ctx)
-	require.NoError(t, run.err)
-	assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
+			run := runInit(t, ctx)
+			require.NoError(t, run.err)
+			assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
+		})
+	}
 }
 
 func TestInitShowsTheInstallHintForAnotherPlugin(t *testing.T) {
