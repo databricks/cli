@@ -1,1 +1,1 @@
-* Fix the direct deployment engine clearing an app's `user_api_scopes` that the bundle does not declare, such as scopes set in the UI; they no longer show as drift. ([#7193](https://github.com/databricks/cli/pull/7193))
+* Fix the direct deployment engine clearing an app's `user_api_scopes` on unrelated updates when the bundle does not declare them. Scopes set outside the bundle, such as `jobs`, are now kept and no longer show as drift. Declared scopes are still enforced on deploy. ([#7193](https://github.com/databricks/cli/pull/7193))
