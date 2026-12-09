@@ -22,6 +22,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // maxPartNumber is the highest part number, as in S3 multipart uploads.
@@ -97,14 +98,15 @@ type createPartURLsRequest struct {
 	SessionToken    string `json:"session_token"`
 	StartPartNumber int    `json:"start_part_number"`
 	Count           int    `json:"count"`
+	ExpireTime      string `json:"expire_time"`
 }
 
 // filesCreateUploadPartURLs implements POST /api/2.0/fs/create-upload-part-urls.
-// The URLs point back at this server and, as on AWS, come without headers. Real
+// The URLs point back at this server and, as on AWS, come without headers, but
+// for one minted again after its path's last URL expired (see mintURL). Real
 // ones authenticate with a signature in their query; the fake's name the
-// workspace by key in their path instead (see PresignKeys). Kill rules, which
-// match requests before routing, don't see a part's token.
-func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
+// workspace by key in their path instead (see PresignKeys).
+func filesCreateUploadPartURLs(s Store, storageURL, key string, body []byte) Response {
 	var req createPartURLsRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return filesAPIError(http.StatusBadRequest, "MALFORMED_REQUEST", err.Error())
@@ -113,6 +115,10 @@ func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("parts must be numbered 1 to %d", maxPartNumber))
 	}
 	req.Path = CleanFilesPath(req.Path)
+	expires, ok := parseExpireTime(req.ExpireTime, time.Now())
+	if !ok {
+		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
+	}
 
 	defer s.LockUnlock()()
 	if _, resp, ok := session(s, req.Path, req.SessionToken); !ok {
@@ -120,10 +126,14 @@ func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
 	}
 	urls := make([]map[string]any, 0, req.Count)
 	for n := req.StartPartNumber; n < req.StartPartNumber+req.Count; n++ {
-		urls = append(urls, map[string]any{
-			"url":         fmt.Sprintf("%s%s/%s/%s/%d", s.URL(), presignedUploadPath, key, url.PathEscape(req.SessionToken), n),
-			"part_number": n,
-		})
+		partPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, req.SessionToken, n)
+		escapedPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, url.PathEscape(req.SessionToken), n)
+		partURL, headers := mintURL(s.FilesAPIState(), storageURL, partPath, escapedPath, expires, time.Now())
+		u := map[string]any{"url": partURL, "part_number": n}
+		if headers != nil {
+			u["headers"] = headers
+		}
+		urls = append(urls, u)
 	}
 	return Response{Body: map[string]any{"upload_part_urls": urls}}
 }

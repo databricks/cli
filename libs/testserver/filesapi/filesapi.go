@@ -4,9 +4,9 @@
 //
 // It imports nothing from the test server, which registers its routes (see
 // Router) and keeps its files (see Store). Every request still goes through the
-// test server, with its faults, hooks and request log, and so do its kill rules,
-// except on presigned part and download URLs: kill rules find a request's
-// workspace by its Authorization header, which those requests don't carry.
+// test server, with its faults, kill rules, hooks and request log. A presigned
+// request carries no Authorization header; the storage host's kill rules find
+// its workspace by the key in its path, as serve does.
 package filesapi
 
 import (
@@ -56,4 +56,9 @@ type Router interface {
 
 	// PresignKeys returns the server's presigned URL keys.
 	PresignKeys() *PresignKeys
+
+	// Host adds the server's host called name, if it has none yet, and returns
+	// its URL and the Router for its routes. A request no route matches is
+	// answered by notFound.
+	Host(name string, notFound HandlerFunc) (string, Router)
 }

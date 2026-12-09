@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
@@ -171,4 +175,69 @@ func TestServerFaultOnHostBeforeAnyHost(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, status)
 	status, _ = sendTo(t, "GET", other+"/x", nil)
 	assert.Equal(t, http.StatusOK, status)
+}
+
+// TestServerKillTarget is the process TestServerKillRuleSeesPresignedToken
+// kills. It only runs as that test's child.
+func TestServerKillTarget(t *testing.T) {
+	if os.Getenv("TESTSERVER_KILL_TARGET") == "" {
+		t.Skip("run by TestServerKillRuleSeesPresignedToken")
+	}
+	time.Sleep(time.Minute)
+}
+
+// A kill rule fires on a presigned request, which carries no Authorization
+// header: the storage host finds the request's token by the key in its path,
+// as serve does, and kill rules are the token's.
+func TestServerKillRuleSeesPresignedToken(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	status, out := sendTo(t, "POST", server.URL+"/api/2.0/fs/files/hello.txt?action=initiate-upload", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	var initiated struct {
+		MultipartUpload struct {
+			SessionToken string `json:"session_token"`
+		} `json:"multipart_upload"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &initiated))
+	body, err := json.Marshal(map[string]any{"path": "/hello.txt", "session_token": initiated.MultipartUpload.SessionToken, "start_part_number": 1, "count": 1})
+	require.NoError(t, err)
+	status, out = sendTo(t, "POST", server.URL+"/api/2.0/fs/create-upload-part-urls", body)
+	require.Equal(t, http.StatusOK, status, out)
+	var urls struct {
+		UploadPartURLs []struct {
+			URL string `json:"url"`
+		} `json:"upload_part_urls"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &urls))
+	require.Len(t, urls.UploadPartURLs, 1)
+	partURL, err := url.Parse(urls.UploadPartURLs[0].URL)
+	require.NoError(t, err)
+
+	body, err = json.Marshal(map[string]any{"pattern": "PUT " + partURL.Path, "times": 1})
+	require.NoError(t, err)
+	status, out = sendTo(t, "POST", server.URL+"/__testserver/kill", body)
+	require.Equal(t, http.StatusOK, status, out)
+
+	target := exec.Command(os.Args[0], "-test.run=^TestServerKillTarget$")
+	target.Env = append(os.Environ(), "TESTSERVER_KILL_TARGET=1")
+	require.NoError(t, target.Start())
+	exited := make(chan error, 1)
+	go func() { exited <- target.Wait() }()
+
+	// As a presigned URL takes no credentials, the part is sent without them.
+	req, err := http.NewRequest(http.MethodPut, partURL.String(), bytes.NewReader([]byte("hello")))
+	require.NoError(t, err)
+	req.Header.Set("User-Agent", "cli/0.0.0 test-pid/"+strconv.Itoa(target.Process.Pid))
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+
+	select {
+	case <-exited:
+	case <-time.After(10 * time.Second):
+		_ = target.Process.Kill()
+		t.Fatal("the kill rule did not fire on the presigned request")
+	}
 }

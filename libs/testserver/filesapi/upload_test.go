@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
@@ -50,7 +51,8 @@ func (c multipartClient) action(path, query string, body []byte) (int, []byte) {
 
 // upload opens a session for path and sends one part, returning the session
 // token and the part's ETag.
-func (c multipartClient) upload(path string, part []byte) (string, string) {
+// partURL opens an upload of path and mints the URL of its first part.
+func (c multipartClient) partURL(path string) (string, string) {
 	status, out := c.action(path, "action=initiate-upload&overwrite=false", nil)
 	require.Equal(c.t, http.StatusOK, status, string(out))
 	var initiated struct {
@@ -71,9 +73,14 @@ func (c multipartClient) upload(path string, part []byte) (string, string) {
 	}
 	require.NoError(c.t, json.Unmarshal(out, &urls))
 	require.Len(c.t, urls.UploadPartURLs, 1)
+	return token, urls.UploadPartURLs[0].URL
+}
 
+// upload opens an upload of path and sends part as its first part.
+func (c multipartClient) upload(path string, part []byte) (string, string) {
+	token, partURL := c.partURL(path)
 	// As with a presigned URL, the part is sent without credentials.
-	status, respHeader, out := c.send("PUT", urls.UploadPartURLs[0].URL, http.Header{}, part)
+	status, respHeader, out := c.send("PUT", partURL, http.Header{}, part)
 	require.Equal(c.t, http.StatusOK, status, string(out))
 	return token, respHeader.Get("ETag")
 }
@@ -114,7 +121,10 @@ func TestMultipartUploadOntoExistingFile(t *testing.T) {
 
 func TestMultipartUploadRejectsUnknownPartURL(t *testing.T) {
 	c := newMultipartClient(t)
-	status, _, _ := c.send("PUT", c.url+"/testserver/presigned-upload/w9/session-1/1", http.Header{}, []byte("hello"))
+	// A real part URL, with a key that names no workspace.
+	_, partURL := c.partURL("/hello.txt")
+	unknown := strings.Replace(partURL, "/w1/", "/w9/", 1)
+	status, _, _ := c.send("PUT", unknown, http.Header{}, []byte("hello"))
 	assert.Equal(t, http.StatusForbidden, status)
 }
 
