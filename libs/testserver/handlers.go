@@ -1498,6 +1498,12 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Service principals (workspace SCIM):
+	server.Handle("POST", "/__testserver/service-principals/allow-renames", func(req Request) any {
+		defer req.Workspace.LockUnlock()()
+		req.Workspace.servicePrincipalApplyDisplayName = true
+		return Response{}
+	})
+
 	server.Handle("POST", "/api/2.0/preview/scim/v2/ServicePrincipals", func(req Request) any {
 		return req.Workspace.ServicePrincipalsCreate(req)
 	})

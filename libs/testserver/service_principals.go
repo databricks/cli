@@ -9,7 +9,7 @@ import (
 )
 
 // The workspace SCIM ServicePrincipals API. A create without entitlements grants workspace-access.
-// PATCH replaces displayName, active and entitlements, adds to groups, and answers 400 for any
+// PATCH accepts but does not apply displayName, replaces active and entitlements, adds to groups, and answers 400 for any
 // other operation or path. The fake accepts a caller-supplied applicationId, as a workspace with
 // account-level identities does, and generates one otherwise.
 
@@ -87,7 +87,11 @@ func (s *FakeWorkspace) ServicePrincipalsPatch(req Request, id string) any {
 		var err error
 		switch {
 		case op.Op == iam.PatchOpReplace && op.Path == "displayName":
-			sp.DisplayName, err = decodePatchValue[string](op.Value)
+			var name string
+			name, err = decodePatchValue[string](op.Value)
+			if s.servicePrincipalApplyDisplayName {
+				sp.DisplayName = name
+			}
 		case op.Op == iam.PatchOpReplace && op.Path == "active":
 			sp.Active, err = decodePatchValue[bool](op.Value)
 		case op.Op == iam.PatchOpReplace && op.Path == "entitlements":

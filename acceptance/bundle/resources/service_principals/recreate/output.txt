@@ -51,8 +51,8 @@ Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
   "body": {
-    "applicationId": "[UUID][1]",
-    "displayName": "test-sp-[UNIQUE_NAME]"
+    "displayName": "test-sp-[UNIQUE_NAME]",
+    "applicationId": "[UUID][1]"
   }
 }
 

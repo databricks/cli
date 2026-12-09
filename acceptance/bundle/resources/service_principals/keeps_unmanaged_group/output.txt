@@ -33,3 +33,27 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "[GROUP_ID]"
   ]
 }
+
+=== Clear direct entitlements while keeping the group
+
+>>> update_file.py databricks.yml entitlements: [{value: workspace-access}, {value: allow-cluster-create}] entitlements: []
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/clear.plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-keeps-group-[UNIQUE_NAME]/default/files...
+Updated service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "test-sp-[UNIQUE_NAME]",
+  "entitlements": [],
+  "groups": [
+    "[GROUP_ID]"
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

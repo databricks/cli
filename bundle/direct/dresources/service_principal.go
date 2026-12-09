@@ -2,11 +2,15 @@ package dresources
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -26,11 +30,6 @@ func (*ResourceServicePrincipal) New(client *databricks.WorkspaceClient) *Resour
 
 func (*ResourceServicePrincipal) PrepareState(input *resources.ServicePrincipal) *resources.ServicePrincipalConfig {
 	config := input.ServicePrincipalConfig
-	// An empty list means the same as no list: entitlements are managed only when the config lists
-	// some. Left as an empty list, it would differ from the saved state on every plan.
-	if len(config.Entitlements) == 0 {
-		config.Entitlements = nil
-	}
 	return &config
 }
 
@@ -47,7 +46,7 @@ func (*ResourceServicePrincipal) KeyedSlices() map[string]any {
 // servicePrincipalToConfig keeps the attributes the bundle manages. Groups, roles and
 // schemas are not copied into state, so they never show as drift.
 func servicePrincipalToConfig(sp *iam.ServicePrincipal) *resources.ServicePrincipalConfig {
-	var entitlements []resources.ServicePrincipalEntitlement
+	entitlements := make([]resources.ServicePrincipalEntitlement, 0, len(sp.Entitlements))
 	for _, entitlement := range sp.Entitlements {
 		entitlements = append(entitlements, resources.ServicePrincipalEntitlement{Value: entitlement.Value})
 	}
@@ -69,7 +68,15 @@ func (*ResourceServicePrincipal) OverrideChangeDesc(_ context.Context, path *str
 	default:
 		return nil
 	}
-	if change.Action == deployplan.Skip || (change.New != nil && change.New != "") {
+	if change.Action == deployplan.Skip {
+		return nil
+	}
+	// A nil slice can be boxed in the interface by structdiff.
+	if entitlements, ok := change.New.([]resources.ServicePrincipalEntitlement); ok {
+		if entitlements != nil {
+			return nil
+		}
+	} else if change.New != nil && change.New != "" {
 		return nil
 	}
 	change.Action = deployplan.Skip
@@ -85,29 +92,43 @@ func (r *ResourceServicePrincipal) DoRead(ctx context.Context, id string) (*reso
 	return servicePrincipalToConfig(sp), nil
 }
 
+// The SDK create request omits empty slices, even when force-sent. The workspace
+// distinguishes an omitted entitlements attribute from an explicit empty list.
+type servicePrincipalCreateRequest struct {
+	DisplayName   string              `json:"displayName"`
+	ApplicationId string              `json:"applicationId,omitempty"`
+	Active        *bool               `json:"active,omitempty"`
+	Entitlements  *[]iam.ComplexValue `json:"entitlements,omitempty"`
+}
+
 // The backend assigns the id, so a failed create is not retried; see createRecoveryOptOut.
 func (r *ResourceServicePrincipal) DoCreate(ctx context.Context, config *resources.ServicePrincipalConfig) (string, *resources.ServicePrincipalConfig, error) {
-	// The request is filled field by field: a literal would have to list every field of the SDK type.
-	var req iam.CreateServicePrincipalRequest
-	req.DisplayName = config.DisplayName
-	if config.ApplicationId != "" {
-		req.ApplicationId = config.ApplicationId
+	req := servicePrincipalCreateRequest{
+		DisplayName:   config.DisplayName,
+		ApplicationId: config.ApplicationId,
+		Active:        config.Active,
+		Entitlements:  nil,
 	}
-	// Without entitlements the workspace grants its defaults, so they are sent only when listed.
-	if len(config.Entitlements) > 0 {
-		req.Entitlements = toServicePrincipalComplexValues(config.Entitlements)
+	if config.Entitlements != nil {
+		entitlements := toServicePrincipalComplexValues(config.Entitlements)
+		req.Entitlements = &entitlements
 	}
-	// Active is a bool, so false would be omitted and the backend default (true) applied.
-	if config.Active != nil {
-		req.Active = *config.Active
-		req.ForceSendFields = []string{"Active"}
-	}
-
-	sp, err := r.client.ServicePrincipalsV2.Create(ctx, req)
+	api, err := client.New(r.client.Config)
 	if err != nil {
 		return "", nil, err
 	}
-	return sp.Id, servicePrincipalToConfig(sp), nil
+	var sp iam.ServicePrincipal
+	headers := auth.WorkspaceIDHeaders(r.client.Config)
+	if headers == nil {
+		headers = make(map[string]string)
+	}
+	headers["Accept"] = "application/json"
+	headers["Content-Type"] = "application/json"
+	err = api.Do(ctx, http.MethodPost, "/api/2.0/preview/scim/v2/ServicePrincipals", headers, nil, req, &sp)
+	if err != nil {
+		return "", nil, err
+	}
+	return sp.Id, servicePrincipalToConfig(&sp), nil
 }
 
 // DoUpdate sends a SCIM PATCH that replaces only the bundle-managed attributes. The
@@ -120,7 +141,20 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 		Operations: servicePrincipalUpdateOperations(config),
 		Schemas:    []iam.PatchSchema{iam.PatchSchemaUrnIetfParamsScimApiMessages20PatchOp},
 	})
-	return nil, err
+	if err != nil {
+		return nil, err
+	}
+
+	// The workspace endpoint can accept a rename without applying it when identity
+	// federation manages names at the account level. Verify before recording state.
+	remote, err := r.DoRead(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if remote.DisplayName != config.DisplayName {
+		return nil, fmt.Errorf("the workspace did not apply the new display name for service principal %s: identity-federated workspaces manage service principal names at the account level; change display_name back to %q or recreate the principal", config.DisplayName, remote.DisplayName)
+	}
+	return remote, nil
 }
 
 func (r *ResourceServicePrincipal) DoDelete(ctx context.Context, id string, _ *resources.ServicePrincipalConfig) error {
@@ -132,7 +166,7 @@ func (r *ResourceServicePrincipal) DoDelete(ctx context.Context, id string, _ *r
 // workspace values stay in place otherwise, as on create.
 func servicePrincipalUpdateOperations(config *resources.ServicePrincipalConfig) []iam.Patch {
 	operations := []iam.Patch{servicePrincipalReplacePatch("displayName", config.DisplayName)}
-	if len(config.Entitlements) > 0 {
+	if config.Entitlements != nil {
 		operations = append(operations, servicePrincipalReplacePatch("entitlements", toServicePrincipalComplexValues(config.Entitlements)))
 	}
 	if config.Active != nil {
@@ -150,10 +184,8 @@ func servicePrincipalReplacePatch(path string, value any) iam.Patch {
 	}
 }
 
-// toServicePrincipalComplexValues returns nil for no entitlements. The caller decides whether an
-// empty list is sent at all.
 func toServicePrincipalComplexValues(entitlements []resources.ServicePrincipalEntitlement) []iam.ComplexValue {
-	var values []iam.ComplexValue
+	values := make([]iam.ComplexValue, 0, len(entitlements))
 	for _, entitlement := range entitlements {
 		var value iam.ComplexValue
 		value.Value = entitlement.Value

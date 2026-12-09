@@ -53,3 +53,19 @@ class Fake:
 )
 def test_transform_to_json_value(input, expected):
     assert _transform_to_json_value(input) == expected
+
+
+def test_service_principal_empty_entitlements():
+    from databricks.bundles.service_principals import ServicePrincipal
+
+    assert "entitlements" not in ServicePrincipal(display_name="sp").as_dict()
+    assert (
+        ServicePrincipal(display_name="sp", entitlements=[]).as_dict()["entitlements"]
+        == []
+    )
+    assert (
+        ServicePrincipal.from_dict(
+            {"display_name": "sp", "entitlements": []}
+        ).as_dict()["entitlements"]
+        == []
+    )

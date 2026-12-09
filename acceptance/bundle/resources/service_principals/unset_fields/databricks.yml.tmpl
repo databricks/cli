@@ -10,7 +10,7 @@ resources:
       entitlements:
         - value: allow-cluster-create
 
-    # An empty list is the same as no list: the entitlements are not managed.
+    # An empty list is managed and suppresses workspace defaults.
     sp2:
       display_name: test-sp-empty-$UNIQUE_NAME
       entitlements: []

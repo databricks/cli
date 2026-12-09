@@ -15,7 +15,7 @@ rm -f "$OUT_REQUESTS"
 title "Update the display name and the entitlements in place"
 trace update_file.py databricks.yml "test-sp-$UNIQUE_NAME" "test-sp-renamed-$UNIQUE_NAME"
 trace update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 title "The update is one PATCH of the managed attributes, with no delete or create"
 trace print_requests.py //scim/v2/ServicePrincipals

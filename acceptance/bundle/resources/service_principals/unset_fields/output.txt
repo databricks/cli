@@ -7,6 +7,14 @@ Created service_principals.sp2
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
+=== An empty entitlement list suppresses workspace defaults
+
+>>> jq -c --arg name test-sp-empty-[UNIQUE_NAME] select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements [OUTPUT_DIR]/out.requests.txt
+[]
+
+>>> [CLI] service-principals-v2 get [SP2_ID]
+[]
+
 === Remove application_id, active and entitlements from the config
 
 >>> update_file.py databricks.yml       application_id: [UUID]
@@ -45,11 +53,11 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml test-sp-[UNIQUE_NAME] test-sp-renamed-[UNIQUE_NAME]
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
-Updated service_principals.sp1
+Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace did not apply the new display name for service principal test-sp-renamed-[UNIQUE_NAME]: identity-federated workspaces manage service principal names at the account level; change display_name back to "test-sp-[UNIQUE_NAME]" or recreate the principal
+
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //scim/v2/ServicePrincipals
 {
@@ -71,7 +79,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] service-principals-v2 get [SP1_ID]
 {
-  "displayName": "test-sp-renamed-[UNIQUE_NAME]",
+  "displayName": "test-sp-[UNIQUE_NAME]",
   "active": false,
   "applicationId": "[UUID]",
   "entitlements": [
@@ -82,4 +90,6 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+update service_principals.sp1
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

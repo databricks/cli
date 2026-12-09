@@ -1960,10 +1960,10 @@ resources:
             The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
         "display_name":
           "description": |-
-            The display name of the service principal.
+            The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or recreate the principal.
         "entitlements":
           "description": |-
-            The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. When omitted, the workspace default entitlements are left as they are. Removing the last entitlement stops managing them.
+            The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. Omit this field to leave entitlements unmanaged; set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
           "$fields":
             "value":
               "description": |-

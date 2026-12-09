@@ -12,11 +12,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml value: workspace-access value: allow-cluster-create
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
-Updated service_principals.sp1
+Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace did not apply the new display name for service principal test-sp-renamed-[UNIQUE_NAME]: identity-federated workspaces manage service principal names at the account level; change display_name back to "test-sp-[UNIQUE_NAME]" or recreate the principal
+
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The update is one PATCH of the managed attributes, with no delete or create
 
@@ -49,7 +49,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] service-principals-v2 get [SP1_ID]
 {
-  "displayName": "test-sp-renamed-[UNIQUE_NAME]",
+  "displayName": "test-sp-[UNIQUE_NAME]",
   "active": true,
   "entitlements": [
     {
@@ -59,4 +59,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+update service_principals.sp1
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

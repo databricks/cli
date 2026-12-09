@@ -1,12 +1,18 @@
 package dresources
 
 import (
+	"encoding/json"
+	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,16 +38,6 @@ func TestServicePrincipalEntitlementsOrderInsensitive(t *testing.T) {
 	changes, err := structdiff.GetStructDiff(config, remote, keys)
 	require.NoError(t, err)
 	assert.Empty(t, changes)
-}
-
-func TestServicePrincipalPrepareStateDropsEmptyEntitlements(t *testing.T) {
-	var input resources.ServicePrincipal
-	input.DisplayName = "sp"
-	input.Entitlements = []resources.ServicePrincipalEntitlement{}
-
-	state := (&ResourceServicePrincipal{}).PrepareState(&input)
-	assert.Nil(t, state.Entitlements)
-	assert.NotNil(t, input.Entitlements, "the config itself is left as written")
 }
 
 func TestServicePrincipalOverrideChangeDesc(t *testing.T) {
@@ -88,6 +84,19 @@ func TestServicePrincipalOverrideChangeDesc(t *testing.T) {
 			change: ChangeDesc{Action: deployplan.Update, Old: listed, New: nil, Remote: listed},
 			action: deployplan.Skip,
 			reason: deployplan.ReasonUnmanaged,
+		},
+		{
+			name:   "typed nil entitlements are unmanaged",
+			path:   "entitlements",
+			change: ChangeDesc{Action: deployplan.Update, Old: listed, New: []resources.ServicePrincipalEntitlement(nil), Remote: listed},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonUnmanaged,
+		},
+		{
+			name:   "empty entitlements stay managed",
+			path:   "entitlements",
+			change: ChangeDesc{Action: deployplan.Update, Old: listed, New: []resources.ServicePrincipalEntitlement{}, Remote: listed},
+			action: deployplan.Update,
 		},
 		{
 			name:   "listed entitlements stay managed",
@@ -162,6 +171,16 @@ func TestServicePrincipalUpdateOperations(t *testing.T) {
 			},
 		},
 		{
+			name: "empty entitlements are sent",
+			config: &resources.ServicePrincipalConfig{
+				DisplayName: "sp", Entitlements: []resources.ServicePrincipalEntitlement{},
+			},
+			want: []iam.Patch{
+				{Op: iam.PatchOpReplace, Path: "displayName", Value: "sp"},
+				{Op: iam.PatchOpReplace, Path: "entitlements", Value: []iam.ComplexValue{}},
+			},
+		},
+		{
 			name: "active and entitlements set",
 			config: &resources.ServicePrincipalConfig{
 				DisplayName:  "sp",
@@ -179,5 +198,78 @@ func TestServicePrincipalUpdateOperations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, servicePrincipalUpdateOperations(tc.config))
 		})
+	}
+}
+
+func TestServicePrincipalUpdateChecksDisplayName(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		t.Run(fmt.Sprintf("applied=%t", applied), func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("PATCH", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+				return testserver.Response{}
+			})
+			server.Handle("GET", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+				name := "old"
+				if applied {
+					name = "new"
+				}
+				return iam.ServicePrincipal{DisplayName: name}
+			})
+			testserver.AddDefaultHandlers(server)
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+			require.NoError(t, err)
+			remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", &resources.ServicePrincipalConfig{DisplayName: "new"}, nil)
+			if applied {
+				require.NoError(t, err)
+				require.Equal(t, "new", remote.DisplayName)
+			} else {
+				require.EqualError(t, err, `the workspace did not apply the new display name for service principal new: identity-federated workspaces manage service principal names at the account level; change display_name back to "old" or recreate the principal`)
+				require.Nil(t, remote)
+			}
+		})
+	}
+}
+
+func TestServicePrincipalEmptyEntitlements(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	r := (&ResourceServicePrincipal{}).New(client)
+	ctx := t.Context()
+
+	without := &resources.ServicePrincipalConfig{DisplayName: "default"}
+	id, _, err := r.DoCreate(ctx, without)
+	require.NoError(t, err)
+	remote, err := r.DoRead(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, []resources.ServicePrincipalEntitlement{{Value: "workspace-access"}}, remote.Entitlements)
+
+	empty := &resources.ServicePrincipalConfig{DisplayName: "empty", Entitlements: []resources.ServicePrincipalEntitlement{}}
+	emptyID, _, err := r.DoCreate(ctx, empty)
+	require.NoError(t, err)
+	remote, err = r.DoRead(ctx, emptyID)
+	require.NoError(t, err)
+	require.Empty(t, remote.Entitlements)
+
+	without.Entitlements = []resources.ServicePrincipalEntitlement{}
+	_, err = r.DoUpdate(ctx, id, without, nil)
+	require.NoError(t, err)
+	remote, err = r.DoRead(ctx, id)
+	require.NoError(t, err)
+	require.Empty(t, remote.Entitlements)
+}
+
+func TestServicePrincipalEntitlementsSerialization(t *testing.T) {
+	for _, entitlements := range [][]resources.ServicePrincipalEntitlement{nil, {}} {
+		input := &resources.ServicePrincipalConfig{DisplayName: "sp", Entitlements: entitlements}
+		data, err := json.Marshal(input)
+		require.NoError(t, err)
+		var state resources.ServicePrincipalConfig
+		require.NoError(t, json.Unmarshal(data, &state))
+		require.Equal(t, entitlements, state.Entitlements)
+
+		plan, err := structvar.NewStructVar(input, nil).ToJSON()
+		require.NoError(t, err)
+		decoded, err := plan.ToStructVar(reflect.TypeFor[*resources.ServicePrincipalConfig]())
+		require.NoError(t, err)
+		require.Equal(t, entitlements, decoded.Value.(*resources.ServicePrincipalConfig).Entitlements)
 	}
 }

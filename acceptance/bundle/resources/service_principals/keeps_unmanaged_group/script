@@ -29,3 +29,11 @@ trace $CLI bundle deploy
 title "The group membership set outside the bundle is kept"
 # Only the test group is printed: a workspace may put a principal into groups of its own.
 trace $CLI service-principals-v2 get "$SP_ID" | jq --arg group "$GROUP_ID" '{displayName, entitlements: [.entitlements[]?.value] | sort, groups: [.groups[]?.value | select(. == $group)]}'
+
+
+title "Clear direct entitlements while keeping the group"
+trace update_file.py databricks.yml "entitlements: [{value: workspace-access}, {value: allow-cluster-create}]" "entitlements: []"
+trace $CLI bundle plan -o json > .databricks/clear.plan.json
+trace $CLI bundle deploy --plan .databricks/clear.plan.json
+trace $CLI service-principals-v2 get "$SP_ID" | jq --arg group "$GROUP_ID" '{displayName, entitlements: [.entitlements[]?.value] | sort, groups: [.groups[]?.value | select(. == $group)]}'
+trace $CLI bundle plan
