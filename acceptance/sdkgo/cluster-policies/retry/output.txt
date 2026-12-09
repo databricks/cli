@@ -1,0 +1,33 @@
+
+=== a GET answered with 500 each time
+
+>>> print_requests.py --get //policies/clusters/list
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+
+=== a GET answered with 500 once
+
+>>> [CLI] cluster-policies list
+Warn: retrying after 500 Internal Server Error from GET /api/2.0/policies/clusters/list
+5678  wrong-cluster-policy
+9876  some-test-cluster-policy
+
+>>> print_requests.py --get //policies/clusters/list
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}

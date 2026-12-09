@@ -1,0 +1,7 @@
+# The test server speaks plain HTTP, so a request over HTTPS fails without a response, and
+# the SDKs don't retry the error.
+export DATABRICKS_HOST="${DATABRICKS_HOST/http:/https:}"
+
+# KD-6: the URL of a request in the text of its connection error.
+title "list"
+trace musterr $CLI cluster-policies list &> out.list.$DATABRICKS_CLI_GO_SDK.txt

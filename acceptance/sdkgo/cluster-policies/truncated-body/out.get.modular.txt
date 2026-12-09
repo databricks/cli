@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies get a-policy
+Error: Get "[DATABRICKS_URL]/api/2.0/policies/clusters/get?policy_id=a-policy": response body: unexpected EOF
