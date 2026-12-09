@@ -3,7 +3,6 @@ package deploy
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -29,6 +28,19 @@ type statePull struct {
 }
 
 func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := s.pull(ctx, b)
+	if diags.HasError() {
+		return diags
+	}
+	// Report the id of the state that won, the one StateUpdate keeps, even if the deploy fails
+	// before StateUpdate. A first deploy has none yet: StateUpdate assigns it.
+	if state, err := load(ctx, b); err == nil {
+		b.Metrics.DeploymentId = state.ID
+	}
+	return diags
+}
+
+func (s *statePull) pull(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	f, err := s.filerFactory(ctx, b)
 	if err != nil {
 		return diag.FromErr(err)
@@ -53,20 +65,10 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 	}
 
 	data := remote.Bytes()
-	err = validateRemoteStateCompatibility(bytes.NewReader(data))
+	state, err := validateRemoteStateCompatibility(bytes.NewReader(data))
 	if err != nil {
 		return diag.FromErr(err)
 	}
-
-	var state DeploymentState
-	err = json.Unmarshal(data, &state)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	// Report the existing deployment's id even if the deploy fails before StateUpdate,
-	// which is where a first deploy gets its id.
-	b.Metrics.DeploymentId = state.ID
 
 	// A missing or unreadable local file counts as stale, so we write the remote copy.
 	localData, _ := os.ReadFile(statePath)
