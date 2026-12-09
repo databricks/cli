@@ -461,6 +461,29 @@ func TestInitExistingParentIsKept(t *testing.T) {
 	assert.FileExists(t, filepath.Join("language-models", "sft", "workload.yaml"))
 }
 
+// The test override may name a local tarball instead of a URL, relative to the
+// working directory.
+func TestInitWithLocalCookbook(t *testing.T) {
+	stubSkillInstaller(t, nil)
+	ctx := initContext(t, "cookbook.tar.gz")
+	require.NoError(t, os.WriteFile("cookbook.tar.gz", testCookbook(t), 0o644))
+
+	run := runInit(t, ctx, "--recipe", "sft")
+	require.NoError(t, run.err)
+	assert.Contains(t, run.stdout, "Recipe downloaded to language-models/sft\n")
+	assert.FileExists(t, filepath.Join("language-models", "sft", "workload.yaml"))
+}
+
+func TestInitWithMissingLocalCookbook(t *testing.T) {
+	calls := stubSkillInstaller(t, nil)
+
+	run := runInit(t, initContext(t, "missing.tar.gz"), "--recipe", "sft")
+	require.Error(t, run.err)
+	assert.True(t, strings.HasPrefix(run.err.Error(), "failed to download the AI Runtime Cookbook: "), run.err.Error())
+	assert.ErrorIs(t, run.err, os.ErrNotExist)
+	assert.Zero(t, *calls)
+}
+
 func TestInitDownloadFailure(t *testing.T) {
 	t.Run("http status", func(t *testing.T) {
 		url, _ := serveCookbook(t, http.StatusInternalServerError, []byte("boom"))

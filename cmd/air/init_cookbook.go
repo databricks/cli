@@ -24,7 +24,9 @@ import (
 const (
 	cookbookRepoURL    = "https://github.com/databricks-solutions/ai-runtime-cookbook"
 	cookbookTarballURL = "https://codeload.github.com/databricks-solutions/ai-runtime-cookbook/tar.gz/refs/heads/main"
-	// cookbookTarballURLEnv points the download at a test server.
+	// cookbookTarballURLEnv points the download at a test server, or at a local
+	// tarball when its value is not an http(s) URL, so acceptance tests need no
+	// server on any platform.
 	cookbookTarballURLEnv = "DATABRICKS_AIR_COOKBOOK_TARBALL_URL"
 	// The cookbook is kept in memory while init runs; the cap is far above its
 	// size, so a wrong or hostile response is not read whole.
@@ -39,6 +41,14 @@ func downloadCookbook(ctx context.Context) ([]byte, error) {
 	if url == "" {
 		url = cookbookTarballURL
 	}
+	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+		f, err := os.Open(url)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return readCookbookBody(f)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -52,8 +62,12 @@ func downloadCookbook(ctx context.Context) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
 	}
+	return readCookbookBody(resp.Body)
+}
+
+func readCookbookBody(r io.Reader) ([]byte, error) {
 	// One byte past the cap tells an oversized body apart from one that fits.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxCookbookArchiveBytes+1))
+	data, err := io.ReadAll(io.LimitReader(r, maxCookbookArchiveBytes+1))
 	if err != nil {
 		return nil, err
 	}

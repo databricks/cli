@@ -1,7 +1,3 @@
-# The cookbook is served from a local server the script starts and stops, as in
-# acceptance/cmd/skills/live.
-GOOS.windows = false
-
 # The test server replaces raw.githubusercontent.com for the skills manifest and
 # skill files.
 Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
@@ -13,8 +9,7 @@ Env.DATABRICKS_AITOOLS_AUTO_INSTALL = "false"
 Ignore = [
     "home",
     "work",
-    "srv",
-    "server.log",
+    "cookbook.tar.gz",
 ]
 
 [[Server]]

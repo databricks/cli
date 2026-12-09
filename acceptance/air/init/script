@@ -1,3 +1,10 @@
+# A tarball on disk stands in for GitHub's archive of the cookbook: the test
+# server's stubs serve text, not a gzipped tarball. init runs in work/, so the
+# path is relative to it. It is built before HOME moves, so Go keeps its own
+# caches.
+go run ./cookbook/main.go cookbook.tar.gz
+export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../cookbook.tar.gz
+
 # Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
 sethome home
 
@@ -7,20 +14,6 @@ sethome home
 unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
 export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
 export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
-
-# A local server stands in for GitHub's archive of the cookbook: the test
-# server's stubs serve text, not a gzipped tarball.
-mkdir srv
-python3 make_cookbook.py srv/main.tar.gz
-# The server's redirect opens the log in the background, so create it first: the
-# readiness loop below must not read it before it exists.
-: > server.log
-python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
-SERVER_PID=$!
-trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
-for _ in $(seq 100); do grep -q "port" server.log && break; sleep 0.1; done
-port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' server.log | head -n 1)
-export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=http://127.0.0.1:$port/main.tar.gz
 
 # Agents are also detected by their CLI binary on PATH, so drop every PATH entry
 # that holds one; otherwise the developer's own agents would join the run. That
