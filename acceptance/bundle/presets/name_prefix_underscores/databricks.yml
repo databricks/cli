@@ -1,6 +1,13 @@
 bundle:
   name: name_prefix_underscores
 
+variables:
+  preserve_underscores:
+    default: false
+
+experimental:
+  preserve_name_prefix_underscores: ${var.preserve_underscores}
+
 resources:
   schemas:
     qc:
@@ -21,5 +28,8 @@ targets:
   repeated:
     presets:
       name_prefix: team__${workspace.current_user.short_name}__
+  legacy:
+    presets:
+      name_prefix: ${workspace.current_user.short_name}_
   generated:
     mode: development

@@ -52,6 +52,10 @@ type Experimental struct {
 	// at which point we can deprecate or remove this field all together.
 	SkipNamePrefixForSchema *bool `json:"skip_name_prefix_for_schema,omitempty"`
 
+	// PreserveNamePrefixUnderscores keeps underscores in a custom presets.name_prefix
+	// when naming schemas, registered models, and serving endpoints.
+	PreserveNamePrefixUnderscores *bool `json:"preserve_name_prefix_underscores,omitempty"`
+
 	// DeploymentHistory opts the bundle into the deployment metadata
 	// service (DMS), which records deployment history and tracks what changed
 	// across deployments.

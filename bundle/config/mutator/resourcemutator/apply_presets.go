@@ -170,11 +170,13 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	}
 
 	// Model serving endpoint presets: Prefix
+	preserveUnderscores := !b.GeneratedNamePrefix && b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PreserveNamePrefixUnderscores)
+	normalizedPrefix := normalizePrefix(prefix, preserveUnderscores)
 	for _, e := range r.ModelServingEndpoints {
 		if e == nil {
 			continue
 		}
-		e.Name = normalizePrefix(prefix) + e.Name
+		e.Name = normalizedPrefix + e.Name
 
 		// As of 2024-06, model serving endpoints don't yet support tags
 	}
@@ -184,7 +186,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		if m == nil {
 			continue
 		}
-		m.Name = normalizePrefix(prefix) + m.Name
+		m.Name = normalizedPrefix + m.Name
 
 		// As of 2024-06, registered models don't yet support tags
 	}
@@ -224,7 +226,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		if s == nil {
 			continue
 		}
-		s.Name = normalizePrefix(prefix) + s.Name
+		s.Name = normalizedPrefix + s.Name
 		// HTTP API for schemas doesn't yet support tags. It's only supported in
 		// the Databricks UI and via the SQL API.
 	}
@@ -396,18 +398,23 @@ func toTagArray(tags map[string]string) []Tag {
 	return tagArray
 }
 
-// normalizePrefix normalizes special characters while preserving explicit underscores.
-func normalizePrefix(prefix string) string {
+// normalizePrefix formats a prefix for resource names with restricted characters.
+func normalizePrefix(prefix string, preserveUnderscores bool) string {
 	prefix = strings.ReplaceAll(prefix, "[", "")
 	prefix = strings.Trim(prefix, " ")
 
 	bracketed := strings.HasSuffix(prefix, "]")
 
-	parts := strings.Split(prefix, "_")
-	for i := range parts {
-		parts[i] = textutil.NormalizeString(parts[i])
+	normalized := ""
+	if preserveUnderscores {
+		parts := strings.Split(prefix, "_")
+		for i := range parts {
+			parts[i] = textutil.NormalizeString(parts[i])
+		}
+		normalized = strings.Join(parts, "_")
+	} else {
+		normalized = textutil.NormalizeString(prefix)
 	}
-	normalized := strings.Join(parts, "_")
 	if bracketed && !strings.HasSuffix(normalized, "_") {
 		normalized += "_"
 	}

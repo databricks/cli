@@ -402,6 +402,7 @@ func TestProcessTargetModeDevelopment(t *testing.T) {
 
 	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ApplyPresets())
 	require.NoError(t, diags.Error())
+	assert.True(t, b.GeneratedNamePrefix)
 
 	// Job 1
 	assert.Equal(t, "[dev lennart] job1", b.Config.Resources.Jobs["job1"].Name)
@@ -657,6 +658,22 @@ func TestPrefixAlreadySet(t *testing.T) {
 	require.NoError(t, diags.Error())
 
 	assert.Equal(t, "custom_lennart_deploy_job1", b.Config.Resources.Jobs["job1"].Name)
+	assert.False(t, b.GeneratedNamePrefix)
+}
+
+func TestGeneratedPrefixNormalizationWithOptIn(t *testing.T) {
+	b := mockBundle(config.Development)
+	b.Config.Workspace.CurrentUser.ShortName = "qa__team"
+	enabled := true
+	b.Config.Experimental = &config.Experimental{PreserveNamePrefixUnderscores: &enabled}
+
+	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ApplyPresets())
+	require.NoError(t, diags.Error())
+
+	assert.True(t, b.GeneratedNamePrefix)
+	assert.Equal(t, "dev_qa_team_schema1", b.Config.Resources.Schemas["schema1"].Name)
+	assert.Equal(t, "dev_qa_team_registeredmodel1", b.Config.Resources.RegisteredModels["registeredmodel1"].Name)
+	assert.Equal(t, "dev_qa_team_servingendpoint1", b.Config.Resources.ModelServingEndpoints["servingendpoint1"].Name)
 }
 
 func TestTagsAlreadySet(t *testing.T) {

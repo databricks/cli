@@ -1,19 +1,26 @@
 
->>> [CLI] bundle validate -o json -t trailing
+>>> [CLI] bundle validate -o json -t trailing --var preserve_underscores=true
 {
   "schema": "[USERNAME]_qc",
   "model": "[USERNAME]_model",
   "endpoint": "[USERNAME]_endpoint"
 }
 
->>> [CLI] bundle validate -o json -t repeated
+>>> [CLI] bundle validate -o json -t repeated --var preserve_underscores=true
 {
   "schema": "team__[USERNAME]__qc",
   "model": "team__[USERNAME]__model",
   "endpoint": "team__[USERNAME]__endpoint"
 }
 
->>> [CLI] bundle validate -o json -t generated
+>>> [CLI] bundle validate -o json -t legacy
+{
+  "schema": "[USERNAME]qc",
+  "model": "[USERNAME]model",
+  "endpoint": "[USERNAME]endpoint"
+}
+
+>>> [CLI] bundle validate -o json -t generated --var preserve_underscores=true
 {
   "schema": "dev_[USERNAME]_qc",
   "model": "dev_[USERNAME]_model",

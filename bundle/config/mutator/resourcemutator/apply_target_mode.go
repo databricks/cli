@@ -37,6 +37,7 @@ func transformDevelopmentMode(ctx context.Context, b *bundle.Bundle) {
 
 	if t.NamePrefix == "" {
 		t.NamePrefix = "[dev " + shortName + "] "
+		b.GeneratedNamePrefix = true
 	}
 
 	if t.Tags == nil {

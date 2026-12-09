@@ -1,30 +1,37 @@
 
 >>> [CLI] bundle deploy
+Bundle "name-prefix-existing-schema" path: /Workspace/Users/[USERNAME]/.bundle/name-prefix-existing-schema/existing
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/name-prefix-existing-schema/existing/files...
+Created model_serving_endpoints.endpoint
+Created registered_models.model
 Created schemas.qc
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle summary -o json
 "main.my_userqc"
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== A corrected prefix plans to rename the existing schema
+=== Opting in plans a schema and model rename and endpoint recreation
 
->>> update_file.py databricks.yml name_prefix: my_user name_prefix: my_user_
+>>> update_file.py databricks.yml preserve_name_prefix_underscores: false preserve_name_prefix_underscores: true
 
 >>> [CLI] bundle plan
+recreate model_serving_endpoints.endpoint
+update registered_models.model
 update schemas.qc
 
-Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+Plan: 1 to add, 2 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/name-prefix-existing-schema/existing/files...
+Recreated model_serving_endpoints.endpoint
+Updated registered_models.model
 Updated schemas.qc
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+Resources: 1 created, 2 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] schemas get main.my_user_qc
 {
@@ -33,4 +40,4 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

@@ -40,26 +40,40 @@ func TestApplyPresetsSkipsNilQualityMonitors(t *testing.T) {
 	assert.Nil(t, b.Config.Resources.QualityMonitors["monitor"].Schedule)
 }
 
-func TestApplyPresetsNormalizedPrefixPreservesUnderscores(t *testing.T) {
+func TestApplyPresetsNormalizedPrefix(t *testing.T) {
 	tests := []struct {
-		name       string
-		prefix     string
-		wantPrefix string
+		name                string
+		prefix              string
+		preserveUnderscores bool
+		explicitFalse       bool
+		generated           bool
+		wantPrefix          string
 	}{
-		{"trailing underscore", "my_user_", "my_user_"},
-		{"repeated underscores", "my__user__", "my__user__"},
-		{"bracketed underscores", "[qa__team] ", "qa__team_"},
-		{"bracketed trailing underscore", "[qa_] ", "qa_"},
-		{"bracketed repeated trailing underscores", "[qa__] ", "qa__"},
-		{"bracketed prefix", "[prod] ", "prod_"},
-		{"other separators", "a-b", "a_b"},
+		{name: "default trailing underscore", prefix: "my_user_", wantPrefix: "my_user"},
+		{name: "default repeated underscores", prefix: "my__user__", wantPrefix: "my_user"},
+		{name: "explicit false", prefix: "my_user_", explicitFalse: true, wantPrefix: "my_user"},
+		{name: "opt-in trailing underscore", prefix: "my_user_", preserveUnderscores: true, wantPrefix: "my_user_"},
+		{name: "opt-in repeated underscores", prefix: "my__user__", preserveUnderscores: true, wantPrefix: "my__user__"},
+		{name: "opt-in bracketed underscores", prefix: "[qa__team] ", preserveUnderscores: true, wantPrefix: "qa__team_"},
+		{name: "opt-in bracketed trailing underscore", prefix: "[qa_] ", preserveUnderscores: true, wantPrefix: "qa_"},
+		{name: "opt-in bracketed repeated trailing underscores", prefix: "[qa__] ", preserveUnderscores: true, wantPrefix: "qa__"},
+		{name: "generated development prefix", prefix: "[dev qa__team] ", preserveUnderscores: true, generated: true, wantPrefix: "dev_qa_team_"},
+		{name: "bracketed prefix", prefix: "[prod] ", wantPrefix: "prod_"},
+		{name: "other separators", prefix: "a-b", preserveUnderscores: true, wantPrefix: "a_b"},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			var experimental *config.Experimental
+			if test.preserveUnderscores || test.explicitFalse {
+				preserve := test.preserveUnderscores
+				experimental = &config.Experimental{PreserveNamePrefixUnderscores: &preserve}
+			}
 			b := &bundle.Bundle{
+				GeneratedNamePrefix: test.generated,
 				Config: config.Root{
-					Presets: config.Presets{NamePrefix: test.prefix},
+					Presets:      config.Presets{NamePrefix: test.prefix},
+					Experimental: experimental,
 					Resources: config.Resources{
 						Schemas: map[string]*resources.Schema{
 							"qc": {CreateSchema: catalog.CreateSchema{CatalogName: "my_catalog", Name: "qc"}},

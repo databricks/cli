@@ -4274,6 +4274,10 @@
                       "deprecationMessage": "Deprecated: please set workspace.sync_mode to immutable instead",
                       "deprecated": true
                     },
+                    "preserve_name_prefix_underscores": {
+                      "description": "Preserve trailing and repeated underscores in a custom presets.name_prefix when naming schemas, registered models, and serving endpoints. Disabled by default to keep existing resource names. Enabling it can rename schemas and registered models and recreate serving endpoints; inspect bundle plan before deploying.",
+                      "$ref": "#/$defs/bool"
+                    },
                     "pydabs": {
                       "description": "The PyDABs configuration.",
                       "$ref": "#/$defs/github.com/databricks/cli/bundle/config.PyDABs",
