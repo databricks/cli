@@ -2228,11 +2228,13 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	// ${resources.X.name} resolve during an in-place update instead of delaying,
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
-	// update that changes the ID, whose remote state predates its parent's rename).
+	// update that changes the ID, whose remote state predates its parent's rename). The resource
+	// being bound is not one: bind sets that action on it after planning it as usual, and its
+	// dependents, which the bind plan drops, are planned as for that usual action.
 	// A settling target's outputs are still changing, even where its inputs cannot; only a stable
 	// output, such as an ID, keeps its value.
 	canReadRemoteCache := (!targetEntry.Settling && (targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID))) ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID && targetResourceKey != b.bindResourceKey))) ||
 		(targetEntry.KeepsID() && (adapter.FieldIsStableOutput(fieldPath) || (!targetEntry.Settling && adapter.FieldTriggersRecreate(fieldPath))))
 
 	if configValidErr != nil && remoteValidErr == nil {
