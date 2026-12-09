@@ -82,6 +82,29 @@ func TestParentRecreates(t *testing.T) {
 	}
 }
 
+func TestSelectedChildDoesNotDeleteFormerParent(t *testing.T) {
+	const parent = "resources.schemas.parent"
+	const child = "resources.registered_models.child"
+	plan := deployplan.NewPlanDirect()
+	plan.Plan[parent] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	plan.Plan[child] = &deployplan.PlanEntry{Action: deployplan.Recreate}
+	database := &dstate.Database{State: map[string]dstate.ResourceEntry{
+		parent: {ID: "main.parent", State: json.RawMessage(`{"catalog_name":"main","name":"parent"}`)},
+		child:  {ID: "main.parent.model", State: json.RawMessage(`{"catalog_name":"main","schema_name":"parent","name":"model"}`)},
+	}}
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	require.NoError(t, addParentDependencies(&DeploymentBundle{Adapters: adapters}, plan, database))
+	err = plan.FilterToSelected(t.Context(), []string{"schemas.parent"})
+	require.ErrorContains(t, err, "registered_models.child still references it")
+	require.NoError(t, plan.FilterToSelected(t.Context(), []string{"registered_models.child"}))
+	assert.NotContains(t, plan.Plan, parent)
+	assert.Contains(t, plan.Plan, child)
+	graph, err := makeGraph(plan)
+	require.NoError(t, err)
+	assert.NoError(t, graph.DetectCycle())
+}
+
 func TestParentRecreatesPreservesExistingRecreateReason(t *testing.T) {
 	plan := deployplan.NewPlanDirect()
 	plan.Plan["resources.schemas.parent"] = &deployplan.PlanEntry{Action: deployplan.Recreate}

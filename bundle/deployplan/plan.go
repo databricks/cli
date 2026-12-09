@@ -502,6 +502,9 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 			}
 		} else {
 			for _, dep := range p.Plan[key].DependsOn {
+				if parent := p.Plan[dep.Node]; parent != nil && parent.Action == Delete && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {
+					continue
+				}
 				p.enqueueReachable(reachable, &queue, dep.Node)
 			}
 		}
@@ -515,6 +518,11 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		if _, ok := reachable[key]; !ok {
 			delete(p.Plan, key)
 		}
+	}
+	for _, entry := range p.Plan {
+		entry.DependsOn = slices.DeleteFunc(entry.DependsOn, func(dep DependsOnEntry) bool {
+			return strings.HasPrefix(dep.Label, ParentDependencyPrefix) && p.Plan[dep.Node] == nil
+		})
 	}
 
 	p.NotSelected = before - len(p.Plan)

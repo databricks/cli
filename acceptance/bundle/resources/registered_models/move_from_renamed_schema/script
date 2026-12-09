@@ -31,3 +31,15 @@ trace musterr $CLI registered-models get "$RENAMED_MODEL"
 
 title "Redeploy is a no-op"
 trace $CLI bundle plan
+
+title "Select a model moving away from a removed managed schema"
+trace update_file.py databricks.yml 'schema_name: ${resources.schemas.schema2.name}' 'schema_name: ${resources.schemas.schema1.name}'
+update_file.py databricks.yml "    schema2:
+      catalog_name: main
+      name: test-schema2-${UNIQUE_NAME}
+" ""
+$CLI bundle plan --select registered_models.model1 --output json > .databricks/selected-plan.json
+trace jq -e '.plan["resources.registered_models.model1"].action == "recreate" and .plan["resources.schemas.schema1"].action == "skip" and (.plan | has("resources.schemas.schema2") | not)' .databricks/selected-plan.json
+trace $CLI bundle deploy --auto-approve --plan .databricks/selected-plan.json
+trace $CLI registered-models get "$RENAMED_MODEL" | jq '{full_name}'
+trace $CLI bundle plan

@@ -176,6 +176,29 @@ Error: Routine or Model 'main.test-schema1-renamed-[UNIQUE_NAME].mymodel' does n
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
+=== Select a model moving away from a removed managed schema
+
+>>> update_file.py databricks.yml schema_name: ${resources.schemas.schema2.name} schema_name: ${resources.schemas.schema1.name}
+
+>>> jq -e .plan["resources.registered_models.model1"].action == "recreate" and .plan["resources.schemas.schema1"].action == "skip" and (.plan | has("resources.schemas.schema2") | not) .databricks/selected-plan.json
+true
+
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/selected-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Recreated registered_models.model1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 1 unchanged, 1 not selected
+
+>>> [CLI] registered-models get main.test-schema1-renamed-[UNIQUE_NAME].mymodel
+{
+  "full_name": "main.test-schema1-renamed-[UNIQUE_NAME].mymodel"
+}
+
+>>> [CLI] bundle plan
+delete schemas.schema2
+
+Plan: 0 to add, 0 to change, 1 to delete, 2 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.registered_models.model1
