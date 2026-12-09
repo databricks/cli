@@ -36,6 +36,17 @@ func PolicyFamiliesList(req Request) Response {
 	return Response{Body: compute.ListPolicyFamiliesResponse{PolicyFamilies: page, NextPageToken: nextPageToken}}
 }
 
+// clusterPolicyNotFound is the backend's error for a policy ID that names no policy.
+func clusterPolicyNotFound(policyID string) Response {
+	return Response{
+		StatusCode: 404,
+		Body: map[string]string{
+			"error_code": "RESOURCE_DOES_NOT_EXIST",
+			"message":    fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID),
+		},
+	}
+}
+
 func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	// Unmarshal into the stored (GET) type directly: CreatePolicy and Policy
 	// share JSON field names, so every config field is carried over.
@@ -108,7 +119,7 @@ func (s *FakeWorkspace) ClusterPoliciesGet(req Request, policyId string) any {
 
 	policy, ok := s.ClusterPolicies[policyId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(policyId)
 	}
 
 	return Response{Body: policy}
@@ -124,7 +135,7 @@ func (s *FakeWorkspace) ClusterPoliciesEdit(req Request) any {
 
 	policy, ok := s.ClusterPolicies[request.PolicyId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(request.PolicyId)
 	}
 
 	// Edit is a full replace of the writable fields; server-set fields
@@ -153,7 +164,7 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 	defer s.LockUnlock()()
 
 	if _, ok := s.ClusterPolicies[request.PolicyId]; !ok {
-		return Response{StatusCode: 404}
+		return clusterPolicyNotFound(request.PolicyId)
 	}
 
 	delete(s.ClusterPolicies, request.PolicyId)

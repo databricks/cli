@@ -1156,9 +1156,6 @@ resources:
                     "destination_id":
                       "description": |-
                         PLACEHOLDER
-            "dbt_platform_task":
-              "description": |-
-                PLACEHOLDER
             "gen_ai_compute_task":
               "$fields":
                 "compute":

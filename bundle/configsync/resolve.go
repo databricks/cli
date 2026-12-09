@@ -37,6 +37,22 @@ type FieldChange struct {
 	originalPath string
 }
 
+// pendingChange is a change ResolveChanges is about to locate, with the list it is an element
+// change of, if any.
+type pendingChange struct {
+	fieldPath string
+	change    *ConfigChangeDesc
+	list      *listGroup
+}
+
+// listGroup is a list written as changes to its elements. start and skipped are the result
+// length and skip count before its first element change, so it can be left whole.
+type listGroup struct {
+	path           string
+	change         *ConfigChangeDesc
+	start, skipped int
+}
+
 // resolvedChange locates a change in the source YAML.
 type resolvedChange struct {
 	// path is relative to the block, with merged indices still in place.
@@ -85,7 +101,7 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				element, _ = dyn.GetByPath(currentValue, dyn.Path{dyn.Index(idx)})
 				currentValue = element
 			}
-			steps = append(steps, sequenceStep{
+			step := sequenceStep{
 				component:    component,
 				sequencePath: sequencePath,
 				element:      element,
@@ -93,7 +109,13 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				// which is how an add to a positionally-diffed list arrives. There is
 				// no element to route by, so it is placed like any other new element.
 				newElement: !element.IsValid(),
-			})
+			}
+			// An add at a position inserts a new element before the one there.
+			if operation == OperationAdd && component == len(nodes)-1 {
+				step.before, step.element, step.newElement = element, dyn.Value{}, true
+				currentValue = dyn.Value{}
+			}
+			steps = append(steps, step)
 			continue
 		}
 
@@ -204,13 +226,16 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // in the config is written as a variable reference, or that writes into one of
 // unresolvedLibraries, the library fields a failed build left with a local path,
 // is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
-// configChanges and counted, so the caller can report it: the command runs unattended,
-// so a change that silently disappears looks identical to one that was written.
+// configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
+// command runs unattended, so a change that silently disappears looks identical to one that was written. A change
+// that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it, and
+// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
-func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, int, error) {
+func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, []SkippedChange, int, error) {
 	var result []FieldChange
+	var skippedResources []SkippedChange
 	skipped := 0
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
@@ -262,9 +287,50 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges, unresolvedLibraries)
 
 		indices := newIndexTracker()
+		var removedPaths []*structpath.PathNode
+		var removedInheritedRunAs []string
+		wroteRunAs := false
 
+		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
-			configChange := resourceChanges[fieldPath]
+			change := resourceChanges[fieldPath]
+			if change.elements == nil {
+				pending = append(pending, pendingChange{fieldPath: fieldPath, change: change})
+				continue
+			}
+			list := &listGroup{path: fieldPath, change: change}
+			for _, element := range change.elements {
+				pending = append(pending, pendingChange{fieldPath: element.path, change: element.change, list: list})
+			}
+		}
+
+		// A list written as changes to its elements is applied whole or not at all, so the
+		// file never holds only part of the remote's edits to it.
+		var list *listGroup
+		finishList := func() {
+			if list == nil {
+				return
+			}
+			for _, element := range list.change.elements {
+				if element.change.Operation == OperationSkip {
+					result = result[:list.start]
+					skipped = list.skipped + 1
+					leaveUnapplied(ctx, list.change, resourcePath.String()+"."+list.path, element.change.Reason)
+					break
+				}
+			}
+			list = nil
+		}
+
+		for _, p := range pending {
+			if p.list != list {
+				finishList()
+				list = p.list
+				if list != nil {
+					list.start, list.skipped = len(result), skipped
+				}
+			}
+			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
 
 			if configChange.dropsConfigOnlyFields {
@@ -287,7 +353,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			resolved, err := resolveSelectors(fullPath, b, configChange.Operation)
 			if err != nil {
-				return nil, 0, fmt.Errorf("failed to resolve selectors in path %s: %w", fullPath, err)
+				return nil, nil, 0, fmt.Errorf("failed to resolve selectors in path %s: %w", fullPath, err)
 			}
 			resolvedPath := resolved.path
 
@@ -346,7 +412,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			destinations, err := routeChange(blocks, resolved, isRename)
 			if err != nil {
 				if !errors.Is(err, errAmbiguousBlock) {
-					return nil, 0, err
+					return nil, nil, 0, err
 				}
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
@@ -365,6 +431,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
+				// Editing it element by element would edit every resource that uses it.
+				skipReason = "the list or its element is shared through a YAML anchor"
+			}
 			if skipReason != "" {
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
@@ -374,6 +444,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			wroteRemoval := false
+			removesDefault := false
 			for i, destination := range destinations {
 				block := destination.block
 				resolvedPath := destination.path
@@ -420,6 +492,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					if destChange.Operation == OperationRemove {
 						// If the field is not defined in the config and the operation is remove, it is more likely a CLI default
 						// in this case we skip the change
+						removesDefault = true
 						continue
 					}
 
@@ -441,7 +514,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 						filePath = resourceLocation.File
 					}
 					if filePath == "" {
-						return nil, 0, fmt.Errorf("failed to find location for resource %s for a field %s", resourceKey, fieldPath)
+						return nil, nil, 0, fmt.Errorf("failed to find location for resource %s for a field %s", resourceKey, fieldPath)
 					}
 
 					log.Debugf(ctx, "Field %s has no location, using %s", fullPath, filePath)
@@ -454,6 +527,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					}
 				}
 
+				if destChange.Operation == OperationRemove {
+					wroteRemoval = true
+				} else if isInheritedRunAsPath(resourceKey, fieldPath) {
+					wroteRunAs = true
+				}
 				result = append(result, FieldChange{
 					FilePath:     filePath,
 					Change:       destChange,
@@ -461,6 +539,31 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					AltWritePath: altWritePath,
 					originalPath: mergedIndexPath.String(),
 				})
+			}
+			if wroteRemoval {
+				if parsed, err := structpath.ParsePath(fieldPath); err == nil {
+					removedPaths = append(removedPaths, parsed)
+				}
+			}
+			// The next deploy sets the field again, so the remote removal is lost. An inherited
+			// run_as key on a job or alert is the exception, checked below once we know whether a
+			// replacement run_as key was written.
+			if removesDefault {
+				if isInheritedRunAsPath(resourceKey, fieldPath) {
+					removedInheritedRunAs = append(removedInheritedRunAs, fieldPath)
+				} else {
+					leaveUnapplied(ctx, configChange, fullPath, "the field is not written in the configuration")
+					skipped++
+				}
+			}
+		}
+
+		finishList()
+
+		if !wroteRunAs {
+			for _, fieldPath := range removedInheritedRunAs {
+				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, "the field is not written in the configuration")
+				skipped++
 			}
 		}
 
@@ -472,9 +575,75 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				add.Operation, add.Reason = OperationSkip, remove.Reason
 			}
 		}
+
+		if leavesRemoteEditUnapplied(resourceChanges, removedPaths) {
+			skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
+		}
 	}
 
-	return result, skipped, nil
+	return result, skippedResources, skipped, nil
+}
+
+// isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
+// that inherits bundle-level run_as (jobs and alerts; pipelines ignore remote run_as changes).
+func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
+	parts := strings.SplitN(resourceKey, ".", 3)
+	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts") {
+		return false
+	}
+	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
+}
+
+// leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that
+// ExtractChanges does not already report as config-only fields. A skipped change under a path
+// whose removal was written is deleted with its ancestor, so it does not count.
+func leavesRemoteEditUnapplied(changes ResourceChanges, removedPaths []*structpath.PathNode) bool {
+	for fieldPath, change := range changes {
+		if change.Operation != OperationSkip || change.dropsConfigOnlyFields || change.remoteUnchanged {
+			continue
+		}
+		if hasAncestor(fieldPath, removedPaths) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func hasAncestor(fieldPath string, ancestors []*structpath.PathNode) bool {
+	if len(ancestors) == 0 {
+		return false
+	}
+	parsed, err := structpath.ParsePath(fieldPath)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(ancestors, parsed.HasPrefix)
+}
+
+// sharedAlong reports whether a destination's path, in the file it is written to, goes through
+// a node shared through a YAML anchor. A new element only goes through its sequence.
+func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, resourceFile string, destinations []routeDestination) bool {
+	for _, destination := range destinations {
+		path := destination.path
+		if operation == OperationAdd && path.Parent() != nil {
+			if _, isKey := path.StringKey(); !isKey {
+				path = path.Parent()
+			}
+		}
+		file := resolved.leaf.Location().File
+		if destination.block != nil {
+			file = destination.block.file
+		}
+		if file == "" {
+			file = resourceFile
+		}
+		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
+		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
+			return true
+		}
+	}
+	return false
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"

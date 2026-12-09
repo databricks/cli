@@ -29,7 +29,8 @@ const (
 	// SkippedChanges. Files and Changes hold the edits that were synced.
 	StatusPartial SyncStatus = "partial"
 	// StatusSkipped: nothing to sync against (state missing, or no selector
-	// matched a deployed resource). Not an error for the caller.
+	// matched a deployed resource) or into (the target was renamed or removed
+	// since the last deploy). Not an error for the caller.
 	StatusSkipped SyncStatus = "skipped"
 	StatusFailed  SyncStatus = "failed"
 )
@@ -41,11 +42,13 @@ const (
 	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
 	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
 	SkipReasonConfigOnlyFields              = "config_only_fields"
+	SkipReasonUnappliedChanges              = "unapplied_changes"
+	SkipReasonResourceNotInConfig           = "resource_not_in_config"
 )
 
 // SkippedChange identifies a resource left unchanged because its remote changes
 // could not be classified safely, whose remote permissions could not be read, or
-// with a change left unapplied because replacing it would drop fields only the config sets.
+// with a change left unapplied, such as one that would drop fields only the config sets.
 type SkippedChange struct {
 	ResourceKey string `json:"resourceKey"`
 	Reason      string `json:"reason"`
@@ -65,6 +68,10 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
 	case SkipReasonConfigOnlyFields:
 		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
+	case SkipReasonUnappliedChanges:
+		return fmt.Sprintf("Left some changes to %s unapplied, listed below with their reasons.", s.ResourceKey)
+	case SkipReasonResourceNotInConfig:
+		return fmt.Sprintf("Left %s unchanged: it was renamed or removed in the configuration since the last deploy.", s.ResourceKey)
 	default:
 		return fmt.Sprintf("Left %s unchanged: cluster policy %s could not be read: %s", s.ResourceKey, s.PolicyID, s.Error)
 	}
@@ -98,8 +105,8 @@ func WriteResult(out io.Writer, jsonOutput bool, stats *Stats, files []FileChang
 		if stats.ErrorMessage == "" {
 			stats.ErrorMessage = telemetry.ScrubErrorMessage(err.Error())
 		}
-		// A selector that matched nothing: nothing to sync, not a failure.
-		if errors.Is(err, ErrNoMatchingSelector) {
+		// A selector that matched nothing, or a target that is gone: nothing to sync, not a failure.
+		if errors.Is(err, ErrNoMatchingSelector) || errorCode == protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig {
 			status = StatusSkipped
 		} else {
 			status = StatusFailed

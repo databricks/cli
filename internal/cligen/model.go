@@ -102,6 +102,10 @@ type ServiceJSON struct {
 	// Re-linked in Resolve().
 	ParentService *ServiceJSON   `json:"-"`
 	Subservices   []*ServiceJSON `json:"-"`
+
+	// ModularImports are the sdk-go packages that the service's modular constructors
+	// use, set by Generate for the groups in modularGroups.
+	ModularImports []ModularImport `json:"-"`
 }
 
 // Casing methods derive from Name via the ported genkit name functions
@@ -164,6 +168,12 @@ type MethodJSON struct {
 	Pagination           *PaginationJSON `json:"pagination,omitempty"`
 	Wait                 *WaitJSON       `json:"wait,omitempty"`
 	LongRunningOperation *LROJSON        `json:"long_running_operation,omitempty"`
+
+	// For the groups in modularGroups, set by Generate: Modular is the command's
+	// constructor on the modular Go SDK, when it has a plan, and ModularRequest is the
+	// sdk-go request type of its modular override hooks, when it joins an sdk-go method.
+	Modular        *ModularJSON `json:"-"`
+	ModularRequest string       `json:"-"`
 }
 
 func (m *MethodJSON) KebabName() string  { return kebabName(m.Name) }
@@ -248,8 +258,8 @@ type EntityJSON struct {
 	RequiredRequestBodyFields []*FieldJSON `json:"required_request_body_fields,omitempty"`
 }
 
-// PaginationJSON backs .Pagination. Pagination fields are matched against
-// AllFields by Name in the template, so no pointer identity is required.
+// PaginationJSON backs .Pagination. MethodJSON.isPaginationField matches pagination
+// fields against AllFields by Name, so no pointer identity is required.
 type PaginationJSON struct {
 	Token      *TokenJSON `json:"token,omitempty"`
 	Offset     *FieldJSON `json:"offset,omitempty"`
@@ -311,7 +321,7 @@ type EntityRef struct {
 // Resolve re-links cross-references after JSON decoding: builds the service
 // index, wires ParentService/Subservices pointers, and restores the pointer
 // identity between each method's RequestBodyField and its AllFields entry (the
-// service.go.tmpl `eq . $method.RequestBodyField` check relies on identity).
+// MethodJSON.FieldFlags check for the request body field relies on identity).
 // Any unresolved reference is an error: silently dropping a subservice or
 // keeping the decoded duplicate RequestBodyField pointer would render wrong
 // output (missing subcommands, request-body flags generated as plain flags)

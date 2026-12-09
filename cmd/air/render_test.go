@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // asciiPalette returns a palette for a color-less target and a function that
@@ -20,12 +21,28 @@ import (
 // lipgloss v2 styles always render full color and are stripped at write time,
 // so tests assert on what reaches the target.
 func asciiPalette(t *testing.T) (palette, func(string) string) {
-	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
-	return newPalette(r), func(s string) string {
-		var b strings.Builder
-		_, _ = r.Writer(&b).Write([]byte(s))
+	var b strings.Builder
+	p, w, _ := newPalette(cmdio.MockDiscard(t.Context()), &b)
+	return p, func(s string) string {
+		b.Reset()
+		_, _ = io.WriteString(w, s)
 		return b.String()
 	}
+}
+
+// Covers the contract callers rely on: styled text written through the
+// helper's writer reaches a color-less target (NO_COLOR, pipe) without escapes.
+func TestNewPaletteWriterStripsColor(t *testing.T) {
+	var b strings.Builder
+	p, w, colorOn := newPalette(cmdio.MockDiscard(t.Context()), &b)
+	assert.False(t, colorOn)
+
+	styled := p.Green.Render("Submitted workload")
+	require.Contains(t, styled, "\x1b", "lipgloss v2 styles emit SGR regardless of target")
+
+	_, err := io.WriteString(w, styled+"\n")
+	require.NoError(t, err)
+	assert.Equal(t, "Submitted workload\n", b.String())
 }
 
 // A local HTTP server exercises the SDK export path without a live workspace.
@@ -320,10 +337,10 @@ func TestRenderFieldsStripsControlCharacters(t *testing.T) {
 func TestLink(t *testing.T) {
 	p, plain := asciiPalette(t)
 	// Color off: the bare label, no URL.
-	assert.Equal(t, "label", plain(link(false, p.blue, "label", "https://h.test")))
-	assert.Equal(t, "label", plain(link(false, p.blue, "label", "")))
+	assert.Equal(t, "label", plain(link(false, p.Blue, "label", "https://h.test")))
+	assert.Equal(t, "label", plain(link(false, p.Blue, "label", "")))
 	// With color on, the label is wrapped in an OSC 8 hyperlink to the url.
-	linked := link(true, p.blue, "label", "https://h.test")
+	linked := link(true, p.Blue, "label", "https://h.test")
 	assert.True(t, strings.HasPrefix(linked, "\x1b]8;;https://h.test\x1b\\"), linked)
 	assert.True(t, strings.HasSuffix(linked, "\x1b]8;;\x1b\\"), linked)
 	assert.Equal(t, "label", plain(linked))
@@ -335,6 +352,8 @@ func TestStatusStyleSelectors(t *testing.T) {
 	assert.True(t, isFailedStatus("FAILED"))
 	assert.True(t, isFailedStatus("TIMEDOUT"))
 	assert.False(t, isFailedStatus("RUNNING"))
+	p, _ := asciiPalette(t)
+	assert.Equal(t, p.N8.GetForeground(), statusStyle(p, "PREEMPTED").GetForeground())
 }
 
 func TestAiRuntimeEnvironmentUsesTheSelectedTasksKey(t *testing.T) {
@@ -361,4 +380,5 @@ func TestTerminationReasonLine(t *testing.T) {
 	p, plain := asciiPalette(t)
 	assert.Equal(t, "Failure reason: Task exited with code 1", plain(terminationReasonLine(p, "FAILED", "Task exited with code 1")))
 	assert.Equal(t, "Cancel reason: Run canceled by user", plain(terminationReasonLine(p, "CANCELED", "Run canceled by user")))
+	assert.Equal(t, "Preemption reason: Capacity was reclaimed", plain(terminationReasonLine(p, "PREEMPTED", "Capacity was reclaimed")))
 }

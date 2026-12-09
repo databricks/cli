@@ -22,6 +22,6 @@ $CLI bundle destroy --auto-approve &> LOG.destroy
 rm -f "$OUT_REQUESTS"
 
 title "A request answered with a transient error and not repeated stays recorded"
-fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 1 INTERNAL_ERROR
+fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 3 INTERNAL_ERROR
 trace musterr $CLI current-user me
 trace print_requests.py --get //scim

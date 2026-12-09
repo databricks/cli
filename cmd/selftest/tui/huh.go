@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/apps/prompt"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
@@ -31,7 +31,15 @@ so this checks the theme, not the production prompt flows.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			theme := prompt.AppkitTheme()
+			// Record the background huh hands the theme: the form's program asks
+			// the terminal (see cmdio.RunHuhField), so the probe sends no query
+			// of its own and reports what the form resolved.
+			appkit := prompt.AppkitTheme()
+			var dark bool
+			theme := huh.ThemeFunc(func(isDark bool) *huh.Styles {
+				dark = isDark
+				return appkit.Theme(isDark)
+			})
 			features := databricksFeatures[:5]
 			options := make([]huh.Option[string], 0, len(features))
 			for _, name := range features {
@@ -59,7 +67,7 @@ so this checks the theme, not the production prompt flows.`,
 			// Run the field the way the prompts in libs/apps/prompt do, so the
 			// form around it (no help footer, the theme on the field only) is
 			// the one production draws.
-			if err := group.WithTheme(theme).Run(); err != nil {
+			if err := cmdio.RunHuhField(ctx, group.WithTheme(theme)); err != nil {
 				return err
 			}
 
@@ -76,15 +84,13 @@ so this checks the theme, not the production prompt flows.`,
 			}
 			cmdio.LogString(ctx, "answer: "+answer)
 
-			// Only the confirm field draws the blurred button, whose color the
-			// appkit theme picked for cmdio's background when it was built. cmdio
-			// caches that answer, so this is the value the form used and no query
-			// of the probe's own is sent.
+			// Every field gets the background, but only the confirm field draws
+			// the blurred button, the style that depends on it.
 			if field == "confirm" {
-				dark := cmdio.HasDarkBackground()
 				cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t (as the form resolved it)", dark))
-				fg := theme.Focused.BlurredButton.GetForeground()
-				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=%v (resolved)", fg))
+				fg := appkit.Theme(dark).Focused.BlurredButton.GetForeground()
+				r, g, b, _ := fg.RGBA()
+				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=#%02x%02x%02x (resolved)", r>>8, g>>8, b>>8))
 			}
 			return nil
 		},

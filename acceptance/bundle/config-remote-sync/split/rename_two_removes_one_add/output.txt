@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.two_removes_job
 Files: 2 uploaded, 0 deleted
@@ -6,6 +7,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Two identical tasks, one in each block; DELETE one (remote), RENAME the other
 
 === Sync
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.two_removes_job unapplied, listed below with their reasons.
+No changes could be synced.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.two_removes_job

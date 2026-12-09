@@ -268,7 +268,7 @@ func (p modelServingPoller) waitForWeights(ctx context.Context, model string, re
 // register sends here is safe to repeat: the registration is idempotent per key,
 // the status is a read, and finalizing a finalized version returns it.
 func (p modelServingPoller) post(ctx context.Context, path string, body, out any) error {
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)
 	})
 	return err
