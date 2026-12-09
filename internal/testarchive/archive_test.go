@@ -27,8 +27,8 @@ func TestArchive(t *testing.T) {
 	err := CreateArchive(archiveDir, binDir, repoRoot)
 	require.NoError(t, err)
 
-	// The downloaders leave only the tools in bin/<arch>: the downloaded tarballs
-	// and the directory uv's tarball extracts into are removed.
+	// CreateArchive ships everything in binDir, so the downloaders must leave only
+	// the tools there: no downloaded tarballs, no uv or ruff extract directories.
 	for _, arch := range []string{"amd64", "arm64"} {
 		entries, err := os.ReadDir(filepath.Join(binDir, arch))
 		require.NoError(t, err)
@@ -48,6 +48,7 @@ func TestArchive(t *testing.T) {
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "go", "bin", "go"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "uv"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "jq"))
+	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "ruff"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "python", "bin", "python3.10"))
 
 	// arm64 tool binaries are bundled alongside amd64 because the serverless
@@ -55,6 +56,7 @@ func TestArchive(t *testing.T) {
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "go", "bin", "go"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "uv"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "jq"))
+	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "ruff"))
 	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "python", "bin", "python3.10"))
 
 	assert.FileExists(t, filepath.Join(assertDir, "cli", "go.mod"))
