@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -249,21 +250,23 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
-		// Host discovery fills in the account ID (and workspace ID) that the
-		// host reports, but profiles saved by hand or by older CLI versions
-		// record fewer IDs. If no token is cached under the host key (secure
-		// storage never writes one), use the one U2M profile for the host
-		// whose IDs don't conflict, as for a host URL with ?o=. Otherwise keep
-		// the host-key lookup: in plaintext storage it holds the login token
-		// and this lookup refreshes it there, and older SDKs treat its "not
-		// configured" error as "try the next auth method". An account-level
-		// request (workspace_id = none) has no such legacy profile.
-		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != profile.WorkspaceIDNone {
+		// Host discovery fills in the account and workspace IDs that the host
+		// reports, but profiles saved when login could not discover them, or
+		// by hand, record fewer IDs. Such a profile stands for the host's own
+		// workspace, so when the request is for that workspace and no token is
+		// cached under the host key (secure storage never writes one), use the
+		// one U2M workspace profile for the host whose IDs don't conflict, as
+		// for a host URL with ?o=. Otherwise keep the host-key lookup: in
+		// plaintext storage it holds the login token and this lookup refreshes
+		// it there, and older SDKs treat its "not configured" error as "try
+		// the next auth method".
+		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
 			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments)
 			if err != nil {
 				return nil, err
 			}
-			if len(fallback) == 1 && !hasHostKeyToken(args.tokenStore, *args.authArguments) {
+			// The metadata check goes last: without the cache it is a request.
+			if len(fallback) == 1 && !hasHostKeyToken(args.tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
 				matchingProfiles = fallback
 			}
 		}
@@ -414,25 +417,64 @@ func profileHostConflicts(p *profile.Profile, host string) bool {
 	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
 }
 
-// hostProfilesWithoutConflictingIDs returns the U2M profiles for the host
-// whose workspace and account IDs, from their fields or their host URL, equal
-// or don't conflict with the resolved ones.
+// isHostsOwnWorkspace reports whether the request's account and workspace IDs
+// are the ones the host's metadata reports, wherever they came from (flags,
+// the host URL, the environment, the host prompt or discovery). The metadata
+// is usually cached from the discovery that already ran for this host.
+func isHostsOwnWorkspace(a *auth.AuthArguments) bool {
+	cfg := &config.Config{
+		Host:               a.Host,
+		DiscoveryURL:       a.DiscoveryURL,
+		HTTPTimeoutSeconds: 5,
+		// Leave out the environment: only the metadata may fill in the IDs.
+		Loaders: []config.Loader{noConfigLoader{}},
+	}
+	if err := cfg.EnsureResolved(); err != nil {
+		return false
+	}
+	return cfg.AccountID == a.AccountID && cfg.WorkspaceID == a.WorkspaceID
+}
+
+// noConfigLoader sets no config attributes.
+type noConfigLoader struct{}
+
+func (noConfigLoader) Name() string { return "none" }
+
+func (noConfigLoader) Configure(*config.Config) error { return nil }
+
+// hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
+// host whose IDs, from their fields or their host URL, are unset or equal to
+// the request's.
 func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
 	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
-		return p.AuthType == authTypeDatabricksCLI && matchHost(p)
+		return p.AuthType == authTypeDatabricksCLI && matchHost(p) && isWorkspaceProfileFor(p, a)
 	})
 	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 		return nil, err
 	}
-	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
-	return filterByHostParams(profiles, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID}), nil
+	return profiles, nil
+}
+
+// isWorkspaceProfileFor reports whether p can be the profile of the request's
+// workspace. An account profile (workspace_id = none, or an account_id
+// without a workspace ID) is not, nor is one that records another workspace
+// or account; a workspace ID of the other kind (connection-style or numeric)
+// counts as another workspace.
+func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
+	if cmp.Or(p.WorkspaceID, auth.ExtractHostQueryParams(p.Host).WorkspaceID) == profile.WorkspaceIDNone {
+		return false
+	}
+	ids := profileHostParams(p)
+	if ids.WorkspaceID == "" {
+		return ids.AccountID == ""
+	}
+	return ids.WorkspaceID == a.WorkspaceID && (ids.AccountID == "" || ids.AccountID == a.AccountID)
 }
 
 // hasHostKeyToken reports whether the store has a token under the key that
 // the lookup without a profile uses.
 func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
-	a.Profile = ""
 	oauthArgument, err := a.ToOAuthArgument()
 	if err != nil {
 		return false
