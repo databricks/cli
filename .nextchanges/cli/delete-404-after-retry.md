@@ -1,0 +1,1 @@
+* Fix commands that delete a resource with an HTTP DELETE, such as `repos delete`, failing with "Not Found" when the request was retried after the first attempt had already deleted the resource. ([#8309](https://github.com/databricks/cli/pull/8309))

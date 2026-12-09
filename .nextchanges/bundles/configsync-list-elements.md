@@ -1,0 +1,1 @@
+* Let `bundle config-remote-sync` save an app env var removed in the UI, or a job trigger added or removed there, when the config sets values the API does not return, such as an env var's `value` or a trigger's `condition`: the change is written element by element and those values stay as the config writes them. ([#8508](https://github.com/databricks/cli/pull/8508))

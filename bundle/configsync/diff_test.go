@@ -327,8 +327,286 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				Remote: []any{map[string]any{"name": "B"}},
 			},
 			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "B"}},
+				elements:  []elementChange{{path: "config.env[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
+		},
+		{
+			// Renaming a to c would give c the input-only fields the config sets for a.
+			name:        "served entities replaced in the UI by one with another name",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				},
+				Remote: []any{map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}},
+				elements: []elementChange{
+					{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.served_entities[2]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}}},
+				},
+			},
+		},
+		{
+			// The Jobs API does not return conditions, so the remote cannot tell which was removed.
+			name:        "one of two triggers that differ only in their condition removed in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ANY_UPDATED"}},
+				},
+				Remote: []any{map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}}},
+			},
+			want: &ConfigChangeDesc{
 				Operation:             OperationReplace,
-				Value:                 []any{map[string]any{"name": "B"}},
+				Value:                 []any{map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The Jobs API does not return conditions, so the remote cannot tell which trigger is new.
+			name:        "trigger added in the UI before one on the same tables",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+				},
+				Remote: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// Moving B would remove it and add it again without its value_from.
+			name:        "app env var moved in the UI while another is added",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "A"}, map[string]any{"name": "C"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "B"}, map[string]any{"name": "A"}, map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The Apps API does not return C's value, and deploy rejects an env var without one.
+			name:        "app env var added in the UI while the config sets input-only values",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// Renaming A to C adds C, which has no value.
+			name:        "app env vars replaced in the UI by one with another name",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "C"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The plan compares lists of the same length by position: C would get A's value.
+			name:        "app env var replaced in the UI by one with another name in a list of the same length",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env[0].name",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "A", New: "A", Remote: "C"},
+			want:        &ConfigChangeDesc{Operation: OperationReplace, Value: "C", dropsConfigOnlyFields: true},
+		},
+		{
+			name:        "app env var added in the UI while the config sets no env",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: []any{map[string]any{"name": "C"}}},
+			want: &ConfigChangeDesc{
+				Operation:             OperationAdd,
+				Value:                 []any{map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "app config with an env var added in the UI",
+			resourceKey: "resources.apps.my_app",
+			path:        "config",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Remote: map[string]any{"command": []any{"python", "app.py"}, "env": []any{map[string]any{"name": "C"}}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationAdd,
+				Value:                 map[string]any{"command": []any{"python", "app.py"}, "env": []any{map[string]any{"name": "C"}}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "app env var renamed in the UI in an app whose key holds a dot",
+			resourceKey: "resources.apps.my.app",
+			path:        "config.env[0].name",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "A", New: "A", Remote: "C"},
+			want:        &ConfigChangeDesc{Operation: OperationReplace, Value: "C", dropsConfigOnlyFields: true},
+		},
+		{
+			// The API does not return openai_api_key_plaintext, so b would be written without a key.
+			name:        "served entity with a plaintext credential added in the UI",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true}},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_type": "openai"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_type": "openai"}}},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The access key ID is a secret reference, but the secret access key can be plaintext.
+			name:        "served entity with an external model added in the UI with a secret reference",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true}},
+				Remote: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "claude", "provider": "amazon-bedrock", "amazon_bedrock_config": map[string]any{"aws_access_key_id": "{{secrets/s/id}}"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"},
+					map[string]any{"name": "b", "external_model": map[string]any{"name": "claude", "provider": "amazon-bedrock", "amazon_bedrock_config": map[string]any{"aws_access_key_id": "{{secrets/s/id}}"}}},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The UI replaced a's secret reference with a plaintext key, which the API does not return.
+			name:        "served entity's credential removed in the UI while another one is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{"openai_api_key": "{{secrets/s/k}}"}}, "burst_scaling_enabled": true},
+				},
+				Remote: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{}}},
+					map[string]any{"name": "b", "entity_name": "m", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "a", "external_model": map[string]any{"name": "gpt", "provider": "openai", "openai_config": map[string]any{}}},
+					map[string]any{"name": "b", "entity_name": "m", "workload_size": "Small"},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// Shifting every trigger up one would take fewer edits, and move each condition to
+			// another trigger.
+			name:        "first trigger removed in the UI while the config sets input-only conditions",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}, "condition": "ANY_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}, "condition": "ALL_UPDATED"}},
+				},
+				Remote: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}}},
+				},
+				elements: []elementChange{{path: "triggers[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
+		},
+		{
+			// A trigger has no name, so which one the UI removed and which one it changed cannot
+			// be told: keeping a's condition for the changed trigger may be wrong.
+			name:        "one trigger removed and another changed in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}, "condition": "ANY_UPDATED"}},
+				},
+				Remote: []any{map[string]any{"table_update": map[string]any{"table_names": []any{"renamed"}}}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"table_update": map[string]any{"table_names": []any{"renamed"}}}},
 				dropsConfigOnlyFields: true,
 			},
 		},
@@ -352,7 +630,10 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 				},
-				dropsConfigOnlyFields: true,
+				elements: []elementChange{
+					{path: "config.served_entities[0].workload_size", change: &ConfigChangeDesc{Operation: OperationReplace, Value: "Medium"}},
+					{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"}}},
+				},
 			},
 		},
 		{
@@ -371,6 +652,53 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 			}},
+		},
+		{
+			// Moving a and b, both edited, would remove and add them again without their
+			// input-only fields.
+			name:        "served entities moved and edited in the UI while another is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": false},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Medium"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+					map[string]any{"name": "c", "entity_name": "o", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Medium"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+					map[string]any{"name": "c", "entity_name": "o", "workload_size": "Small"},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			// The backend names a served entity the config leaves unnamed, which is not a rename.
+			name:        "served entity removed in the UI next to one the backend named",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"entity_name": "m", "workload_size": "Small"},
+					map[string]any{"entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{map[string]any{"name": "n-1", "entity_name": "n", "workload_size": "Small"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "n-1", "entity_name": "n", "workload_size": "Small"}},
+				elements:  []elementChange{{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
 		},
 		{
 			name:        "volume storage_location the config does not set",
@@ -1118,14 +1446,12 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.apps.my_app": {
 			Changes: deployplan.Changes{
-				// Replacing the list would drop A and B's value, which only the config sets.
-				"config.env": {
+				// Replacing the whole config would drop A's value, which only the config sets, and
+				// only a list is written element by element.
+				"config": {
 					Action: deployplan.Update,
-					New: []any{
-						map[string]any{"name": "A", "value": "x"},
-						map[string]any{"name": "B", "value_from": "secret"},
-					},
-					Remote: []any{map[string]any{"name": "B"}},
+					New:    map[string]any{"env": []any{map[string]any{"name": "A", "value": "x"}}},
+					Remote: map[string]any{"env": []any{map[string]any{"name": "A"}}, "command": []any{"run"}},
 				},
 				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
 			},
@@ -1140,9 +1466,9 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 	changes, skipped, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
 	require.NoError(t, err)
 	assert.Equal(t, ResourceChanges{
-		"config.env": {
+		"config": {
 			Operation:             OperationReplace,
-			Value:                 []any{map[string]any{"name": "B"}},
+			Value:                 map[string]any{"env": []any{map[string]any{"name": "A"}}, "command": []any{"run"}},
 			LocalEdit:             true,
 			dropsConfigOnlyFields: true,
 		},

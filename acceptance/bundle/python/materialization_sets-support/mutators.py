@@ -21,3 +21,17 @@ def update_materialization_set(
             *members[1:],
         ],
     )
+
+
+@materialization_set_mutator
+def clear_external_trigger(
+    materialization_set: MaterializationSet,
+) -> MaterializationSet:
+    # Known limitation: Go restores an empty object that a mutator deletes (isOmitemptyDelete),
+    # so the output keeps "external_trigger": {} for this member.
+    members = [
+        replace(m, external_trigger=None) if m.feature_name == "main.default.python_cleared_external_feature" else m
+        for m in materialization_set.materialized_features
+    ]
+
+    return replace(materialization_set, materialized_features=members)
