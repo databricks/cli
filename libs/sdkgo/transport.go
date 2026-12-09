@@ -169,7 +169,31 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		return nil, urlErr.Err
 	}
-	return nil, err
+	// The classic client returns any other error without a URL, such as one reading the body.
+	return nil, transportError{err: err}
+}
+
+// transportError is an error of the classic client that transport returns as is, which
+// net/http wraps in a *url.Error that puts the request's method and URL in front of it.
+type transportError struct {
+	err error
+}
+
+func (e transportError) Error() string { return e.err.Error() }
+func (e transportError) Unwrap() error { return e.err }
+
+// unwrapTransportError returns the error of the classic client that err, the error of an
+// sdk-go call, holds in the *url.Error of net/http, so that it prints as on the classic
+// path. Any other error comes back as is, as does a wrapper of one, whose own text is kept.
+func unwrapTransportError(err error) error {
+	urlErr, ok := err.(*url.Error) //nolint:errorlint // Only the *url.Error itself, as a wrapper adds text.
+	if !ok {
+		return err
+	}
+	if tErr, ok := errors.AsType[transportError](urlErr.Err); ok {
+		return tErr.err
+	}
+	return err
 }
 
 // requestOptions hands the body of ex's request to the classic client. A JSON body, which

@@ -1,6 +1,6 @@
 
->>> musterr [CLI] cluster-policies list
-Error: You are not authorized to list cluster policies.
+>>> musterr [CLI] cluster-policies get
+Error: failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: databricks-api error: You are not authorized to list cluster policies.
 
 Host:      [DATABRICKS_URL]
 Auth type: Personal Access Token (pat)
