@@ -1,0 +1,13 @@
+trace $CLI bundle deploy
+read_lineage.py
+
+# The first deploy starts without a state, so there is no lineage to tag it with when it starts.
+# It reports the lineage it assigned, the same one the next command against the deployment carries.
+title "Lineage reported by the first deploy"
+cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash'
+rm "$OUT_REQUESTS"
+
+trace $CLI bundle deploy
+title "Lineage reported by the second deploy"
+cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash'
+rm "$OUT_REQUESTS"
