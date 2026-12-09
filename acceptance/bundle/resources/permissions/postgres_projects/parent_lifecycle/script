@@ -1,0 +1,34 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1
+}
+trap cleanup EXIT
+
+for action in create recreate; do
+    title "Defer literal-ID permissions until parent $action"
+    rm -f "$OUT_REQUESTS"
+    trace $CLI bundle plan -o json > plan.json
+    jq -e --arg action "$action" '.plan["resources.postgres_projects.foo"].action == $action
+        and (.plan["resources.postgres_projects.foo.permissions"] |
+            .action == "update" and .adopt != true and .id == null and .remote_state == null)' plan.json > LOG.plan-check
+    trace print_requests.py //api/2.0/permissions/database-projects --get | contains.py '!GET'
+
+    trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+    print_requests.py //api/2.0/permissions/database-projects --get --oneline --keep > LOG.permissions
+    if [[ "$DMS" == true ]]; then
+        contains.py 'GET' 'PUT' < LOG.permissions > LOG.permissions-check
+        jq -se '[.[] | if .method == "POST" and .path == "/api/2.0/postgres/projects" then "create"
+            elif .method == "GET" and (.path | startswith("/api/2.0/permissions/database-projects/")) then "read"
+            else empty end] | index("create") != null and index("read") > index("create")' "$OUT_REQUESTS" >> LOG.permissions-check
+    else
+        contains.py '!GET' 'PUT' < LOG.permissions > LOG.permissions-check
+    fi
+    rm -f "$OUT_REQUESTS"
+    trace $CLI bundle plan
+
+    if [[ "$action" == create ]]; then
+        title "Stop managing permissions before recreating their parent"
+        cp without_permissions.yml databricks.yml
+        trace $CLI bundle deploy
+        cp recreated.yml databricks.yml
+    fi
+done

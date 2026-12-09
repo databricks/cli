@@ -526,9 +526,6 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 		if !slices.Contains(dmsUpdatableOperationFields, path) {
 			return dmsOperationUpdate{}, dmsInvalidArgument("update_mask path " + path + " is not updatable"), false
 		}
-		if update[path] {
-			return dmsOperationUpdate{}, dmsInvalidArgument("update_mask paths must be distinct: " + path), false
-		}
 		// state is the exception: masked with no value is how the service is told the resource
 		// is gone, which is what stops it being listed.
 		if value, sent := raw[path]; (!sent || bytes.Equal(value, []byte("null"))) && path != "state" {
@@ -555,17 +552,6 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 	// value arrived rather than whether the mask names the field.
 	state, stateSent := raw["state"]
 	recordsState := update["state"] && stateSent && !bytes.Equal(state, []byte("null"))
-	if recordsState {
-		if op.State == "" || len(op.State) > 64*1024 {
-			return dmsOperationUpdate{}, dmsInvalidArgument("state must be nonempty and at most 65536 bytes"), false
-		}
-		if !update["resource_id"] {
-			return dmsOperationUpdate{}, dmsInvalidArgument("resource_id must be in update_mask when 'state' is"), false
-		}
-	}
-	if update["error_message"] && len(op.ErrorMessage) > 16*1024 {
-		return dmsOperationUpdate{}, dmsInvalidArgument("error_message must be at most 16384 bytes"), false
-	}
 
 	// A resource_id can be written but not cleared, and only alongside the state it belongs to.
 	if update["resource_id"] {

@@ -1,0 +1,6 @@
+EnvMatrix.READPLAN = ["", "1"]
+Ignore = ["plan.json", "LOG.*"]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

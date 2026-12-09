@@ -18,11 +18,11 @@ Plan: 3 to add, 3 to change, 0 to delete, 0 unchanged
 === Reject old create actions before modifying resources
 
 >>> musterr [CLI] bundle deploy --plan legacy-plan.json
-Error: cannot create resources.jobs.job.permissions: resource does not support creation; run 'bundle plan' again
+Error: cannot apply this plan: it was created by an older CLI version and requests create for resources.jobs.job.permissions, which is now update-only; rerun 'bundle plan'
 
 
 >>> musterr [CLI] bundle deploy --plan legacy-plan.json
-Error: cannot recreate resources.jobs.job.permissions: resource does not support creation; run 'bundle plan' again
+Error: cannot apply this plan: it was created by an older CLI version and requests recreate for resources.jobs.job.permissions, which is now update-only; rerun 'bundle plan'
 
 
 >>> print_requests.py //jobs //unity-catalog

@@ -44,7 +44,8 @@ func (b *DeploymentBundle) init(client *databricks.WorkspaceClient) error {
 
 // ValidatePlanAgainstState rejects a saved plan that no longer matches the state it was built
 // against (features, lineage and serial), or requests creation of a resource that no longer supports it.
-func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.Plan) error {
+func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.WorkspaceClient, plan *deployplan.Plan) error {
+	stateDB := &b.StateDB
 	stateDB.AssertOpenedForReadOrWrite()
 
 	// A plan is built against a set of state features, and the stamps it carries follow from
@@ -68,11 +69,9 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 
 	// Older saved plans used create for grants and permissions. Reject them before
 	// applying any resources now that these types only support updates.
-	adapters, err := dresources.InitAll(nil)
-	if err != nil {
+	if err := b.init(client); err != nil {
 		return err
 	}
-	b := DeploymentBundle{Adapters: adapters}
 	for _, action := range plan.GetActions() {
 		if action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate {
 			continue
@@ -82,7 +81,7 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 			return fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
 		if !adapter.HasDoCreate() {
-			return fmt.Errorf("cannot %s %s: resource does not support creation; run 'bundle plan' again", action.ActionType, action.ResourceKey)
+			return fmt.Errorf("cannot apply this plan: it was created by an older CLI version and requests %s for %s, which is now update-only; rerun 'bundle plan'", action.ActionType, action.ResourceKey)
 		}
 	}
 
@@ -308,6 +307,15 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			}
 		}
 
+		var newIDParent bool
+		if !adapter.HasDoCreate() {
+			newIDParent, err = b.hasNewIDParent(resourceKey, adapter)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+		}
+
 		if adapter.HasIDFromState() {
 			if err := b.recordRefTypes(resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
@@ -347,7 +355,7 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			if deferUnmanagedPermissions && !hasEntry && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
 				return true
 			}
-			if hasUnresolvedIDField(adapter, sv) {
+			if newIDParent || hasUnresolvedIDField(adapter, sv) {
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -1131,16 +1139,62 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 		if err != nil {
 			return true
 		}
-		for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-			if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
-				return true
-			}
-			if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
-				return true
-			}
+		if isIDField(adapter, path) {
+			return true
 		}
 	}
 	return false
+}
+
+func isIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
+			return true
+		}
+		if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// A literal ID can resolve before its parent exists. Inspect its references before
+// resolveReferences drops them, so adoption reads wait for the new parent too.
+func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresources.Adapter) (bool, error) {
+	sv, ok := b.StateCache.Load(resourceKey)
+	if !ok {
+		return false, fmt.Errorf("internal error: no state cache entry found for %q", resourceKey)
+	}
+	for field, reference := range sv.Refs {
+		path, err := structpath.ParsePath(field)
+		if err != nil {
+			return false, err
+		}
+		if !isIDField(adapter, path) {
+			continue
+		}
+		ref, ok := dynvar.NewRef(dyn.V(reference))
+		if !ok {
+			continue
+		}
+		for _, target := range ref.References() {
+			path, err := structpath.ParsePath(target)
+			if err != nil {
+				return false, err
+			}
+			key, _ := splitResourcePath(path)
+			parent, err := b.Plan.ReadLockEntry(key)
+			if err != nil {
+				return false, err
+			}
+			newParent := parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate)
+			b.Plan.ReadUnlockEntry(key)
+			if newParent {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // followsParentRename reports whether a change to a parent ID field (see isParentIDField) only

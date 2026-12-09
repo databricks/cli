@@ -47,7 +47,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		// The plan found the resource through adoption or at its renamed ID.
 		oldID = planEntry.ID
 	}
-	if oldID == "" && !d.Adapter.HasDoCreate() {
+	lateID := oldID == "" && !d.Adapter.HasDoCreate()
+	if lateID {
 		// A new parent's ID becomes available only after its creation. The caller
 		// has now resolved the references in newState, so its dependent can update.
 		var err error
@@ -56,16 +57,25 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			return err
 		}
 		planEntry.ID = oldID
-		if db.RecordsHistory() {
-			if err := d.refreshRemoteState(ctx, oldID); err != nil {
-				return err
-			}
-			planEntry.RemoteState = d.RemoteState
-			d.RemoteState = nil
-		}
 	}
 	if oldID == "" {
 		return errors.New("state entry not found")
+	}
+	if !planEntry.StateOnly && planEntry.RemoteState == nil &&
+		((lateID && db.RecordsHistory()) || d.Adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()) {
+		readID := oldID
+		if actionType == deployplan.UpdateWithID {
+			var err error
+			readID, err = d.Adapter.IDFromState(newState)
+			if err != nil {
+				return err
+			}
+		}
+		if err := d.refreshRemoteState(ctx, readID); err != nil {
+			return err
+		}
+		planEntry.RemoteState = d.RemoteState
+		d.RemoteState = nil
 	}
 	switch actionType {
 	case deployplan.Recreate:
@@ -520,13 +530,17 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 
 // recordFailure records the failed apply in deployment history. For an adoption
 // without saved state, use the actual pre-update remote snapshot when available,
-// never desired state. Without a snapshot, record only the failure status and cause.
-// Later DMS reads treat a recorded snapshot as managed, so emptying grants revokes it.
+// never desired state. Without a snapshot, or if preparing it fails, record only
+// the failure status and cause. Later DMS reads treat a recorded snapshot as managed,
+// so emptying grants revokes the adopted assignments.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
-	// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
-	resourceID := db.GetResourceID(d.ResourceKey)
-	if resourceID == "" && !d.Adapter.HasDoCreate() && db.RecordsHistory() && entry.RemoteState != nil {
+	defer func() {
+		// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
+		resourceID := db.GetResourceID(d.ResourceKey)
+		db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
+	}()
+	if db.GetResourceID(d.ResourceKey) == "" && !d.Adapter.HasDoCreate() && db.RecordsHistory() && entry.RemoteState != nil {
 		state, err := d.Adapter.RemapState(entry.RemoteState)
 		if err != nil {
 			return err
@@ -545,7 +559,6 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 			DependsOn: entry.DependsOn,
 		}
 	}
-	db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
 	return nil
 }
 

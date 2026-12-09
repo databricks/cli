@@ -57,11 +57,7 @@ trace $CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.rendered.json
 envsubst < with_grants_differ.yml.tmpl > databricks.yml
 trace $CLI bundle plan | contains.py "update schemas.grants_schema.grants"
 trace $CLI bundle plan -o json > plan.json
-# The current principal is a UUID on cloud and an email locally. Sort by its role
-# before output replacements so both runs have the same change order.
-plan_filter.py resources.schemas.grants_schema.grants < plan.json | jq --arg principal "$CURRENT_USER_NAME" '
-    .changes |= (to_entries | sort_by(.key | contains($principal)) | from_entries)
-' > out.plan.differ.json
+plan_filter.py resources.schemas.grants_schema.grants < plan.json | order_grants_changes > out.plan.differ.json
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
 print_requests.py --dms //api/2.0/bundle > LOG.differ_setup

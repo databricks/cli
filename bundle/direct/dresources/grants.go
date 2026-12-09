@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -143,13 +142,7 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 		return nil, errors.New("internal error: grants full_name must be resolved before deployment")
 	}
 	if entry.RemoteState == nil {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*GrantsState, error) {
-			return r.DoRead(ctx, makeGrantsID(state))
-		})
-		if err != nil {
-			return nil, err
-		}
-		entry.RemoteState = remoteState
+		return nil, errors.New("internal error: grants update requires remote state")
 	}
 	_, err := r.client.Grants.Update(ctx, catalog.UpdatePermissions{
 		SecurableType:             state.SecurableType,

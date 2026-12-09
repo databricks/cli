@@ -1,0 +1,9 @@
+RecordRequests = true
+
+# The user has no AI Runtime experiments, so the recap stops before drawing a
+# card or touching the workspace. The testserver does not model MLflow search.
+[[Server]]
+Pattern = "POST /api/2.0/mlflow/experiments/search"
+Response.Body = '''
+{"experiments": []}
+'''

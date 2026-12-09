@@ -31,6 +31,16 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
+	// Validate adoption before state-only filtering or automatic approval.
+	for _, action := range actions {
+		if !plan.Plan[action.ResourceKey].Import {
+			continue
+		}
+		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
+		if adapter == nil || adapter.HasDoCreate() {
+			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
+		}
+	}
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
 	// operation) are not destructive and need no approval.
@@ -49,7 +59,6 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		approvalReasons = append(approvalReasons, "destructive actions")
 	}
 	adoptingGrants := false
-	// Other imported resources use different ACL state and must not be decoded as grants.
 	for _, action := range actions {
 		entry := plan.Plan[action.ResourceKey]
 		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {

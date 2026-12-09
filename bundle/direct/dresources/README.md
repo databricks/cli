@@ -77,8 +77,10 @@ permissions. Implement `IDFromState` and `DoUpdate` instead. The first deploymen
 plans an update, even when its parent must first be created. Apply derives the ID
 after resolving those dependencies and records state after the update succeeds.
 
-When the ID fields resolve during planning, the planner reads the existing
-resource and plans its actual differences. `IDFromState` on a resource that
+When the ID fields resolve during planning and their parents are not being
+created or recreated, the planner reads the existing resource and plans its
+actual differences. A literal parent ID does not make that parent exist yet.
+`IDFromState` on a resource that
 implements `DoCreate` does not opt it into adoption. Resources without `DoCreate`
 cannot implement `DoDelete` or configure `internal_id_field`: adoption must not
 delete and recreate an object the bundle did not create. A missing remote
@@ -90,7 +92,17 @@ including for saved plans.
 
 Plan JSON marks adoption with `"adopt": true`, using the same terminology as
 user-facing output. It is a marker on an update, not a separate action. The
-internal lifecycle setting remains `import_on_plan`.
+adapter capability is the absence of `DoCreate`, not a separate lifecycle flag.
+
+If deployment history requires a pre-update snapshot after a parent's creation,
+apply must read the actual resource before writing it. A failed read stops the
+update and retains the original error; the failed history operation records only
+status and error when no snapshot was obtained. That record is not a snapshot
+and does not permit the update to proceed. Without history, permissions do not
+need this extra read. Grants always need an actual snapshot to calculate their
+PATCH delta, and secret-scope ACLs retain their own reconciliation reads. Missing
+grants snapshots are read at the engine's read-retry boundary, outside update
+retries, so a persistent read failure is not multiplied by write retries.
 
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
@@ -101,11 +113,14 @@ desired grants. Reading that snapshot from DMS, including through recovery, make
 the grants tracked state. A later empty grants configuration then revokes those
 assignments, unlike a failed adoption that left no state or history snapshot.
 
-Only grants currently opt in, enforced across all supported resources by
-`TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
-generic overwrite-approval policy. Enabling it for another resource requires
-defining that resource's overwrite and approval behavior and updating the scope
-test; adapter validation only checks the identity, update, and delete constraints.
+The registered grants, permissions, and secret-scope ACL adapters currently omit
+`DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.
+Approval validates that capability through the caller-owned adapter registry
+before state-only or automatic approval filtering. Only grants use the
+grants-revocation approval calculation; permissions and secret-scope ACLs keep
+their existing overwrite policy. Adding another update-only resource requires
+defining its overwrite and approval behavior and updating the scope test; adapter
+validation only checks the identity, update, and delete constraints.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 

@@ -18,6 +18,8 @@ import (
 )
 
 func TestApprovalForDeployMixedAdoptions(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
 	tests := []struct {
 		name      string
 		stateOnly bool
@@ -65,7 +67,9 @@ func TestApprovalForDeployMixedAdoptions(t *testing.T) {
 					require.NoError(t, json.Unmarshal(data, plan))
 				}
 				ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, io.Discard, cmdio.TestOptions{}))
-				approved, err := approvalForDeploy(ctx, &bundle.Bundle{}, plan)
+				deployment := &bundle.Bundle{}
+				deployment.DeploymentBundle.Adapters = adapters
+				approved, err := approvalForDeploy(ctx, deployment, plan)
 				if test.revokes {
 					require.ErrorContains(t, err, "requires revoking existing grants")
 					assert.False(t, approved)

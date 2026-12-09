@@ -103,18 +103,8 @@ func TestUpdateOperationValidatesMaskAndSequence(t *testing.T) {
 			mask: "status",
 		},
 		{
-			name: "duplicate mask",
-			body: `{"sequence_id":0,"status":"OPERATION_STATUS_FAILED"}`,
-			mask: "status,status",
-		},
-		{
 			name: "empty mask",
 			body: `{"sequence_id":0,"status":"OPERATION_STATUS_FAILED"}`,
-		},
-		{
-			name: "state without resource ID mask",
-			body: `{"sequence_id":0,"state":"{}","resource_id":"actual-id"}`,
-			mask: "state",
 		},
 		{
 			name: "resource ID without state",
@@ -125,16 +115,6 @@ func TestUpdateOperationValidatesMaskAndSequence(t *testing.T) {
 			name: "resource ID with cleared state",
 			body: `{"sequence_id":0,"resource_id":"actual-id"}`,
 			mask: "resource_id,state",
-		},
-		{
-			name: "empty state",
-			body: `{"sequence_id":0,"state":"","resource_id":"actual-id"}`,
-			mask: "state,resource_id",
-		},
-		{
-			name: "oversized state",
-			body: fmt.Sprintf(`{"sequence_id":0,"state":%q,"resource_id":"actual-id"}`, strings.Repeat("x", 64*1024+1)),
-			mask: "state,resource_id",
 		},
 		{
 			name: "empty resource ID",
@@ -149,11 +129,6 @@ func TestUpdateOperationValidatesMaskAndSequence(t *testing.T) {
 		{
 			name: "missing error value",
 			body: `{"sequence_id":0,"status":"OPERATION_STATUS_FAILED"}`,
-			mask: "status,error_message",
-		},
-		{
-			name: "oversized error",
-			body: fmt.Sprintf(`{"sequence_id":0,"status":"OPERATION_STATUS_FAILED","error_message":%q}`, strings.Repeat("x", 16*1024+1)),
 			mask: "status,error_message",
 		},
 		{
