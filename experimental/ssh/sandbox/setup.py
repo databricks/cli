@@ -95,6 +95,9 @@ atomic_write(
             "PubkeyAuthentication yes",
             "PasswordAuthentication no",
             "KbdInteractiveAuthentication no",
+            # Keep hybrid PQ exchanges and P-384 without naming algorithms that
+            # older OpenSSH binaries do not implement.
+            "KexAlgorithms -curve25519*,diffie-hellman-*,ecdh-sha2-nistp256,ecdh-sha2-nistp521",
             # OpenSSH requires root for PAM; this server runs as sandbox-agent.
             "UsePAM no",
             "AllowUsers " + user,
