@@ -1,0 +1,39 @@
+cleanup() {
+    rm -fr .databricks __pycache__
+}
+trap cleanup EXIT
+
+OLD_UV_ARGS="--with databricks-bundles==0.266.0"
+add_repl "$OLD_UV_ARGS" OLD_UV_ARGS
+
+# Every command warns that sp-123 is not in the bundle permissions; keep that out of output.txt.
+
+title "Every argument is None, as with RUN_AS_SP and PAUSE_STATUS unset"
+# Badness: job_run_as, job_run_as_dict and pipeline_run_as get run_as: {} instead of the bundle's
+# run_as, which the APIs reject; job_trigger gets a trigger with no type, which the Jobs API rejects.
+uv run $UV_ARGS -q $CLI bundle validate -o json 2>> LOG.warnings | jq -c '.resources | {
+  job_run_as: .jobs.job_run_as.run_as,
+  job_run_as_dict: .jobs.job_run_as_dict.run_as,
+  yaml_job: .jobs.yaml_job.run_as,
+  pipeline_run_as: .pipelines.pipeline_run_as.run_as,
+  job_continuous: .jobs.job_continuous.continuous,
+  job_trigger: .jobs.job_trigger.trigger
+}'
+
+title "A mutator that sets continuous=None clears it: Go fills pause_status before apply_mutators runs"
+uv run $UV_ARGS -q $CLI bundle validate -t dev -o json 2>> LOG.warnings | jq -c '.resources.jobs.job_continuous.continuous'
+
+title "Deploy with the previous wheel: every resource gets the bundle's run_as, nothing is continuous"
+uv run $OLD_UV_ARGS -q $CLI bundle deploy 2>> LOG.warnings
+print_requests.py //jobs/create //pipelines | jq -c 'select(.body.name) | .body | {name, run_as, continuous, trigger}' | sort
+
+title "Same code with the current wheel: plan"
+uv run $UV_ARGS -q $CLI bundle plan -o json 2>> LOG.warnings | jq -c '.plan | to_entries[] | select(.value.action != "skip") | {key, action: .value.action, changes: (.value.changes // {} | with_entries(select(.key | test("run_as|continuous|trigger"))))}'
+
+title "Same code with the current wheel: deploy"
+# Badness: the deploy that worked with the previous wheel now fails for every run_as built from
+# None, and for the trigger, after job_continuous was already updated to run continuously.
+# Errors come in no fixed order, so the full output goes to LOG.deploy.
+musterr uv run $UV_ARGS -q $CLI bundle deploy > LOG.deploy 2>&1
+grep -E '^(Error|Updated)' LOG.deploy | sed -E 's/id=[0-9a-f-]+/id=[ID]/' | sort
+print_requests.py //jobs/reset //pipelines | jq -c '{name: (.body.new_settings.name // .body.name), run_as: (.body.new_settings.run_as // .body.run_as), continuous: .body.new_settings.continuous, trigger: .body.new_settings.trigger}' | sort

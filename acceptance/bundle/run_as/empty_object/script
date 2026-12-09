@@ -1,0 +1,34 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+print_jobs() {
+    $CLI jobs get $(read_id.py job_run_as) | jq -c '{job_run_as: .settings.run_as}'
+    $CLI jobs get $(read_id.py job_trigger) | jq -c '{job_trigger: .settings.trigger}'
+}
+
+title "Deploy jobs with an identity and a trigger"
+trace $CLI bundle deploy
+print_jobs
+rm -f "$OUT_REQUESTS"
+
+title "Make run_as and trigger empty objects, and add resources created with them"
+grep -v MAKE_EMPTY databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '      run_as:
+' '      run_as: {}
+'
+update_file.py databricks.yml '      trigger:
+' '      trigger: {}
+'
+update_file.py databricks.yml '#ADD#' ''
+# Every API rejects them. Errors come in no fixed order, so the full output goes to LOG.deploy.
+musterr $CLI bundle deploy > LOG.deploy 2>&1
+grep '^Error:' LOG.deploy | sort
+trace print_requests.py --nostamp //jobs //pipelines //alerts | jq -c '{path, run_as: (.body.new_settings.run_as // .body.run_as), trigger: (.body.new_settings.trigger // .body.trigger)}' | sort
+
+title "The deployed jobs keep their previous identity and trigger"
+print_jobs

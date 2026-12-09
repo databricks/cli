@@ -78,6 +78,34 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 	return &response
 }
 
+// validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
+// identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
+// trigger: {} in the bundle.
+func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
+	message := ""
+	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
+		message = "run_as object must have user_name or service_principal_name fields filled."
+	} else if settings.Trigger != nil && !hasTriggerType(*settings.Trigger) {
+		message = "Missing trigger configuration"
+	}
+	if message == "" {
+		return nil
+	}
+	return &Response{
+		StatusCode: 400,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    message,
+		},
+	}
+}
+
+// hasTriggerType reports whether a trigger sets anything besides pause_status.
+func hasTriggerType(trigger jobs.TriggerSettings) bool {
+	trigger.PauseStatus = ""
+	return trigger != jobs.TriggerSettings{}
+}
+
 // validateSparkPythonTasks mirrors the Jobs API validation of
 // spark_python_task.python_file. The backend only treats a task as git-sourced
 // when source == GIT is set explicitly (it does not infer it from the job's
@@ -150,6 +178,9 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
 		}
 	}
+	if response := validateJobRunAsAndTrigger(jobSettings); response != nil {
+		return *response
+	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
 		return Response{
@@ -187,6 +218,9 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 		return *response
 	}
 	if response := validateSparkPythonTasks(request.NewSettings.Tasks); response != nil {
+		return *response
+	}
+	if response := validateJobRunAsAndTrigger(request.NewSettings); response != nil {
 		return *response
 	}
 
