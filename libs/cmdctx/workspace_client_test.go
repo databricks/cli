@@ -53,7 +53,16 @@ func TestHasWorkspaceClient(t *testing.T) {
 func TestWorkspaceIDNone(t *testing.T) {
 	ctx := t.Context()
 	assert.False(t, cmdctx.IsWorkspaceIDNone(ctx))
+	_, ok := cmdctx.WorkspaceIDNoneAttr(ctx)
+	assert.False(t, ok)
 
-	ctx = cmdctx.SetWorkspaceIDNone(ctx)
+	attr := &config.AttrConfig{
+		Value:  "none",
+		Source: config.Source{Type: config.SourceEnv, Name: "DATABRICKS_WORKSPACE_ID"},
+	}
+	ctx = cmdctx.SetWorkspaceIDNone(ctx, attr)
 	assert.True(t, cmdctx.IsWorkspaceIDNone(ctx))
+	got, ok := cmdctx.WorkspaceIDNoneAttr(ctx)
+	assert.True(t, ok)
+	assert.Same(t, attr, got)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 )
 
 func SetWorkspaceClient(ctx context.Context, w *databricks.WorkspaceClient) context.Context {
@@ -27,14 +28,24 @@ func HasWorkspaceClient(ctx context.Context) bool {
 	return ctx.Value(workspaceClientKey) != nil
 }
 
-// SetWorkspaceIDNone records that the workspace client's resolved config
-// carried the CLI-only "none" workspace_id sentinel before it was stripped.
-func SetWorkspaceIDNone(ctx context.Context) context.Context {
-	return context.WithValue(ctx, workspaceIDNoneKey, true)
+// SetWorkspaceIDNone records the original workspace_id attribute from a
+// resolved workspace client config whose CLI-only "none" sentinel was stripped.
+func SetWorkspaceIDNone(ctx context.Context, attr *config.AttrConfig) context.Context {
+	if attr == nil {
+		attr = &config.AttrConfig{Value: "none"}
+	}
+	return context.WithValue(ctx, workspaceIDNoneKey, attr)
+}
+
+// WorkspaceIDNoneAttr returns the workspace_id attribute recorded by
+// SetWorkspaceIDNone, if any.
+func WorkspaceIDNoneAttr(ctx context.Context) (*config.AttrConfig, bool) {
+	v, ok := ctx.Value(workspaceIDNoneKey).(*config.AttrConfig)
+	return v, ok && v != nil
 }
 
 // IsWorkspaceIDNone reports whether SetWorkspaceIDNone was recorded on ctx.
 func IsWorkspaceIDNone(ctx context.Context) bool {
-	v, _ := ctx.Value(workspaceIDNoneKey).(bool)
-	return v
+	_, ok := WorkspaceIDNoneAttr(ctx)
+	return ok
 }

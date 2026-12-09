@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -568,6 +570,51 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAuthDescribePreservesWorkspaceIDNone verifies that `auth describe` still
+// reports `workspace_id = none` (with its source) after MustWorkspaceClient
+// strips the sentinel on w.Config, while omitting X-Databricks-Workspace-Id on
+// the verification request itself.
+func TestAuthDescribePreservesWorkspaceIDNone(t *testing.T) {
+	var meHeaders []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/.well-known/databricks-config":
+			_, _ = w.Write([]byte(`{"workspace_id":"99999"}`))
+		case "/api/2.0/preview/scim/v2/Me":
+			meHeaders = r.Header.Values("X-Databricks-Workspace-Id")
+			_, _ = w.Write([]byte(`{"userName":"alice@example.test"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	t.Setenv("DATABRICKS_HOST", server.URL)
+	t.Setenv("DATABRICKS_TOKEN", "test-token")
+	t.Setenv("DATABRICKS_WORKSPACE_ID", profile.WorkspaceIDNone)
+	t.Setenv("DATABRICKS_ACCOUNT_ID", "")
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing.databrickscfg"))
+	t.Setenv("DATABRICKS_AUTH_TYPE", "")
+
+	cmd := newHostProfileCmd(t)
+	cmd.SetContext(root.SkipLoadBundle(cmdio.MockDiscard(t.Context())))
+
+	status, err := getAuthStatus(cmd, nil, false, func(cmd *cobra.Command, args []string) (*config.Config, bool, error) {
+		isAccount, err := root.MustAnyClient(cmd, args)
+		return cmdctx.ConfigUsed(cmd.Context()), isAccount, err
+	})
+	require.NoError(t, err)
+	require.Equal(t, "success", status.Status)
+	assert.Empty(t, meHeaders)
+	wsAttr := status.Details.Configuration["workspace_id"]
+	require.NotNil(t, wsAttr)
+	assert.Equal(t, profile.WorkspaceIDNone, wsAttr.Value)
+	assert.Equal(t, config.SourceEnv, wsAttr.Source.Type)
+	assert.Equal(t, "DATABRICKS_WORKSPACE_ID", wsAttr.Source.Name)
 }
 
 func TestGetWorkspaceAuthStatus_NonU2M_OmitsTokenStorage(t *testing.T) {

@@ -1251,7 +1251,12 @@ workspace_id = none
 			require.NotNil(t, w)
 			assert.True(t, metadataFetched)
 			assert.Equal(t, tt.wantWorkspaceID, w.Config.WorkspaceID)
-			assert.Equal(t, tt.wantWorkspaceIDNone, workspaceIDNone)
+			if tt.wantWorkspaceIDNone {
+				require.NotNil(t, workspaceIDNone)
+				assert.Equal(t, profile.WorkspaceIDNone, workspaceIDNone.Value)
+			} else {
+				assert.Nil(t, workspaceIDNone)
+			}
 
 			_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
 			require.NoError(t, err)
@@ -1281,7 +1286,8 @@ workspace_id = none
 		require.NotNil(t, w)
 		assert.Equal(t, "only-ws", w.Config.Profile)
 		assert.Empty(t, w.Config.WorkspaceID)
-		assert.True(t, workspaceIDNone)
+		require.NotNil(t, workspaceIDNone)
+		assert.Equal(t, profile.WorkspaceIDNone, workspaceIDNone.Value)
 	})
 
 	t.Run("upfront account-only and PAT-on-SPOG checks still reject none sentinel", func(t *testing.T) {
