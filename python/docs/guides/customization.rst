@@ -8,14 +8,14 @@ resources defined in either YAML or Python.
 Read target and variable values
 -------------------------------
 
-Declare variables in ``databricks.yml``, just as you would for a YAML-only bundle:
+Add ``team`` under the existing ``variables:`` mapping in ``databricks.yml``.
+Preserve existing entries, including the template's ``catalog`` and ``schema``:
 
 .. code-block:: yaml
 
-   variables:
-     team:
-       description: Team responsible for these resources
-       default: analytics
+   team:
+     description: Team responsible for these resources
+     default: analytics
 
 A resource factory receives the selected target and resolved values through its
 ``bundle`` argument. Save this factory as ``resources/team_reports.py``:
@@ -120,8 +120,5 @@ Whole-map references to other resources, such as
 by ``Bundle.resolve_variable``. This mutator leaves those jobs unchanged.
 
 Run ``databricks --profile DEFAULT bundle validate -t dev`` after changing a
-factory or mutator. For other resource types, import the corresponding decorator
-from ``databricks.bundles.core``, such as ``cluster_mutator`` or ``app_mutator``.
-MLflow experiments and models use ``mlflow_experiment_mutator`` and
-``mlflow_model_mutator``, respectively.
-See :doc:`../databricks.bundles.core` for the shared calling convention.
+factory or mutator. See :doc:`../databricks.bundles.core` for decorators for
+other resource types and their calling convention.

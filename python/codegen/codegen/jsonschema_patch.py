@@ -60,6 +60,11 @@ DOCUMENTATION_LINK_REPLACEMENTS = {
 
 
 def repair_documentation_links(schemas: dict[str, Schema]):
+    """Rewrite schema/property descriptions with DOCUMENTATION_LINK_REPLACEMENTS.
+
+    Rules repair dead links and API markup and remove internal source references.
+    Unused rules raise ValueError so they must be removed when upstream is fixed.
+    """
     match_counts = dict.fromkeys(DOCUMENTATION_LINK_REPLACEMENTS, 0)
 
     def repair_description(description: Optional[str]) -> Optional[str]:
