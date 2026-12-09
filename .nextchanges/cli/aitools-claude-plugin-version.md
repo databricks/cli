@@ -1,1 +1,1 @@
-* `databricks aitools version` and `aitools update --check` now show the databricks plugin version Claude Code has installed, and `update --check` says that the marketplace decides which version Claude Code installs.
+* `databricks aitools version` and `aitools update --check` now show the databricks plugin version Claude Code has installed, and `update --check` says that the marketplace decides which version Claude Code installs. ([#8600](https://github.com/databricks/cli/pull/8600))
