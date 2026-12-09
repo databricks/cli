@@ -76,8 +76,8 @@ type IResource interface {
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
 	// If remote state is available as part of the operation, return it; otherwise return nil.
-	// A create that waits for the resource to become ready calls saver.SaveState once the resource
-	// exists and before the wait, so an interrupted deploy still tracks it (see StateSaver).
+	// A create that waits for the resource to become ready saves its state once the resource
+	// exists and before the wait (waitAfterCreate), so an interrupted deploy still tracks it.
 	// Example: func (r *ResourceVolume) DoCreate(ctx context.Context, _ *StateSaver, newState *VolumeState) (string, *catalog.VolumeInfo, error)
 	DoCreate(ctx context.Context, saver *StateSaver, newState any) (id string, remoteState any, e error)
 

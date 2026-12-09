@@ -107,10 +107,7 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, saver *StateSave
 	if len(config.Aliases) == 0 {
 		return response.FullName, response, nil
 	}
-	if err := saver.SaveState(ctx, response.FullName, config); err != nil {
-		return "", nil, err
-	}
-	_, err = waitAfterCreate(ctx, saver, response.FullName, func(ctx context.Context) (struct{}, error) {
+	_, err = waitAfterCreate(ctx, saver, response.FullName, config, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, r.syncAliases(ctx, response.FullName, config.Aliases, nil)
 	})
 	return response.FullName, response, err

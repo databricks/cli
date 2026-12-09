@@ -114,10 +114,7 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, saver *Stat
 		}
 	}
 
-	if err := saver.SaveState(ctx, config.Name, config); err != nil {
-		return "", nil, err
-	}
-	remote, err := waitAfterCreate(ctx, saver, config.Name, func(ctx context.Context) (*VectorSearchEndpointRemote, error) {
+	remote, err := waitAfterCreate(ctx, saver, config.Name, config, func(ctx context.Context) (*VectorSearchEndpointRemote, error) {
 		online, err := r.client.VectorSearchEndpoints.WaitGetEndpointVectorSearchEndpointOnline(ctx, config.Name, 60*time.Minute, nil)
 		if err != nil {
 			return nil, err

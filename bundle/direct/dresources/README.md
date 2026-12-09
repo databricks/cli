@@ -8,9 +8,9 @@
  - When returning id from DoCreate() and from DoUpdateWithID() there is no need to check that returned id is non-empty, this will be done by the framework and converted to error.
    An exception could be made if default error message lacks the necessary context.
  - The arguments point to actual struct that will be persisted in state, any changes to it will affect what is stored in state. Usually there is no need to change it, but if there is, there should always be detailed explanation.
- - Each Create/Update/Delete method should correspond to one API call. We persist state right after, so there is minimum chance of having orphaned resources.
+ - Each Create/Update/Delete method should correspond to one API call. We persist state right after, so there is minimum chance of having orphaned resources. A create or update that waits for the resource afterwards saves state before the wait instead (see "Async APIs" below).
  - We should calculate the update type during plan phase. This means it should be configured via the resource's YAML file as much as possible, falling back to OverrideChangeDesc(). The DoUpdate() implementation should be as predictable as possible based on the plan. In particular, avoid reading remote state in DoUpdate() to decide what kind of update to dod.
- - Create/Update/Delete methods should not need to do read requests. They can read state passed to them via \*PlanEntry but that should be reserved for exceptional cases. Most resources should have 1-1 mapping to single SDK/API call.
+ - Create/Update/Delete methods should not need to do read requests, other than the polls of a wait (see "Async APIs" below). They can read state passed to them via \*PlanEntry but that should be reserved for exceptional cases. Most resources should have 1-1 mapping to single SDK/API call.
  - For update with complex logic, ensure that DoUpdate() never results in no-op. If certain fields could not be updated, they should be excluded at plan level in `<resource_type>.yml`.
 
 ## Field classification in `<resource_type>.yml`
@@ -52,11 +52,11 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), wait inside `DoCreate`/`DoUpdate`, after the call that creates or changes the resource:
 
-- Call `saver.SaveState(ctx, id, config)` before the wait and return its error, so a wait that fails or is interrupted leaves the resource in state. If a field is applied only after the wait and the next plan would not see it missing in the remote state (dashboard `published`), save it at its current value with `SaveStateWith`.
-- Run the wait through `waitAfterCreate` / `waitAfterUpdate`: they retry transient read errors, mark the error so the framework does not repeat the update, and `waitAfterCreate` honors `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT`.
-- Skip the save when there is nothing to wait for: in DMS mode every save is a request.
+- Run a create's wait through `waitAfterCreate`: it saves the state you pass before waiting (so a wait that fails or is interrupted leaves the resource tracked), retries transient read errors, honors `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT`, and marks its error so the framework does not repeat the create. The Lakebase creates wait for their operation through `waitCreateOperation` and call `saver.SaveState` themselves; they are not capped, as before.
+- Run an update's wait through `waitAfterUpdate`, after `saver.SaveState(ctx, id, config)`: it retries transient read errors and marks its error so the framework does not repeat the update. Skip the save when the update sent nothing to wait for: in DMS mode every save is a request.
+- If the next plan would otherwise misread the operation's own change as a remote one (dashboard `etag`), save before the step that can fail. Use `SaveStateWith` to record a field the operation has not applied yet at its current value (dashboard `published=false` before the publish).
 
-If the wait does work that the state describes, rather than only waiting for the resource to become ready, save the state before the wait without the fields only the wait makes true (`SaveStateWith`), and leave them out of the state DoCreate returns when `saver.CreateWaitSkipped()` reports that the max wait skipped or cut short the wait. A wait that fails, is interrupted or is cut short then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.DoCreate` leaves out `source_code_digest`, because the app deployment it describes is made in the wait.
+If the wait does work that the state describes, rather than only waiting for the resource to become ready, pass `waitAfterCreate` the state without the fields only the wait makes true, and leave them out of the state DoCreate returns when `saver.CreateWaitSkipped()` reports that the max wait skipped or cut short the wait. A wait that fails, is interrupted or is cut short then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.DoCreate` leaves out `source_code_digest`, because the app deployment it describes is made in the wait.
 
 ## Slice ordering: KeyedSlices
 

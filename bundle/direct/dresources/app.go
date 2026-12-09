@@ -197,11 +197,9 @@ func (r *ResourceApp) DoCreate(ctx context.Context, saver *StateSaver, config *A
 	// (manageLifecycle). It is left out until that deployment is made, so a wait that fails, is
 	// interrupted or is cut short by the max wait leaves the next deploy with the same files to
 	// deploy the app again.
-	if err := SaveStateWith(ctx, saver, app.Name, config, &config.SourceCodeDigest, ""); err != nil {
-		return "", nil, err
-	}
-
-	remote, err := waitAfterCreate(ctx, saver, app.Name, func(ctx context.Context) (*AppRemote, error) {
+	pending := *config
+	pending.SourceCodeDigest = ""
+	remote, err := waitAfterCreate(ctx, saver, app.Name, &pending, func(ctx context.Context) (*AppRemote, error) {
 		return r.waitAfterCreate(ctx, config)
 	})
 	if saver.CreateWaitSkipped() {

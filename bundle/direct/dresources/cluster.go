@@ -233,11 +233,7 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, saver *StateSaver, confi
 
 	// If the wait below fails, the next plan finds the libraries and lifecycle not applied in
 	// the remote state and applies them.
-	if err := saver.SaveState(ctx, id, config); err != nil {
-		return "", nil, err
-	}
-
-	_, err = waitAfterCreate(ctx, saver, id, func(ctx context.Context) (*ClusterRemote, error) {
+	_, err = waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (*ClusterRemote, error) {
 		return nil, r.waitAfterCreate(ctx, id, config)
 	})
 	return id, nil, err
@@ -263,13 +259,14 @@ func hasClusterSpecChanges(entry *PlanEntry) bool {
 }
 
 func (r *ResourceCluster) DoUpdate(ctx context.Context, saver *StateSaver, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
-	restarted, err := r.applyUpdate(ctx, id, config, entry)
+	changed, err := r.applyUpdate(ctx, id, config, entry)
 	if err != nil || config.Lifecycle == nil || config.Lifecycle.Started == nil {
 		return nil, err
 	}
 
-	// An edit or a start/stop leaves the cluster in transition: record the update before waiting.
-	if restarted {
+	// Record the requests applyUpdate sent before waiting, so a wait that fails leaves them
+	// recorded and the next deploy does not send them again.
+	if changed {
 		if err := saver.SaveState(ctx, id, config); err != nil {
 			return nil, err
 		}
@@ -286,10 +283,10 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, saver *StateSaver, id st
 }
 
 // applyUpdate sends the edit, library and start/stop requests of an update, without waiting for
-// the lifecycle to settle. restarted reports whether it sent an edit or a start/stop.
-func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (restarted bool, err error) {
+// the lifecycle to settle. changed reports whether it sent any of them.
+func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (changed bool, err error) {
 	if hasClusterSpecChanges(entry) {
-		restarted = true
+		changed = true
 		// Same retry as in TF provider logic
 		// https://github.com/databricks/terraform-provider-databricks/blob/3eecd0f90cf99d7777e79a3d03c41f9b2aafb004/clusters/resource_cluster.go#L624
 		_, err := retries.Poll(ctx, clusterWaitTimeout, func() (*compute.WaitGetClusterRunning[struct{}], *retries.Err) {
@@ -314,6 +311,7 @@ func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *Cl
 	// changed (same name+version, non-dev mode) is not detected here, so it is not reinstalled.
 	// Dev mode handles this via patchwheel (a source-derived version bump).
 	if entry.Changes.HasChange(librariesPath) {
+		changed = true
 		if err := r.reconcileLibraries(ctx, id, config.Libraries, entry); err != nil {
 			return false, err
 		}
@@ -325,21 +323,21 @@ func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *Cl
 	}
 
 	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
-		return restarted, nil
+		return changed, nil
 	}
 
 	desiredStarted := *config.Lifecycle.Started
 	alreadyRunning := remoteClusterIsRunning(entry)
 	if desiredStarted && !alreadyRunning {
 		// lifecycle.started=true: fire Start; DoUpdate waits for RUNNING.
-		restarted = true
+		changed = true
 		_, err := r.client.Clusters.Start(ctx, compute.StartCluster{ClusterId: id})
 		if err != nil {
 			return false, err
 		}
 	} else if !desiredStarted && alreadyRunning {
 		// lifecycle.started=false: fire Delete; DoUpdate waits for TERMINATED.
-		restarted = true
+		changed = true
 		// Note: Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
 		_, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
 		if err != nil {
@@ -347,7 +345,7 @@ func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *Cl
 		}
 	}
 
-	return restarted, nil
+	return changed, nil
 }
 
 // waitAfterCreate waits for the cluster to reach RUNNING state (clusters always start on creation),

@@ -34,10 +34,7 @@ func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, saver *StateSav
 	}
 	id := waiter.Response.Name
 
-	if err := saver.SaveState(ctx, id, config); err != nil {
-		return "", nil, err
-	}
-	_, err = waitAfterCreate(ctx, saver, id, func(ctx context.Context) (struct{}, error) {
+	_, err = waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (struct{}, error) {
 		_, err := d.client.Database.WaitGetDatabaseInstanceDatabaseAvailable(ctx, config.Name, 20*time.Minute, nil)
 		return struct{}{}, err
 	})

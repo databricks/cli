@@ -131,11 +131,7 @@ func (r *ResourceSqlWarehouse) DoCreate(ctx context.Context, saver *StateSaver, 
 
 	// If the wait below fails, the next plan finds the lifecycle not applied in the remote
 	// state and applies it.
-	if err := saver.SaveState(ctx, id, config); err != nil {
-		return "", nil, err
-	}
-
-	_, err = waitAfterCreate(ctx, saver, id, func(ctx context.Context) (struct{}, error) {
+	_, err = waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, r.waitAfterCreate(ctx, id, *config.Lifecycle.Started)
 	})
 	return id, nil, err

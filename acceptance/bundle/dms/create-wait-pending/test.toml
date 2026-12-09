@@ -1,4 +1,5 @@
 # Local only: the failed wait is staged by injecting faults into the testserver.
 Cloud = false
-# Long enough that the pending write is always sent before the wait's next read.
-Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "500"
+# Long enough that the pending write is sent before the wait's next read, even on a slow runner:
+# the writer takes it at once, so this only has to cover one local request.
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "2000"

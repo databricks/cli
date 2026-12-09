@@ -60,11 +60,16 @@ func isWaitTimeout(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded)
 }
 
-// waitAfterCreate runs the part of DoCreate that waits for the created resource to become ready,
-// after the create has saved its state (StateSaver). It retries transient read errors and is
-// capped by RESOURCE_MAX_WAIT (WithResourceMaxWait): a capped wait returns the zero value and no
-// error, and is recorded on saver (StateSaver.CreateWaitSkipped).
-func waitAfterCreate[T any](ctx context.Context, saver *StateSaver, id string, wait func(context.Context) (T, error)) (T, error) {
+// waitAfterCreate runs the part of DoCreate that waits for the created resource to become ready.
+// It first saves state for the resource at id (StateSaver), so a wait that fails or is
+// interrupted leaves the resource tracked. It retries transient read errors and is capped by
+// RESOURCE_MAX_WAIT (WithResourceMaxWait): a capped wait returns the zero value and no error, and
+// is recorded on saver (StateSaver.CreateWaitSkipped).
+func waitAfterCreate[T any](ctx context.Context, saver *StateSaver, id string, state any, wait func(context.Context) (T, error)) (T, error) {
+	if err := saver.SaveState(ctx, id, state); err != nil {
+		var zero T
+		return zero, err
+	}
 	maxWait, ok := resourceMaxWait(ctx)
 	if !ok {
 		maxWait = MaxWaitUnset

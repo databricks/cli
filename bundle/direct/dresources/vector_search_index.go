@@ -141,10 +141,7 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, saver *StateSa
 	}
 	config.EndpointUuid = endpointUuid
 
-	if err := saver.SaveState(ctx, config.Name, config); err != nil {
-		return "", nil, err
-	}
-	remote, err := waitAfterCreate(ctx, saver, config.Name, func(ctx context.Context) (*VectorSearchIndexRemote, error) {
+	remote, err := waitAfterCreate(ctx, saver, config.Name, config, func(ctx context.Context) (*VectorSearchIndexRemote, error) {
 		return r.waitForIndexReady(ctx, config.Name, endpointUuid)
 	})
 	if remote == nil {

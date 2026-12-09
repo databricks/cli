@@ -5,9 +5,9 @@ import (
 )
 
 // StateSaver lets DoCreate and DoUpdate record the resource's state before the operation
-// finishes. A create that waits for the resource to become ready calls SaveState as soon as the
-// resource exists: if the deploy is interrupted or the wait fails, the next deploy finds the
-// resource in state instead of creating a second one. The framework still saves the final state
+// finishes. A create that waits for the resource to become ready saves its state as soon as the
+// resource exists (waitAfterCreate does it): if the deploy is interrupted or the wait fails, the
+// next deploy finds the resource in state instead of creating a second one. The framework still saves the final state
 // once DoCreate or DoUpdate returns.
 //
 // A nil *StateSaver discards saves, for callers that run an operation outside a deploy.

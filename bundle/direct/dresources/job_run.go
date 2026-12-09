@@ -198,10 +198,7 @@ func (r *ResourceJobRun) DoCreate(ctx context.Context, saver *StateSaver, config
 	config.ResultState = ""
 	id := strconv.FormatInt(wait.RunId, 10)
 
-	if err := saver.SaveState(ctx, id, config); err != nil {
-		return "", nil, err
-	}
-	remote, err := waitAfterCreate(ctx, saver, id, func(ctx context.Context) (*JobRunRemote, error) {
+	remote, err := waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (*JobRunRemote, error) {
 		return r.waitForRun(ctx, id)
 	})
 	return id, remote, err

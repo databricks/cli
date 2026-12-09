@@ -35,7 +35,7 @@ func TestWaitAfterCreateRecordsWhetherItWaited(t *testing.T) {
 			saver := NewStateSaver(func(context.Context, string, any) error { return nil })
 			ctx := WithResourceMaxWait(t.Context(), tc.maxWait)
 
-			_, err := waitAfterCreate(ctx, saver, "new-id", slowWait)
+			_, err := waitAfterCreate(ctx, saver, "new-id", &struct{}{}, slowWait)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantSkipped, saver.CreateWaitSkipped())
 		})

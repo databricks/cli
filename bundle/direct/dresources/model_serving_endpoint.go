@@ -202,10 +202,7 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, saver *Stat
 		}
 	}
 
-	if err := saver.SaveState(ctx, endpoint.Name, config); err != nil {
-		return "", nil, err
-	}
-	remote, err := waitAfterCreate(ctx, saver, endpoint.Name, func(ctx context.Context) (*ModelServingEndpointRemote, error) {
+	remote, err := waitAfterCreate(ctx, saver, endpoint.Name, config, func(ctx context.Context) (*ModelServingEndpointRemote, error) {
 		return r.waitForEndpointReady(ctx, config.Name)
 	})
 	return endpoint.Name, remote, err
