@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -175,7 +176,7 @@ func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
 		resp := sql.ListWarehousesResponse{Warehouses: warehouses}
 		return Response{StatusCode: 200, Body: resp}
 	}
-	page, nextPageToken, invalid := pageByOffset(req, warehouses)
+	page, nextPageToken, invalid := pageByOffset(req, warehouses, "page_size")
 	if invalid != nil {
 		return *invalid
 	}
@@ -196,4 +197,31 @@ func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
 		StatusCode: 200,
 		Body:       dataSources,
 	}
+}
+
+func (s *FakeWorkspace) DefaultWarehouseOverridesCreate(req Request) Response {
+	var override sql.DefaultWarehouseOverride
+	if err := json.Unmarshal(req.Body, &override); err != nil {
+		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
+	}
+	override.DefaultWarehouseOverrideId = req.URL.Query().Get("default_warehouse_override_id")
+	override.Name = "default-warehouse-overrides/" + override.DefaultWarehouseOverrideId
+
+	defer s.LockUnlock()()
+	s.DefaultWarehouseOverrides[override.Name] = override
+	return Response{Body: override}
+}
+
+func (s *FakeWorkspace) DefaultWarehouseOverridesList(req Request) Response {
+	defer s.LockUnlock()()
+	names := slices.Sorted(maps.Keys(s.DefaultWarehouseOverrides))
+	page, nextPageToken, invalid := pageByOffset(req, names, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	resp := sql.ListDefaultWarehouseOverridesResponse{NextPageToken: nextPageToken}
+	for _, name := range page {
+		resp.DefaultWarehouseOverrides = append(resp.DefaultWarehouseOverrides, s.DefaultWarehouseOverrides[name])
+	}
+	return Response{Body: resp}
 }

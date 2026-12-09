@@ -256,6 +256,8 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ClusterPoliciesGet(req, req.URL.Query().Get("policy_id"))
 	})
 
+	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
+
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
 		return compute.ListClustersResponse{
 			Clusters: []compute.ClusterDetails{
@@ -1320,6 +1322,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+	})
+
+	server.Handle("POST", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesCreate(req)
+	})
+
+	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering

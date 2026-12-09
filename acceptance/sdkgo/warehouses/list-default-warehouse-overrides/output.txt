@@ -14,7 +14,7 @@
   }
 ]
 
->>> [CLI] warehouses list-default-warehouse-overrides --page-size 10
+>>> [CLI] warehouses list-default-warehouse-overrides --page-size 1
 [
   {
     "default_warehouse_override_id": "user-1",
@@ -40,6 +40,14 @@
   "method": "GET",
   "path": "/api/warehouses/v1/default-warehouse-overrides",
   "q": {
-    "page_size": "10"
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/warehouses/v1/default-warehouse-overrides",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
   }
 }

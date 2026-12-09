@@ -1,3 +1,0 @@
-[[Server]]
-Pattern = "POST /api/warehouses/v1/default-warehouse-overrides"
-Response.Body = '{"name": "default-warehouse-overrides/user-1", "default_warehouse_override_id": "user-1", "type": "CUSTOM", "warehouse_id": "w1"}'

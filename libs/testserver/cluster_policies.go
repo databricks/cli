@@ -22,6 +22,20 @@ func policyFamilyDefinition(familyID string) string {
 	return fmt.Sprintf(`{"policy_family":{"type":"fixed","value":%q}}`, familyID)
 }
 
+// builtinPolicyFamilies are the policy families that every workspace has.
+var builtinPolicyFamilies = []compute.PolicyFamily{
+	{PolicyFamilyId: "personal-vm", Name: "Personal Compute", Definition: policyFamilyDefinition("personal-vm")},
+	{PolicyFamilyId: "job-cluster", Name: "Job Compute", Definition: policyFamilyDefinition("job-cluster")},
+}
+
+func PolicyFamiliesList(req Request) Response {
+	page, nextPageToken, invalid := pageByOffset(req, builtinPolicyFamilies, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: compute.ListPolicyFamiliesResponse{PolicyFamilies: page, NextPageToken: nextPageToken}}
+}
+
 func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	// Unmarshal into the stored (GET) type directly: CreatePolicy and Policy
 	// share JSON field names, so every config field is carried over.

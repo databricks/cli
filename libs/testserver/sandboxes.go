@@ -66,7 +66,7 @@ func (s *FakeWorkspace) SandboxesList(req Request) Response {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	page, nextPageToken, invalid := pageByOffset(req, ids)
+	page, nextPageToken, invalid := pageByOffset(req, ids, "page_size")
 	if invalid != nil {
 		return *invalid
 	}

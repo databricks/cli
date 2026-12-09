@@ -279,6 +279,9 @@ type FakeWorkspace struct {
 	McpUserCredentials    map[string]catalog.McpServiceUserMappedCredential
 	ModelProviderServices map[string]catalog.ModelProviderService
 
+	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
+	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
+
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
 
@@ -468,12 +471,13 @@ func resourceNotFound[T any](key string) Response {
 	}
 }
 
-// pageByOffset returns the page of items that a list request's page_size and page_token
-// select, with the offset of a page's first item as its token, and the next page's
-// token, which is empty on the last page. An invalid token gets a 400 response.
-func pageByOffset[T any](req Request, items []T) ([]T, string, *Response) {
+// pageByOffset returns the page of items that a list request's page size, read from its
+// pageSizeParam query parameter, and page_token select, with the offset of a page's first
+// item as its token, and the next page's token, which is empty on the last page. An
+// invalid token gets a 400 response.
+func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, string, *Response) {
 	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get("page_size"))
+	pageSize, _ := strconv.Atoi(query.Get(pageSizeParam))
 	if pageSize <= 0 || pageSize > 1000 {
 		pageSize = 1000
 	}
@@ -661,6 +665,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
+		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},

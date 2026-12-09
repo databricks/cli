@@ -2,26 +2,26 @@
 >>> [CLI] policy-families list
 [
   {
-    "definition": "{}",
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"personal-vm\"}}",
     "name": "Personal Compute",
     "policy_family_id": "personal-vm"
   },
   {
-    "definition": "{}",
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"job-cluster\"}}",
     "name": "Job Compute",
     "policy_family_id": "job-cluster"
   }
 ]
 
->>> [CLI] policy-families list --max-results 5
+>>> [CLI] policy-families list --max-results 1
 [
   {
-    "definition": "{}",
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"personal-vm\"}}",
     "name": "Personal Compute",
     "policy_family_id": "personal-vm"
   },
   {
-    "definition": "{}",
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"job-cluster\"}}",
     "name": "Job Compute",
     "policy_family_id": "job-cluster"
   }
@@ -38,6 +38,14 @@
   "method": "GET",
   "path": "/api/2.0/policy-families",
   "q": {
-    "max_results": "5"
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
   }
 }
