@@ -1,0 +1,5 @@
+# DATABRICKS_SKILLS_REF sets the skills ref, so the CLI does not use the
+# latest-release lookup.
+Env.DATABRICKS_SKILLS_REF = "v0.2.62"
+# Read Claude Code's manifest under the test's HOME, even if the shell moves it.
+Env.CLAUDE_CONFIG_DIR = ""
