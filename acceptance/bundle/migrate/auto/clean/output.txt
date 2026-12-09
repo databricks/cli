@@ -51,6 +51,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update jobs.test_job
+  name: "Test Auto-Migrate Job" → "Test Auto-Migrate Job (renamed)"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

@@ -6,6 +6,8 @@ resources.schemas.my_schema has lifecycle.prevent_destroy set, but the plan call
 
 >>> [CLI] bundle plan
 recreate pipelines.my_pipelines
+  catalog: "main" (removed)
+  storage: "dbfs:/my-storage" (added)    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
@@ -15,7 +17,11 @@ Error: resources.pipelines.my_pipelines has lifecycle.prevent_destroy set, but t
 
 >>> [CLI] bundle plan
 recreate pipelines.my_pipelines
+  catalog: "main" (removed)
+  storage: "dbfs:/my-storage" (added)    forces recreate
+
 recreate schemas.my_schema
+  catalog_name: "test-catalog" → "test-catalog-new"    forces recreate
 
 Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
 
@@ -26,7 +32,11 @@ resources.schemas.my_schema has lifecycle.prevent_destroy set, but the plan call
 
 >>> [CLI] bundle plan
 recreate pipelines.my_pipelines
+  catalog: "main" (removed)
+  storage: "dbfs:/my-storage" (added)    forces recreate
+
 recreate schemas.my_schema
+  catalog_name: "test-catalog" → "test-catalog-new"    forces recreate
 
 Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
 

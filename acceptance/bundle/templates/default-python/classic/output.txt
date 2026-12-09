@@ -61,6 +61,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan -t dev
 Building python_artifact...
 update jobs.sample_job
+  tasks[task_key='notebook_task'].libraries[0].whl:
+      "…_python-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
+    → "…_python-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl"
+  tasks[task_key='python_wheel_task'].libraries[0].whl:
+      "…_python-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
+    → "…_python-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl"
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

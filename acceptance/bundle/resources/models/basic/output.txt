@@ -30,6 +30,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan
 update models.my_model
+  description:
+      "original-description-[UNIQUE_NAME]"
+    → "new-description-[UNIQUE_NAME]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -53,6 +56,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate models.my_model
+  name:
+      "original-name-[UNIQUE_NAME]"
+    → "new-name-[UNIQUE_NAME]"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

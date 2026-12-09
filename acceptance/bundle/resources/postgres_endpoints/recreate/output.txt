@@ -130,6 +130,9 @@ resources:
 
 >>> [CLI] bundle plan
 recreate postgres_endpoints.my_endpoint
+  endpoint_id:
+      "test-endpoint-[UNIQUE_NAME]"
+    → "test-endpoint-[UNIQUE_NAME]-v2"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged
 

@@ -9,6 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate postgres_catalogs.my_catalog
+  postgres_database: "appdb" → "otherdb" (remote: "")    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 

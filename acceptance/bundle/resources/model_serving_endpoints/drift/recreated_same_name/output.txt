@@ -37,6 +37,9 @@ Remote recreated endpoint id: [REMOTE_RECREATED_ENDPOINT_ID]
 
 >>> [CLI] bundle plan
 update model_serving_endpoints.my_endpoint.permissions
+  object_id:
+      "/serving-endpoints/[ORIGINAL_ENDPOINT_ID]"
+    → "/serving-endpoints/[REMOTE_RECREATED_ENDPOINT_ID]"    changes ID
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

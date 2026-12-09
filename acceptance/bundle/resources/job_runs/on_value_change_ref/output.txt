@@ -75,6 +75,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
 >>> [CLI] bundle plan
 update jobs.other
+  name: "other-job" → "other-job-renamed"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
@@ -92,6 +93,14 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
 recreate job_runs.my_run
+  lifecycle.triggers_state:
+    on_value_change['${resources.jobs.other.id}']:
+        "[OTHER_ID]"
+      → "${resources.jobs.other.id}"    forces recreate
+    on_value_change['${resources.jobs.other.id}-${var.suffix}-${resources.jobs.extra.id}']:
+        "[OTHER_ID]-suffix-[EXTRA_ID]"
+      → "${resources.jobs.other.id}-suffix-[EXTRA_ID]"    forces recreate
+
 create jobs.other
 
 Plan: 2 to add, 0 to change, 1 to delete, 2 unchanged

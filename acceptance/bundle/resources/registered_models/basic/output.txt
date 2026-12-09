@@ -45,6 +45,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
+  comment: "original comment" → "updated comment"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -66,6 +67,9 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
+  name:
+      "my-registered-model-[UNIQUE_NAME]"
+    → "my-registered-model-updated-[UNIQUE_NAME]"    changes ID
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -87,6 +91,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate registered_models.my_registered_model
+  catalog_name: "main" → "mycatalog-[UNIQUE_NAME]"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
@@ -108,6 +113,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate registered_models.my_registered_model
+  schema_name: "default" → "myschema-[UNIQUE_NAME]"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

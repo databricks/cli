@@ -10,6 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
 update jobs.foo
+  deployment.deployment_id: "4000000000027913" (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

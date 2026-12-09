@@ -17,8 +17,19 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update registered_models.model1
+  name:
+      "test_app_[UNIQUE_NAME]"
+    → "test_app_renamed_[UNIQUE_NAME]"    changes ID
+
 update schemas.app
+  name:
+      "test_app_[UNIQUE_NAME]"
+    → "test_app_renamed_[UNIQUE_NAME]"    changes ID
+
 recreate secrets.secret1
+  name:
+      "test_app_[UNIQUE_NAME]"
+    → "test_app_renamed_[UNIQUE_NAME]"    forces recreate
 
 Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
 

@@ -92,6 +92,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
+  is_protected: false → true
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
@@ -129,6 +130,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
+  is_protected: true → false
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

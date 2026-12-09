@@ -1,0 +1,1 @@
+* `bundle plan` now shows the fields that change in each resource with their old, new and remote values, and marks the field that forces a recreate. ([#8626](https://github.com/databricks/cli/pull/8626))

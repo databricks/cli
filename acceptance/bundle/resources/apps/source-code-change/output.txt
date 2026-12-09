@@ -68,6 +68,9 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update apps.myapp
+  source_code_digest:
+      "sha256:[HASH][0]"
+    → "sha256:[HASH][1]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

@@ -48,6 +48,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_data_apis.my_data_api
+  db_max_rows: 100 → 100 (remote: 7)
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
