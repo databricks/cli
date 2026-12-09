@@ -75,9 +75,12 @@ specific error would add useful context.
 **Logic in `RemapState`.** It is a field-by-field copy. Remapping a differently named field there
 hides real drift. Put the remap in `DoRead` and make the field part of the remote type.
 
-**A custom update mask.** Send `*` when the API supports it, otherwise a static list with a comment.
-Never derive the mask from the planned changes. Acceptance of `*` does not prove omitted fields
-are cleared; verify merge behavior and explicit clearing as readiness check 2.6 requires.
+**A custom update mask in a new resource.** Send `*` when the API supports it, otherwise an
+accepted static list with a comment. Do not derive the mask from the planned changes. If neither
+works with the actual request body, follow readiness check 2.6's upstream ask. Preserve the existing
+[Postgres mask exception](../../../../bundle/direct/dresources/README.md#update-mask) during
+maintenance. Acceptance of `*` does not prove omitted fields are cleared; verify merge behavior and
+explicit clearing as readiness check 2.6 requires.
 
 ## Fake server
 

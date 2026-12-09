@@ -37,9 +37,17 @@ Choose the right category:
 
 ## Update mask
 
-When implementing DoUpdate, use a **static list** of updatable API field names or `*` if the API supports it.
+When implementing DoUpdate for a new resource, use a **static list** of updatable API field names or `*` if the API supports it.
 
 Do **not** derive update mask field names from `entry.Changes`. The paths in `entry.Changes` are engine-internal Go struct paths, not API field names. Mapping them to API fields is fragile: it breaks when struct layout changes, silently skips nested updates, and conflicts with the direct engine's full-update model.
+
+The existing Postgres project, branch, endpoint, database and role adapters are an exception. They
+use `collectUpdatePathsWithPrefix` to select changed leaf paths and map oneof members to the API's
+group paths. Project and branch reject mask entries absent from the body, including paths expanded
+by `*`; see their `DoUpdate` comments and `util.go`. Preserve their existing mask behavior during
+maintenance. For a new API with this restriction, follow
+[readiness check 2.6](../../../.agents/skills/author-new-resource/references/api-readiness.md#26-update-semantics)
+and request supported mask and clearing semantics rather than copying the exception.
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 

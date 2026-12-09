@@ -145,8 +145,9 @@ Rules that review enforces on the adapter:
   the needed logic, following the [engine contract](../../../bundle/direct/dresources/README.md#overridechangedesc).
   Its comment explains why and names any replaced rule. If the need comes from an API shape or
   annotation gap, go back to phase 0 before writing the override.
-- Update mask `*` when the API accepts it, otherwise a static list with a comment. Verify whether
-  omitted fields are replaced or merged and how to clear them, following readiness check 2.6.
+- For a new resource, send `*` when supported, otherwise a documented static list accepted with
+  the actual request body. If neither works, return to readiness check 2.6 before adding `DoUpdate`.
+  Verify whether omitted fields are replaced or merged and how to clear them.
 - Write-only secrets need `sensitive_fields` in the resource YAML as well as `INPUT_ONLY`.
   The annotation controls diffing, not plan/state redaction. Follow `configs/secrets.yml` for
   redaction and `secret.go` for comparing a redacted input with its readable effective value,

@@ -126,7 +126,10 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   sent and the intended fields actually change: cite the API docs, server mask validation, or a
   cloud update. If `*` merges omitted fields, verify the adapter serializes the API's explicit
   clearing values and the lifecycle test clears one then plans cleanly. A static list or accepted
-  mask is not proof of replacement or clearing. Missing evidence is a question, not a pass.
+  mask is not proof of replacement or clearing. Preserve the existing
+  [Postgres mask exception](../../../bundle/direct/dresources/README.md#update-mask) during
+  maintenance. A new resource whose API rejects both `*` and unpopulated static entries needs
+  readiness check 2.6's upstream ask. Missing evidence is a question, not a pass.
 - Every ignore rule, hand-written or generated: what does ignoring this field cost the user, and
   how do they restore intended state if it drifts? An `ignore_remote_changes` on a field the user
   sets, or an `ignore_local_changes` anywhere, needs that answer in a comment.

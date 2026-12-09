@@ -33,7 +33,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
   limits. For more information on resource quotas see the [Unity Catalog
   documentation].
 
-  [Unity Catalog documentation]: https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas`
+  [Unity Catalog documentation]: https://docs.databricks.com/aws/en/resources/manage-resource-quotas`
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{

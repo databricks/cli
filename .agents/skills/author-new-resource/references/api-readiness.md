@@ -257,8 +257,14 @@ SDK request as well as GET and the subsequent plan.
   Clear an optional value in the `lifecycle` test and require a clean subsequent plan. If the
   SDK or backend cannot represent clearing an otherwise mutable field: **ASK** for supported
   clearing semantics; mask acceptance alone does not pass this check.
-- A documented static field list: **NOTE**. The adapter sends that list, never a list derived from
-  the plan.
+- A documented static field list: **NOTE** if every path is accepted with the actual request body,
+  including clearing optional values. The adapter sends that list, never a list derived from the
+  plan.
+- `*` cannot be used and a static list fails when the body omits optional fields: **ASK** for
+  supported mask and clearing semantics that honor config omissions. Do not derive a new mask
+  from the plan to work around this. Preserve the existing
+  [Postgres mask exception](../../../../bundle/direct/dresources/README.md#update-mask) during
+  maintenance; it is not an onboarding precedent.
 - `*` accepted only by an internal code path, or the public doc says it is unsupported: **ASK**
   for public documentation of `*` or of the closed list, and read the server's mask validator, not
   only the proto comment.

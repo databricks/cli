@@ -14,11 +14,11 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/colorprofile v0.4.3 // MIT
 	github.com/charmbracelet/x/ansi v0.11.10 // MIT
-	github.com/databricks/databricks-sdk-go v0.208.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
-	github.com/databricks/sdk-go/files v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/files v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.18.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
