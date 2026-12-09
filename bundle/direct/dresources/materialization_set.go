@@ -255,8 +255,8 @@ func materializationSetOperationTarget(operation materializationSetOperation) st
 	return "operation " + operation.Name()
 }
 
-// DoUpdate reconciles the set's membership and waits for the long-running operation the update
-// returns. The reconciled set arrives as that operation's response.
+// DoUpdate reconciles the set's membership and its members' notifications, and waits for the
+// long-running operation the update returns. The reconciled set arrives as that operation's response.
 func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, id string, config *ml.MaterializationSet, _ *PlanEntry) (*ml.MaterializationSet, error) {
 	update := withLowercaseFeatureNames(*config)
 	update.MaterializationSetId = id

@@ -1,0 +1,6 @@
+member_notification_fields() {
+    jq '[.materialized_features[].notifications | {
+        on_failure: (.on_failure | {email_addresses} | with_entries(select(.value != null)) | if length == 0 then null else . end),
+        on_duration_warning: (.on_duration_warning | {threshold, email_addresses} | with_entries(select(.value != null)) | if length == 0 then null else . end)
+    } | with_entries(select(.value != null)) | if length == 0 then null else . end]'
+}

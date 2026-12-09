@@ -1,0 +1,79 @@
+
+=== A feature materialized only by streaming has no batch jobs for notifications to apply to,
+
+=== so the create is rejected
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-matset-notif-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
+Created features.streamfeat
+Error: cannot create resources.materialization_sets.set1: Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/feature-engineering/materialization-sets?request_id=[UUID]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
+
+Files: 3 uploaded, 0 deleted
+The following resources will be deleted:
+  delete resources.features.streamfeat
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.streamfeat
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+=== A sawtooth feature's notifications apply to its batch materializations, so the create
+
+=== succeeds and stores them on the batch members alone, stripping the streaming member's
+
+>>> [CLI] bundle deploy
+Bundle "test-matset-notif-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
+Created features.sawfeat
+Created materialization_sets.set1
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The stripped notifications read as drift, and redeploying does not converge
+
+>>> [CLI] bundle plan -o json
+
+>>> set_action
+update
+
+>>> change_paths
+materialization_set_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].is_online
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].is_online
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialization_set_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialized_feature_id
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.catalog_name
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.schema_name
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.table_name_prefix
+materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].pipeline_schedule_state
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
+Updated materialization_sets.set1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+
+>>> set_action
+update
