@@ -1,0 +1,21 @@
+
+>>> [CLI] bundle validate
+Error: resource key "*" must not contain "*"
+  at resources.jobs.*
+  in databricks.yml:7:7
+
+Error: resource key "my*job" must not contain "*"
+  at resources.jobs.my*job
+  in databricks.yml:9:7
+
+Error: resource key "*" must not contain "*"
+  at resources.pipelines.*
+  in databricks.yml:20:11
+
+Name: star-in-resource-key
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/star-in-resource-key/dev
+
+Found 3 errors
