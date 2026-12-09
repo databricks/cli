@@ -5,9 +5,9 @@
 Bundle "resource-name" path: /Workspace/Users/[USERNAME]/.bundle/resource-name/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
 Created secret_scopes.my_scope
-Created secret_scopes.my_scope.permissions
+Updated secret_scopes.my_scope.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] secrets put-secret 7 my-key --string-value my-secret-value
 
