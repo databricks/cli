@@ -1,0 +1,13 @@
+
+=== Create the cluster to bind
+
+=== Bind the cluster: the job that reads its driver is not part of the bind
+
+>>> [CLI] bundle deployment bind c [CLUSTER_ID] --auto-approve
+Successfully bound cluster with an id '[CLUSTER_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> jq .state | keys .databricks/bundle/default/resources.json
+[
+  "resources.clusters.c"
+]
