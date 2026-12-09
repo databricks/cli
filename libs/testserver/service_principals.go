@@ -87,11 +87,7 @@ func (s *FakeWorkspace) ServicePrincipalsPatch(req Request, id string) any {
 		var err error
 		switch {
 		case op.Op == iam.PatchOpReplace && op.Path == "displayName":
-			var name string
-			name, err = decodePatchValue[string](op.Value)
-			if s.servicePrincipalApplyDisplayName {
-				sp.DisplayName = name
-			}
+			_, err = decodePatchValue[string](op.Value)
 		case op.Op == iam.PatchOpReplace && op.Path == "active":
 			sp.Active, err = decodePatchValue[bool](op.Value)
 		case op.Op == iam.PatchOpReplace && op.Path == "entitlements":

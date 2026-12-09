@@ -33,11 +33,11 @@ trace print_requests.py //scim/v2/ServicePrincipals
 title "The principal keeps its application ID, active flag and entitlements"
 trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), applicationId, entitlements}'
 
-title "A rename sends only the display name"
-trace update_file.py databricks.yml "test-sp-$UNIQUE_NAME" "test-sp-renamed-$UNIQUE_NAME"
+title "Clear the direct entitlements"
+trace update_file.py databricks.yml "      display_name: test-sp-$UNIQUE_NAME" "      display_name: test-sp-$UNIQUE_NAME
+      entitlements: []"
 rm -f "$OUT_REQUESTS"
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
 trace print_requests.py //scim/v2/ServicePrincipals
-trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), applicationId, entitlements}'
-
+trace $CLI service-principals-v2 get "$SP_ID" | jq '[.entitlements[]?.value]'
 trace $CLI bundle plan

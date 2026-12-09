@@ -140,13 +140,14 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 	}
 
 	// The workspace endpoint can accept a rename without applying it when identity
-	// federation manages names at the account level. Verify before recording state.
+	// federation manages names at the account level. Verify here: WaitAfterUpdate runs
+	// after state is saved and would persist an unapplied name.
 	remote, err := r.DoRead(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if remote.DisplayName != config.DisplayName {
-		return nil, fmt.Errorf("the workspace did not apply the new display name for service principal %s: identity-federated workspaces manage service principal names at the account level; change display_name back to %q or recreate the principal", config.DisplayName, remote.DisplayName)
+		return nil, fmt.Errorf("the workspace kept the display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", remote.DisplayName, remote.DisplayName)
 	}
 	// Persist the generated application ID for later bundle references.
 	config.ApplicationId = remote.ApplicationId

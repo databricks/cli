@@ -49,15 +49,16 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
   ]
 }
 
-=== A rename sends only the display name
+=== Clear the direct entitlements
 
->>> update_file.py databricks.yml test-sp-[UNIQUE_NAME] test-sp-renamed-[UNIQUE_NAME]
+>>> update_file.py databricks.yml       display_name: test-sp-[UNIQUE_NAME]       display_name: test-sp-[UNIQUE_NAME]
+      entitlements: []
 
->>> musterr [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
-Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace did not apply the new display name for service principal test-sp-renamed-[UNIQUE_NAME]: identity-federated workspaces manage service principal names at the account level; change display_name back to "test-sp-[UNIQUE_NAME]" or recreate the principal
-
+Updated service_principals.sp1
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //scim/v2/ServicePrincipals
 {
@@ -68,7 +69,12 @@ Files: 1 uploaded, 0 deleted
       {
         "op": "replace",
         "path": "displayName",
-        "value": "test-sp-renamed-[UNIQUE_NAME]"
+        "value": "test-sp-[UNIQUE_NAME]"
+      },
+      {
+        "op": "replace",
+        "path": "entitlements",
+        "value": []
       }
     ],
     "schemas": [
@@ -78,18 +84,7 @@ Files: 1 uploaded, 0 deleted
 }
 
 >>> [CLI] service-principals-v2 get [SP1_ID]
-{
-  "displayName": "test-sp-[UNIQUE_NAME]",
-  "active": false,
-  "applicationId": "[UUID]",
-  "entitlements": [
-    {
-      "value": "allow-cluster-create"
-    }
-  ]
-}
+[]
 
 >>> [CLI] bundle plan
-update service_principals.sp1
-
-Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

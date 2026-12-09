@@ -215,10 +215,9 @@ type snapshotRecord struct {
 
 // FakeWorkspace holds a state of a workspace for acceptance tests.
 type FakeWorkspace struct {
-	mu                               sync.Mutex
-	url                              string
-	isServicePrincipal               bool
-	servicePrincipalApplyDisplayName bool
+	mu                 sync.Mutex
+	url                string
+	isServicePrincipal bool
 
 	// eventualConsistency simulates propagation delays (see EventualConsistencyTokenPrefix).
 	// For synced tables it makes deletion slow: a deleted table stays in DELETING and keeps

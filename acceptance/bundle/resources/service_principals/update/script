@@ -12,14 +12,20 @@ SP_ID=$(read_id.py sp1)
 # Only the requests of the update below are recorded.
 rm -f "$OUT_REQUESTS"
 
-title "Update the display name and the entitlements in place"
-trace update_file.py databricks.yml "test-sp-$UNIQUE_NAME" "test-sp-renamed-$UNIQUE_NAME"
+title "Update active and entitlements in place"
 trace update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
-trace musterr $CLI bundle deploy
+trace update_file.py databricks.yml "      display_name: test-sp-$UNIQUE_NAME" "      display_name: test-sp-$UNIQUE_NAME
+      active: false"
+trace $CLI bundle deploy
 
 title "The update is one PATCH of the managed attributes, with no delete or create"
 trace print_requests.py //scim/v2/ServicePrincipals
 
-trace $CLI service-principals-v2 get "$SP_ID" | sp_fields
+trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), entitlements}'
 
+trace $CLI bundle plan
+
+title "The workspace rejects a display name change"
+trace update_file.py databricks.yml "test-sp-$UNIQUE_NAME" "test-sp-renamed-$UNIQUE_NAME"
+trace musterr $CLI bundle deploy
 trace $CLI bundle plan
