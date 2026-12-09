@@ -45,32 +45,21 @@ builds, not only the task command line.
 
 `.readthedocs.yaml` at the repository root uses the
 [v2 configuration format](https://docs.readthedocs.com/platform/stable/config-file/v2.html).
-It builds `python/docs/conf.py` with Python 3.12, installs the package from
-`python/`, and installs documentation dependencies from `docs/requirements.txt`.
-The requirements file pins Sphinx and its transitive dependencies to the same
-versions as `python/uv.lock`, including the Alabaster theme. After changing the
-documentation dependencies, regenerate it from `python/`:
+It builds `python/docs/conf.py` with Python 3.12. A
+[`post_install` build hook](https://docs.readthedocs.com/platform/stable/build-customization.html)
+installs uv 0.6.5, matching Python CI, then syncs the `docs` dependency group from
+the committed `python/uv.lock` into RTD's virtual environment. `--frozen` prevents
+lock changes; `--inexact` preserves RTD's host-managed integration packages.
+Sphinx and its transitive dependencies have one source of pins, so ordinary
+Dependabot lock updates need no separate requirements-file update.
 
-```sh
-uv export --frozen --only-group docs --no-hashes --no-header \
-  --no-emit-project | grep -v '^[[:space:]]*#' > docs/requirements.txt
-```
-
-The `docs` dependency group contains Sphinx and Alabaster, so unrelated
-development tools do not enter the RTD requirements. Both `dev` and `docs`
-install by default, keeping the build commands unchanged. Import paths are
-resolved from `conf.py`, so building from the repository root or from `python/`
-has the same behavior.
-The documentation test suite compares the complete requirements file with this
-export, including transitive dependencies. Comment annotations are omitted so
-the pins do not depend on the installed uv version's annotation format.
-
-RTD also supports custom installation commands through
-[`build.jobs`](https://docs.readthedocs.com/platform/stable/build-customization.html).
-This configuration keeps its standard pip installer so the hosted build needs no
-additional package-manager bootstrap. The export check keeps its complete pinned
-dependency set aligned with the lock. A switch to direct uv installation should
-be validated in the activated RTD project before replacing this path.
+The `docs` group contains Sphinx and Alabaster without unrelated development
+tools. Both `dev` and `docs` install by default for local builds, keeping the
+task commands unchanged. RTD uses `--only-group docs`; the Sphinx configuration
+imports the package directly from the local `python/` source tree. Import paths
+are resolved from `conf.py`, so building from the repository root or from
+`python/` has the same behavior. Validate this configuration in the activated
+RTD project before advertising a hosted URL.
 
 An authorized Databricks Read the Docs project owner must complete these steps;
 committing YAML does not create a hosted project or webhook:

@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Optional
 
@@ -415,30 +414,9 @@ def _append_typed_dict(b: CodeBuilder, generated: GeneratedDataclass):
     b.indent().append_triple_quote().append_triple_quote().newline().newline()
 
 
-# Keep presentation repairs Python-only rather than freezing complete upstream
-# descriptions in CLI schema annotations.
-DOCUMENTATION_LINK_REPLACEMENTS = {
-    "https://docs.databricks.com/jobs.html#parameter-variables": "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
-    "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
-}
-
-
 def _append_description(
     b: CodeBuilder, description: Optional[str], *, experimental: bool, deprecated: bool
 ):
-    if description:
-        for source, replacement in DOCUMENTATION_LINK_REPLACEMENTS.items():
-            description = description.replace(source, replacement)
-        description = re.sub(
-            r"^Source link: https://src\.dev\.databricks\.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule\.proto(?:\r?\n|$)",
-            "",
-            description,
-            flags=re.MULTILINE,
-        )
-        description = re.sub(
-            r":method:jobs/run\s*Now\b", "``jobs/run-now``", description
-        )
-
     if deprecated:
         description = "[DEPRECATED] " + (description or "")
 
