@@ -1,0 +1,1 @@
+* Distinguish state removal from countable deletion in bundle `deploy` and `destroy` output, stop counting already-missing resources as deleted, verify parent-managed cascades, and skip deletion waits after ignored permission errors. ([#7496](https://github.com/databricks/cli/pull/7496))

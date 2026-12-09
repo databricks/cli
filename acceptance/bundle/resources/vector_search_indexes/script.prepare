@@ -1,0 +1,3 @@
+index_fields() {
+    jq '{name, endpoint_name, index_type} | with_entries(select(.value != null))'
+}

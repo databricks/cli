@@ -1,0 +1,34 @@
+
+=== Manage an index with a deletion wait
+
+>>> [CLI] bundle deploy
+Bundle "deploy-vs-index-ignored-delete-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-ignored-delete-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-ignored-delete-[UNIQUE_NAME]/default/files...
+Created vector_search_endpoints.my_endpoint
+Created vector_search_indexes.my_index
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A denied delete removes state without polling the surviving index
+
+>>> fault.py DELETE /api/2.0/vector-search/indexes/* 403 0 1 PERMISSION_DENIED
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "GET",
+  "path": "/api/2.0/vector-search/indexes/[MY_INDEX_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/vector-search/indexes/[MY_INDEX_ID]"
+}
+
+>>> print_state.py
+json.state.resources.vector_search_endpoints.my_endpoint.__id__ = "vs-endpoint-[UNIQUE_NAME]";
+
+>>> [CLI] vector-search-indexes get-index [MY_INDEX_ID]
+{
+  "name": "[MY_INDEX_ID]",
+  "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
+  "index_type": "DIRECT_ACCESS"
+}

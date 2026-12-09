@@ -127,7 +127,7 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
-// logDestroySummary reports completed deletions and failed attempts.
+// logDestroySummary reports deletions, failures, and resources removed only from state.
 // Called even on error, since partial deletions may have succeeded.
 func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if len(plan.Plan) > 0 && logdiag.HasError(ctx) && !plan.HasAttempted() {
@@ -138,12 +138,15 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		// Count top-level resources only, matching the approval list above (which
 		// skips children). Gone resources are excluded to match that list: they were
 		// already deleted remotely, so applying their Delete only cleans up stale
-		// state and is not a destruction to report. Attempted operations that did not
-		// complete count as failed.
+		// state and is not a destruction to report. Ignored delete errors report state
+		// removal; attempted operations that did not complete count as failed.
 		counts := plan.CountAppliedTopLevelDeletes()
 		summary := fmt.Sprintf("Destroy: %d deleted", counts.Delete)
 		if counts.Failed > 0 {
 			summary += fmt.Sprintf(", %d failed", counts.Failed)
+		}
+		if counts.Unbound > 0 {
+			summary += fmt.Sprintf(", %d removed from state", counts.Unbound)
 		}
 		cmdio.LogString(ctx, summary)
 	}

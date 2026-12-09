@@ -16,7 +16,7 @@ type Action struct {
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
 	// Attempted and Applied mirror the same PlanEntry fields: Attempted means Apply
-	// reached this resource, Applied means its operation completed.
+	// reached this resource, Applied means its operation completed (including unbinding).
 	Attempted bool
 	Applied   bool
 }
@@ -89,6 +89,12 @@ func (a ActionType) StringShort() string {
 func AppliedLine(resourceKey string, action ActionType) string {
 	verb := action.StringShort() + "d"
 	return strings.ToUpper(verb[:1]) + verb[1:] + " " + strings.TrimPrefix(resourceKey, "resources.")
+}
+
+// RemovedFromStateLine renders the user-facing line reporting that resourceKey
+// was removed from deployment state without a confirmed remote deletion.
+func RemovedFromStateLine(resourceKey string) string {
+	return "Removed " + strings.TrimPrefix(resourceKey, "resources.") + " from state"
 }
 
 // GetHigherAction returns the action with higher severity between a and b.

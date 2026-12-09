@@ -28,3 +28,16 @@ title "Apply the saved plan without attributing terminal teardown to this delete
 trace $CLI bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 0 changed, 0 deleted, 0 unchanged"
 trace print_requests.py --get --summary //apps
 trace $CLI bundle plan
+
+title "Save an ordinary delete plan before another actor starts teardown"
+trace cp databricks-empty.yml databricks.yml
+trace $CLI bundle plan -o json > .databricks/delete-plan.json
+trace plan_filter.py < .databricks/delete-plan.json
+trace $CLI apps delete test-app-replacement
+rm -f "$OUT_REQUESTS"
+
+title "Apply the saved delete plan without claiming the external teardown"
+trace $CLI bundle deploy --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted apps.myapp" "!Removed apps.myapp from state"
+trace print_requests.py --get --summary //apps
+trace print_state.py | contains.py '!__id__'
+trace $CLI bundle plan

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,6 +44,75 @@ func TestApprovalForDestroyQuietWhilePrompting(t *testing.T) {
 	assert.Contains(t, stderr.String(), "The following resources will be deleted:")
 	assert.Contains(t, stderr.String(), "resources.jobs.my_job")
 	assert.Contains(t, stderr.String(), b.Config.Workspace.RootPath)
+}
+
+func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
+	for _, test := range []struct {
+		name  string
+		entry deployplan.PlanEntry
+		want  string
+	}{
+		{
+			name: "deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+				Deleted:   true,
+			},
+			want: "Destroy: 1 deleted\n",
+		},
+		{
+			name: "already missing",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+			},
+			want: "Destroy: 0 deleted\n",
+		},
+		{
+			name: "unbound is not also deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+				Deleted:   true,
+				Unbound:   true,
+			},
+			want: "Destroy: 0 deleted, 1 removed from state\n",
+		},
+		{
+			name: "failed is not also unbound or deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Deleted:   true,
+				Unbound:   true,
+			},
+			want: "Destroy: 0 deleted, 1 failed\n",
+		},
+		{
+			name: "unattempted is not unbound or deleted",
+			entry: deployplan.PlanEntry{
+				Action:  deployplan.Delete,
+				Deleted: true,
+				Unbound: true,
+			},
+			want: "Destroy: 0 deleted\n",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			var output bytes.Buffer
+			ctx := logdiag.InitContext(testingT.Context())
+			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.my_job": &test.entry}}
+
+			logDestroySummary(ctx, &bundle.Bundle{}, plan)
+
+			assert.Equal(testingT, test.want, output.String())
+		})
+	}
 }
 
 func TestRemoveEmptyDirs(t *testing.T) {

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -232,13 +235,199 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	require.NoError(t, err)
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
-	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
 
-	require.NoError(t, d.Delete(ctx, db, "old-id"))
+	entry := &deployplan.PlanEntry{}
+	require.NoError(t, d.Delete(ctx, db, "old-id", entry))
+	assert.False(t, entry.Unbound)
+	assert.False(t, entry.Deleted)
 	assert.Equal(t, 1, resource.deleteCalls)
+	assert.Equal(t, 1, resource.waitCalls)
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
 	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")
+}
+
+func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	resource := &goneAfterDeleteResource{
+		deleteErrors: []error{denied},
+		waitError:    assert.AnError,
+	}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(testingT, err)
+	db := newEmptyIDDeploymentState(testingT)
+	defer finalizeEmptyIDState(testingT, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	entry := &deployplan.PlanEntry{}
+	var logs bytes.Buffer
+	warningCount := 0
+	wantMessage := "Removed fakes.foo from state (id=old-id); delete permission denied, remote deletion not confirmed: not allowed"
+	ctx := log.NewContext(testingT.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		Level: slog.LevelWarn,
+		ReplaceAttr: func(_ []string, attribute slog.Attr) slog.Attr {
+			if attribute.Key == slog.MessageKey {
+				warningCount++
+				assert.Equal(testingT, wantMessage, attribute.Value.String())
+				assert.Empty(testingT, db.GetResourceID(unit.ResourceKey))
+				assert.True(testingT, entry.Unbound)
+				assert.False(testingT, entry.UnboundByParent)
+			}
+			return attribute
+		},
+	})))
+
+	require.NoError(testingT, unit.Delete(ctx, db, "old-id", entry))
+	assert.Equal(testingT, 1, warningCount)
+	assert.Equal(testingT, 1, resource.deleteCalls)
+	assert.Zero(testingT, resource.waitCalls)
+	assert.False(testingT, entry.Deleted)
+}
+
+func TestDeleteOutcomes(testingT *testing.T) {
+	missing := &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "does not exist"}
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	managed := apierr.GetAPIError(testingT.Context(), common.ResponseWrapper{
+		Response:   &http.Response{StatusCode: http.StatusBadRequest, Request: httptest.NewRequest(http.MethodDelete, "/resource", nil)},
+		ReadCloser: io.NopCloser(bytes.NewBufferString(`{"error_code":"BAD_REQUEST","message":"managed by parent","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","metadata":{"declarative_context":"MANAGED_BY_PARENT"}}]}`)),
+	})
+	require.True(testingT, isManagedByParent(managed))
+	badRequest := &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Path resolution failed"}
+	transient := &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "INJECTED", Message: "transient delete failure"}
+	for _, test := range []struct {
+		name                string
+		deleteErrors        []error
+		readState           *emptyIDState
+		readError           error
+		gone                bool
+		waitErr             error
+		wantErr             error
+		wantStateID         string
+		wantDeleted         bool
+		wantUnbound         bool
+		wantUnboundByParent bool
+		wantWaitCalls       int
+	}{
+		{
+			name:          "successful backend delete",
+			deleteErrors:  []error{nil},
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:         "first missing response clears state without waiting",
+			deleteErrors: []error{missing},
+			waitErr:      assert.AnError,
+		},
+		{
+			name:         "permission denial unbinds without waiting",
+			deleteErrors: []error{denied},
+			waitErr:      assert.AnError,
+			wantUnbound:  true,
+		},
+		{
+			name:                "managed parent rejection unbinds without waiting",
+			deleteErrors:        []error{managed},
+			waitErr:             assert.AnError,
+			wantUnbound:         true,
+			wantUnboundByParent: true,
+		},
+		{
+			name:          "first error and missing read wait without attributing deletion",
+			deleteErrors:  []error{badRequest},
+			readError:     missing,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "first error and terminal teardown wait without attributing deletion",
+			deleteErrors:  []error{badRequest},
+			readState:     &emptyIDState{Name: "foo"},
+			gone:          true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "missing after an engine retry counts deletion",
+			deleteErrors:  []error{transient, missing},
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "exhausted engine retries and missing read count deletion",
+			deleteErrors:  []error{transient, transient, transient},
+			readError:     missing,
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "wait failure does not record a completed delete",
+			deleteErrors:  []error{nil},
+			waitErr:       assert.AnError,
+			wantErr:       assert.AnError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:          "uncounted recovery wait failure remains a failure",
+			deleteErrors:  []error{badRequest},
+			readError:     missing,
+			waitErr:       assert.AnError,
+			wantErr:       assert.AnError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:         "unexpected error retains state",
+			deleteErrors: []error{assert.AnError},
+			wantErr:      assert.AnError,
+			wantStateID:  "old-id",
+		},
+		{
+			name:         "present resource preserves error and state",
+			deleteErrors: []error{badRequest},
+			readState:    &emptyIDState{Name: "foo"},
+			wantErr:      badRequest,
+			wantStateID:  "old-id",
+		},
+		{
+			name:         "inconclusive read preserves error and state",
+			deleteErrors: []error{badRequest},
+			readError:    assert.AnError,
+			wantErr:      badRequest,
+			wantStateID:  "old-id",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			ctx := env.Set(testingT.Context(), retry.IntervalMsVariable, "1")
+			require.True(testingT, retry.IsTransient(ctx, transient))
+			resource := &goneAfterDeleteResource{
+				deleteErrors: test.deleteErrors,
+				readState:    test.readState,
+				readError:    test.readError,
+				gone:         test.gone,
+				waitError:    test.waitErr,
+			}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(testingT, err)
+			db := newEmptyIDDeploymentState(testingT)
+			defer finalizeEmptyIDState(testingT, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			require.NoError(testingT, db.SaveState(ctx, unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+			entry := &deployplan.PlanEntry{}
+
+			err = unit.Delete(ctx, db, "old-id", entry)
+
+			if test.wantErr != nil {
+				require.ErrorIs(testingT, err, test.wantErr)
+			} else {
+				require.NoError(testingT, err)
+			}
+			assert.Equal(testingT, test.wantDeleted, entry.Deleted)
+			assert.Equal(testingT, test.wantUnbound, entry.Unbound)
+			assert.Equal(testingT, test.wantUnboundByParent, entry.UnboundByParent)
+			assert.Equal(testingT, len(test.deleteErrors), resource.deleteCalls)
+			assert.Equal(testingT, test.wantWaitCalls, resource.waitCalls)
+			assert.Equal(testingT, test.wantStateID, db.GetResourceID(unit.ResourceKey))
+		})
+	}
 }
 
 func TestRecreateDeleteOutcome(t *testing.T) {

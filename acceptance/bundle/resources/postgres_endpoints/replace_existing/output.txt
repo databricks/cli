@@ -32,8 +32,48 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
-=== bundle destroy
+=== Removing the primary endpoint from config keeps it while the branch is retained
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-endpoint-[UNIQUE_NAME]/default/files...
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
+
+>>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+{
+  "endpoint_id": "primary",
+  "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary",
+  "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop",
+  "uid": "[ENDPOINT_UID]",
+  "status": {
+    "endpoint_id": "primary",
+    "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+    "autoscaling_limit_min_cu": 0.5,
+    "autoscaling_limit_max_cu": 4,
+    "suspend_timeout_duration": "600s"
+  }
+}
+
+>>> print_state.py
+json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
+json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+
+=== Manage the primary endpoint again
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-endpoint-[UNIQUE_NAME]/default/files...
+Created postgres_endpoints.primary
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+=== Destroying the branch confirms the cascaded primary endpoint deletion
+
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+
+>>> musterr [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Error: project not found

@@ -31,8 +31,51 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "uid": "[BRANCH_UID]"
 }
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
-=== bundle destroy
+=== Removing the root branch from config keeps it while the project is retained
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-branch-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.production
+Warn: Removed resources.postgres_branches.production id=projects/test-pg-proj-[UNIQUE_NAME]/branches/production from state because it is managed by its parent, but it still exists
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 removed from state
+
+>>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+{
+  "branch_id": "production",
+  "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production",
+  "parent": "projects/test-pg-proj-[UNIQUE_NAME]",
+  "status": {
+    "branch_id": "production",
+    "current_state": "READY",
+    "default": true,
+    "is_protected": false,
+    "state_change_time": "[TIMESTAMP]"
+  },
+  "uid": "[BRANCH_UID]"
+}
+
+>>> print_state.py
+json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+
+=== Manage the root branch again
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-branch-[UNIQUE_NAME]/default/files...
+Created postgres_branches.production
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Destroying the project confirms the cascaded root branch deletion
+
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+
+>>> musterr [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/production
+Error: project not found
