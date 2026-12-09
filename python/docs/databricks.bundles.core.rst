@@ -38,10 +38,11 @@ Methods
 Decorators
 -----------
 
-Every resource type has a ``<singular>_mutator`` decorator in
-``databricks.bundles.core``. For example, ``cluster_mutator`` applies to clusters
-and ``app_mutator`` applies to apps. The selected decorators below illustrate
-the calling convention shared by all resource mutators.
+Resource mutators are exported by ``databricks.bundles.core``. Most names follow
+``<singular>_mutator``, for example ``cluster_mutator`` and ``app_mutator``.
+MLflow experiments and models use ``mlflow_experiment_mutator`` and
+``mlflow_model_mutator``, respectively. The selected decorators below illustrate
+the shared calling convention.
 
 .. autodecorator:: databricks.bundles.core.job_mutator
 .. autodecorator:: databricks.bundles.core.pipeline_mutator

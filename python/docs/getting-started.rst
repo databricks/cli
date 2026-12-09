@@ -12,7 +12,7 @@ Before you start
 * `Authenticate the CLI <https://docs.databricks.com/aws/en/dev-tools/cli/authentication>`_
   to your workspace. The examples use the ``DEFAULT`` profile; substitute your
   configured profile name if it differs.
-* Use Python 3.10 or above, with the version constraints in your generated
+* Use a Python interpreter that satisfies ``requires-python`` in the generated
   project's ``pyproject.toml``.
 
 1. Initialize a project

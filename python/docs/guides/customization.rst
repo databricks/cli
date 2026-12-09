@@ -120,6 +120,8 @@ Whole-map references to other resources, such as
 by ``Bundle.resolve_variable``. This mutator leaves those jobs unchanged.
 
 Run ``databricks --profile DEFAULT bundle validate -t dev`` after changing a
-factory or mutator. Every resource type has a ``<singular>_mutator`` decorator in
-``databricks.bundles.core``, such as ``cluster_mutator`` or ``app_mutator``.
+factory or mutator. For other resource types, import the corresponding decorator
+from ``databricks.bundles.core``, such as ``cluster_mutator`` or ``app_mutator``.
+MLflow experiments and models use ``mlflow_experiment_mutator`` and
+``mlflow_model_mutator``, respectively.
 See :doc:`../databricks.bundles.core` for the shared calling convention.
