@@ -218,6 +218,7 @@ environments.*.workspace.workspace_id	string	INPUT
 experimental	*config.Experimental	INPUT
 experimental.deployment_history	*bool	INPUT
 experimental.immutable_folder	*bool	INPUT
+experimental.preserve_name_prefix_underscores	*bool	INPUT
 experimental.pydabs	config.PyDABs	INPUT
 experimental.pydabs.enabled	*bool	INPUT
 experimental.python	config.Python	INPUT

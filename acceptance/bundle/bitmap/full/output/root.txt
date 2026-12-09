@@ -332,3 +332,6 @@
 5272 telemetry.has_classic_interactive_compute=false
 5413 telemetry.yaml_duplicate_keys
 5444 telemetry.resource_key_has_star
+5480 experimental.preserve_name_prefix_underscores
+5481 experimental.preserve_name_prefix_underscores=true
+5482 experimental.preserve_name_prefix_underscores=false
