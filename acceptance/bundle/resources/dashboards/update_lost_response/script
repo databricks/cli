@@ -5,8 +5,15 @@ if [ -z "$CLOUD_ENV" ]; then
 fi
 
 cleanup() {
+    local sdk_log_status=0
+    for STATUS in 504 503; do
+        if [ -f "LOG.sdk-$STATUS.json" ]; then
+            print_sdk_logs.py < "LOG.sdk-$STATUS.json" > "LOG.http-$STATUS.json" || sdk_log_status=$?
+        fi
+    done
     trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
+    return "$sdk_log_status"
 }
 trap cleanup EXIT
 
