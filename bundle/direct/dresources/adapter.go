@@ -438,6 +438,17 @@ func (a *Adapter) validate() error {
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
+	if a.resourceConfig.ImportOnPlan {
+		if a.idFromState == nil {
+			return errors.New("import_on_plan requires IDFromState")
+		}
+		if a.doUpdate == nil {
+			return errors.New("import_on_plan requires DoUpdate")
+		}
+		if a.doDelete != nil || a.resourceConfig.InternalIDField != "" {
+			return errors.New("import_on_plan is only supported without DoDelete or internal_id_field")
+		}
+	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
 		if a.idFromState == nil || a.doUpdateWithID == nil {

@@ -2,6 +2,9 @@ package phases
 
 // Messages for bundle deploy.
 const (
+	adoptGrantsMessage = `
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:`
+
 	deleteOrRecreateSchemaMessage = `
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:`
 

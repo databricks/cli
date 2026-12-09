@@ -1,0 +1,417 @@
+
+=== Deploy schema without managing grants
+
+>>> [CLI] bundle deploy
+Bundle "grants-import-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Created schemas.grants_schema
+Files: 10 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add matching grants out of band
+
+>>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME] --json @update.rendered.json
+
+=== Plan matching grants without writing state
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle plan -o json
+
+>>> print_state.py
+null
+
+=== Adopt matching grants without updating permissions
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 6 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+
+>>> print_state.py
+{
+  "__id__": "schema/main.schema_grants_import_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.schema_grants_import_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Empty the adopted grants and verify revocation
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]
+[]
+
+>>> print_state.py
+null
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Adopt grants into empty assignments without requiring approval
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Create an independent schema for a mixed destructive deployment
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Created schemas.extra_schema
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Import differing grants, including an extra principal
+
+>>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME] --json @update.rendered.json
+
+>>> [CLI] bundle plan
+delete schemas.extra_schema
+update schemas.grants_schema.grants
+
+Plan: 0 to add, 1 to change, 1 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+
+>>> print_state.py
+null
+
+=== Destruction and grants adoption both require approval
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.extra_schema
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+Error: the deployment requires destructive actions and revoking existing grants, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 6 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Remove the independent schema before testing grants-only approval
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.extra_schema
+Deleted schemas.extra_schema
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+
+=== Adoption requires approval before grants or history are written
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 3 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Approve the import and revoke grants absent from config
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Adopt an additional principal without requiring approval
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+=== Adopt additional privileges without requiring approval
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Detach grants before testing first adoption during a rename
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== First adoption cannot skip consent while the parent is renamed
+
+>>> update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
+
+Error: planning failed
+
+Files: 2 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Deploy the parent rename separately, without taking ownership of grants
+
+>>> update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Adoption after the rename still requires consent
+
+>>> update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
+{
+  "id": "schema/main.schema_grants_import_renamed_[UNIQUE_NAME]",
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "adopt": true,
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_renamed_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  },
+  "changes": {
+    "[principal='deco-test-user@databricks.com']": {
+      "action": "update",
+      "old": {
+        "principal": "deco-test-user@databricks.com",
+        "privileges": [
+          "USE_SCHEMA"
+        ]
+      },
+      "remote": {
+        "principal": "deco-test-user@databricks.com",
+        "privileges": [
+          "USE_SCHEMA"
+        ]
+      }
+    },
+    "[principal='[USERNAME]'].privileges": {
+      "action": "update",
+      "old": [
+        "CREATE_TABLE",
+        "USE_SCHEMA"
+      ],
+      "new": [
+        "USE_SCHEMA"
+      ],
+      "remote": [
+        "CREATE_TABLE",
+        "USE_SCHEMA"
+      ]
+    }
+  }
+}
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 3 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Approve adoption at the renamed ID
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_renamed_[UNIQUE_NAME]
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Managed grants follow a later parent rename
+
+>>> update_file.py databricks.yml schema_grants_import_renamed_ schema_grants_import_managed_
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_managed_[UNIQUE_NAME]
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.grants_schema
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.grants_schema
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

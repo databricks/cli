@@ -1,0 +1,384 @@
+
+=== Create the schema and seed unmanaged grants
+
+>>> [CLI] bundle deploy
+Bundle "grants-import-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Created schemas.grants_schema
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] grants update schema main.schema_grants_import_failure_[UNIQUE_NAME] --json @seed_grants.rendered.json
+
+=== Declined adoption persists no provenance feature or history writes
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 5 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py --no-dms
+false
+
+=== A failed adoption records actual observations without taking ownership
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.schema_grants_import_failure_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+
+=== Retry remains an adoption and requires renewed consent before writes
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
+{
+  "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "adopt": true,
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  },
+  "changes": {
+    "[principal='[USERNAME]'].privileges[0]": {
+      "action": "update",
+      "old": "CREATE_TABLE",
+      "new": "USE_SCHEMA",
+      "remote": "CREATE_TABLE"
+    }
+  }
+}
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 1 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+=== Approved retry succeeds and clears pending provenance
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_SCHEMA"
+        ],
+        "principal": "[USERNAME]",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+>>> print_state.py
+{
+  "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "USE_SCHEMA"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A subsequent managed revocation keeps the existing approval policy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "CREATE_TABLE"
+        ],
+        "principal": "[USERNAME]",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+=== Matching recovery adopts state only and does not PATCH permissions
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.schema_grants_import_failure_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
+{
+  "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "adopt": true,
+  "state_only": true,
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "CREATE_TABLE"
+          ]
+        }
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+
+>>> print_state.py
+{
+  "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+=== Additive recovery resets and re-adds without a false revocation prompt
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.schema_grants_import_failure_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
+{
+  "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "adopt": true,
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "CREATE_TABLE",
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  },
+  "changes": {
+    "[principal='[USERNAME]'].privileges": {
+      "action": "update",
+      "old": [
+        "CREATE_TABLE"
+      ],
+      "new": [
+        "CREATE_TABLE",
+        "USE_SCHEMA"
+      ],
+      "remote": [
+        "CREATE_TABLE"
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "CREATE_TABLE",
+          "USE_SCHEMA"
+        ],
+        "principal": "[USERNAME]",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+>>> print_state.py
+{
+  "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.schema_grants_import_failure_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE",
+          "USE_SCHEMA"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

@@ -70,6 +70,57 @@ If a desired state describes no resource at all (e.g. an empty grants list), imp
 
 The planner only consults it for nodes without a state entry: once state exists the node stays in the plan, so emptying it still plans an update, and the update is what removes the entry.
 
+## Adopting existing resources: import_on_plan
+
+Set `import_on_plan: true` in the resource's lifecycle config when the first
+deployment should manage what already exists at its `IDFromState` ID. This is
+limited to resources such as grants that have `DoUpdate` but no `DoDelete` or
+`internal_id_field`: adoption must not delete and recreate an object the bundle
+did not create. The planner reads that ID after the ID fields resolve when there
+is no saved ID or a previous adoption is still pending. A missing remote resource
+plans a create. `IDFromState` alone does not opt a resource into adoption.
+
+A new parent can leave its ID unresolved until apply, so its grants use an
+additive create. Renaming an existing parent also delays its ID, but preserves
+its grants. First or pending adoption during that rename is rejected at plan
+time: deploy the parent rename separately before adding or retrying the grants
+block. This keeps the remote read and revocation approval in the plan.
+
+Planning only reads the resource. Apply persists the adopted state even when the
+remote already matches: a state-only update records it without a backend call,
+including for saved plans.
+
+Plan JSON marks adoption with `"adopt": true`, using the same terminology as
+user-facing output. It is a marker on an update, not a separate action. The
+internal lifecycle setting remains `import_on_plan`.
+
+The first deployment reconciles all grants with the configuration, revoking
+principals and privileges absent from it. Adoption that revokes existing privileges
+requires approval or `--auto-approve`; matching state-only adoption and adoption
+that only adds principals or privileges do not. A failed adoption records the
+remote snapshot read by the plan in deployment history, not the unapplied desired
+grants. The CLI state envelope marks that observation with `adoption_pending`;
+reading or recovering it does not take ownership. A nonempty retry resolves the
+ID and reads remote grants again, requiring fresh approval for any privilege
+loss. Empty grants leave pending assignments untouched, and removing the grants
+block detaches the pending snapshot without a backend write. A successful update,
+including matching state-only adoption, clears the marker and makes the grants
+managed.
+
+Deployment history persists the `adoption_provenance` feature to the workspace
+after approval and before writable staging, including for matching state-only
+adoption. A failure to save or upload the fence stops history staging and resource
+writes. The feature is retained after adoption succeeds, and older CLIs without
+support refuse the target even when no pending entries remain. Existing unmarked
+snapshots retain their previous managed-state semantics; they are not inferred to
+be failed adoptions.
+
+Only grants currently opt in, enforced across all supported resources by
+`TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
+generic overwrite-approval policy. Enabling it for another resource requires
+defining that resource's overwrite and approval behavior and updating the scope
+test; adapter validation only checks the identity, update, and delete constraints.
+
 ## Config that is not the state: Configure and PrepareInputConfig
 
 Most resources take their bundle config straight into `PrepareState`. Sub-resources (permissions, grants) cannot: their state is assembled from the parent's config section plus a reference to the parent's ID, which has no source in the config.

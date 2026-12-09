@@ -566,9 +566,7 @@ func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationU
 		return dmsInvalidArgument("error_message is only allowed when status is OPERATION_STATUS_FAILED"), false
 	}
 
-	// A failure may leave no state only where nothing is left to describe: a create that never
-	// landed, or a recreate whose delete already went through.
-	if failed && after.State == "" && leavesLiveResource(after.ActionType) {
+	if u.update["state"] && failed && after.State == "" && leavesLiveResource(after.ActionType) {
 		return dmsInvalidArgument("state is required for a " + string(after.ActionType) +
 			" operation, because it acts on a resource that already exists and cannot destroy it, even when it fails"), false
 	}

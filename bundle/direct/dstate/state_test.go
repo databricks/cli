@@ -89,6 +89,56 @@ func TestFinalizeWithoutResourceWrites(t *testing.T) {
 	}
 }
 
+func TestAdoptionProvenanceFeature(test *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		mode    Mode
+		history bool
+	}{
+		{
+			name: "file-only adoption adds no feature",
+			mode: ReadingFile,
+		},
+		{
+			name:    "shadow WAL persists the fence without resource writes",
+			mode:    ReadingFile,
+			history: true,
+		},
+		{
+			name:    "service-only tombstone preserves the fence",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			path := filepath.Join(test.TempDir(), "resources.json")
+			var db DeploymentState
+			require.NoError(test, db.Open(test.Context(), path, testCase.mode, WithRecovery(false), OpenDmsArgs{}))
+			if testCase.history && testCase.mode == ReadingFile {
+				db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
+			}
+			db.EnableAdoptionProvenance()
+			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.history, hasFeature)
+			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
+			require.NoError(test, db.UpgradeToWrite())
+			if !testCase.history {
+				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil))
+			}
+			mustFinalize(test, &db)
+			raw, err := os.ReadFile(path)
+			require.NoError(test, err)
+			var persisted Database
+			require.NoError(test, json.Unmarshal(raw, &persisted))
+			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.history, hasFeature)
+			if testCase.mode == WritingDeploymentHistoryOnly {
+				assert.Empty(test, persisted.State)
+			}
+		})
+	}
+}
+
 func TestDataForFileSerial(t *testing.T) {
 	tests := []struct {
 		name       string
