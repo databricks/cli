@@ -71,6 +71,19 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 			wantSuggestion: "service_principal_name: " + servicePrincipalName + "\n      level: CAN_VIEW",
 		},
 		{
+			name:           "bundle-created service principal without permissions",
+			runAs:          jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+			wantSummary:    "is not in bundle top-level permissions",
+			wantSuggestion: "cannot reference a bundle-created service principal",
+		},
+		{
+			name:           "bundle-created service principal in permissions",
+			runAs:          jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+			permissions:    []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"}},
+			wantSummary:    "top-level permissions cannot reference a bundle-created service principal",
+			wantSuggestion: "Use an existing service principal",
+		},
+		{
 			name:           "user without permissions",
 			runAs:          jobs.JobRunAs{UserName: "runner@example.test"},
 			wantSummary:    "is not in bundle top-level permissions",

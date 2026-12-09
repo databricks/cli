@@ -3578,7 +3578,7 @@
                         "$ref": "#/$defs/bool"
                       },
                       "application_id": {
-                        "description": "The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.",
+                        "description": "The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.",
                         "$ref": "#/$defs/string"
                       },
                       "display_name": {

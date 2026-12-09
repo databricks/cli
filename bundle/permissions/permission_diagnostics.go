@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
 )
@@ -31,7 +32,7 @@ func (m *permissionDiagnostics) Name() string {
 }
 
 func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	diags := runAsAccessDiagnostics(b)
+	diags := runAsAccessDiagnostics(b).Extend(bundlePrincipalPermissionDiagnostics(b))
 	// Without top-level permissions, only run_as access diagnostics apply.
 	if len(b.Config.Permissions) == 0 {
 		return diags
@@ -111,6 +112,15 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 		}
 	}
 
+	if identityType == "service_principal_name" && isBundlePrincipalApplicationID(identity) {
+		return diag.Diagnostics{{
+			Severity:  diag.Warning,
+			Summary:   fmt.Sprintf("run_as identity %q is not in bundle top-level permissions", identity),
+			Detail:    "Top-level permissions are applied before bundle resources exist and cannot reference a bundle-created service principal. Use an existing service principal and its application ID in run_as and top-level permissions.",
+			Locations: []diag.Location{b.Config.GetLocation("run_as")},
+		}}
+	}
+
 	return diag.Diagnostics{{
 		Severity: diag.Warning,
 		Summary:  fmt.Sprintf("run_as identity %q is not in bundle top-level permissions", identity),
@@ -120,6 +130,25 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 			"      level: CAN_VIEW", identityType, identity),
 		Locations: []diag.Location{b.Config.GetLocation("run_as")},
 	}}
+}
+
+func isBundlePrincipalApplicationID(value string) bool {
+	path, ok := dynvar.PureReferenceToPath(value)
+	return ok && len(path) == 4 && path[0].Key() == "resources" && path[1].Key() == "service_principals" && path[3].Key() == "application_id"
+}
+
+func bundlePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics {
+	for _, permission := range b.Config.Permissions {
+		if isBundlePrincipalApplicationID(permission.ServicePrincipalName) {
+			return diag.Diagnostics{{
+				Severity:  diag.Warning,
+				Summary:   "top-level permissions cannot reference a bundle-created service principal",
+				Detail:    "Top-level permissions are applied before bundle resources exist. Use an existing service principal and its application ID instead.",
+				Locations: []diag.Location{b.Config.GetLocation("permissions")},
+			}}
+		}
+	}
+	return nil
 }
 
 // analyzeBundlePermissions analyzes the top-level permissions of the bundle.

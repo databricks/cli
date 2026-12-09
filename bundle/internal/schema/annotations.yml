@@ -1957,7 +1957,7 @@ resources:
             Whether the service principal is active. Removing it from the bundle stops managing the flag, and the workspace value is kept.
         "application_id":
           "description": |-
-            The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
+            The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.
         "display_name":
           "description": |-
             The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or recreate the principal.

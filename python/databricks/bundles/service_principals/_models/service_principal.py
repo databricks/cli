@@ -40,7 +40,7 @@ class ServicePrincipal(Resource):
 
     application_id: VariableOrOptional[str] = None
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.
     """
 
     entitlements: Optional[VariableOrList[ServicePrincipalEntitlement]] = field(
@@ -78,7 +78,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     application_id: VariableOrOptional[str]
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
