@@ -2,3 +2,7 @@ git-repo-init
 git remote add origin https://github.com/acme/repo
 
 trace musterr $CLI bundle deployment auto-deploy create
+
+title "The suggested command keeps the target and profile"
+envsubst < .databrickscfg > LOG.databrickscfg && mv LOG.databrickscfg .databrickscfg
+trace musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg $CLI bundle deployment auto-deploy create -t prod -p 'my workspace'

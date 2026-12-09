@@ -3,5 +3,14 @@
 Error: Cannot set up auto-deploy for https://github.com/acme/repo: no Git credential for gitHub.
 
 Add a Git credential for gitHub, then run this command again:
-  databricks git-credentials create gitHub --git-username <username> --personal-access-token <token>
+  databricks git-credentials create gitHub -t dev --git-username <username> --personal-access-token <token>
+You can also do this in Settings > Linked accounts
+
+=== The suggested command keeps the target and profile
+
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg [CLI] bundle deployment auto-deploy create -t prod -p my workspace
+Error: Cannot set up auto-deploy for https://github.com/acme/repo: no Git credential for gitHub.
+
+Add a Git credential for gitHub, then run this command again:
+  databricks git-credentials create gitHub -t prod -p 'my workspace' --git-username <username> --personal-access-token <token>
 You can also do this in Settings > Linked accounts

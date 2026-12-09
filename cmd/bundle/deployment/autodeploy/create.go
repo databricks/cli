@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 )
@@ -84,6 +85,7 @@ Examples:
 		if err != nil {
 			return err
 		}
+		t.profile = profileFlag(cmd)
 		provider, err := resolveProvider(t.repoURL, providerOverride)
 		if err != nil {
 			return err
@@ -140,7 +142,7 @@ Examples:
 			},
 		})
 		if err != nil {
-			return withCredentialHint(err)
+			return withCredentialHint(err, t)
 		}
 
 		if root.OutputType(cmd) == flags.OutputJSON {
@@ -201,7 +203,7 @@ func deployAsIdentity(deployAs string) *gitwebhooks.DeployAsIdentity {
 
 // withCredentialHint adds the fix to an upsert error for a caller who has Git credentials, but none
 // for the repository's provider.
-func withCredentialHint(err error) error {
+func withCredentialHint(err error, t trigger) error {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	if !ok {
 		return err
@@ -217,6 +219,6 @@ func withCredentialHint(err error) error {
 	return fmt.Errorf(`%w
 
 Add a Git credential for %s, then run this command again:
-  databricks git-credentials create %s --git-username <username> --personal-access-token <token>
-You can also do this in Settings > Linked accounts`, err, provider, provider)
+  databricks git-credentials create %s %s --git-username <username> --personal-access-token <token>
+You can also do this in Settings > Linked accounts`, err, provider, shellquote.BashArg(provider), t.workspaceFlags())
 }
