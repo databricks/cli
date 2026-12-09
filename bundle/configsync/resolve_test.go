@@ -423,9 +423,7 @@ resources:
 	b, err := bundle.Load(ctx, tmpDir)
 	require.NoError(t, err)
 	mutator.DefaultMutators(ctx, b)
-	require.NoError(t, b.Config.MarkMutatorEntry(ctx))
 	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-	require.NoError(t, b.Config.MarkMutatorExit(ctx))
 	bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
 	require.False(t, logdiag.HasError(ctx))
 

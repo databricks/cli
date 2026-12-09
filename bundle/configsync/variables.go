@@ -580,7 +580,7 @@ func alignTree(config, preResolved structvar.View) (any, *structvar.Locations) {
 		for _, e := range preResolved.Sequence() {
 			elems = append(elems, e)
 		}
-		out := []any{}
+		out := []any{} //nolint:gocritic // an empty list stays a list, not null
 		locs := (*structvar.Locations)(nil).WithLocations(preResolved.Locations())
 		i := 0
 		for _, configElem := range config.Sequence() {
