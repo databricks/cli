@@ -3,14 +3,10 @@
 // program exits. Acceptance tests use it for prompts and pickers, whose output
 // depends on what is on screen, which a plain stdout capture cannot show.
 //
-// --repls FILE, which defaults to $ACC_REPLS, applies the acceptance harness's
-// replacements to the text before the screen lays it out, so a value wraps at
-// the width of its replacement on every machine. Distinct rules are numbered
-// across the run, see loadTextFilter. A Distinct value is numbered even when it
-// is the only one, so the screen shows [UUID][0] where the harness's pass over
-// output.txt leaves [UUID] bare. The harness's pass over output.txt re-applies
-// the rules to text that may already hold a placeholder, so acceptance rules are
-// written so that a placeholder does not match a rule.
+// The screen shows the program's output as the program drew it. Replacements are
+// not applied here: the acceptance harness replaces the text of output.txt after
+// the run, so a value in a golden is replaced the same way for every test. A
+// wait matches the raw value for that reason.
 //
 // The tape grammar is documented in libs/termemu/tape/doc.go. It is read from
 // --tape, or from stdin, so a test can give it as a heredoc:
@@ -50,7 +46,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/termemu/ptyterm"
 	"github.com/databricks/cli/libs/termemu/tape"
@@ -95,11 +90,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	stdoutFile := fs.String("stdout", "", "write the program's stdout to FILE instead of the terminal")
 	rawFile := fs.String("raw", "", "write every byte the program prints to FILE")
 	tapeFile := fs.String("tape", "", "read the tape from FILE instead of stdin")
-	// The default is the harness's replacements file, so a test run by the
-	// harness gets the same replacements before layout as after it. A value
-	// split by a pause longer than 20 ms is not replaced, see termemu.WithTextFilter.
-	replsFile := fs.String("repls", env.Get(context.Background(), "ACC_REPLS"),
-		"replacements file applied to the text before layout; defaults to $ACC_REPLS")
 	var extraEnv envFlags
 	fs.Var(&extraEnv, "env", "K=V added to the program's environment, repeatable")
 	if err := fs.Parse(args); err != nil {
@@ -159,10 +149,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	textFilter, err := loadTextFilter(*replsFile)
-	if err != nil {
-		return fail(stderr, err)
-	}
 
 	var progOut *os.File
 	var rawOut io.Writer
@@ -194,7 +180,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		Env:        childEnv,
 		Stdout:     progOut,
 		RawLog:     rawOut,
-		TextFilter: textFilter,
 		Foreground: fg,
 		Background: bg,
 	})

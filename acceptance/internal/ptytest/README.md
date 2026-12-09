@@ -20,7 +20,7 @@ Each principle gives its rule, its bound, a check that would falsify it, and the
 
 6. **`key` and `signal` reach different targets.** A key writes a byte to the PTY, so Ctrl-C becomes SIGINT only in cooked mode. A signal is sent by the harness: KILL goes to the child's process group, and INT, TERM, HUP and WINCH go to its pid. `expect-signal` requires death by that signal, so a program that handles INT and exits with status 130 fails it. *Falsified by* an `expect-signal` that passes after a clean exit. Code: `libs/termemu/ptyterm/session_unix.go` (`Session.Signal`).
 
-7. **One cell grid, and replacements apply before layout.** The text golden renders the captured grid. Each `--repls` rule, which defaults to `$ACC_REPLS`, applies to each printable run before layout, so a value wraps at its placeholder's width. Every `Distinct` value is indexed, even a lone one: `[NAME][0]`. The harness's pass after the run finds no raw value left in `output.txt`, so it does not renumber. *Falsified by* a golden that shows a raw value a rule should have matched. Split runs are not replaced (Known quirks). Code: `acceptance/internal/ptytest/repls.go` (`loadTextFilter`).
+7. **The screen shows the program's bytes, and the harness replaces the text afterwards.** ptytest does not change what the program wrote, so `wait`, `wait-not`, `wait-regex` and `snapshot` see the raw values. The acceptance harness replaces the text of `output.txt` after the run, for every test, so one script's `Distinct` values are numbered in order across its whole output. *Falsified by* a wait that matches a placeholder the program never drew, or a golden that shows a raw value a replacement should have matched. A value that crosses a row break is not replaced (Known quirks). Code: `acceptance/acceptance_test.go` (the pass that `doComparison` runs on `output.txt`).
 
 8. **The emulator answers the queries a program waits on.** It answers DSR 6 and OSC 10 and 11 itself, so termenv and huh do not wait for a reply that never comes. Replies are best effort: the queue holds 64 KiB, drops its oldest bytes beyond that, and does not report a dropped reply. *Falsified by* a program that stalls on a query the emulator should answer. Code: `libs/termemu/screen.go` (`WithReplies`).
 
@@ -47,7 +47,8 @@ expect-exit 0
 TAPE
 ```
 
-- **Evidence.** Wait only for text you have seen in the golden: a wait that matches the wrong text moves the tape past the state the test is about. Take `snapshot` before `expect-exit` when the final screen is the claim, because nothing is captured at the end of the tape. Use `key Ctrl-C` to test what a user does and `signal INT` to test what the process receives.
+- **Raw text.** A wait matches what the program drew, before the harness replaces it in the golden. Wait for the raw value, such as `wait "/tmp/..."`, and let the golden show the placeholder.
+- **Evidence.** Wait only for text you have seen on the screen: a wait that matches the wrong text moves the tape past the state the test is about. The golden shows a value's placeholder, so look at the raw screen for the text to wait on. Take `snapshot` before `expect-exit` when the final screen is the claim, because nothing is captured at the end of the tape. Use `key Ctrl-C` to test what a user does and `signal INT` to test what the process receives.
 - **Size.** Start the terminal at the size the test needs, with `--size COLSxROWS` on the ptytest call. Do not `resize` after the first draw: a first draw at the default width can wrap a path before the resize, and the wrapped draw can stay on screen beside the redrawn row. A wrapped path also escapes the `[TEST_TMP_DIR]` replacement. A label that the program builds from a full path and wraps itself, such as the scope select, needs this too; say why in a comment.
 - **Typed-ahead input.** At a prompt that discards typed-ahead input, put a `settle` longer than the program's discard window between `wait` and `type`. The consent prompt discards for 300 ms (`typedAheadWindow` in `cmd/aitools`), so use `settle 1s`. A plain `settle` has a 300 ms window and can return inside the discard window. Settle waits for quiet, not readiness (principles 4 and 5).
 - **Spinners.** A spinner that is still drawing does not settle (principle 4). Wait for the spinner's text, then take `snapshot --now` with the glyphs mapped in `test.toml`:
@@ -96,10 +97,9 @@ Defaults come from `main.go`. The last column names the tests that run each flag
 | `--wait-timeout D` | `10s` | Bound on each wait and on the exit wait | selftest (`500ms`), `main_unix_test.go` |
 | `--settle D` | `300ms` | Quiet window that `snapshot` waits for; must be positive | selftest (`2s`, against the default `300ms`) |
 | `--stdout FILE` | off | Program's stdout goes to FILE, not the terminal | selftest |
-| `--raw FILE` | off | Every byte the PTY delivered, escapes included, before replacements | selftest, `main_unix_test.go` |
+| `--raw FILE` | off | Every byte the PTY delivered, escapes included | selftest, `main_unix_test.go` |
 | `--tape FILE` | stdin | Read the tape from FILE | selftest |
 | `--env K=V` | none | Added last to the child environment; repeatable | selftest |
-| `--repls FILE` | `$ACC_REPLS` | Replacements applied before layout. A named file that cannot be read fails the run | selftest (`--repls`), and every harness run by default |
 
 `FrameGap`, `NoFrameTimeout` and the drain constants are not flags. Change a flag only in a test that needs it, with a comment.
 
@@ -116,11 +116,10 @@ acceptance/selftest/ptytest    acceptance test: every tape command and every pty
 
 ## Known quirks
 
-- A value split by an escape sequence, a pause longer than the hold gap (20 ms), or a flush is not replaced before layout (principle 7), so the golden can show it raw. Keep such a value in one run of output, and take `snapshot --now` only once the value is complete.
+- A machine-specific value that crosses a row break is not replaced, because the harness matches the text of one row and the break splits the value. Give the terminal enough columns with `--size` so the value stays on one row, and say in a comment why the size is what it is.
 - A variation selector that arrives after a flush of its base joins it only when the base's width is unchanged. Test the exact bytes.
 - The profile name derived from a loopback host is `http://127`, which the harness does not replace, so a test that shows it adds a `[[Repls]]` entry.
 
 ## Not yet
 
 - **Windows and ConPTY.** Terminal tests stay gated off on Windows until a ConPTY session implements the `ptyterm` interface.
-- **Mixed numbering.** A `Distinct` value that ptytest numbers on a screen can also appear in output the test prints without ptytest. The harness's post-run pass numbers a lone value there bare, so one text golden can show both `[NAME][0]` and `[NAME]`.

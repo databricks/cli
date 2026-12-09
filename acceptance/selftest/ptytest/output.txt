@@ -126,13 +126,8 @@ row 100
 exit code: 0
 
 >>> ptytest --size 60x20 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
---- snapshot: wrap (60x20) ---
-ready
-                              [TEST_TMP_DIR]/some/long/path
---- end snapshot ---
 --- snapshot: env (60x20) ---
 ready
-                              [TEST_TMP_DIR]/some/long/path
 [SELFTEST_VALUE]
 --- end snapshot ---
 exit code: 0
@@ -230,13 +225,6 @@ ready^M
 >>> ptytest --tape tape.txt -- sh -c echo ready; exec cat
 --- snapshot: from-file (120x40) ---
 ready
---- end snapshot ---
-exit code: 0
-
->>> ptytest --repls LOG.repls -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
---- snapshot: repls (120x40) ---
-ready
-[SECRET]
 --- end snapshot ---
 exit code: 0
 

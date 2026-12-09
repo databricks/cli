@@ -53,20 +53,6 @@ func TestEnvTermWinsOverTermFlag(t *testing.T) {
 	}
 }
 
-// The tape waits for the replaced text, which only shows when the replacement
-// is applied before the 20-column screen wraps the raw value. The default
-// comes from ACC_REPLS, as the harness sets it.
-func TestRunAppliesReplacementsBeforeLayout(t *testing.T) {
-	path := writeRepls(t, `{"Literal":"/tmp/xxxxxxxxxxxxxxxxx","New":"[D]","Order":-100}`+"\n")
-	tape := "wait \"x [D]/rest\"\nexpect-exit 0\n"
-	argv := []string{"--size", "20x6", "--wait-timeout", "5s", "--", "sh", "-c", "printf 'x /tmp/xxxxxxxxxxxxxxxxx/rest\\n'"}
-
-	t.Setenv("ACC_REPLS", path)
-	var stdout, stderr bytes.Buffer
-	code := run(argv, strings.NewReader(tape), &stdout, &stderr)
-	require.Equal(t, 0, code, "stderr: %s", stderr.String())
-}
-
 // A descendant that holds the terminal open without printing keeps the drain
 // going after the child exits with 7. The wait then times out on a screen that
 // never changes. The report must still show the status, then the truncation

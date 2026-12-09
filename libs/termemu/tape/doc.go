@@ -88,15 +88,12 @@
 // after a lone Esc, is a third constant with another purpose: it reduces the
 // chance that the program reads the Esc and the next bytes in one read, which
 // bubbletea would decode as Alt-modified keys. It does not prevent that read.
-// The three defaults are independent. A value split by a pause longer than the
-// hold gap is not replaced.
+// The three defaults are independent.
 //
-// Sanitization. A test's replacements can be applied to the screen before it
-// lays text out, through termemu.WithTextFilter, so a replaced value wraps and
-// aligns as its replacement. The filter keeps state when a replacement numbers
-// its distinct values across the run, so the numbers are the same on the screen
-// and in the image. The runner needs no change for this. The hold gap above is
-// the only part of that path the runner has to know about.
+// Replacements. The screen shows the program's output as the program drew it, so
+// a wait or snapshot sees the raw values. The acceptance harness replaces the
+// text of the golden after the run, so the golden shows placeholders. The runner
+// does nothing for this.
 //
 // Ownership. The runner drives a Terminal but never closes it: whoever started
 // the program closes it. When the runner gives up on the program, because an

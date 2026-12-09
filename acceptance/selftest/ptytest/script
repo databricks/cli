@@ -31,15 +31,15 @@ type 'printf "\033[2J\033[H"'
 key Enter
 wait-not "row 100" --timeout 5s
 # The screen is clear here, so the snapshot shows only the lines of the Distinct demo.
-# A Distinct value is numbered in order of first appearance across the run: the second value is [UUID][1] and the
-# repeat of the first is [UUID][0].
+# The screen shows the UUIDs as the program printed them. The harness numbers them in the golden in order of first
+# appearance: the second value is [UUID][1] and the repeat of the first is [UUID][0].
 type 'echo 4f0c9b1e-2d7a-4c3b-9e8f-1a2b3c4d5e6f'
 key Enter
 type 'echo 0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e'
 key Enter
 type 'echo 4f0c9b1e-2d7a-4c3b-9e8f-1a2b3c4d5e6f'
 key Enter
-wait "[UUID][1]"
+wait "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
 snapshot uuids
 # Resizing the PTY changes what the program reports; the snapshot header shows the new size.
 resize 100 30
@@ -52,20 +52,13 @@ eof
 expect-exit 0
 TAPE
 
-# Replacements apply to the text before the screen lays it out. The path is
-# padded to start at column 30: at 60 columns the raw value wraps, since the
-# temp dir is longer than 11 characters, but the placeholder, 29 characters,
-# does not, so the wrap is the same on every machine.
+# An EnvRepl value is replaced in output.txt after the run, so the golden shows its placeholder. The screen shows the
+# raw value, because the program drew it, so the tape waits for the raw value and the snapshot captures it.
 trace ptytest --size 60x20 -- sh -c "$repl" <<'TAPE'
 wait "ready"
-type 'printf "%30s%s\n" "" "$TEST_TMP_DIR/some/long/path"'
-key Enter
-wait "[TEST_TMP_DIR]/some/long/path"
-snapshot wrap
-# An EnvRepl value is replaced before layout as well, so the screen shows its placeholder.
 type 'echo $SELFTEST_VALUE'
 key Enter
-wait "[SELFTEST_VALUE]"
+wait "env-replaced-value"
 snapshot env
 eof
 expect-exit 0
@@ -202,7 +195,7 @@ expect-exit 0
 TAPE
 cat LOG.stdout
 
-# --raw writes every byte the PTY delivered, before any replacement. cat -v shows the carriage return.
+# --raw writes every byte the PTY delivered, as the program wrote it. cat -v shows the carriage return.
 # stty -echo runs before ready is printed, so the eof is not echoed. A BSD tty echoes VEOF as ^D and erases it with two
 # backspaces (ECHOCTL), and Linux does not echo it, so without it the raw log would differ between the two systems.
 trace ptytest --raw LOG.raw -- sh -c 'stty -echo; echo ready; exec cat' <<'TAPE'
@@ -214,18 +207,6 @@ cat -v LOG.raw
 
 # --tape reads the tape from a file instead of stdin. The file is an input of this test.
 trace ptytest --tape tape.txt -- sh -c 'echo ready; exec cat'
-
-# --repls reads the replacements from a file, applied to the screen before layout, as $ACC_REPLS is by default.
-printf '%s\n' '{"Literal":"SELFTEST-SECRET","New":"[SECRET]","Order":0}' > LOG.repls
-trace ptytest --repls LOG.repls -- sh -c "$repl" <<'TAPE'
-wait "ready"
-type "echo SELFTEST-SECRET"
-key Enter
-wait "[SECRET]"
-snapshot repls
-eof
-expect-exit 0
-TAPE
 
 # snapshot settles before it captures. The second line comes only after the tape types a line, so the default window
 # of 300ms ends with the snapshot showing only "first", on any machine. The line after that is the one the program
