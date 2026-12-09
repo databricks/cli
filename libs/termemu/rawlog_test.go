@@ -15,7 +15,7 @@ import (
 // grapheme, so the raw log is checked against bytes the screen holds back.
 var rawChunks = []string{"ab\x1b[3", "1mred\x1b[0m ", "👍🏽 x", "\r\nlast"}
 
-func TestRawLogGetsEveryByteUnfiltered(t *testing.T) {
+func TestRawLogGetsEveryByte(t *testing.T) {
 	var raw bytes.Buffer
 	s := NewScreen(20, 4, WithRawLog(&raw))
 	t.Cleanup(func() { _ = s.Close() })

@@ -1223,11 +1223,11 @@ func TestRunSettleSettlesOnIdenticalRedrawsSlowerThanGap(t *testing.T) {
 	})
 }
 
-// A number written one digit at a time, 4ms apart, is one placeholder at every
-// prefix. No frame is quiet while the digits keep coming, so a wait for "[N][N]"
-// must not match a frame the runner made by committing the run as it grew. It
-// fails with the no-frame error instead.
-func TestRunWaitDoesNotMatchPrefixOfGrowingReplacement(t *testing.T) {
+// A number written one digit at a time, 4ms apart, never pauses for a frame
+// gap. No frame is quiet while the digits keep coming, so a wait for "11" must
+// not match a frame taken while the run grows. It fails with the no-frame error
+// instead.
+func TestRunWaitFailsWithoutFrameWhileOutputGrows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := newFakeTerm(t, 40, 5)
 		stop := make(chan struct{})
@@ -1252,9 +1252,9 @@ func TestRunWaitDoesNotMatchPrefixOfGrowingReplacement(t *testing.T) {
 	})
 }
 
-// Once the digits stop and the line ends, the same number is one placeholder in
-// the frame the wait matches. DONE is held until the line end that follows it.
-func TestRunWaitOnGrowingReplacementEndsWithOnePlaceholder(t *testing.T) {
+// Once the digits stop and the line ends, the wait matches the frame that shows
+// the whole number with DONE on the row below.
+func TestRunWaitMatchesOnceGrowingOutputStops(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := newFakeTerm(t, 40, 5)
 		go func() {

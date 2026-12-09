@@ -714,8 +714,7 @@ func TestScreenPendingUntilFlush(t *testing.T) {
 }
 
 // An incomplete UTF-8 sequence stays held after a flush until its bytes arrive,
-// so it must not read as pending: that would hold every settle open. A filtered
-// screen holds the same bytes, so it must agree.
+// so it must not read as pending: that would hold every settle open.
 func TestScreenPendingIgnoresIncompleteUTF8(t *testing.T) {
 	s := NewScreen(20, 3)
 	t.Cleanup(func() { _ = s.Close() })
