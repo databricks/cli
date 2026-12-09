@@ -1,5 +1,13 @@
 # The sync root is the parent directory, so include/exclude patterns are rewritten
 # relative to it. Only missing/** should be reported as not matching any files.
 cd app
+
+# Patterns without a slash match at any depth below the bundle root:
+# *.csv brings back the git-ignored src/jobs/lookup.csv, while *.pem and
+# scratch.txt keep config/prod.pem and src/jobs/scratch.txt from being uploaded.
+echo "*.csv" > .gitignore
+
 trace $CLI bundle validate
 trace $CLI bundle validate -o json | jq '.sync'
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files/ | contains.py "app/src/jobs/lookup.csv" "!prod.pem" "!scratch.txt"
