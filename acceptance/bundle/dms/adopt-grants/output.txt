@@ -264,6 +264,49 @@ Error: plan serial 2 does not match state serial 3; the state has been modified 
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
+=== Pending adoption rejects an unresolved existing parent before writes
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+
+Error: planning failed
+
+Files: 2 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_FUNCTION",
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "adoption_pending": true
+}
+
 === Retry still requires consent before permission or history writes
 
 >>> [CLI] bundle plan

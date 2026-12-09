@@ -41,6 +41,82 @@ func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
 	assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "plan serial 2 does not match state serial 3")
 }
 
+func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		recorded     dstate.ResourceEntry
+		parentAction deployplan.ActionType
+		imported     bool
+		snapshot     bool
+		wantError    bool
+	}{
+		{
+			name:         "untracked grants cannot follow a rename without consent",
+			parentAction: deployplan.UpdateWithID,
+			wantError:    true,
+		},
+		{
+			name:         "pending grants cannot follow a rename without consent",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.UpdateWithID,
+			wantError:    true,
+		},
+		{
+			name:         "a snapshot without the adoption marker cannot bypass consent",
+			parentAction: deployplan.Skip,
+			snapshot:     true,
+			wantError:    true,
+		},
+		{
+			name:         "resolved adoption retains its snapshot and consent",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.Skip,
+			imported:     true,
+			snapshot:     true,
+		},
+		{
+			name:         "new parent defers its grants",
+			parentAction: deployplan.Create,
+		},
+		{
+			name:         "recreated parent defers pending grants",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.Recreate,
+		},
+		{
+			name:         "managed grants retain ownership through a rename",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old"},
+			parentAction: deployplan.UpdateWithID,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			const parentKey = "resources.schemas.foo"
+			const grantsKey = parentKey + ".grants"
+			data := dstate.NewDatabase("test", 0)
+			data.State[grantsKey] = testCase.recorded
+			deployment := &DeploymentBundle{}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), data)
+			plan := deployplan.NewPlanDirect()
+			plan.Lineage = "test"
+			plan.Plan[parentKey] = &deployplan.PlanEntry{Action: testCase.parentAction}
+			plan.Plan[grantsKey] = &deployplan.PlanEntry{
+				Action: deployplan.Update,
+				Import: testCase.imported,
+			}
+			if testCase.snapshot {
+				plan.Plan[grantsKey].ID = "schema/main.old"
+				plan.Plan[grantsKey].RemoteState = &dresources.GrantsState{}
+			}
+			err := deployment.ValidatePlanAgainstState(nil, plan)
+			if testCase.wantError {
+				assert.ErrorContains(test, err, "requires its parent's resolved identity and grants snapshot")
+			} else {
+				assert.NoError(test, err)
+			}
+		})
+	}
+}
+
 func TestDynPathToStructPath(t *testing.T) {
 	tests := []struct {
 		path     dyn.Path
@@ -654,6 +730,56 @@ func TestLookupReferencePreDeployDelaysNewPermissionsID(t *testing.T) {
 	value, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
 	assert.Nil(t, value)
 	assert.ErrorIs(t, err, errDelayed)
+}
+
+func TestLookupReferencePreDeployPendingAdoptionID(test *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		pending   bool
+		plannedID string
+		wantID    string
+	}{
+		{
+			name:   "managed identity remains available",
+			wantID: "schema/main.old",
+		},
+		{
+			name:    "pending identity waits for its recreated parent",
+			pending: true,
+		},
+		{
+			name:      "pending identity uses its resolved adoption plan",
+			pending:   true,
+			plannedID: "schema/main.resolved",
+			wantID:    "schema/main.resolved",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			const resourceKey = "resources.schemas.foo.grants"
+			data := dstate.NewDatabase("test", 0)
+			data.State[resourceKey] = dstate.ResourceEntry{
+				ID:              "schema/main.old",
+				AdoptionPending: testCase.pending,
+			}
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[resourceKey] = &deployplan.PlanEntry{
+				Action: deployplan.Update,
+				ID:     testCase.plannedID,
+				Import: testCase.plannedID != "",
+			}
+			deployment := &DeploymentBundle{Plan: plan}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), data)
+
+			value, err := deployment.LookupReferencePreDeploy(test.Context(), structpath.MustParsePath(resourceKey+".id"))
+			if testCase.wantID == "" {
+				assert.Nil(test, value)
+				assert.ErrorIs(test, err, errDelayed)
+			} else {
+				require.NoError(test, err)
+				assert.Equal(test, testCase.wantID, value)
+			}
+		})
+	}
 }
 
 // The plan skips only a run that reached the required SUCCESS, so a reference

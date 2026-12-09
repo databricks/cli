@@ -222,6 +222,88 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
+=== Stop managing grants before renaming an existing parent
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Reject old unresolved grants updates before any writes
+
+>>> musterr [CLI] bundle deploy --auto-approve --plan legacy-plan.json
+Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants requires its parent's resolved identity and grants snapshot; deploy the parent change before adding grants, then rerun 'bundle plan'
+
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Reject first grants adoption while an existing parent's identity is unresolved
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+
+Error: planning failed
+
+Files: 7 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+=== Deploy the parent rename before adopting grants with a real snapshot
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Add differing grants to the renamed schema before adoption
+
+>>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME]_renamed --json @update.rendered.json
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 4 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]_renamed
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.grants_schema

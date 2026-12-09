@@ -43,7 +43,7 @@ func (b *DeploymentBundle) init(client *databricks.WorkspaceClient) error {
 }
 
 // ValidatePlanAgainstState rejects a saved plan that no longer matches the state it was built
-// against (features, lineage and serial), or requests creation of a resource that no longer supports it.
+// against (features, lineage and serial), requests unsupported creation, or omits a required adoption snapshot.
 func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.WorkspaceClient, plan *deployplan.Plan) error {
 	stateDB := &b.StateDB
 	stateDB.AssertOpenedForReadOrWrite()
@@ -73,16 +73,35 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 		return err
 	}
 	for _, action := range plan.GetActions() {
-		if action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate {
+		if action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update && action.ActionType != deployplan.UpdateWithID {
 			continue
 		}
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
 		if err != nil {
 			return fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
-		if !adapter.HasDoCreate() {
-			return fmt.Errorf("cannot apply this plan: it was created by an older CLI version and requests %s for %s, which is now update-only; rerun 'bundle plan'", action.ActionType, action.ResourceKey)
+		if action.ActionType == deployplan.Create || action.ActionType == deployplan.Recreate {
+			if !adapter.HasDoCreate() {
+				return fmt.Errorf("cannot apply this plan: it was created by an older CLI version and requests %s for %s, which is now update-only; rerun 'bundle plan'", action.ActionType, action.ResourceKey)
+			}
+			continue
 		}
+		if adapter.RemoteType() != reflect.TypeFor[*dresources.GrantsState]() {
+			continue
+		}
+		recorded, _ := stateDB.GetResourceEntry(action.ResourceKey)
+		if recorded.ID != "" && !recorded.AdoptionPending {
+			continue
+		}
+		entry := plan.Plan[action.ResourceKey]
+		if entry.Import && entry.ID != "" && entry.RemoteState != nil {
+			continue
+		}
+		parent := plan.Plan[strings.TrimSuffix(action.ResourceKey, ".grants")]
+		if parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate) {
+			continue
+		}
+		return fmt.Errorf("cannot apply this plan: adopting %s requires its parent's resolved identity and grants snapshot; deploy the parent change before adding grants, then rerun 'bundle plan'", action.ResourceKey)
 	}
 
 	return nil
@@ -359,7 +378,14 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			if deferUnmanagedPermissions && !hasEntry && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
 				return true
 			}
-			if newIDParent || hasUnresolvedIDField(adapter, sv) {
+			if newIDParent {
+				return true
+			}
+			if hasUnresolvedIDField(adapter, sv) {
+				if adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]() {
+					logdiag.LogError(ctx, fmt.Errorf("%s: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants", errorPrefix))
+					return false
+				}
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -1509,7 +1535,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			if targetEntry.Import {
 				return targetEntry.ID, nil
 			}
-			id := b.StateDB.GetResourceID(targetResourceKey)
+			recorded, _ := b.StateDB.GetResourceEntry(targetResourceKey)
+			if recorded.AdoptionPending && targetEntry.ID == "" {
+				return nil, errDelayed
+			}
+			id := recorded.ID
 			if id == "" {
 				adapter, err := b.getAdapterForKey(targetResourceKey)
 				if err != nil {

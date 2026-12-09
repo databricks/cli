@@ -13,12 +13,10 @@ for action in create recreate; do
     trace print_requests.py //api/2.0/permissions/database-projects --get | contains.py '!GET'
 
     trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+    trace print_requests.py //api/2.0/postgres/projects //api/2.0/permissions/database-projects '^//api/2.0/postgres/projects/' --get --summary --keep > "out.parent-$action.$DMS.txt"
     print_requests.py //api/2.0/permissions/database-projects --get --oneline --keep > LOG.permissions
     if [[ "$DMS" == true ]]; then
         contains.py 'GET' 'PUT' < LOG.permissions > LOG.permissions-check
-        jq -se '[.[] | if .method == "POST" and .path == "/api/2.0/postgres/projects" then "create"
-            elif .method == "GET" and (.path | startswith("/api/2.0/permissions/database-projects/")) then "read"
-            else empty end] | index("create") != null and index("read") > index("create")' "$OUT_REQUESTS" >> LOG.permissions-check
     else
         contains.py '!GET' 'PUT' < LOG.permissions > LOG.permissions-check
     fi

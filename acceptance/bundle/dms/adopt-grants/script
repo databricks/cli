@@ -56,6 +56,14 @@ title "A same-feature saved plan is stale after the repeated failure"
 trace musterr $CLI bundle deploy --auto-approve --plan before-retry.json
 trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
+title "Pending adoption rejects an unresolved existing parent before writes"
+update_file.py databricks.yml "name: dms_adopt_grants_$UNIQUE_NAME" "name: dms_adopt_grants_${UNIQUE_NAME}_renamed"
+trace musterr $CLI bundle plan
+trace musterr $CLI bundle deploy --auto-approve
+trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+update_file.py databricks.yml "name: dms_adopt_grants_${UNIQUE_NAME}_renamed" "name: dms_adopt_grants_$UNIQUE_NAME"
+
 title "Retry still requires consent before permission or history writes"
 trace $CLI bundle plan
 $CLI bundle plan -o json > plan.json

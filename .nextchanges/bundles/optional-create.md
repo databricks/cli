@@ -1,1 +1,1 @@
-* Report grants, permissions, and secret-scope ACLs as updates when their parent resources are first deployed; regenerate older saved plans that create or recreate these resources with `bundle plan`. ([#7510](https://github.com/databricks/cli/pull/7510))
+* Report grants, permissions, and secret-scope ACLs as updates when their parent resources are first deployed; deploy existing parent identity changes before adopting grants, and regenerate older saved plans with `bundle plan`. ([#7510](https://github.com/databricks/cli/pull/7510))

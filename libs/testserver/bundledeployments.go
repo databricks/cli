@@ -589,6 +589,11 @@ func (d *DmsDeployment) checkOperationUpdate(versionID string, existing *bundled
 		return dmsInvalidArgument("error_message is only allowed when status is OPERATION_STATUS_FAILED"), false
 	}
 
+	if u.update["state"] && failed && after.State == "" && leavesLiveResource(after.ActionType) {
+		return dmsInvalidArgument("state is required for a " + string(after.ActionType) +
+			" operation, because it acts on a resource that already exists and cannot destroy it, even when it fails"), false
+	}
+
 	// An operation with state must identify its resource via resource_id,
 	// even for failed operations reporting prior state.
 	if after.State != "" && after.ResourceId == "" {
@@ -804,6 +809,18 @@ func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response 
 		bodies[i] = body
 	}
 	return Response{Body: map[string]any{"operations": bodies}}
+}
+
+// leavesLiveResource reports whether a failed operation of this type leaves a resource behind
+// that it still has to describe. A create leaves nothing, and a recreate already deleted.
+func leavesLiveResource(action bundledeployments.OperationActionType) bool {
+	switch action {
+	case bundledeployments.OperationActionTypeOperationActionTypeCreate,
+		bundledeployments.OperationActionTypeOperationActionTypeRecreate:
+		return false
+	default:
+		return true
+	}
 }
 
 // dmsEnrollmentFeatures lists the rollout features the service knows.

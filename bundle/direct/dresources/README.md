@@ -77,9 +77,10 @@ permissions. Implement `IDFromState` and `DoUpdate` instead. The first deploymen
 plans an update, even when its parent must first be created. Apply derives the ID
 after resolving those dependencies and records state after the update succeeds.
 
-When the ID fields resolve during planning and their parents are not being
-created or recreated, the planner reads the existing resource and plans its
-actual differences. A literal parent ID does not make that parent exist yet.
+When there is no saved ID or a previous adoption is still pending, and the ID
+fields resolve during planning without a created/recreated parent, the planner
+reads the existing resource and plans its actual differences. A literal parent
+ID does not make that parent exist yet.
 `IDFromState` on a resource that
 implements `DoCreate` does not opt it into adoption. Resources without `DoCreate`
 cannot implement `DoDelete` or configure `internal_id_field`: adoption must not
@@ -107,7 +108,15 @@ retries, so a persistent read failure is not multiplied by write retries.
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
-that only adds principals or privileges do not. A failed adoption records the
+that only adds principals or privileges do not. If an existing parent's identity
+is unresolved, first or pending adoption fails during planning: deploy the parent
+change without the grants block, then add it back so the planner can read the
+actual grants and request any required consent. Saved updates without that
+adoption snapshot are also rejected before writes. New or recreated parents still
+defer their grants until the parent exists. References to pending-adoption IDs
+wait for apply unless the plan has resolved the adoption ID.
+
+A failed adoption records the
 actual pre-update snapshot in deployment history, not the unapplied desired
 grants. The CLI state envelope marks that observation `adoption_pending`: reading
 it from DMS, including through recovery, does not take ownership. Nonempty retries
@@ -115,8 +124,12 @@ read fresh grants and renew any required revocation consent; repeated failures
 retain the freshest observation. Empty pending grants leave assignments alone,
 and removing the block detaches state only. A successful write or matching
 state-only adoption clears the marker, after which emptying managed grants revokes
-the recorded assignments. The `adoption_provenance` state feature fences older
-history writers; unmarked legacy snapshots retain their previous interpretation.
+the recorded assignments.
+
+Deployment history records the `adoption_provenance` feature after approval and
+before writable staging, so older CLI versions cannot write history without
+preserving this distinction. Existing unmarked snapshots retain their previous
+managed-state semantics; they are not inferred to be failed adoptions.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.
