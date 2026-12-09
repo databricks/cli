@@ -14,17 +14,14 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace retry $CLI postgres get-snapshot-schedule "${schedule_name}" | snapshot_schedule_fields
 
+retry $CLI postgres get-project "$project_name" > LOG.project
+retry $CLI postgres get-branch "$branch_name" > LOG.branch
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
+
 trace $CLI bundle summary
 export BROWSER=echo_browser.py
 trace $CLI bundle open main_schedule | tee LOG.open
-
-title "Assert restore URL path matches API UIDs"
-retry $CLI postgres get-project "$project_name" > LOG.project
-retry $CLI postgres get-branch "$branch_name" > LOG.branch
-$CLI bundle summary -o json > LOG.summary
-assert_workspace_urls.py build LOG.project LOG.branch --summary LOG.summary \
-    --url-field schedule_url=postgres_snapshot_schedules.main_schedule > LOG.url-contract.json
-trace assert_workspace_urls.py check LOG.url-contract.json LOG.open schedule_url
 
 print_requests.py --del-body parent,project_id,branch_id --sort --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.txt
 

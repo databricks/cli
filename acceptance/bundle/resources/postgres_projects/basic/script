@@ -18,11 +18,12 @@ trace $CLI bundle deploy
 
 # Direct mode already waits for the project to be READY during deployment
 # Get project details - exclude timestamps that vary
-trace retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | project_fields
+trace retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | tee LOG.project | project_fields
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
 
 trace $CLI bundle summary
 
-trace $CLI bundle open my_project
+trace $CLI bundle open my_project | tee LOG.open
 
 # Filter requests to only show postgres API operations (exclude workspace, telemetry, and operation polling)
 # Keep the original "$OUT_REQUESTS" for debugging

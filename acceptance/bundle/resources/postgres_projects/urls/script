@@ -17,6 +17,13 @@ title "pipelines deploy skips unavailable URLs but keeps other hints"
 trace $CLI pipelines deploy 2>&1 | contains.py "View your job job here: $DATABRICKS_HOST/jobs/" "!View your postgres_project project here:"
 read_id.py job > LOG.read_id
 
+retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" > LOG.project
+retry $CLI postgres get-branch "projects/test-pg-proj-${UNIQUE_NAME}/branches/main" > LOG.branch
+retry $CLI postgres get-project "projects/test-pg-second-${UNIQUE_NAME}" > LOG.second-project
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
+add_repl.py "$(jq -r .uid LOG.second-project)" SECOND_PROJECT_UID
+
 export BROWSER=echo_browser.py
 title "opening an unrelated job skips Postgres metadata"
 fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED
@@ -46,10 +53,13 @@ fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PE
 musterr trace $CLI bundle open project
 
 title "a later command retries the metadata lookup"
-retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" > LOG.project
-retry $CLI postgres get-branch "projects/test-pg-proj-${UNIQUE_NAME}/branches/main" > LOG.branch
-assert_workspace_urls.py build --add-replacements LOG.project LOG.branch > LOG.url-contract.json
 trace $CLI bundle summary
 trace $CLI bundle open project
 
 print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt
+
+title "summary bounds retryable metadata failures across projects"
+fault.py "GET /api/2.0/postgres/projects/*" 503 0 100000 TEMPORARILY_UNAVAILABLE
+trace $CLI bundle summary
+fault.py "GET /api/2.0/postgres/projects/*" 503 0 0 TEMPORARILY_UNAVAILABLE
+print_requests.py --unique --sort --get '//api/2.0/postgres' > out.requests.timeout.txt

@@ -24,6 +24,9 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  (not deployed)
+    second_project:
+      Name: Second workspace URL test
+      URL:  (not deployed)
 
 >>> [CLI] bundle open project
 Error: resource does not have a URL associated with it (has it been deployed?)
@@ -45,12 +48,14 @@ Created jobs.job
 Created postgres_branches.branch
 Created postgres_endpoints.endpoint
 Created postgres_projects.project
+Created postgres_projects.second_project
 Files: 0 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 Executing 'postdeploy' script
 Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
 
 View your job job here: [DATABRICKS_URL]/jobs/[JOB_ID]
+View your postgres_project second_project here: [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 === opening an unrelated job skips Postgres metadata
 
@@ -85,6 +90,9 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  (URL unavailable)
+    second_project:
+      Name: Second workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 === missing UID metadata does not fail summary
 
@@ -113,6 +121,9 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  (URL unavailable)
+    second_project:
+      Name: Second workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 === JSON summary keeps the deployment ID when URL lookup fails
 
@@ -151,6 +162,9 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+    second_project:
+      Name: Second workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 === selected endpoint reports its branch failure
 
@@ -189,10 +203,46 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+    second_project:
+      Name: Second workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 >>> [CLI] bundle open project
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+
+=== summary bounds retryable metadata failures across projects
+
+>>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+
+Warning: Cannot determine workspace URL for resources.postgres_projects.second_project: resolve project UID for "projects/test-pg-second-[UNIQUE_NAME]": failed in rate limiter: context deadline exceeded
+
+Name: postgres-project-urls-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  (URL unavailable)
+  Postgres endpoints:
+    endpoint:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      URL:  (URL unavailable)
+  Postgres projects:
+    project:
+      Name: Workspace URL test
+      URL:  (URL unavailable)
+    second_project:
+      Name: Second workspace URL test
+      URL:  (URL unavailable)
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -200,10 +250,12 @@ The following resources will be deleted:
   delete resources.postgres_branches.branch
   delete resources.postgres_endpoints.endpoint
   delete resources.postgres_projects.project
+  delete resources.postgres_projects.second_project
 
 This action will result in the deletion of the following Lakebase projects along with
 all their branches, databases, and endpoints. All data stored in them will be permanently lost:
   delete resources.postgres_projects.project
+  delete resources.postgres_projects.second_project
 
 This action will result in the deletion of the following Lakebase branches.
 All data stored in them will be permanently lost:
@@ -211,4 +263,4 @@ All data stored in them will be permanently lost:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 
-Destroy: 4 deleted
+Destroy: 5 deleted

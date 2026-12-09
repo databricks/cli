@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -108,6 +109,10 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 	newDiagnostic := diag.Warningf
 	if resourceKey != "" {
 		newDiagnostic = diag.Errorf
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
 	}
 	var diags diag.Diagnostics
 	// ResourceURL preserves cached ancestor error identity so each shared failure is reported once.
@@ -125,6 +130,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if target == nil {
 				continue
 			}
+			*target = ""
 			if id == "" {
 				continue
 			}

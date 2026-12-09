@@ -1,2 +1,0 @@
-branch_uid: br-steep-glade-g4nt6ufy
-endpoint_uid: ep-glade-g4nt6ufy

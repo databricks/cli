@@ -1,2 +1,0 @@
-title "Normalize a branch UID containing an endpoint prefix"
-trace cat input.uids.txt

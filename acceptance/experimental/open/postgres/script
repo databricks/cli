@@ -1,6 +1,7 @@
 $CLI postgres create-project project-slug --json @project.json > LOG.project
 $CLI postgres create-branch projects/project-slug branch-slug --ttl 3600s --json @branch.json > LOG.branch
-assert_workspace_urls.py build --add-replacements LOG.project LOG.branch > LOG.url-contract.json
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
 rm -f "$OUT_REQUESTS"
 
 title "Postgres API names resolve to UI UIDs"
@@ -14,6 +15,10 @@ trace $CLI experimental open --url postgres_snapshots projects/project-slug/snap
 
 title "snapshot whose source branch was deleted opens its project"
 trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/deleted-source
+
+title "Postgres Unity Catalog resources keep their UC names"
+trace $CLI experimental open --url postgres_catalogs sales
+trace $CLI experimental open --url postgres_synced_tables sales.reporting.orders
 
 title "UID lookup failures report an actionable error"
 fault.py "GET /api/2.0/postgres/projects/project-slug" 200 0 1
@@ -31,3 +36,6 @@ export BROWSER=echo_browser.py
 trace $CLI experimental open postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
 
 print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt
+
+title "help distinguishes Lakebase API names and snapshot source limitations"
+trace $CLI experimental open --help

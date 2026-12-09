@@ -1,9 +1,0 @@
-[[Repls]]
-Old = 'ep-[a-z0-9-]+'
-New = '[ENDPOINT_UID]'
-Order = 2
-
-[[Repls]]
-Old = 'br-[a-z0-9-]+'
-New = '[BRANCH_UID]'
-Order = 1

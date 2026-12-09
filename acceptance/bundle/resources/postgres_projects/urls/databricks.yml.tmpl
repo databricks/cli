@@ -18,6 +18,11 @@ resources:
       project_id: test-pg-proj-$UNIQUE_NAME
       display_name: Workspace URL test
       pg_version: 16
+      url: https://configured-url.test/not-a-postgres-url
+    second_project:
+      project_id: test-pg-second-$UNIQUE_NAME
+      display_name: Second workspace URL test
+      pg_version: 16
   postgres_branches:
     branch:
       parent: ${resources.postgres_projects.project.id}

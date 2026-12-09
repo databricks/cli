@@ -19,10 +19,6 @@ Resources:
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
 
->>> assert_workspace_urls.py check LOG.url-contract.json LOG.open database_url
-database_url: [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
-opened URL matches database_url
-
 >>> [CLI] bundle deployment unbind database1
 
 >>> [CLI] bundle summary

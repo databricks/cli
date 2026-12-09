@@ -50,7 +50,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "project_id": "test-pg-proj-[UNIQUE_NAME]",
     "synthetic_storage_size_bytes": 0
   },
-  "uid": "[UUID]"
+  "uid": "[PROJECT_UID]"
 }
 
 >>> [CLI] bundle summary
@@ -63,11 +63,11 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Postgres Project
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
 >>> [CLI] bundle open my_project
-Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]
-[DATABRICKS_URL]/lakebase/projects/[UUID]
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 
