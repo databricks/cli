@@ -239,14 +239,24 @@ against the fake after the first deploy.
 
 ### 2.6 Update semantics
 
-**Check.** Update replaces the whole resource with `update_mask: "*"` (AIP-134), or documents a
-closed list of updatable fields. Everything the user can set is either updatable or `IMMUTABLE`.
+**Check.** Update documents whether `update_mask: "*"` replaces or merges omitted fields
+(AIP-134), or documents a closed list of updatable fields. Everything the user can set is either
+updatable, including clearing optional values, or `IMMUTABLE`.
 
-**Verify.** The Update request has a `FieldMask`; the docs state whether `*` is accepted. Try it
-against a live workspace once; some services accept the mask and ignore fields anyway.
+**Verify.** The Update request has a `FieldMask`; the docs state whether `*` is accepted and how
+fields are cleared. Try an update and removal of an optional value against a live workspace;
+some services accept the mask but merge omitted values or ignore fields. Inspect the serialized
+SDK request as well as GET and the subsequent plan.
 
 **Verdicts.**
-- `*` works and every field is updatable or immutable: **NOTE**. The adapter sends `*`.
+- `*` replaces omitted writable fields and every field is updatable or immutable: **NOTE**. The
+  adapter sends `*`.
+- `*` is accepted but merges omitted fields: **NOTE** only when clearing is supported and the
+  adapter sends the API's clearing values explicitly, using the SDK's supported force-send or
+  null mechanism where needed. `secret.go` force-sends Comment so an empty string clears it.
+  Clear an optional value in the `lifecycle` test and require a clean subsequent plan. If the
+  SDK or backend cannot represent clearing an otherwise mutable field: **ASK** for supported
+  clearing semantics; mask acceptance alone does not pass this check.
 - A documented static field list: **NOTE**. The adapter sends that list, never a list derived from
   the plan.
 - `*` accepted only by an internal code path, or the public doc says it is unsupported: **ASK**
@@ -316,9 +326,11 @@ state): **ASK** for a documented completion contract; implement `IsGone` on the 
 `WaitAfterDelete` as the repo's existing resources do, and cover delete-then-recreate in the
 `lifecycle` test.
 
-`IsGone` participates in deletion waits and cleanup; normal planning still needs `DoRead` to
-report a missing object. For a readable terminal soft-delete state, follow the dashboard adapter:
-translate that state to `apierr.ErrNotFound` in `DoRead` so an out-of-band deletion plans a create.
+`IsGone` marks an object as already deleted during delete planning and confirms it is gone after
+a failed `DoDelete`. `WaitAfterDelete` performs deletion waits. Normal planning still needs
+`DoRead` to report a missing object. For a readable terminal soft-delete state, follow the
+dashboard adapter: translate that state to `apierr.ErrNotFound` in `DoRead` so an out-of-band
+deletion plans a create.
 
 ### 2.9 Read after create
 
@@ -361,10 +373,12 @@ now: **NOTE**, no override. It is not: **NOTE**, add it to `launchStageOverrides
 a one-line reason, regenerate, and confirm the Python package is gone. Fields with no `stage` while
 the API is in preview: **ASK** for the field annotation so the schema tags them.
 
-Do not add an override solely to repeat the API's stage. Its purpose is an intentional difference
-in bundle availability, as with Postgres. If upstream preview status should determine resource
-availability, trace the parser and PyDABs registration first: missing type-stage propagation is a
-generator gap, not evidence that the new resource needs its own permanent policy override.
+The chosen resource stage may match the API's stage: PostgresDataApi is explicitly private
+preview because its API is private preview. Keep that override when the resource should stay
+out of PyDABs; field labels alone do not prevent package publication. Record the intended bundle
+availability and verify the resource-level schema stage and Python registration separately.
+Automatic propagation of upstream type stages would require a generator change; it is not the
+current contract.
 
 ### 2.11 ETag
 

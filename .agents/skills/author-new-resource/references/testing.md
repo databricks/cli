@@ -98,8 +98,10 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
   before retaining a temporary bridge.
   Generic CRUD equality filters ignored fields; add a resource-specific deploy-then-plan case
   for the intended no-drift behavior, and exercise a local field change where applicable.
-- Update applies the mask the adapter sends (`*` means replace the writable fields and keep the
-  server-assigned ones).
+- Update applies the mask the adapter sends with that API's verified replacement or merge
+  semantics. Accepting `*` does not establish that omitted fields are cleared: `secret.go`
+  force-sends an empty comment because the backend merges. Model absent versus explicit clearing
+  values as the real request does, and preserve server-assigned fields.
 - If the API supports etag preconditions, Update rejects a supplied stale token before changing
   state. Incrementing etags without checking them cannot verify concurrent-edit protection.
 - Delete removes the object. A missing object returns 404 with a JSON body carrying `error_code`
@@ -130,13 +132,13 @@ Do not encode failure triggers in fixture data. Transport and response faults co
 set -o pipefail
 
 # every subtest for the resource, with its matrix variants
-go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -E -- '--- (PASS|SKIP|FAIL): '
+go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$' -v -count=1 2>&1 | grep -E -- '--- (PASS|SKIP|FAIL): '
 
 # the invariant suite actually selected your config
 go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 2>&1 | grep -F -- '--- PASS:' | grep -F 'INPUT_CONFIG=<singular>.yml.tmpl'
 
 # supported DMS legs pass; counts passing subtests, not log lines
-go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -v -count=1 2>&1 | grep -c -- '--- PASS.*DMS=true'
+go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$' -v -count=1 2>&1 | grep -c -- '--- PASS.*DMS=true'
 
 # materialized eligibility and matrix settings after inheritance (a subset; see below)
 cat acceptance/bundle/resources/<plural>/*/out.test.toml
@@ -146,6 +148,11 @@ A successful proof requires a zero pipeline exit status and a PASS line for the 
 filename. RUN, SKIP and FAIL lines do not prove execution passed; matching only the singular can
 select a sibling such as `secret_scope.yml.tmpl` for `secret`. `pipefail` also preserves a failing
 `go test` exit status even if another selected subtest passed.
+
+Keep the resource segment anchored: each slash-separated `-run` segment is an unanchored Go
+regexp. `models` also selects `registered_models`; `^models$` selects only the intended resource.
+A sibling's DMS passes cannot prove your resource's leg ran, and a broad `-update` rewrites its
+goldens too.
 
 For a deliberate DMS exclusion, retain the reason in the inherited `test.toml`'s
 `EnvMatrixExclude` entry and record the actual selected variant results. The DMS count command
@@ -174,8 +181,8 @@ their actual PASS lines. The merge queue ignores these commit-message selectors.
 ## 5. Regenerating goldens
 
 ```bash
-go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -update -count=1
-go test ./acceptance -run 'TestAccept/bundle/resources/<plural>' -count=1
+go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$' -update -count=1
+go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$' -count=1
 ```
 
 Run without `-update` afterwards and require a clean pass. Before `-update`, variants sharing an
@@ -196,7 +203,7 @@ Use the named-test procedure in section 4 if PR selection does not include the i
 To run it before the PR opens, when you have access:
 
 ```bash
-deco env run -i -n aws-prod-ucws -- go test ./acceptance -run 'TestAccept/bundle/resources/<plural>/lifecycle' -v -count=1
+deco env run -i -n aws-prod-ucws -- go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$/^lifecycle$' -v -count=1
 ```
 
 If the test cannot run on one cloud, narrow it with `CloudEnvs` in its `test.toml` and say why in a

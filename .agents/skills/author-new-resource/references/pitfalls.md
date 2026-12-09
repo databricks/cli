@@ -18,13 +18,14 @@ Preserve the existing `MaterializedFeatureMemberKey` and cluster `libraryKey` ex
 in the [engine contract](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices);
 they are not onboarding precedents.
 
-**`OverrideChangeDesc` in a new resource.** It exists for the rare case the yml rules cannot
-express. In a new resource it almost always means one of: the key problem above, an update endpoint
-that supports only part of the resource, or a rule that belongs in the proto. Each of those is an API
-conversation. If you still need it, explain why YAML alone cannot express the behavior and name
-the replaced rule when one exists. Follow the engine contract's
-[documented comparison exceptions](../../../../bundle/direct/dresources/README.md#overridechangedesc)
-for etags and redacted inputs with readable effective values.
+**`OverrideChangeDesc` in a new resource.** Use it as a last resort when YAML cannot express
+the needed logic, following the [engine contract](../../../../bundle/direct/dresources/README.md#overridechangedesc).
+First check for an API shape or annotation gap, such as the key problem above, an update endpoint
+that cannot apply mutable fields, or a rule that belongs in the proto. Raise those upstream before
+writing an override. Other behavior can need an override too: `registered_model.go` distinguishes
+an omitted aliases section from an explicitly empty one. Explain why YAML cannot express the
+behavior and name the replaced rule when one exists. The contract's etag and redacted-input
+comparisons are examples of that decision.
 Preserve the existing materialization-set override described in the engine contract's
 [partial-update](../../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update)
 and [keyed-slice](../../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices) sections.
@@ -75,7 +76,8 @@ specific error would add useful context.
 hides real drift. Put the remap in `DoRead` and make the field part of the remote type.
 
 **A custom update mask.** Send `*` when the API supports it, otherwise a static list with a comment.
-Never derive the mask from the planned changes.
+Never derive the mask from the planned changes. Acceptance of `*` does not prove omitted fields
+are cleared; verify merge behavior and explicit clearing as readiness check 2.6 requires.
 
 ## Fake server
 

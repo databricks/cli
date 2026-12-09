@@ -86,9 +86,9 @@ description does not repeat them):
      from the create response and polls in `WaitAfterCreate`).
    If one of these does not exist at your base commit, choose another applicable resource that
    follows the phase 2 contract: wait hooks when possible, a static or `*` mask, and a focused fake.
-   Prefer YAML classification; use the
-   [documented override exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc)
-   only where applicable.
+   Prefer YAML classification; follow the
+   [OverrideChangeDesc contract](../../../bundle/direct/dresources/README.md#overridechangedesc)
+   when YAML cannot express the needed logic.
    Never copy an adapter because it is recent; copy it because its shape fits.
    These are precedents for the named parts, not exceptions to the contract. The instance-pool
    config embeds a create request rather than the GET message and uses `RemapState`; choose the
@@ -134,16 +134,19 @@ Rules that review enforces on the adapter:
   a create-time lookup, or a justified `createRecoveryOptOut` entry when neither is possible.
   Recovery can perform extra reads and retries; do not replace it with an unconditional retry.
 - Asynchronous waits go in `WaitAfterCreate`, `WaitAfterUpdate`, `WaitAfterDelete`, so state is
-  persisted before polling.
+  persisted before polling. When create-wait work changes what persisted state should claim,
+  implement `StateBeforeWait` as the README's async section describes.
 - `RemapState` is a field copy; any remapping lives in `DoRead`.
 - No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return a
   nonempty id from the response or operation metadata, or the stable client-chosen identity when
   the API returns no body (secret scopes). The framework rejects an empty id before saving state;
   add an adapter check only if a more specific error would add useful context.
-- Prefer YAML classification. Use `OverrideChangeDesc` only for the
-  [documented exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc);
-  for any other override, go back to phase 0.
-- Update mask `*` when the API accepts it, otherwise a static list with a comment.
+- Prefer YAML classification. Use `OverrideChangeDesc` as a last resort when YAML cannot express
+  the needed logic, following the [engine contract](../../../bundle/direct/dresources/README.md#overridechangedesc).
+  Its comment explains why and names any replaced rule. If the need comes from an API shape or
+  annotation gap, go back to phase 0 before writing the override.
+- Update mask `*` when the API accepts it, otherwise a static list with a comment. Verify whether
+  omitted fields are replaced or merged and how to clear them, following readiness check 2.6.
 - Write-only secrets need `sensitive_fields` in the resource YAML as well as `INPUT_ONLY`.
   The annotation controls diffing, not plan/state redaction. Follow `configs/secrets.yml` for
   redaction and `secret.go` for comparing a redacted input with its readable effective value,

@@ -104,11 +104,11 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   references. `PrepareInputConfig` and `PrepareState` must preserve reference-bearing indices;
   paths extracted from original config are later resolved in state. Positional comparison assumes
   GET preserves order; resolve a reordered reference-bearing list's comparison/API shape explicitly.
-- `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
-  and names the replaced rule when one exists. Check the engine contract's
-  [documented comparison and maintenance exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc).
-  Preserve the existing materialization-set behavior during maintenance. Other new overrides need
-  the API-readiness discussion.
+- `OverrideChangeDesc`: present? Use it as a last resort when YAML cannot express the needed
+  logic, following the [engine contract](../../../bundle/direct/dresources/README.md#overridechangedesc).
+  Each branch explains why and names the replaced rule when one exists. Raise actual API shape
+  or annotation gaps in the readiness discussion; the documented comparisons are examples, not
+  an exhaustive allowlist. Preserve the existing materialization-set behavior during maintenance.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
   the annotation the proto lacks. For a non-echoed setting, distinguish automatic suppression when
@@ -124,8 +124,9 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   [`materialization_set` exception](../../../bundle/direct/dresources/README.md#no-update-or-a-partial-update).
   For both `*` and enumerated masks, verify the API accepts every path
   sent and the intended fields actually change: cite the API docs, server mask validation, or a
-  cloud update. A static list is not proof of backend support. Missing evidence is a question,
-  not a pass.
+  cloud update. If `*` merges omitted fields, verify the adapter serializes the API's explicit
+  clearing values and the lifecycle test clears one then plans cleanly. A static list or accepted
+  mask is not proof of replacement or clearing. Missing evidence is a question, not a pass.
 - Every ignore rule, hand-written or generated: what does ignoring this field cost the user, and
   how do they restore intended state if it drifts? An `ignore_remote_changes` on a field the user
   sets, or an `ignore_local_changes` anywhere, needs that answer in a comment.
@@ -144,7 +145,9 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   differently (approvals, presets, URL, fix-ups) and ask whether each difference is intended.
 - Long-running calls: id returned before polling, polling in the wait hooks; inline waits carry a
   comment that explains why the hook does not fit. An operation may be polled in a hook only when
-  its name can be reconstructed from the hook inputs; operation names are not persisted.
+  its name can be reconstructed from the hook inputs; operation names are not persisted. If
+  `WaitAfterCreate` does work reflected in state, check that `StateBeforeWait` leaves that work
+  unrecorded until it succeeds, following the README's async section.
 - Composed identity under a renameable UC parent: `parent_id_fields`, `IDFromState`, and
   `DoUpdateWithID` must support following the parent's rename, separately from an explicit move.
   Check construction too: without an override, `DoUpdateWithID` requires genuine
@@ -267,9 +270,10 @@ resource-level `x-databricks-launch-stage` comes only from `launchStageOverrides
 its fields' stages, like every non-Postgres resource today. Whether that is intended is a question
 to the author, not an upstream ask.
 
-Check the reason for a launch-stage override: repeating the API's field stage alone does not
-justify a separate bundle availability policy. Trace field labels, the resource type's stage, and
-PyDABs registration separately. Likewise, a planner ignore rule does not hide an input from schema;
+Check that the chosen resource stage matches intended bundle and PyDABs availability. An override
+may intentionally match the API's stage, as PostgresDataApi's private-preview override does; removing
+it would publish the Python package. Trace field labels, the resource type's stage, and PyDABs
+registration separately. Likewise, a planner ignore rule does not hide an input from schema;
 read the proto's `IDENTIFIER` annotation and `annotation.Descriptor.OutputOnly` before asking for
 an API annotation change or another schema transform. The local schema annotation
 `x-databricks-field-behaviors_output_only` already supports hiding a field from authored input.
@@ -314,7 +318,7 @@ a size or pattern alone does not establish a problem.
 | Seen in the diff | Means |
 |---|---|
 | New `KeyedSlices` key assembled from several fields or a non-field name | Ask the API for a key field; preserve the existing materialization-set and cluster-library exceptions when maintaining them |
-| `OverrideChangeDesc` in a new resource outside the [documented exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc) | Inspect for a missing yml rule or API annotation, or an unsupported API shape |
+| `OverrideChangeDesc` in a new resource | Inspect why YAML cannot express the behavior; raise actual API shape or annotation gaps upstream, following the [engine contract](../../../bundle/direct/dresources/README.md#overridechangedesc) |
 | New `DoUpdate` leaves mutable config fields without update or recreate behavior, or only removes members | Ask for supported update semantics and classification; a static partial mask with immutable remaining fields is valid, and materialization-set's existing removal-only behavior is an exception |
 | Hand-written `recreate_on_changes` or `ignore_remote_changes` without a comment and upstream ask | Annotation missing in the proto |
 | A mirror config struct rather than the embedded SDK type | Schema drifts from the API |
