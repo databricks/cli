@@ -1106,7 +1106,7 @@ func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
 
 	ctx := context.WithValue(cmdio.MockDiscard(t.Context()), funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
 	ctx = context.WithValue(ctx, telemetryAuthKey{}, &root.TelemetryAuth{})
-	require.NoError(t, runUpdate(ctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true}))
+	require.NoError(t, runUpdate(ctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}))
 	require.Len(t, *calls, 1)
 	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
 }

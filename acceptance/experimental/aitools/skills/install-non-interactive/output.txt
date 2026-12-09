@@ -86,6 +86,9 @@ Expected location: [TEST_TMP_DIR]/home/.databricks/aitools/skills/
 
 Global skills are installed. Run with --scope=global to update those.
 
+>>> musterr [CLI] aitools install --scope=project
+Error: cannot use --scope=project in the home directory because it shares the global skills directory; use --scope=global or run from a project directory
+
 === nothing can be set up: the run fails instead of exiting 0
 
 >>> musterr [CLI] aitools install --scope=project

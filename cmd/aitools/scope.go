@@ -70,6 +70,23 @@ func resolveScopeWithPrompt(ctx context.Context, interactive bool) (string, erro
 	return installer.ScopeGlobal, nil
 }
 
+func isHomeScopeCollision(ctx context.Context) (bool, error) {
+	homeDir, err := env.UserHomeDir(ctx)
+	if err != nil {
+		return false, err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return false, err
+	}
+	if mcp.SamePath(cwd, homeDir) {
+		return true, nil
+	}
+	globalPath := filepath.Join(homeDir, ".databricks", "aitools", "skills")
+	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
+	return sameTargetPath(globalPath, projectPath), nil
+}
+
 func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 	homeDir, err := env.UserHomeDir(ctx)
 	if err != nil {

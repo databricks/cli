@@ -869,6 +869,24 @@ func TestDefaultPromptScopeSelectionFromSymlinkedDatabricksDirReturnsGlobal(t *t
 	assert.Equal(t, installer.ScopeGlobal, scope)
 }
 
+func TestDefaultPromptScopeSelectionFromSymlinkedAitoolsDirReturnsGlobal(t *testing.T) {
+	home := t.TempDir()
+	globalAitools := filepath.Join(home, ".databricks", "aitools")
+	require.NoError(t, os.MkdirAll(globalAitools, 0o755))
+
+	other := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(other, ".databricks"), 0o755))
+	if err := os.Symlink(globalAitools, filepath.Join(other, ".databricks", "aitools")); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	t.Chdir(other)
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	scope, err := defaultPromptScopeSelection(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
 func TestDefaultPromptScopeSelectionFromSubdirOfHomePrompts(t *testing.T) {
 	home := t.TempDir()
 	sub := filepath.Join(home, "repo")

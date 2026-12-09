@@ -112,6 +112,7 @@ title "running from HOME treats the global install as global-only"
 cd "${USERPROFILE:-$HOME}"
 trace $CLI aitools update --force
 trace musterr $CLI aitools update --scope=project
+trace musterr $CLI aitools install --scope=project
 cd "$testdir"
 
 title "nothing can be set up: the run fails instead of exiting 0"
