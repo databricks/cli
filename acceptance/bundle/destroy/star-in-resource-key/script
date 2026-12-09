@@ -1,0 +1,15 @@
+state_file=".databricks/bundle/default/resources.json"
+
+# Keys containing "*" can't be deployed anymore, so deploy under plain keys and
+# rename them in config and state, like a bundle deployed with an earlier CLI.
+trace $CLI bundle deploy
+jq '.state |= with_entries(.key |= sub("_job$"; "*job"))' "$state_file" > state.tmp && mv state.tmp "$state_file"
+update_file.py databricks.yml foo_job 'foo*job'
+update_file.py databricks.yml bar_job 'bar*job'
+
+title "Deploy rejects the keys"
+musterr trace $CLI bundle deploy
+
+title "Unbind and destroy only warn"
+trace $CLI bundle deployment unbind 'foo*job'
+trace $CLI bundle destroy --auto-approve
