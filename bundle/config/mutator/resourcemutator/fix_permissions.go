@@ -84,15 +84,16 @@ func readUser(v dyn.Value) string {
 }
 
 func readPrincipal(v dyn.Value) string {
-	value, _ := dyn.GetValue(v, "user_name").AsString()
-	if value != "" {
-		return "user_name:" + value
+	user, _ := dyn.GetValue(v, "user_name").AsString()
+	sp, _ := dyn.GetValue(v, "service_principal_name").AsString()
+	user, sp = iamutil.NormalizePrincipal(user, sp)
+	if user != "" {
+		return "user_name:" + user
 	}
-	value, _ = dyn.GetValue(v, "service_principal_name").AsString()
-	if value != "" {
-		return "service_principal_name:" + value
+	if sp != "" {
+		return "service_principal_name:" + sp
 	}
-	value, _ = dyn.GetValue(v, "group_name").AsString()
+	value, _ := dyn.GetValue(v, "group_name").AsString()
 	if value != "" {
 		return "group_name:" + value
 	}
@@ -183,9 +184,14 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 	var newPermissions []dyn.Value
 
 	for _, principal := range principals {
-		permission := createPermissionFromPrincipal(principal, levelPerPrincipal[principal])
+		original := maxPermission[principal]
+		level := levelPerPrincipal[principal]
+		if user, _ := dyn.GetValue(original, "user_name").AsString(); iamutil.IsServicePrincipalName(user) {
+			principal = "user_name:" + user
+		}
+		permission := createPermissionFromPrincipal(principal, level)
 		// Keep the entry that sets the level as is: its source location lets config-remote-sync write it back.
-		if original := maxPermission[principal]; reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
+		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
 			permission = original
 		}
 		newPermissions = append(newPermissions, permission)

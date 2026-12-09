@@ -48,3 +48,35 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	assert.Equal(t, managerLoc, permissions[1].Locations())
 	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
 }
+
+func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	tests := []struct {
+		name, lowerKey, higherKey string
+	}{
+		{
+			name:      "service principal has higher level",
+			lowerKey:  "user_name",
+			higherKey: "service_principal_name",
+		},
+		{
+			name:      "user name has higher level",
+			lowerKey:  "service_principal_name",
+			higherKey: "user_name",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), tc.lowerKey: dyn.V(principal)}, []diag.Location{{File: "lower.yml", Line: 1}})
+			higherLoc := []diag.Location{{File: "higher.yml", Line: 2}}
+			higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.higherKey: dyn.V(principal)}, higherLoc)
+			result, err := useMaximumLevel(dyn.V([]dyn.Value{lower, higher}), "jobs")
+			require.NoError(t, err)
+			permissions := result.MustSequence()
+			require.Len(t, permissions, 1)
+			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
+			assert.Equal(t, principal, permissions[0].Get(tc.higherKey).MustString())
+			assert.Equal(t, higherLoc, permissions[0].Locations())
+		})
+	}
+}
