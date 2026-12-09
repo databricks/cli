@@ -240,20 +240,26 @@ func checkRecipeDestination(destRoot, dir string) error {
 // pendingRecipe is a resolved and checked recipe, written once the skill
 // install succeeded.
 type pendingRecipe struct {
-	archive  *cookbookArchive
-	name     string
-	dir      string
-	destRoot string
+	archive *cookbookArchive
+	name    string
+	dir     string
+	// support holds the paths outside dir that the recipe's code_source
+	// packages; unchanged holds those of them that destRoot already has.
+	support   map[string]bool
+	unchanged map[string]bool
+	destRoot  string
+	// created lists the files and outermost directories this command made, in
+	// order, so a failed write can remove them.
+	created []string
 }
 
-// write writes the recipe's files under destRoot. On failure it removes the
-// directories it created, so a retry does not stop at an existing destination.
+// write writes the recipe's files under destRoot. On failure it removes what it
+// created, so a retry does not stop at an existing destination.
 func (r *pendingRecipe) write() error {
-	created := firstMissingDir(r.destRoot, r.dir)
 	err := r.extract()
 	if err != nil {
-		if created != "" {
-			_ = os.RemoveAll(created)
+		for _, p := range slices.Backward(r.created) {
+			_ = os.RemoveAll(p)
 		}
 		return fmt.Errorf("failed to write recipe %q: %w", r.name, err)
 	}
@@ -261,19 +267,17 @@ func (r *pendingRecipe) write() error {
 }
 
 func (r *pendingRecipe) extract() error {
-	target := filepath.Join(r.destRoot, filepath.FromSlash(r.dir))
-	if err := os.MkdirAll(target, 0o755); err != nil {
+	if err := r.mkdirAll(r.dir); err != nil {
 		return err
 	}
 	return walkCookbookArchive(r.archive.data, func(entry cookbookEntry, content io.Reader) error {
-		if !isInRecipe(entry.path, r.dir) {
+		if !isInRecipe(entry.path, r.dir) && (!r.support[entry.path] || r.unchanged[entry.path]) {
 			return nil
 		}
-		dest := filepath.Join(r.destRoot, filepath.FromSlash(entry.path))
 		if entry.typeflag == tar.TypeDir {
-			return os.MkdirAll(dest, 0o755)
+			return r.mkdirAll(entry.path)
 		}
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		if err := r.mkdirAll(path.Dir(entry.path)); err != nil {
 			return err
 		}
 		// Only the executable bit is kept; Windows ignores it.
@@ -281,13 +285,27 @@ func (r *pendingRecipe) extract() error {
 		if entry.mode&0o111 != 0 {
 			perm = 0o755
 		}
+		dest := filepath.Join(r.destRoot, filepath.FromSlash(entry.path))
 		f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 		if err != nil {
 			return err
 		}
+		r.created = append(r.created, dest)
 		_, err = io.Copy(f, content)
 		return errors.Join(err, f.Close())
 	})
+}
+
+// mkdirAll creates the slash-separated dir below destRoot and records the
+// outermost directory it had to create.
+func (r *pendingRecipe) mkdirAll(dir string) error {
+	if dir == "." {
+		return nil
+	}
+	if created := firstMissingDir(r.destRoot, dir); created != "" {
+		r.created = append(r.created, created)
+	}
+	return os.MkdirAll(filepath.Join(r.destRoot, filepath.FromSlash(dir)), 0o755)
 }
 
 // firstMissingDir returns the outermost directory of dir below destRoot that

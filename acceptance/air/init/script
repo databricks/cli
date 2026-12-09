@@ -1,8 +1,8 @@
 # A tarball on disk stands in for GitHub's archive of the cookbook: the test
 # server's stubs serve text, not a gzipped tarball. init runs in work/, so the
-# path is relative to it. It is built before HOME moves, so Go keeps its own
-# caches.
-go run ./cookbook/main.go cookbook.tar.gz
+# path is relative to it. GOFIPS140=off keeps the build from downloading the
+# FIPS module the harness selects, whose read-only files no cleanup can remove.
+GOFIPS140=off go run ./cookbook/main.go cookbook.tar.gz
 export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../cookbook.tar.gz
 
 # Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
@@ -51,7 +51,8 @@ list_hint_markers() {
 }
 
 # CLAUDECODE makes the CLI hint other commands; with a session id the hint also
-# writes its throttle marker to the cache. Turning auto-install off would also
+# writes its throttle marker to the cache. The SDK detects the agent once per
+# process, so with -inprocess this test must run in a process of its own. Turning auto-install off would also
 # silence the hint, so it is unset here.
 unset_ci_env
 (
@@ -83,6 +84,10 @@ list_files language-models
 
 title "an explicit profile is repeated in the printed command"
 trace $CLI air init --recipe getting-started/ray/data -p my-profile
+list_files getting-started/ray
+
+title "a second recipe of the group shares the bootstrap script it already has"
+trace $CLI air init --recipe train
 list_files getting-started/ray
 
 title "an existing destination is not touched"

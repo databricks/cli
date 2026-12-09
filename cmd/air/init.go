@@ -75,7 +75,8 @@ and print a command to run it.`,
 }
 
 // prepareRecipe downloads the cookbook and checks that recipe resolves to a
-// directory that can be written under destRoot.
+// directory that can be written under destRoot, together with the files outside
+// it that its code_source packages.
 func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe, error) {
 	ctx := cmd.Context()
 	cmdio.LogString(ctx, fmt.Sprintf("Downloading recipe %q...", recipe))
@@ -97,7 +98,22 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	if err := checkRecipeDestination(destRoot, dir); err != nil {
 		return nil, err
 	}
-	return &pendingRecipe{archive: archive, name: recipe, dir: dir, destRoot: destRoot}, nil
+	support, err := archive.recipeSupportPaths(recipe, dir)
+	if err != nil {
+		return nil, err
+	}
+	unchanged, err := checkSupportDestinations(destRoot, archive, support)
+	if err != nil {
+		return nil, err
+	}
+	return &pendingRecipe{
+		archive:   archive,
+		name:      recipe,
+		dir:       dir,
+		support:   support,
+		unchanged: unchanged,
+		destRoot:  destRoot,
+	}, nil
 }
 
 // runSkillInstaller runs `databricks aitools install` for the

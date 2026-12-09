@@ -6,11 +6,13 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -545,6 +547,193 @@ func TestInitWriteFailureRemovesCreatedDirectories(t *testing.T) {
 	assert.True(t, strings.HasPrefix(run.err.Error(), `failed to write recipe "sft": `), run.err.Error())
 	assert.Empty(t, run.stdout)
 	entries, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func rayWorkload(includes ...string) string {
+	var workload strings.Builder
+	workload.WriteString("code_source:\n  root_path: ..\n")
+	if len(includes) > 0 {
+		workload.WriteString("  include_paths:\n")
+		for _, p := range includes {
+			workload.WriteString("    - " + p + "\n")
+		}
+	}
+	workload.WriteString("command: bash ray_bootstrap.sh\n")
+	return workload.String()
+}
+
+// rayCookbook has two recipes that package a bootstrap script from their
+// parent directory, as the cookbook's getting-started/ray recipes do.
+func rayCookbook(t *testing.T, entries ...testTarEntry) []byte {
+	return rayCookbookWithData(t, rayWorkload("ray_bootstrap.sh", "data"), entries...)
+}
+
+// rayCookbookWithData is rayCookbook with dataWorkload as the data recipe's
+// workload.yaml.
+func rayCookbookWithData(t *testing.T, dataWorkload string, entries ...testTarEntry) []byte {
+	base := []testTarEntry{
+		tarDir("getting-started"),
+		tarDir("getting-started/ray"),
+		{name: "getting-started/ray/ray_bootstrap.sh", typeflag: tar.TypeReg, mode: 0o755, body: "#!/bin/sh\n"},
+		tarFile("getting-started/ray/README.md", "Ray\n"),
+		tarDir("getting-started/ray/data"),
+		tarFile("getting-started/ray/data/workload.yaml", dataWorkload),
+		tarFile("getting-started/ray/data/hello.py", "print('data')\n"),
+		tarDir("getting-started/ray/train"),
+		tarFile("getting-started/ray/train/workload.yaml", rayWorkload("ray_bootstrap.sh", "train")),
+		tarFile("getting-started/ray/train/train.py", "print('train')\n"),
+		tarFile("language-models/sft/workload.yaml", "code_source:\n  root_path: .\n"),
+	}
+	return buildCookbookTarball(t, append(base, entries...)...)
+}
+
+func TestRecipeSupportPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		workload string
+		want     []string
+	}{
+		{"include outside the recipe", rayWorkload("ray_bootstrap.sh", "data"), []string{"getting-started/ray/ray_bootstrap.sh"}},
+		{"project_root prefix", "code_source:\n  root_path: project_root/..\n  include_paths: [ray_bootstrap.sh]\n", []string{"getting-started/ray/ray_bootstrap.sh"}},
+		{"legacy snapshot block", "code_source:\n  snapshot:\n    root_path: ..\n    include_paths: [ray_bootstrap.sh]\n", []string{"getting-started/ray/ray_bootstrap.sh"}},
+		{"whole root without include_paths", rayWorkload(), []string{
+			"getting-started/ray",
+			"getting-started/ray/README.md",
+			"getting-started/ray/ray_bootstrap.sh",
+			"getting-started/ray/train",
+			"getting-started/ray/train/train.py",
+			"getting-started/ray/train/workload.yaml",
+		}},
+		{"a pattern selects the whole root", rayWorkload("'*.sh'"), []string{
+			"getting-started/ray",
+			"getting-started/ray/README.md",
+			"getting-started/ray/ray_bootstrap.sh",
+			"getting-started/ray/train",
+			"getting-started/ray/train/train.py",
+			"getting-started/ray/train/workload.yaml",
+		}},
+		{"root inside the recipe", "code_source:\n  root_path: .\n", nil},
+		{"no code_source", "command: python hello.py\n", nil},
+		{"malformed yaml", "code_source: [\n", nil},
+		// air run rejects these itself; the recipe is copied on its own.
+		{"include with traversal", "code_source:\n  root_path: ..\n  include_paths: [../x]\n", nil},
+		{"environment variable root", "code_source:\n  root_path: $HOME/ray\n", nil},
+		{"absolute root", "code_source:\n  root_path: /ray\n", nil},
+		{"home root", "code_source:\n  root_path: ~/ray\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			archive := readTestArchive(t, rayCookbookWithData(t, tc.workload))
+			got, err := archive.recipeSupportPaths("data", "getting-started/ray/data")
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.want, slices.Collect(maps.Keys(got)))
+		})
+	}
+}
+
+func TestRecipeSupportPathsRejectsUnsafeEntries(t *testing.T) {
+	t.Run("root above the cookbook", func(t *testing.T) {
+		archive := readTestArchive(t, buildCookbookTarball(t,
+			tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ../../..\n"),
+		))
+		_, err := archive.recipeSupportPaths("sft", "group/sft")
+		assert.EqualError(t, err, `recipe "sft" contains unsupported links or special files`)
+	})
+	t.Run("symlink in an include", func(t *testing.T) {
+		archive := readTestArchive(t, buildCookbookTarball(t,
+			tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n  include_paths: [shared, sft]\n"),
+			testTarEntry{name: "group/shared", typeflag: tar.TypeSymlink, linkname: "/etc"},
+		))
+		_, err := archive.recipeSupportPaths("sft", "group/sft")
+		assert.EqualError(t, err, `recipe "sft" contains unsupported links or special files`)
+	})
+	t.Run("traversal below the root", func(t *testing.T) {
+		archive := readTestArchive(t, buildCookbookTarball(t,
+			tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n"),
+			tarFile("group/../escape.txt", "x"),
+		))
+		_, err := archive.recipeSupportPaths("sft", "group/sft")
+		assert.EqualError(t, err, `recipe "sft" contains unsupported links or special files`)
+	})
+}
+
+func TestInitCopiesSupportFiles(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
+	stubSkillInstaller(t, nil)
+
+	run := runInit(t, initContext(t, url), "--recipe", "data")
+	require.NoError(t, run.err)
+	assert.Contains(t, run.stdout, "Recipe downloaded to getting-started/ray/data\nRun the recipe:\n  databricks air run --file getting-started/ray/data/workload.yaml\n")
+	assert.FileExists(t, filepath.Join("getting-started", "ray", "data", "hello.py"))
+	assert.FileExists(t, filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
+	assert.NoFileExists(t, filepath.Join("getting-started", "ray", "README.md"))
+	assert.NoDirExists(t, filepath.Join("getting-started", "ray", "train"))
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
+		require.NoError(t, err)
+		assert.NotZero(t, info.Mode().Perm()&0o100)
+	}
+}
+
+func TestInitCopiesWholeRootWithoutIncludePaths(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbookWithData(t, rayWorkload()))
+	stubSkillInstaller(t, nil)
+
+	run := runInit(t, initContext(t, url), "--recipe", "data")
+	require.NoError(t, run.err)
+	assert.FileExists(t, filepath.Join("getting-started", "ray", "README.md"))
+	assert.FileExists(t, filepath.Join("getting-started", "ray", "train", "train.py"))
+	assert.NoDirExists(t, "language-models")
+}
+
+func TestInitSharesIdenticalSupportFiles(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+
+	require.NoError(t, runInit(t, ctx, "--recipe", "data").err)
+	run := runInit(t, ctx, "--recipe", "train")
+	require.NoError(t, run.err)
+	assert.Equal(t, 2, *calls)
+	assert.FileExists(t, filepath.Join("getting-started", "ray", "train", "train.py"))
+	data, err := os.ReadFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
+	require.NoError(t, err)
+	assert.Equal(t, "#!/bin/sh\n", string(data))
+}
+
+func TestInitDifferingSupportFileFailsBeforeInstall(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
+	calls := stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+	require.NoError(t, os.MkdirAll(filepath.Join("getting-started", "ray"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"), []byte("mine\n"), 0o644))
+
+	run := runInit(t, ctx, "--recipe", "data")
+	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray/ray_bootstrap.sh")
+	assert.Zero(t, *calls)
+	assert.NoDirExists(t, filepath.Join("getting-started", "ray", "data"))
+	data, err := os.ReadFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
+	require.NoError(t, err)
+	assert.Equal(t, "mine\n", string(data))
+}
+
+func TestInitWriteFailureRemovesSupportFiles(t *testing.T) {
+	// The recipe's second workload.yaml cannot be created, after the support
+	// file outside it was written.
+	url, _ := serveCookbook(t, http.StatusOK, buildCookbookTarball(t,
+		tarFile("group/bootstrap.sh", "#!/bin/sh\n"),
+		tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n  include_paths: [bootstrap.sh, sft]\n"),
+		tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n  include_paths: [bootstrap.sh, sft]\n"),
+	))
+	stubSkillInstaller(t, nil)
+	ctx := initContext(t, url)
+	// The group directory exists, so the support file must be removed itself.
+	require.NoError(t, os.Mkdir("group", 0o755))
+
+	run := runInit(t, ctx, "--recipe", "sft")
+	require.Error(t, run.err)
+	entries, err := os.ReadDir("group")
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }

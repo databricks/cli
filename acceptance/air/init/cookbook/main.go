@@ -13,17 +13,30 @@ import (
 
 const topDir = "ai-runtime-cookbook-main"
 
+// The getting-started/ray recipes package a bootstrap script from their parent
+// directory, as the cookbook's do.
 var files = map[string]string{
 	"README.md": "# AI Runtime Cookbook\n",
-	"language-models/sft-small/workload.yaml": "command: bash run.sh\n",
+	"language-models/sft-small/workload.yaml": "code_source:\n  root_path: .\ncommand: bash run.sh\n",
 	"language-models/sft-small/train.py":      "print('training')\n",
 	"language-models/sft-small/run.sh":        "#!/bin/sh\npython train.py\n",
 	"getting-started/ray/README.md":           "# Ray\n",
-	"getting-started/ray/data/workload.yaml":  "command: python data.py\n",
+	"getting-started/ray/ray_bootstrap.sh":    "#!/bin/sh\npython \"$RAY_ENTRYPOINT\"\n",
+	"getting-started/ray/data/workload.yaml":  rayWorkload("data"),
 	"getting-started/ray/data/data.py":        "print('data')\n",
+	"getting-started/ray/train/workload.yaml": rayWorkload("train"),
+	"getting-started/ray/train/train.py":      "print('train')\n",
 }
 
-var executable = map[string]bool{"language-models/sft-small/run.sh": true}
+var executable = map[string]bool{
+	"language-models/sft-small/run.sh":     true,
+	"getting-started/ray/ray_bootstrap.sh": true,
+}
+
+func rayWorkload(dir string) string {
+	return "code_source:\n  root_path: ..\n  include_paths:\n    - ray_bootstrap.sh\n    - " + dir + "\n" +
+		"command: RAY_ENTRYPOINT=" + dir + "/" + dir + ".py bash ray_bootstrap.sh\n"
+}
 
 func main() {
 	if len(os.Args) != 2 {
