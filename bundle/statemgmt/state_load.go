@@ -67,21 +67,10 @@ func applyState(ctx context.Context, b *bundle.Bundle, state ExportedResourcesMa
 	}
 
 	// Load each postgres project's uid (for the URL only).
-	for resourceKey, rstate := range state {
-		if !strings.HasPrefix(resourceKey, "resources.postgres_projects.") || rstate.Uid == "" {
-			continue
+	for name, pconfig := range b.Config.Resources.PostgresProjects {
+		if rstate, ok := state["resources.postgres_projects."+name]; ok {
+			pconfig.Uid = rstate.Uid
 		}
-		parts := strings.Split(resourceKey, ".")
-		if len(parts) != 3 {
-			continue
-		}
-
-		// A project in state but not config was deleted; skip it.
-		pconfig, ok := b.Config.Resources.PostgresProjects[parts[2]]
-		if !ok {
-			continue
-		}
-		pconfig.Uid = rstate.Uid
 	}
 
 	// Merge dashboard etags into configuration.
