@@ -354,13 +354,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			fakeAgentDir, err = buildFakeAgentCLIs(buildDir)
 			return err
 		})
-	}
-	// ptytest drives the programs of the terminal tests (see acceptance/README.md).
-	var ptytestDir string
-	if !skipToolBuilds {
-		setup.Go(func() (err error) {
-			ptytestDir, err = buildPtytest(buildDir)
-			return err
+		// ptytest drives the programs of the terminal tests (see acceptance/README.md).
+		setup.Go(func() error {
+			return buildPtytest(buildDir)
 		})
 	}
 
@@ -469,17 +465,15 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	paths := []string{
 		// Make helper scripts available
 		filepath.Join(cwd, "bin"),
-	}
-	// An empty ptytestDir would put the working directory on PATH, so it is added only when it was built.
-	if !skipToolBuilds {
-		paths = append(paths, ptytestDir)
-	}
-	paths = append(paths,
+
+		// Make ptytest available. The directory is absent when the tools were not built, which PATH ignores.
+		filepath.Join(buildDir, "ptytest"),
+
 		// Make <ROOT>/tools/ available (e.g. yamlfmt)
 		filepath.Join(cwd, "..", "tools"),
 
 		os.Getenv("PATH"),
-	)
+	}
 	t.Setenv("PATH", strings.Join(paths, string(os.PathListSeparator)))
 
 	// Make use of uv cache; since we set HomeEnvVar to temporary directory, it is not picked up automatically
@@ -861,25 +855,6 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 	return ""
 }
 
-// inprocessSkipReason returns why the test in dir cannot run under -inprocess, or
-// "" when it can. A script that runs the CLI through ptytest needs the program on
-// a terminal, which the in-process CLI is not.
-func inprocessSkipReason(dir string) string {
-	script, err := os.ReadFile(filepath.Join(dir, "script"))
-	if err != nil || !usesTerminal(string(script)) {
-		return ""
-	}
-	return "Disabled under -inprocess: the script runs the CLI on a terminal through ptytest, which needs the built binary"
-}
-
-// usesTerminal reports whether a script runs the CLI, $CLI, through ptytest, the
-// harness's terminal driver. A script that runs other programs through ptytest,
-// as the ptytest selftest does, does not need the CLI on a terminal and still runs.
-// See TestUsesTerminal for why a substring match is enough.
-func usesTerminal(script string) bool {
-	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
-}
-
 // Cap at 11 digits: the prefix "ci<runID>x<suffix>" plus the 8-char random
 // minimum must fit the 26-char unique name (26 - 8 - len("ci")-len("x") -
 // bundleLegSuffixLen = 11), so a longer GITHUB_RUN_ID is treated as absent
@@ -1083,6 +1058,18 @@ func runTest(t *testing.T,
 	// User replacements:
 	repls.Repls = append(repls.Repls, config.Repls...)
 
+	// Save replacements so that they can be read by the scripts (diff.py, sort_lines.py).
+	// One JSON object per line, because scripts append their own replacements to this file.
+	var replsLines strings.Builder
+	for _, repl := range repls.Repls {
+		line, err := json.Marshal(repl)
+		require.NoError(t, err)
+		replsLines.Write(line)
+		replsLines.WriteByte('\n')
+	}
+	testutil.WriteFile(t, replsPath, replsLines.String())
+	replsWritten := len(repls.Repls)
+
 	if coverDir != "" {
 		// Creating individual coverage directory for each test, because writing to the same one
 		// results in sporadic failures like this one (only if tests are running in parallel):
@@ -1139,12 +1126,6 @@ func runTest(t *testing.T,
 		defaultRepl := hasKey(customEnv, key) && len(config.EnvMatrix[key]) > 1 && len(value) >= 4
 		cmd.Env = addEnvVar(t, cmd.Env, &repls, key, value, config.EnvRepl, defaultRepl)
 	}
-
-	// Save replacements so that they can be read by the scripts (diff.py, sort_lines.py).
-	// One JSON object per line, because scripts append their own replacements to this file.
-	// It is written after the environment, which adds the EnvRepl and EnvMatrix
-	// replacements, so a ptytest run sees them before layout, and before the script starts.
-	replsWritten := writeReplsFile(t, replsPath, repls.Repls, NoRepl)
 
 	absDir, err := filepath.Abs(dir)
 	require.NoError(t, err)
@@ -1599,6 +1580,25 @@ func buildSelectionCmd(t *testing.T, buildDir string) string {
 	return execPath
 }
 
+// inprocessSkipReason returns why the test in dir cannot run under -inprocess, or
+// "" when it can. A script that runs the CLI through ptytest needs a terminal for
+// the CLI, which the in-process CLI does not have, so its prompts never appear.
+func inprocessSkipReason(dir string) string {
+	script, err := os.ReadFile(filepath.Join(dir, "script"))
+	if err != nil || !usesTerminal(string(script)) {
+		return ""
+	}
+	return "Disabled under -inprocess: the script runs the CLI on a terminal through ptytest, which needs the built binary"
+}
+
+// usesTerminal reports whether a script runs the CLI, $CLI, through ptytest, the
+// harness's terminal driver. A script that runs other programs through ptytest,
+// as the ptytest selftest does, does not need the CLI on a terminal and still runs.
+// See TestUsesTerminal for why a substring match is enough.
+func usesTerminal(script string) bool {
+	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
+}
+
 // buildFakeAgentCLIs builds the stand-in for the claude, codex, gemini and copilot CLIs once, and copies it under each
 // name, since a PATH lookup finds a binary by name. It returns the directory that holds them. It takes no *testing.T,
 // so that it can run in the errgroup of the builds.
@@ -1636,13 +1636,13 @@ func buildFakeAgentCLIs(buildDir string) (string, error) {
 	return dir, nil
 }
 
-// buildPtytest takes no *testing.T so it can run in the errgroup of the builds. It
-// builds on every platform: on Windows the binary fails at start, which is a
-// clearer error than a missing binary.
-func buildPtytest(buildDir string) (string, error) {
+// buildPtytest builds ptytest into buildDir/ptytest. It takes no *testing.T so it can
+// run in the errgroup of the builds. It builds on every platform: on Windows the
+// binary fails at start, which is a clearer error than a missing binary.
+func buildPtytest(buildDir string) error {
 	dir := filepath.Join(buildDir, "ptytest")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return err
 	}
 	args := []string{"go", "build", "-o", filepath.Join(dir, "ptytest"+exeSuffix)}
 	if runtime.GOOS == "windows" {
@@ -1652,9 +1652,9 @@ func buildPtytest(buildDir string) (string, error) {
 	// The package path goes last: go build reads anything after it as another package.
 	args = append(args, "./internal/ptytest")
 	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("building ptytest failed: %w\n%s", err, out)
+		return fmt.Errorf("building ptytest failed: %w\n%s", err, out)
 	}
-	return dir, nil
+	return nil
 }
 
 // readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
@@ -2211,27 +2211,6 @@ func prepareWheelBuildDirectory(t *testing.T, dir string) string {
 
 func BuildYamlfmt(t *testing.T) {
 	RunCommand(t, []string{"go", "tool", "-modfile=tools/task/go.mod", "task", "build-yamlfmt"}, "..", []string{})
-}
-
-// writeReplsFile writes repls to replsPath, one JSON object per line, and returns
-// how many it wrote. Under -norepl it writes none. The file is still written,
-// because the scripts read it, and an empty file is what stops ptytest from
-// applying a replacement to the screen.
-func writeReplsFile(t *testing.T, replsPath string, repls []testdiff.Replacement, noRepl bool) int {
-	t.Helper()
-	if noRepl {
-		testutil.WriteFile(t, replsPath, "")
-		return 0
-	}
-	var lines strings.Builder
-	for _, repl := range repls {
-		line, err := json.Marshal(repl)
-		require.NoError(t, err)
-		lines.Write(line)
-		lines.WriteByte('\n')
-	}
-	testutil.WriteFile(t, replsPath, lines.String())
-	return len(repls)
 }
 
 // loadScriptReplacements adds the replacements appended to replsPath by the scripts.
