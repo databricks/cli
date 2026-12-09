@@ -26,6 +26,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
 Error: Fault injected by test. (400 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Fdms-adopt-grants-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fresources.json?overwrite=true
@@ -59,6 +60,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
 Error: failed to create deployment version: Fault injected by test. (400 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions?version_id=2
@@ -88,6 +90,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
 Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
@@ -333,6 +336,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_FUNCTION from [USERNAME]
+    revoke CREATE_TABLE from [USERNAME]
 Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
@@ -463,6 +468,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_FUNCTION from [USERNAME]
+    revoke CREATE_TABLE from [USERNAME]
 Error: the deployment requires revoking existing grants, but the current console does not support prompting.
 To proceed, use --auto-approve after reviewing the plan above.
 
@@ -502,6 +509,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_FUNCTION from [USERNAME]
+    revoke CREATE_TABLE from [USERNAME]
 Updated schemas.grants_schema.grants
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -618,6 +627,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
   update resources.schemas.grants_schema.grants
+    revoke CREATE_TABLE from [USERNAME]
 Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]

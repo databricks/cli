@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGrantsHaveRevocations(test *testing.T) {
+func TestGrantsRevocations(test *testing.T) {
 	tests := []struct {
 		name     string
 		desired  []catalog.PrivilegeAssignment
 		remote   []catalog.PrivilegeAssignment
-		expected bool
+		expected []catalog.PrivilegeAssignment
 	}{
 		{
 			name: "adds grants to empty remote assignments",
@@ -72,7 +72,12 @@ func TestGrantsHaveRevocations(test *testing.T) {
 			remote: []catalog.PrivilegeAssignment{
 				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
 			},
-			expected: true,
+			expected: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema},
+				},
+			},
 		},
 		{
 			name: "removes a privilege",
@@ -82,7 +87,12 @@ func TestGrantsHaveRevocations(test *testing.T) {
 			remote: []catalog.PrivilegeAssignment{
 				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable, catalog.PrivilegeUseSchema}},
 			},
-			expected: true,
+			expected: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable},
+				},
+			},
 		},
 		{
 			name: "ALL_PRIVILEGES retains implied privileges",
@@ -101,7 +111,12 @@ func TestGrantsHaveRevocations(test *testing.T) {
 			remote: []catalog.PrivilegeAssignment{
 				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
 			},
-			expected: true,
+			expected: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeManage},
+				},
+			},
 		},
 		{
 			name: "downgrades ALL_PRIVILEGES",
@@ -111,7 +126,53 @@ func TestGrantsHaveRevocations(test *testing.T) {
 			remote: []catalog.PrivilegeAssignment{
 				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
 			},
-			expected: true,
+			expected: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+				},
+			},
+		},
+		{
+			name: "sorts principals and net losses without listing re-added privileges",
+			desired: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "bob",
+					Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema},
+				},
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+				},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "bob",
+					Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable, catalog.PrivilegeUseSchema, catalog.PrivilegeCreateFunction},
+				},
+				{
+					Principal:  "charlie",
+					Privileges: []catalog.Privilege{catalog.PrivilegeManage, catalog.PrivilegeAllPrivileges},
+				},
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema, catalog.PrivilegeSelect},
+				},
+			},
+			expected: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema},
+				},
+				{
+					Principal:  "bob",
+					Privileges: []catalog.Privilege{catalog.PrivilegeCreateFunction, catalog.PrivilegeCreateTable},
+				},
+				{
+					Principal:  "charlie",
+					Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage},
+				},
+			},
 		},
 	}
 	for _, testCase := range tests {
@@ -142,18 +203,18 @@ func TestGrantsHaveRevocations(test *testing.T) {
 						entry = &PlanEntry{}
 						require.NoError(test, json.Unmarshal(serialized, entry))
 					}
-					revokes, err := GrantsHaveRevocations(entry)
+					revocations, err := GrantsRevocations(entry)
 					require.NoError(test, err)
-					assert.Equal(test, testCase.expected, revokes)
-					_, patchRevokes := buildGrantChanges(testCase.desired, remoteGrantPrivileges(&PlanEntry{RemoteState: &GrantsState{EmbeddedSlice: testCase.remote}}))
-					assert.Equal(test, patchRevokes, revokes)
+					assert.Equal(test, testCase.expected, revocations)
+					_, patchRevocations := buildGrantChanges(testCase.desired, remoteGrantPrivileges(&PlanEntry{RemoteState: &GrantsState{EmbeddedSlice: testCase.remote}}))
+					assert.Equal(test, patchRevocations, revocations)
 				})
 			}
 		})
 	}
 }
 
-func TestGrantsHaveRevocationsInvalidState(test *testing.T) {
+func TestGrantsRevocationsInvalidState(test *testing.T) {
 	tests := []struct {
 		name     string
 		newState string
@@ -184,7 +245,7 @@ func TestGrantsHaveRevocationsInvalidState(test *testing.T) {
 				NewState:    &structvar.StructVarJSON{Value: json.RawMessage(testCase.newState)},
 				RemoteState: testCase.remote,
 			}
-			_, err := GrantsHaveRevocations(entry)
+			_, err := GrantsRevocations(entry)
 			assert.ErrorContains(test, err, testCase.wantErr)
 		})
 	}
@@ -349,9 +410,9 @@ func TestBuildGrantChanges(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			changes, revokes := buildGrantChanges(tt.desired, tt.remote)
+			changes, revocations := buildGrantChanges(tt.desired, tt.remote)
 			assert.Equal(t, tt.expected, changes)
-			assert.Equal(t, tt.revokes, revokes)
+			assert.Equal(t, tt.revokes, len(revocations) > 0)
 		})
 	}
 }
@@ -420,9 +481,9 @@ func TestGrantChangesExcludedPrivilegeLoss(test *testing.T) {
 				test.Run(testCase.name, func(test *testing.T) {
 					desired := []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.desired}}
 					remote := &GrantsState{EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.remote}}}
-					changes, revokes := buildGrantChanges(desired, remoteGrantPrivileges(&PlanEntry{RemoteState: remote}))
+					changes, revocations := buildGrantChanges(desired, remoteGrantPrivileges(&PlanEntry{RemoteState: remote}))
 					assert.Equal(test, []catalog.PermissionsChange{{Principal: "alice", Add: testCase.desired, Remove: testCase.remove}}, changes)
-					assert.Equal(test, testCase.revokes, revokes)
+					assert.Equal(test, testCase.revokes, len(revocations) > 0)
 					newState, err := structvar.NewStructVar(&GrantsState{EmbeddedSlice: desired}, nil).ToJSON()
 					require.NoError(test, err)
 					entry := &PlanEntry{NewState: newState, RemoteState: remote}
@@ -433,9 +494,9 @@ func TestGrantChangesExcludedPrivilegeLoss(test *testing.T) {
 							entry = &PlanEntry{}
 							require.NoError(test, json.Unmarshal(raw, entry))
 						}
-						approvalRevokes, err := GrantsHaveRevocations(entry)
+						approvalRevocations, err := GrantsRevocations(entry)
 						require.NoError(test, err)
-						assert.Equal(test, revokes, approvalRevokes, "saved=%v", saved)
+						assert.Equal(test, revocations, approvalRevocations, "saved=%v", saved)
 					}
 				})
 			}

@@ -60,11 +60,11 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
 			continue
 		}
-		revokes, err := dresources.GrantsHaveRevocations(entry)
+		revocations, err := dresources.GrantsRevocations(entry)
 		if err != nil {
 			return false, fmt.Errorf("checking adoption of %s: %w", action.ResourceKey, err)
 		}
-		if !revokes {
+		if len(revocations) == 0 {
 			continue
 		}
 		if !adoptingGrants {
@@ -73,6 +73,11 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 			adoptingGrants = true
 		}
 		cmdio.Log(ctx, action)
+		for _, revocation := range revocations {
+			for _, privilege := range revocation.Privileges {
+				cmdio.LogString(ctx, fmt.Sprintf("    revoke %s from %s", privilege, revocation.Principal))
+			}
+		}
 		total++
 	}
 	if total == 0 {
