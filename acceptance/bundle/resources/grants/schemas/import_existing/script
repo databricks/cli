@@ -125,7 +125,7 @@ trace musterr $CLI bundle deploy --auto-approve --plan legacy-plan.json
 trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
-title "Reject first grants adoption while an existing parent's identity is unresolved"
+title "Reject first grants adoption while an existing parent is being renamed"
 envsubst < with_grants_differ.yml.tmpl > databricks.yml
 update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
 trace musterr $CLI bundle plan

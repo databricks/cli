@@ -62,10 +62,14 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	if oldID == "" {
 		return errors.New("state entry not found")
 	}
+	// Grants need the actual ACL to calculate their PATCH delta, even without
+	// history. Other update-only resources need this late snapshot only to
+	// recover a failed first update without recording the unapplied config.
 	if !planEntry.StateOnly && planEntry.RemoteState == nil &&
 		((lateID && db.RecordsHistory()) || d.Adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()) {
 		readID := oldID
 		if actionType == deployplan.UpdateWithID {
+			// The parent has already been renamed; its old ID no longer addresses the ACL.
 			var err error
 			readID, err = d.Adapter.IDFromState(newState)
 			if err != nil {

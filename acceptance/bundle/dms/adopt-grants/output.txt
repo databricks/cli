@@ -267,14 +267,14 @@ Error: plan serial 2 does not match state serial 3; the state has been modified 
 === Pending adoption rejects an unresolved existing parent before writes
 
 >>> musterr [CLI] bundle plan
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
 
 Error: planning failed
 
 
 >>> musterr [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
 
 Error: planning failed
 

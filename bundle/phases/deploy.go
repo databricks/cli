@@ -339,6 +339,8 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
 	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
 	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
+	// Even without Import, a first update under a new parent can fail and record
+	// adoption_pending. Fence older history writers before that observation is written.
 	for _, action := range plan.GetActions() {
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
 		if plan.Plan[action.ResourceKey].Import ||

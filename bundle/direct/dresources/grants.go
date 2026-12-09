@@ -141,9 +141,6 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 	if state.FullName == "" {
 		return nil, errors.New("internal error: grants full_name must be resolved before deployment")
 	}
-	if entry.RemoteState == nil {
-		return nil, errors.New("internal error: grants update requires remote state")
-	}
 	changes, _ := buildGrantChanges(state.EmbeddedSlice, remoteGrantPrivileges(entry))
 	_, err := r.client.Grants.Update(ctx, catalog.UpdatePermissions{
 		SecurableType:             state.SecurableType,

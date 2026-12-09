@@ -232,7 +232,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Reject old unresolved grants updates before any writes
 
 >>> musterr [CLI] bundle deploy --auto-approve --plan legacy-plan.json
-Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants requires its parent's resolved identity and grants snapshot; deploy the parent change before adding grants, then rerun 'bundle plan'
+Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants requires a parent ID and grants snapshot from 'bundle plan'; if resources.schemas.grants_schema is being renamed, deploy the rename without the grants block first, then add grants; rerun 'bundle plan'
 
 
 >>> print_requests.py --dms //unity-catalog //api/2.0/bundle
@@ -240,17 +240,17 @@ Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants r
 >>> print_state.py
 null
 
-=== Reject first grants adoption while an existing parent's identity is unresolved
+=== Reject first grants adoption while an existing parent is being renamed
 
 >>> musterr [CLI] bundle plan
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
 
 Error: planning failed
 
 
 >>> musterr [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants
+Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
 
 Error: planning failed
 

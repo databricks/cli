@@ -127,9 +127,12 @@ state-only adoption clears the marker, after which emptying managed grants revok
 the recorded assignments.
 
 Deployment history records the `adoption_provenance` feature after approval and
-before writable staging, so older CLI versions cannot write history without
-preserving this distinction. Existing unmarked snapshots retain their previous
-managed-state semantics; they are not inferred to be failed adoptions.
+before writable staging. This includes first updates under newly created parents:
+they are not plan-time imports, but a failed update can still record an
+`adoption_pending` snapshot. Older CLI versions that do not support this feature
+cannot write that history without preserving this distinction. Existing unmarked
+snapshots retain their previous managed-state semantics; they are not inferred
+to be failed adoptions.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.

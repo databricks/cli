@@ -109,7 +109,9 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			}
 			err := deployment.ValidatePlanAgainstState(nil, plan)
 			if testCase.wantError {
-				assert.ErrorContains(test, err, "requires its parent's resolved identity and grants snapshot")
+				assert.ErrorContains(test, err, "requires a parent ID and grants snapshot from 'bundle plan'")
+				assert.ErrorContains(test, err, "if "+parentKey+" is being renamed")
+				assert.ErrorContains(test, err, "deploy the rename without the grants block first, then add grants")
 			} else {
 				assert.NoError(test, err)
 			}

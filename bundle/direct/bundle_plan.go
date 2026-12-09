@@ -97,11 +97,12 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 		if entry.Import && entry.ID != "" && entry.RemoteState != nil {
 			continue
 		}
-		parent := plan.Plan[strings.TrimSuffix(action.ResourceKey, ".grants")]
+		parentKey := strings.TrimSuffix(action.ResourceKey, ".grants")
+		parent := plan.Plan[parentKey]
 		if parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate) {
 			continue
 		}
-		return fmt.Errorf("cannot apply this plan: adopting %s requires its parent's resolved identity and grants snapshot; deploy the parent change before adding grants, then rerun 'bundle plan'", action.ResourceKey)
+		return fmt.Errorf("cannot apply this plan: adopting %s requires a parent ID and grants snapshot from 'bundle plan'; if %s is being renamed, deploy the rename without the grants block first, then add grants; rerun 'bundle plan'", action.ResourceKey, parentKey)
 	}
 
 	return nil
@@ -383,7 +384,7 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 			}
 			if hasUnresolvedIDField(adapter, sv) {
 				if adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]() {
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot adopt grants while the existing parent's identity is unresolved; deploy the parent change before adding grants", errorPrefix))
+					logdiag.LogError(ctx, fmt.Errorf("%s: cannot add grants to %s while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again", errorPrefix, strings.TrimSuffix(resourceKey, ".grants")))
 					return false
 				}
 				return true

@@ -11,27 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGrantsUpdateRequiresRemoteState(t *testing.T) {
+func TestGrantsUpdateUsesRemoteState(t *testing.T) {
 	tests := []struct {
-		name      string
-		withID    bool
-		hasRemote bool
+		name   string
+		withID bool
 	}{
 		{
-			name: "missing snapshot fails before writing",
-		},
-		{
-			name:   "renamed parent requires a snapshot too",
+			name:   "renamed parent uses the supplied snapshot",
 			withID: true,
 		},
 		{
-			name:      "renamed parent uses the supplied snapshot",
-			withID:    true,
-			hasRemote: true,
-		},
-		{
-			name:      "planned snapshot needs no extra read",
-			hasRemote: true,
+			name: "planned snapshot needs no extra read",
 		},
 	}
 	for _, test := range tests {
@@ -44,18 +34,15 @@ func TestGrantsUpdateRequiresRemoteState(t *testing.T) {
 				FullName:      "main.resolved",
 				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}}},
 			}
-			entry := &PlanEntry{}
-			if test.hasRemote {
-				entry.RemoteState = remote
-				client.GetMockGrantsAPI().EXPECT().Update(ctx, catalog.UpdatePermissions{
-					SecurableType: "schema",
-					FullName:      "main.resolved",
-					Changes: []catalog.PermissionsChange{
-						{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
-						{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
-					},
-				}).Return(&catalog.UpdatePermissionsResponse{}, nil).Once()
-			}
+			entry := &PlanEntry{RemoteState: remote}
+			client.GetMockGrantsAPI().EXPECT().Update(ctx, catalog.UpdatePermissions{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				Changes: []catalog.PermissionsChange{
+					{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+					{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
+				},
+			}).Return(&catalog.UpdatePermissionsResponse{}, nil).Once()
 			desired := &GrantsState{
 				SecurableType: "schema",
 				FullName:      "main.resolved",
@@ -65,21 +52,12 @@ func TestGrantsUpdateRequiresRemoteState(t *testing.T) {
 			if test.withID {
 				var id string
 				id, _, err = resource.DoUpdateWithID(ctx, "schema/main.old", desired, entry)
-				if test.hasRemote {
-					assert.Equal(t, "schema/main.resolved", id)
-				} else {
-					assert.Empty(t, id)
-				}
+				assert.Equal(t, "schema/main.resolved", id)
 			} else {
 				_, err = resource.DoUpdate(ctx, "schema/main.resolved", desired, entry)
 			}
-			if test.hasRemote {
-				require.NoError(t, err)
-				assert.Equal(t, remote, entry.RemoteState)
-			} else {
-				require.EqualError(t, err, "internal error: grants update requires remote state")
-				assert.Nil(t, entry.RemoteState)
-			}
+			require.NoError(t, err)
+			assert.Equal(t, remote, entry.RemoteState)
 		})
 	}
 }
