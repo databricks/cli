@@ -25,8 +25,6 @@ uv run $UV_ARGS -q $CLI bundle validate -t dev -o json 2>> LOG.warnings | jq -c 
 title "Deploy with the previous wheel: every resource gets the bundle's run_as, nothing is continuous"
 uv run $OLD_UV_ARGS -q $CLI bundle deploy 2>> LOG.warnings
 print_requests.py //jobs/create //pipelines | jq -c 'select(.body.name) | .body | {name, run_as, continuous, trigger}' | sort
-# replace_ids.py runs bundle validate under DMS, which needs the wheel to load the Python resources.
-uv run $UV_ARGS -q replace_ids.py -t prod 2>> LOG.warnings
 
 title "Same code with the current wheel: plan"
 uv run $UV_ARGS -q $CLI bundle plan 2>> LOG.warnings
