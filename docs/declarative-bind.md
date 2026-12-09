@@ -6,9 +6,12 @@ This is a design proposal, not implemented behavior. It preserves the target
 configuration proposed in [#4630](https://github.com/databricks/cli/pull/4630)
 and builds on the imperative bind plan/apply work in
 [#7813](https://github.com/databricks/cli/pull/7813). Neither dependency's
-unmerged interfaces are treated as a stable API. The closed
-[#7366](https://github.com/databricks/cli/pull/7366) is historical context, not
-the implementation branch for this proposal.
+unmerged interfaces are treated as a stable API. Shared no-write planning and
+saved-plan origin validation require separate changes covering plans with and
+without bindings; this proposal consumes those contracts, not binding-specific
+recovery or origin policies. The closed
+[#7366](https://github.com/databricks/cli/pull/7366) is historical context,
+not the implementation branch for this proposal.
 
 ## Problem
 
@@ -159,12 +162,11 @@ even if a declaration remains. State migration likewise must not cause adoption.
    from the actual state source, including Deployment Metadata Service (DMS)
    resources when enabled. A missing local state file does not prove an object
    is unmanaged when DMS is authoritative.
-2. Include pending WAL recovery in the snapshot, without persisting recovery to
-   authoritative state, deleting WAL, writing corruption side files, or creating
-   DMS deployment/history versions. Planning with declarative binding intent
-   rejects corrupt or unreadable authoritative state or recovery records. A
-   malformed WAL entry may hide a Create record and another key's ownership;
-   skipping it cannot establish that a resource is unmanaged.
+2. Include pending WAL recovery through the common read-only planning contract
+   below, without persisting recovery to authoritative state, deleting WAL,
+   writing corruption side files, or creating DMS deployment/history versions.
+   Its corruption policy applies equally with and without bindings; adoption
+   does not choose a second recovery policy.
 3. Stage all new adoption records in that snapshot using the shared bind
    plan/apply logic. Then calculate the ordinary deploy plan against the staged
    state. This lets dependencies and bound-parent outputs resolve together,
@@ -207,39 +209,48 @@ transactional by this design; the guarantee here covers binding/resource
 operations and authoritative deployment state. The preview must not claim that
 those other deploy activities have no effects.
 
-Snapshot-only recovery is a prerequisite, not an existing read-mode guarantee.
-`ProcessBundleRet`'s non-DMS path calls
-`StateDB.Open(..., ReadingFile, WithRecovery(true), ...)` before planning.
+### Shared state/recovery prerequisite
+
+Current recovery is not specific to binding. `ProcessBundleRet`'s non-DMS path
+calls `StateDB.Open(..., ReadingFile, WithRecovery(true), ...)` before planning.
 `DeploymentState.replayWAL` already saves recovered state and removes WAL there,
 including stale WAL cleanup; `mergeWalIntoState` skips malformed entry lines
-and saves them to `.wal.corrupted`. Changing only `OpenDirectStateForRead`, a
-separate state reader, would leave these earlier mutations in place.
+and saves them to `.wal.corrupted`. Valid replay records work an earlier approved
+deploy already performed; it is not a new unapproved resource operation. A lost
+Create record can cause duplicate creation on an ordinary deploy too.
 
-Select the proposed read-only snapshot path after `phases.Initialize` and before
-state is pulled or opened. The new resolved selected-target projection described
-above must be available then. Reuse state-source selection without
-`PullResourcesState`'s write of a newer remote winner into the original local
-state path; materialize the detached snapshot instead.
-Any declaration in the selected target activates snapshot-only recovery before
-state-dependent `--select` filtering; actual adoption still follows the selected
-closure. Declarations in unselected deployment targets do not activate it.
-For `deploy --plan`, move strict file deserialization and format validation
-before the first state open, rather than today's after-state load. Also choose
-snapshot-only recovery when the saved plan's binding envelope carries intent,
-even if its live declaration was removed. Keep origin/state comparisons after
-reading the authoritative snapshot and again under the apply lock.
+Unchanged persistent recovery nevertheless cannot meet this proposal's no-write
+planning/rejection contract. Establish that contract in a separate shared
+plan/deploy change before integrating declarative adoption. It must use the same
+read-only state selection and recovery for binding-free and binding-bearing
+plans, live deploys and saved-plan applies. Bindings, their selection and their
+presence in a saved envelope must not select the state-read mode.
 
-The proposed shared snapshot/replay result exposes corruption, reusing valid
-entry order and header/lineage/serial/feature rules without losing ownership
-records or writing side files. Declarative binding planning fails closed on
-corruption and requires state inspection/recovery and a new plan. Binding-free
-plan/deploy retains its current tolerant, persistent recovery policy. Apply the
-snapshot contract to later state readers as well. DMS resources must come from
-the actual authoritative deployment/version; do not put the existing writable
-DMS finalizer on the preview path, since it persists a local tombstone even
-without resource writes. A temporary local file is not a substitute for that
-state source or a way around approval. These snapshot APIs and early routing
-are proposed shared seams, not existing behavior.
+The shared change must separate selection/replay from persistence, reusing the
+existing source selection, valid entry order and header/lineage/serial/feature
+rules. Select state after `phases.Initialize` but before the first pull/open can
+write it: `PullResourcesState` can overwrite the original local file with a newer
+remote winner, and changing only the later `OpenDirectStateForRead` is too late.
+Keep pending recovery in the detached planning result and retain originals until
+the shared approved apply/recovery transition. Apply the same contract to later
+readers; `OpenWithData` alone is not authoritative source selection or WAL replay.
+
+The proposed uniform policy rejects unreadable state or corrupt recovery records
+before planning/adoption. A skipped entry cannot establish ownership. This changes
+ordinary plan/deploy recovery too and requires explicit shared-owner review,
+including how users inspect/repair corrupt state. It is not a second parser or a
+binding-only fail-closed option. Do not enable this integration before that common
+policy is settled; retaining persistent recovery would require an explicit change
+to the no-write contract, not a silent exception for binding-free deployments.
+
+Read DMS resources from the actual authoritative deployment/version without its
+writable finalizer, which can persist a local tombstone even without resource
+writes. A temporary local file is not a substitute for DMS authority. The common
+read path applies even if live declarations were removed after saving a plan, so
+there is no need to decode a binding envelope early just to choose recovery.
+Strict saved-plan decoding and origin/state validation must still finish before
+entering writable mode, with state revalidated under the apply lock. These shared
+APIs and policies are prerequisites, not existing behavior or changes made here.
 
 ## Apply and recovery
 
@@ -278,18 +289,15 @@ closure. It must not bind unrelated declarations as a side effect. Ownership
 conflicts against unselected managed keys still fail; selection cannot authorize
 two keys to own the same object.
 
-## Saved plans
+## Shared saved-plan origin prerequisite
 
-Persist the resolved typed binding intent and the adoption records needed by
-apply, alongside the ordinary plan. Record each key, canonical type, resolved
-ID and whether first adoption was planned. A saved plan must not repeat a name
-lookup and silently select a different object at apply.
+Origin validation is a separate all-plan change, not part of a binding envelope.
+Every newly written plan, with or without bindings, must carry the same origin
+metadata and pass the same shared apply-time guards:
 
-Also persist and validate the selected target and deployment origin:
-
-- Resolved workspace host/routing identity, using existing host-query extraction
-  and `auth.ResolveWorkspaceID`, including string workspace/connection IDs and
-  account routing when configured.
+- Selected target and resolved workspace host/routing identity, including string
+  workspace/connection IDs and account routing when configured. Reuse the existing
+  host-query extraction and configured workspace identity.
 - Canonical remote state location and actual state backend; DMS deployment and
   version identity when present, including a first-deploy origin before an ID
   exists. A profile name or local checkout path is not that identity.
@@ -299,24 +307,53 @@ Also persist and validate the selected target and deployment origin:
 `ValidatePlanAgainstState` already checks features/lineage/serial. Extend the
 shared guards rather than replacing them. Two empty first-deploy lineages are
 not sufficient: a plan for one empty target/workspace/state location must be
-rejected by another. Allow a fresh checkout of the same origin. Missing required
-binding/origin metadata fails rather than falling back to raw configuration.
+rejected by another, whether or not either has bindings. Allow a fresh checkout
+of the same origin, and revalidate under lock after any prompt. Do not reconstruct
+missing origin metadata from the apply command's configuration.
 
-Add a typed top-level binding envelope containing that intent, adoption records
-and origin. Serialize it whenever declarative intent is selected, including
-already-managed declarations and pure adoption; omit it only for binding-free
-plans. Applying with selected declarations but missing/incomplete binding
-metadata fails rather than reconstructing adoption from configuration.
+Avoid a second identity probe. `auth.ResolveWorkspaceID` uses configured string
+IDs first, but otherwise calls `/Me` through `CurrentWorkspaceID`.
+`PopulateCurrentUser` already obtains and caches the current user through `/Me`;
+that cached user does not itself retain the response's workspace routing header.
+The shared initialization/origin change must capture and reuse that response
+identity or cache the resolved workspace context for the command. It must not
+call an uncached resolver after initialization and add another `/Me` request.
+Configured identity and the `none` sentinel keep their existing semantics; a user
+ID, profile name or local path is not a substitute for workspace identity.
+
+The shared origin change also owns the explicit compatibility decision for
+origin-free legacy v2 plans. Those bytes cannot prove origin; do not claim they
+pass the new guards or silently infer the missing data. Requiring regeneration
+would change legacy apply behavior and needs maintainer agreement and tests in
+that separate change. Binding-free v2 format/loading support is not removed by
+this binding proposal, and an unconditional v3 bump is not a substitute for
+settling that policy. Do not integrate adoption until the common origin contract
+and its legacy-plan policy are approved and available.
+
+## Saved binding intent
+
+Persist the resolved typed binding intent and adoption records alongside the
+ordinary plan and its shared origin metadata. Record each key, canonical type,
+resolved ID and whether first adoption was planned. A saved plan must not repeat
+a name lookup and silently select a different object at apply.
+
+Add a typed top-level binding envelope containing only that intent and adoption
+records, not a second origin representation. Serialize it whenever declarative
+intent is selected, including already-managed declarations and pure adoption;
+omit it only for binding-free plans. Applying with selected declarations but
+missing/incomplete binding metadata fails rather than reconstructing adoption
+from configuration.
 
 Main's `currentPlanVersion` is 2, and `LoadPlanFromFile` already calls
 `DisallowUnknownFields`. Existing readers therefore reject a new binding
 envelope instead of ignoring its semantics. Keep this strict check and version
-2 for this additive format, preserving binding-free v2 plans; an unconditional
-bump would also reject those plans in the new CLI. Recheck the shared format
-and loader at implementation time: any semantic change an older reader would
-accept requires the actual version guard to advance. Optional JSON fields are
-safe here only because the verified decoder rejects unknown structured fields
-and the new validator requires complete binding metadata when applicable.
+2 for this additive binding format, preserving binding-free v2 loading. The
+separate all-plan origin change must test and document its own legacy apply
+policy. Recheck the shared format and loader at implementation time: any
+semantic change an older reader would accept requires the actual version guard
+to advance. Optional JSON fields are safe here only because the verified decoder
+rejects unknown structured fields and the new validator requires complete binding
+metadata when applicable.
 Applying uses captured intent and normal saved-plan policy, not newly edited
 binding configuration; changed declarations require replanning.
 
@@ -324,7 +361,10 @@ binding configuration; changed declarations require replanning.
 
 Implement these as acceptance tests using the stateful test server and existing
 helpers. Cover the applicable DMS/history and `READPLAN` matrices; pure identity
-and format guards also warrant focused unit tests.
+and format guards also warrant focused unit tests. Shared recovery/origin cases
+belong in their separate prerequisite changes. Uniform corruption rejection
+below is a proposed acceptance requirement pending shared-owner agreement, not
+an existing or approved recovery policy.
 
 | Case | Required evidence |
 | --- | --- |
@@ -339,14 +379,15 @@ and format guards also warrant focused unit tests.
 | `--select` with adopted and unselected resources | Only selected closure changes; existing ownership conflicts still detected |
 | Plan, no-drift adoption, drift, decline, noninteractive, auto-approve | Complete preview and exact prompt policy; decline/rejection leaves authoritative files/WAL/resources/DMS versions unchanged |
 | Metadata-only initial job adoption; genuinely zero-change adoption | Metadata/UI-lock changes require binding confirmation or noninteractive `--auto-approve`; decline leaves ownership unchanged; only zero-change adoption has no prompt |
-| Valid pending WAL, DMS without local state | Snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
-| Corrupt WAL with a lost Create/ownership record | Declarative planning rejects without adoption or state/WAL/side-file/DMS writes; ordinary recovery retains its existing tolerant policy |
-| Earliest plan/deploy state pull/open with selected-target bindings, including bindings outside `--select` | A newer remote state and valid/corrupt/stale WAL are read into the detached snapshot before materialization/recovery can overwrite original state/WAL; originals remain unchanged on preview or rejection |
+| Valid pending WAL, DMS without local state, with and without bindings | Shared snapshot recovery only; no cleanup/version writes during preview; authoritative ownership preserved |
+| Corrupt WAL with a lost Create/ownership record, with and without bindings | The separate common policy rejects planning without adoption or state/WAL/side-file/DMS writes; adding or removing bindings never selects tolerant versus fail-closed recovery |
+| Earliest plan/deploy state pull/open, with and without bindings and with bindings outside `--select` | The shared read path selects a newer remote state and valid/corrupt/stale WAL before materialization/recovery can overwrite original state/WAL; originals remain unchanged on preview or rejection |
 | Live plan versus saved plan from a fresh checkout | Identical resolved adoption/actions; no lookup retargeting during apply |
-| Binding-bearing saved plan with live declarations removed | Strict deserialization selects snapshot-only recovery before opening state; normal origin/state guards still reject stale or wrong-origin apply without writes |
+| Binding-bearing saved plan with live declarations removed | Common read-only recovery does not depend on live intent or early envelope decoding; strict decoding and shared origin/state guards reject stale or wrong-origin apply without writes |
 | Changed features/lineage/serial/WAL/DMS version | Stale rejection before adoption or resource writes, including a race while prompting |
-| Wrong target/workspace/state path on first deploy | Reject even when both lineages are empty; include same host with different workspace routing |
-| Missing binding metadata, old reader and binding-free v2 plan | Missing required metadata fails; old strict reader rejects the new envelope; binding-free v2 remains compatible |
+| Wrong target/workspace/state path on first deploy, with and without bindings | The separate all-plan origin guard rejects even when both lineages are empty; include same host with different workspace routing |
+| Initialized/configured workspace identity, with and without bindings | Origin acquisition reuses/caches the command's identity context and adds no redundant `/Me` probe |
+| Missing binding metadata, old reader and binding-free v2 plan | Missing required binding metadata fails; old strict reader rejects the new binding envelope; binding-free v2 loading is preserved and legacy origin-free apply follows the separately approved common policy |
 | Sensitive fields, internal IDs, etags and partial failure | Canonical sanitized durable state; normal retry/recovery, no duplicate adoption |
 | Destroy, migration and imperative bind/unbind | No implicit adoption; explicit ownership operations and notices remain usable |
 | DMS-authoritative changed ID and explicit unbind/bind, without a local resource snapshot | Changed-ID rejection preserves ownership; the shared prerequisite transfers ownership and children through the correct DMS versions without backend deletion or disabling recording |
@@ -361,17 +402,21 @@ imperative-only tests do not establish declarative correctness.
 
 This document changes no runtime or schema. Keep #4630's configuration ownership
 and #7813's shared imperative foundation; align the missing selected-target,
-identity, DMS-authoritative ownership operations, early snapshot-only recovery,
-composition and saved-plan contracts before implementing a residual adapter.
+identity, DMS-authoritative ownership operations, composition and saved binding
+intent before implementing a residual adapter. Shared no-write state/recovery
+and all-plan origin validation must be separate reviewed prerequisites, covering
+binding-free and binding-bearing plans identically. Their owners must settle
+uniform corruption handling, workspace-context reuse and legacy origin-free v2
+apply policy; this design neither allocates that work nor changes those policies.
 Do not fork either proposal into a competing generic engine. Recheck main and
 both dependencies at their actual merged SHAs.
 
 Maintainer review is requested on adoption rather than permanent pinning
 (including the later-replacement example), the combined confirmation threshold,
-and ownership of those shared seams. Merge of this design is not delivery of
-declarative binding. Runtime implementation, generated schema/Python parity,
-local/cloud tests, CI, implementation review and post-merge validation remain
-separate gates.
+and ownership/policy agreement for those shared prerequisites. Merge of this
+design is not delivery of declarative binding. Runtime implementation, generated
+schema/Python parity, local/cloud tests, CI, implementation review and post-merge
+validation remain separate gates.
 
 ## Source snapshot
 
@@ -392,10 +437,13 @@ Relevant paths are `bundle/config/mutator/select_target.go`,
 
 State-opening, target-initialization and imperative ownership paths were
 rechecked at main
-[`2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0`](https://github.com/databricks/cli/tree/2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0)
-when addressing review feedback.
+[`2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0`](https://github.com/databricks/cli/tree/2bc01d86f9aac3f7bc386a8dc773d3d9c62ecec0).
+The common state/recovery, saved-plan and workspace identity callers were
+rechecked on December 9, 2026 at canonical main
+[`9a14b12098274c0932ff89473687fad8eef29394`](https://github.com/databricks/cli/tree/9a14b12098274c0932ff89473687fad8eef29394)
+when separating these prerequisites in response to review.
 
 Dependency snapshots, not merged contracts: #4630
 [`d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39`](https://github.com/databricks/cli/tree/d30ed6e3ac78e771d981b25f8d5dc3654e7b5e39)
 and #7813
-[`733da284d3db24d5584af36e0a65ef7e6d8abc6a`](https://github.com/databricks/cli/tree/733da284d3db24d5584af36e0a65ef7e6d8abc6a).
+[`7bbe69b040381856371105a7fc36e68e0efe1666`](https://github.com/databricks/cli/tree/7bbe69b040381856371105a7fc36e68e0efe1666).
