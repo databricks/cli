@@ -100,9 +100,12 @@ func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
 	}
 }
 
-// hasTriggerType reports whether a trigger sets anything besides pause_status.
+// hasTriggerType reports whether a trigger sets anything besides pause_status and sql_condition,
+// which the SDK documents as used in combination with other trigger types. Verified on the cloud
+// only for pause_status alone.
 func hasTriggerType(trigger jobs.TriggerSettings) bool {
 	trigger.PauseStatus = ""
+	trigger.SqlCondition = nil
 	return trigger != jobs.TriggerSettings{}
 }
 

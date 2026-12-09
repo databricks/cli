@@ -4,7 +4,6 @@ cleanup() {
 trap cleanup EXIT
 
 OLD_UV_ARGS="--with databricks-bundles==0.266.0"
-add_repl "$OLD_UV_ARGS" OLD_UV_ARGS
 
 # Every command warns that sp-123 is not in the bundle permissions; keep that out of output.txt.
 
@@ -28,12 +27,14 @@ uv run $OLD_UV_ARGS -q $CLI bundle deploy 2>> LOG.warnings
 print_requests.py //jobs/create //pipelines | jq -c 'select(.body.name) | .body | {name, run_as, continuous, trigger}' | sort
 
 title "Same code with the current wheel: plan"
+# Only the changes to the fields under test; the rest of each entry is the same before and after.
 uv run $UV_ARGS -q $CLI bundle plan -o json 2>> LOG.warnings | jq -c '.plan | to_entries[] | select(.value.action != "skip") | {key, action: .value.action, changes: (.value.changes // {} | with_entries(select(.key | test("run_as|continuous|trigger"))))}'
 
 title "Same code with the current wheel: deploy"
 # Badness: the deploy that worked with the previous wheel now fails for every run_as built from
 # None, and for the trigger, after job_continuous was already updated to run continuously.
-# Errors come in no fixed order, so the full output goes to LOG.deploy.
-musterr uv run $UV_ARGS -q $CLI bundle deploy > LOG.deploy 2>&1
-grep -E '^(Error|Updated)' LOG.deploy | sed -E 's/id=[0-9a-f-]+/id=[ID]/' | sort
+# Errors come in no fixed order, so the output goes to LOG files, one per stream: in one file
+# the two streams can interleave within a line.
+musterr uv run $UV_ARGS -q $CLI bundle deploy > LOG.deploy.out 2> LOG.deploy.err
+grep -hE '^(Error|Updated)' LOG.deploy.err LOG.deploy.out | sed -E 's/id=[0-9a-f-]+/id=[ID]/' | sort
 print_requests.py //jobs/reset //pipelines | jq -c '{name: (.body.new_settings.name // .body.name), run_as: (.body.new_settings.run_as // .body.run_as), continuous: .body.new_settings.continuous, trigger: .body.new_settings.trigger}' | sort
