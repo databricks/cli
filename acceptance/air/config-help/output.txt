@@ -67,7 +67,6 @@ config
     environment                  Python dependencies, runtime version, or a Unity Catalog image for a single-command run.
     containers                   Rank-partitioned containers for heterogeneous workloads.
     env_variables                Plain environment variables, as NAME: value.
-    env_variables_delivery       Delivery path for plain env_variables.
     secrets                      Environment variables sourced from secrets, as NAME: scope/key.
     code_source                  Local code to upload and make available to the run.
     parameters                   Free-form values written as YAML to $HYPERPARAMETERS_PATH.
@@ -204,22 +203,6 @@ config.compute.num_accelerators
 
   Type:     int
   Required: yes
-
-=== env variables delivery is documented
-
->>> [CLI] air run -h config.env_variables
-config.env_variables
-  Plain environment variables, as NAME: value. A name here cannot also appear in secrets.
-
-  Type:     map of string to string
-  Required: no
-
->>> [CLI] air run -h config.env_variables_delivery
-config.env_variables_delivery
-  Delivery path for plain env_variables. 'sidecar' (default) writes them to the launcher's env_vars.json only; 'jobs_api' also sends them in the submitted run's Jobs payload, which AI Runtime native ingress requires. Jobs-API delivery enforces inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters.
-
-  Type:     string
-  Required: no
 
 === code source fields
 

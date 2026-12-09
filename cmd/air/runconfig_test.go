@@ -603,6 +603,35 @@ func TestEnvIngressDeliveryWarning(t *testing.T) {
 	}
 }
 
+// TestEnvVariablesDeliveryHiddenFromHelp pins the option's visibility: it works
+// but stays undocumented, so only people told about it (or warned by
+// envIngressDeliveryWarning) find it.
+func TestEnvVariablesDeliveryHiddenFromHelp(t *testing.T) {
+	var overview strings.Builder
+	require.NoError(t, writeConfigFieldHelp(&overview, configHelpRoot))
+	assert.NotContains(t, overview.String(), "env_variables_delivery")
+
+	// The existing hidden-field convention also rejects the explicit path, like
+	// -h config.code_source.type.
+	_, err := resolveConfigField("config.env_variables_delivery")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown config field")
+
+	// The field still loads from YAML.
+	cfg, err := loadRunConfig(writeConfig(t, `
+experiment_name: exp
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+command: echo hi
+env_variables:
+  LOG_LEVEL: debug
+env_variables_delivery: jobs_api
+`))
+	require.NoError(t, err)
+	assert.True(t, cfg.deliversEnvVariablesInline())
+}
+
 func TestEnvironmentConfigValidate(t *testing.T) {
 	tests := []struct {
 		name    string

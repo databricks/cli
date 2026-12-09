@@ -1,1 +1,0 @@
-* Add `env_variables_delivery` to `databricks air run`: 'jobs_api' sends plain `env_variables` in the Jobs payload (required for AI Runtime native ingress); the default 'sidecar' keeps today's launcher-file behavior. ([#8590](https://github.com/databricks/cli/pull/8590))
