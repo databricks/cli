@@ -416,14 +416,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			entry.StateOnly = true
 		}
 		if action == deployplan.Skip {
-			missing, err := missingInternalID(adapter, savedState, remoteStateComparable)
+			stale, err := staleInternalID(adapter, savedState, remoteStateComparable)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			if missing {
+			if stale {
 				// The state was recorded without the internal ID (by a CLI from before it was, or by
-				// bind): applying only records it, from the remote state.
+				// bind), or with one of an object since replaced at the same ID outside the bundle:
+				// applying only records it, from the remote state.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
@@ -956,22 +957,22 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	return id, remote, nil
 }
 
-// missingInternalID reports whether savedState lacks the internal ID that remote, the remote state
-// remapped to the state type, has.
-func missingInternalID(adapter *dresources.Adapter, savedState, remote any) (bool, error) {
+// staleInternalID reports whether savedState lacks the internal ID that remote, the remote state
+// remapped to the state type, has, or holds another one.
+func staleInternalID(adapter *dresources.Adapter, savedState, remote any) (bool, error) {
 	if !adapter.HasInternalID() || remote == nil {
 		return false, nil
 	}
 	saved, err := adapter.InternalID(savedState)
-	if err != nil || saved != "" {
+	if err != nil {
 		return false, err
 	}
 	found, err := adapter.InternalID(remote)
-	return found != "", err
+	return found != "" && found != saved, err
 }
 
 // RecordMissingInternalIDs adds to data the internal IDs that plan's state-only updates would
-// record (see missingInternalID). A migration uses it so the state it converts has them from the
+// record (see staleInternalID). A migration uses it so the state it converts has them from the
 // start, instead of a state-only update in the next plan.
 func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) error {
 	adapters, err := dresources.InitAll(nil)
@@ -997,8 +998,9 @@ func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) erro
 	return nil
 }
 
-// ReadMissingInternalIDs reads each resource whose state in data lacks its internal ID, and records
-// it. bundle deployment migrate uses it: it plans nothing, and the terraform state has no volume_id.
+// ReadMissingInternalIDs reads each resource with an internal ID, and records it where the state in
+// data lacks it or holds another one (see staleInternalID). bundle deployment migrate uses it: it
+// plans nothing, and the terraform state has no volume_id.
 func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceClient, data *dstate.Database) error {
 	adapters, err := dresources.InitAll(client)
 	if err != nil {
@@ -1018,9 +1020,6 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if err != nil {
 			return fmt.Errorf("%s: interpreting state: %w", resourceKey, err)
 		}
-		if internalID, err := adapter.InternalID(state); err != nil || internalID != "" {
-			continue
-		}
 		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
@@ -1031,6 +1030,13 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if err != nil {
 			// The ID is optional: without it a state-only update in the next deploy records it.
 			log.Debugf(ctx, "%s: reading id=%q to record its internal id: %s", resourceKey, record.ID, err)
+			continue
+		}
+		remapped, err := adapter.RemapState(remote)
+		if err != nil {
+			return fmt.Errorf("%s: interpreting remote state: %w", resourceKey, err)
+		}
+		if stale, err := staleInternalID(adapter, state, remapped); err != nil || !stale {
 			continue
 		}
 		if err := recordInternalID(adapter, data, resourceKey, remote); err != nil {
