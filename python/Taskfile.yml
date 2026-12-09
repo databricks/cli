@@ -57,6 +57,7 @@ tasks:
     desc: Generate pydabs documentation
     sources:
       - "**/*.py"
+      - ../acceptance/bundle/templates/pydabs/**
       - docs/**
       - pyproject.toml
       - uv.lock

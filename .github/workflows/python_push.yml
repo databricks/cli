@@ -38,6 +38,7 @@ jobs:
             .readthedocs.yaml \
             Taskfile.yml \
             acceptance/bundle/python/ \
+            acceptance/bundle/templates/pydabs/ \
             go.mod \
             go.sum \
             libs/dyn/dynvar/testdata/reference_vectors.json \
