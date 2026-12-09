@@ -101,8 +101,3 @@ func (s *ResourceSnapshot) DoCreate(ctx context.Context, state *SnapshotState) (
 	}
 	return path, &SnapshotRemote{RelativePath: path, FullPath: info.Path}, nil
 }
-
-// IsGone treats a snapshot as already-deleted. The snapshot is immutable, so it can't be deleted.
-func (s *ResourceSnapshot) IsGone(remote *SnapshotRemote) bool {
-	return true
-}

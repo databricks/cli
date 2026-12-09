@@ -93,13 +93,9 @@ type AppliedCounts struct {
 	Failed int
 }
 
-// CountApplied tallies the plan by outcome rather than by plan: a create/change/delete
-// is counted in its category only if its key is in deployDurations, an eligible
-// operation that was attempted but not applied (it errored, or a failed dependency
-// skipped it) is counted as Failed, and one Apply never reached is counted as neither.
-// Skips are unchanged regardless, since they run no backend operation; state-only deletes
-// are excluded entirely and an applied re-key is unchanged, matching CountActions. A failed
-// recreate can still count a completed deletion.
+// CountApplied tallies completed operations from deployDurations and failed attempts
+// from Attempted. Entries Apply never reached count as neither applied nor failed;
+// a failed recreate can still count its completed deletion.
 func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
 	return p.countApplied(deployDurations, false)
 }
