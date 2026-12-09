@@ -144,7 +144,7 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 				Token: "test-token",
 			})
 			require.NoError(t, err)
-			api, err := newSandboxAPI(workspaceClient)
+			api, err := newSandboxAPI(t.Context(), workspaceClient)
 			require.NoError(t, err)
 
 			ctx := cmdio.MockDiscard(t.Context())

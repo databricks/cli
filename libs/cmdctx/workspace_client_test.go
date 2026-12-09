@@ -49,3 +49,11 @@ func TestHasWorkspaceClient(t *testing.T) {
 	ctx = cmdctx.SetWorkspaceClient(ctx, client)
 	assert.True(t, cmdctx.HasWorkspaceClient(ctx))
 }
+
+func TestWorkspaceIDNone(t *testing.T) {
+	ctx := t.Context()
+	assert.False(t, cmdctx.IsWorkspaceIDNone(ctx))
+
+	ctx = cmdctx.SetWorkspaceIDNone(ctx)
+	assert.True(t, cmdctx.IsWorkspaceIDNone(ctx))
+}

@@ -98,7 +98,7 @@ Examples:
 				profile = w.Config.Host
 			}
 
-			api, err := newSandboxAPI(w)
+			api, err := newSandboxAPI(ctx, w)
 			if err != nil {
 				return err
 			}

@@ -26,3 +26,15 @@ func WorkspaceClient(ctx context.Context) *databricks.WorkspaceClient {
 func HasWorkspaceClient(ctx context.Context) bool {
 	return ctx.Value(workspaceClientKey) != nil
 }
+
+// SetWorkspaceIDNone records that the workspace client's resolved config
+// carried the CLI-only "none" workspace_id sentinel before it was stripped.
+func SetWorkspaceIDNone(ctx context.Context) context.Context {
+	return context.WithValue(ctx, workspaceIDNoneKey, true)
+}
+
+// IsWorkspaceIDNone reports whether SetWorkspaceIDNone was recorded on ctx.
+func IsWorkspaceIDNone(ctx context.Context) bool {
+	v, _ := ctx.Value(workspaceIDNoneKey).(bool)
+	return v
+}

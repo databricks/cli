@@ -29,7 +29,7 @@ Example:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			w := cmdctx.WorkspaceClient(ctx)
-			api, err := newSandboxAPI(w)
+			api, err := newSandboxAPI(ctx, w)
 			if err != nil {
 				return err
 			}

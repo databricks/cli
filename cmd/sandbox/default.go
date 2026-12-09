@@ -39,7 +39,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			api, err := newSandboxAPI(w)
+			api, err := newSandboxAPI(ctx, w)
 			if err != nil {
 				return err
 			}

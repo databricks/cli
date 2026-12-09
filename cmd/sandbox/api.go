@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/sandboxlifecycle"
 	"github.com/databricks/databricks-sdk-go"
@@ -83,9 +84,12 @@ const listPageSize = 100
 const defaultAutoStopSecs = 600
 
 // newSandboxAPI returns a sandboxAPI bound to the workspace client's config.
-func newSandboxAPI(w *databricks.WorkspaceClient) (*sandboxAPI, error) {
-	cfg := w.Config
-	if cfg.WorkspaceID == profile.WorkspaceIDNone {
+func newSandboxAPI(ctx context.Context, w *databricks.WorkspaceClient) (*sandboxAPI, error) {
+	// MustWorkspaceClient strips profile.WorkspaceIDNone before returning w so
+	// classic SDK calls never send it on the wire, and records it via
+	// cmdctx.SetWorkspaceIDNone; check both so direct SDK clients and CLI
+	// commands reject the explicit no-workspace sentinel alike.
+	if w.Config.WorkspaceID == profile.WorkspaceIDNone || cmdctx.IsWorkspaceIDNone(ctx) {
 		return nil, errors.New("sandbox commands require a workspace; select a workspace-scoped profile with --profile")
 	}
 	return &sandboxAPI{w: w}, nil

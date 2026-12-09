@@ -53,7 +53,8 @@ var accountPromptFn = func(ctx context.Context, cfg *config.Config, retry bool) 
 }
 
 var workspacePromptFn = func(ctx context.Context, cfg *config.Config, retry bool) (any, error) {
-	return workspaceClientOrPrompt(ctx, cfg, retry)
+	w, _, err := workspaceClientOrPrompt(ctx, cfg, retry)
+	return w, err
 }
 
 func expectPrompts(t *testing.T, fn promptFn, cfg *config.Config) {
@@ -786,7 +787,7 @@ func TestWorkspaceClientOrPromptRejectsAccountOnlyProfile(t *testing.T) {
 				HTTPTransport: noNetworkTransport,
 			}
 
-			w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+			w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 			assert.Nil(t, w)
 			require.Error(t, err)
 			var accountOnly ErrAccountOnlyProfile
@@ -839,7 +840,7 @@ func TestWorkspaceClientOrPromptAccountOnlyProfileOnAccountConsoleHost(t *testin
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	var accountOnly ErrAccountOnlyProfile
@@ -864,7 +865,7 @@ func TestWorkspaceClientOrPromptRejectsPATOnSPOGWithoutWorkspaceID(t *testing.T)
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `profile "spog-pat"`)
@@ -910,7 +911,7 @@ token = dapi-fake
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
 	cfg := &config.Config{Profile: "spog-pat"}
-	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `profile "spog-pat"`)
@@ -961,7 +962,7 @@ func TestWorkspaceClientOrPromptReturnsSuccessWhenAuthSucceeds(t *testing.T) {
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.NotNil(t, w)
 	assert.NoError(t, err)
 }
@@ -1167,18 +1168,19 @@ func TestBindHostMetadataLoggerFallsBackToSDKFetch(t *testing.T) {
 // PAT-on-SPOG checks intact.
 func TestWorkspaceClientOrPromptStripsWorkspaceIDNone(t *testing.T) {
 	tests := []struct {
-		name            string
-		envWorkspaceID  string
-		profileContent  string
-		profileName     string
-		cfgWorkspaceID  string
-		wantWorkspaceID string
-		wantHeader      []string
+		name                string
+		envWorkspaceID      string
+		profileContent      string
+		profileName         string
+		cfgWorkspaceID      string
+		wantWorkspaceID     string
+		wantWorkspaceIDNone bool
+		wantHeader          []string
 	}{
 		{
-			name:            "env sentinel stripped after host metadata",
-			envWorkspaceID:  profile.WorkspaceIDNone,
-			wantWorkspaceID: "",
+			name:                "env sentinel stripped after host metadata",
+			envWorkspaceID:      profile.WorkspaceIDNone,
+			wantWorkspaceIDNone: true,
 		},
 		{
 			name: "profile sentinel without account_id stripped",
@@ -1188,8 +1190,8 @@ host = https://ws.example.test
 token = foobar
 workspace_id = none
 `,
-			profileName:     "no-ws",
-			wantWorkspaceID: "",
+			profileName:         "no-ws",
+			wantWorkspaceIDNone: true,
 		},
 		{
 			name:            "real workspace_id preserved",
@@ -1244,11 +1246,12 @@ workspace_id = none
 				t.Setenv("DATABRICKS_WORKSPACE_ID", tt.envWorkspaceID)
 			}
 
-			w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+			w, workspaceIDNone, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 			require.NoError(t, err)
 			require.NotNil(t, w)
 			assert.True(t, metadataFetched)
 			assert.Equal(t, tt.wantWorkspaceID, w.Config.WorkspaceID)
+			assert.Equal(t, tt.wantWorkspaceIDNone, workspaceIDNone)
 
 			_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
 			require.NoError(t, err)
@@ -1273,11 +1276,12 @@ workspace_id = none
 		t.Cleanup(tt.Done)
 
 		// Empty config triggers the single-profile picker path.
-		w, err := workspaceClientOrPrompt(ctx, &config.Config{HTTPTransport: noNetworkTransport}, true)
+		w, workspaceIDNone, err := workspaceClientOrPrompt(ctx, &config.Config{HTTPTransport: noNetworkTransport}, true)
 		require.NoError(t, err)
 		require.NotNil(t, w)
 		assert.Equal(t, "only-ws", w.Config.Profile)
 		assert.Empty(t, w.Config.WorkspaceID)
+		assert.True(t, workspaceIDNone)
 	})
 
 	t.Run("upfront account-only and PAT-on-SPOG checks still reject none sentinel", func(t *testing.T) {
@@ -1292,7 +1296,7 @@ workspace_id = none
 			Profile:       "acct",
 			HTTPTransport: noNetworkTransport,
 		}
-		w, err := workspaceClientOrPrompt(t.Context(), accountOnlyCfg, false)
+		w, _, err := workspaceClientOrPrompt(t.Context(), accountOnlyCfg, false)
 		assert.Nil(t, w)
 		var accountOnly ErrAccountOnlyProfile
 		require.ErrorAs(t, err, &accountOnly)
@@ -1306,7 +1310,7 @@ workspace_id = none
 			AuthType:      "pat",
 			HTTPTransport: noNetworkTransport,
 		}
-		w, err = workspaceClientOrPrompt(t.Context(), patSPOGCfg, false)
+		w, _, err = workspaceClientOrPrompt(t.Context(), patSPOGCfg, false)
 		assert.Nil(t, w)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `profile "spog-pat"`)
