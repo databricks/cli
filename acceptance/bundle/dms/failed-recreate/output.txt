@@ -2,6 +2,7 @@
 === Deploy the schema, so there is a resource to recreate
 
 >>> [CLI] bundle deploy
+Bundle "dms-failed-recreate-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-failed-recreate-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-failed-recreate-[UNIQUE_NAME]/default/files...
 Created schemas.foo
 Files: 2 uploaded, 0 deleted
@@ -131,7 +132,7 @@ API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
 
->>> print_requests.py --dms //api/2.0/bundle
+>>> print_requests.py --dms --fold-pending //api/2.0/bundle
 {
   "method": "POST",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
@@ -157,20 +158,7 @@ Files: 2 uploaded, 0 deleted
     "update_mask": "state,error_message,status"
   },
   "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_PENDING"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
     "error_message": "Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
-    "sequence_id": 1,
     "status": "OPERATION_STATUS_FAILED"
   }
 }

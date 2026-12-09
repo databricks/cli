@@ -9,6 +9,11 @@ create jobs.prerequisite
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 1 not selected
 
+>>> [CLI] bundle plan --exclude jobs.def*
+create jobs.prerequisite
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 1 not selected
+
 >>> [CLI] bundle plan --exclude jobs.prerequisite
 Error: cannot exclude jobs.prerequisite: jobs.deferred depends on it through ${resources.jobs.prerequisite.id}; also exclude jobs.deferred or remove the dependency
 
@@ -30,24 +35,25 @@ Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") 
 See https://docs.databricks.com/dev-tools/bundles/direct for details
 
 === Deploy prerequisites with --exclude
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-[UNIQUE_NAME]/default/files...
+Bundle "exclude" path: /Workspace/Users/[USERNAME]/.bundle/exclude/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude/default/files...
 Created jobs.prerequisite
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle summary
-Name: exclude-[UNIQUE_NAME]
+Name: exclude
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/exclude-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/exclude/default
 Resources:
   Jobs:
     deferred:
-      Name: deferred-[UNIQUE_NAME]
+      Name: deferred
       URL:  (not deployed)
     prerequisite:
-      Name: prerequisite-[UNIQUE_NAME]
+      Name: prerequisite
       URL:  [DATABRICKS_URL]/jobs/[PREREQUISITE_ID]?w=[WORKSPACE_ID]
 
 >>> print_requests.py --nostamp --sort //jobs
@@ -57,12 +63,12 @@ Resources:
   "body": {
     "deployment": {
       "kind": "BUNDLE",
-      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/exclude-[UNIQUE_NAME]/default/state/metadata.json"
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/exclude/default/state/metadata.json"
     },
     "edit_mode": "UI_LOCKED",
     "format": "MULTI_TASK",
     "max_concurrent_runs": 1,
-    "name": "prerequisite-[UNIQUE_NAME]",
+    "name": "prerequisite",
     "queue": {
       "enabled": true
     }
@@ -72,7 +78,7 @@ Resources:
 === Deploy deferred resource with --select
 
 >>> [CLI] bundle deploy --select jobs.deferred
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude/default/files...
 Created jobs.deferred
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
@@ -91,6 +97,6 @@ The following resources will be deleted:
   delete resources.jobs.deferred
   delete resources.jobs.prerequisite
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude/default
 
 Destroy: 2 deleted

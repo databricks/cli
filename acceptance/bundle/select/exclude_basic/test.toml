@@ -1,4 +1,4 @@
 Cloud = false
 RecordRequests = true
 EnvMatrix.READPLAN = ["", "1"]
-Ignore = [".databricks", ".gitignore", "databricks.yml", "plan.json"]
+Ignore = [".databricks", ".gitignore", "databricks.yml", "original.yml", "plan.json"]

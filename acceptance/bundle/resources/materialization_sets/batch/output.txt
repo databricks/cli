@@ -12,6 +12,7 @@ Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=m
 === A batch feature materialized offline creates, and a redeploy plans nothing
 
 >>> [CLI] bundle deploy
+Bundle "test-matset-batch-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-batch-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-batch-[UNIQUE_NAME]/default/files...
 Created features.batchfeat
 Created materialization_sets.set1
@@ -28,7 +29,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "resources.materialization_sets.set1": "skip"
 }
 
-=== Removing the member empties the set, which the update endpoint refuses in favour of the
+=== Removing the member empties the set, which the update endpoint refuses in favor of the
 
 === delete endpoint. Restoring the member plans nothing, so no refusal wrote.
 

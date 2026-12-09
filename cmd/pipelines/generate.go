@@ -208,7 +208,10 @@ func parseSparkPipelineYAML(ctx context.Context, filePath string) (*sdpPipeline,
 	}
 	defer file.Close()
 
-	dv, err := yamlloader.LoadYAML(filePath, file)
+	dv, warnings, err := yamlloader.LoadYAMLWithDiagnostics(filePath, file)
+	for _, d := range warnings {
+		logdiag.LogDiag(ctx, d)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to load %s: %w", filePath, err)
 	}

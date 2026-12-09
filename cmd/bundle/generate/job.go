@@ -15,11 +15,14 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
+
+func init() {
+	registerGenerator("jobs", NewGenerateJobCommand)
+}
 
 func NewGenerateJobCommand() *cobra.Command {
 	var configDir string
@@ -83,6 +86,14 @@ After generation, you can deploy this job to other targets using:
 			return err
 		}
 
+		jobKey := cmd.Flag("key").Value.String()
+		if jobKey == "" {
+			jobKey, err = resourceKeyFromName(job.Settings.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		var opts []generate.DownloaderOption
 		if downloadSparkPythonFiles {
 			opts = append(opts, generate.WithSparkPythonFiles())
@@ -91,7 +102,7 @@ After generation, you can deploy this job to other targets using:
 
 		// Don't download files if the job is using Git source
 		// When Git source is used, the job will be using the files from the Git repository
-		// but specific tasks might override this behaviour by using `source: WORKSPACE` setting.
+		// but specific tasks might override this behavior by using `source: WORKSPACE` setting.
 		// In this case, we don't want to download the files as well for these specific tasks
 		// because it leads to confusion with relative paths between workspace and GIT files.
 		// Instead we keep these tasks as is and let the user handle the files manually.
@@ -108,11 +119,6 @@ After generation, you can deploy this job to other targets using:
 		v, err := generate.ConvertJobToValue(job)
 		if err != nil {
 			return err
-		}
-
-		jobKey := cmd.Flag("key").Value.String()
-		if jobKey == "" {
-			jobKey = textutil.NormalizeString(job.Settings.Name)
 		}
 
 		result := map[string]dyn.Value{

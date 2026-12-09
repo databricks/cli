@@ -2,6 +2,7 @@
 === Deploy both jobs from the first snapshot
 
 >>> [CLI] bundle deploy
+Bundle "exclude-immutable-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/exclude-immutable-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.active
 Created jobs.deferred

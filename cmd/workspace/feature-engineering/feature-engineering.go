@@ -3,6 +3,8 @@
 package feature_engineering
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/spf13/cobra"
@@ -22,19 +25,23 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "feature-engineering",
-		Short: `Feature Engineering provides APIs for managing features and materialized features.`,
-		Long: `Feature Engineering provides APIs for managing features and materialized
-  features.`,
-		GroupID: "ml",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "feature-engineering",
+	Short:   `Feature Engineering provides APIs for managing features and materialized features.`,
+	GroupID: "ml",
+	Build:   buildCommand,
+}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Feature Engineering provides APIs for managing features and materialized
+  features.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newBackfillFeatures())
@@ -74,8 +81,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start backfill-features command
@@ -591,7 +596,6 @@ func newCreateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&createMaterializationSetReq.RequestId, "request-id", createMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&createMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", createMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "create-materialization-set"
 	cmd.Short = `Create a materialization set.`
@@ -708,6 +712,7 @@ func newCreateMaterializedFeature() *cobra.Command {
 	// TODO: complex arg: notifications
 	// TODO: complex arg: offline_store_config
 	// TODO: complex arg: online_store_config
+	// TODO: complex arg: operations
 	cmd.Flags().Var(&createMaterializedFeatureReq.MaterializedFeature.PipelineScheduleState, "pipeline-schedule-state", `Deprecated: This legacy pipeline setting does not control batch job scheduling. Supported values: [ACTIVE, PAUSED, SNAPSHOT]`)
 	// TODO: complex arg: streaming_mode
 	// TODO: complex arg: table_trigger
@@ -2158,6 +2163,8 @@ func newTriggerMaterializationSet() *cobra.Command {
 
 	cmd.Flags().Var(&triggerMaterializationSetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	var materializationTimeParam string
+	cmd.Flags().StringVar(&materializationTimeParam, "materialization-time", materializationTimeParam, `Time used to evaluate feature values.`)
 	cmd.Flags().StringVar(&triggerMaterializationSetReq.RequestId, "request-id", triggerMaterializationSetReq.RequestId, `Idempotency token in UUID format.`)
 
 	cmd.Use = "trigger-materialization-set MATERIALIZATION_SET_ID"
@@ -2218,6 +2225,16 @@ func newTriggerMaterializationSet() *cobra.Command {
 			}
 		}
 		triggerMaterializationSetReq.MaterializationSetId = args[0]
+
+		if materializationTimeParam != "" {
+			materializationTimeBytes := []byte(fmt.Sprintf("\"%s\"", materializationTimeParam))
+			var materializationTimeField sdktime.Time
+			err = json.Unmarshal(materializationTimeBytes, &materializationTimeField)
+			if err != nil {
+				return fmt.Errorf("invalid MATERIALIZATION_TIME: %s", materializationTimeParam)
+			}
+			triggerMaterializationSetReq.MaterializationTime = &materializationTimeField
+		}
 
 		// Determine which mode to execute based on flags.
 		switch {
@@ -2524,7 +2541,6 @@ func newUpdateMaterializationSet() *cobra.Command {
 	cmd.Flags().StringVar(&updateMaterializationSetReq.RequestId, "request-id", updateMaterializationSetReq.RequestId, `Idempotency token for the request.`)
 	cmd.Flags().StringVar(&updateMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", updateMaterializationSetReq.MaterializationSet.MaterializationSetId, `Server-assigned unique identifier for the materialization set.`)
 	// TODO: array: materialized_features
-	// TODO: complex arg: notifications
 
 	cmd.Use = "update-materialization-set MATERIALIZATION_SET_ID UPDATE_MASK"
 	cmd.Short = `Update a materialization set.`
@@ -2668,6 +2684,7 @@ func newUpdateMaterializedFeature() *cobra.Command {
 	// TODO: complex arg: notifications
 	// TODO: complex arg: offline_store_config
 	// TODO: complex arg: online_store_config
+	// TODO: complex arg: operations
 	cmd.Flags().Var(&updateMaterializedFeatureReq.MaterializedFeature.PipelineScheduleState, "pipeline-schedule-state", `Deprecated: This legacy pipeline setting does not control batch job scheduling. Supported values: [ACTIVE, PAUSED, SNAPSHOT]`)
 	// TODO: complex arg: streaming_mode
 	// TODO: complex arg: table_trigger

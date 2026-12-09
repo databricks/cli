@@ -1,0 +1,40 @@
+NAME     STATE
+───────  ─────
+item-01  ready
+item-02  ready
+item-03  ready
+item-04  ready
+item-05  ready
+item-06  ready
+item-07  ready
+item-08  ready
+item-09  ready
+{fg=0 bg=@228}item-1{/}0  ready
+{fg=0 bg=@228}item-1{/}1  ready
+{fg=0 bg=@228}item-1{/}2  ready
+{fg=0 bg=@228}item-1{/}3  ready
+{fg=0 bg=@228}item-1{/}4  ready
+{fg=0 bg=@228}item-1{/}5  ready
+{fg=0 bg=@228}item-1{/}6  ready
+{fg=0 bg=@228}item-1{/}7  ready
+{fg=0 bg=@228}item-1{/}8  ready
+{fg=0 bg=@228}item-1{/}9  ready
+item-20  ready
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{fg=@241}20 rows | match 1/10 | n/N next/prev | ←→↑↓ scroll | g/G top/bottom | / search | q quit | 100%{/}

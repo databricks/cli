@@ -19,19 +19,81 @@ func TestReferenceInvalidated(t *testing.T) {
 		gone      bool
 		want      bool
 	}{
-		{name: "create", action: deployplan.Create, field: "id"},
-		{name: "stable ID", action: deployplan.Update, field: "id"},
-		{name: "changed mutable field", action: deployplan.Update, field: "comment", want: true},
-		{name: "unchanged mutable field", action: deployplan.Update, field: "name"},
-		{name: "delete", action: deployplan.Delete, field: "id", want: true},
-		{name: "gone delete", action: deployplan.Delete, field: "id", gone: true},
-		{name: "state only delete", action: deployplan.Delete, field: "id", stateOnly: true},
-		{name: "recreate", action: deployplan.Recreate, field: "volume_id", want: true},
-		{name: "renamed ID", action: deployplan.UpdateWithID, field: "id", want: true},
-		{name: "renamed name", action: deployplan.UpdateWithID, field: "name", want: true},
-		{name: "stable internal ID", action: deployplan.UpdateWithID, field: "volume_id"},
-		{name: "parent renamed ID", action: deployplan.UpdateWithID, field: "id", stateOnly: true, want: true},
-		{name: "parent renamed internal ID", action: deployplan.UpdateWithID, field: "volume_id", stateOnly: true},
+		{
+			name:   "create",
+			action: deployplan.Create,
+			field:  "id",
+		},
+		{
+			name:   "stable ID",
+			action: deployplan.Update,
+			field:  "id",
+		},
+		{
+			name:   "changed mutable field",
+			action: deployplan.Update,
+			field:  "comment",
+			want:   true,
+		},
+		{
+			name:   "unchanged mutable field",
+			action: deployplan.Update,
+			field:  "name",
+		},
+		{
+			name:   "delete",
+			action: deployplan.Delete,
+			field:  "id",
+			want:   true,
+		},
+		{
+			name:   "gone delete",
+			action: deployplan.Delete,
+			field:  "id",
+			gone:   true,
+		},
+		{
+			name:      "state only delete",
+			action:    deployplan.Delete,
+			field:     "id",
+			stateOnly: true,
+		},
+		{
+			name:   "recreate",
+			action: deployplan.Recreate,
+			field:  "volume_id",
+			want:   true,
+		},
+		{
+			name:   "renamed ID",
+			action: deployplan.UpdateWithID,
+			field:  "id",
+			want:   true,
+		},
+		{
+			name:   "renamed name",
+			action: deployplan.UpdateWithID,
+			field:  "name",
+			want:   true,
+		},
+		{
+			name:   "stable internal ID",
+			action: deployplan.UpdateWithID,
+			field:  "volume_id",
+		},
+		{
+			name:      "parent renamed ID",
+			action:    deployplan.UpdateWithID,
+			field:     "id",
+			stateOnly: true,
+			want:      true,
+		},
+		{
+			name:      "parent renamed internal ID",
+			action:    deployplan.UpdateWithID,
+			field:     "volume_id",
+			stateOnly: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapters, err := dresources.InitAll(nil)

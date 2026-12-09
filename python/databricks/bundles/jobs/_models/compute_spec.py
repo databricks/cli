@@ -37,14 +37,23 @@ class ComputeSpec:
     `GPU_8xH100` means 8 H100 GPUs per node.
     """
 
+    accelerator_pool_id: VariableOrOptional[str] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    in the workspace and support the requested accelerator type. An invalid or
+    inaccessible pool is rejected and the workload will not fall back to on-demand
+    capacity.
+    When omitted, the workspace's default capacity selection applies.
+    """
+
     provisioned_capacity_id: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Optional ID of a pre-provisioned accelerator capacity reservation to run
-    this AI Runtime workload on. When set, the workload is scheduled onto the
-    referenced reserved capacity instead of the on-demand capacity shared among
-    all Databricks customers.
+    [Private Preview] Legacy alias for `accelerator_pool_id`. Use `accelerator_pool_id` for new
+    configurations. If both fields are set, they must contain the same ID.
     """
 
     @classmethod
@@ -73,14 +82,23 @@ class ComputeSpecDict(TypedDict, total=False):
     `GPU_8xH100` means 8 H100 GPUs per node.
     """
 
+    accelerator_pool_id: VariableOrOptional[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    in the workspace and support the requested accelerator type. An invalid or
+    inaccessible pool is rejected and the workload will not fall back to on-demand
+    capacity.
+    When omitted, the workspace's default capacity selection applies.
+    """
+
     provisioned_capacity_id: VariableOrOptional[str]
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Optional ID of a pre-provisioned accelerator capacity reservation to run
-    this AI Runtime workload on. When set, the workload is scheduled onto the
-    referenced reserved capacity instead of the on-demand capacity shared among
-    all Databricks customers.
+    [Private Preview] Legacy alias for `accelerator_pool_id`. Use `accelerator_pool_id` for new
+    configurations. If both fields are set, they must contain the same ID.
     """
 
 

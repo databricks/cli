@@ -1,12 +1,10 @@
-envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
-
 cleanup() {
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
 trace $CLI bundle deploy
-update_file.py databricks.yml 'name: prerequisite-' 'name: renamed-'
+update_file.py databricks.yml 'name: prerequisite' 'name: renamed'
 title "Changing a referenced name cannot leave the deployed consumer behind"
 musterr trace $CLI bundle plan --exclude jobs.deferred
 
@@ -16,7 +14,7 @@ trace $CLI bundle deploy
 PREREQUISITE_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.prerequisite.id')
 DEFERRED_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.deferred.id')
 replace_ids.py
-update_file.py databricks.yml 'name: renamed-' 'name: renamed-again-'
+update_file.py databricks.yml 'name: renamed' 'name: renamed-again'
 trace $CLI bundle deploy --exclude jobs.deferred
 DESCRIPTION=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.description')
 if [ "$DESCRIPTION" != "$PREREQUISITE_ID" ]; then
@@ -31,5 +29,6 @@ trace $CLI bundle deploy --exclude jobs.deferred
 
 title "A confirmed absent excluded consumer does not block deletion"
 trace $CLI jobs delete "$DEFERRED_ID"
-envsubst '$UNIQUE_NAME' < databricks-empty.yml.tmpl > databricks.yml
+grep -v REMOVE_RESOURCES databricks.yml > tmp.yml
+mv tmp.yml databricks.yml
 trace $CLI bundle deploy --exclude jobs.deferred

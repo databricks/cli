@@ -22,6 +22,7 @@ test.py
 === Deploy the bound job:
 
 >>> [CLI] bundle deploy
+Bundle "auto-bind-test" path: /Workspace/Users/[USERNAME]/.bundle/auto-bind-test-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/auto-bind-test-[UNIQUE_NAME]/files...
 Updated jobs.test_job
 Files: 5 uploaded, 0 deleted
@@ -39,10 +40,8 @@ Destroy: 1 deleted
 
 === Check that job is bound and does not exist after bundle is destroyed:
 
->>> errcode [CLI] jobs get [JOB_ID] --output json
+>>> musterr [CLI] jobs get [JOB_ID] --output json
 Error: Job [JOB_ID] does not exist.
-
-Exit code: 1
 
 === Delete the tmp folder:
 

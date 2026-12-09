@@ -13,9 +13,14 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -418,12 +423,12 @@ func TestWaitingSpinnerText(t *testing.T) {
 	assert.Equal(t, "Waiting for GPU capacity...",
 		newStreamer(t, "STATUS: Waiting for GPU capacity", "PENDING", "").waitingSpinnerText())
 
-	// No status message + PENDING -> compute-capacity fallback.
-	assert.Equal(t, waitingForComputeStatus,
+	// No status message + PENDING -> neutral fallback.
+	assert.Equal(t, waitingForWorkloadStatus,
 		newStreamer(t, "", "PENDING", "").waitingSpinnerText())
 
 	for _, state := range []string{"PENDING", "QUEUED", "WAITING_FOR_RETRY", "BLOCKED"} {
-		assert.Equal(t, waitingForComputeStatus,
+		assert.Equal(t, waitingForWorkloadStatus,
 			newStreamer(t, "", "RUNNING", state).waitingSpinnerText(), state)
 	}
 
@@ -434,6 +439,144 @@ func TestWaitingSpinnerText(t *testing.T) {
 		newStreamer(t, "", "RUNNING", "").waitingSpinnerText())
 	assert.Equal(t, "Waiting for run to start (node 0)...",
 		newStreamer(t, "", "TERMINATED", "PENDING").waitingSpinnerText())
+}
+
+func TestStreamBricklensPrintsWaitingStatusWithoutTTY(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	var runGets int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			if runGets < 4 {
+				_, _ = w.Write([]byte(`{"log_records":[]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"log_records":[{"record_id":"a","time_unix_nano":20000000000,"body":"training"}]}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			runGets++
+			if runGets < 4 {
+				_, _ = w.Write([]byte(`{"run_id":1,"state":{"life_cycle_state":"PENDING"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get-output":
+			_, _ = w.Write([]byte(`{"ai_runtime_task_output":{"status_message":"STATUS: Waiting for GPU capacity"}}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	// Buffers are not TTYs, so this is the agent/CI case where no spinner renders.
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, &stderr, "", ""))
+	ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), &stdout,
+		logRequest{runID: 1, attempt: -1, tailLines: -1},
+		logRunStatus{lifeCycleState: "PENDING", startTimeMs: 10_000})
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "Waiting for GPU capacity...\n", stderr.String())
+	assert.Contains(t, stdout.String(), "training")
+}
+
+func TestStreamBricklensJSONEmitsWaitingEvent(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	tests := []struct {
+		name        string
+		outputBody  string
+		wantMessage string
+	}{
+		{"authoritative status message", `{"ai_runtime_task_output":{"status_message":"STATUS: Waiting for GPU capacity"}}`, "Waiting for GPU capacity..."},
+		{"fallback message", `{"ai_runtime_task_output":{}}`, waitingForWorkloadStatus},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var runGets int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/logs"):
+					if runGets < 4 {
+						_, _ = w.Write([]byte(`{"log_records":[]}`))
+						return
+					}
+					_, _ = w.Write([]byte(`{"log_records":[{"record_id":"a","time_unix_nano":20000000000,"body":"training"}]}`))
+				case r.URL.Path == "/api/2.2/jobs/runs/get":
+					runGets++
+					if runGets < 4 {
+						_, _ = w.Write([]byte(`{"run_id":1,"state":{"life_cycle_state":"PENDING"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+						return
+					}
+					_, _ = w.Write([]byte(`{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+				case r.URL.Path == "/api/2.2/jobs/runs/get-output":
+					_, _ = w.Write([]byte(tt.outputBody))
+				default:
+					_, _ = w.Write([]byte(`{}`))
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			var stdout, stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+			ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), &stdout,
+				logRequest{runID: 1, attempt: -1, tailLines: -1, jsonOutput: true},
+				logRunStatus{lifeCycleState: "PENDING", startTimeMs: 10_000})
+			require.NoError(t, err)
+			assert.True(t, ok)
+
+			lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+			require.GreaterOrEqual(t, len(lines), 2)
+			var first waitingEvent
+			require.NoError(t, json.Unmarshal([]byte(lines[0]), &first))
+			assert.Equal(t, "WAITING", first.Type)
+			assert.Equal(t, tt.wantMessage, first.Message)
+			assert.Contains(t, lines[len(lines)-1], `"line":"training"`)
+			assert.Equal(t, 1, strings.Count(stdout.String(), `"type":"WAITING"`), "one event per distinct status")
+			assert.Empty(t, stderr.String())
+		})
+	}
+}
+
+func TestStreamBricklensJSONActiveRunWithLogsSkipsWaitingEvent(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	var runGets int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			_, _ = w.Write([]byte(`{"log_records":[{"record_id":"a","time_unix_nano":20000000000,"body":"training"}]}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			runGets++
+			if runGets < 3 {
+				_, _ = w.Write([]byte(`{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get-output":
+			_, _ = w.Write([]byte(`{"ai_runtime_task_output":{"status_message":"STATUS: Waiting for GPU capacity"}}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), &stdout,
+		logRequest{runID: 1, attempt: -1, tailLines: -1, jsonOutput: true, boundInitialLogs: true},
+		logRunStatus{lifeCycleState: "RUNNING", startTimeMs: 10_000})
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	assert.Contains(t, stdout.String(), `"line":"training"`)
+	assert.NotContains(t, stdout.String(), `"type":"WAITING"`, "a run that already has logs is not waiting")
 }
 
 func TestEmitLogLineJSON(t *testing.T) {
@@ -563,6 +706,41 @@ func TestEmitNoLogs(t *testing.T) {
 			want:   "No logs available yet for run 7, which is still in state RUNNING\n",
 		},
 		{
+			// The parent run is RUNNING but its task still waits for compute.
+			name:   "waiting for compute",
+			status: logRunStatus{lifeCycleState: "RUNNING", latestTaskLifeCycleState: "PENDING"},
+			want:   "No logs available yet for run 7, which is still in state PENDING\n",
+		},
+		{
+			name:   "active run without --follow",
+			req:    logRequest{printOnce: true},
+			status: logRunStatus{lifeCycleState: "PENDING"},
+			want:   "No logs available yet for run 7, which is still in state PENDING. Run \"databricks air logs 7 --follow\" to stream logs until the run completes\n",
+		},
+		{
+			// --download-to rejects --follow, so the hint is a whole command that
+			// works from there too, with the profile in use but without --retry.
+			name:   "active run under --download-to with a profile",
+			req:    logRequest{printOnce: true, downloadTo: "out", profile: "dev", attempt: 1},
+			status: logRunStatus{lifeCycleState: "RUNNING", latestAttempt: 1},
+			want:   "No logs available yet for run 7, which is still in state RUNNING. Run \"databricks air logs 7 --follow -p dev\" to stream logs until the run completes\n",
+		},
+		{
+			name:   "terminal run without --follow",
+			req:    logRequest{printOnce: true},
+			status: logRunStatus{lifeCycleState: "TERMINATED", resultState: "FAILED"},
+			want:   "No logs available for run 7. Run terminated in state FAILED\n",
+		},
+		{
+			// A finished retry of a run that is still retrying reports its own result.
+			name: "past retry of an active run",
+			req:  logRequest{attempt: 0, printOnce: true},
+			status: logRunStatus{lifeCycleState: "RUNNING", latestAttempt: 1, attemptOutcomes: map[int]attemptOutcome{
+				0: {resultState: "FAILED", message: "Your compute failed because of a Databricks platform issue."},
+			}},
+			want: "No logs available for run 7, retry 0. That retry ended in state FAILED: Your compute failed because of a Databricks platform issue.\n",
+		},
+		{
 			name:   "explicitly requested retry",
 			req:    logRequest{attempt: 2},
 			status: logRunStatus{lifeCycleState: "TERMINATED", resultState: "FAILED", latestAttempt: 2},
@@ -578,6 +756,8 @@ func TestEmitNoLogs(t *testing.T) {
 			assert.Equal(t, tc.want, text.String())
 
 			wantNode := strings.Replace(tc.want, "for run 7", "for node 1 in run 7", 1)
+			wantNode = strings.Replace(wantNode, `--follow"`, `--follow --node 1"`, 1)
+			wantNode = strings.Replace(wantNode, `--follow -p dev"`, `--follow -p dev --node 1"`, 1)
 			nodeReq := req
 			nodeReq.node = 1
 			nodeReq.nodeSet = true
@@ -617,11 +797,17 @@ func TestRequestPageRetriesThenFallsBack(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	w := newTestWorkspaceClient(t, srv.URL)
-	apiClient, err := client.New(w.Config)
+	// The root command installs RetryReads on every workspace client; build this
+	// one the same way so a retry under requestPage's own would show in calls.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cfg := &config.Config{Host: srv.URL, Token: "token"}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	require.NoError(t, err)
+	apiClient, err := newBricklensClient(w)
 	require.NoError(t, err)
 	st := &bricklensStreamer{
-		ctx:       t.Context(),
+		ctx:       ctx,
 		w:         w,
 		apiClient: apiClient,
 		req:       logRequest{runID: 1, node: 0, attempt: -1},
@@ -771,7 +957,9 @@ func TestStreamBricklensActiveEmptyProbesMLflow(t *testing.T) {
 		logRequest{runID: 123, attempt: -1, tailLines: -1, jsonOutput: true},
 		logRunStatus{lifeCycleState: "RUNNING"})
 	require.ErrorIs(t, err, errBricklensFeatureDisabled)
-	assert.Empty(t, out.String())
+	// Only the WAITING status event precedes the fallback; no log lines.
+	assert.NotContains(t, out.String(), `"line"`)
+	assert.Contains(t, out.String(), `"type":"WAITING"`)
 }
 
 func TestFetchLogsFallsBackToMLflowWhenBricklensEmpty(t *testing.T) {
@@ -836,8 +1024,40 @@ func TestSleepOrCancel(t *testing.T) {
 	// Returns nil once the duration elapses.
 	require.NoError(t, sleepOrCancel(t.Context(), time.Millisecond))
 
-	// Returns the context error promptly when cancelled.
+	// Returns the context error promptly when canceled.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, sleepOrCancel(ctx, time.Hour), context.Canceled)
+}
+
+func TestProjectRunStatusRecordsAttemptOutcomes(t *testing.T) {
+	run := &jobs.Run{
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
+		Tasks: []jobs.RunTask{
+			{
+				AttemptNumber: 0,
+				State:         &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError, ResultState: jobs.RunResultStateFailed, StateMessage: "state message"},
+				Status:        &jobs.RunStatus{TerminationDetails: &jobs.TerminationDetails{Message: "platform issue"}},
+			},
+			{AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}},
+		},
+	}
+	got := projectRunStatus(run)
+	assert.Equal(t, map[int]attemptOutcome{0: {resultState: "FAILED", message: "platform issue"}}, got.attemptOutcomes)
+	assert.Equal(t, 1, got.latestAttempt)
+}
+
+// resolveLogAttempt reads a retry's logs from the last task with that attempt
+// number, so its outcome must come from the same task.
+func TestProjectRunStatusOutcomeFromLastTaskOfAttempt(t *testing.T) {
+	run := &jobs.Run{
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
+		Tasks: []jobs.RunTask{
+			{TaskKey: "prep", AttemptNumber: 0, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateSuccess}},
+			{TaskKey: "train", AttemptNumber: 0, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed, StateMessage: "train failed"}},
+			{TaskKey: "train", AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}},
+		},
+	}
+	got := projectRunStatus(run)
+	assert.Equal(t, attemptOutcome{resultState: "FAILED", message: "train failed"}, got.attemptOutcomes[0])
 }

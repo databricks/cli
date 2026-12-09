@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
@@ -12,5 +13,25 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
     "commit": "[COMMIT_SHA]"
   },
   "from_workspace_folder": null,
-  "in_git_repo": true
+  "in_git_repo": true,
+  "git_repo_size": {
+    "tracked_file_count": "FILES_UNDER_1K",
+    "pack_size": "PACK_UNDER_10_MB"
+  }
+}
+
+=== 1,202 tracked files and 12 MB of loose objects
+
+>>> git_repo_size
+{
+  "tracked_file_count": "FILES_1K_TO_5K",
+  "pack_size": "PACK_10_MB_TO_100_MB"
+}
+
+=== The same repository after git gc packs the objects
+
+>>> git_repo_size
+{
+  "tracked_file_count": "FILES_1K_TO_5K",
+  "pack_size": "PACK_10_MB_TO_100_MB"
 }

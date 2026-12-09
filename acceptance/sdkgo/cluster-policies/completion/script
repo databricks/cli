@@ -1,0 +1,18 @@
+commands=(
+    create delete edit get get-permission-levels get-permissions list set-permissions
+    update-permissions
+)
+
+title "the group completes its commands and its flag names"
+trace $CLI __complete cluster-policies ""
+trace $CLI __complete cluster-policies --
+
+title "each command completes no argument"
+for command in "${commands[@]}"; do
+    trace $CLI __complete cluster-policies $command ""
+done
+
+title "each command completes its flag names"
+for command in "${commands[@]}"; do
+    trace $CLI __complete cluster-policies $command --
+done

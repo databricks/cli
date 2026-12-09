@@ -50,6 +50,10 @@ index drops all upserted vectors. Both can be expensive to rebuild:`
 This action will result in the deletion or recreation of the following Genie spaces.
 The conversation history attached to a deleted space is permanently lost:`
 
+	deleteOrRecreateGenieAgentMessage = `
+This action will result in the deletion or recreation of the following Genie agents.
+The conversation history attached to a deleted agent is permanently lost:`
+
 	deleteOrRecreateMaterializationSetMessage = `
 This action will result in the deletion or recreation of the following materialization sets.
 Every materialized feature in a recreated set is dropped and recomputed from scratch, including
@@ -63,8 +67,9 @@ or recreate the Feature View. Deleting or recreating a Feature View that a Featu
 not blocked, and leaves the FeatureSpec stale:`
 
 	deleteOrRecreateFeatureSpecMessage = `
-This action will result in the deletion or recreation of the following feature specs.
-Grants on them that are not declared in the bundle are lost:`
+This action will result in the deletion or recreation of the following FeatureSpecs.
+Feature Serving endpoints and training code that use a deleted FeatureSpec can no longer
+load it, and a recreated one loses the grants the bundle does not declare:`
 )
 
 // DataLossWarning is the warning shown when a non-interactive command is about
@@ -116,9 +121,12 @@ For Direct Access indexes, all upserted vectors are permanently lost:`
 	deleteGenieSpaceMessage = `This action will result in the deletion of the following Genie spaces.
 The conversation history attached to them is permanently lost:`
 
+	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
+The conversation history attached to them is permanently lost:`
+
 	deleteFeatureMessage = `This action will result in the deletion of the following Feature Views.
 Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:`
 
-	deleteFeatureSpecMessage = `This action will result in the deletion of the following feature specs.
+	deleteFeatureSpecMessage = `This action will result in the deletion of the following FeatureSpecs.
 Feature Serving endpoints and training code that use them can no longer load them:`
 )

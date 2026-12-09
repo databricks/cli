@@ -1,0 +1,17 @@
+
+=== every request of a get, with no path filter
+
+>>> [CLI] cluster-policies get [UUID]
+
+>>> print_requests.py --get --dms
+{
+  "method": "GET",
+  "path": "/.well-known/databricks-config"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get",
+  "q": {
+    "policy_id": "[UUID]"
+  }
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -282,12 +283,37 @@ func TestMustWorkspaceClientRewritesInvalidRefreshTokenForPickedProfile(t *testi
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err := MustWorkspaceClient(cmd, []string{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "A new access token could not be retrieved because the refresh token is invalid")
 	assert.Contains(t, err.Error(), "databricks auth login --profile only-workspace")
+}
+
+// The picker builds the picked profile's config itself, so it must install the transport that
+// turns a 404 on a retried DELETE into a success, like the caller's config gets.
+func TestMustWorkspaceClientPickedProfileGetsRetriedDeleteTransport(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-workspace]\nhost = "+server.URL+"\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
+	cmd := newRootCommand(ctx)
+
+	require.NoError(t, MustWorkspaceClient(cmd, []string{}))
+	w := cmdctx.WorkspaceClient(cmd.Context())
+	assert.Equal(t, "only-workspace", w.Config.Profile)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(w.Config.HTTPTransport))
 }
 
 func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
@@ -306,11 +332,37 @@ func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
 		0o755)
 	require.NoError(t, err)
 
-	cmd := New(t.Context())
+	cmd := newRootCommand(t.Context())
 
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 	err = MustAccountClient(cmd, []string{})
 	require.NoError(t, err)
+	a := cmdctx.AccountClient(cmd.Context())
+	// The account client retries reads answered with 500, like the workspace client, on top of
+	// the transport that rewrites retried DELETEs.
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(a.Config.HTTPTransport))
+}
+
+// The account picker builds the picked profile's config itself, so it must install the transport
+// that turns a 404 on a retried DELETE into a success, like the caller's config gets.
+func TestAccountClientPickedProfileGetsRetriedDeleteTransport(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-account]\nhost = https://accounts.cloud.databricks.test/\naccount_id = 1111\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
+
+	// A workspace host is the wrong type for an account client, so the picker runs.
+	a, _ := accountClientOrPrompt(ctx, &config.Config{Host: "https://workspace.test", Token: "x"}, true)
+	require.NotNil(t, a)
+	assert.Equal(t, "only-account", a.Config.Profile)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), httptransport.ConfiguredTransport(a.Config.HTTPTransport))
 }
 
 func TestMustAccountClientWorksWithNoDatabricksCfgButEnvironmentVariables(t *testing.T) {
@@ -318,7 +370,7 @@ func TestMustAccountClientWorksWithNoDatabricksCfgButEnvironmentVariables(t *tes
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 	t.Setenv("DATABRICKS_HOST", "https://accounts.azuredatabricks.net/")
 	t.Setenv("DATABRICKS_TOKEN", "foobar")
 	t.Setenv("DATABRICKS_ACCOUNT_ID", "1111")
@@ -332,7 +384,7 @@ func TestMustAccountClientErrorsWithNoDatabricksCfg(t *testing.T) {
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err := MustAccountClient(cmd, []string{})
 	require.ErrorContains(t, err, "no configuration file found at")
@@ -357,7 +409,7 @@ func TestMustAnyClientCanCreateWorkspaceClient(t *testing.T) {
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 	isAccount, err := MustAnyClient(cmd, []string{})
@@ -388,7 +440,7 @@ func TestMustAnyClientCanCreateAccountClient(t *testing.T) {
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 	isAccount, err := MustAnyClient(cmd, []string{})
@@ -414,7 +466,7 @@ func TestMustAnyClientWithEmptyDatabricksCfg(t *testing.T) {
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
@@ -485,7 +537,7 @@ token = flag-token
 
 			ctx := cmdio.MockDiscard(t.Context())
 			ctx = SkipLoadBundle(ctx)
-			cmd := New(ctx)
+			cmd := newRootCommand(ctx)
 
 			if tc.profileFlag != "" {
 				err := cmd.Flag("profile").Value.Set(tc.profileFlag)
@@ -521,7 +573,7 @@ token = tst-token
 
 	ctx := cmdio.MockDiscard(t.Context())
 	ctx = SkipLoadBundle(ctx)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err = cmd.Flag("profile").Value.Set("tst-svc")
 	require.NoError(t, err)
@@ -554,7 +606,7 @@ host = https://tst.cloud.databricks.test
 
 	ctx := cmdio.MockDiscard(t.Context())
 	ctx = SkipLoadBundle(ctx)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err = cmd.Flag("profile").Value.Set("host-only")
 	require.NoError(t, err)
@@ -590,7 +642,7 @@ token = tst-token
 
 	ctx := cmdio.MockDiscard(t.Context())
 	ctx = SkipLoadBundle(ctx)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err = MustWorkspaceClient(cmd, []string{})
 	require.NoError(t, err)
@@ -621,7 +673,7 @@ token = tst-token
 	t.Setenv("DATABRICKS_HOST", "https://accounts.dev.databricks.test")
 	t.Setenv("DATABRICKS_TOKEN", "dev-token")
 
-	cmd := New(t.Context())
+	cmd := newRootCommand(t.Context())
 	err = cmd.Flag("profile").Value.Set("acc-tst")
 	require.NoError(t, err)
 
@@ -880,7 +932,7 @@ workspace_id = none
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 	require.NoError(t, cmd.PersistentFlags().Set("profile", "skipws"))
 
 	// Workspace path returns ErrAccountOnlyProfile. MustAnyClient must
@@ -945,7 +997,7 @@ token = named-token
 
 	ctx := cmdio.MockDiscard(t.Context())
 	ctx = SkipLoadBundle(ctx)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err = MustWorkspaceClient(cmd, []string{})
 	require.NoError(t, err)
@@ -982,7 +1034,7 @@ password = pass
 
 	ctx := cmdio.MockDiscard(t.Context())
 	ctx = SkipLoadBundle(ctx)
-	cmd := New(ctx)
+	cmd := newRootCommand(ctx)
 
 	err = MustWorkspaceClient(cmd, []string{})
 	require.NoError(t, err)
@@ -1048,7 +1100,7 @@ func TestMustClientResolvesHostMetadataWithCommandLogger(t *testing.T) {
 			logger := slog.New(slog.DiscardHandler)
 			ctx, cancel := context.WithCancel(log.NewContext(cmdio.MockDiscard(t.Context()), logger))
 			cancel()
-			cmd := New(SkipLoadBundle(ctx))
+			cmd := newRootCommand(SkipLoadBundle(ctx))
 			require.NoError(t, tc.mustAny(cmd, nil))
 			require.NotEmpty(t, *seen)
 			for _, r := range *seen {
@@ -1073,7 +1125,7 @@ func TestBindHostMetadataLoggerDefersFactoryCall(t *testing.T) {
 		return nil
 	}
 
-	cmd := New(SkipLoadBundle(cmdio.MockDiscard(t.Context())))
+	cmd := newRootCommand(SkipLoadBundle(cmdio.MockDiscard(t.Context())))
 	require.Error(t, MustWorkspaceClient(cmd, nil))
 	assert.Zero(t, factoryCalls)
 }
@@ -1100,7 +1152,7 @@ func TestBindHostMetadataLoggerFallsBackToSDKFetch(t *testing.T) {
 		return nil
 	}
 
-	cmd := New(SkipLoadBundle(cmdio.MockDiscard(t.Context())))
+	cmd := newRootCommand(SkipLoadBundle(cmdio.MockDiscard(t.Context())))
 	require.NoError(t, MustWorkspaceClient(cmd, nil))
 	assert.Equal(t, 1, fetches)
 }

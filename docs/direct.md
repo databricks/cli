@@ -1,11 +1,11 @@
 ## Status
 
 Status: Generally Available (GA). The direct engine is the only deployment engine since Databricks CLI v1.20.0; existing Terraform deployments are migrated to it automatically.
-Known issues: https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3Aengine%2Fdirect
+Known issues: https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3ADABs
 
 ## Reporting bugs
 
-Click "new issue" on [https://github.com/databricks/cli/issues](https://github.com/databricks/cli/issues) and select "Bug report for Declarative Automation Bundles with direct deployment engine".
+Click "new issue" on [https://github.com/databricks/cli/issues](https://github.com/databricks/cli/issues) and select "Bug report for Declarative Automation Bundles".
 
 Please ensure you are on the latest version of CLI when reporting an issue.
 
@@ -30,7 +30,7 @@ The new engine implements resources CRUD directly on top of SDK Go and provides 
 
 ## Disadvantages
 
-There are known issues, see https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3Aengine%2Fdirect
+There are known issues, see https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3ADABs
 
 ## Usage
 
@@ -66,7 +66,7 @@ Setting `bundle.engine` (or `targets.*.engine`) or `DATABRICKS_BUNDLE_ENGINE` to
 
 Use `databricks bundle deploy --exclude genie_spaces.my_space` to deploy the other resources first, then `databricks bundle deploy --select genie_spaces.my_space` when its prerequisites are ready. `databricks bundle plan --exclude genie_spaces.my_space` previews the first stage. You can save that filtered plan with `-o json > plan.json` and apply it with `databricks bundle deploy --plan plan.json`.
 
-Both selectors accept a unique resource name or a qualified `type.name`, and can be repeated or comma-separated. Unknown or ambiguous names fail. Excluding a resource also excludes its grants and permissions. If a resource kept in the plan depends on an excluded resource, the command fails with both names, even when the retained resource is unchanged. A retained action also fails if it would change a value still referenced by an excluded deployed resource, based on the recorded state dependencies. A stable ID reference permits an in-place update; a reference to a changing name does not. Recreating an immutable bundle snapshot keeps its old path available, so excluded jobs can keep using it while other jobs and bundle metadata move to the new snapshot, as with `--select`. While immutable sync remains enabled, excluding all snapshot consumers leaves snapshot state and metadata on the deployed version. Ordering-only `lifecycle.depends_on` entries do not retain a prerequisite's ID when their dependent resource is excluded. `--exclude` cannot be combined with `--select` or passed when applying a saved `--plan`.
+Both selectors accept a unique resource name, a qualified `type.name`, or a pattern such as `jobs.*`, and can be repeated or comma-separated. Unknown names, unmatched patterns, or ambiguous bare names fail. Excluding a resource also excludes its grants and permissions. If a resource kept in the plan depends on an excluded resource, the command fails with both names, even when the retained resource is unchanged. A retained action also fails if it would change a value still referenced by an excluded deployed resource, based on the recorded state dependencies. A stable ID reference permits an in-place update; a reference to a changing name does not. Recreating an immutable bundle snapshot keeps its old path available, so excluded jobs can keep using it while other jobs and bundle metadata move to the new snapshot, as with `--select`. While immutable sync remains enabled, excluding all snapshot consumers leaves snapshot state and metadata on the deployed version. Ordering-only `lifecycle.depends_on` entries do not retain a prerequisite's ID when their dependent resource is excluded. `--exclude` cannot be combined with `--select` or passed when applying a saved `--plan`.
 
 ## Differences from terraform
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -166,6 +167,50 @@ func printStatusEvent(out io.Writer, current, previous string) {
 	fmt.Fprintln(out, string(b))
 }
 
+// newStatusTransitionReporter wraps a STATUS sink so a consumer sees each
+// lifecycle transition once and never sees the run leave a terminal state.
+// The Bricklens stream and its MLflow fallback track transitions separately, so
+// without this guard a handoff re-reports states the consumer already saw.
+// previous is always the last state actually reported.
+func newStatusTransitionReporter(report func(current, previous string)) func(current, previous string) {
+	lastReported := ""
+	return func(current, _ string) {
+		if current == lastReported || isTerminalDisplayState(lastReported) {
+			return
+		}
+		report(current, lastReported)
+		lastReported = current
+	}
+}
+
+// isTerminalDisplayState reports whether a logRunStatus.displayState value is
+// one a run never leaves.
+func isTerminalDisplayState(state string) bool {
+	return terminalResultStates[state] || terminalLifeCycleStates[state]
+}
+
+// waitingEvent is a JSONL event emitted while a run has produced no logs yet,
+// each time the reason it is waiting changes, so a -o json consumer can tell a
+// provisioning run from a hung command.
+type waitingEvent struct {
+	Type    string `json:"type"`
+	TS      string `json:"ts"`
+	Message string `json:"message"`
+}
+
+// printWaitingEvent writes a WAITING JSONL event.
+func printWaitingEvent(out io.Writer, message string) {
+	b, err := json.Marshal(waitingEvent{
+		Type:    "WAITING",
+		TS:      time.Now().UTC().Format(time.RFC3339),
+		Message: message,
+	})
+	if err != nil {
+		return
+	}
+	fmt.Fprintln(out, string(b))
+}
+
 // terminalEvent is the closing envelope `air run --watch -o json` emits after
 // streaming, carrying the run's terminal status.
 type terminalEvent struct {
@@ -231,14 +276,42 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		subject = fmt.Sprintf("node %d in run %d", req.node, req.runID)
 	}
 
+	// A past retry is finished even while a later retry runs, so report how it
+	// ended rather than the run's current state.
+	if req.attempt >= 0 && req.attempt < status.latestAttempt {
+		if outcome, ok := status.attemptOutcomes[req.attempt]; ok {
+			msg := fmt.Sprintf("No logs available for %s, retry %d. That retry ended in state %s", subject, req.attempt, outcome.resultState)
+			if outcome.resultState == string(resultStatePreempted) {
+				msg = fmt.Sprintf("No logs available for %s, attempt %d. That attempt was preempted and requeued as a new attempt", subject, req.attempt)
+			}
+			if outcome.message != "" {
+				msg = fmt.Sprintf("%s: %s", msg, outcome.message)
+			}
+			emitLogMessage(out, req, msg)
+			return
+		}
+	}
+
 	var msg string
 	if status.terminal() {
 		msg = fmt.Sprintf("No logs available for %s. Run terminated in state %s", subject, status.displayState())
 	} else {
-		msg = fmt.Sprintf("No logs available yet for %s, which is still in state %s", subject, status.displayState())
+		// The parent run reports RUNNING while its task still waits for compute;
+		// call that PENDING, as air get does.
+		state := status.displayState()
+		if status.appearsPending() {
+			state = "PENDING"
+		}
+		msg = fmt.Sprintf("No logs available yet for %s, which is still in state %s", subject, state)
 	}
 	if status.stateMessage != "" {
 		msg = fmt.Sprintf("%s: %s", msg, status.stateMessage)
+	}
+	// Without --follow, air logs prints what exists and exits, so say how to wait.
+	// Give the whole command: --download-to rejects --follow, so "pass --follow"
+	// would not work there.
+	if req.printOnce && !status.terminal() {
+		msg = fmt.Sprintf("%s. Run %q to stream logs until the run completes", strings.TrimRight(msg, "."), followLogsCommand(req))
 	}
 	// Only the latest attempt was checked; earlier ones may have logs.
 	if req.attempt < 0 && status.terminal() && status.latestAttempt > 0 {
@@ -246,8 +319,27 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		if status.latestAttempt > 1 {
 			retry = fmt.Sprintf("N (0 through %d)", status.latestAttempt-1)
 		}
-		msg = fmt.Sprintf("%s. Earlier retries may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), retry)
+		label := "Earlier retries"
+		if status.preemptions > 0 {
+			label = "Earlier attempts"
+		}
+		msg = fmt.Sprintf("%s. %s may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), label, retry)
 	}
+	emitLogMessage(out, req, msg)
+}
+
+// followLogsCommand is the air logs command that follows req's run, keeping
+// --node but not --retry: following streams the latest retry.
+func followLogsCommand(req logRequest) string {
+	cmd := airLogsCommand(req.profile, strconv.FormatInt(req.runID, 10))
+	if req.nodeSet {
+		cmd += fmt.Sprintf(" --node %d", req.node)
+	}
+	return cmd
+}
+
+// emitLogMessage writes a no-logs message as text, or as a JSONL ERROR under --json.
+func emitLogMessage(out io.Writer, req logRequest, msg string) {
 	if req.jsonOutput {
 		printLogEvent(out, "ERROR", req.node, msg)
 		return

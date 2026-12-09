@@ -1,0 +1,10 @@
+bundle:
+  name: exclude-references
+
+resources: # REMOVE_RESOURCES
+  jobs: # REMOVE_RESOURCES
+    prerequisite: # REMOVE_RESOURCES
+      name: prerequisite # REMOVE_RESOURCES
+    deferred: # REMOVE_RESOURCES
+      name: deferred # REMOVE_RESOURCES
+      description: ${resources.jobs.prerequisite.name} # REMOVE_RESOURCES

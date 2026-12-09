@@ -1,0 +1,108 @@
+
+=== validate resolves watches from YAML, from Python and from a Python mutator, which prepends one
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "py_run": {
+    "job_id": "${resources.jobs.my_job.id}",
+    "lifecycle": {
+      "triggers": [
+        {
+          "on_value_change": "y1"
+        },
+        {
+          "on_value_change": "x1"
+        }
+      ],
+      "triggers_state": {
+        "on_value_change": {
+          "${var.x}": "x1",
+          "${var.y}": "y1"
+        }
+      }
+    }
+  },
+  "yaml_run": {
+    "job_id": "${resources.jobs.my_job.id}",
+    "lifecycle": {
+      "triggers": [
+        {
+          "on_value_change": "y1"
+        },
+        {
+          "on_value_change": "x1"
+        }
+      ],
+      "triggers_state": {
+        "on_value_change": {
+          "${var.x}": "x1",
+          "${var.y}": "y1"
+        }
+      }
+    }
+  }
+}
+
+=== first deploy runs both
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created job_runs.py_run
+Created job_runs.yaml_run
+Created jobs.my_job
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== state keys each value by its expression, including watches the mutator added and shifted
+
+>>> print_state.py --no-dms
+{
+  "resources.job_runs.py_run": {
+    "on_value_change": {
+      "${var.x}": "x1",
+      "${var.y}": "y1"
+    }
+  },
+  "resources.job_runs.yaml_run": {
+    "on_value_change": {
+      "${var.x}": "x1",
+      "${var.y}": "y1"
+    }
+  }
+}
+
+=== redeploy with unchanged values plans nothing
+
+>>> uv run [UV_ARGS] -q [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== changing the variable watched in YAML and Python re-fires both runs
+
+>>> uv run [UV_ARGS] -q [CLI] bundle plan
+recreate job_runs.py_run
+recreate job_runs.yaml_run
+
+Plan: 2 to add, 0 to change, 2 to delete, 1 unchanged
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Recreated job_runs.py_run
+Recreated job_runs.yaml_run
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 2 deleted, 1 unchanged
+
+=== changing the variable the Python mutator watches re-fires both runs
+
+>>> uv run [UV_ARGS] -q [CLI] bundle plan
+recreate job_runs.py_run
+recreate job_runs.yaml_run
+
+Plan: 2 to add, 0 to change, 2 to delete, 1 unchanged
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Recreated job_runs.py_run
+Recreated job_runs.yaml_run
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 2 deleted, 1 unchanged

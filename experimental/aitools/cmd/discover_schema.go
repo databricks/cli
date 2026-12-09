@@ -44,16 +44,16 @@ func newSQLGate(limit int) *sqlGate {
 }
 
 // run executes a SQL statement asynchronously, polls until terminal, and
-// records the statement_id so it can be cancelled if the parent context is
-// cancelled. Acquires a slot from the gate before submitting and releases it
-// when polling completes (or the caller's context is cancelled). On success it
+// records the statement_id so it can be canceled if the parent context is
+// canceled. Acquires a slot from the gate before submitting and releases it
+// when polling completes (or the caller's context is canceled). On success it
 // returns the assembled result; a terminal non-success state is surfaced as the
 // CLI-facing query error.
 func (g *sqlGate) run(ctx context.Context, w *databricks.WorkspaceClient, warehouseID, statement string) (*sqlexec.Result, error) {
-	// If the caller cancelled before we even tried, don't enter the select:
+	// If the caller canceled before we even tried, don't enter the select:
 	// when the gate has free slots both cases are ready and Go picks one
 	// pseudo-randomly. Without this early-out we'd occasionally submit a
-	// statement under a cancelled context.
+	// statement under a canceled context.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ single warehouse-statement budget. --concurrency (default 8) caps the
 total number of statements in flight at any moment, regardless of how
 many tables you pass in.
 
-On Ctrl+C, in-flight statements are cancelled server-side via
+On Ctrl+C, in-flight statements are canceled server-side via
 CancelExecution before the command exits.`,
 		Example: `  databricks experimental aitools tools discover-schema samples.nyctaxi.trips
   databricks experimental aitools tools discover-schema catalog.schema.table1 catalog.schema.table2`,
@@ -154,7 +154,7 @@ CancelExecution before the command exits.`,
 			go func() {
 				select {
 				case <-sigCh:
-					log.Infof(ctx, "Received interrupt, cancelling in-flight discover-schema statements")
+					log.Infof(ctx, "Received interrupt, canceling in-flight discover-schema statements")
 					pollCancel()
 				case <-pollCtx.Done():
 				}
@@ -232,7 +232,7 @@ func runDiscoverSchemas(ctx context.Context, gate *sqlGate, w *databricks.Worksp
 // worth the bookkeeping here.
 func cancelDiscoverInFlight(ctx context.Context, api dbsql.StatementExecutionInterface, ids []string) {
 	if len(ids) == 0 {
-		cmdio.LogString(ctx, "discover-schema cancelled.")
+		cmdio.LogString(ctx, "discover-schema canceled.")
 		return
 	}
 	// Cancel/Poll/Get don't use the warehouse ID, so an empty one is fine here.
@@ -244,7 +244,7 @@ func cancelDiscoverInFlight(ctx context.Context, api dbsql.StatementExecutionInt
 		}
 		cancel()
 	}
-	cmdio.LogString(ctx, fmt.Sprintf("discover-schema cancelled; sent CancelExecution for %d statement(s).", len(ids)))
+	cmdio.LogString(ctx, fmt.Sprintf("discover-schema canceled; sent CancelExecution for %d statement(s).", len(ids)))
 }
 
 func discoverTable(ctx context.Context, gate *sqlGate, w *databricks.WorkspaceClient, warehouseID, table string) (string, error) {
@@ -328,9 +328,12 @@ func parseDescribeResult(result *sqlexec.Result) (columns, types []string) {
 		}
 		colName := row[0]
 		colType := row[1]
-		// skip partition/metadata rows (they start with #)
-		if strings.HasPrefix(colName, "#") || colName == "" {
-			continue
+		// The column list ends at the first row without a type: the blank separator
+		// or a "# Partition Information" style header. The sections that follow
+		// repeat columns already listed above. The name can't be the signal because
+		// Delta allows column names starting with "#".
+		if colType == "" {
+			break
 		}
 		columns = append(columns, colName)
 		types = append(types, colType)

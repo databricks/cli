@@ -1,0 +1,33 @@
+
+=== Answering no deletes nothing
+
+>>> pty_run.py --answer [y/N]=n -- [CLI] bundle deployment auto-deploy delete
+exit code: 0
+Delete canceled.
+
+>>> [CLI] bundle deployment auto-deploy list
+Target  Branch  Deploy as                  Trigger ID
+dev     main    you or a user (not shown)  [UUID]
+
+=== Answering yes deletes the trigger
+
+>>> pty_run.py --answer [y/N]=y -- [CLI] bundle deployment auto-deploy delete
+exit code: 0
+Deleted the auto-deploy trigger of target dev.
+{
+  "method": "DELETE",
+  "path": "/api/2.0/git-webhooks/trigger",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "dev"
+      }
+    }
+  }
+}

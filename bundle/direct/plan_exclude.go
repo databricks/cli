@@ -45,6 +45,7 @@ func (b *DeploymentBundle) referenceInvalidated(dep deployplan.DependsOnEntry) (
 		return !entry.IsStateOnly(), nil
 	case deployplan.Recreate:
 		return true, nil
+	default:
 	}
 	target, field, ok, err := pureRefTarget(dep.Label)
 	if err != nil {
@@ -69,8 +70,8 @@ func (b *DeploymentBundle) referenceInvalidated(dep deployplan.DependsOnEntry) (
 	if adapter.FieldTriggersRecreate(field) || adapter.FieldIsStableOutput(field) {
 		return false, nil
 	}
-	if err := structaccess.ValidatePath(adapter.StateType(), field); err != nil {
-		return true, nil
+	if structaccess.ValidatePath(adapter.StateType(), field) != nil {
+		return true, nil //nolint:nilerr // An output absent from state cannot be proven stable.
 	}
 	for path, change := range entry.Changes {
 		if change.Action == deployplan.Skip {

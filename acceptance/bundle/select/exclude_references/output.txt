@@ -1,9 +1,10 @@
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default/files...
+Bundle "exclude-references" path: /Workspace/Users/[USERNAME]/.bundle/exclude-references/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Created jobs.deferred
 Created jobs.prerequisite
-Files: 3 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Changing a referenced name cannot leave the deployed consumer behind
@@ -15,14 +16,14 @@ Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on job
 === An ID reference permits an in-place name change
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Updated jobs.deferred
 Updated jobs.prerequisite
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy --exclude jobs.deferred
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Updated jobs.prerequisite
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
@@ -33,7 +34,7 @@ OK: excluded consumer retains the stable ID
 >>> [CLI] jobs delete [PREREQUISITE_ID]
 
 >>> [CLI] bundle deploy --exclude jobs.deferred
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Created jobs.prerequisite
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
@@ -43,12 +44,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
 >>> [CLI] jobs delete [DEFERRED_ID]
 
 >>> [CLI] bundle deploy --exclude jobs.deferred
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Deleted jobs.prerequisite
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle destroy --auto-approve
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-references-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-references/default
 
 Destroy: 0 deleted

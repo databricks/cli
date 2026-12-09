@@ -106,9 +106,7 @@ class ConnectorOptions:
 
     google_ads_options: VariableOrOptional[GoogleAdsOptions] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Google Ads specific options for ingestion (object-level).
+    [Public Preview] Google Ads specific options for ingestion (object-level).
     When set, these values override the corresponding fields in GoogleAdsConfig
     (source_configurations).
     """
@@ -162,7 +160,7 @@ class ConnectorOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptions] = None
@@ -196,9 +194,7 @@ class ConnectorOptions:
 
     tiktok_ads_options: VariableOrOptional[TikTokAdsOptions] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] TikTok Ads specific options for ingestion
+    [Public Preview] TikTok Ads specific options for ingestion
     """
 
     zendesk_support_options: VariableOrOptional[ZendeskSupportOptions] = None
@@ -238,9 +234,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     google_ads_options: VariableOrOptional[GoogleAdsOptionsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Google Ads specific options for ingestion (object-level).
+    [Public Preview] Google Ads specific options for ingestion (object-level).
     When set, these values override the corresponding fields in GoogleAdsConfig
     (source_configurations).
     """
@@ -294,7 +288,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptionsParam]
@@ -328,9 +322,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     tiktok_ads_options: VariableOrOptional[TikTokAdsOptionsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] TikTok Ads specific options for ingestion
+    [Public Preview] TikTok Ads specific options for ingestion
     """
 
     zendesk_support_options: VariableOrOptional[ZendeskSupportOptionsParam]

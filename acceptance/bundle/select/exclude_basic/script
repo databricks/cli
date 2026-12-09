@@ -1,5 +1,3 @@
-envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
-
 cleanup() {
     title "Destroy"
     trace $CLI bundle destroy --auto-approve
@@ -8,6 +6,7 @@ trap cleanup EXIT
 
 trace $CLI bundle plan --exclude jobs.deferred
 trace $CLI bundle plan --exclude jobs.deferred --exclude deferred
+trace $CLI bundle plan --exclude 'jobs.def*'
 musterr trace $CLI bundle plan --exclude jobs.prerequisite
 musterr trace $CLI bundle deploy --exclude jobs.missing
 musterr trace $CLI bundle deploy --select jobs.deferred --exclude jobs.prerequisite
@@ -28,7 +27,10 @@ trace print_requests.py --nostamp --sort //jobs
 title "Deploy deferred resource with --select"
 trace $CLI bundle deploy --select jobs.deferred
 # The deployed job still references its prerequisite until it is updated.
-envsubst '$UNIQUE_NAME' < databricks-removed.yml.tmpl > databricks.yml
+cp databricks.yml original.yml
+update_file.py databricks.yml '${resources.jobs.prerequisite.id}' '123'
+grep -v REMOVE_PREREQUISITE databricks.yml > tmp.yml
+mv tmp.yml databricks.yml
 musterr trace $CLI bundle plan --exclude jobs.deferred
-envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+cp original.yml databricks.yml
 trace $CLI bundle plan

@@ -1,0 +1,11 @@
+resources:
+  genie_spaces:
+    test_genie_space:
+      title: "test genie space"
+      warehouse_id: "my-warehouse-1234"
+      file_path: ../src/space.geniespace.json
+  dashboards:
+    test_dashboard:
+      display_name: "test dashboard"
+      warehouse_id: "my-warehouse-1234"
+      file_path: ../src/dash.lvdash.json
