@@ -249,13 +249,22 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
-		// Host discovery fills in the account and workspace IDs that the host
-		// reports, but profiles saved by hand or by older CLI versions have
-		// only the host. Such a profile is still the one for this host.
-		if len(matchingProfiles) == 0 && (args.authArguments.AccountID != "" || args.authArguments.WorkspaceID != "") {
-			matchingProfiles, err = args.profiler.LoadProfiles(ctx, withHostAndNoConflictingIDs(args.authArguments))
-			if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
+		// Host discovery fills in the account ID (and workspace ID) that the
+		// host reports, but profiles saved by hand or by older CLI versions
+		// record fewer IDs. If no token is cached under the host key (secure
+		// storage never writes one), use the one U2M profile for the host
+		// whose IDs don't conflict, as for a host URL with ?o=. Otherwise keep
+		// the host-key lookup: in plaintext storage it holds the login token
+		// and this lookup refreshes it there, and older SDKs treat its "not
+		// configured" error as "try the next auth method". An account-level
+		// request (workspace_id = none) has no such legacy profile.
+		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != profile.WorkspaceIDNone {
+			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments)
+			if err != nil {
 				return nil, err
+			}
+			if len(fallback) == 1 && !hasHostKeyToken(args.tokenStore, *args.authArguments) {
+				matchingProfiles = fallback
 			}
 		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
@@ -405,15 +414,31 @@ func profileHostConflicts(p *profile.Profile, host string) bool {
 	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
 }
 
-// withHostAndNoConflictingIDs matches profiles on the host whose account and
-// workspace IDs are either unset or equal to the given ones.
-func withHostAndNoConflictingIDs(a *auth.AuthArguments) profile.ProfileMatchFunction {
+// hostProfilesWithoutConflictingIDs returns the U2M profiles for the host
+// whose workspace and account IDs, from their fields or their host URL, equal
+// or don't conflict with the resolved ones.
+func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
-	return func(p profile.Profile) bool {
-		return matchHost(p) &&
-			(p.AccountID == "" || p.AccountID == a.AccountID) &&
-			(p.WorkspaceID == "" || p.WorkspaceID == a.WorkspaceID)
+	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
+		return p.AuthType == authTypeDatabricksCLI && matchHost(p)
+	})
+	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
+		return nil, err
 	}
+	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
+	return filterByHostParams(profiles, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID}), nil
+}
+
+// hasHostKeyToken reports whether the store has a token under the key that
+// the lookup without a profile uses.
+func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
+	a.Profile = ""
+	oauthArgument, err := a.ToOAuthArgument()
+	if err != nil {
+		return false
+	}
+	_, err = store.Lookup(oauthArgument.GetCacheKey())
+	return err == nil
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked
