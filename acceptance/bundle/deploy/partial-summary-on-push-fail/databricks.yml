@@ -5,7 +5,7 @@ sync:
   exclude:
     - LOG.*
 
-resources:
-  jobs:
-    my_job:
-      name: my-job
+resources: # REMOVE_RESOURCES
+  jobs: # REMOVE_RESOURCES
+    my_job: # REMOVE_RESOURCES
+      name: my-job # REMOVE_RESOURCES
