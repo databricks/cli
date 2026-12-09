@@ -135,3 +135,23 @@ func TestFileListEmptyPathsIsNop(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, files)
 }
+
+func TestFileListLiteralIncludesHonorExcludesAndNewFiles(t *testing.T) {
+	dir := t.TempDir()
+	const generated = ".databricks/bundle/entrypoints/bundle[prod]+(x){y}^$.json.d/default/.internal"
+	testutil.Touch(t, dir, generated, "included.py")
+	testutil.Touch(t, dir, generated, "excluded.txt")
+	testutil.Touch(t, dir, generated, "extensionless")
+	root := vfs.MustNew(dir)
+	internalFiles := fileset.NewGlobSetInPath(root, generated, []string{"/*.*"})
+	l, err := NewFileList(t.Context(), root, root, []string{"."}, nil, []string{"*.txt"}, internalFiles)
+	require.NoError(t, err)
+	files, err := l.Files(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{generated + "/included.py"}, relativePaths(files))
+
+	testutil.Touch(t, dir, generated, "later.py")
+	files, err = l.Files(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{generated + "/included.py", generated + "/later.py"}, relativePaths(files))
+}

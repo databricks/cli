@@ -404,7 +404,7 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string,
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
 // Directory is created and initialized with .gitignore
-// Scoped to the bundle's target and, for non-default entrypoints, its filename.
+// Scoped to the target within the recorded owner's base or the selected file's namespace.
 func (b *Bundle) LocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	dir, err := b.GetLocalStateDir(ctx, paths...)
 	if err != nil {
@@ -438,11 +438,11 @@ func (b *Bundle) InternalDir(ctx context.Context) (string, error) {
 
 // GetSyncFiles lists files matching the bundle sync configuration.
 func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
-	includes, err := b.GetSyncIncludePatterns(ctx)
+	internalFiles, err := b.GetSyncInternalFiles(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, b.Config.Sync.Include, b.Config.Sync.Exclude, internalFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -458,20 +458,22 @@ func (b *Bundle) RemoteFilePath() string {
 	return b.Config.Workspace.FilePath
 }
 
-// GetSyncIncludePatterns returns a list of user defined includes
-// And also adds InternalDir folder to include list for sync command
-// so this folder is always synced
-func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
+// GetSyncInternalFiles includes generated files even when Git ignores the cache.
+// The cache path is literal: selected configuration filenames can contain glob characters.
+func (b *Bundle) GetSyncInternalFiles(ctx context.Context) (*fileset.FileSet, error) {
 	internalDir, err := b.InternalDir(ctx)
 	if err != nil {
 		return nil, err
 	}
-	internalDirRel, err := filepath.Rel(b.BundleRootPath, internalDir)
+	internalDirRel, err := filepath.Rel(b.SyncRoot.Native(), internalDir)
 	if err != nil {
 		return nil, err
 	}
-	includes := append(b.Config.Sync.Include, filepath.ToSlash(filepath.Join(internalDirRel, "*.*")))
-	return includes, nil
+	// A cache outside the sync root cannot be represented by a remote relative path.
+	if !filepath.IsLocal(internalDirRel) {
+		return fileset.Empty(), nil
+	}
+	return fileset.NewGlobSetInPath(b.SyncRoot, internalDirRel, []string{"/*.*"}), nil
 }
 
 // AuthEnv returns a map with environment variables and their values

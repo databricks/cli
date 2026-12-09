@@ -76,15 +76,15 @@ func makeArgsOptionalAtBundleRoot(cmd *cobra.Command, usage string) {
 			return err
 		}
 		if len(args) == 0 {
-			return requireCwdAtSelectedBundleRoot(cmd)
+			return requireCwdAtBundleRoot(cmd)
 		}
 		return nil
 	}
 }
 
-// Project validation and deployment must use the same directory. An exported
-// root must not let a nested app deploy or destroy its parent's bundle.
-func requireCwdAtSelectedBundleRoot(cmd *cobra.Command) error {
+// Preserve explicit overrides from conventional bundle projects, while an
+// arbitrary config filename also identifies its own project directory.
+func requireCwdAtBundleRoot(cmd *cobra.Command) error {
 	file, err := bundle.ConfigFileFromEnv(cmd.Context())
 	if err != nil || file == "" {
 		return err
@@ -105,8 +105,13 @@ func requireCwdAtSelectedBundleRoot(cmd *cobra.Command) error {
 	if os.SameFile(current, selected) {
 		return nil
 	}
+	if _, err := config.FileNames.FindInPath(dir); err == nil {
+		return nil
+	} else if !errors.Is(err, config.ErrConfigFileNotFound) {
+		return err
+	}
 	name := positionalArgName(cmd.Use)
-	return fmt.Errorf("apps %s without %s requires the working directory to be %s; change to that directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
+	return fmt.Errorf("apps %s without %s requires a bundle configuration in the working directory or the selected root %s; change to a bundle project directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
 }
 
 // missingAppNameError returns an error message that explains what the positional

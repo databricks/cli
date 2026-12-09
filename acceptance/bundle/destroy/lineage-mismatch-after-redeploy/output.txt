@@ -33,6 +33,9 @@ Destroy: 1 deleted
 .databricks/bundle/entrypoints/.bundle-root
 .databricks/bundle/entrypoints/.bundle-root/.lock
 .databricks/bundle/entrypoints/.bundle-root/databricks.yml
+.databricks/bundle/entrypoints/.bundle-root/roots
+.databricks/bundle/entrypoints/.bundle-root/roots/0cfd1c96cbc0c0e025888750a8b75d7d507ab83eaef58650f1023579f03ca306
+.databricks/bundle/entrypoints/.bundle-root/roots/0cfd1c96cbc0c0e025888750a8b75d7d507ab83eaef58650f1023579f03ca306/databricks.yml
 
 === Machine B: fresh deploy of the same bundle (mints a new lineage L2 remotely)
 

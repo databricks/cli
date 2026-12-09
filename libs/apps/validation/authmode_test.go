@@ -1,8 +1,10 @@
 package validation
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -98,7 +100,34 @@ func TestValidateAuthModesFollowsIncludes(t *testing.T) {
 	configFile := filepath.Join(configDir, "custom.json")
 	require.NoError(t, os.WriteFile(configFile, []byte(`{"include":["resources/*.yml"]}`), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "resources"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(configDir, "resources", "app.yml"), []byte("resources:\n  apps:\n    app:\n      user_api_scopes:\n        - sql\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "resources", "app.yml"), []byte(fmt.Sprintf("resources:\n  apps:\n    app:\n      source_code_path: %q\n      user_api_scopes:\n        - sql\n", filepath.ToSlash(dir))), 0o644))
 
 	assert.NoError(t, ValidateAuthModes(dir, configFile))
+}
+
+func TestValidateAuthModesSourceDirectoryAliases(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "Project")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "appkit.plugins.json"), []byte(authModeManifest), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("env:\n  - name: WAREHOUSE_ID\n    value: wh1\n"), 0o600))
+	configFile := filepath.Join(parent, "custom.json")
+	for _, name := range []string{"case alias", "directory symlink"} {
+		t.Run(name, func(t *testing.T) {
+			alias := filepath.Join(parent, "linked-project")
+			if name == "directory symlink" {
+				if err := os.Symlink(dir, alias); err != nil {
+					t.Skipf("cannot create directory symlink: %v", err)
+				}
+			} else {
+				alias = filepath.Join(parent, strings.ToUpper(filepath.Base(dir)))
+				if _, err := os.Stat(alias); err != nil {
+					t.Skip("filesystem is case sensitive")
+				}
+			}
+			content := fmt.Sprintf(`{"resources":{"apps":{"app":{"source_code_path":%q,"user_api_scopes":["sql"]}}}}`, filepath.ToSlash(alias))
+			require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
+			assert.NoError(t, ValidateAuthModes(dir, configFile))
+		})
+	}
 }

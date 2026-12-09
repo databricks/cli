@@ -112,12 +112,12 @@ func TestBundleProjectExplicitRootDirectoryBoundary(t *testing.T) {
 				t.Run(verb, func(t *testing.T) {
 					cmd := &cobra.Command{}
 					cmd.SetContext(t.Context())
-					want := "apps delete without NAME requires the working directory to be"
+					want := "apps delete without NAME requires a bundle configuration"
 					if verb == "delete" {
 						BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
 					} else {
 						BundleDeployOverrideWithWrapper(nil)(cmd, &apps.CreateAppDeploymentRequest{})
-						want = "apps deploy without APP_NAME requires the working directory to be"
+						want = "apps deploy without APP_NAME requires a bundle configuration"
 					}
 					for _, cwd := range []string{project, child, sibling, base} {
 						t.Run(filepath.Base(cwd), func(t *testing.T) {
@@ -167,6 +167,62 @@ func TestBundleDeleteExplicitRootDirectoryAliases(t *testing.T) {
 		link := filepath.Join(project, "outside-link")
 		require.NoError(t, os.Symlink(outside, link))
 		t.Chdir(link)
-		assert.ErrorContains(t, cmd.Args(cmd, nil), "apps delete without NAME requires the working directory to be")
+		assert.ErrorContains(t, cmd.Args(cmd, nil), "apps delete without NAME requires a bundle configuration")
 	})
+}
+
+func TestBundleProjectExplicitOverrideFromAnotherBundle(t *testing.T) {
+	selected := filepath.Join(t.TempDir(), "custom.json")
+	require.NoError(t, os.WriteFile(selected, []byte(`{"bundle":{"name":"selected"}}`), 0o600))
+	t.Setenv(env.RootVariable, selected)
+	for _, tc := range []struct {
+		name     string
+		filename string
+		content  string
+		accepted bool
+	}{
+		{
+			name:     "yaml project",
+			filename: "databricks.yml",
+			content:  "bundle:\n  name: project\n",
+			accepted: true,
+		},
+		{
+			name:     "json project",
+			filename: "databricks.json",
+			content:  `{"bundle":{"name":"project"}}`,
+			accepted: true,
+		},
+		{
+			name:     "job json",
+			filename: "databricks.json",
+			content:  `{"name":"job","tasks":[]}`,
+		},
+		{
+			name:     "json array",
+			filename: "databricks.json",
+			content:  `[]`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, tc.filename), []byte(tc.content), 0o600))
+			t.Chdir(dir)
+			for _, verb := range []string{"delete", "deploy"} {
+				cmd := &cobra.Command{}
+				cmd.SetContext(t.Context())
+				if verb == "delete" {
+					BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
+				} else {
+					BundleDeployOverrideWithWrapper(nil)(cmd, &apps.CreateAppDeploymentRequest{})
+				}
+				err := cmd.Args(cmd, nil)
+				if tc.accepted {
+					assert.NoError(t, err)
+				} else {
+					assert.ErrorContains(t, err, "requires a bundle configuration")
+				}
+			}
+		})
+	}
 }

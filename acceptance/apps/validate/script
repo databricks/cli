@@ -23,9 +23,10 @@ trace DATABRICKS_BUNDLE_ROOT=.. withdir app $CLI --profile DEFAULT apps validate
 trace DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir app $CLI --profile DEFAULT apps validate
 trace cat app/commands.log
 
-title "A parent override cannot validate a child package before deploying its parent"
-musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy
-musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy
+title "An explicit parent override remains selectable from a conventional bundle project"
+musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
 trace assert_not_exists.py ancestor-selection/child/commands.log
 
 title "Ordinary Node validation ignores a stale bundle root override"
@@ -46,7 +47,7 @@ title "AppKit validation rejects a root exported from another project"
 musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/databricks.yml withdir json-root $CLI --profile DEFAULT apps validate 2>&1 | contains.py "does not contain the app project"
 musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection withdir json-root $CLI --profile DEFAULT apps validate 2>&1 | contains.py "does not contain the app project"
 
-title "An explicit project path takes precedence over the bundle root override"
+title "AppKit validation rejects conflicting explicit project and bundle selection"
 musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps validate --path json-root
 trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path app
 
@@ -77,14 +78,14 @@ musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested 
 musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested $CLI --profile DEFAULT apps delete --auto-approve
 musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested $CLI --profile DEFAULT apps delete --auto-approve
 
-title "A root override cannot deploy a bundle from an unrelated directory"
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT apps deploy
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT apps deploy --skip-validation
-musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app $CLI --profile DEFAULT apps deploy
+title "An explicit override remains selectable from another conventional bundle project"
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT --target missing apps deploy --skip-validation
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
 
-title "A root override cannot destroy a bundle from an unrelated directory"
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT apps delete --auto-approve
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT apps delete --auto-approve
+title "A root override requires a bundle project when selecting another directory"
+musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app $CLI --profile DEFAULT apps deploy
 musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app $CLI --profile DEFAULT apps delete --auto-approve
 
 title "Auth mode validation includes databricks.json as a YAML bundle fragment"
@@ -97,3 +98,16 @@ musterr trace DATABRICKS_BUNDLE_ROOT=custom.json withdir mixed-roots $CLI --prof
 
 title "Nested fragments named like conventional roots are still included"
 trace DATABRICKS_BUNDLE_ROOT=custom-includes-nested.json withdir mixed-roots $CLI --profile DEFAULT apps validate
+
+title "Parent validation cannot borrow a sibling app's scopes or bindings"
+musterr trace DATABRICKS_BUNDLE_ROOT=../sibling-auth.json withdir json-root $CLI --profile DEFAULT apps validate
+
+title "Split app definitions resolve source paths from the defining include"
+trace DATABRICKS_BUNDLE_ROOT=../split-auth.json withdir json-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=../split-binding.json withdir json-root $CLI --profile DEFAULT apps validate
+
+title "A parent with no matching app reports the required source path"
+musterr trace DATABRICKS_BUNDLE_ROOT=../unmatched-auth.json withdir json-root $CLI --profile DEFAULT apps validate
+
+title "Every app using this project must have its own auth settings"
+musterr trace DATABRICKS_BUNDLE_ROOT=../shared-source-auth.json withdir json-root $CLI --profile DEFAULT apps validate

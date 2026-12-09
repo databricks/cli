@@ -1,0 +1,4 @@
+resources:
+  apps:
+    b:
+      source_code_path: ../json-root

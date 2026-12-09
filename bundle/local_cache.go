@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ const (
 	localCacheOwnerDir         = ".bundle-root"
 	localCacheLockFile         = ".lock"
 	localCacheSiblingsDir      = "siblings"
+	localCacheRootsDir         = "roots"
 	localCacheEntrypointSuffix = ".d"
 )
 
@@ -81,6 +83,17 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	}
 
 	root := filepath.Dir(b.ConfigFilePath)
+	registrations, defaultCache, err := localCacheRootRegistrations(base, root)
+	if err != nil {
+		return "", err
+	}
+	if defaultCache {
+		// A prerelease cache beneath this physical root predates registrations.
+		// An external shared TMP cannot establish that association by itself.
+		if err := registerExistingLocalCaches(base, registrations); err != nil {
+			return "", err
+		}
+	}
 	yaml := slices.Contains(config.YAMLFileNames, name)
 	owner, ownerErr := readLocalCacheOwner(metadata)
 	if ownerErr != nil && !errors.Is(ownerErr, os.ErrNotExist) {
@@ -88,13 +101,16 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	}
 	// A legacy target named "entrypoints" also stores resources.json here.
 	// Keep namespace directories distinct from that target's state files.
-	namespace := filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix)
+	namespace, err := localCacheNamespace(base, name)
+	if err != nil {
+		return "", err
+	}
 	reserved, err := localCacheReserved(base, name)
 	if err != nil {
 		return "", err
 	}
 	if owner != name && !reserved {
-		if err := checkAbandonedLocalCacheNamespaces(base, root); err != nil {
+		if err := checkAbandonedLocalCacheNamespaces(base, root, registrations); err != nil {
 			return "", err
 		}
 	}
@@ -103,16 +119,34 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 		// A fresh sole JSON root owns the base too, so later YAML conversions
 		// retain its recovery. Existing namespaces keep their recorded identity.
 		owner, ownerErr = localCacheOwner(base, candidates)
+		if ownerErr == nil {
+			if err := registerLocalCache(registrations, owner); err != nil {
+				return "", err
+			}
+		}
 	}
 	if ownerErr != nil && !errors.Is(ownerErr, os.ErrNotExist) {
 		return "", ownerErr
 	}
-	if slices.Contains(candidates, owner) {
+	ownerHere, ownerElsewhere, err := localCacheOwnerRegistrations(metadata, registrations, owner)
+	if err != nil {
+		return "", err
+	}
+	if owner != "" && (owner == name || defaultCache && !ownerElsewhere) {
+		if err := registerLocalCache(registrations, owner); err != nil {
+			return "", err
+		}
+		ownerHere = true
+	}
+	if ownerHere && slices.Contains(candidates, owner) {
 		// Remember known siblings even before their first command, so removing
 		// the owner cannot make an existing independent file look like a rename.
 		for _, candidate := range candidates {
 			if candidate != owner {
 				if err := reserveLocalCache(base, candidate); err != nil {
+					return "", err
+				}
+				if err := registerLocalCache(registrations, candidate); err != nil {
 					return "", err
 				}
 			}
@@ -121,7 +155,7 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	if owner == name {
 		return base, nil
 	}
-	if owner != "" {
+	if owner != "" && ownerHere {
 		_, err := os.Stat(filepath.Join(root, owner))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
@@ -137,10 +171,13 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 					unreserved = append(unreserved, candidate)
 				}
 			}
-			if !reserved && len(unreserved) == 1 && unreserved[0] == name {
+			if !ownerElsewhere && !reserved && len(unreserved) == 1 && unreserved[0] == name {
 				// An unambiguous rename or YAML/JSON conversion keeps the whole
 				// cache, including state whose upload failed after WAL commit.
 				// Known independent siblings have already reserved a namespace.
+				if err := registerLocalCache(registrations, name); err != nil {
+					return "", err
+				}
 				if err := os.Rename(filepath.Join(metadata, owner), filepath.Join(metadata, name)); err != nil {
 					return "", err
 				}
@@ -151,10 +188,21 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 				return "", err
 			}
 			if pending {
+				if ownerElsewhere {
+					return "", fmt.Errorf("local cache %s belongs to missing bundle root %s and is registered in multiple bundle directories; restore that filename to recover its state, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner)
+				}
 				return "", fmt.Errorf("local cache %s belongs to missing bundle root %s; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner)
 			}
 		}
-	} else if len(localCacheCandidates(root, config.YAMLFileNames)) == 0 {
+	} else if owner != "" && !ownerElsewhere {
+		pending, err := hasLegacyLocalCacheFiles(base, false)
+		if err != nil {
+			return "", err
+		}
+		if pending {
+			return "", fmt.Errorf("local cache %s has no recorded directory for bundle root %s; select that filename from its original directory to establish ownership, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner)
+		}
+	} else if owner == "" && len(localCacheCandidates(root, config.YAMLFileNames)) == 0 {
 		// Released CLIs did not record the YAML owner. Converting such a root
 		// to JSON must not silently leave its local recovery behind either.
 		pending, err := hasLegacyLocalCacheFiles(base, true)
@@ -170,13 +218,20 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	if err := reserveLocalCache(base, name); err != nil {
 		return "", err
 	}
+	if err := registerLocalCache(registrations, name); err != nil {
+		return "", err
+	}
 	return namespace, os.MkdirAll(namespace, 0o700)
 }
 
 func localCacheReserved(base, name string) (bool, error) {
+	namespace, err := localCacheNamespace(base, name)
+	if err != nil {
+		return false, err
+	}
 	for _, path := range []string{
 		filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir, name),
-		filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix),
+		namespace,
 	} {
 		if _, err := os.Lstat(path); err == nil {
 			return true, nil
@@ -185,6 +240,141 @@ func localCacheReserved(base, name string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func localCacheNamespace(base, name string) (string, error) {
+	dir := filepath.Join(base, "entrypoints")
+	raw := name + localCacheEntrypointSuffix
+	if len(raw) <= 255 {
+		return filepath.Join(dir, raw), nil
+	}
+	compact := fmt.Sprintf("%x%s", sha256.Sum256([]byte(name)), localCacheEntrypointSuffix)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	// Listing supports existing raw names on filesystems with a larger limit,
+	// without probing an overlength component on filesystems limited to 255 bytes.
+	rawExists := slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == raw })
+	compactExists := slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == compact })
+	if rawExists && compactExists {
+		return "", fmt.Errorf("conflicting local caches for bundle root %s in %s; preserve recovery and keep only the original cache directory", name, filepath.ToSlash(dir))
+	}
+	if rawExists {
+		return filepath.Join(dir, raw), nil
+	}
+	return filepath.Join(dir, compact), nil
+}
+
+func localCacheRootRegistrations(base, root string) (string, bool, error) {
+	physicalBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		return "", false, err
+	}
+	physicalBase, err = configPathWithActualCase(physicalBase)
+	if err != nil {
+		return "", false, err
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return "", false, err
+	}
+	physicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false, err
+	}
+	physicalRoot, err = configPathWithActualCase(physicalRoot)
+	if err != nil {
+		return "", false, err
+	}
+	location, err := localCacheRootLocation(physicalBase, physicalRoot)
+	if err != nil {
+		return "", false, err
+	}
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.ToSlash(location))))
+	registrations := filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheRootsDir, key)
+	baseInfo, err := os.Stat(base)
+	if err != nil {
+		return "", false, err
+	}
+	defaultInfo, defaultErr := os.Stat(filepath.Join(physicalRoot, ".databricks", "bundle"))
+	defaultCache := location == filepath.Join("..", "..") && defaultErr == nil && os.SameFile(baseInfo, defaultInfo)
+	return registrations, defaultCache, nil
+}
+
+func localCacheRootLocation(base, root string) (string, error) {
+	if !strings.EqualFold(filepath.VolumeName(base), filepath.VolumeName(root)) {
+		// A custom Windows TMP may be on another drive, which has no relative path.
+		volume := filepath.VolumeName(root)
+		return strings.ToLower(volume) + root[len(volume):], nil
+	}
+	return filepath.Rel(base, root)
+}
+
+func registerLocalCache(registrations, name string) error {
+	if err := os.MkdirAll(registrations, 0o700); err != nil {
+		return err
+	}
+	return createLocalCacheRecord(filepath.Join(registrations, name))
+}
+
+func registerExistingLocalCaches(base, registrations string) error {
+	for _, dir := range []string{
+		filepath.Join(base, "entrypoints"),
+		filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir),
+	} {
+		entries, err := os.ReadDir(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if dir == filepath.Join(base, "entrypoints") {
+				var ok bool
+				name, ok = strings.CutSuffix(name, localCacheEntrypointSuffix)
+				if !ok {
+					continue
+				}
+			}
+			if config.IsConfigFile(name) {
+				here, elsewhere, err := localCacheOwnerRegistrations(filepath.Join(base, "entrypoints", localCacheOwnerDir), registrations, name)
+				if err != nil {
+					return err
+				}
+				if !here && !elsewhere {
+					if err := registerLocalCache(registrations, name); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func localCacheOwnerRegistrations(metadata, registrations, owner string) (here, elsewhere bool, err error) {
+	if owner == "" {
+		return false, false, nil
+	}
+	dir := filepath.Join(metadata, localCacheRootsDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, false, err
+	}
+	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
+		if _, err := os.Lstat(filepath.Join(path, owner)); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return false, false, err
+		}
+		if filepath.Base(registrations) == entry.Name() {
+			here = true
+		} else {
+			elsewhere = true
+		}
+	}
+	return here, elsewhere, nil
 }
 
 func reserveLocalCache(base, name string) error {
@@ -235,7 +425,7 @@ func readLocalCacheOwner(path string) (string, error) {
 			return "", err
 		}
 		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
-			return entry.Name() == localCacheLockFile || entry.Name() == localCacheSiblingsDir && entry.IsDir()
+			return entry.Name() == localCacheLockFile || (entry.Name() == localCacheSiblingsDir || entry.Name() == localCacheRootsDir) && entry.IsDir()
 		})
 		if len(entries) == 0 {
 			// Initialization may have stopped after creating the metadata directory.
@@ -248,24 +438,26 @@ func readLocalCacheOwner(path string) (string, error) {
 	return "", fmt.Errorf("invalid local cache owner in %s; restore the file named for the bundle root filename that owns this cache", filepath.ToSlash(path))
 }
 
-func checkAbandonedLocalCacheNamespaces(base, root string) error {
-	path := filepath.Join(base, "entrypoints")
-	entries, err := os.ReadDir(path)
-	if err != nil {
+func checkAbandonedLocalCacheNamespaces(base, root, registrations string) error {
+	entries, err := os.ReadDir(registrations)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	for _, entry := range entries {
-		name, ok := strings.CutSuffix(entry.Name(), localCacheEntrypointSuffix)
-		if !ok || !config.IsConfigFile(name) {
-			continue
-		}
+		name := entry.Name()
 		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
 			continue
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		namespace := filepath.Join(path, entry.Name())
+		namespace, err := localCacheNamespace(base, name)
+		if err != nil {
+			return err
+		}
 		pending, err := hasLocalCacheFiles(namespace, namespace)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return err
 		}

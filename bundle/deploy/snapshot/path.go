@@ -98,7 +98,7 @@ func addSyncRootToZip(ctx context.Context, zw *zip.Writer, b *bundle.Bundle) (in
 	if err != nil {
 		return 0, err
 	}
-	fl, err := libsync.NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
+	fl, err := libsync.NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude, opts.IncludeFileSets...)
 	if err != nil {
 		return 0, fmt.Errorf("build file set: %w", err)
 	}

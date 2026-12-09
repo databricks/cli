@@ -4,4 +4,6 @@ Ignore = [
     ".venv",
     "*.pyc",
     "src/*.egg-info",
+    "bundle*.json",
+    "glob.plan.json",
 ]

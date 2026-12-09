@@ -9,4 +9,5 @@ mv .gitignore out.gitignore
 
 # Only for this test (default-sql), record .databricks/.gitignore in the output
 mv .databricks/.gitignore .databricks/out.gitignore
-rm .databricks/bundle/entrypoints/.bundle-root/databricks.yml .databricks/bundle/entrypoints/.bundle-root/.lock
+# Cache ownership records are validation artifacts, not template files.
+rm -r .databricks/bundle/entrypoints/.bundle-root

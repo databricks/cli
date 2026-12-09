@@ -104,13 +104,14 @@ an enhanced deployment pipeline:
    changes
 
 DATABRICKS_BUNDLE_ROOT can select a bundle directory or configuration file.
-Without APP_NAME, the working directory must be the selected bundle's root directory.
+Without APP_NAME, run from a directory containing a conventional bundle configuration,
+or from the selected configuration file's directory.
 
 When an APP_NAME argument is provided, creates an app deployment using the API directly.
 
 Arguments:
   APP_NAME: The name of the app. Required unless the working directory contains a bundle
-            configuration file selected by DATABRICKS_BUNDLE_ROOT or discovery.
+            configuration file, or is the selected configuration file's directory.
             When provided, uses API deploy instead of project deploy.
 
 Examples:

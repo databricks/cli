@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -168,14 +169,14 @@ func stagedZipPath(ctx context.Context, b *bundle.Bundle) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	zips, err := filepath.Glob(filepath.Join(stateDir, "*.zip"))
+	zips, err := fs.Glob(os.DirFS(stateDir), "*.zip")
 	if err != nil {
 		return "", err
 	}
 	if len(zips) != 1 {
 		return "", fmt.Errorf("expected one staged snapshot zip, found %d; run 'bundle plan' again", len(zips))
 	}
-	return zips[0], nil
+	return filepath.Join(stateDir, zips[0]), nil
 }
 
 // BundleID returns a stable hash that identifies the bundle deployment.

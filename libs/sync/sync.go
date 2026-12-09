@@ -32,6 +32,8 @@ type SyncOptions struct {
 	Paths        []string
 	Include      []string
 	Exclude      []string
+	// IncludeFileSets adds literal directory selections, with paths relative to LocalRoot.
+	IncludeFileSets []*fileset.FileSet
 
 	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
 	// RemotePath, whose remote copies another writer owns (for example, a
@@ -93,7 +95,7 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 	}
 	opts.ProtectedPaths = protected
 
-	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
+	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude, opts.IncludeFileSets...)
 	if err != nil {
 		return nil, err
 	}
