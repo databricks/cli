@@ -1,0 +1,43 @@
+
+>>> [CLI] schemas get mycatalog.myschema --include-browse
+{
+  "browse_only": false,
+  "catalog_name": "mycatalog",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "setup",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "[METASTORE_NAME]",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "enable_predictive_optimization": "INHERIT",
+  "full_name": "mycatalog.myschema",
+  "metastore_id": "[UUID][0]",
+  "name": "myschema",
+  "owner": "[USERNAME]",
+  "schema_id": "[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/schemas
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "mycatalog",
+    "comment": "setup",
+    "name": "myschema"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema",
+  "q": {
+    "include_browse": "true"
+  }
+}

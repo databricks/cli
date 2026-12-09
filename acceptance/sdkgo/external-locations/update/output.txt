@@ -1,0 +1,60 @@
+
+>>> [CLI] external-locations update myloc --comment updated --isolation-mode ISOLATION_MODE_ISOLATED --force
+{
+  "comment": "updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "credential_name": "mycred",
+  "isolation_mode": "ISOLATION_MODE_ISOLATED",
+  "metastore_id": "[UUID]",
+  "name": "myloc",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]",
+  "url": "s3://bucket/path"
+}
+
+>>> [CLI] external-locations update myloc --json {"url": "s3://bucket/moved"} --new-name renamed
+{
+  "comment": "updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "credential_name": "mycred",
+  "isolation_mode": "ISOLATION_MODE_ISOLATED",
+  "metastore_id": "[UUID]",
+  "name": "renamed",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]",
+  "url": "s3://bucket/moved"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/external-locations
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/external-locations",
+  "body": {
+    "credential_name": "mycred",
+    "name": "myloc",
+    "url": "s3://bucket/path"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/external-locations/myloc",
+  "body": {
+    "comment": "updated",
+    "force": true,
+    "isolation_mode": "ISOLATION_MODE_ISOLATED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/external-locations/myloc",
+  "body": {
+    "new_name": "renamed",
+    "url": "s3://bucket/moved"
+  }
+}

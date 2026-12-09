@@ -1,0 +1,49 @@
+
+>>> [CLI] storage-credentials update mycred --comment updated --isolation-mode ISOLATION_MODE_OPEN --force
+{
+  "aws_iam_role": {
+    "external_id": "abc",
+    "role_arn": "arn:aws:iam::123456789012:role/uc"
+  },
+  "comment": "setup",
+  "id": "1234",
+  "name": "mycred",
+  "owner": "someone@example.com",
+  "read_only": true
+}
+
+>>> [CLI] storage-credentials update mycred --json {"aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/other"}} --new-name renamed
+{
+  "aws_iam_role": {
+    "external_id": "abc",
+    "role_arn": "arn:aws:iam::123456789012:role/uc"
+  },
+  "comment": "setup",
+  "id": "1234",
+  "name": "mycred",
+  "owner": "someone@example.com",
+  "read_only": true
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/storage-credentials
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/storage-credentials/mycred",
+  "body": {
+    "comment": "updated",
+    "force": true,
+    "isolation_mode": "ISOLATION_MODE_OPEN"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/storage-credentials/mycred",
+  "body": {
+    "aws_iam_role": {
+      "role_arn": "arn:aws:iam::123456789012:role/other"
+    },
+    "new_name": "renamed"
+  }
+}

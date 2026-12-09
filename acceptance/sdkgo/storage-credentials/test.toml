@@ -1,0 +1,4 @@
+# Each command runs once on each Go SDK in the matrix, which holds only the classic one
+# until these commands support the modular one.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

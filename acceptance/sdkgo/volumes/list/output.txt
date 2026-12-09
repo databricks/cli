@@ -1,0 +1,30 @@
+
+>>> [CLI] volumes list main default --include-browse --max-results 10
+[
+  {
+    "catalog_name": "main",
+    "full_name": "main.default.files",
+    "name": "files",
+    "schema_name": "default",
+    "volume_type": "MANAGED"
+  },
+  {
+    "catalog_name": "main",
+    "name": "bare",
+    "schema_name": "default"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/volumes
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "q": {
+    "catalog_name": "main",
+    "include_browse": "true",
+    "max_results": "10",
+    "schema_name": "default"
+  }
+}

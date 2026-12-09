@@ -2,3 +2,30 @@
 >>> [CLI] storage-credentials list
 ID    Name                  Credentials
 1234  some-test-credential  
+
+>>> [CLI] storage-credentials list -o json
+[
+  {
+    "id": "1234",
+    "metastore_id": "abcd",
+    "name": "some-test-credential"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/storage-credentials
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/storage-credentials",
+  "q": {
+    "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/storage-credentials",
+  "q": {
+    "max_results": "0"
+  }
+}

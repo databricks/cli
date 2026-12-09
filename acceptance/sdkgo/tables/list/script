@@ -1,0 +1,5 @@
+trace $CLI tables list main default --omit-columns --include-browse
+trace $CLI tables list main default -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/tables

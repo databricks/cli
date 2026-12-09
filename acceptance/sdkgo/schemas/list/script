@@ -1,0 +1,5 @@
+trace $CLI schemas list main --include-browse
+trace $CLI schemas list main -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/schemas
