@@ -65,11 +65,11 @@ func TestUpdateCheckPrintsPluginState(t *testing.T) {
 		version string
 		want    string
 	}{
-		{"current", "0.2.6", "Codex CLI  databricks plugin v0.2.6 (up to date)"},
-		{"older", "0.2.5", "Codex CLI  databricks plugin v0.2.5 (update available)"},
+		{name: "current", version: "0.2.6", want: "Codex CLI  databricks plugin v0.2.6 (up to date)"},
+		{name: "older", version: "0.2.5", want: "Codex CLI  databricks plugin v0.2.5 (update available)"},
 		// A record without a version (the last install or update could not
 		// refresh the marketplace) may be behind, and `aitools update` would fix it.
-		{"unknown", "", "Codex CLI  databricks plugin version unknown (update may be available)"},
+		{name: "unknown", version: "", want: "Codex CLI  databricks plugin version unknown (update may be available)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := installer.PluginRecord{Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: tc.version}
@@ -79,23 +79,65 @@ func TestUpdateCheckPrintsPluginState(t *testing.T) {
 }
 
 // For Claude Code the check shows the version Claude Code's own manifest
-// records, and a version other than the latest release is not an update
-// 'aitools update' can install: the marketplace decides it.
+// records. From the shared claude-plugins-official marketplace, a version other
+// than the latest release is not an update 'aitools update' can install: the
+// marketplace decides it. From our own marketplace it is an update.
 func TestUpdateCheckPrintsClaudeManifestState(t *testing.T) {
 	const marketplaceNote = "(latest skills release v0.2.6; the claude-plugins-official marketplace decides which version Claude Code installs)"
 	for _, tc := range []struct {
-		name     string
-		manifest string
-		want     string
+		name        string
+		marketplace string
+		manifest    string
+		want        string
 	}{
-		{"current", `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.6"}]}}`, "Claude Code  databricks plugin v0.2.6 (up to date)"},
-		{"older", `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.5"}]}}`, "Claude Code  databricks plugin v0.2.5 " + marketplaceNote},
-		{"unversioned", `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user"}]}}`, "Claude Code  databricks plugin version unknown " + marketplaceNote},
-		{"not in manifest", `{"plugins":{}}`, "Claude Code  databricks plugin not installed in Claude Code"},
+		{
+			name:        "current",
+			marketplace: "claude-plugins-official",
+			manifest:    `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.6"}]}}`,
+			want:        "Claude Code  databricks plugin v0.2.6 (up to date)",
+		},
+		{
+			name:        "older",
+			marketplace: "claude-plugins-official",
+			manifest:    `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.5"}]}}`,
+			want:        "Claude Code  databricks plugin v0.2.5 " + marketplaceNote,
+		},
+		{
+			name:        "unversioned",
+			marketplace: "claude-plugins-official",
+			manifest:    `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user"}]}}`,
+			want:        "Claude Code  databricks plugin version unknown " + marketplaceNote,
+		},
+		{
+			name:        "not in manifest",
+			marketplace: "claude-plugins-official",
+			manifest:    `{"plugins":{}}`,
+			want:        "Claude Code  databricks plugin not installed in Claude Code",
+		},
+		// A record written before the marketplace was stored is from the
+		// agent's current marketplace.
+		{
+			name:        "record without marketplace",
+			marketplace: "",
+			manifest:    `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.5"}]}}`,
+			want:        "Claude Code  databricks plugin v0.2.5 " + marketplaceNote,
+		},
+		{
+			name:        "own marketplace older",
+			marketplace: "databricks-agent-skills",
+			manifest:    `{"plugins":{"databricks@databricks-agent-skills":[{"scope":"user","version":"0.2.5"}]}}`,
+			want:        "Claude Code  databricks plugin v0.2.5 (update available)",
+		},
+		{
+			name:        "own marketplace unversioned",
+			marketplace: "databricks-agent-skills",
+			manifest:    `{"plugins":{"databricks@databricks-agent-skills":[{"scope":"user"}]}}`,
+			want:        "Claude Code  databricks plugin version unknown (update may be available)",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The recorded version is the skills release, not what Claude Code installed.
-			rec := installer.PluginRecord{Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.6"}
+			rec := installer.PluginRecord{Marketplace: tc.marketplace, Plugin: "databricks", Scope: "user", Version: "0.2.6"}
 			testUpdateCheckPrintsPluginState(t, agents.NameClaudeCode, rec, tc.manifest, tc.want)
 		})
 	}

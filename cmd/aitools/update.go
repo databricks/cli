@@ -403,9 +403,9 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 // printPluginCheckResults prints each recorded plugin's version and how it
 // compares with the latest skills release. For an agent with a manifest
 // reader, the version is the one the agent's own manifest records for scope
-// (see manifestPluginVersion). That agent's marketplace decides which version
-// it installs, and 'aitools update' cannot get past it, so a version other
-// than latest is not reported as an update.
+// (see manifestPluginVersion). A shared marketplace we do not own decides which
+// version the agent installs, and 'aitools update' cannot get past it, so a
+// version other than latest from it is not reported as an update.
 func printPluginCheckResults(ctx context.Context, scope string, state *installer.InstallState, latest string) {
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
@@ -413,22 +413,30 @@ func printPluginCheckResults(ctx context.Context, scope string, state *installer
 			cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", a.DisplayName, manifestPluginCheckResult(ctx, a, scope, rec, latest)))
 			continue
 		}
-		status := "up to date"
-		switch {
-		case rec.Version == "":
-			status = "update may be available"
-		case latest == "":
-			status = "latest release unknown"
-		case rec.Version != latest:
-			status = "update available"
-		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), status))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
 	}
+}
+
+// pluginUpdateStatus is how a plugin version compares with the latest skills
+// release, for a marketplace that 'aitools update' can move to it.
+func pluginUpdateStatus(version, latest string) string {
+	switch {
+	case version == "":
+		return "update may be available"
+	case latest == "":
+		return "latest release unknown"
+	case version != latest:
+		return "update available"
+	}
+	return "up to date"
 }
 
 // manifestPluginCheckResult is the check result for a plugin of an agent with a
 // manifest reader: the version the agent's manifest records and its status
-// against the latest skills release.
+// against the latest skills release. The status says the marketplace decides
+// the version only for the agent's shared marketplace (see
+// agents.PluginSpec.Shared), which 'aitools update' cannot move; a record from
+// our own marketplace gets the status of any other plugin.
 func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord, latest string) string {
 	version, found, err := manifestPluginVersion(ctx, a, scope, rec)
 	switch {
@@ -438,6 +446,10 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	case !found:
 		return notInAgentText(a)
 	}
+	marketplace := installer.RecordedMarketplace(a, rec)
+	if !a.Plugin.Shared || marketplace != a.Plugin.Marketplace {
+		return fmt.Sprintf("%s (%s)", versionToken(version), pluginUpdateStatus(version, latest))
+	}
 	var status string
 	switch {
 	case latest == "":
@@ -445,7 +457,7 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	case version != "" && version == latest:
 		status = "up to date"
 	default:
-		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), rec.Marketplace, a.DisplayName)
+		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), marketplace, a.DisplayName)
 	}
 	return fmt.Sprintf("%s (%s)", versionToken(version), status)
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -34,9 +35,11 @@ func NewVersionCmd() *cobra.Command {
 			}
 
 			// Try loading project state (may fail if not in a project, that's ok).
+			// In the home directory the project state is the global one, which
+			// is already shown.
 			var projectState *installer.InstallState
 			projectDir, projErr := installer.ProjectSkillsDir(ctx)
-			if projErr == nil {
+			if projErr == nil && !mcp.SamePath(projectDir, globalDir) {
 				projectState, err = installer.LoadState(projectDir)
 				if err != nil {
 					return fmt.Errorf("failed to load project install state: %w", err)
@@ -121,11 +124,11 @@ func printPluginLines(ctx context.Context, state *installer.InstallState, scope 
 
 // manifestPluginVersion returns the version that the agent's own plugin
 // manifest records for the install rec names in scope (same marketplace and
-// native scope, see manifestPluginInstalls), and whether the manifest has
-// that install. For the project scope, the install must be recorded for the
-// project in the current directory, where the project state lives: in a
-// nested project, the enclosing project's install applies too, but it is not
-// the one rec names. The agent loads this version: the marketplace decides it,
+// native scope, see manifestPluginInstalls and installer.RecordedMarketplace),
+// and whether the manifest has that install. For the project scope, the
+// install must be recorded for the project in the current directory, where the
+// project state lives: in a nested project, the enclosing project's install
+// applies too, but it is not the one rec names. The agent loads this version: the marketplace decides it,
 // not the skills release the CLI recorded. Only for agents with a manifest
 // reader (see agents.Agent.HasPluginManifestReader).
 func manifestPluginVersion(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord) (version string, found bool, err error) {
@@ -139,8 +142,9 @@ func manifestPluginVersion(ctx context.Context, a *agents.Agent, scope string, r
 	if err != nil {
 		return "", false, err
 	}
+	marketplace := installer.RecordedMarketplace(a, rec)
 	for _, install := range installs {
-		if install.Marketplace != rec.Marketplace || install.Scope != rec.Scope {
+		if install.Marketplace != marketplace || install.Scope != rec.Scope {
 			continue
 		}
 		if scope != installer.ScopeProject || install.IsForProject(cwd) {
