@@ -138,51 +138,55 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			return true
 		}
 
+		// We don't keep NewState around for 'skip' nodes
+
+		if action != deployplan.Skip {
+			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
+				return false
+			}
+
+			// Get the cached StructVar to check for unresolved refs and get value
+			sv, ok := b.StateCache.Load(resourceKey)
+			if !ok {
+				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
+				return false
+			}
+
+			if len(sv.Refs) > 0 {
+				logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
+				return false
+			}
+
+			// TODO: redo calcDiff to downgrade planned action if possible (?)
+			//
+			// Success is recorded by the state writes inside Deploy, so a recreate reports
+			// each of its steps.
+			start := time.Now()
+			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
+			if err != nil {
+				// Empty for a create that never got an ID, and for a recreate whose delete
+				// step already dropped it.
+				failedID := b.StateDB.GetResourceID(resourceKey)
+				b.StateDB.RecordFailure(resourceKey, failedID, err)
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+			b.DeployDurations.Store(resourceKey, time.Since(start))
+
+			// Reported before the remote-state refresh below: the resource is already
+			// deployed at this point, so the line is accurate even if the refresh fails.
+			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
+			if reportApplied && !entry.StateOnly {
+				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+			}
+		}
+
 		if action == deployplan.Skip {
 			// A skipped node changes nothing. Its dependents read the remote state planning made, without
 			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
 			b.resolveSkippedReferences(ctx, resourceKey)
 			return true
-		}
-
-		if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
-			return false
-		}
-
-		// Get the cached StructVar to check for unresolved refs and get value
-		sv, ok := b.StateCache.Load(resourceKey)
-		if !ok {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
-			return false
-		}
-
-		if len(sv.Refs) > 0 {
-			logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
-			return false
-		}
-
-		// TODO: redo calcDiff to downgrade planned action if possible (?)
-		//
-		// Success is recorded by the state writes inside Deploy, so a recreate reports
-		// each of its steps.
-		start := time.Now()
-		err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
-		if err != nil {
-			// Empty for a create that never got an ID, and for a recreate whose delete
-			// step already dropped it.
-			failedID := b.StateDB.GetResourceID(resourceKey)
-			b.StateDB.RecordFailure(resourceKey, failedID, err)
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-			return false
-		}
-		b.DeployDurations.Store(resourceKey, time.Since(start))
-
-		// Reported before the remote-state refresh below: the resource is already
-		// deployed at this point, so the line is accurate even if the refresh fails.
-		// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-		if reportApplied && !entry.StateOnly {
-			cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 		}
 
 		// TODO: Note, we only really need remote state if there are remote references.
