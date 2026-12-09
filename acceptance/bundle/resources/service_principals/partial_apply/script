@@ -4,25 +4,49 @@ cleanup() {
 }
 trap cleanup EXIT
 
-trace musterr $CLI bundle deploy
+folder_acls() {
+    jq -c 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .body.access_control_list' "$OUT_REQUESTS"
+    rm -f "$OUT_REQUESTS"
+}
+
+title "A selected resource leaves an undeployed principal out of the folder ACL"
+$CLI bundle deploy --select cluster_policies.selected > LOG.select 2>&1
+cat LOG.select | contains.py "Created cluster_policies.selected" >/dev/null
+test "$(jq -r 'select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals"))) | .path' "$OUT_REQUESTS" | wc -l)" -eq 0
+trace folder_acls
+
+title "A failed job still grants the new principal folder access"
+musterr $CLI bundle deploy > LOG.first 2>&1
+cat LOG.first | contains.py "cannot create resources.jobs.failing_job" "job rejected" >/dev/null
 SP_ID=$(read_id.py sp1)
 APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
-DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
-add_repl "$DIR_ID" DIR_ID
+trace folder_acls
 
-title "The principal retains folder access despite the failed job"
-trace print_requests.py //permissions/directories
+title "A failed redeploy retains the existing grant"
+musterr $CLI bundle deploy > LOG.redeploy 2>&1
+cat LOG.redeploy | contains.py "cannot create resources.jobs.failing_job" >/dev/null
+trace folder_acls
 
-title "A failed redeploy keeps the existing grant"
-rm -f "$OUT_REQUESTS"
-trace musterr $CLI bundle deploy
-trace print_requests.py //permissions/directories
+title "The folder ACL follows the recreated principal"
+update_file.py databricks.yml 11111111-1111-1111-1111-111111111111 22222222-2222-2222-2222-222222222222
+musterr $CLI bundle deploy --auto-approve > LOG.recreate 2>&1
+cat LOG.recreate | contains.py "Recreated service_principals.sp1" "cannot create resources.jobs.failing_job" >/dev/null
+trace folder_acls
 
 $CLI bundle destroy --auto-approve >/dev/null 2>&1
 rm -f "$OUT_REQUESTS"
-fault.py "PUT /api/2.0/permissions/directories/*" 400 1 1 PERMISSION_DENIED
 title "A failed grant is reported alongside the failed job"
-trace musterr $CLI bundle deploy
-NEW_DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
-add_repl "$NEW_DIR_ID" NEW_DIR_ID
+fault.py "PUT /api/2.0/permissions/directories/*" 400 1 1 PERMISSION_DENIED
+musterr $CLI bundle deploy > LOG.grant 2>&1
+cat LOG.grant | contains.py "cannot create resources.jobs.failing_job" "cannot grant the bundle folder to service principals defined in this bundle" >/dev/null
+echo "Both errors were reported"
+
+$CLI bundle destroy --auto-approve >/dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+title "A failed principal create reports only its create error"
+fault.py "POST /api/2.0/preview/scim/v2/ServicePrincipals" 400 0 1 INVALID_PARAMETER_VALUE
+musterr $CLI bundle deploy --select service_principals.sp1 > LOG.create 2>&1
+cat LOG.create | contains.py "cannot create resources.service_principals.sp1" >/dev/null
+test "$(grep -c '^Error:' LOG.create)" -eq 1
+echo "Only the create error was reported"

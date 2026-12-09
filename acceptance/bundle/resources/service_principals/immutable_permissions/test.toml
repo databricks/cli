@@ -1,2 +1,0 @@
-# Validation stops before deploying, so both history variants are applicable.
-EnvMatrixExclude.no_service_principal_dms = ["DMS=not-used"]
