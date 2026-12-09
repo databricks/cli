@@ -53,10 +53,7 @@ Resources: 3 created, 3 changed, 0 deleted, 0 unchanged
         "add": [
           "USE_SCHEMA"
         ],
-        "principal": "[USERNAME]",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "[USERNAME]"
       }
     ]
   }

@@ -141,7 +141,7 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 	if state.FullName == "" {
 		return nil, errors.New("internal error: grants full_name must be resolved before deployment")
 	}
-	changes, _ := buildGrantChanges(state.EmbeddedSlice, remoteGrantPrivileges(entry))
+	changes, _ := buildGrantChanges(state.EmbeddedSlice, remoteGrantPrivileges(entry), entry.AddOnly)
 	_, err := r.client.Grants.Update(ctx, catalog.UpdatePermissions{
 		SecurableType:             state.SecurableType,
 		FullName:                  state.FullName,
@@ -157,20 +157,27 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 // be confusing to explain wrt permissions. Deleting the resource is a state-only
 // cleanup (see PlanEntry.StateOnly).
 
-func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege) ([]catalog.PermissionsChange, bool) {
+func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege, addOnly bool) ([]catalog.PermissionsChange, bool) {
 	changes := make([]catalog.PermissionsChange, 0, len(desiredAssignments)+len(remote))
 	revokes := false
 	desiredPrincipals := make(map[string]struct{}, len(desiredAssignments))
 	for _, ga := range desiredAssignments {
 		desiredPrincipals[ga.Principal] = struct{}{}
-		remove, losesPrivileges := grantRemovals(ga.Privileges, remote[ga.Principal])
-		revokes = revokes || losesPrivileges
+		var remove []catalog.Privilege
+		if !addOnly {
+			var losesPrivileges bool
+			remove, losesPrivileges = grantRemovals(ga.Privileges, remote[ga.Principal])
+			revokes = revokes || losesPrivileges
+		}
 		changes = append(changes, catalog.PermissionsChange{
 			Principal:       ga.Principal,
 			Add:             ga.Privileges,
 			Remove:          remove,
 			ForceSendFields: nil,
 		})
+	}
+	if addOnly {
+		return changes, false
 	}
 
 	// Principals present remotely but no longer desired: revoke everything.
@@ -267,7 +274,7 @@ func GrantsHaveRevocations(entry *PlanEntry) (bool, error) {
 
 	remoteEntry := *entry
 	remoteEntry.RemoteState = &remote
-	_, revokes := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry))
+	_, revokes := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry), entry.AddOnly)
 	return revokes, nil
 }
 

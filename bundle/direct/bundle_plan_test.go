@@ -48,24 +48,26 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 		parentAction deployplan.ActionType
 		imported     bool
 		snapshot     bool
-		wantError    bool
+		addOnly      bool
+		stateOnly    bool
+		wantError    string
 	}{
 		{
 			name:         "untracked grants cannot follow a rename without consent",
 			parentAction: deployplan.UpdateWithID,
-			wantError:    true,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
 			name:         "pending grants cannot follow a rename without consent",
 			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
 			parentAction: deployplan.UpdateWithID,
-			wantError:    true,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
 			name:         "a snapshot without the adoption marker cannot bypass consent",
 			parentAction: deployplan.Skip,
 			snapshot:     true,
-			wantError:    true,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
 		},
 		{
 			name:         "resolved adoption retains its snapshot and consent",
@@ -77,11 +79,52 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 		{
 			name:         "new parent defers its grants",
 			parentAction: deployplan.Create,
+			addOnly:      true,
 		},
 		{
 			name:         "recreated parent defers pending grants",
 			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
 			parentAction: deployplan.Recreate,
+			addOnly:      true,
+		},
+		{
+			name:         "new parent still requires an explicit additive mode",
+			parentAction: deployplan.Create,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+		},
+		{
+			name:         "untracked grants follow a rename additively",
+			parentAction: deployplan.UpdateWithID,
+			addOnly:      true,
+		},
+		{
+			name:         "plan-time not found defers additively",
+			parentAction: deployplan.Skip,
+			addOnly:      true,
+		},
+		{
+			name:      "additive updates cannot claim an import",
+			addOnly:   true,
+			imported:  true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "additive updates cannot contain a plan-time snapshot",
+			addOnly:   true,
+			snapshot:  true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "additive updates cannot claim state-only adoption",
+			addOnly:   true,
+			stateOnly: true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "managed grants cannot request add-only",
+			recorded:  dstate.ResourceEntry{ID: "schema/main.old"},
+			addOnly:   true,
+			wantError: "already has managed grants but requests add_only",
 		},
 		{
 			name:         "managed grants retain ownership through a rename",
@@ -100,21 +143,70 @@ func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
 			plan.Lineage = "test"
 			plan.Plan[parentKey] = &deployplan.PlanEntry{Action: testCase.parentAction}
 			plan.Plan[grantsKey] = &deployplan.PlanEntry{
-				Action: deployplan.Update,
-				Import: testCase.imported,
+				Action:    deployplan.Update,
+				Import:    testCase.imported,
+				AddOnly:   testCase.addOnly,
+				StateOnly: testCase.stateOnly,
 			}
 			if testCase.snapshot {
 				plan.Plan[grantsKey].ID = "schema/main.old"
 				plan.Plan[grantsKey].RemoteState = &dresources.GrantsState{}
 			}
 			err := deployment.ValidatePlanAgainstState(nil, plan)
-			if testCase.wantError {
-				assert.ErrorContains(test, err, "requires a parent ID and grants snapshot from 'bundle plan'")
-				assert.ErrorContains(test, err, "if "+parentKey+" is being renamed")
-				assert.ErrorContains(test, err, "deploy the rename without the grants block first, then add grants")
+			if testCase.wantError != "" {
+				assert.ErrorContains(test, err, testCase.wantError)
+				assert.ErrorContains(test, err, "rerun 'bundle plan'")
 			} else {
 				assert.NoError(test, err)
 			}
+		})
+	}
+}
+
+func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
+	for _, testCase := range []struct {
+		name        string
+		resourceKey string
+		action      deployplan.ActionType
+	}{
+		{
+			name:        "permissions",
+			resourceKey: "resources.jobs.foo.permissions",
+			action:      deployplan.Update,
+		},
+		{
+			name:        "secret ACLs",
+			resourceKey: "resources.secret_scopes.foo.permissions",
+			action:      deployplan.Update,
+		},
+		{
+			name:        "create",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Create,
+		},
+		{
+			name:        "skip",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Skip,
+		},
+		{
+			name:        "delete",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Delete,
+		},
+		{
+			name:        "update with ID",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.UpdateWithID,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			deployment := &DeploymentBundle{}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), dstate.NewDatabase("test", 0))
+			plan := deployplan.NewPlanDirect()
+			plan.Lineage = "test"
+			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, AddOnly: true}
+			assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "incompatible add_only grants update")
 		})
 	}
 }

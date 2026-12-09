@@ -1,4 +1,4 @@
 RecordRequests = false
-Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "secret_permissions.yml", "secret_permissions.yml.backup"]
 
 Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

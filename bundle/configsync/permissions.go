@@ -186,14 +186,25 @@ func readRemotePermissions(ctx context.Context, b *bundle.Bundle, plan *deploypl
 
 	for resourceKey, adapter := range unreadPermissionsAdapters(b, plan) {
 		g.Go(func() error {
-			permissions, err := readPermissions(ctx, b, adapter, resourceKey)
+			var permissions []dresources.StatePermission
+			var err error
+			secretAcls := adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()
+			if secretAcls {
+				_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+					return adapter.DoRead(ctx, b.DeploymentBundle.StateDB.GetResourceID(resourceKey))
+				})
+			} else {
+				permissions, err = readPermissions(ctx, b, adapter, resourceKey)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
 				skipped = append(skipped, permissionsReadSkip(resourceKey, err))
 				return nil
 			}
-			result[resourceKey] = permissions
+			if !secretAcls {
+				result[resourceKey] = permissions
+			}
 			return nil
 		})
 	}
@@ -223,7 +234,8 @@ func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[stri
 			continue
 		}
 		permissionsKey := resourceKey + ".permissions"
-		if permissions := plan.Plan[permissionsKey]; permissions != nil && permissions.Action != deployplan.Delete {
+		permissions := plan.Plan[permissionsKey]
+		if permissions != nil && permissions.Action != deployplan.Delete {
 			if permissions.Action != deployplan.Update || permissions.Import || permissions.RemoteState != nil {
 				continue
 			}
@@ -232,7 +244,10 @@ func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[stri
 			}
 		}
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(permissionsKey)]
-		if adapter != nil && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
+		if adapter == nil {
+			continue
+		}
+		if adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || (adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]() && permissions != nil && permissions.Action == deployplan.Update) {
 			result[resourceKey] = adapter
 		}
 	}

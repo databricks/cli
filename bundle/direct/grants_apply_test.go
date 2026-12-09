@@ -105,14 +105,17 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 			remote := &dresources.GrantsState{
 				SecurableType: "schema",
 				FullName:      "main.resolved",
-				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}}},
+				EmbeddedSlice: []catalog.PrivilegeAssignment{
+					{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeManage}},
+					{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}},
+				},
 			}
 			desired := &dresources.GrantsState{
 				SecurableType: "schema",
 				FullName:      "main.resolved",
 				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}},
 			}
-			entry := &deployplan.PlanEntry{Action: deployplan.Update}
+			entry := &deployplan.PlanEntry{Action: deployplan.Update, AddOnly: !test.managed && !test.withID && !test.plannedRemote}
 			if test.withID {
 				require.NoError(t, db.SaveState(ctx, unit.ResourceKey, "schema/main.old", desired, nil))
 			} else if test.managed {
@@ -135,13 +138,17 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 				}
 			}
 			if test.wantError == nil {
+				changes := []catalog.PermissionsChange{
+					{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+				}
+				if !entry.AddOnly {
+					changes[0].Remove = []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}
+					changes = append(changes, catalog.PermissionsChange{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}})
+				}
 				request := catalog.UpdatePermissions{
 					SecurableType: "schema",
 					FullName:      "main.resolved",
-					Changes: []catalog.PermissionsChange{
-						{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
-						{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
-					},
+					Changes:       changes,
 				}
 				if test.retryWrite {
 					client.GetMockGrantsAPI().EXPECT().Update(mock.Anything, request).Return(nil, transient).Once()
@@ -151,6 +158,7 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 			err = unit.Deploy(ctx, db, desired, entry.Action, entry)
 			if test.wantError != nil {
 				require.ErrorIs(t, err, test.wantError)
+				assert.ErrorContains(t, err, `reading id="schema/main.resolved" before updating`)
 				assert.Nil(t, entry.RemoteState)
 				assert.Empty(t, db.GetResourceID(unit.ResourceKey))
 			} else {

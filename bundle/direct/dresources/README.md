@@ -87,6 +87,12 @@ cannot implement `DoDelete` or configure `internal_id_field`: adoption must not
 delete and recreate an object the bundle did not create. A missing remote
 resource still plans an update.
 
+A new or renamed parent can leave its ID unresolved until apply. Its first
+grants update uses an explicit `"add_only": true` plan marker instead of adopting
+unobserved assignments. The same applies when the plan-time grants read returns
+not found. These updates add configured privileges without removing any remote
+principal or privilege, including privileges held by configured principals.
+
 Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
 including for saved plans.
@@ -100,20 +106,20 @@ apply must read the actual resource before writing it. A failed read stops the
 update and retains the original error; the failed history operation records only
 status and error when no snapshot was obtained. That record is not a snapshot
 and does not permit the update to proceed. Without history, permissions do not
-need this extra read. Grants always need an actual snapshot to calculate their
-PATCH delta, and secret-scope ACLs retain their own reconciliation reads. Missing
+need this extra read. Grants always read an actual snapshot, including for failure
+recovery on an add-only update, and secret-scope ACLs retain their own reconciliation reads. Missing
 grants snapshots are read at the engine's read-retry boundary, outside update
 retries, so a persistent read failure is not multiplied by write retries.
 
-The first deployment reconciles all grants with the configuration, revoking
+Resolved adoption reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
-that only adds principals or privileges do not. If an existing parent's identity
-is unresolved, first or pending adoption fails during planning: deploy the parent
-change without the grants block, then add it back so the planner can read the
-actual grants and request any required consent. Saved updates without that
-adoption snapshot are also rejected before writes. New or recreated parents still
-defer their grants until the parent exists. References to pending-adoption IDs
+that only adds principals or privileges do not. An add-only first update can follow
+a parent rename in the same deploy without treating a late snapshot as revocation
+consent. After that write succeeds, grants are managed and later plans reconcile
+them normally. Saved first updates require either a resolved adoption ID and
+snapshot or the explicit add-only marker; incompatible marker combinations and
+older unmarked updates are rejected before writes. References to pending-adoption IDs
 wait for apply unless the plan has resolved the adoption ID.
 
 A failed adoption records the
@@ -129,10 +135,10 @@ the recorded assignments.
 Deployment history records the `adoption_provenance` feature after approval and
 before writable staging. This includes first updates under newly created parents:
 they are not plan-time imports, but a failed update can still record an
-`adoption_pending` snapshot. Older CLI versions that do not support this feature
-cannot write that history without preserving this distinction. Existing unmarked
-snapshots retain their previous managed-state semantics; they are not inferred
-to be failed adoptions.
+`adoption_pending` snapshot. Matching state-only adoption also enables this feature.
+It remains enabled after adoption succeeds, so older CLIs without support refuse
+the target even when no pending entries remain. Existing unmarked snapshots retain
+their previous managed-state semantics; they are not inferred to be failed adoptions.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.

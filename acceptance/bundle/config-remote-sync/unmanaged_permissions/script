@@ -10,6 +10,7 @@ trap cleanup EXIT
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 pipeline_id="$(read_id.py my_pipeline)"
+scope_name="$(read_id.py my_scope)"
 
 title "Add permissions remotely to resources that declare none"
 # The current user's owner entry is managed by deploy, so it must not be written to the config.
@@ -53,6 +54,36 @@ trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skip
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
+title "Unreadable first secret ACLs do not block syncing other fields"
+trace $CLI bundle deployment unbind my_scope
+trace $CLI bundle deployment bind my_scope "$scope_name" --auto-approve
+trace print_state.py --no-dms | jq '.state["resources.secret_scopes.my_scope.permissions"]'
+envsubst < with_secret_permissions.yml.tmpl > secret_permissions.yml
+$CLI secrets put-acl "$scope_name" users WRITE
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated while secret ACL unreadable"
+EOF
+fault.py "GET /api/2.0/secrets/acls/list" 403 0 3 PERMISSION_DENIED
+trace musterr $CLI bundle plan 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
+cp secret_permissions.yml secret_permissions.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+
+title "Other secret ACL read errors are also reported as skipped"
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated while secret ACL read fails"
+EOF
+fault.py "GET /api/2.0/secrets/acls/list" 400 0 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+
+title "Successful secret ACL reads do not invent YAML synchronization"
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+trace $CLI secrets list-acls "$scope_name" -o json | jq '[.[] | {principal, permission}]'
+rm secret_permissions.yml.backup
+
 title "Grant access remotely before the saved permissions are deployed"
 $CLI permissions set pipelines $pipeline_id --json '{"access_control_list":[
   {"permission_level":"IS_OWNER","user_name":"owner@example.com"},
@@ -95,5 +126,7 @@ $CLI bundle config-remote-sync
 title "Managed permissions and resource read errors still fail sync"
 fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 1 PERMISSION_DENIED
 trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+fault.py "GET /api/2.0/secrets/acls/list" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
 fault.py "GET /api/2.2/jobs/get" 403 0 1 PERMISSION_DENIED
 trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job" "Fault injected by test."

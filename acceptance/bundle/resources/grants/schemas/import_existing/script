@@ -107,46 +107,30 @@ trace $CLI bundle deploy
 envsubst < update_differ.json > update.rendered.json
 $CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.rendered.json > LOG.seed_rename
 envsubst < with_grants_differ.yml.tmpl > databricks.yml
-$CLI bundle plan -o json > adoption-plan.json
-envsubst < schema_only.yml.tmpl > databricks.yml
 update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
 $CLI bundle plan -o json > plan.json
 print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.rename_setup
 
 title "Reject old unresolved grants updates before any writes"
-jq --slurpfile adoption adoption-plan.json '
-    .plan["resources.schemas.grants_schema.grants"] = $adoption[0].plan["resources.schemas.grants_schema.grants"]
-    | .plan["resources.schemas.grants_schema.grants"] |= (
-        del(.id, .adopt, .remote_state, .changes)
-        | .new_state.value.full_name = ""
-        | .new_state.vars = {"full_name": "${resources.schemas.grants_schema.id}"}
-    )' plan.json > legacy-plan.json
+jq 'del(.plan["resources.schemas.grants_schema.grants"].add_only)' plan.json > legacy-plan.json
 trace musterr $CLI bundle deploy --auto-approve --plan legacy-plan.json
 trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
-title "Reject first grants adoption while an existing parent is being renamed"
-envsubst < with_grants_differ.yml.tmpl > databricks.yml
-update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
-trace musterr $CLI bundle plan
-trace musterr $CLI bundle deploy --auto-approve
-trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
+title "The first grants update follows a parent rename additively"
+trace jq '.plan["resources.schemas.grants_schema.grants"] | {action, add_only, adopt, id, has_snapshot: has("remote_state")}' plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_renamed
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle plan
 
-title "Deploy the parent rename before adopting grants with a real snapshot"
-envsubst < schema_only.yml.tmpl > databricks.yml
-update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
-trace $CLI bundle deploy
-
-title "Add differing grants to the renamed schema before adoption"
-trace $CLI grants update schema "${SCHEMA_FULL_NAME}_renamed" --json @update.rendered.json > LOG.seed_renamed
-envsubst < with_grants_differ.yml.tmpl > databricks.yml
-update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
-$CLI bundle plan -o json > plan.json
-print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.parent_rename
-trace musterr $CLI bundle deploy $(readplanarg plan.json)
-trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
-trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
-trace $CLI grants get schema "${SCHEMA_FULL_NAME}_renamed" | grants_fields
+title "Managed grants follow a later parent rename"
+trace update_file.py databricks.yml "${SCHEMA_NAME}_renamed" "${SCHEMA_NAME}_managed"
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_managed
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     mv .databricks/history.match out.history.match.true.txt

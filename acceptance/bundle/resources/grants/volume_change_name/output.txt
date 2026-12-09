@@ -38,10 +38,7 @@ Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
         "add": [
           "READ_VOLUME"
         ],
-        "principal": "deco-test-user@databricks.com",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "deco-test-user@databricks.com"
       }
     ]
   }

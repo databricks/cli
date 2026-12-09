@@ -162,9 +162,10 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 }
 
 type lateIDResource struct {
-	updated   bool
-	readCalls int
-	readError error
+	updated     bool
+	readCalls   int
+	readError   error
+	updateError error
 }
 
 func (resource *lateIDResource) New(_ *databricks.WorkspaceClient) any {
@@ -191,6 +192,9 @@ func (resource *lateIDResource) DoRead(_ context.Context, _ string) (*emptyIDSta
 }
 
 func (resource *lateIDResource) DoUpdate(_ context.Context, _ string, _ *emptyIDState, _ *dresources.PlanEntry) (*emptyIDState, error) {
+	if resource.updateError != nil {
+		return nil, resource.updateError
+	}
 	resource.updated = true
 	return nil, nil
 }

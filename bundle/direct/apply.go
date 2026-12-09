@@ -76,11 +76,13 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 				return err
 			}
 		}
-		if err := d.refreshRemoteState(ctx, readID); err != nil {
-			return err
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return d.Adapter.DoRead(ctx, readID)
+		})
+		if err != nil {
+			return fmt.Errorf("reading id=%q before updating: %w", readID, err)
 		}
-		planEntry.RemoteState = d.RemoteState
-		d.RemoteState = nil
+		planEntry.RemoteState = remoteState
 	}
 	switch actionType {
 	case deployplan.Recreate:

@@ -73,12 +73,17 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 		return err
 	}
 	for _, action := range plan.GetActions() {
-		if action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update && action.ActionType != deployplan.UpdateWithID {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.AddOnly && action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update && action.ActionType != deployplan.UpdateWithID {
 			continue
 		}
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
 		if err != nil {
 			return fmt.Errorf("%s: %w", action.ResourceKey, err)
+		}
+		grants := adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
+		if entry.AddOnly && (!grants || action.ActionType != deployplan.Update || entry.Import || entry.StateOnly || entry.RemoteState != nil) {
+			return fmt.Errorf("cannot apply this plan: %s has an incompatible add_only grants update; rerun 'bundle plan'", action.ResourceKey)
 		}
 		if action.ActionType == deployplan.Create || action.ActionType == deployplan.Recreate {
 			if !adapter.HasDoCreate() {
@@ -86,23 +91,23 @@ func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.Workspace
 			}
 			continue
 		}
-		if adapter.RemoteType() != reflect.TypeFor[*dresources.GrantsState]() {
+		if !grants {
 			continue
 		}
 		recorded, _ := stateDB.GetResourceEntry(action.ResourceKey)
 		if recorded.ID != "" && !recorded.AdoptionPending {
+			if entry.AddOnly {
+				return fmt.Errorf("cannot apply this plan: %s already has managed grants but requests add_only; rerun 'bundle plan'", action.ResourceKey)
+			}
 			continue
 		}
-		entry := plan.Plan[action.ResourceKey]
 		if entry.Import && entry.ID != "" && entry.RemoteState != nil {
 			continue
 		}
-		parentKey := strings.TrimSuffix(action.ResourceKey, ".grants")
-		parent := plan.Plan[parentKey]
-		if parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate) {
+		if entry.AddOnly {
 			continue
 		}
-		return fmt.Errorf("cannot apply this plan: adopting %s requires a parent ID and grants snapshot from 'bundle plan'; if %s is being renamed, deploy the rename without the grants block first, then add grants; rerun 'bundle plan'", action.ResourceKey, parentKey)
+		return fmt.Errorf("cannot apply this plan: %s requires either an adoption ID and grants snapshot or an explicit add_only update; rerun 'bundle plan'", action.ResourceKey)
 	}
 
 	return nil
@@ -362,10 +367,9 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 		}
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
-		// Tolerate empty-ID entries from older partial-recreate failures
-		// (apply.Recreate now deletes state on the way through, but pre-fix
-		// state files may still carry a malformed entry). Treat as missing
-		// and let the resource be re-created on this plan.
+		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
+		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
+		// resource types without adoption support cannot resume them.
 		if !hasEntry || dbentry.ID == "" || dbentry.AdoptionPending {
 			if adapter.HasDoCreate() {
 				if dbentry.AdoptionPending {
@@ -376,17 +380,11 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 			entry.Action = deployplan.Update
-			if deferUnmanagedPermissions && !hasEntry && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
+			if deferUnmanagedPermissions && !hasEntry && (adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()) {
 				return true
 			}
-			if newIDParent {
-				return true
-			}
-			if hasUnresolvedIDField(adapter, sv) {
-				if adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]() {
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot add grants to %s while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again", errorPrefix, strings.TrimSuffix(resourceKey, ".grants")))
-					return false
-				}
+			if newIDParent || hasUnresolvedIDField(adapter, sv) {
+				entry.AddOnly = adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -448,6 +446,7 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 		if entry.Import && remoteState == nil {
 			entry.Import = false
 			entry.ID = ""
+			entry.AddOnly = adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
 			return true
 		}
 
@@ -1189,8 +1188,9 @@ func isIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
 	return false
 }
 
-// A literal ID can resolve before its parent exists. Inspect its references before
-// resolveReferences drops them, so adoption reads wait for the new parent too.
+// hasNewIDParent detects ID fields referencing a parent planned for create or recreate.
+// An ID can resolve from the parent's config before it exists remotely, so inspect sv.Refs
+// before resolveReferences drops them and defer the adoption read until after creation.
 func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresources.Adapter) (bool, error) {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {

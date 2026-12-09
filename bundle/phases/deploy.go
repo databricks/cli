@@ -344,7 +344,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	for _, action := range plan.GetActions() {
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
 		if plan.Plan[action.ResourceKey].Import ||
-			(action.ActionType == deployplan.Update && adapter != nil && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "") {
+			(action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "") {
 			b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
 			break
 		}

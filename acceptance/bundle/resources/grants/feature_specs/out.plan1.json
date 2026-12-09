@@ -32,6 +32,7 @@
         }
       ],
       "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "function",

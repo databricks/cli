@@ -232,7 +232,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Reject old unresolved grants updates before any writes
 
 >>> musterr [CLI] bundle deploy --auto-approve --plan legacy-plan.json
-Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants requires a parent ID and grants snapshot from 'bundle plan'; if resources.schemas.grants_schema is being renamed, deploy the rename without the grants block first, then add grants; rerun 'bundle plan'
+Error: cannot apply this plan: resources.schemas.grants_schema.grants requires either an adoption ID and grants snapshot or an explicit add_only update; rerun 'bundle plan'
 
 
 >>> print_requests.py --dms //unity-catalog //api/2.0/bundle
@@ -240,58 +240,78 @@ Error: cannot apply this plan: adopting resources.schemas.grants_schema.grants r
 >>> print_state.py
 null
 
-=== Reject first grants adoption while an existing parent is being renamed
+=== The first grants update follows a parent rename additively
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
-
-Error: planning failed
-
-
->>> musterr [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
-Error: cannot plan resources.schemas.grants_schema.grants: cannot add grants to resources.schemas.grants_schema while it is being renamed; deploy the rename without the grants block first, then add grants and deploy again
-
-Error: planning failed
-
-Files: 7 uploaded, 0 deleted
-
->>> print_requests.py --dms //unity-catalog //api/2.0/bundle
-
-=== Deploy the parent rename before adopting grants with a real snapshot
+>>> jq .plan["resources.schemas.grants_schema.grants"] | {action, add_only, adopt, id, has_snapshot: has("remote_state")} plan.json
+{
+  "action": "update",
+  "add_only": true,
+  "adopt": null,
+  "id": null,
+  "has_snapshot": false
+}
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
-
-=== Add differing grants to the renamed schema before adoption
-
->>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME]_renamed --json @update.rendered.json
-
->>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
-
-This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
-  update resources.schemas.grants_schema.grants
-Error: the deployment requires revoking existing grants, but the current console does not support prompting.
-To proceed, use --auto-approve after reviewing the plan above.
-
-Files: 4 uploaded, 0 deleted
-
->>> print_requests.py --dms //unity-catalog //api/2.0/bundle
-
->>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
-
-This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
-  update resources.schemas.grants_schema.grants
 Updated schemas.grants_schema.grants
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+Files: 6 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_[UNIQUE_NAME]_renamed",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_SCHEMA"
+        ],
+        "principal": "[USERNAME]"
+      }
+    ]
+  }
+}
 
 >>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]_renamed
+[
+  {
+    "principal": "deco-test-user@databricks.com",
+    "privileges": [
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  },
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "CREATE_TABLE",
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+update schemas.grants_schema.grants
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== Managed grants follow a later parent rename
+
+>>> update_file.py databricks.yml schema_grants_import_[UNIQUE_NAME]_renamed schema_grants_import_[UNIQUE_NAME]_managed
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema
+Updated schemas.grants_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]_managed
 [
   {
     "principal": "[USERNAME]",
