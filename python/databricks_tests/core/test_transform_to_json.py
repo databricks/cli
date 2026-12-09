@@ -53,3 +53,24 @@ class Fake:
 )
 def test_transform_to_json_value(input, expected):
     assert _transform_to_json_value(input) == expected
+
+
+@dataclass
+class _FieldlessFake:
+    pass
+
+
+@dataclass
+class _NestedFake:
+    fieldless: Optional[_FieldlessFake] = None
+    nested: Optional[Fake] = None
+
+
+def test_transform_keeps_fieldless_object():
+    assert _transform_to_json_value(_NestedFake(fieldless=_FieldlessFake())) == {
+        "fieldless": {}
+    }
+
+
+def test_transform_drops_object_with_all_fields_none():
+    assert _transform_to_json_value(_NestedFake(nested=Fake())) == {}

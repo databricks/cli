@@ -43,13 +43,21 @@ def _transform_to_json_object(value: Any) -> dict[str, Any]:
     out = {}
 
     for field_name, _ in _stable_fields(value):
-        field_value = _transform_to_json_value(getattr(value, field_name))
+        python_value = getattr(value, field_name)
+        field_value = _transform_to_json_value(python_value)
 
-        # we implement omittempty semantics here skipping None, [], and {}
-        if field_value not in [None, [], {}]:
+        # we implement omittempty semantics here skipping None, [], and {}, but keep an
+        # object of a class with no fields (e.g. ExternalTrigger()): setting it is the
+        # choice. An object whose fields are all None is still skipped, so that e.g.
+        # JobRunAs(service_principal_name=None) leaves run_as unset.
+        if field_value not in [None, [], {}] or _is_fieldless_dataclass(python_value):
             out[field_name] = field_value
 
     return out
+
+
+def _is_fieldless_dataclass(value: Any) -> bool:
+    return is_dataclass(value) and not isinstance(value, type) and not fields(value)
 
 
 def _stable_fields(value: Any) -> list[tuple[str, type | str]]:

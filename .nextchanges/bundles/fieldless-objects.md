@@ -1,0 +1,1 @@
+* Python resources now keep an object of a class with no fields, such as `ExternalTrigger()` or `SnapshotConfig()`, and send it as `{}`, as YAML does. ([#8617](https://github.com/databricks/cli/pull/8617))
