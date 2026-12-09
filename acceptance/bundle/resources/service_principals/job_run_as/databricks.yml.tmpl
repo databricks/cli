@@ -20,7 +20,10 @@ resources:
       name: job-top-level-run-as-$UNIQUE_NAME
       tasks:
         - task_key: t1
-          existing_cluster_id: "0717-132531-5opeqon1"
+          new_cluster:
+            num_workers: 1
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
           spark_python_task:
             python_file: ./hello.py
 
@@ -32,6 +35,9 @@ resources:
         service_principal_name: ${resources.service_principals.sp1.application_id}
       tasks:
         - task_key: t1
-          existing_cluster_id: "0717-132531-5opeqon1"
+          new_cluster:
+            num_workers: 1
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
           spark_python_task:
             python_file: ./hello.py
