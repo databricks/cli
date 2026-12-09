@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/shellquote"
@@ -108,7 +109,7 @@ Examples:
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
 				legacyIdentity := "sandbox-" + strings.TrimPrefix(identity.HostKeyAlias, "sandbox-rsa-")
 				if expectedIdentity == legacyIdentity {
-					return errors.New("SSH key type changed; rerun ssh-setup with --overwrite and the intended Databricks profile")
+					return diag.Errorf("Your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile.").Error()
 				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}
