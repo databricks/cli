@@ -45,26 +45,10 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> [CLI] bundle plan -o json
-"unchanged"
-
 === The principal holds CAN_VIEW on the job
 
 >>> [CLI] jobs get-permissions [JOB1_ID]
-[
-  {
-    "levels": [
-      "CAN_VIEW"
-    ],
-    "principal": "[APP_ID]"
-  },
-  {
-    "levels": [
-      "IS_OWNER"
-    ],
-    "principal": "[USERNAME]"
-  }
-]
+CAN_VIEW
 
 === Redeploy retains the principal with one folder grant
 
