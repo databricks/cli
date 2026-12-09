@@ -17,19 +17,13 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
         "add": [
           "USE_SCHEMA"
         ],
-        "principal": "[USERNAME]",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "[USERNAME]"
       },
       {
         "add": [
           "CREATE_TABLE"
         ],
-        "principal": "extra@example.test",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "extra@example.test"
       }
     ]
   }

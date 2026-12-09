@@ -27,6 +27,7 @@
         }
       ],
       "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "schema",
@@ -68,6 +69,7 @@
         }
       ],
       "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "schema",
