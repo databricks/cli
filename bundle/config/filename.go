@@ -27,7 +27,7 @@ var YAMLFileNames = ConfigFileNames{
 	"bundle.yaml",
 }
 
-// FileNames preserves filename-first discovery priority, with JSON as a fallback.
+// FileNames contains the conventional root names. A directory must have at most one root.
 var FileNames = append(slices.Clone(YAMLFileNames), jsonRootFileName)
 
 // ErrConfigFileNotFound indicates that a directory contains no conventional root configuration.
@@ -91,17 +91,11 @@ func IsBundleRootFile(path string) (bool, error) {
 
 func (c ConfigFileNames) FindInPath(path string) (string, error) {
 	result := ""
-	jsonResult := ""
 
 	for _, file := range c {
 		filePath := filepath.Join(path, file)
 		// Keep unreadable candidates in the selected directory for loader diagnostics.
 		if isRoot, err := IsBundleRootFile(filePath); isRoot || err != nil {
-			// A sibling databricks.json can be an existing YAML bundle's fragment.
-			if file == jsonRootFileName {
-				jsonResult = filePath
-				continue
-			}
 			if result != "" {
 				return "", fmt.Errorf("multiple bundle root configuration files found in %s", filepath.ToSlash(path))
 			}
@@ -109,9 +103,6 @@ func (c ConfigFileNames) FindInPath(path string) (string, error) {
 		}
 	}
 
-	if result == "" {
-		result = jsonResult
-	}
 	if result == "" {
 		return "", ErrConfigFileNotFound
 	}

@@ -33,7 +33,7 @@ json.bundle.name = "python-cache";
 
 === An empty Python TMP uses temporary scratch without polluting the project
 
->>> DATABRICKS_BUNDLE_TMP= DATABRICKS_BUNDLE_ROOT=databricks.json uv run [UV_ARGS] -q [CLI] --profile DEFAULT bundle validate -o json
+>>> DATABRICKS_BUNDLE_TMP= DATABRICKS_BUNDLE_ROOT=json-root/databricks.json uv run [UV_ARGS] -q [CLI] --profile DEFAULT bundle validate -o json
 json.bundle.name = "python-json-cache";
 
->>> assert_not_exists.py entrypoints
+>>> assert_not_exists.py entrypoints json-root/entrypoints

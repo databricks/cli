@@ -16,11 +16,13 @@ trace assert_exists.py .databricks/bundle/default/resources.json
 trace assert_not_exists.py .databricks/bundle/default/resources.json.wal
 created_id=$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)
 
-title "A YAML rename preserves committed local state after its upload failed"
-trace mv databricks.yml databricks.yaml
+title "A JSON conversion preserves committed local state after its upload failed"
+trace mv databricks.yml databricks.saved
+trace cp converted.json databricks.json
 # The fault is consumed, so this deploy also verifies the successful summary.
 trace $CLI --profile DEFAULT bundle deploy
 recovered_id=$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)
 trace test "$created_id" = "$recovered_id"
-trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
-trace mv databricks.yaml databricks.yml
+trace assert_not_exists.py .databricks/bundle/entrypoints
+trace rm databricks.json
+trace mv databricks.saved databricks.yml

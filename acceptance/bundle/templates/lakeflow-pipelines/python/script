@@ -7,5 +7,3 @@ trace $CLI bundle validate -t prod
 # Do not affect this repository's git behavior #2318
 mv .gitignore out.gitignore
 rm .databricks/.gitignore
-# Cache ownership records are validation artifacts, not template files.
-rm -r .databricks/bundle/entrypoints/.bundle-root

@@ -1,0 +1,8 @@
+bundle:
+  name: built-app
+resources:
+  apps:
+    app:
+      source_code_path: ./built
+      user_api_scopes:
+        - sql

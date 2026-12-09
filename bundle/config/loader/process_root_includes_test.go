@@ -1,6 +1,7 @@
 package loader_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,6 +119,28 @@ func TestProcessRootIncludesCaseDistinctRoot(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
 	require.NoError(t, diags.Error())
 	assert.Equal(t, []string{"custom.json"}, b.Config.Include)
+}
+
+func TestProcessRootIncludesConventionalRootAlias(t *testing.T) {
+	root := t.TempDir()
+	selected := testutil.Touch(t, root, "custom.json")
+	conventional := filepath.Join(root, "databricks.json")
+	testutil.WriteFile(t, conventional, `{"bundle":{"name":"sibling"}}`)
+	alias := filepath.Join(root, "Databricks.JSON")
+	if _, err := os.Stat(alias); errors.Is(err, os.ErrNotExist) {
+		require.NoError(t, os.Symlink(conventional, alias))
+	}
+	b := &bundle.Bundle{
+		BundleRootPath: root,
+		ConfigFilePath: selected,
+		Config: config.Root{
+			Include: []string{"Databricks.JSON"},
+		},
+	}
+	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	assert.Empty(t, b.Config.Include)
+	assert.Empty(t, b.Config.Bundle.Name)
 }
 
 // The expanded include list must be visible in both the typed and the dynamic

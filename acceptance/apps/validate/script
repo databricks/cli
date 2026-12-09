@@ -47,12 +47,14 @@ title "AppKit validation rejects a root exported from another project"
 musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/databricks.yml withdir json-root $CLI --profile DEFAULT apps validate 2>&1 | contains.py "does not contain the app project"
 musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection withdir json-root $CLI --profile DEFAULT apps validate 2>&1 | contains.py "does not contain the app project"
 
-title "AppKit validation rejects conflicting explicit project and bundle selection"
+title "An explicit project path takes precedence over an exported bundle root"
 musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps validate --path json-root
+musterr trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path json-root
+musterr trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path mixed-roots
 trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path app
 
-title "App commands select YAML when JSON is also present"
-trace withdir mixed-roots $CLI --profile DEFAULT apps validate
+title "App commands reject competing YAML and JSON roots"
+musterr trace withdir mixed-roots $CLI --profile DEFAULT apps validate
 musterr trace withdir mixed-roots $CLI --profile DEFAULT --target missing apps deploy
 
 title "Ordinary Node validation ignores multiple YAML roots"
@@ -95,6 +97,14 @@ trace DATABRICKS_BUNDLE_ROOT=databricks.yml withdir fragment-root $CLI --profile
 
 title "An exact entrypoint excludes conventional siblings from scope validation"
 musterr trace DATABRICKS_BUNDLE_ROOT=custom.json withdir mixed-roots $CLI --profile DEFAULT apps validate
+musterr trace DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots $CLI --profile DEFAULT apps validate
+
+title "Case aliases cannot include a conventional sibling's auth scopes"
+if [ -f mixed-roots/Databricks.JSON ]; then
+    update_file.py mixed-roots/custom-includes-json.json databricks.json Databricks.JSON
+fi
+musterr trace DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots $CLI --profile DEFAULT bundle validate -o json | gron.py | grep -E '^json.bundle.name =|user_api_scopes' | contains.py '"json-app"' '!user_api_scopes'
 
 title "Nested fragments named like conventional roots are still included"
 trace DATABRICKS_BUNDLE_ROOT=custom-includes-nested.json withdir mixed-roots $CLI --profile DEFAULT apps validate
@@ -111,3 +121,11 @@ musterr trace DATABRICKS_BUNDLE_ROOT=../unmatched-auth.json withdir json-root $C
 
 title "Every app using this project must have its own auth settings"
 musterr trace DATABRICKS_BUNDLE_ROOT=../shared-source-auth.json withdir json-root $CLI --profile DEFAULT apps validate
+
+title "A sole local app keeps its scopes before and after its build output exists"
+trace DATABRICKS_BUNDLE_ROOT=unbuilt.yml withdir json-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=variable.json withdir json-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=built.yml withdir json-root $CLI --profile DEFAULT apps validate
+
+title "Unmatched local apps report source selection instead of missing scopes"
+musterr trace DATABRICKS_BUNDLE_ROOT=unmatched-local.yml withdir json-root $CLI --profile DEFAULT apps validate

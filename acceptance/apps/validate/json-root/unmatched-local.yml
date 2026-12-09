@@ -1,0 +1,10 @@
+bundle:
+  name: unmatched-local-app
+resources:
+  apps:
+    first:
+      source_code_path: ./first-dist
+      user_api_scopes:
+        - sql
+    second:
+      source_code_path: ./second-dist

@@ -2,6 +2,7 @@ package loader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,11 +46,15 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	patterns := b.Config.Include
 	b.SetIncludePatterns(patterns)
 
+	// Conventional roots are not include fragments. Ordinary databricks.json
+	// fragments remain includable when they have no top-level bundle key.
+	rootNames := append(slices.Clone(config.YAMLFileNames), filepath.Base(b.ConfigFilePath))
+	if isRoot, _ := config.IsBundleRootFile(filepath.Join(b.BundleRootPath, "databricks.json")); isRoot {
+		rootNames = append(rootNames, "databricks.json")
+	}
 	// Map with files we've already seen to avoid loading them twice.
-	rootName := filepath.Base(b.ConfigFilePath)
-	seen := map[string]bool{rootName: true}
-	// Legacy YAML roots are never fragments. JSON remains includable unless selected.
-	for _, name := range config.YAMLFileNames {
+	seen := make(map[string]bool)
+	for _, name := range rootNames {
 		seen[name] = true
 	}
 
@@ -99,6 +104,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 		// Filter matches to ones we haven't seen yet.
 		var includes []string
+	matchLoop:
 		for _, match := range matches {
 			rel, err := filepath.Rel(b.BundleRootPath, match)
 			if err != nil {
@@ -107,8 +113,14 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 			if _, ok := seen[rel]; ok {
 				continue
 			}
-			if strings.EqualFold(rel, rootName) {
-				selected, err := os.Stat(b.ConfigFilePath)
+			for _, name := range rootNames {
+				if !strings.EqualFold(rel, name) {
+					continue
+				}
+				selected, err := os.Stat(filepath.Join(b.BundleRootPath, name))
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
 				if err != nil {
 					return diag.FromErr(err)
 				}
@@ -117,7 +129,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 					return diag.FromErr(err)
 				}
 				if os.SameFile(selected, matched) {
-					continue
+					continue matchLoop
 				}
 			}
 			seen[rel] = true

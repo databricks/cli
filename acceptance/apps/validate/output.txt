@@ -213,10 +213,16 @@ Error: bundle configuration [TEST_TMP_DIR]/ancestor-selection/databricks.yml sel
 >>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection withdir json-root [CLI] --profile DEFAULT apps validate
 Error: bundle configuration [TEST_TMP_DIR]/ancestor-selection/databricks.yml selected by DATABRICKS_BUNDLE_ROOT does not contain the app project [TEST_TMP_DIR]/json-root; set DATABRICKS_BUNDLE_ROOT to a containing bundle or unset it to use --path
 
-=== AppKit validation rejects conflicting explicit project and bundle selection
+=== An explicit project path takes precedence over an exported bundle root
 
 >>> DATABRICKS_BUNDLE_ROOT=scoped.json [CLI] --profile DEFAULT apps validate --path json-root
-Error: --path cannot be combined with DATABRICKS_BUNDLE_ROOT for AppKit auth-mode validation; unset DATABRICKS_BUNDLE_ROOT to validate the selected project, or omit --path to use the bundle configuration
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json [CLI] --profile DEFAULT apps validate --path json-root
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json [CLI] --profile DEFAULT apps validate --path mixed-roots
+Error: multiple bundle root configuration files found in mixed-roots
 
 >>> DATABRICKS_BUNDLE_ROOT=missing.json [CLI] --profile DEFAULT apps validate --path app
 Validating project using npm...
@@ -228,21 +234,13 @@ Validating project using npm...
 ✅ Running tests ([DURATION])
 ✅ All validation checks passed ([DURATION])
 
-=== App commands select YAML when JSON is also present
+=== App commands reject competing YAML and JSON roots
 
 >>> withdir mixed-roots [CLI] --profile DEFAULT apps validate
-Validating project using npm...
-✅ Installing dependencies ([DURATION])
-✅ Generating types ([DURATION])
-✅ Running AST-grep lint ([DURATION])
-✅ Type checking ([DURATION])
-✅ Building ([DURATION])
-✅ Running tests ([DURATION])
-✅ All validation checks passed ([DURATION])
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/mixed-roots
 
 >>> withdir mixed-roots [CLI] --profile DEFAULT --target missing apps deploy
-Error: missing: no such target. Available targets: from_yaml
-
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/mixed-roots
 
 === Ordinary Node validation ignores multiple YAML roots
 
@@ -384,6 +382,17 @@ Validating project using npm...
 >>> DATABRICKS_BUNDLE_ROOT=custom.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
 Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in custom.json
 
+>>> DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in custom-includes-json.json
+
+=== Case aliases cannot include a conventional sibling's auth scopes
+
+>>> DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in custom-includes-json.json
+
+>>> DATABRICKS_BUNDLE_ROOT=custom-includes-json.json withdir mixed-roots [CLI] --profile DEFAULT bundle validate -o json
+json.bundle.name = "json-app";
+
 === Nested fragments named like conventional roots are still included
 
 >>> DATABRICKS_BUNDLE_ROOT=custom-includes-nested.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
@@ -432,3 +441,40 @@ Error: bundle configuration [TEST_TMP_DIR]/unmatched-auth.json has no app whose 
 
 >>> DATABRICKS_BUNDLE_ROOT=../shared-source-auth.json withdir json-root [CLI] --profile DEFAULT apps validate
 Error: resources.apps.b: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in shared-source-auth.json
+
+=== A sole local app keeps its scopes before and after its build output exists
+
+>>> DATABRICKS_BUNDLE_ROOT=unbuilt.yml withdir json-root [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+>>> DATABRICKS_BUNDLE_ROOT=variable.json withdir json-root [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+>>> DATABRICKS_BUNDLE_ROOT=built.yml withdir json-root [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+=== Unmatched local apps report source selection instead of missing scopes
+
+>>> DATABRICKS_BUNDLE_ROOT=unmatched-local.yml withdir json-root [CLI] --profile DEFAULT apps validate
+Error: bundle configuration [TEST_TMP_DIR]/json-root/unmatched-local.yml has no app whose source_code_path matches project [TEST_TMP_DIR]/json-root; set source_code_path on the app being validated

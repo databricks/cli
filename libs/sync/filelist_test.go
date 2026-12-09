@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -154,4 +155,15 @@ func TestFileListLiteralIncludesHonorExcludesAndNewFiles(t *testing.T) {
 	files, err = l.Files(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, []string{generated + "/included.py", generated + "/later.py"}, relativePaths(files))
+
+	// A watcher reuses the same FileList when destroy removes internal files.
+	require.NoError(t, os.RemoveAll(filepath.Join(dir, filepath.FromSlash(generated))))
+	files, err = l.Files(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, files)
+
+	testutil.Touch(t, dir, generated, "recreated.py")
+	files, err = l.Files(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{generated + "/recreated.py"}, relativePaths(files))
 }

@@ -18,10 +18,10 @@ title "Plan the resources loaded from the discovered JSON root"
 trace withdir project/nested $CLI --profile DEFAULT bundle plan
 
 cleanup() {
-    trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle destroy --auto-approve
     if [ -f project/databricks.yml ]; then
-        trace DATABRICKS_BUNDLE_ROOT=project/databricks.yml $CLI --profile DEFAULT bundle destroy --auto-approve
+        trace rm project/databricks.yml
     fi
+    trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
@@ -46,26 +46,18 @@ trace assert_not_exists.py project/.databricks/shared/entrypoints/databricks.jso
 
 title "Adding a YAML root cannot take the JSON bundle's cache or resources"
 trace cp competing.yml project/databricks.yml
-trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle plan
-trace DATABRICKS_BUNDLE_ROOT=project/databricks.yml $CLI --profile DEFAULT bundle deploy
-trace assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
-YAML_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/entrypoints/databricks.yml.d/from_json/resources.json sibling_job)
-trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle plan
+musterr trace DATABRICKS_BUNDLE_ROOT=project/databricks.yml $CLI --profile DEFAULT bundle deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
 RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
-trace $CLI --profile DEFAULT -o json jobs list --name 'JSON sibling job' | gron.py | grep settings.name | contains.py 'JSON sibling job'
+trace assert_not_exists.py project/.databricks/bundle/entrypoints
 
-title "Removing an independent YAML sibling keeps JSON recovery in place"
+title "Removing the competing YAML root keeps JSON recovery in place"
 trace rm project/databricks.yml
 trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
 RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
-trace assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
-trace assert_exists.py project/.databricks/bundle/entrypoints/databricks.yml.d/from_json/resources.json
-trace cp competing.yml project/databricks.yml
-trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
-RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/entrypoints/databricks.yml.d/from_json/resources.json sibling_job)
-trace test "$YAML_JOB_ID" = "$RECOVERED_JOB_ID"
 trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
 RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"

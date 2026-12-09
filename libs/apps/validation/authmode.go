@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/libs/apps/manifest"
 	"go.yaml.in/yaml/v4"
@@ -107,16 +108,39 @@ func authModeBundleApps(projectPath, configFile string, rootConfigNames []string
 		return nil, err
 	}
 	files := []string{configFile}
+	rootNames := append([]string{filepath.Base(configFile)}, rootConfigNames...)
 	for _, pattern := range root.Include {
 		matches, err := filepath.Glob(filepath.Join(filepath.Dir(configFile), pattern))
 		if err != nil {
 			return nil, fmt.Errorf("invalid include pattern %q: %w", pattern, err)
 		}
+	matchLoop:
 		for _, path := range matches {
-			isRootConfig := filepath.Dir(path) == filepath.Dir(configFile) && slices.Contains(rootConfigNames, filepath.Base(path))
-			if path != configFile && !isRootConfig && !slices.Contains(files, path) {
-				files = append(files, path)
+			if slices.Contains(files, path) {
+				continue
 			}
+			if filepath.Dir(path) == filepath.Dir(configFile) {
+				for _, name := range rootNames {
+					if !strings.EqualFold(filepath.Base(path), name) {
+						continue
+					}
+					root, err := os.Stat(filepath.Join(filepath.Dir(configFile), name))
+					if errors.Is(err, os.ErrNotExist) {
+						continue
+					}
+					if err != nil {
+						return nil, err
+					}
+					matched, err := os.Stat(path)
+					if err != nil {
+						return nil, err
+					}
+					if os.SameFile(root, matched) {
+						continue matchLoop
+					}
+				}
+			}
+			files = append(files, path)
 		}
 	}
 
@@ -151,6 +175,11 @@ func authModeBundleApps(projectPath, configFile string, rootConfigNames []string
 		return nil, err
 	}
 	local := os.SameFile(project, configDir)
+	// A sole local app also describes unresolved paths and build outputs.
+	// Its auth settings apply before and after the output directory exists.
+	if local && len(merged) == 1 {
+		return merged, nil
+	}
 	matched := make(map[string]bundleAppYAML)
 	for name, a := range merged {
 		if a.SourceCodePath == nil || *a.SourceCodePath == "" {
@@ -172,7 +201,7 @@ func authModeBundleApps(projectPath, configFile string, rootConfigNames []string
 		}
 	}
 	if len(matched) == 0 {
-		if !local {
+		if !local || len(merged) > 0 {
 			return nil, fmt.Errorf("bundle configuration %s has no app whose source_code_path matches project %s; set source_code_path on the app being validated", filepath.ToSlash(configFile), filepath.ToSlash(projectPath))
 		}
 		// A local config without app resources still reports missing auth settings.

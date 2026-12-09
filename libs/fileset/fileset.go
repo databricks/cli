@@ -24,6 +24,9 @@ type FileSet struct {
 
 	// Ignorer interface to check if a file or directory should be ignored.
 	ignore Ignorer
+
+	// Glob roots may disappear while sync watches generated internal files.
+	allowMissingPaths bool
 }
 
 // New returns a [FileSet] for the given root path.
@@ -91,7 +94,7 @@ func (w *FileSet) recursiveListFiles(path string, seen map[string]struct{}) (out
 		if err != nil {
 			// An entry under path can be removed between listing its parent and reading it,
 			// e.g. while sync --watch runs. Skip it; the next listing reflects the removal.
-			if name != path && errors.Is(err, fs.ErrNotExist) {
+			if errors.Is(err, fs.ErrNotExist) && (name != path || w.allowMissingPaths) {
 				return nil
 			}
 			return err

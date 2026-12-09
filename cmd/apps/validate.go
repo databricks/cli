@@ -43,6 +43,8 @@ define root scripts that run the checks for the packages you want to validate.
 
 For AppKit projects (appkit.plugins.json), it first checks that resources accessed on
 behalf of the user are not app-only and that their scopes are in user_api_scopes.
+Use --path to select a project directory and its bundle configuration, taking
+precedence over DATABRICKS_BUNDLE_ROOT.
 
 Examples:
   # Validate the current directory
@@ -87,9 +89,6 @@ func runValidate(cmd *cobra.Command) error {
 		var configFile string
 		// Without app.yaml, auth-mode validation only checks the manifest.
 		if _, appErr := os.Stat(filepath.Join(projectPath, "app.yaml")); !errors.Is(appErr, os.ErrNotExist) {
-			if _, selected := env.Root(ctx); selected && cmd.Flags().Changed("path") {
-				return fmt.Errorf("--path cannot be combined with %s for AppKit auth-mode validation; unset %s to validate the selected project, or omit --path to use the bundle configuration", env.RootVariable, env.RootVariable)
-			}
 			if !cmd.Flags().Changed("path") {
 				configFile, err = bundle.ConfigFileFromEnv(ctx)
 				if err != nil {
@@ -112,7 +111,13 @@ func runValidate(cmd *cobra.Command) error {
 				}
 			}
 		}
-		if err := validation.ValidateAuthModes(projectPath, configFile, config.YAMLFileNames...); err != nil {
+		rootConfigNames := config.YAMLFileNames
+		if configFile != "" {
+			if isRoot, _ := config.IsBundleRootFile(filepath.Join(filepath.Dir(configFile), "databricks.json")); isRoot {
+				rootConfigNames = config.FileNames
+			}
+		}
+		if err := validation.ValidateAuthModes(projectPath, configFile, rootConfigNames...); err != nil {
 			return err
 		}
 	}

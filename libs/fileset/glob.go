@@ -22,8 +22,10 @@ func NewGlobSet(root vfs.Path, includes []string) (*FileSet, error) {
 
 // NewGlobSetInPath matches includes relative to a literal directory under root.
 // Keeping the directory separate prevents its name from becoming a glob pattern.
+// A missing directory matches no files, including when removed during a watch.
 func NewGlobSetInPath(root vfs.Path, directory string, includes []string) *FileSet {
 	fs := New(root, []string{directory})
+	fs.allowMissingPaths = true
 	fs.SetIgnorer(&directoryIncluder{
 		includer:  newIncluder(includes),
 		directory: path.Clean(filepath.ToSlash(directory)),

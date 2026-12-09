@@ -80,17 +80,6 @@ for order in yaml-first json-first; do
     musterr trace DATABRICKS_CLI_TEST_PID=1 DATABRICKS_BUNDLE_ROOT="cache-paths/$first" $CLI --profile DEFAULT bundle deploy -q > "LOG.crash-$order" 2>&1
     trace assert_exists.py "$first_state.wal"
     created_id=$(read_id.py --state-file "$first_state.wal" "$first_job")
-
-    if [ "$order" = yaml-first ]; then
-        title "A reserved JSON sibling cannot bypass the missing YAML owner's WAL"
-        trace mv cache-paths/databricks.yml cache-paths/databricks.saved
-        musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
-        musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle deploy --force-lock
-        trace assert_exists.py "$first_state.wal"
-        trace assert_not_exists.py "project/.databricks/$order/entrypoints/databricks.json.d/default/resources.json"
-        trace mv cache-paths/databricks.saved cache-paths/databricks.yml
-    fi
-
     trace DATABRICKS_BUNDLE_ROOT="cache-paths/$second" $CLI --profile DEFAULT bundle deploy
     second_id=$(read_id.py --state-file "$second_state" "$second_job")
 
@@ -107,35 +96,21 @@ for order in yaml-first json-first; do
     trace $CLI --profile DEFAULT -o json jobs get "$yaml_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $yaml_id;" "\"yaml-$order\""
     trace $CLI --profile DEFAULT -o json jobs get "$json_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $json_id;" "\"json-$order\""
 
-    title "An independently selected YAML sibling cannot inherit a missing owner's state ($order)"
-    trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
-    trace mv cache-paths/databricks.yml cache-paths/databricks.saved
-    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
-    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
-    recovered_id=$(read_id.py --state-file "$yaml_state" yaml_job)
-    trace test "$yaml_id" = "$recovered_id"
-    trace mv cache-paths/databricks.saved cache-paths/databricks.yml
-
-    title "A YAML rename keeps recovery alongside reserved siblings ($order)"
+    title "A sole conventional YAML rename keeps recovery beside a custom entrypoint ($order)"
     trace mv cache-paths/databricks.yml cache-paths/databricks.yaml
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yaml $CLI --profile DEFAULT bundle deploy
     recovered_id=$(read_id.py --state-file "$yaml_state" yaml_job)
     trace test "$yaml_id" = "$recovered_id"
     trace mv cache-paths/databricks.yaml cache-paths/databricks.yml
 
-    title "Destroying target entrypoints preserves the YAML cache owner ($order)"
+    title "Destroying target entrypoints preserves other target and custom-file recovery ($order)"
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle deploy
     retained_state="project/.databricks/$order/retained/resources.json"
     retained_id=$(read_id.py --state-file "$retained_state" yaml_job)
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT bundle destroy --auto-approve
-    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/databricks.yml"
-    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/siblings/bundle.yaml"
-    trace assert_not_exists.py "project/.databricks/$order/entrypoints/bundle.yaml.d"
-    trace mv cache-paths/databricks.yml cache-paths/databricks.saved
-    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
-    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
-    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/databricks.yml"
-    trace mv cache-paths/databricks.saved cache-paths/databricks.yml
+    trace assert_exists.py "$json_state"
+    trace assert_exists.py "$retained_state"
+    trace assert_not_exists.py "project/.databricks/$order/entrypoints/.bundle-root"
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle plan
     recovered_id=$(read_id.py --state-file "$retained_state" yaml_job)
     trace test "$retained_id" = "$recovered_id"
@@ -145,7 +120,7 @@ done
 unset DATABRICKS_BUNDLE_TMP BUNDLE_VAR_order
 
 for location in default custom; do
-    title "YAML renames retain an empty cache and deployed state ($location)"
+    title "Conventional renames retain an empty cache and deployed state ($location)"
     if [ "$location" = custom ]; then
         export DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/rename/.databricks/shared"
         cache="rename/.databricks/shared"
@@ -154,25 +129,23 @@ for location in default custom; do
     fi
     state="$cache/default/resources.json"
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
-    trace mv rename/databricks.yml rename/databricks.yaml
+    trace mv rename/databricks.yml rename/bundle.yml
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
     created_id=$(read_id.py --state-file "$state" my_job)
-    trace mv rename/databricks.yaml rename/bundle.yml
-    trace DATABRICKS_BUNDLE_ROOT=rename/bundle.yml $CLI --profile DEFAULT bundle plan
-    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
-    recovered_id=$(read_id.py --state-file "$state" my_job)
-    trace test "$created_id" = "$recovered_id"
+    trace assert_exists.py "$cache/default/sync-snapshots"
+    trace assert_not_exists.py "$cache/entrypoints"
 
-    title "Converting YAML to JSON retains the entire deployed cache ($location)"
+    title "Unmarked YAML recovery converts directly to JSON ($location)"
     trace mv rename/bundle.yml rename/bundle.saved
     trace cp rename/converted.json rename/databricks.json
-    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
+    trace DATABRICKS_BUNDLE_ROOT=rename/databricks.json $CLI --profile DEFAULT bundle deploy
     recovered_id=$(read_id.py --state-file "$state" my_job)
     trace test "$created_id" = "$recovered_id"
-    trace assert_not_exists.py "$cache/entrypoints/databricks.json.d"
+    trace assert_exists.py "$cache/default/sync-snapshots"
+    trace assert_not_exists.py "$cache/entrypoints"
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle destroy --auto-approve
-
-    title "Converting back to YAML after destroy keeps stateful commands usable ($location)"
     trace rm rename/databricks.json
     trace mv rename/bundle.saved rename/bundle.yml
     trace assert_not_exists.py "$state"
@@ -207,7 +180,7 @@ for location in default custom; do
         recovered_id=$(read_id.py --state-file "$state" my_job)
         trace test "$created_id" = "$recovered_id"
         trace assert_not_exists.py "$state.wal"
-        trace assert_not_exists.py "$cache/entrypoints/databricks.json.d"
+        trace assert_not_exists.py "$cache/entrypoints"
         trace $CLI --profile DEFAULT -o json jobs get "$created_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $created_id;" '"json-origin-rename"'
         # Count exact matches because the local server also returns unrelated jobs.
         trace $CLI --profile DEFAULT -o json jobs list --name json-origin-rename | gron.py --noindex | grep -cFx 'json[].settings.name = "json-origin-rename";' | gron.py | contains.py 'json = 1;'

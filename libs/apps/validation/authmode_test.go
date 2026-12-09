@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,6 +58,21 @@ resources:
 			bundle:  "resources:\n  apps:\n    app:\n      user_api_scopes:\n        - sql\n",
 		},
 		{
+			name:    "local scope with variable source",
+			appYAML: "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n",
+			bundle:  "resources:\n  apps:\n    app:\n      source_code_path: ${var.src}\n      user_api_scopes: [sql]\n",
+		},
+		{
+			name:    "local scope before build",
+			appYAML: "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n",
+			bundle:  "resources:\n  apps:\n    app:\n      source_code_path: ./dist\n      user_api_scopes: [sql]\n",
+		},
+		{
+			name:    "local binding before build",
+			appYAML: "env:\n  - name: SECRET_SCOPE\n    value: s\n",
+			bundle:  "resources:\n  apps:\n    app:\n      source_code_path: ./dist\n      resources:\n        - name: secret\n",
+		},
+		{
 			name:    "bound with literal value is not obo",
 			appYAML: "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n",
 			bundle:  "resources:\n  apps:\n    app:\n      resources:\n        - name: sql-warehouse\n",
@@ -65,6 +81,12 @@ resources:
 			name:    "obo missing scope",
 			appYAML: "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n",
 			bundle:  boundSecret,
+			wantErr: `resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.yml`,
+		},
+		{
+			name:    "local missing scope before build",
+			appYAML: "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n",
+			bundle:  "resources:\n  apps:\n    app:\n      source_code_path: ./dist\n",
 			wantErr: `resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.yml`,
 		},
 		{
@@ -103,6 +125,20 @@ func TestValidateAuthModesFollowsIncludes(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(configDir, "resources", "app.yml"), []byte(fmt.Sprintf("resources:\n  apps:\n    app:\n      source_code_path: %q\n      user_api_scopes:\n        - sql\n", filepath.ToSlash(dir))), 0o644))
 
 	assert.NoError(t, ValidateAuthModes(dir, configFile))
+}
+
+func TestValidateAuthModesExcludesConventionalRootAlias(t *testing.T) {
+	dir := writeAuthModeProject(t, "env:\n  - name: WAREHOUSE_ID\n    value: wh1\n", "resources: {}\n")
+	conventional := filepath.Join(dir, "databricks.json")
+	require.NoError(t, os.WriteFile(conventional, []byte(`{"bundle":{"name":"sibling"},"resources":{"apps":{"app":{"user_api_scopes":["sql"]}}}}`), 0o600))
+	alias := filepath.Join(dir, "Databricks.JSON")
+	if _, err := os.Stat(alias); errors.Is(err, os.ErrNotExist) {
+		require.NoError(t, os.Symlink(conventional, alias))
+	}
+	configFile := filepath.Join(dir, "custom.json")
+	require.NoError(t, os.WriteFile(configFile, []byte(`{"include":["Databricks.JSON"]}`), 0o600))
+	err := ValidateAuthModes(dir, configFile, "databricks.json")
+	assert.ErrorContains(t, err, `scope "sql" is missing from user_api_scopes in custom.json`)
 }
 
 func TestValidateAuthModesSourceDirectoryAliases(t *testing.T) {

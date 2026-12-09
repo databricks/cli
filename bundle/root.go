@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -33,7 +34,26 @@ func resolveConfigFile(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return configPathWithActualCase(path)
+	path, err = configPathWithActualCase(path)
+	if err != nil {
+		return "", err
+	}
+	name, err := localCacheConfigName(path)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(config.FileNames, name) {
+		// Conventional files share recovery, so explicit selection must reject
+		// competing roots just like directory discovery does.
+		found, err := config.FileNames.FindInPath(filepath.Dir(path))
+		if err != nil && !errors.Is(err, config.ErrConfigFileNotFound) {
+			return "", err
+		}
+		if err == nil && filepath.Base(found) != name {
+			return "", fmt.Errorf("multiple bundle root configuration files found in %s", filepath.ToSlash(filepath.Dir(path)))
+		}
+	}
+	return path, nil
 }
 
 // Keep symlink entries, but use their on-disk spelling: repository paths sent to

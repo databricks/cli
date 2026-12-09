@@ -210,8 +210,6 @@ type Bundle struct {
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 
-	localCache localCacheSelection
-
 	// Files that are synced to the workspace.file_path
 	Files []fileset.File
 
@@ -364,9 +362,7 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
-// GetLocalStateDir returns the target's cache directory. It may record cache
-// ownership and create the entrypoint's namespace, but does not create the target
-// directory. Ownership initialization errors are returned to the caller.
+// GetLocalStateDir returns the target's cache directory without creating it.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	if b.Config.Bundle.Target == "" {
 		panic("target not set")
@@ -404,7 +400,7 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string,
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
 // Directory is created and initialized with .gitignore
-// Scoped to the target within the recorded owner's base or the selected file's namespace.
+// Scoped to the target within the conventional cache or the selected custom file's namespace.
 func (b *Bundle) LocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	dir, err := b.GetLocalStateDir(ctx, paths...)
 	if err != nil {

@@ -644,13 +644,17 @@ func TestCreateCacheDir(t *testing.T) {
 		assert.NoDirExists(t, cacheDir)
 	})
 
-	t.Run("conventional YAML claims cache before target selection", func(t *testing.T) {
+	t.Run("conventional roots share cache before target selection", func(t *testing.T) {
 		tempDir := t.TempDir()
 		rootDir := t.TempDir()
 		t.Setenv(env.TempDirVariable, tempDir)
-		for _, filename := range []string{"databricks.yml", "bundle.yaml"} {
+		previous := filepath.Join(rootDir, "databricks.yml")
+		require.NoError(t, os.WriteFile(previous, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+		for _, filename := range config.FileNames {
 			configFile := filepath.Join(rootDir, filename)
-			require.NoError(t, os.WriteFile(configFile, []byte("{}"), 0o600))
+			if previous != configFile {
+				require.NoError(t, os.Rename(previous, configFile))
+			}
 			t.Setenv(env.RootVariable, configFile)
 			ctx := logdiag.InitContext(t.Context())
 			b := bundle.MustLoad(ctx)
@@ -658,12 +662,10 @@ func TestCreateCacheDir(t *testing.T) {
 			require.Empty(t, b.Config.Bundle.Target)
 			cacheDir, cleanup, err := createCacheDir(ctx, b)
 			require.NoError(t, err)
-			if filename == "databricks.yml" {
-				assert.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
-			} else {
-				assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename+".d", "default", "python"), cacheDir)
-			}
+			assert.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
+			assert.NoDirExists(t, filepath.Join(tempDir, "entrypoints"))
 			cleanup()
+			previous = configFile
 		}
 	})
 }

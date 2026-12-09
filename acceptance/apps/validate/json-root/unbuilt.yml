@@ -1,0 +1,8 @@
+bundle:
+  name: unbuilt-app
+resources:
+  apps:
+    app:
+      source_code_path: ./dist
+      user_api_scopes:
+        - sql

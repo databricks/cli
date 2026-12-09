@@ -17,6 +17,7 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 		name     string
 		names    ConfigFileNames
 		files    []string
+		json     string
 		expected string
 		err      string
 	}{
@@ -44,14 +45,14 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 			err:      "multiple bundle root configuration files found",
 		},
 		{
-			name:     "YAML wins over JSON",
-			files:    []string{"databricks.json", "databricks.yml"},
-			expected: "BASE/databricks.yml",
+			name:  "YAML and JSON roots are ambiguous",
+			files: []string{"databricks.json", "databricks.yml"},
+			err:   "multiple bundle root configuration files found",
 		},
 		{
-			name:     "legacy YAML wins over JSON",
-			files:    []string{"databricks.json", "bundle.yaml"},
-			expected: "BASE/bundle.yaml",
+			name:  "legacy YAML and JSON roots are ambiguous",
+			files: []string{"databricks.json", "bundle.yaml"},
+			err:   "multiple bundle root configuration files found",
 		},
 		{
 			name:  "multiple YAML files with JSON remain ambiguous",
@@ -65,9 +66,27 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 			err:   "multiple bundle root configuration files found",
 		},
 		{
-			name:     "JSON first still yields to YAML",
-			names:    ConfigFileNames{"databricks.json", "databricks.yml"},
+			name:  "JSON first still detects ambiguity",
+			names: ConfigFileNames{"databricks.json", "databricks.yml"},
+			files: []string{"databricks.json", "databricks.yml"},
+			err:   "multiple bundle root configuration files found",
+		},
+		{
+			name:     "job JSON does not conflict with YAML",
 			files:    []string{"databricks.json", "databricks.yml"},
+			json:     `{"name":"job","tasks":[]}`,
+			expected: "BASE/databricks.yml",
+		},
+		{
+			name:     "JSON array does not conflict with YAML",
+			files:    []string{"databricks.json", "databricks.yml"},
+			json:     `[{"bundle":{"name":"not a root"}}]`,
+			expected: "BASE/databricks.yml",
+		},
+		{
+			name:     "JSON include fragment does not conflict with YAML",
+			files:    []string{"databricks.json", "databricks.yml"},
+			json:     `{"resources":{"jobs":{}}}`,
 			expected: "BASE/databricks.yml",
 		},
 		{
@@ -88,7 +107,11 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			projectDir := t.TempDir()
 			for _, file := range tc.files {
-				require.NoError(t, os.WriteFile(filepath.Join(projectDir, file), []byte(`{"bundle":{"name":"test"}}`), 0o600))
+				content := `{"bundle":{"name":"test"}}`
+				if file == jsonRootFileName && tc.json != "" {
+					content = tc.json
+				}
+				require.NoError(t, os.WriteFile(filepath.Join(projectDir, file), []byte(content), 0o600))
 			}
 
 			names := tc.names

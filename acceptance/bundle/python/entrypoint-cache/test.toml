@@ -1,2 +1,2 @@
 Cloud = false
-Ignore = ["cache"]
+Ignore = ["cache", "json-root/.databricks"]

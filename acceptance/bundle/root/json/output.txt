@@ -99,57 +99,41 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> cp competing.yml project/databricks.yml
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle plan
-create jobs.sibling_job
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="project": multiple bundle root configuration files found in project
 
-Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] --profile DEFAULT bundle deploy
-Bundle "independent-json-sibling" path: /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json/files...
-Created jobs.sibling_job
-Files: 5 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="project/databricks.yml": multiple bundle root configuration files found in [TEST_TMP_DIR]/project
 
->>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="project/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/project
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
 
 >>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
 
->>> [CLI] --profile DEFAULT -o json jobs list --name JSON sibling job
-json[0].settings.name = "selected job";
-json[1].settings.name = "JSON sibling job";
+>>> assert_not_exists.py project/.databricks/bundle/entrypoints
 
-=== Removing an independent YAML sibling keeps JSON recovery in place
+=== Removing the competing YAML root keeps JSON recovery in place
 
 >>> rm project/databricks.yml
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
-Files: 0 uploaded, 1 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
 
->>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
-
->>> assert_exists.py project/.databricks/bundle/entrypoints/databricks.yml.d/from_json/resources.json
-
->>> cp competing.yml project/databricks.yml
-
->>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json/files...
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
-
->>> test [SIBLING_JOB_ID] = [SIBLING_JOB_ID]
-
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
@@ -159,13 +143,5 @@ The following resources will be deleted:
   delete resources.jobs.selected_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json
-
-Destroy: 1 deleted
-
->>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.jobs.sibling_job
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json
 
 Destroy: 1 deleted

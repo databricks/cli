@@ -1,27 +1,27 @@
 for filename in databricks.yml databricks.yaml bundle.yml bundle.yaml; do
     project="pairs/${filename/./-}"
-    title "$filename takes precedence over databricks.json"
-    trace withdir "$project" $CLI --profile DEFAULT bundle debug list-targets
-    trace DATABRICKS_BUNDLE_ROOT="$project" $CLI --profile DEFAULT bundle debug list-targets
-    trace DATABRICKS_BUNDLE_ROOT="$project/databricks.json" $CLI --profile DEFAULT bundle debug list-targets
-    trace DATABRICKS_BUNDLE_ROOT="$project/$filename" $CLI --profile DEFAULT bundle debug list-targets
+    title "$filename and databricks.json are competing roots"
+    musterr trace withdir "$project" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project/databricks.json" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project/$filename" $CLI --profile DEFAULT bundle debug list-targets
 done
 
-title "Multiple YAML roots remain ambiguous with JSON present"
+title "Multiple conventional roots fail before reading or writing cached recovery"
 musterr trace withdir ambiguous $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous $CLI --profile DEFAULT bundle debug list-targets
-trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json $CLI --profile DEFAULT bundle debug list-targets
-
-title "Unmarked recovery state cannot be assigned to an ambiguous YAML root"
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/unmarked-cache" $CLI --profile DEFAULT bundle plan
+trace cat unmarked-cache/default/resources.json.wal
+trace assert_not_exists.py unmarked-cache/entrypoints
 
-title "An invalid cache owner is reported before state is used"
-musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/invalid-cache" $CLI --profile DEFAULT bundle plan
+title "A custom entrypoint remains independent of competing conventional roots"
+trace DATABRICKS_BUNDLE_ROOT=ambiguous/custom.json $CLI --profile DEFAULT bundle debug list-targets
 
-title "Invalid YAML does not fall back to a valid JSON root"
+title "Invalid YAML and valid JSON are still competing roots"
 musterr trace withdir invalid-yaml $CLI --profile DEFAULT bundle debug list-targets
 musterr trace DATABRICKS_BUNDLE_ROOT=invalid-yaml $CLI --profile DEFAULT bundle debug list-targets
-trace DATABRICKS_BUNDLE_ROOT=invalid-yaml/databricks.json $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=invalid-yaml/databricks.json $CLI --profile DEFAULT bundle debug list-targets
 
 title "A YAML root can include a fragment named databricks.json"
 trace withdir included-fragment $CLI --profile DEFAULT bundle debug list-targets

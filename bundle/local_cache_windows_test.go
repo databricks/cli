@@ -1,6 +1,8 @@
 package bundle
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,4 +28,28 @@ func TestLocalCacheCaseAliases(t *testing.T) {
 			assert.Equal(t, want, got)
 		})
 	}
+}
+
+func TestLocalCacheWindowsLongRawNamespaceIsNotMigrated(t *testing.T) {
+	root := t.TempDir()
+	base := t.TempDir()
+	name := strings.Repeat("é", 128) + ".json"
+	original := filepath.Join(root, name)
+	require.NoError(t, os.WriteFile(original, nil, 0o600))
+	raw := filepath.Join(base, "entrypoints", name+".d")
+	state := filepath.Join(raw, "default", ResourcesFilename+".wal")
+	require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
+	require.NoError(t, os.WriteFile(state, []byte("raw recovery"), 0o600))
+	got, err := (&Bundle{ConfigFilePath: original}).ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	assert.Equal(t, raw, got)
+
+	// Once both representations exist, choosing either could lose pending writes.
+	compact := fmt.Sprintf("%x.d", sha256.Sum256([]byte(name)))
+	require.NoError(t, os.Mkdir(filepath.Join(base, "entrypoints", compact), 0o700))
+	_, err = (&Bundle{ConfigFilePath: original}).ScopeLocalCacheDir(base)
+	require.ErrorContains(t, err, "conflicting local caches")
+	data, err := os.ReadFile(state)
+	require.NoError(t, err)
+	assert.Equal(t, "raw recovery", string(data))
 }
