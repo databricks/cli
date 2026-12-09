@@ -282,9 +282,11 @@ Table: `generated file | consistent with source? | note`
 ### P8. User-facing text
 
 Changelog fragment under `.nextchanges/bundles/` in the required one-line form; approval messages
-short and actionable; error strings without trailing punctuation. The PR description is read for
-intent only: the code carries decisions, API requests and test coverage, so a description that does
-not restate them is not a finding.
+short and actionable; error strings without trailing punctuation. Check the PR description against
+the diff at `TARGET` using the description rules in `../pr-checklist/SKILL.md`: a claim the code no
+longer matches, or an omitted user-visible change, is a finding. Decisions, API requests and test
+runs need not be repeated from code, tests or review evidence; that does not waive checking the
+claims the description makes.
 Table: `text (file:line) | issue | suggested wording`
 
 ### P9. Comments and size
@@ -308,7 +310,7 @@ Keep unrelated refactors separate. The per-resource `<resource>_fields()` projec
 Table: `block (file:line) | sibling/helper inspected | behavior or maintenance concern | action/reason`
 
 Skip formatting, identifier naming, anything a linter catches, defensive-check debates beyond what
-P3 lists, and the completeness of the PR description.
+P3 lists, and requests to duplicate decisions or test-run logs in the PR description.
 
 ## 4. Red flags
 
@@ -338,10 +340,12 @@ no verdict, no summary.
 
 Order: wrong behavior users can hit first, then design, scope and duplication, then tests, docs and
 wording, following general `pr-review`. Raise each root cause once and name other instances in
-that comment. The review body
-carries cross-cutting asks only: the split, and a design question that spans files. Asks to
-document decisions, API requests or test runs in the description are not comments; the code is
-leading, and the inline comment on the rule, mask or exclusion is where that fact lives.
+that comment. Use the review body for cross-cutting asks such as a scope split or a design question
+that spans files, and for a description finding with no changed code line. Asks to
+repeat decisions, API requests or test runs in the description are not comments; the inline
+comment on the rule, mask or exclusion is where that fact lives. Report incorrect description
+claims and omitted user-visible changes under P8. Follow `pr-checklist` when proposing replacement
+description text.
 
 Before printing, re-check every comment against the code, drop any that misread it, and make sure
 every worksheet problem row is either a comment or listed under "Not raised" with the reason.
@@ -361,7 +365,7 @@ Print, do not post:
 <comment>
 
 ## Review body
-<cross-cutting asks, or nothing>
+<cross-cutting asks or PR-description findings, or nothing>
 
 ## Evidence (not for posting)
 - path/to/file.go:LINE: <what backs each comment>

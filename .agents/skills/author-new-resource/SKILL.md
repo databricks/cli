@@ -72,8 +72,8 @@ description does not repeat them):
 6. **Launch stage.** Field stages come from the proto. The resource's own stage is a CLI decision
    in `launchStageOverrides` (`bundle/internal/annotation/preview.go`) and decides PyDABs
    eligibility: no entry means a public Python package (readiness check 2.10).
-7. **Exemplar.** Pick the existing resource closest to your shape and copy its files, do not write
-   from scratch. Current good choices on `main`:
+7. **Exemplar.** Pick the existing resource closest to your shape and reuse its applicable parts,
+   checking them against the contract and caveats below. Current precedents on `main` by shape:
    - server-assigned id and early create response: adapter `bundle/direct/dresources/instance_pool.go`,
      config `bundle/config/resources/instance_pools.go`, fake `libs/testserver/instance_pools.go`;
    - user-chosen full-name identity and a static partial update mask: `feature.go`;
