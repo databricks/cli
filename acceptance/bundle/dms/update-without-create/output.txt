@@ -81,7 +81,7 @@ Files: 3 uploaded, 0 deleted
   "body": {
     "error_message": "updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
     "resource_id": "/jobs/[JOB_ID]",
-    "state": "{\"state\":{\"object_id\":\"/jobs/[JOB_ID]\"},\"depends_on\":[{\"node\":\"resources.jobs.job\",\"label\":\"${resources.jobs.job.id}\"}]}",
+    "state": "{\"state\":{\"object_id\":\"/jobs/[JOB_ID]\"},\"depends_on\":[{\"node\":\"resources.jobs.job\",\"label\":\"${resources.jobs.job.id}\"}],\"adoption_pending\":true}",
     "status": "OPERATION_STATUS_FAILED"
   }
 }
@@ -110,10 +110,14 @@ Files: 3 uploaded, 0 deleted
           "node": "resources.jobs.job",
           "label": "${resources.jobs.job.id}"
         }
-      ]
+      ],
+      "adoption_pending": true
     }
   }
 ]
+
+>>> print_state.py --no-dms
+true
 
 === Recover the failed initial update from deployment history
 
@@ -127,7 +131,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> [CLI] bundle plan -o json
 {
   "action": "update",
-  "adopt": null
+  "adopt": true
 }
 
 >>> [CLI] bundle deploy

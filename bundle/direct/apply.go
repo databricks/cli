@@ -47,7 +47,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		// The plan found the resource through adoption or at its renamed ID.
 		oldID = planEntry.ID
 	}
-	lateID := oldID == "" && !d.Adapter.HasDoCreate()
+	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
+	lateID := !d.Adapter.HasDoCreate() && (oldID == "" || (recordedEntry.AdoptionPending && planEntry.ID == ""))
 	if lateID {
 		// A new parent's ID becomes available only after its creation. The caller
 		// has now resolved the references in newState, so its dependent can update.
@@ -529,10 +530,9 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 }
 
 // recordFailure records the failed apply in deployment history. For an adoption
-// without saved state, use the actual pre-update remote snapshot when available,
-// never desired state. Without a snapshot, or if preparing it fails, record only
-// the failure status and cause. Later DMS reads treat a recorded snapshot as managed,
-// so emptying grants revokes the adopted assignments.
+// without owned state, use the plan's pre-update remote snapshot, never desired
+// state. Without a snapshot, or if preparing it fails, record only the failure status and cause.
+// A failed adoption remains pending: observing assignments does not take ownership of them.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
 	defer func() {
@@ -540,7 +540,8 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 		resourceID := db.GetResourceID(d.ResourceKey)
 		db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
 	}()
-	if db.GetResourceID(d.ResourceKey) == "" && !d.Adapter.HasDoCreate() && db.RecordsHistory() && entry.RemoteState != nil {
+	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
+	if (db.GetResourceID(d.ResourceKey) == "" || recordedEntry.AdoptionPending) && !d.Adapter.HasDoCreate() && db.RecordsHistory() && entry.RemoteState != nil {
 		state, err := d.Adapter.RemapState(entry.RemoteState)
 		if err != nil {
 			return err
@@ -554,9 +555,10 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 			return err
 		}
 		adoptedState = &dstate.ResourceEntry{
-			ID:        entry.ID,
-			State:     raw,
-			DependsOn: entry.DependsOn,
+			ID:              entry.ID,
+			State:           raw,
+			DependsOn:       entry.DependsOn,
+			AdoptionPending: true,
 		}
 	}
 	return nil

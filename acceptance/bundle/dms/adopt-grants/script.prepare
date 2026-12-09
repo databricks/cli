@@ -1,3 +1,7 @@
 operation_fields() {
     jq 'map({resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)} | with_entries(select(.value != null)))'
 }
+
+grants_fields() {
+    jq '[.privilege_assignments[]? | {principal, privileges} | with_entries(select(.value != null))] | sort_by(.principal)'
+}

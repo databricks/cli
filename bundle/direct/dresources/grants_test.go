@@ -126,6 +126,22 @@ func TestGrantsHaveRevocations(test *testing.T) {
 			},
 		},
 		{
+			name: "ignores empty remote principal like PATCH",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Privileges: []catalog.Privilege{catalog.PrivilegeCreateTable}},
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+		},
+		{
+			name: "removes an empty remote assignment without privilege loss",
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice"},
+			},
+		},
+		{
 			name: "removes a principal",
 			remote: []catalog.PrivilegeAssignment{
 				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
@@ -203,6 +219,8 @@ func TestGrantsHaveRevocations(test *testing.T) {
 					revokes, err := GrantsHaveRevocations(entry)
 					require.NoError(test, err)
 					assert.Equal(test, testCase.expected, revokes)
+					_, patchRevokes := buildGrantChanges(testCase.desired, remoteGrantPrivileges(&PlanEntry{RemoteState: &GrantsState{EmbeddedSlice: testCase.remote}}))
+					assert.Equal(test, patchRevokes, revokes)
 				})
 			}
 		})
@@ -252,6 +270,7 @@ func TestBuildGrantChanges(t *testing.T) {
 		desired  []catalog.PrivilegeAssignment
 		remote   map[string][]catalog.Privilege
 		expected []catalog.PermissionsChange
+		revokes  bool
 	}{
 		{
 			name: "removes all other privileges for desired principal",
@@ -278,7 +297,8 @@ func TestBuildGrantChanges(t *testing.T) {
 			},
 		},
 		{
-			name: "skips ALL_PRIVILEGES removal when granting ALL_PRIVILEGES",
+			name:    "skips ALL_PRIVILEGES removal when granting ALL_PRIVILEGES",
+			revokes: true,
 			desired: []catalog.PrivilegeAssignment{
 				{
 					Principal: "alice",
@@ -308,7 +328,8 @@ func TestBuildGrantChanges(t *testing.T) {
 		{
 			// ALL_PRIVILEGES stays granted, so MANAGE (which it does not imply and
 			// which its removal would not clear) must be revoked by name.
-			name: "revokes excluded privilege dropped while keeping ALL_PRIVILEGES",
+			name:    "revokes excluded privilege dropped while keeping ALL_PRIVILEGES",
+			revokes: true,
 			desired: []catalog.PrivilegeAssignment{
 				{
 					Principal:  "alice",
@@ -330,7 +351,8 @@ func TestBuildGrantChanges(t *testing.T) {
 			// Removing a principal that holds MANAGE: ALL_PRIVILEGES removal clears
 			// everything it implies, and MANAGE (which it does not imply) is revoked
 			// by name so the principal is fully removed instead of lingering.
-			name: "revokes excluded privilege of a removed principal",
+			name:    "revokes excluded privilege of a removed principal",
+			revokes: true,
 			remote: map[string][]catalog.Privilege{
 				"alice": {catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage},
 			},
@@ -344,7 +366,8 @@ func TestBuildGrantChanges(t *testing.T) {
 		{
 			// Downgrading a principal off ALL_PRIVILEGES: MANAGE must be revoked by
 			// name too, since removing ALL_PRIVILEGES does not clear it.
-			name: "revokes excluded privilege when downgrading off ALL_PRIVILEGES",
+			name:    "revokes excluded privilege when downgrading off ALL_PRIVILEGES",
+			revokes: true,
 			desired: []catalog.PrivilegeAssignment{
 				{
 					Principal:  "alice",
@@ -362,11 +385,134 @@ func TestBuildGrantChanges(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "reset and re-add preserves actually held privileges",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema, catalog.PrivilegeCreateTable}},
+			},
+			remote: map[string][]catalog.Privilege{
+				"alice": {catalog.PrivilegeUseSchema},
+			},
+			expected: []catalog.PermissionsChange{
+				{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema, catalog.PrivilegeCreateTable}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+		},
+		{
+			name: "reset loses a concrete privilege not re-added",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: map[string][]catalog.Privilege{
+				"alice": {catalog.PrivilegeCreateTable},
+			},
+			expected: []catalog.PermissionsChange{
+				{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}, Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+			revokes: true,
+		},
+		{
+			name: "removing an empty remote assignment loses no privilege",
+			remote: map[string][]catalog.Privilege{
+				"alice": {},
+			},
+			expected: []catalog.PermissionsChange{
+				{Principal: "alice", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, buildGrantChanges(tt.desired, tt.remote))
+			changes, revokes := buildGrantChanges(tt.desired, tt.remote)
+			assert.Equal(t, tt.expected, changes)
+			assert.Equal(t, tt.revokes, revokes)
+		})
+	}
+}
+
+func TestGrantChangesExcludedPrivilegeLoss(test *testing.T) {
+	for _, excluded := range allPrivilegesExcludes {
+		test.Run(string(excluded), func(test *testing.T) {
+			for _, testCase := range []struct {
+				name    string
+				desired []catalog.Privilege
+				remote  []catalog.Privilege
+				remove  []catalog.Privilege
+				revokes bool
+			}{
+				{
+					name:    "retain without ALL",
+					desired: []catalog.Privilege{excluded},
+					remote:  []catalog.Privilege{excluded},
+					remove:  []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+				},
+				{
+					name:    "remove without ALL",
+					remote:  []catalog.Privilege{excluded},
+					remove:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					revokes: true,
+				},
+				{
+					name:    "retain alongside ALL",
+					desired: []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					remote:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+				},
+				{
+					name:    "remove while retaining ALL",
+					desired: []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+					remote:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					remove:  []catalog.Privilege{excluded},
+					revokes: true,
+				},
+				{
+					name:    "retain excluded but lose ALL capability",
+					desired: []catalog.Privilege{excluded, catalog.PrivilegeSelect},
+					remote:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					remove:  []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+					revokes: true,
+				},
+				{
+					name:    "lose excluded and ALL capability",
+					desired: []catalog.Privilege{catalog.PrivilegeSelect},
+					remote:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					remove:  []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					revokes: true,
+				},
+				{
+					name:    "add ALL while retaining excluded",
+					desired: []catalog.Privilege{catalog.PrivilegeAllPrivileges, excluded},
+					remote:  []catalog.Privilege{excluded},
+				},
+				{
+					name:    "add ALL but lose excluded",
+					desired: []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+					remote:  []catalog.Privilege{excluded},
+					remove:  []catalog.Privilege{excluded},
+					revokes: true,
+				},
+			} {
+				test.Run(testCase.name, func(test *testing.T) {
+					desired := []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.desired}}
+					remote := &GrantsState{EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.remote}}}
+					changes, revokes := buildGrantChanges(desired, remoteGrantPrivileges(&PlanEntry{RemoteState: remote}))
+					assert.Equal(test, []catalog.PermissionsChange{{Principal: "alice", Add: testCase.desired, Remove: testCase.remove}}, changes)
+					assert.Equal(test, testCase.revokes, revokes)
+					newState, err := structvar.NewStructVar(&GrantsState{EmbeddedSlice: desired}, nil).ToJSON()
+					require.NoError(test, err)
+					entry := &PlanEntry{NewState: newState, RemoteState: remote}
+					for _, saved := range []bool{false, true} {
+						if saved {
+							raw, err := json.Marshal(entry)
+							require.NoError(test, err)
+							entry = &PlanEntry{}
+							require.NoError(test, json.Unmarshal(raw, entry))
+						}
+						approvalRevokes, err := GrantsHaveRevocations(entry)
+						require.NoError(test, err)
+						assert.Equal(test, revokes, approvalRevokes, "saved=%v", saved)
+					}
+				})
+			}
 		})
 	}
 }

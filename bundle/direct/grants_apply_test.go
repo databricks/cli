@@ -2,12 +2,15 @@ package direct
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/url"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -27,6 +30,7 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 		wantError     error
 		withID        bool
 		managed       bool
+		pending       bool
 		plannedRemote bool
 		retryWrite    bool
 	}{
@@ -65,6 +69,10 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 			managed: true,
 		},
 		{
+			name:    "pending adoption follows a recreated parent's resolved identity",
+			pending: true,
+		},
+		{
 			name:          "planned snapshot avoids a second read",
 			plannedRemote: true,
 		},
@@ -78,9 +86,22 @@ func TestDeployGrantsSnapshotRetryBoundary(t *testing.T) {
 			client := mocks.NewMockWorkspaceClient(t)
 			adapter, err := dresources.NewAdapter((*dresources.ResourceGrants)(nil), "schemas.grants", client.WorkspaceClient)
 			require.NoError(t, err)
-			db := newEmptyIDDeploymentState(t)
-			defer finalizeEmptyIDState(t, db)
 			unit := &DeploymentUnit{ResourceKey: "resources.schemas.foo.grants", Adapter: adapter}
+			var db *dstate.DeploymentState
+			if test.pending {
+				data := dstate.NewDatabase("lineage", 1)
+				data.State[unit.ResourceKey] = dstate.ResourceEntry{
+					ID:              "schema/main.old",
+					State:           json.RawMessage(`{"securable_type":"schema","full_name":"main.old"}`),
+					AdoptionPending: true,
+				}
+				db = &dstate.DeploymentState{}
+				db.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), data)
+				require.NoError(t, db.UpgradeToWrite())
+			} else {
+				db = newEmptyIDDeploymentState(t)
+			}
+			defer finalizeEmptyIDState(t, db)
 			remote := &dresources.GrantsState{
 				SecurableType: "schema",
 				FullName:      "main.resolved",

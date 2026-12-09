@@ -68,7 +68,7 @@ If the backend also has its own ID that a rename keeps (a volume's `volume_id`),
 
 If a desired state describes no resource at all (e.g. an empty grants list), implement `IsEmptyState`. The planner omits such a node instead of planning a create, and apply drops its state entry instead of persisting one.
 
-The planner only consults it for nodes without a state entry: once state exists the node stays in the plan, so emptying it still plans an update, and the update is what removes the entry.
+The planner consults it for nodes without owned state. Once an operation succeeds, the managed node stays in the plan, so emptying it still plans an update, and the update is what removes the entry. A pending failed-adoption observation is not owned state: empty config leaves its grants alone.
 
 ## Resources without creation: IDFromState and DoUpdate
 
@@ -107,11 +107,16 @@ retries, so a persistent read failure is not multiplied by write retries.
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
-that only adds principals or privileges do not. A failed update records
-the remote snapshot read by the plan in deployment history, not the unapplied
-desired grants. Reading that snapshot from DMS, including through recovery, makes
-the grants tracked state. A later empty grants configuration then revokes those
-assignments, unlike a failed adoption that left no state or history snapshot.
+that only adds principals or privileges do not. A failed adoption records the
+actual pre-update snapshot in deployment history, not the unapplied desired
+grants. The CLI state envelope marks that observation `adoption_pending`: reading
+it from DMS, including through recovery, does not take ownership. Nonempty retries
+read fresh grants and renew any required revocation consent; repeated failures
+retain the freshest observation. Empty pending grants leave assignments alone,
+and removing the block detaches state only. A successful write or matching
+state-only adoption clears the marker, after which emptying managed grants revokes
+the recorded assignments. The `adoption_provenance` state feature fences older
+history writers; unmarked legacy snapshots retain their previous interpretation.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.

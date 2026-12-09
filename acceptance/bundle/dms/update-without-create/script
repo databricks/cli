@@ -13,9 +13,10 @@ deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/$
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace print_requests.py --dms --fold-pending //api/2.0/bundle
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/1" -o json | jq 'map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)})'
+trace print_state.py --no-dms | jq -e '(.features // {}) | has("adoption_provenance")'
 
 title "Recover the failed initial update from deployment history"
-print_state.py --no-dms | jq '.features = {"deployment_history": {}} | .state = {}' > .databricks/service-marker.json
+print_state.py --no-dms | jq '.features.deployment_history = {} | .state = {}' > .databricks/service-marker.json
 trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 rm -rf .databricks
 trace $CLI bundle plan

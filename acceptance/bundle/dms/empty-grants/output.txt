@@ -143,6 +143,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "lineage": "[UUID][1]",
   "serial": 2,
   "features": {
+    "adoption_provenance": {},
     "deployment_history_shadow": {}
   }
 }
@@ -170,6 +171,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
  "lineage": "[UUID][1]",
  "serial": 2,
  "features": {
+  "adoption_provenance": {},
   "deployment_history_shadow": {}
  },
  "state": {
