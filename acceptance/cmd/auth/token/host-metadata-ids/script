@@ -67,6 +67,50 @@ client_secret = sp-secret
 ENDCFG
 trace musterr $CLI auth token --host $HOST_ORIG
 
+title "profile without IDs next to a profile for another workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws2]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG
+
+title "two profiles without IDs for the host"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws1]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG
+
+title "profile whose host URL names another workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG
+
+title "account-level request with a workspace profile for the host"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG --workspace-id none
+
 # Plaintext storage also writes the login token under the host key, which
 # older SDKs and the lookup without a profile still read.
 cat > "./home/.databricks/token-cache.json" <<ENDCACHE
