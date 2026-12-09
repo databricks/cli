@@ -47,7 +47,6 @@ def main(output: str):
 
         dataclasses, enums = _generate_code(namespace, reachable_schemas)
 
-        generated_dataclass_patch.preserve_managed_empty_collections(dataclasses)
         generated_dataclass_patch.reorder_required_fields(dataclasses)
         generated_dataclass_patch.quote_recursive_references(dataclasses)
 

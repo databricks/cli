@@ -68,15 +68,7 @@ func (*ResourceServicePrincipal) OverrideChangeDesc(_ context.Context, path *str
 	default:
 		return nil
 	}
-	if change.Action == deployplan.Skip {
-		return nil
-	}
-	// A nil slice can be boxed in the interface by structdiff.
-	if entitlements, ok := change.New.([]resources.ServicePrincipalEntitlement); ok {
-		if entitlements != nil {
-			return nil
-		}
-	} else if change.New != nil && change.New != "" {
+	if change.Action == deployplan.Skip || (change.New != nil && change.New != "") {
 		return nil
 	}
 	change.Action = deployplan.Skip
@@ -95,9 +87,9 @@ func (r *ResourceServicePrincipal) DoRead(ctx context.Context, id string) (*reso
 // The SDK create request omits empty slices, even when force-sent. The workspace
 // distinguishes an omitted entitlements attribute from an explicit empty list.
 type servicePrincipalCreateRequest struct {
-	DisplayName   string              `json:"displayName"`
-	ApplicationId string              `json:"applicationId,omitempty"`
 	Active        *bool               `json:"active,omitempty"`
+	ApplicationId string              `json:"applicationId,omitempty"`
+	DisplayName   string              `json:"displayName"`
 	Entitlements  *[]iam.ComplexValue `json:"entitlements,omitempty"`
 }
 

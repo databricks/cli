@@ -86,13 +86,6 @@ func TestServicePrincipalOverrideChangeDesc(t *testing.T) {
 			reason: deployplan.ReasonUnmanaged,
 		},
 		{
-			name:   "typed nil entitlements are unmanaged",
-			path:   "entitlements",
-			change: ChangeDesc{Action: deployplan.Update, Old: listed, New: []resources.ServicePrincipalEntitlement(nil), Remote: listed},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonUnmanaged,
-		},
-		{
 			name:   "empty entitlements stay managed",
 			path:   "entitlements",
 			change: ChangeDesc{Action: deployplan.Update, Old: listed, New: []resources.ServicePrincipalEntitlement{}, Remote: listed},

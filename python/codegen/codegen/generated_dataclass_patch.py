@@ -77,24 +77,3 @@ def _quote_recursive_references_for_model(
 
 def _is_required(field: GeneratedField) -> bool:
     return field.default is None and field.default_factory is None
-
-
-def preserve_managed_empty_collections(models: dict[str, GeneratedDataclass]):
-    # An absent entitlement list is unmanaged, while an empty one clears entitlements.
-    model = models.get("resources.ServicePrincipal")
-    if model is None:
-        return
-    fields = []
-    for field in model.fields:
-        if field.field_name == "entitlements":
-            field = replace(
-                field,
-                type_name=GeneratedType(
-                    name="Optional", package=None, parameters=[field.type_name]
-                ),
-                default="None",
-                default_factory=None,
-                preserve_empty=True,
-            )
-        fields.append(field)
-    models["resources.ServicePrincipal"] = replace(model, fields=fields)

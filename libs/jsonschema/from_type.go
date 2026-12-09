@@ -292,7 +292,7 @@ func (c *constructor) fromTypeStruct(typ reflect.Type) (Schema, error) {
 			continue
 		}
 
-		// Both options omit zero values from JSON, so the field is optional.
+		// Both tags allow the field to be omitted from JSON, so it is optional.
 		if !slices.Contains(jsonTags, "omitempty") && !slices.Contains(jsonTags, "omitzero") {
 			res.Required = append(res.Required, fieldName)
 		}

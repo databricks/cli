@@ -91,8 +91,6 @@ class GeneratedField:
     If true, the field is deprecated and should be marked as deprecated in docstring.
     """
 
-    preserve_empty: bool = False
-
     def __post_init__(self):
         if self.default_factory is not None and self.default is not None:
             raise ValueError("Can't have both default and default_factory", self)
@@ -351,9 +349,7 @@ def _append_field(b: CodeBuilder, field: GeneratedField):
     # don't quote types because it breaks reflection
     b.append(_get_type_code(field.type_name, quote=False))
 
-    if field.preserve_empty:
-        b.append(' = field(default=None, metadata={"preserve_empty": True})')
-    elif field.default_factory:
+    if field.default_factory:
         b.append(" = field(")
         b.append_dict({"default_factory": field.default_factory})
         b.append(")")

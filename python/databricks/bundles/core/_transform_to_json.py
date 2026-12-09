@@ -42,11 +42,22 @@ def _transform_to_json_object(value: Any) -> dict[str, Any]:
 
     out = {}
 
-    for field in sorted(fields(value), key=lambda f: f.name):
-        field_value = _transform_to_json_value(getattr(value, field.name))
-        if field_value not in [None, [], {}] or (
-            field_value is not None and field.metadata.get("preserve_empty", False)
-        ):
-            out[field.name] = field_value
+    for field_name, _ in _stable_fields(value):
+        field_value = _transform_to_json_value(getattr(value, field_name))
+
+        # we implement omittempty semantics here skipping None, [], and {}
+        if field_value not in [None, [], {}]:
+            out[field_name] = field_value
 
     return out
+
+
+def _stable_fields(value: Any) -> list[tuple[str, type | str]]:
+    assert is_dataclass(value)
+    assert not isinstance(value, type)
+
+    field_names = [(field.name, field.type) for field in fields(value)]
+
+    field_names.sort(key=lambda x: x[0])
+
+    return field_names
