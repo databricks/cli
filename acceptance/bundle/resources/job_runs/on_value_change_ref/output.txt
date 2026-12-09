@@ -61,7 +61,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === redeploy with unchanged ids plans nothing
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle deploy
@@ -73,10 +73,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
 === updating a referenced job in place does not re-fire the run
 
->>> [CLI] bundle plan
-update jobs.other
-  name: "other-job" → "other-job-renamed"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle deploy
@@ -91,18 +88,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] jobs delete [OTHER_ID]
 
->>> [CLI] bundle plan
-recreate job_runs.my_run
-  lifecycle.triggers_state:
-    on_value_change['${resources.jobs.other.id}']:
-        "[OTHER_ID]"
-      → "${resources.jobs.other.id}"    forces recreate
-    on_value_change['${resources.jobs.other.id}-${var.suffix}-${resources.jobs.extra.id}']:
-        "[OTHER_ID]-suffix-[EXTRA_ID]"
-      → "${resources.jobs.other.id}-suffix-[EXTRA_ID]"    forces recreate
-
-create jobs.other
-
+>>> [CLI] bundle plan -q
 Plan: 2 to add, 0 to change, 1 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy

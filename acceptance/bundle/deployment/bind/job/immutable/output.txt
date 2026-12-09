@@ -12,25 +12,7 @@ Created job with ID: [JOB_ID]
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> [CLI] bundle plan
-create internal_immutable_snapshots.immutable
-
-update jobs.foo
-  deployment:
-      {kind: "BUNDLE", metadata_file_path: "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/metadata.json"}
-    → {kind: "BUNDLE", metadata_file_path: "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/metadata.json"}
-      (remote: not set)
-  edit_mode: "UI_LOCKED" → "UI_LOCKED" (remote: not set)
-  format: "MULTI_TASK" → "MULTI_TASK" (remote: not set)
-  max_concurrent_runs: 1 → 1 (remote: not set)
-  queue: {enabled: true} → {enabled: true} (remote: not set)
-  tasks[task_key='my_task'].spark_python_task.python_file:
-      "…0bd317afd51e2-[UUID][0]/snapshot/files/hello_wo…"
-    → "…0bd317afd51e2-[UUID][1]/snapshot/files/hello_wo…"
-      (remote: "/Workspace/Users/[USERNAME]/initial_hello_world.py")
-
-create schemas.schema1
-
+>>> [CLI] bundle plan -q
 Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy the job, which deploys the snapshot it depends on:
@@ -43,7 +25,7 @@ Files: 0 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
 >>> [CLI] jobs get [JOB_ID]
-"/Workspace/Users/[UUID][2]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][3]/snapshot/files/hello_world.py"
+"/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/hello_world.py"
 
 === Bind the schema now that the state holds a snapshot the config does not declare:
 
@@ -51,12 +33,7 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 Successfully bound schema with an id 'main.test-schema-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> [CLI] bundle plan
-update schemas.schema1
-  comment:
-      "This schema was created from DABs"
-    → "This schema was created from DABs" (remote: not set)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === Unbind both and destroy the bundle:

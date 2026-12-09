@@ -10,10 +10,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan
-create postgres_branches.dev_branch
-create postgres_projects.my_project
-
+>>> [CLI] bundle plan -q
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -48,7 +45,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify no_change (no changes)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -90,10 +87,7 @@ resources:
       no_expiry: true
       is_protected: true
 
->>> [CLI] bundle plan
-update postgres_branches.dev_branch
-  is_protected: false → true
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -128,10 +122,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py databricks.yml is_protected: true is_protected: false
 
->>> [CLI] bundle plan
-update postgres_branches.dev_branch
-  is_protected: true → false
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json

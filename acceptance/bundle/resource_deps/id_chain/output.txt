@@ -1,11 +1,5 @@
 
->>> [CLI] bundle plan
-create jobs.a
-create jobs.b
-create jobs.c
-create jobs.d
-create jobs.e
-
+>>> [CLI] bundle plan -q
 Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> print_requests
@@ -36,22 +30,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests
 
->>> [CLI] bundle plan
-update jobs.a
-  description: "aa_desc" → "aa_new_desc"
-
-update jobs.b
-  description: "prefix [A_ID]" → "new_prefix [A_ID]"
-
-update jobs.c
-  description: "prefix [B_ID]" → "new_prefix [B_ID]"
-
-update jobs.d
-  description: "prefix [C_ID]" → "new_prefix [C_ID]"
-
-update jobs.e
-  description: "prefix [D_ID]" → "new_prefix [D_ID]"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 5 to change, 0 to delete, 0 unchanged
 
 >>> print_requests

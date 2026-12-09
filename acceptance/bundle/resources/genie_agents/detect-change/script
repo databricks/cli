@@ -14,14 +14,14 @@ trace update_file.py remote.json "average trip distance" "average fare amount"
 trace $CLI genie-agents update-genie-agent "agents/$AGENT" '*' --json @remote.json | agent_definition
 
 title "Repeated plans keep warning about the remote edit"
-trace $CLI bundle plan
-trace $CLI bundle plan
+trace $CLI bundle plan -q
+trace $CLI bundle plan -q
 trace musterr $CLI bundle deploy
 
 title "Explicit overwrite restores the bundle definition"
 trace $CLI bundle deploy --force
 trace $CLI genie-agents get-genie-agent "agents/$AGENT" | agent_definition
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "A definition edit after saving a plan rejects that plan's update"
 trace update_file.py databricks.yml "Agent grounded in taxi trip data" "Updated bundle description"

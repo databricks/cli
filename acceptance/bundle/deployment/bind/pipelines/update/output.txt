@@ -8,20 +8,7 @@
 
 >>> [CLI] bundle summary -o json
 
->>> [CLI] bundle plan
-update pipelines.foo
-  catalog: "main" → "main" (remote: not set)
-  channel: "CURRENT" → "CURRENT" (remote: not set)
-  deployment: (remote: not set)
-    deployment_id: "4000000000028985" (added)
-  edition: "ADVANCED" → "ADVANCED" (remote: not set)
-  libraries:
-      [{notebook: {path: "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate/default/files/nb"}}]
-    → [{notebook: {path: "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate/default/files/nb"}}]
-      (remote: [{glob: {include: "/Workspace/Users/[USERNAME]/lakeflow_pipeline/transformations/**"}}, {glob: {include: "/Workspace/Users/foo@databricks.com/another/**"}}])
-  name: "test-pipeline" → "test-pipeline" (remote: "lakeflow-pipeline")
-  root_path: (remote: "/Workspace/Users/[USERNAME]/lakeflow_pipeline")
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

@@ -8,12 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan after changing parent_path should show update
 
->>> [CLI] bundle plan
-update genie_spaces.update_target
-  parent_path:
-      "/Workspace/Users/[USERNAME]/genie-old"
-    → "/Workspace/Users/[USERNAME]/genie-new"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

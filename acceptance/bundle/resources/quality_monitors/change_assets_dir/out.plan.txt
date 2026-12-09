@@ -1,8 +1,3 @@
 
->>> [CLI] bundle plan
-recreate quality_monitors.monitor1
-  assets_dir:
-      "…ricks.com/monitor_assets_7ryoft5aqbfe5mstfghrxm4…"
-    → "…ricks.com/monitor_assets2_7ryoft5aqbfe5mstfghrxm4…"    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

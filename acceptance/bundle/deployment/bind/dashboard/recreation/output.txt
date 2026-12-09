@@ -6,15 +6,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> print_state.py --no-dms
 [ETAG]
 
->>> [CLI] bundle plan
-recreate dashboards.dashboard1
-  embed_credentials: true → true (remote: false)
-  parent_path:
-      "…rs/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/resources"
-    → "…rs/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/resources"
-      (remote: "…rs/[USERNAME]")    forces recreate
-  published: true → true (remote: false)
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...

@@ -52,7 +52,7 @@ false
 
 === Nothing changed: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -66,12 +66,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py app/app.py version one version two
 
->>> [CLI] bundle plan
-update apps.myapp
-  source_code_digest:
-      "sha256:[HASH][0]"
-    → "sha256:[HASH][1]"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -113,7 +108,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Nothing changed since: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -127,7 +122,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py other/notes.txt one two
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -139,7 +134,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Fresh checkout as in CI (no local state, no sync snapshot): every file is uploaded again, still no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

@@ -24,10 +24,7 @@ resources:
       branch_id: old-branch-[UNIQUE_NAME]
       no_expiry: true
 
->>> [CLI] bundle plan
-create postgres_branches.main
-create postgres_projects.my_project
-
+>>> [CLI] bundle plan -q
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

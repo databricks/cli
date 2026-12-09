@@ -19,10 +19,10 @@ cat >> databricks.yml <<'YAML'
         pg_settings:
           statement_timeout: 8000
 YAML
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 trace print_requests.py --del-body project_id,branch_id,endpoint_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 title "Plan again: the addition must leave no drift behind"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

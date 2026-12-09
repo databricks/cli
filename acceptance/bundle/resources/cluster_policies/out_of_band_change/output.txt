@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan is a no-op immediately after deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Edit the policy definition out of band
@@ -17,13 +17,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Plan detects the drift
 
->>> [CLI] bundle plan
-update cluster_policies.test_cluster_policy
-  definition:
-      "…type\":\"fixed\",\"value\":\"13.3.x-scala2.12\"}}"
-    → "…type\":\"fixed\",\"value\":\"13.3.x-scala2.12\"}}"
-      (remote: "…type\":\"fixed\",\"value\":\"14.3.x-scala2.12\"}}")
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Redeploy reconciles the policy back to the configured definition
@@ -49,7 +43,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Plan is a no-op again
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

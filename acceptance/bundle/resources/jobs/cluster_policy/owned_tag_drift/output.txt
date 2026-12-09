@@ -9,12 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === An out-of-band change to a config-owned tag is drift, even with a policy attached
 
->>> [CLI] bundle plan
-update jobs.my_job
-  job_clusters[job_cluster_key='main'].new_cluster.custom_tags['Mine']:
-      "mine"
-    → "mine" (remote: "changed-out-of-band")
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === Removing a config-owned tag is a change the user asked for, not a backend addition

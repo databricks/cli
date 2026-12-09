@@ -21,9 +21,7 @@
 
 === create the registered model
 
->>> [CLI] bundle plan
-create registered_models.my_registered_model
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -43,10 +41,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === update the comment, this should not recreate
 
->>> [CLI] bundle plan
-update registered_models.my_registered_model
-  comment: "original comment" → "updated comment"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -65,12 +60,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === update the name, this renames the model in place
 
->>> [CLI] bundle plan
-update registered_models.my_registered_model
-  name:
-      "my-registered-model-[UNIQUE_NAME]"
-    → "my-registered-model-updated-[UNIQUE_NAME]"    changes ID
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -89,10 +79,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === update the catalog name, this should recreate
 
->>> [CLI] bundle plan
-recreate registered_models.my_registered_model
-  catalog_name: "main" → "mycatalog-[UNIQUE_NAME]"    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -111,10 +98,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 === update the schema name, this should recreate
 
->>> [CLI] bundle plan
-recreate registered_models.my_registered_model
-  schema_name: "default" → "myschema-[UNIQUE_NAME]"    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

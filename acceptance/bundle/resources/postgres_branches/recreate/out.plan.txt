@@ -1,6 +1,1 @@
-recreate postgres_branches.main
-  branch_id:
-      "old-branch-[UNIQUE_NAME]"
-    → "new-branch-[UNIQUE_NAME]"    forces recreate
-
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged

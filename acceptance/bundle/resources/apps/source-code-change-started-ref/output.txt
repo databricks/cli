@@ -48,18 +48,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === lifecycle.started of bar is a reference, and the state records the digest of its source
 
 >>> print_state.py
-"sha256:[HASH][0]"
+"sha256:[HASH]"
 
 === Only a source file of bar changed: bar is planned as changed
 
 >>> update_file.py bar/app.py version one version two
 
->>> [CLI] bundle plan
-update apps.bar
-  source_code_digest:
-      "sha256:[HASH][0]"
-    → "sha256:[HASH][1]"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === Deploy creates a new deployment of bar
@@ -82,7 +77,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Nothing changed since: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

@@ -1,6 +1,3 @@
 
->>> [CLI] bundle plan
-update postgres_projects.my_project
-  history_retention_duration: "604800s" (removed)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

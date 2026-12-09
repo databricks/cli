@@ -1,5 +1,6 @@
-# The terminal decides on color from the environment; CI turns it off.
+# Color depends on the environment: CI turns it off, and so does a missing TERM.
 unset_ci_env
+export TERM=xterm-256color
 
 $CLI bundle deploy > LOG.deploy 2>&1
 job_id="$(read_id.py etl)"
@@ -13,10 +14,9 @@ update_file.py databricks.yml "name: sales_dev" "name: sales"
 grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD#' ''
 
-# Prints what a terminal received, with each color code readable: <31> red,
-# <32> green, <33> yellow, <90> gray, <1> bold, <2> faint, <0> back to normal.
+# Prints what the terminal received, with the colors as tags.
 show_terminal_output() {
-    tr -d '\r' < pty.log | sed "s/$(printf '\033')\[\([0-9;]*\)m/<\1>/g"
+    ansi_tags.py pty.log
     mv pty.log "LOG.$1"
 }
 

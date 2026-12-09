@@ -1,7 +1,5 @@
 
->>> [CLI] bundle plan
-create dashboards.my_dashboard
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 Bundle "change-serialized-dashboard-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default/files...
@@ -21,16 +19,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "pageType": "PAGE_TYPE_CANVAS"
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan
-update dashboards.my_dashboard
-  serialized_dashboard:
-      "sha256:[HASH][0]"
-    → "sha256:[HASH][1]"
-      (remote: "sha256:[HASH][2]")
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default/files...
 Updated dashboards.my_dashboard

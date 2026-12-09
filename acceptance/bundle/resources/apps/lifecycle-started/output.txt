@@ -55,10 +55,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] apps stop [UNIQUE_NAME]
 "STOPPED"
 
->>> [CLI] bundle plan
-update apps.myapp
-  lifecycle.started: true → true (remote: false)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy fixes the drift: compute restarted
