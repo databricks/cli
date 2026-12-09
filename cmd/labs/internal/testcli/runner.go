@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ type Runner struct {
 	stderr lockedBuffer
 	stdinW *io.PipeWriter
 	done   chan struct{}
+	err    error
 }
 
 // lockedBuffer is written by a background command while the test reads it
@@ -92,7 +94,7 @@ func (r *Runner) RunBackground() {
 	ctx, cancel := context.WithCancel(r.ctx)
 	go func() {
 		defer close(r.done)
-		_ = cli.Execute(ctx, r.args)
+		r.err = cli.Execute(ctx, r.args)
 	}()
 
 	r.t.Cleanup(func() {
@@ -106,9 +108,32 @@ func (r *Runner) RunBackground() {
 // to stdout within timeout.
 func (r *Runner) WaitForTextPrinted(text string, timeout time.Duration) {
 	r.t.Helper()
-	require.Eventually(r.t, func() bool {
-		return strings.Contains(r.stdout.String(), text)
-	}, timeout, 50*time.Millisecond, "command did not print %q\nstdout: %s\nstderr: %s", text, &r.stdout, &r.stderr)
+	require.NoError(r.t, r.waitForText(text, timeout))
+}
+
+// waitForText returns as soon as the command exits, with the command's error,
+// so a command that fails to start (e.g. its Python child) fails the test at
+// once instead of after the full timeout.
+func (r *Runner) waitForText(text string, timeout time.Duration) error {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+
+	for !strings.Contains(r.stdout.String(), text) {
+		select {
+		case <-r.done:
+			// The command may have printed the text right before it exited.
+			if strings.Contains(r.stdout.String(), text) {
+				return nil
+			}
+			return fmt.Errorf("command exited without printing %q: %w\nstdout: %s\nstderr: %s", text, r.err, r.stdout.String(), r.stderr.String())
+		case <-timer.C:
+			return fmt.Errorf("command did not print %q within %s\nstdout: %s\nstderr: %s", text, timeout, r.stdout.String(), r.stderr.String())
+		case <-ticker.C:
+		}
+	}
+	return nil
 }
 
 func (r *Runner) SendText(text string) {
