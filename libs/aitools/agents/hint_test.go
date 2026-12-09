@@ -278,6 +278,25 @@ func TestMaybeHint_AIToolsCommandSilent(t *testing.T) {
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
+// air init runs the aitools installer, so it gets no hint and writes no
+// throttle marker, while another air command is still hinted.
+func TestMaybeHint_AirInitSilent(t *testing.T) {
+	setClaudeAgent(t)
+	home, cacheDir := t.TempDir(), t.TempDir()
+
+	ctx, stderr := sessionCtx(t, home, cacheDir, false)
+	MaybeHint(ctx, commandAt("air init"), noPluginRecorded)
+	assert.Empty(t, stderr.String())
+	assert.Empty(t, hintKinds(t, ctx))
+	entries, err := os.ReadDir(cacheDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+
+	ctx, stderr = sessionCtx(t, home, cacheDir, false)
+	MaybeHint(ctx, commandAt("air run"), noPluginRecorded)
+	assert.Contains(t, stderr.String(), hintText)
+}
+
 func TestMaybeHint_SkillsHintTextFollowsGuard(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -535,6 +554,9 @@ func TestIsHintExemptCommand(t *testing.T) {
 	}{
 		{"aitools install", true},
 		{"experimental aitools skills install", true},
+		{"air init", true},
+		{"air", false},
+		{"air run", false},
 		{"skills", false}, // Exempt only with skills.HintsEnabled; see MaybeHint.
 		{"feedback", true},
 		{"auth login", true},

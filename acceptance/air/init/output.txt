@@ -1,4 +1,21 @@
 
+=== under a coding agent, a failed init prints no install hint and leaves no hint marker
+
+>>> [CLI] air init -o json
+Error: --output json is not supported by databricks air init
+no hint marker
+
+=== another air command is still hinted
+
+>>> [CLI] air run -f missing.yaml
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
+Error: open missing.yaml: no such file or directory
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+aitools-hint
+aitools-native-hint-event
+
 === without --recipe, init installs the skill
 
 >>> [CLI] air init

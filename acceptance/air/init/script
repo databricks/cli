@@ -42,6 +42,32 @@ export PATH="${filtered_path#:}"
 "$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude" work
 cd work
 
+# The cache also holds entries of other features, under a directory named for
+# the CLI build, so only the hint's marker buckets are listed.
+list_hint_markers() {
+  for d in hint-cache/*/aitools-*; do
+    if [ -e "$d" ]; then echo "${d##*/}"; else echo "no hint marker"; fi
+  done
+}
+
+# CLAUDECODE makes the CLI hint other commands; with a session id the hint also
+# writes its throttle marker to the cache. Turning auto-install off would also
+# silence the hint, so it is unset here.
+unset_ci_env
+(
+  export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=air-init DATABRICKS_CACHE_ENABLED=true DATABRICKS_CACHE_DIR=hint-cache
+  unset DATABRICKS_AITOOLS_AUTO_INSTALL
+
+  title "under a coding agent, a failed init prints no install hint and leaves no hint marker"
+  musterr trace $CLI air init -o json
+  list_hint_markers
+
+  title "another air command is still hinted"
+  musterr trace $CLI air run -f missing.yaml
+  list_hint_markers
+)
+"$rm_bin" -rf hint-cache
+
 list_files() {
   for f in "$1"/* "$1"/*/*; do
     if [ -f "$f" ]; then echo "$f"; fi
