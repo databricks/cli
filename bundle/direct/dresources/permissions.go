@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -142,6 +143,11 @@ func toStatePermissions(ps any) ([]StatePermission, error) {
 			UserName:             elem.FieldByName("UserName").String(),
 			ServicePrincipalName: elem.FieldByName("ServicePrincipalName").String(),
 			GroupName:            elem.FieldByName("GroupName").String(),
+		}
+		// The API returns service principal grants under service_principal_name, so
+		// the desired key must match to avoid repeated updates.
+		if result[i].ServicePrincipalName == "" && iamutil.IsServicePrincipalName(result[i].UserName) {
+			result[i].ServicePrincipalName, result[i].UserName = result[i].UserName, ""
 		}
 	}
 	return result, nil

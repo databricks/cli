@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -271,6 +272,10 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	// Convert AccessControlRequest to AccessControlResponse and replace the ACL.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range updateRequest.AccessControlList {
+		// The jobs API returns service principals under service_principal_name.
+		if requestObjectType == "jobs" && acl.ServicePrincipalName == "" && iamutil.IsServicePrincipalName(acl.UserName) {
+			acl.ServicePrincipalName, acl.UserName = acl.UserName, ""
+		}
 		display := acl.UserName
 		if display == "" {
 			display = acl.ServicePrincipalName

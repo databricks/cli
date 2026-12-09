@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -84,6 +85,12 @@ func (p WorkspacePathPermissions) UndeclaredWriters(perms []resources.Permission
 
 // samePrincipal checks if two permissions refer to the same user/group/service principal.
 func samePrincipal(a, b resources.Permission) bool {
+	if a.ServicePrincipalName == "" && iamutil.IsServicePrincipalName(a.UserName) {
+		a.ServicePrincipalName, a.UserName = a.UserName, ""
+	}
+	if b.ServicePrincipalName == "" && iamutil.IsServicePrincipalName(b.UserName) {
+		b.ServicePrincipalName, b.UserName = b.UserName, ""
+	}
 	return a.UserName == b.UserName &&
 		a.GroupName == b.GroupName &&
 		a.ServicePrincipalName == b.ServicePrincipalName
