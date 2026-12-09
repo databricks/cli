@@ -313,9 +313,6 @@ func stripWorkspaceIDNone(cfg *config.Config) *config.AttrConfig {
 		return nil
 	}
 	attr := cfg.GetAuthDetails().Configuration["workspace_id"]
-	if attr == nil {
-		attr = &config.AttrConfig{Value: profile.WorkspaceIDNone}
-	}
 	cfg.WorkspaceID = ""
 	return attr
 }

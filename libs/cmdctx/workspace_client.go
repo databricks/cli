@@ -31,9 +31,6 @@ func HasWorkspaceClient(ctx context.Context) bool {
 // SetWorkspaceIDNone records the original workspace_id attribute from a
 // resolved workspace client config whose CLI-only "none" sentinel was stripped.
 func SetWorkspaceIDNone(ctx context.Context, attr *config.AttrConfig) context.Context {
-	if attr == nil {
-		attr = &config.AttrConfig{Value: "none"}
-	}
 	return context.WithValue(ctx, workspaceIDNoneKey, attr)
 }
 

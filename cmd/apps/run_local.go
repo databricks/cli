@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/spf13/cobra"
@@ -60,6 +61,9 @@ func setupApp(cmd *cobra.Command, config *runlocal.Config, spec *runlocal.AppSpe
 	}
 
 	env := auth.ProcessEnv(cfg)
+	if cmdctx.IsWorkspaceIDNone(ctx) {
+		env = append(env, "DATABRICKS_WORKSPACE_ID="+profile.WorkspaceIDNone)
+	}
 	if cfg.Profile != "" {
 		env = append(env, "DATABRICKS_CONFIG_PROFILE="+cfg.Profile)
 	}
