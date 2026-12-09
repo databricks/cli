@@ -106,7 +106,11 @@ Examples:
 				return err
 			}
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
-				return errors.New("SSH identity changed; rerun ssh-setup with --overwrite and the intended Databricks profile")
+				legacyIdentity := "sandbox-" + strings.TrimPrefix(identity.HostKeyAlias, "sandbox-rsa-")
+				if expectedIdentity == legacyIdentity {
+					return errors.New("SSH key type changed; rerun ssh-setup with --overwrite and the intended Databricks profile")
+				}
+				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}
 			if proxy {
 				return ConnectProxy(ctx, w, name, identity, releasesDir, os.Stdin, cmd.OutOrStdout(), cmd.ErrOrStderr())

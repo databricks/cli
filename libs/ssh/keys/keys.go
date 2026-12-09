@@ -28,7 +28,7 @@ func GetLocalSSHKeyPath(ctx context.Context, sessionID, keysDir string) (string,
 	return filepath.Join(keysDir, sessionID), nil
 }
 
-// GenerateSSHKeyPair returns a PEM-encoded RSA-4096 private key and its authorized key.
+// GenerateSSHKeyPair returns a PEM-encoded RSA-4096 private key and its public key in authorized_keys format.
 func GenerateSSHKeyPair() ([]byte, []byte, error) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {
