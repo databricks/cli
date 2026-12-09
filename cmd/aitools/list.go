@@ -357,21 +357,6 @@ func loadListScopeStates(ctx context.Context, scope string) (globalState, projec
 	return globalState, projectState
 }
 
-// loadStateForScope returns the install state for the named scope when the
-// scope filter allows it. excludeScope is the scope value that means "skip
-// loading this one" (so passing ScopeProject to the global loader skips
-// global when --scope=project).
-func loadStateForScope(ctx context.Context, scopeFilter, excludeScope string, dirFn func(context.Context) (string, error), label string) *installer.InstallState {
-	if scopeFilter == excludeScope {
-		return nil
-	}
-	dir, err := dirFn(ctx)
-	if err != nil {
-		return nil
-	}
-	return loadStateForDir(ctx, dir, label)
-}
-
 func loadStateForDir(ctx context.Context, dir, label string) *installer.InstallState {
 	state, err := installer.LoadState(dir)
 	if err != nil {

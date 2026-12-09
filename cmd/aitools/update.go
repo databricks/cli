@@ -111,9 +111,15 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	funnel := funnelFrom(ctx)
 	funnel.setScope(explicitScope(projectFlag, globalFlag))
 
-	scopes, err := resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir)
-	if err != nil {
-		return err
+	var scopes []string
+	if f.keepModified {
+		// Auto-install manages only the global directory regardless of cwd.
+		scopes = []string{installer.ScopeGlobal}
+	} else {
+		scopes, err = resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir)
+		if err != nil {
+			return err
+		}
 	}
 	// The scope enum has no "both"; a run over both scopes reports none.
 	if len(scopes) == 1 {

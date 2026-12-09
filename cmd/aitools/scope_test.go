@@ -164,12 +164,11 @@ func TestDetectInstalledScopes(t *testing.T) {
 	}
 }
 
-// --- withExplicitScopeCheck tests (table-driven) ---
+// --- checkExplicitProjectScope tests (table-driven) ---
 
-func TestWithExplicitScopeCheck(t *testing.T) {
+func TestCheckExplicitProjectScope(t *testing.T) {
 	tests := []struct {
 		name        string
-		scope       string
 		installGlob bool
 		installProj bool
 		wantScopes  []string
@@ -177,25 +176,17 @@ func TestWithExplicitScopeCheck(t *testing.T) {
 	}{
 		{
 			name:        "ProjectPresent",
-			scope:       installer.ScopeProject,
 			installProj: true,
 			wantScopes:  []string{installer.ScopeProject},
 		},
 		{
-			name:        "GlobalPresent",
-			scope:       installer.ScopeGlobal,
-			installGlob: true,
-			wantScopes:  []string{installer.ScopeGlobal},
-		},
-		{
 			name:    "ProjectMissing",
-			scope:   installer.ScopeProject,
 			wantErr: "no project-scoped skills found",
 		},
 		{
-			name:    "GlobalMissing",
-			scope:   installer.ScopeGlobal,
-			wantErr: "no globally-scoped skills installed",
+			name:        "ProjectMissingWithGlobalHint",
+			installGlob: true,
+			wantErr:     "Global skills are installed",
 		},
 	}
 
@@ -212,14 +203,7 @@ func TestWithExplicitScopeCheck(t *testing.T) {
 			hasGlobal, hasProject, err := detectInstalledScopes(globalDir, projectDir)
 			require.NoError(t, err)
 
-			var dir string
-			if tt.scope == installer.ScopeProject {
-				dir = projectDir
-			} else {
-				dir = globalDir
-			}
-
-			scopes, err := withExplicitScopeCheck(dir, tt.scope, "update", projectDir, hasGlobal, hasProject)
+			scopes, err := checkExplicitProjectScope("update", projectDir, hasGlobal, hasProject)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)
@@ -689,7 +673,7 @@ func TestDetectInstalledScopesIgnoresMCPOnlyState(t *testing.T) {
 	assert.False(t, hasGlobal)
 	assert.False(t, hasProject)
 
-	_, err = withExplicitScopeCheck(globalDir, installer.ScopeGlobal, "update", projectDir, false, false)
+	_, err = checkExplicitProjectScope("update", projectDir, false, false)
 	assert.Error(t, err)
 }
 
@@ -870,11 +854,11 @@ func TestDefaultPromptScopeSelectionFromSymlinkedHomeDirReturnsGlobal(t *testing
 
 func TestDefaultPromptScopeSelectionFromSymlinkedDatabricksDirReturnsGlobal(t *testing.T) {
 	home := t.TempDir()
-	globalSkills := filepath.Join(home, ".databricks", "aitools", "skills")
-	require.NoError(t, os.MkdirAll(globalSkills, 0o755))
+	globalDatabricks := filepath.Join(home, ".databricks")
+	require.NoError(t, os.MkdirAll(globalDatabricks, 0o755))
 
 	other := t.TempDir()
-	if err := os.Symlink(filepath.Join(home, ".databricks"), filepath.Join(other, ".databricks")); err != nil {
+	if err := os.Symlink(globalDatabricks, filepath.Join(other, ".databricks")); err != nil {
 		t.Skipf("symlinks not supported: %v", err)
 	}
 	t.Chdir(other)

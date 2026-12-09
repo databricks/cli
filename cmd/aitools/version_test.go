@@ -184,7 +184,6 @@ func TestVersionMCPOnlyStateReportsNothingInstalled(t *testing.T) {
 	assert.NotContains(t, stderr.String(), "Databricks skills and plugins:")
 }
 
-<<<<<<< HEAD
 // writeClaudeManifestBody writes body as Claude Code's installed_plugins.json
 // under home.
 func writeClaudeManifestBody(t *testing.T, home, body string) {
@@ -299,29 +298,12 @@ func TestVersionClaudePluginMissingFromManifest(t *testing.T) {
 		Plugins: map[string]installer.PluginRecord{
 			agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.62"},
 		},
-=======
-func TestVersionHomeDirRespectsRecordedProjectScope(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("HOME", tmp)
-	t.Setenv("USERPROFILE", tmp)
-	t.Setenv("DATABRICKS_SKILLS_REF", "v0.1.0")
-	t.Chdir(tmp)
-
-	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
-	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
-		SchemaVersion: 1,
-		Release:       "v0.1.0",
-		LastUpdated:   time.Date(2026, 3, 22, 10, 0, 0, 0, time.UTC),
-		Skills:        map[string]string{"databricks-sql": "0.1.0"},
-		Scope:         installer.ScopeProject,
->>>>>>> a6632631b (aitools: respect recorded scope and deduplicate list/version in home directory)
 	}))
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	cmd := NewVersionCmd()
 	cmd.SetContext(ctx)
 	require.NoError(t, cmd.RunE(cmd, nil))
-<<<<<<< HEAD
 	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): not installed in Claude Code")
 }
 
@@ -350,10 +332,30 @@ func TestVersionInHomeShowsGlobalStateOnce(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.28")
 	assert.NotContains(t, stderr.String(), "project")
 	assert.NotContains(t, stderr.String(), "not installed in Claude Code")
-=======
+}
+
+func TestVersionHomeDirRespectsRecordedProjectScope(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.1.0")
+	t.Chdir(tmp)
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 1,
+		Release:       "v0.1.0",
+		LastUpdated:   time.Date(2026, 3, 22, 10, 0, 0, 0, time.UTC),
+		Skills:        map[string]string{"databricks-sql": "0.1.0"},
+		Scope:         installer.ScopeProject,
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
 
 	output := stderr.String()
 	assert.Contains(t, output, "Skills (project): v0.1.0")
 	assert.NotContains(t, output, "Skills (global)")
->>>>>>> a6632631b (aitools: respect recorded scope and deduplicate list/version in home directory)
 }

@@ -49,6 +49,8 @@ add_plugin_record .databricks/aitools/skills 0.9.0
 trace $CLI aitools version
 
 title "In HOME, list --scope=project and version ignore the global state"
+# With no project install of its own, --scope=project resolves against the
+# compatibility pin (0.2.0) rather than the global state's 0.9.0.
 cd "$testdir"
 sethome home/home-dir
 mkdir -p "${USERPROFILE:-$HOME}/.cursor"

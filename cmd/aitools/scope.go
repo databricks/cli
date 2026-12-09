@@ -83,8 +83,11 @@ func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 	}
 	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
 	// In the home directory, the project skills directory is the global one,
-	// so a project scope would not be distinct.
-	if mcp.SamePath(cwd, homeDir) || mcp.SamePath(globalPath, projectPath) {
+	// so a project scope would not be distinct. Check .databricks too so a
+	// symlinked .databricks dir is caught before aitools/skills exists.
+	if mcp.SamePath(cwd, homeDir) ||
+		mcp.SamePath(filepath.Join(homeDir, ".databricks"), filepath.Join(cwd, ".databricks")) ||
+		mcp.SamePath(globalPath, projectPath) {
 		return installer.ScopeGlobal, nil
 	}
 
@@ -228,7 +231,7 @@ func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, gl
 		return scopes, nil
 	}
 	if projectFlag {
-		return withExplicitScopeCheck(projectDir, installer.ScopeProject, "update", projectDir, hasGlobal, hasProject)
+		return checkExplicitProjectScope("update", projectDir, hasGlobal, hasProject)
 	}
 	if globalFlag {
 		if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
@@ -278,7 +281,7 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 	}
 
 	if projectFlag {
-		scopes, err := withExplicitScopeCheck(projectDir, installer.ScopeProject, "uninstall", projectDir, hasGlobal, hasProject)
+		scopes, err := checkExplicitProjectScope("uninstall", projectDir, hasGlobal, hasProject)
 		if err != nil {
 			return "", err
 		}
@@ -319,25 +322,14 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 	}
 }
 
-// withExplicitScopeCheck validates that the explicitly requested scope has an installation.
-// Returns a helpful error with CWD guidance for project scope and cross-scope hints.
+// checkExplicitProjectScope validates that the project scope has an installation.
+// Returns a helpful error with CWD guidance and cross-scope hints.
 // The verb parameter (e.g. "update", "uninstall") is used in cross-scope hint messages.
-func withExplicitScopeCheck(dir, scope, verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
-	if scope == installer.ScopeProject {
-		if !hasProject {
-			return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
-		}
-		return []string{scope}, nil
+func checkExplicitProjectScope(verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
+	if !hasProject {
+		return nil, scopeNotInstalledError(installer.ScopeProject, verb, projectDir, hasGlobal, hasProject)
 	}
-	state, err := installer.LoadState(dir)
-	if err != nil {
-		return nil, err
-	}
-	if state == nil {
-		return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
-	}
-
-	return []string{scope}, nil
+	return []string{installer.ScopeProject}, nil
 }
 
 // scopeNotInstalledError builds a detailed error for when the requested scope has no installation.
