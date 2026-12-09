@@ -1,4 +1,4 @@
-trace uv run $UV_ARGS -q $CLI bundle validate --output json --debug 2> debug.txt | jq '.resources.jobs.my_job | {queue, parameters, health}'
-contains.py '!updated resource at' < debug.txt > /dev/null
+trace uv run $UV_ARGS -q $CLI bundle validate --output json --log-file LOG.debug --log-level debug | jq '.resources.jobs.my_job | {queue, parameters, health}'
+contains.py 'mutator=PythonMutator(apply_mutators)' '!updated resource at' < LOG.debug > /dev/null
 
-rm -fr .databricks __pycache__ debug.txt
+rm -fr .databricks __pycache__ LOG.debug
