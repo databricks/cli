@@ -1,2 +1,4 @@
-Badness = "A saved plan stores the number timeout_seconds held as a JSON number, so the deploy does not recognize the change made up by the reference to created_time and updates number_ref to the value it already has."
 Cloud = false
+# A plan file stores numbers as JSON numbers; the saved plan must lower the made-up change
+# like a fresh one.
+EnvMatrix.READPLAN = ["", "1"]
