@@ -18,7 +18,7 @@ cat > "./home/.databrickscfg" <<ENDCFG
 host = $HOST_ORIG
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "IDs other than the host's: not the profile without IDs"
 trace musterr $CLI auth token --host $HOST_ORIG -o text --workspace-id 1002
@@ -34,9 +34,9 @@ trace musterr $CLI auth token --host $HOST_ORIG -o text
 unset DATABRICKS_ACCOUNT_ID
 
 title "IDs equal to the host's: the profile without IDs"
-trace musterr $CLI auth token --host "$HOST_ORIG/?o=1001" -o text
+trace $CLI auth token --host "$HOST_ORIG/?o=1001" -o text
 export DATABRICKS_ACCOUNT_ID=acc-123
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 unset DATABRICKS_ACCOUNT_ID
 
 title "profile with the IDs that the host reports"
@@ -87,7 +87,7 @@ account_id = acc-123
 workspace_id = 1002
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile without IDs next to a profile for another workspace, with a third workspace named by the user"
 trace musterr $CLI auth token --host $HOST_ORIG -o text --workspace-id 1003
@@ -171,7 +171,7 @@ cat > "./home/.databrickscfg" <<ENDCFG
 host = $HOST_ORIG/?o=1001
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile without IDs next to a profile that records the host's workspace"
 cat > "./home/.databrickscfg" <<ENDCFG
@@ -311,7 +311,7 @@ auth_type = databricks-cli
 host = $HOST_ORIG
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 # Plaintext storage also writes the login token under the host key, which
 # older SDKs and the lookup without a profile still read.
