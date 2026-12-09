@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -70,7 +71,7 @@ func ApplyDeferredPrincipalPermissions(ctx context.Context, b *bundle.Bundle, da
 	}
 	for _, p := range cfg.Permissions {
 		if isBundlePrincipalApplicationID(p.ServicePrincipalName) || p.ServicePrincipalName == "" && p.UserName == "" && p.GroupName == "" {
-			return fmt.Errorf("cannot resolve a service principal in top-level permissions from state")
+			return errors.New("cannot resolve a service principal in top-level permissions from state")
 		}
 	}
 	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, cfg.Permissions)
