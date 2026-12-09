@@ -47,9 +47,16 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	// Each call appends its own visitors to these, so the slice has no spare capacity that
 	// concurrent calls would write into.
 	clientCfg.Visitors = slices.Clip(append(clientCfg.Visitors, copyRequest))
+	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
+	// (httptransport.RetriedDelete); requests to other hosts skip it, so that an *http.Transport
+	// beneath it gets the response header timeout.
+	otherHostBase := httptransport.Unwrap(base)
+	if otherHostBase == nil {
+		otherHostBase = httptransport.NewDefault(cfg.InsecureSkipVerify)
+	}
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
-		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
+		otherHosts:        otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
 		host:              host,
 		maskAuthorization: cfg.DebugHeaders,
 	}}, nil
