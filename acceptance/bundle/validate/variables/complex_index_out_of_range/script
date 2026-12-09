@@ -1,0 +1,2 @@
+trace $CLI bundle validate
+$CLI bundle validate -o json | jq -r .resources.jobs.my_job.description
