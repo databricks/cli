@@ -2,7 +2,7 @@
 // program prints into a termemu.Screen, so a test can read the screen the way
 // a user would see it.
 //
-// Layering: ptyterm imports termemu, xpty and golang.org/x/sys/unix only. It never
+// Layering: ptyterm imports termemu and golang.org/x/sys/unix only. It never
 // imports the tape package, and it never imports testing; the t-aware helpers
 // live in ptytermtest.
 //

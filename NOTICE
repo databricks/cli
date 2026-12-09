@@ -147,10 +147,6 @@ charmbracelet/x/vt - https://github.com/charmbracelet/x
 Copyright (c) 2023 Charmbracelet, Inc.
 License - https://github.com/charmbracelet/x/blob/main/vt/LICENSE
 
-charmbracelet/x/xpty - https://github.com/charmbracelet/x
-Copyright (c) 2023 Charmbracelet, Inc.
-License - https://github.com/charmbracelet/x/blob/main/xpty/LICENSE
-
 Masterminds/semver - https://github.com/Masterminds/semver
 Copyright (C) 2014-2019, Matt Butcher and Matt Farina
 License - https://github.com/Masterminds/semver/blob/master/LICENSE.txt

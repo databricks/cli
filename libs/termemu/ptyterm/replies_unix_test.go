@@ -42,7 +42,7 @@ func TestScreenAnswersReachInputQueue(t *testing.T) {
 		return s.Screen().FlushSnapshot(false).Contains("ready")
 	}, 5*time.Second, 10*time.Millisecond)
 	require.Eventually(t, func() bool {
-		n, err := PendingInput(s.pty.Slave())
+		n, err := PendingInput(s.slave)
 		return err == nil && n >= len("\x1b[1;1R")
 	}, 5*time.Second, 10*time.Millisecond)
 }

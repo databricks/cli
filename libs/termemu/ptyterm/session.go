@@ -12,8 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
-
 	"github.com/databricks/cli/libs/termemu"
 )
 
@@ -31,9 +29,9 @@ const (
 )
 
 // ErrUnsupported is returned by the functions in this package on platforms
-// where the PTY session is not implemented yet. It wraps xpty.ErrUnsupported,
-// so errors.Is matches either.
-var ErrUnsupported = fmt.Errorf("ptyterm: %w", xpty.ErrUnsupported)
+// where the PTY session is not implemented: Windows, and Unix systems other
+// than Linux and darwin.
+var ErrUnsupported = errors.New("ptyterm: unsupported")
 
 // ErrOutputTruncated is returned by Drain when the terminal stayed open after the
 // child exited, and the drain gave up on it (see drainIdle and drainLimit). The
@@ -82,8 +80,12 @@ type Options struct {
 // Session is a running program attached to a PTY and to a Screen that shows
 // what the PTY displays. It is safe for concurrent use.
 type Session struct {
-	cmd    *exec.Cmd
-	pty    *xpty.UnixPty
+	cmd *exec.Cmd
+	// ptm is the PTY master as Open returned it. Resize and teardown use it; the
+	// pump reads through the pollable dup in master.
+	ptm *os.File
+	// slave is the child's terminal. The parent keeps it open until reap.
+	slave  *os.File
 	master *os.File
 	// replies is a second descriptor on the master that carries the screen's
 	// answers to queries. It has its own write deadline, which WriteContext
@@ -225,7 +227,7 @@ func (s *Session) Resize(cols, rows int) error {
 	s.ingest.Lock()
 	defer s.ingest.Unlock()
 	s.screen.Resize(cols, rows)
-	return s.pty.Resize(cols, rows)
+	return resize(s.ptm, cols, rows)
 }
 
 // Screen returns the screen the child's output is rendered into. The screen

@@ -17,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
 	"golang.org/x/sys/unix"
 
 	"github.com/databricks/cli/libs/termemu"
@@ -83,28 +82,32 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 		env = append(slices.Clip(env), "TERM="+term)
 	}
 
-	pty, err := xpty.NewUnixPty(cols, rows)
+	ptm, slave, err := Open(cols, rows)
 	if err != nil {
 		return nil, err
 	}
-	master, err := pollableMaster(pty.Master())
+	master, err := pollableMaster(ptm)
 	if err != nil {
-		_ = pty.Close()
+		_ = ptm.Close()
+		_ = slave.Close()
 		return nil, err
 	}
-	replies, err := pollableMaster(pty.Master())
+	replies, err := pollableMaster(ptm)
 	if err != nil {
 		_ = master.Close()
-		_ = pty.Close()
+		_ = ptm.Close()
+		_ = slave.Close()
 		return nil, err
 	}
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
 	cmd.Dir = opts.Dir
-	// Ctty 0 is the child's stdin, which xpty sets to the slave.
+	// Ctty 0 is the child's stdin, which is the slave.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
-	// xpty only fills nil streams, so a redirect must be set before Start.
+	cmd.Stdin = slave
+	cmd.Stderr = slave
+	cmd.Stdout = slave
 	if opts.Stdout != nil {
 		cmd.Stdout = opts.Stdout
 	}
@@ -112,7 +115,8 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 		holdGap:    defaultHoldGap,
 		drainLimit: drainLimit,
 		cmd:        cmd,
-		pty:        pty,
+		ptm:        ptm,
+		slave:      slave,
 		master:     master,
 		replies:    replies,
 		writeSem:   make(chan struct{}, 1),
@@ -123,12 +127,11 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	// exec calls Cancel once ctx ends. It kills the group, so cancellation
 	// reaches the same processes as Signal(os.Kill).
 	cmd.Cancel = s.cancelGroup
-	// xpty fills only the nil streams and keeps the parent's slave open:
-	// https://github.com/charmbracelet/x/blob/xpty/v0.1.2/xpty/pty.go
-	if err := withDefaultSignals(func() error { return pty.Start(cmd) }); err != nil {
+	if err := withDefaultSignals(cmd.Start); err != nil {
 		_ = replies.Close()
 		_ = master.Close()
-		_ = pty.Close()
+		_ = ptm.Close()
+		_ = slave.Close()
 		return nil, err
 	}
 	tail := termemu.NewTail(rawTailSize)
@@ -191,11 +194,10 @@ func isTermVar(kv string) bool {
 }
 
 // pollableMaster returns a handle on the PTY master that the runtime poller
-// watches. The creack/pty master is blocking, and a read blocked on a blocking
-// descriptor ignores read deadlines, so the drain could not be cut off and
-// Close could not wake the pump. The handle is a dup, so it shares the open
-// file description and its O_NONBLOCK flag. The creack handle stays open for
-// xpty's Resize until teardown.
+// watches. A read blocked on a blocking descriptor ignores read deadlines, so
+// the drain could not be cut off and Close could not wake the pump. The handle
+// is a dup, so it shares the open file description and its O_NONBLOCK flag.
+// The master ptm stays open for Resize until teardown.
 //
 // Fd switches the original to blocking mode and stops SetDeadline working on
 // it (https://pkg.go.dev/os#File.Fd). The flag is set after Fd, and the
@@ -418,7 +420,7 @@ func (s *Session) reap() {
 	// slave open, so the master would report EIO and the pump would end before the
 	// child's output. Closing it here, once the child is gone, is what lets the
 	// master see EIO at the normal end of output.
-	_ = s.pty.Slave().Close()
+	_ = s.slave.Close()
 	// Wait leaves ProcessState nil when it fails before it collects the child, such
 	// as ECHILD when SIGCHLD is ignored. There is no exit status then, and waitErr
 	// is the error Wait returns.
@@ -535,7 +537,7 @@ func (s *Session) teardown() error {
 	<-s.pumpDone
 	s.screen.Flush()
 	err := s.master.Close()
-	_ = s.pty.Master().Close()
+	_ = s.ptm.Close()
 	s.screen.Close()
 	_ = s.replies.Close()
 	return err

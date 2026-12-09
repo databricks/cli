@@ -11,7 +11,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 ## Layering
 
 - Within `libs/termemu`, only the top-level package imports the emulator (`github.com/charmbracelet/x/vt`) and ultraviolet, and converts their types to `Cell`, `Style` and `Color`.
-- `ptyterm` imports `termemu`, `xpty` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`. Its `ptytermtest` subpackage holds the helpers that import `testing`.
+- `ptyterm` imports `termemu` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`. Its `ptytermtest` subpackage holds the helpers that import `testing`.
 - `tape` imports only `termemu` and the standard library. It never starts a process: it reaches the program through the `Terminal` interface, which `ptyterm.Session` implements.
 
 ## The screen contract
@@ -43,7 +43,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 - The truncation case needs a terminal that outlives its session leader. Linux keeps it open while a descendant holds the slave. darwin revokes the terminal when the leader exits (`VNOP_REVOKE` in xnu's `kern_exit.c`), so the PTY ends at the exit and `Drain` reports nil. The tests that expect truncation are Linux-only; darwin has a variant of the output-after-exit test that checks what still holds there.
 - `Wait` returns the status without waiting for output. `Drain` waits for output. Once `Drain` returns nil or `ErrOutputTruncated`, no more output reaches the screen. A `Drain` that its context ended returns the context's error and leaves the pump running.
 - A stalled `RawLog` write holds the output pump, and the drains after an exit and `Close` wait on it without these bounds.
-- On Windows, `Open`, `Start`, `Signal`, `Close` and `PendingInput` return `ErrUnsupported`, so a test that needs a PTY sets `GOOS.windows = false`.
+- The PTY is opened in `open_linux.go` and `open_darwin.go`. `Open`, `Start` and `PendingInput` return `ErrUnsupported` on Windows and on other Unix systems, and `Signal`, `Kill` and `Close` also return it on Windows.
 
 ## Tape
 
