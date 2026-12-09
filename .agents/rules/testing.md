@@ -55,7 +55,23 @@ EnvMatrix.READPLAN = ["", "1"]
 Ignore = ["databricks.yml"]
 ```
 
-**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory.
+**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory. `databricks.yml` is a static input unless it references environment variables the config does not expand, such as `$UNIQUE_NAME` or `$NODE_TYPE_ID`. A local-only test (`Cloud = false` in `out.test.toml`) needs no unique names, so if that was the only reason, it commits `databricks.yml` as is. The exception is `bundle/dms`: those tests also run against DMS in Litebox, where all tests share one identity and their bundle roots, so they keep `$UNIQUE_NAME` in the bundle name. Otherwise commit one `databricks.yml.tmpl` and run `envsubst < databricks.yml.tmpl > databricks.yml` once at the start. The helper replaces every `$VAR` and `${VAR}` it finds, unset ones with an empty string, so a template can't keep a shell reference such as `$HOME` as is; bundle references such as `${resources.jobs.x.id}` are not touched.
+
+**RULE: When a test changes its config between steps, edit `databricks.yml` in place instead of committing a second copy of it (`databricks.yml.after.tmpl` and the like).** Mark the lines that change in `databricks.yml`, so a reader sees there what the test does to it later. Tag lines to remove with a trailing comment and drop them with `grep -v`; write lines to add commented out behind a marker and remove the marker with `update_file.py`. `./task fmt` re-indents a commented-out block that ends its mapping, which nests it under the previous key, so put it right before a sibling key at the same indentation. `grep -v` doesn't fail when its pattern matches nothing, so the output after the step must show the change, for example the plan's delete line. To change a single value, `update_file.py databricks.yml OLD NEW` alone is enough; it replaces every occurrence of `OLD`, so pick a string that appears once.
+
+```yaml
+    alpha:
+      name: alpha
+    #ADD_GAMMA#gamma:
+    #ADD_GAMMA#  name: gamma
+    beta: # REMOVE_BETA
+      name: beta # REMOVE_BETA
+```
+
+```bash
+grep -v REMOVE_BETA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_GAMMA#' ''
+```
 
 **RULE: On Windows, Git Bash converts a leading-`/` argument (e.g. `/api/2.0/...`) into a Windows path.** Disable it per command: `MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/...`; quoting does not help. Do not set `Env.MSYS_NO_PATHCONV = "1"` test-wide if the script runs any `acceptance/bin/*.py` helper — the helpers rely on the conversion.
 
@@ -80,7 +96,7 @@ Ignore = ["databricks.yml"]
 
 **RULE: Record whole plan entries with `plan_filter.py` unless the test asserts on `remote_state` itself.** `remote_state` is the backend's GET payload and breaks goldens on unrelated backend changes.
 
-**RULE: When printing an API GET response into `output.txt`, project it to an allow-list of the fields the test asserts.** Never dump the full payload or `jq 'del(...)'` today's volatile fields: the backend keeps adding fields and cloud runs break. Define a `<resource>_fields()` helper with `jq` in the directory's `script.prepare` (precedent: `acceptance/bundle/resources/postgres_*/script.prepare`); append `| with_entries(select(.value != null))` to drop optional fields.
+**RULE: When printing an API GET response into `output.txt`, project it to an allow-list of the fields the test asserts.** Never dump the full payload or `jq 'del(...)'` today's volatile fields: the backend keeps adding fields and cloud runs break. Define a `<resource>_fields()` helper with `jq` in the directory's `script.prepare` (precedent: `acceptance/bundle/resources/postgres_*/script.prepare`); append `| with_entries(select(.value != null))` to drop optional fields. Exception: a case under `acceptance/sdkgo/` prints the full output of the command it tests, since it compares the bytes each Go SDK prints, which a `jq` projection re-serializes; it still projects any other GET it prints, such as a check after an edit. The exception holds only while the case's `out.test.toml` has `Cloud = false`: with `Cloud = true`, it projects its output like any other test.
 
 **RULE: Route noisy or non-deterministic output to `LOG.<name>` instead of `output.txt` or `/dev/null`.** `LOG.*` files are shown under `go test -v` but excluded from the diff (see `acceptance/selftest/log/`).
 

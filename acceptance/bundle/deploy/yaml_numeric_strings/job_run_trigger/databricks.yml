@@ -1,0 +1,24 @@
+bundle:
+  name: job-run-trigger
+
+variables:
+  ver:
+    default: 3.10
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    my_run:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          - on_value_change: ${var.ver}
+          - on_value_change: 2.50
+          - on_value_change: 42

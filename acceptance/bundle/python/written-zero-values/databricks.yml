@@ -1,0 +1,29 @@
+# Zeros written in YAML in fields that ForceSendFields cannot record (queue.enabled,
+# a parameter's default, a health rule's value) round-trip through a Python mutator that
+# does not change the job, and through resource loading: the job is unchanged, not
+# reported as updated by Python.
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:noop"
+
+resources:
+  jobs:
+    my_job:
+      name: my job
+      queue:
+        enabled: false
+      parameters:
+        - name: p
+          default: ""
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 0

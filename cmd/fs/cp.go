@@ -159,7 +159,6 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 }
 
 // TODO: emit these events on stderr
-// TODO: add integration tests for these events
 func (c *copy) emitFileSkippedEvent(ctx context.Context, sourcePath, targetPath string) error {
 	fullSourcePath := sourcePath
 	if c.sourceScheme != "" {

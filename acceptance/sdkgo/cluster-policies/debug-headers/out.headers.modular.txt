@@ -1,0 +1,4 @@
+> * Host: [DATABRICKS_HOST]
+> * Accept: application/json
+> * Authorization: REDACTED
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]

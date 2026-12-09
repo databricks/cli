@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
@@ -740,9 +740,10 @@ tasks:
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
 
   test-exp-ssh:
-    desc: Run experimental SSH unit and acceptance tests
+    desc: Run SSH unit and acceptance tests
     sources:
-      - experimental/ssh/**
+      - libs/ssh/**
+      - experimental/ssh/sandbox/**
       - acceptance/ssh/**
       - "{{.EMBED_SOURCES}}"
     cmds:
@@ -750,14 +751,15 @@ tasks:
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
-          --packages ./experimental/ssh/... \
+          --packages "./libs/ssh/... ./experimental/ssh/sandbox/..." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
+      # The help golden prints the ssh command summary.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh|TestAccept/^help$"
 
   test-pipelines:
     desc: Run pipelines unit and acceptance tests
@@ -806,9 +808,9 @@ tasks:
   # The cloud tests mostly wait on the workspace, so -parallel 8 rather than 4: at 4
   # the full acceptance suite (~19h of test time) took close to 5h20m when concurrent
   # main runs slowed the workspace down.
-  # Only this task lists ./internal/testarchive: its tests download uv, jq, go and ruff
-  # from the internet and skip without CLOUD_ENV and under -short, so integration-short
-  # and cloud-select would skip them all.
+  # Only this task lists ./internal/testarchive: its TestArchive downloads uv, jq, go, ruff
+  # and Python from the internet and skips without CLOUD_ENV and under -short, so
+  # integration-short and cloud-select would skip it.
   integration:
     desc: Run the cloud tests (acceptance and testarchive, requires a Databricks workspace)
     deps: [install-pythons]

@@ -344,7 +344,7 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 		return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, nil)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
-	sp := cmdio.NewSpinner(ctx)
+	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	defer sp.Close()
 	return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, func(endpoint *servingEndpoint) {
 		if endpoint.State != nil {

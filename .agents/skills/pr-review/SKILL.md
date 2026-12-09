@@ -33,9 +33,10 @@ instead, so the parent PR's hunks are not reviewed again here.
 
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
-hunks the description does not explain: a fix riding along with the main
-change belongs in its own PR (`AGENTS.md`: one change per PR), so ask for
-the split.
+hunks that are not part of the change the description states: a fix riding
+along with the main change belongs in its own PR (`AGENTS.md`: one change
+per PR), so ask for the split. A hunk that follows from the stated change
+needs no mention in the description.
 
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
@@ -206,16 +207,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
      about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first (`gh pr view --comments`):
-     it ran the changed acceptance tests against main and the latest release,
-     so a test under `regression=` or `unreleased=` fails without the fix,
-     and one under `coverage=` passes without it unless the fix is already
-     released. Revert the fix locally and run the test only when the report
-     cannot tell: a unit test, a test it did not select, or a released fix; a
-     variant that still passes does not assert the claim. For a test that
-     asserts an invariant over existing types or files, run a scratch
-     positive control to see the check fire, and compare the check with the
-     walker or helper the repo already uses for that traversal.
+     Regression test report comment on the PR first, and only that comment
+     (`gh pr view --comments` prints every review too):
+
+     ```bash
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
+     ```
+
+     The report comes from a run of the changed acceptance tests against main
+     and the latest release, so a test under `regression=` or `unreleased=`
+     fails without the fix, and one under `coverage=` passes without it unless
+     the fix is already released. Revert the fix locally and run the test only
+     when the report cannot tell: a unit test, a test it did not select, or a
+     released fix; a variant that still passes does not assert the claim. For
+     a test that asserts an invariant over existing types or files, run a
+     scratch positive control to see the check fire, and compare the check
+     with the walker or helper the repo already uses for that traversal.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
@@ -233,8 +240,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      Integration Tests run answers the question for those. It does not cover
      a test in another directory that picks the change up through a shared
      template or helper; for that one, or when there is no cloud run and the
-     description does not mention a real workspace, ask whether it was
-     verified against one.
+     description does not mention a real workspace, ask in a review comment
+     whether it was verified against one.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
@@ -254,6 +261,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
     old behavior (the refusal, its hint): no hunk touches them, yet the
     change makes them wrong. When the change is user-visible and adds no
     `.nextchanges/` fragment, ask for one.
+11. **The PR description.** Check it against the diff at `TARGET` with the
+    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). A
+    claim the code no longer matches, or a user-visible change it doesn't
+    mention, is a finding. If it is too long by that file's measure (over
+    3,000 characters, or one of the patterns it lists), write the
+    replacement in the review body: the template's sections, every linked
+    issue and URL kept, nothing the diff doesn't support.
 
 Skip formatting, naming of internal identifiers, anything a linter catches,
 and questions about defensive checks.

@@ -608,6 +608,11 @@ func TestEnvironmentConfigValidate(t *testing.T) {
 			"",
 		},
 		{
+			"non-numeric version rejected",
+			environmentConfig{Version: stringOrInt{set: true, raw: "six"}},
+			"unsupported client image version \"six\" in environment.version: version must be an integer, optionally prefixed with databricks_ai_v",
+		},
+		{
 			"old databricks ai version rejected",
 			environmentConfig{
 				Version:      stringOrInt{set: true, raw: "databricks_ai_v4"},
@@ -1292,9 +1297,22 @@ func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
 	}
 }
 
+func TestEnvironmentVersionHelpLinksPackagePins(t *testing.T) {
+	var out strings.Builder
+	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
+	// The links hardcode the default version, so they must track it.
+	version := strings.TrimPrefix(defaultDlRuntimeImage, "CLIENT-GPU-")
+	for _, kind := range []string{"ai", "env"} {
+		assert.Contains(t, out.String(), "https://docs.databricks.com/aws/en/documents/requirements-"+kind+"-gpu-"+version+".txt")
+	}
+}
+
 func assertNoInlineDocsLinks(t *testing.T, f configField) {
 	t.Helper()
-	assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	// environment.version links the preinstalled-package lists, which exist only on the AWS docs site, so its help is exempt.
+	if f.path != "config.environment.version" {
+		assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	}
 	for _, c := range f.children {
 		assertNoInlineDocsLinks(t, c)
 	}
