@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle/config"
@@ -164,7 +165,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 			newState := sv.Value
 			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan); downgraded != action {
-				log.Infof(ctx, "%s: downgrading %s to %s after resolving references", resourceKey, action, downgraded)
+				if reportApplied {
+					cmdio.LogString(ctx, downgradedLine(resourceKey, action, downgraded))
+				}
 				if downgraded == deployplan.Skip {
 					// Nothing changes in the backend. The saved state is written again with the
 					// current dependencies, which also completes the operation staged for the
@@ -342,4 +345,15 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
+}
+
+// downgradedLine tells the user that the deploy does less than the plan showed, e.g.
+// "Skipped job_runs.foo: its references resolved to the deployed values, so the planned
+// recreate is not needed".
+func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) string {
+	key := strings.TrimPrefix(resourceKey, "resources.")
+	if actual == deployplan.Skip {
+		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned.StringShort())
+	}
+	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned.StringShort(), key, actual.StringShort())
 }
