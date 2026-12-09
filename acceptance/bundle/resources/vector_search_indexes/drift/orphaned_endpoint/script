@@ -3,6 +3,9 @@ endpoint_name="vs-endpoint-${UNIQUE_NAME}"
 index_name="main.default.vs_index_${UNIQUE_NAME}"
 
 cleanup() {
+    if [ -f .databricks/deploy-debug.log ]; then
+        grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/deploy-debug.log > LOG.deploy_index_reads || true
+    fi
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
@@ -12,12 +15,19 @@ trace $CLI bundle deploy
 
 title "Simulate remote endpoint deletion (index is orphaned, still exists by name)"
 trace $CLI vector-search-endpoints delete-endpoint "${endpoint_name}"
+print_state.py > LOG.state_after_endpoint_deletion
+if $CLI vector-search-indexes get-index "${index_name}" > LOG.index_after_endpoint_deletion 2>&1; then
+    printf 'Exit code: 0\n' >> LOG.index_after_endpoint_deletion
+else
+    printf 'Exit code: %s\n' "$?" >> LOG.index_after_endpoint_deletion
+fi
 
 title "Plan must cascade-recreate the index because its endpoint is being recreated"
-trace $CLI bundle plan | contains.py "create vector_search_endpoints.vs_endpoint" "recreate vector_search_indexes.my_index"
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan | contains.py "create vector_search_endpoints.vs_endpoint" "recreate vector_search_indexes.my_index"
+grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads
 
 title "Deploy recreates endpoint and rebinds index"
-trace $CLI bundle deploy --auto-approve
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
 
 title "One deployment converges both resources"
@@ -26,18 +36,27 @@ trace $CLI bundle plan
 title "Observe index and endpoint identities before a same-name endpoint replacement"
 trace $CLI vector-search-endpoints get-endpoint "${endpoint_name}" | jq '{id, name, endpoint_type}' > LOG.endpoint_before_replacement
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, endpoint_id}' > LOG.index_before_replacement
+print_state.py > LOG.state_before_replacement
+trace jq -e -s '.[0].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id and (.[1].id | length > 0)' LOG.state_before_replacement LOG.endpoint_before_replacement
+trace jq -e -s '.[0].endpoint_id == null or .[0].endpoint_id == .[1].id' LOG.index_before_replacement LOG.endpoint_before_replacement
 
 trace $CLI vector-search-endpoints delete-endpoint "${endpoint_name}"
 trace $CLI vector-search-endpoints create-endpoint "${endpoint_name}" STANDARD | jq '{id, name, endpoint_type}' > LOG.endpoint_after_replacement
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, endpoint_id}' > LOG.index_after_replacement
 trace jq -e -s '.[0].id != .[1].id and (.[1].id | length > 0)' LOG.endpoint_before_replacement LOG.endpoint_after_replacement
+trace jq -e -s '.[0].endpoint_id == null or .[0].endpoint_id == .[1].id' LOG.index_after_replacement LOG.endpoint_before_replacement
 
 title "An already-recreated endpoint stays unchanged while its orphaned index is replaced"
-trace $CLI bundle plan --output json | tee .databricks/replaced-endpoint-plan.json > LOG.plan_after_endpoint_replacement
+print_state.py > LOG.state_after_replacement
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/plan-debug.log bundle plan --output json | tee .databricks/replaced-endpoint-plan.json > LOG.plan_after_endpoint_replacement
+grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/plan-debug.log > LOG.planner_index_reads
 trace jq -e '.plan["resources.vector_search_endpoints.vs_endpoint"].action == "skip"' .databricks/replaced-endpoint-plan.json
 trace jq -e '.plan["resources.vector_search_indexes.my_index"] | .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band"' .databricks/replaced-endpoint-plan.json
 
 title "One saved-plan deployment restores the index on the new endpoint"
 trace $CLI bundle deploy --auto-approve --plan .databricks/replaced-endpoint-plan.json &> LOG.repair_after_endpoint_replacement
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, endpoint_id}' > LOG.index_after_repair
+print_state.py > LOG.state_after_repair
+trace jq -e -s '.[0].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id and (.[1].id | length > 0)' LOG.state_after_repair LOG.endpoint_after_replacement
+trace jq -e -s '.[0].endpoint_id == null or .[0].endpoint_id == .[1].id' LOG.index_after_repair LOG.endpoint_after_replacement
 trace $CLI bundle plan
