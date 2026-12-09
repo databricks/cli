@@ -302,8 +302,10 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 // stripWorkspaceIDNone clears the CLI-only "none" sentinel once SDK host
 // metadata resolution has run (keeping it non-empty during resolution blocks
 // workspace_id back-fill) and upfront profile checks have completed. Clearing
-// before Authenticate keeps CLICredentials (which reads cfg.WorkspaceID via
-// authArgumentsFromConfig) and classic SDK requests from seeing "none".
+// runs before Authenticate (which reads cfg.WorkspaceID via CLICredentials,
+// though AuthArguments.ToOAuthArgument also strips it) so the classic SDK's
+// generated methods, which send any non-empty WorkspaceID, omit
+// X-Databricks-Workspace-Id.
 func stripWorkspaceIDNone(cfg *config.Config) {
 	if cfg.WorkspaceID == profile.WorkspaceIDNone {
 		cfg.WorkspaceID = ""
