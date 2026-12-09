@@ -1,1 +1,1 @@
-* Print paths with forward slashes in bundle and `fs` error messages on Windows. ([#7377](https://github.com/databricks/cli/pull/7377))
+* Print paths with forward slashes on Windows in bundle error messages and in the `fs` errors the CLI reports itself, such as `no such directory` and `file already exists`. ([#7377](https://github.com/databricks/cli/pull/7377))

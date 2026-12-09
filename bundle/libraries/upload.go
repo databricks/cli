@@ -91,7 +91,7 @@ func UploadFile(ctx context.Context, file string, client filer.Filer) error {
 
 	f, err := os.Open(file)
 	if err != nil {
-		return fmt.Errorf("unable to open %s: %w", file, errors.Unwrap(err))
+		return fmt.Errorf("unable to open %s: %w", filepath.ToSlash(file), errors.Unwrap(err))
 	}
 	defer f.Close()
 
