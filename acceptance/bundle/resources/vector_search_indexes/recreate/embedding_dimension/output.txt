@@ -17,6 +17,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate vector_search_indexes.my_index
+  direct_access_index_spec.embedding_vector_columns[0].embedding_dimension:
+      768
+    → 384    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 

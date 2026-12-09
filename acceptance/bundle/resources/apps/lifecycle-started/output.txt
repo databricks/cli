@@ -57,6 +57,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update apps.myapp
+  lifecycle.started: true → true (remote: false)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

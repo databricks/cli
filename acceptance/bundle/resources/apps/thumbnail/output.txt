@@ -16,7 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === State keeps only a hash of the image
 
 >>> jq .state["resources.apps.mykey"].state.thumbnail .databricks/bundle/default/resources.json
-"sha256:[HASH]"
+"sha256:[HASH][0]"
 
 === Redeploy with an unchanged image: no thumbnail request
 
@@ -34,6 +34,9 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update apps.mykey
+  thumbnail:
+      "sha256:[HASH][0]"
+    → "sha256:[HASH][1]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -60,6 +63,7 @@ iVBORw0KGgoA
 
 >>> [CLI] bundle plan
 update apps.mykey
+  thumbnail: "sha256:[HASH][0]" (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

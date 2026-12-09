@@ -28,6 +28,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate job_runs.my_run
+  lifecycle.triggers_state.on_bundle_deploy:
+      "[UUID][1]"
+    → "[UUID][2]"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
@@ -37,7 +40,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
     "action": "recreate",
     "reason": "immutable",
     "old": "[UUID][1]",
-    "new": "[UUID][2]"
+    "new": "[UUID][3]"
   },
   "result_state": {
     "action": "skip",
@@ -80,7 +83,7 @@ Resources:
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID][3]",
+    "idempotency_token": "[UUID][4]",
     "job_id": [MY_JOB_ID]
   }
 }

@@ -47,6 +47,10 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 update genie_agents.agent
+  definition.config.sample_questions[0].question:
+      "What was the average trip distance last month?"
+    → "What was the average trip distance last month?"
+      (remote: "What was the average fare amount last month?")
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -65,6 +69,10 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 update genie_agents.agent
+  definition.config.sample_questions[0].question:
+      "What was the average trip distance last month?"
+    → "What was the average trip distance last month?"
+      (remote: "What was the average fare amount last month?")
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

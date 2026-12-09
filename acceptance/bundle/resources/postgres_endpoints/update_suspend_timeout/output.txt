@@ -33,6 +33,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
+  suspend_timeout_duration: "300s" → "600s"
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 

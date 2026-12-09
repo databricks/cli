@@ -53,6 +53,9 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   in databricks.yml:14:20
 
 recreate pipelines.foo
+  catalog: "main" (removed)
+  storage: "dbfs:/my-storage" (added)    forces recreate
+  target: "test-schema-[UNIQUE_NAME]" (removed)
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 

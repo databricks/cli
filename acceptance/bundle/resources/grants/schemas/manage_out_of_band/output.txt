@@ -11,6 +11,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update schemas.grants_schema.grants
+  [principal='[USERNAME]'].privileges:
+      ["ALL_PRIVILEGES"]
+    → ["ALL_PRIVILEGES"] (remote: ["ALL_PRIVILEGES", "MANAGE"])
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

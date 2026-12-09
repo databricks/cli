@@ -18,6 +18,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update apps.myapp
+  config:
+    command:
+        ["python", "app.py"]
+      → ["python", "app.py"] (remote: ["streamlit", "run", "dashboard.py"])
+    env:
+        [{name: "MY_VAR", value: "original_value"}]
+      → [{name: "MY_VAR", value: "original_value"}] (remote: [{name: "MY_VAR"}, {name: "NEW_VAR"}])
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

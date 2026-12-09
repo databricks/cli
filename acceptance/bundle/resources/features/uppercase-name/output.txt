@@ -70,6 +70,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 recreate features.feature1
+  full_name:
+      "main.myschema.MyFeature"
+    → "main.myschema.MyOtherFeature" (remote: "main.myschema.myfeature")    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

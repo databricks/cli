@@ -88,6 +88,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_projects.my_project
+  display_name: "Original Name" → "Updated Name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -130,6 +131,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_projects.my_project
+  display_name: "Updated Name" → "Original Name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

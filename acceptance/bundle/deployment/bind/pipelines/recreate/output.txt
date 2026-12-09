@@ -5,6 +5,22 @@
 
 >>> [CLI] bundle plan
 recreate pipelines.foo
+  channel: "CURRENT" → "CURRENT" (remote: not set)
+  deployment: (remote: not set)
+    deployment_id: "4000000000029005" (added)
+  edition: "ADVANCED" → "ADVANCED" (remote: not set)
+  libraries:
+      [{notebook: {path: "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate-[UNIQUE_NAME]/default/files/nb"}}]
+    → [{notebook: {path: "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate-[UNIQUE_NAME]/default/files/nb"}}]
+      (remote: [{glob: {include: "/Workspace/Users/someuser@databricks.com/lakeflow_pipeline/transformations/**"}}, {glob: {include: "/Workspace/Users/foo@databricks.com/anot…)
+  name:
+      "test-pipeline-[UNIQUE_NAME]"
+    → "test-pipeline-[UNIQUE_NAME]"
+      (remote: "lakeflow-pipeline-[UNIQUE_NAME]")
+  root_path: (remote: "/Workspace/Users/someuser@databricks.com/lakeflow_pipeline")
+  storage:
+      "/Shared/new_storage"
+    → "/Shared/new_storage" (remote: "/Shared/old_storage")    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

@@ -47,6 +47,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
 update jobs.foo
+  deployment.deployment_id: "[DEPLOYMENT_ID]" (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

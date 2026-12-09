@@ -49,6 +49,7 @@ null
 
 >>> [CLI] bundle plan
 update apps.myapp
+  source_code_digest: "sha256:[HASH]" (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -118,6 +119,7 @@ null
 
 >>> [CLI] bundle plan
 update apps.myapp
+  source_code_digest: "sha256:[HASH]" (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

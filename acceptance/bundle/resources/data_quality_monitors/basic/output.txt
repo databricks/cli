@@ -85,6 +85,9 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 recreate data_quality_monitors.schema_monitor
+  object_id:
+      "[UUID][0]"
+    → "[UUID][1]"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 

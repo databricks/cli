@@ -34,6 +34,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
+  expire_time: "[EXPIRE_TIME_BEFORE]" → "[EXPIRE_TIME_AFTER]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

@@ -9,7 +9,12 @@
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 recreate secret_scopes.foo
+  scope:
+      "test-scope-[UNIQUE_NAME]"
+    → "test-scope-[UNIQUE_NAME]-renamed"    forces recreate
+
 update secret_scopes.foo.permissions
+  scope_name: "test-scope-[UNIQUE_NAME]" → ""    changes ID
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 

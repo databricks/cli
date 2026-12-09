@@ -140,6 +140,9 @@ resources:
 
 >>> [CLI] bundle plan
 recreate postgres_databases.my_database
+  database_id:
+      "test-database-[UNIQUE_NAME]"
+    → "test-database-[UNIQUE_NAME]-v2"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged
 

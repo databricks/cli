@@ -34,7 +34,25 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update jobs.job1
+  parameters[name='volume_full_name'].default:
+      "main.test-schema-[UNIQUE_NAME].myvolume"
+    → "${resources.volumes.volume1.full_name}"
+  parameters[name='volume_id'].default:
+      "main.test-schema-[UNIQUE_NAME].myvolume"
+    → "${resources.volumes.volume1.id}"
+  parameters[name='volume_uuid'].default:
+      "[VOLUME_ID]"
+    → "${resources.volumes.volume1.volume_id}"
+
 update schemas.schema1
+  name:
+      "test-schema-[UNIQUE_NAME]"
+    → "test-schema-renamed-[UNIQUE_NAME]"    changes ID
+
+update volumes.volume1 (state only)
+  schema_name:
+      "test-schema-[UNIQUE_NAME]"
+    → "test-schema-renamed-[UNIQUE_NAME]" (parent renamed)
 
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 

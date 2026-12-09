@@ -26,6 +26,10 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 update dashboards.my_dashboard
+  serialized_dashboard:
+      "sha256:[HASH][0]"
+    → "sha256:[HASH][1]"
+      (remote: "sha256:[HASH][2]")
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default/files...

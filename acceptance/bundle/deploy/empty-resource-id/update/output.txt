@@ -36,5 +36,6 @@ Files: 0 uploaded, 0 deleted
 
 >>> [CLI] bundle plan
 update volumes.volume1
+  name: "myvolume" → "mynewvolume"    changes ID
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
