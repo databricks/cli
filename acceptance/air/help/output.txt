@@ -12,6 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
+  init            Set up AI Runtime and optionally download a cookbook recipe
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -44,6 +45,30 @@ Learn more:
   Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
   Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
+
+=== init help
+
+>>> [CLI] air init --help
+Install the databricks-ai-runtime skill for coding agents. With --recipe, also
+download that recipe from the AI Runtime Cookbook into the current directory
+and print a command to run it.
+
+Usage:
+  databricks air init [flags]
+
+Examples:
+  databricks air init
+  databricks air init --recipe sft-qwen3.8-27b-fsdp2-b300 -p my-profile
+
+Flags:
+  -h, --help[=true|false]   help for init
+      --recipe string       Name or cookbook-relative path of a recipe to download
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === list help
 

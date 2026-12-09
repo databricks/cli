@@ -1,0 +1,82 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+
+# Agent config dirs can also be moved by environment variables. Point them all
+# at the fixture HOME, so the developer's own agents are not detected and
+# nothing is written outside it.
+unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
+export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
+export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
+
+# A local server stands in for GitHub's archive of the cookbook: the test
+# server's stubs serve text, not a gzipped tarball.
+mkdir srv
+python3 make_cookbook.py srv/main.tar.gz
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
+SERVER_PID=$!
+trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+for _ in $(seq 100); do grep -q "port" server.log && break; sleep 0.1; done
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' server.log | head -n 1)
+export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=http://127.0.0.1:$port/main.tar.gz
+
+# Agents are also detected by their CLI binary on PATH, so drop every PATH entry
+# that holds one; otherwise the developer's own agents would join the run. That
+# can drop /usr/bin, so resolve the commands the script runs first. Windows also
+# finds a command under each PATHEXT extension (e.g. claude.cmd).
+mkdir_bin=$(command -v mkdir)
+rm_bin=$(command -v rm)
+exts=""
+if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
+filtered_path=""
+IFS=:
+for dir in $PATH; do
+  keep=1
+  for bin in claude cursor-agent codex opencode copilot pi gemini goose kiro; do
+    if [ -x "$dir/$bin" ]; then keep=; fi
+    for ext in $exts; do
+      if [ -f "$dir/$bin$ext" ]; then keep=; fi
+    done
+  done
+  if [ -n "$keep" ]; then filtered_path="$filtered_path:$dir"; fi
+done
+unset IFS
+export PATH="${filtered_path#:}"
+
+# Claude Code is the one detected agent and gets the skill files.
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude" work
+cd work
+
+list_files() {
+  for f in "$1"/* "$1"/*/*; do
+    if [ -f "$f" ]; then echo "$f"; fi
+  done
+}
+
+title "without --recipe, init installs the skill"
+trace $CLI air init
+
+title "with --recipe, init also downloads the recipe into the current directory"
+trace $CLI air init --recipe sft-small
+list_files language-models
+
+title "an explicit profile is repeated in the printed command"
+trace $CLI air init --recipe getting-started/ray/data -p my-profile
+list_files getting-started/ray
+
+title "an existing destination is not touched"
+trace musterr $CLI air init --recipe sft-small
+
+title "an unknown recipe"
+trace musterr $CLI air init --recipe nope
+
+title "JSON output is rejected"
+trace musterr $CLI air init --recipe other -o json
+musterr trace DATABRICKS_OUTPUT_FORMAT=json $CLI air init
+
+title "a failed skill install writes no recipe"
+"$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude" language-models
+trace musterr $CLI air init --recipe sft-small
+if [ -e language-models ]; then echo "language-models exists"; else echo "language-models does not exist"; fi

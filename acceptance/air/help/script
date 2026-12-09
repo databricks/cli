@@ -4,6 +4,9 @@
 title "help"
 trace $CLI air --help
 
+title "init help"
+trace $CLI air init --help
+
 title "list help"
 trace $CLI air list --help
 

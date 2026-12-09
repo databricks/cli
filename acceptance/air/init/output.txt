@@ -1,0 +1,74 @@
+
+=== without --recipe, init installs the skill
+
+>>> [CLI] air init
+Installing Databricks skills for Claude Code...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+
+=== with --recipe, init also downloads the recipe into the current directory
+
+>>> [CLI] air init --recipe sft-small
+Downloading recipe "sft-small"...
+Installing Databricks skills for Claude Code...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+Recipe downloaded to language-models/sft-small
+Run the recipe:
+  databricks air run --file language-models/sft-small/workload.yaml
+language-models/sft-small/run.sh
+language-models/sft-small/train.py
+language-models/sft-small/workload.yaml
+
+=== an explicit profile is repeated in the printed command
+
+>>> [CLI] air init --recipe getting-started/ray/data -p my-profile
+Downloading recipe "getting-started/ray/data"...
+Installing Databricks skills for Claude Code...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+Welcome to AI Runtime!
+Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+Recipe downloaded to getting-started/ray/data
+Run the recipe:
+  databricks air run --file getting-started/ray/data/workload.yaml -p my-profile
+getting-started/ray/data/data.py
+getting-started/ray/data/workload.yaml
+
+=== an existing destination is not touched
+
+>>> musterr [CLI] air init --recipe sft-small
+Downloading recipe "sft-small"...
+Error: recipe destination already exists: language-models/sft-small
+
+=== an unknown recipe
+
+>>> musterr [CLI] air init --recipe nope
+Downloading recipe "nope"...
+Error: recipe "nope" was not found in the AI Runtime Cookbook
+
+=== JSON output is rejected
+
+>>> musterr [CLI] air init --recipe other -o json
+Error: --output json is not supported by databricks air init
+
+>>> DATABRICKS_OUTPUT_FORMAT=json [CLI] air init
+Error: --output json is not supported by databricks air init
+
+=== a failed skill install writes no recipe
+
+>>> musterr [CLI] air init --recipe sft-small
+Downloading recipe "sft-small"...
+No supported coding agent config directories found.
+
+Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
+Install one, then re-run 'databricks aitools install --scope=global --skills-only --skills=databricks-ai-runtime'. To set up an agent that was not detected, name it: databricks aitools install --scope=global --skills-only --skills=databricks-ai-runtime --agents=<name>
+Error: nothing was installed; follow the steps above
+language-models does not exist
