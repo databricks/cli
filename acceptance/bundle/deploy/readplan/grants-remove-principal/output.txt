@@ -37,6 +37,9 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/permissions/schema/main.myschema"
 }
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.myschema.grants
 Updated schemas.myschema.grants
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged

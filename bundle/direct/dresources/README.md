@@ -105,19 +105,24 @@ If deployment history requires a pre-update snapshot after a parent's creation,
 apply must read the actual resource before writing it. A failed read stops the
 update and retains the original error; the failed history operation records only
 status and error when no snapshot was obtained. That record is not a snapshot
-and does not permit the update to proceed. Without history, permissions do not
-need this extra read. Grants always read an actual snapshot, including for failure
-recovery on an add-only update, and secret-scope ACLs retain their own reconciliation reads. Missing
-grants snapshots are read at the engine's read-retry boundary, outside update
-retries, so a persistent read failure is not multiplied by write retries.
+and does not permit the update to proceed. Without history, permissions and
+add-only grants do not need this extra read. Authoritative grants updates need
+an actual snapshot to calculate their changes. Secret-scope ACLs retain their
+own reconciliation reads. Missing grants snapshots are read at the engine's
+read-retry boundary, outside update retries, so a persistent read failure is not
+multiplied by write retries. These idempotent ACL writes also retry backend
+cancellation and HTTP/2 stream resets without repeating the snapshot read.
 
 Resolved adoption reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
 that only adds principals or privileges do not. An add-only first update can follow
 a parent rename in the same deploy without treating a late snapshot as revocation
-consent. After that write succeeds, grants are managed and later plans reconcile
-them normally. Saved first updates require either a resolved adoption ID and
+consent. After that write succeeds, grants remain pending adoption in both file
+state and deployment history. The saved config records the applied additions,
+not a complete remote snapshot. The next plan reads the assignments afresh and
+requires approval before revoking any privileges it has not previously adopted.
+Saved first updates require either a resolved adoption ID and
 snapshot or the explicit add-only marker; incompatible marker combinations and
 older unmarked updates are rejected before writes. References to pending-adoption IDs
 wait for apply unless the plan has resolved the adoption ID.
@@ -128,17 +133,20 @@ grants. The CLI state envelope marks that observation `adoption_pending`: readin
 it from DMS, including through recovery, does not take ownership. Nonempty retries
 read fresh grants and renew any required revocation consent; repeated failures
 retain the freshest observation. Empty pending grants leave assignments alone,
-and removing the block detaches state only. A successful write or matching
-state-only adoption clears the marker, after which emptying managed grants revokes
-the recorded assignments.
+and removing the block detaches state only. A successful authoritative write or
+matching state-only adoption clears the marker, after which emptying managed
+grants revokes the recorded assignments. A successful add-only write retains it.
 
-Deployment history records the `adoption_provenance` feature after approval and
-before writable staging. This includes first updates under newly created parents:
-they are not plan-time imports, but a failed update can still record an
-`adoption_pending` snapshot. Matching state-only adoption also enables this feature.
-It remains enabled after adoption succeeds, so older CLIs without support refuse
-the target even when no pending entries remain. Existing unmarked snapshots retain
-their previous managed-state semantics; they are not inferred to be failed adoptions.
+Targets record the `adoption_provenance` feature after approval and before
+writable staging when an add-only grants update can leave pending state.
+Deployment history also records it for other first updates, including those
+under newly created parents: they are not plan-time imports, but a failed update
+can still record an `adoption_pending` snapshot. Matching state-only adoption in
+history also enables this feature. Fencing before staging protects recovery from
+older writers even if the update fails. The feature remains enabled after adoption
+succeeds, so older CLIs without support refuse the target even when no pending
+entries remain. Existing unmarked snapshots retain their previous managed-state
+semantics; they are not inferred to be pending adoptions.
 
 The registered grants, permissions, and secret-scope ACL adapters currently omit
 `DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.

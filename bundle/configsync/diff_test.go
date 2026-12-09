@@ -1241,8 +1241,12 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	b := &bundle.Bundle{}
 	b.DeploymentBundle.Adapters = adapters
 	b.DeploymentBundle.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
-		"resources.jobs.managed.permissions":          {ID: "/jobs/123"},
-		"resources.secret_scopes.managed.permissions": {ID: "managed-scope"},
+		"resources.jobs.managed.permissions":           {ID: "/jobs/123"},
+		"resources.jobs.pending.permissions":           {ID: "/jobs/456", AdoptionPending: true},
+		"resources.jobs.empty_id.permissions":          {},
+		"resources.secret_scopes.managed.permissions":  {ID: "managed-scope"},
+		"resources.secret_scopes.pending.permissions":  {ID: "pending-scope", AdoptionPending: true},
+		"resources.secret_scopes.empty_id.permissions": {},
 	}})
 
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
@@ -1257,6 +1261,10 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 		"resources.jobs.deferred.permissions":          {Action: deployplan.Update},
 		"resources.jobs.managed":                       {Action: deployplan.Skip},
 		"resources.jobs.managed.permissions":           {Action: deployplan.Update},
+		"resources.jobs.pending":                       {Action: deployplan.Skip},
+		"resources.jobs.pending.permissions":           {Action: deployplan.Update},
+		"resources.jobs.empty_id":                      {Action: deployplan.Skip},
+		"resources.jobs.empty_id.permissions":          {Action: deployplan.Update},
 		"resources.jobs.not_deployed":                  {Action: deployplan.Create},
 		"resources.jobs.not_deployed.permissions":      {Action: deployplan.Update},
 		"resources.pipelines.unmanaged":                {Action: deployplan.Skip},
@@ -1265,6 +1273,10 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 		"resources.secret_scopes.deferred.permissions": {Action: deployplan.Update},
 		"resources.secret_scopes.managed":              {Action: deployplan.Skip},
 		"resources.secret_scopes.managed.permissions":  {Action: deployplan.Update},
+		"resources.secret_scopes.pending":              {Action: deployplan.Skip},
+		"resources.secret_scopes.pending.permissions":  {Action: deployplan.Update},
+		"resources.secret_scopes.empty_id":             {Action: deployplan.Skip},
+		"resources.secret_scopes.empty_id.permissions": {Action: deployplan.Update},
 		"resources.secret_scopes.adopting":             {Action: deployplan.Skip},
 		"resources.secret_scopes.adopting.permissions": {Action: deployplan.Update, Import: true},
 		"resources.secret_scopes.new":                  {Action: deployplan.Create},
@@ -1276,7 +1288,17 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	}}
 
 	assert.ElementsMatch(t,
-		[]string{"resources.jobs.unmanaged", "resources.jobs.removed", "resources.jobs.deferred", "resources.pipelines.unmanaged", "resources.secret_scopes.deferred"},
+		[]string{
+			"resources.jobs.unmanaged",
+			"resources.jobs.removed",
+			"resources.jobs.deferred",
+			"resources.jobs.pending",
+			"resources.jobs.empty_id",
+			"resources.pipelines.unmanaged",
+			"resources.secret_scopes.deferred",
+			"resources.secret_scopes.pending",
+			"resources.secret_scopes.empty_id",
+		},
 		slices.Collect(maps.Keys(unreadPermissionsAdapters(b, plan))),
 	)
 }

@@ -7,6 +7,8 @@ Updated schemas.grants_schema.grants
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 
+>>> [CLI] bundle deploy --auto-approve -qq
+
 >>> [CLI] grants update schema main.schema_manage_oob_[UNIQUE_NAME] --json @update.resolved.json
 
 >>> [CLI] bundle plan

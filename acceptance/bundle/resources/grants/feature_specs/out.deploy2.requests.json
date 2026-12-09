@@ -31,10 +31,7 @@
         "add": [
           "EXECUTE"
         ],
-        "principal": "account users",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "account users"
       }
     ]
   }

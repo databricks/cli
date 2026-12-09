@@ -125,6 +125,19 @@ SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_renamed
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan
 
+title "Additive updates leave adoption pending until revocations are approved"
+$CLI bundle plan -o json > plan.json
+print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.adoption_setup
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
+trace print_state.py | jq -e '.state["resources.schemas.grants_schema.grants"].adoption_pending'
+trace print_state.py --no-dms | jq -e '(.features // {}) | has("adoption_provenance")'
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+trace print_state.py | jq -e '.state["resources.schemas.grants_schema.grants"] | has("adoption_pending") | not'
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle plan
+
 title "Managed grants follow a later parent rename"
 trace update_file.py databricks.yml "${SCHEMA_NAME}_renamed" "${SCHEMA_NAME}_managed"
 trace $CLI bundle plan -o json > plan.json

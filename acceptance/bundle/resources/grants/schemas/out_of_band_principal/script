@@ -9,6 +9,7 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve -qq
 trace $CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.json > /dev/null
 $CLI grants get schema "$SCHEMA_FULL_NAME" | gron.py --noindex | sort | contains.py "$CURRENT_USER_NAME" 'deco-test-user@databricks.com' > /dev/null
 trace $CLI bundle plan -o json | nostamp > out.plan.json

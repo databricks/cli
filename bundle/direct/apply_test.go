@@ -153,7 +153,7 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
-	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	require.NoError(t, db.SaveState(t.Context(), d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
 
 	err = d.UpdateWithID(t.Context(), db, "old-id", &emptyIDState{Name: "bar"}, &deployplan.PlanEntry{})
 	require.EqualError(t, err, "update returned an empty resource id")
@@ -306,7 +306,7 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	db := newEmptyIDDeploymentState(t)
 	defer finalizeEmptyIDState(t, db)
 	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
-	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil, false))
 
 	require.NoError(t, d.Delete(ctx, db, "old-id"))
 	assert.Equal(t, 1, resource.deleteCalls)

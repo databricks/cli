@@ -298,6 +298,70 @@ update schemas.grants_schema.grants
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
+=== Additive updates leave adoption pending until revocations are approved
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 2 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+true
+
+>>> print_state.py --no-dms
+true
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]_renamed
+[
+  {
+    "principal": "deco-test-user@databricks.com",
+    "privileges": [
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  },
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "CREATE_TABLE",
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_state.py
+true
+
+>>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]_renamed
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 === Managed grants follow a later parent rename
 
 >>> update_file.py databricks.yml schema_grants_import_[UNIQUE_NAME]_renamed schema_grants_import_[UNIQUE_NAME]_managed

@@ -149,7 +149,7 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 		OmitPermissionsInResponse: false,
 		ForceSendFields:           nil,
 	})
-	return nil, err
+	return nil, retrySafe(err)
 }
 
 // ResourceGrants intentionally implements no DoDelete: removing grants from the

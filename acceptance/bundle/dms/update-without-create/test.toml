@@ -1,4 +1,5 @@
 Cloud = false
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
 EnvMatrix.READPLAN = ["", "1"]
 Ignore = [".databricks", "databricks.yml", "plan.json"]
 

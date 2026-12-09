@@ -239,7 +239,7 @@ func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[stri
 			if permissions.Action != deployplan.Update || permissions.Import || permissions.RemoteState != nil {
 				continue
 			}
-			if _, managed := b.DeploymentBundle.StateDB.GetResourceEntry(permissionsKey); managed {
+			if state, managed := b.DeploymentBundle.StateDB.GetResourceEntry(permissionsKey); managed && state.ID != "" && !state.AdoptionPending {
 				continue
 			}
 		}

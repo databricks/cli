@@ -7,6 +7,7 @@ trap cleanup EXIT
 
 trace $CLI bundle deploy
 trace $CLI grants get schema main.schema_remove_all_$UNIQUE_NAME | gron.py --noindex | sort_lines.py --repl | contains.py 'deco-test-user@databricks.com'
+trace $CLI bundle deploy --auto-approve -qq
 
 # Empty the whole list. The grants node has state here, so it must stay in the plan
 # and revoke; dropping it would move it to the delete branch where grants' no-op
@@ -16,7 +17,7 @@ update_file.py databricks.yml 'grants: [{ principal: deco-test-user@databricks.c
 # The engines classify emptying the grants list differently: terraform reports the
 # grants node as deleted, direct as updated. Deploy with -qq to keep this output
 # engine-stable; the grants read below is what this asserts.
-trace $CLI bundle deploy -qq
+trace $CLI bundle deploy --auto-approve -qq
 trace $CLI grants get schema main.schema_remove_all_$UNIQUE_NAME | gron.py --noindex | sort_lines.py --repl | contains.py '!deco-test-user@databricks.com'
 
 # The revoking deploy drops the emptied grants node from state, so from here on both

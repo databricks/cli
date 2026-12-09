@@ -27,7 +27,9 @@ replace_ids.py
 trace print_requests.py //api/2.0/permissions/jobs //unity-catalog/permissions //secrets --sort
 trace print_state.py | jq '.state | with_entries(select(.key | endswith(".permissions") or endswith(".grants")))'
 
-title "A second plan is unchanged"
+title "Adopt newly readable grants before the next deployment"
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
 trace $CLI bundle plan
 
 title "Recreate a deleted parent and move its permissions to the new ID"

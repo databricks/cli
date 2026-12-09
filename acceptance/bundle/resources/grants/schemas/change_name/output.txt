@@ -36,6 +36,10 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 >>> read_state.py schemas schema1.grants id
 schemas schema1.grants id='schema/main.test-schema-[UNIQUE_NAME]'
 
+=== Finish grants adoption before renaming the parent
+
+>>> [CLI] bundle deploy --auto-approve -qq
+
 === Rename the schema: its ID changes, and so does the ID of its grants
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-

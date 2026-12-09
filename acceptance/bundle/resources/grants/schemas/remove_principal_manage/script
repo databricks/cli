@@ -20,7 +20,7 @@ $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"].c
 
 # Deploy with -qq: out.plan.changes.json is written into the bundle root above, so
 # excluding it keeps the "Files: N uploaded" count stable.
-trace $CLI bundle deploy -qq
+trace $CLI bundle deploy --auto-approve -qq
 
 # The revoke request (engine-specific): the direct engine removes MANAGE by name in
 # addition to ALL_PRIVILEGES, terraform removes MANAGE directly. Removing only

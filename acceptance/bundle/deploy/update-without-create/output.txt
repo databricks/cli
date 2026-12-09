@@ -126,7 +126,8 @@ Resources: 3 created, 3 changed, 0 deleted, 0 unchanged
         "node": "resources.schemas.schema",
         "label": "${resources.schemas.schema.id}"
       }
-    ]
+    ],
+    "adoption_pending": true
   },
   "resources.secret_scopes.scope.permissions": {
     "__id__": "[SCOPE_ID]",
@@ -152,7 +153,15 @@ Resources: 3 created, 3 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== A second plan is unchanged
+=== Adopt newly readable grants before the next deployment
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-without-create-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 6 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged

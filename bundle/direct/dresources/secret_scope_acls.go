@@ -96,7 +96,7 @@ func (*ResourceSecretScopeAcls) IDFromState(state *SecretScopeAclsState) string 
 func (r *ResourceSecretScopeAcls) DoUpdateWithID(ctx context.Context, id string, state *SecretScopeAclsState, _ *PlanEntry) (string, *SecretScopeAclsState, error) {
 	err := r.setACLs(ctx, state.ScopeName, state.Acls)
 	if err != nil {
-		return "", nil, err
+		return "", nil, retrySafe(err)
 	}
 	return state.ScopeName, nil, nil
 }

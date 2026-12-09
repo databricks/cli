@@ -1,4 +1,5 @@
 {
+  "id": "schema/main.myschema",
   "depends_on": [
     {
       "node": "resources.schemas.myschema",
@@ -6,6 +7,7 @@
     }
   ],
   "action": "update",
+  "adopt": true,
   "new_state": {
     "value": {
       "securable_type": "schema",

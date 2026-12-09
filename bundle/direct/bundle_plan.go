@@ -380,7 +380,7 @@ func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 			entry.Action = deployplan.Update
-			if deferUnmanagedPermissions && !hasEntry && (adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()) {
+			if deferUnmanagedPermissions && (adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()) {
 				return true
 			}
 			if newIDParent || hasUnresolvedIDField(adapter, sv) {

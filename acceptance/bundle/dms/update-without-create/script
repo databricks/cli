@@ -19,6 +19,11 @@ title "Recover the failed initial update from deployment history"
 print_state.py --no-dms | jq '.features.deployment_history = {} | .state = {}' > .databricks/service-marker.json
 trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 rm -rf .databricks
+title "Unreadable pending permissions are skipped by configuration synchronization"
+trace fault.py 'GET /api/2.0/permissions/jobs/*' 403 0 1 PERMISSION_DENIED
+trace $CLI bundle config-remote-sync -o json | jq '{status, changes, skippedChanges}'
+
+title "Retry the pending permissions after synchronization"
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | jq '.plan["resources.jobs.job.permissions"] | {action, adopt}'
 trace $CLI bundle deploy

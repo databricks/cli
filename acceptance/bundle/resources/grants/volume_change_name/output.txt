@@ -47,6 +47,10 @@ Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 >>> read_state.py volumes volume1.grants id
 volumes volume1.grants id='volume/main.test-schema-[UNIQUE_NAME].myvolume'
 
+=== Finish grants adoption before renaming the parent
+
+>>> [CLI] bundle deploy --auto-approve -qq
+
 === Rename the volume: its ID changes, and so does the ID of its grants
 
 >>> update_file.py databricks.yml myvolume myvolume_renamed

@@ -123,6 +123,25 @@ true
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
 
+=== Unreadable pending permissions are skipped by configuration synchronization
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle config-remote-sync -o json
+{
+  "status": "partial",
+  "changes": {},
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.job",
+      "reason": "permissions_permission_denied",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+=== Retry the pending permissions after synchronization
+
 >>> [CLI] bundle plan
 update jobs.job.permissions
 

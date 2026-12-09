@@ -11,9 +11,13 @@ title "Deploy a schema with one grant: the grants node is recorded with its stat
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle
 
+title "Finish grants adoption before revoking them"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py --dms //api/2.0/bundle
+
 title "Revoke the grant, so the grants node empties out"
 trace update_file.py databricks.yml 'grants: [{principal: deco-test-user@databricks.com, privileges: [USE_SCHEMA]}]' 'grants: []'
-trace $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve
 
 # Emptying the grants node records its UPDATE with no state. The service accepts that and
 # stops tracking the node, as the list-resources step below shows.

@@ -46,6 +46,10 @@ Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 >>> read_state.py registered_models model1.grants id
 registered_models model1.grants id='function/main.test-schema-[UNIQUE_NAME].mymodel'
 
+=== Finish grants adoption before renaming the parent
+
+>>> [CLI] bundle deploy --auto-approve -qq
+
 === Rename the model: its ID changes, and so does the ID of its grants
 
 >>> update_file.py databricks.yml mymodel mymodel_renamed
