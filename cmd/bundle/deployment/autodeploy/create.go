@@ -218,7 +218,5 @@ func withCredentialHint(err error) error {
 
 Add a Git credential for %s, then run this command again:
   databricks git-credentials create %s --git-username <username> --personal-access-token <token>
-Or switch a credential you have to %s:
-  databricks git-credentials update <credential-id> %s --git-username <username> --personal-access-token <token>
-You can also do this in Settings > Linked accounts`, err, provider, provider, provider, provider)
+You can also do this in Settings > Linked accounts`, err, provider, provider)
 }
