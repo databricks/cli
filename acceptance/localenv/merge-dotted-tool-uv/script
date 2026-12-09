@@ -1,0 +1,10 @@
+# A standalone project that defines [tool.uv] without a plain [tool.uv] header.
+# The merge would append a second [tool.uv] table, so it stops with E_MERGE and
+# names the spelling to use.
+cp dotted.toml pyproject.toml
+trace musterr $CLI environments setup-local --serverless-version 4 --dry-run
+
+# A header spelling the line-based merge does not match: the merged file would
+# not parse, so the merge stops instead of writing it.
+cp spaced-header.toml pyproject.toml
+trace musterr $CLI environments setup-local --serverless-version 4 --dry-run
