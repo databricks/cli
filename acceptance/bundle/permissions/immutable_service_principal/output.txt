@@ -1,0 +1,12 @@
+
+>>> musterr [CLI] bundle validate
+Error: top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled
+  in databricks.yml:10:5
+
+Name: test-immutable-principal-permission
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-immutable-principal-permission/default
+
+Found 1 error
