@@ -1,5 +1,5 @@
 bundle:
-  name: postgres-project-urls-$UNIQUE_NAME
+  name: postgres-project-urls
   engine: direct
 
 sync:
@@ -7,7 +7,7 @@ sync:
 
 experimental:
   scripts:
-    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/test-pg-proj-$UNIQUE_NAME" 403 0 1 PERMISSION_DENIED'
+    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED'
 
 resources:
   jobs:
@@ -15,12 +15,12 @@ resources:
       name: URL lookup scope test
   postgres_projects:
     project:
-      project_id: test-pg-proj-$UNIQUE_NAME
+      project_id: project-slug
       display_name: Workspace URL test
       pg_version: 16
       url: https://configured-url.test/not-a-postgres-url
     second_project:
-      project_id: test-pg-second-$UNIQUE_NAME
+      project_id: second-project-slug
       display_name: Second workspace URL test
       pg_version: 16
   postgres_branches:

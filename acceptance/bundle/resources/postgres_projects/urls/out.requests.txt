@@ -1,112 +1,112 @@
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints/readonly"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly/operations/[UUID][0]"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints/readonly/operations/[UUID][0]"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/operations/[UUID][1]"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/operations/[UUID][1]"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/operations/[UUID][2]"
+  "path": "/api/2.0/postgres/projects/project-slug/operations/[UUID][2]"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]"
+  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/test-pg-second-[UNIQUE_NAME]/operations/[UUID][3]"
+  "path": "/api/2.0/postgres/projects/second-project-slug/operations/[UUID][3]"
 }
 {
   "method": "POST",
   "path": "/api/2.0/postgres/projects",
   "q": {
-    "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    "project_id": "project-slug"
   },
   "body": {
     "spec": {
@@ -119,7 +119,7 @@
   "method": "POST",
   "path": "/api/2.0/postgres/projects",
   "q": {
-    "project_id": "test-pg-second-[UNIQUE_NAME]"
+    "project_id": "second-project-slug"
   },
   "body": {
     "spec": {
@@ -130,7 +130,7 @@
 }
 {
   "method": "POST",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches",
+  "path": "/api/2.0/postgres/projects/project-slug/branches",
   "q": {
     "branch_id": "main"
   },
@@ -142,7 +142,7 @@
 }
 {
   "method": "POST",
-  "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints",
   "q": {
     "endpoint_id": "readonly"
   },

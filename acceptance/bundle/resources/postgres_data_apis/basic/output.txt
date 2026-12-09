@@ -85,19 +85,19 @@ Resources:
   Postgres branches:
     production:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
   Postgres databases:
     my_database:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
   Postgres projects:
     my_project:
       Name: Test Project for Data API
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/roles/app-owner
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
 
 === Plan after deploy shows no changes
 

@@ -2,11 +2,11 @@
 === undeployed resource has no URL and needs no UID lookup
 
 >>> [CLI] bundle summary
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -37,13 +37,13 @@ Error: resource does not have a URL associated with it (has it been deployed?)
 json.resources.postgres_projects.project.display_name = "Workspace URL test";
 json.resources.postgres_projects.project.modified_status = "created";
 json.resources.postgres_projects.project.pg_version = 16;
-json.resources.postgres_projects.project.project_id = "test-pg-proj-[UNIQUE_NAME]";
+json.resources.postgres_projects.project.project_id = "project-slug";
 
 === pipelines deploy skips unavailable URLs but keeps other hints
 
 >>> [CLI] pipelines deploy
-Bundle "postgres-project-urls-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default/files...
+Bundle "postgres-project-urls" path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default/files...
 Created jobs.job
 Created postgres_branches.branch
 Created postgres_endpoints.endpoint
@@ -52,7 +52,7 @@ Created postgres_projects.second_project
 Files: 0 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 Executing 'postdeploy' script
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
 
 View your job job here: [DATABRICKS_URL]/jobs/[JOB_ID]
 View your postgres_project second_project here: [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
@@ -66,13 +66,13 @@ Opening browser at [DATABRICKS_URL]/jobs/[JOB_ID]
 === summary still sees the unused metadata-read fault
 
 >>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
 
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -80,11 +80,11 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres branches:
     branch:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/project-slug/branches/main
       URL:  (URL unavailable)
   Postgres endpoints:
     endpoint:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      Name: projects/project-slug/branches/main/endpoints/readonly
       URL:  (URL unavailable)
   Postgres projects:
     project:
@@ -97,13 +97,13 @@ Resources:
 === missing UID metadata does not fail summary
 
 >>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: project "projects/test-pg-proj-[UNIQUE_NAME]" has no UID; cannot determine its workspace URL
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: project "projects/project-slug" has no UID; cannot determine its workspace URL
 
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -111,11 +111,11 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres branches:
     branch:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/project-slug/branches/main
       URL:  (URL unavailable)
   Postgres endpoints:
     endpoint:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      Name: projects/project-slug/branches/main/endpoints/readonly
       URL:  (URL unavailable)
   Postgres projects:
     project:
@@ -128,23 +128,23 @@ Resources:
 === JSON summary keeps the deployment ID when URL lookup fails
 
 >>> [CLI] bundle summary -o json
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
 
 json.resources.postgres_projects.project.display_name = "Workspace URL test";
-json.resources.postgres_projects.project.id = "projects/test-pg-proj-[UNIQUE_NAME]";
+json.resources.postgres_projects.project.id = "projects/project-slug";
 json.resources.postgres_projects.project.pg_version = 16;
-json.resources.postgres_projects.project.project_id = "test-pg-proj-[UNIQUE_NAME]";
+json.resources.postgres_projects.project.project_id = "project-slug";
 
 === one cached branch failure marks all branch resources
 
 >>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/test-pg-proj-[UNIQUE_NAME]/branches/main": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
 
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -152,11 +152,11 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres branches:
     branch:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/project-slug/branches/main
       URL:  (URL unavailable)
   Postgres endpoints:
     endpoint:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      Name: projects/project-slug/branches/main/endpoints/readonly
       URL:  (URL unavailable)
   Postgres projects:
     project:
@@ -169,23 +169,23 @@ Resources:
 === selected endpoint reports its branch failure
 
 >>> [CLI] bundle open endpoint
-Error: Cannot determine workspace URL for resources.postgres_endpoints.endpoint: resolve branch UID for "projects/test-pg-proj-[UNIQUE_NAME]/branches/main": Fault injected by test.
+Error: Cannot determine workspace URL for resources.postgres_endpoints.endpoint: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
 
 
 === unavailable metadata does not open a guessed URL
 
 >>> [CLI] bundle open project
-Error: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Error: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
 
 
 === a later command retries the metadata lookup
 
 >>> [CLI] bundle summary
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -193,11 +193,11 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres branches:
     branch:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/project-slug/branches/main
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
   Postgres endpoints:
     endpoint:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      Name: projects/project-slug/branches/main/endpoints/readonly
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
   Postgres projects:
     project:
@@ -214,15 +214,15 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 === summary bounds retryable metadata failures across projects
 
 >>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
 
-Warning: Cannot determine workspace URL for resources.postgres_projects.second_project: resolve project UID for "projects/test-pg-second-[UNIQUE_NAME]": failed in rate limiter: context deadline exceeded
+Warning: Cannot determine workspace URL for resources.postgres_projects.second_project: resolve project UID for "projects/second-project-slug": failed in rate limiter: context deadline exceeded
 
-Name: postgres-project-urls-[UNIQUE_NAME]
+Name: postgres-project-urls
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 Resources:
   Jobs:
     job:
@@ -230,11 +230,11 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
   Postgres branches:
     branch:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      Name: projects/project-slug/branches/main
       URL:  (URL unavailable)
   Postgres endpoints:
     endpoint:
-      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/readonly
+      Name: projects/project-slug/branches/main/endpoints/readonly
       URL:  (URL unavailable)
   Postgres projects:
     project:
@@ -261,6 +261,6 @@ This action will result in the deletion of the following Lakebase branches.
 All data stored in them will be permanently lost:
   delete resources.postgres_branches.branch
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
 
 Destroy: 5 deleted
