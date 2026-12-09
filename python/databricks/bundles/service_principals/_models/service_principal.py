@@ -40,7 +40,7 @@ class ServicePrincipal(Resource):
 
     application_id: VariableOrOptional[str] = None
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. To use a bundle-created principal in `run_as`, the deploying identity must have the Service Principal User role on it.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. The first deploy of a job that runs as a principal defined in the same bundle fails with 403 until the deploying identity has the Service Principal User role on it. Grant the role in the account console or through the account access-control rule-set API, then deploy again.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlement] = field(
@@ -78,7 +78,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     application_id: VariableOrOptional[str]
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. To use a bundle-created principal in `run_as`, the deploying identity must have the Service Principal User role on it.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. The first deploy of a job that runs as a principal defined in the same bundle fails with 403 until the deploying identity has the Service Principal User role on it. Grant the role in the account console or through the account access-control rule-set API, then deploy again.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]

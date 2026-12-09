@@ -216,7 +216,7 @@ func TestServicePrincipalUpdateChecksDisplayName(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, "new", remote.DisplayName)
 			} else {
-				require.EqualError(t, err, `the workspace kept the display name "old": identity-federated workspaces manage service principal display names at the account level; set display_name back to "old" or rename the principal at the account level`)
+				require.EqualError(t, err, `the workspace did not apply the requested display name "new": identity-federated workspaces manage service principal display names at the account level; set display_name back to "old" or rename the principal at the account level`)
 				require.Nil(t, remote)
 			}
 		})

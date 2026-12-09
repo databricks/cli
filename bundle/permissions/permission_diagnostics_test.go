@@ -262,6 +262,7 @@ func TestImmutablePrincipalPermissionError(t *testing.T) {
 	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
 	require.Len(t, diags, 1)
 	require.Equal(t, diag.Error, diags[0].Severity)
-	require.Equal(t, "top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled", diags[0].Summary)
+	require.Equal(t, "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled", diags[0].Summary)
+	require.Equal(t, "Use an existing service principal's application ID, or grant folder access outside the bundle.", diags[0].Detail)
 	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
 }

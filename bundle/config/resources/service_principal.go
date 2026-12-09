@@ -19,8 +19,10 @@ type ServicePrincipalConfig struct {
 	DisplayName string `json:"display_name"`
 
 	// Application ID of an Entra ID principal on Azure. Omit it to let the backend generate
-	// one. Changing it recreates the service principal. To use it in run_as, the deploying
-	// identity must have the Service Principal User role on it.
+	// one. Changing it recreates the service principal. The first deploy of a job that runs as
+	// a principal defined in the same bundle fails with 403 until the deploying identity has
+	// the Service Principal User role on it. Grant the role in the account console or through
+	// the account access-control rule-set API, then deploy again.
 	ApplicationId string `json:"application_id,omitempty"`
 
 	// Omit it to keep the backend default (active), which is the same as not managing it.

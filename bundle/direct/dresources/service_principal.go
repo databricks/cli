@@ -147,7 +147,7 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 		return nil, err
 	}
 	if remote.DisplayName != config.DisplayName {
-		return nil, fmt.Errorf("the workspace kept the display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", remote.DisplayName, remote.DisplayName)
+		return nil, fmt.Errorf("the workspace did not apply the requested display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", config.DisplayName, remote.DisplayName)
 	}
 	// Persist the generated application ID for later bundle references.
 	config.ApplicationId = remote.ApplicationId

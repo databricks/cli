@@ -131,7 +131,8 @@ func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics 
 		if _, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName); ok {
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
-				Summary:   "top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled",
+				Summary:   "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled",
+				Detail:    "Use an existing service principal's application ID, or grant folder access outside the bundle.",
 				Locations: []diag.Location{b.Config.GetLocation(fmt.Sprintf("permissions[%d]", i))},
 			})
 		}

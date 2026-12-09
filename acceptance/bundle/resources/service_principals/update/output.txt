@@ -73,7 +73,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
-Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace kept the display name "test-sp-[UNIQUE_NAME]": identity-federated workspaces manage service principal display names at the account level; set display_name back to "test-sp-[UNIQUE_NAME]" or rename the principal at the account level
+Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace did not apply the requested display name "test-sp-renamed-[UNIQUE_NAME]": identity-federated workspaces manage service principal display names at the account level; set display_name back to "test-sp-[UNIQUE_NAME]" or rename the principal at the account level
 
 Files: 1 uploaded, 0 deleted
 
