@@ -1,0 +1,4 @@
+{
+  "status": "OPERATION_STATUS_FAILED",
+  "error_message": "Status-only compatibility test: stopped before resource update"
+}

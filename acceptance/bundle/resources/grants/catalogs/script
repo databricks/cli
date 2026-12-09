@@ -15,7 +15,7 @@ update_file.py databricks.yml CREATE_SCHEMA USE_SCHEMA
 
 trace $CLI bundle plan -o json | nostamp | normalize_uc_payload.py created_at created_by updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag enable_predictive_optimization isolation_mode securable_type > out.plan2.json
 trace print_requests.py --get //permissions
-trace $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve
 trace print_requests.py //permissions > out.deploy2.requests.json
 
 trace $CLI grants get catalog catalog_grants_$UNIQUE_NAME | jq --sort-keys

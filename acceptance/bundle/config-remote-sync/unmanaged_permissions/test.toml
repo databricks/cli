@@ -1,4 +1,9 @@
 RecordRequests = false
-Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
+EnvMatrix.READPLAN = ["", "1"]
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "secret_permissions.yml", "secret_permissions.yml.backup", "plan.json"]
 
 Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

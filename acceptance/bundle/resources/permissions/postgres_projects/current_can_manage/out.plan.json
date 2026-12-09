@@ -18,7 +18,7 @@
           "label": "${resources.postgres_projects.foo.project_id}"
         }
       ],
-      "action": "create",
+      "action": "update",
       "new_state": {
         "value": {
           "object_id": "/database-[FOO_ID]",

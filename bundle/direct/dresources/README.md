@@ -68,23 +68,30 @@ If the backend also has its own ID that a rename keeps (a volume's `volume_id`),
 
 If a desired state describes no resource at all (e.g. an empty grants list), implement `IsEmptyState`. The planner omits such a node instead of planning a create, and apply drops its state entry instead of persisting one.
 
-The planner only consults it for nodes without a state entry: once state exists the node stays in the plan, so emptying it still plans an update, and the update is what removes the entry.
+The planner consults it for nodes without owned state. Once an operation succeeds, the managed node stays in the plan, so emptying it still plans an update, and the update is what removes the entry. A pending failed-adoption observation is not owned state: empty config leaves its grants alone.
 
-## Adopting existing resources: import_on_plan
+## Resources without creation: IDFromState and DoUpdate
 
-Set `import_on_plan: true` in the resource's lifecycle config when the first
-deployment should manage what already exists at its `IDFromState` ID. This is
-limited to resources such as grants that have `DoUpdate` but no `DoDelete` or
-`internal_id_field`: adoption must not delete and recreate an object the bundle
-did not create. The planner reads that ID after the ID fields resolve when there
-is no saved ID or a previous adoption is still pending. A missing remote resource
-plans a create. `IDFromState` alone does not opt a resource into adoption.
+Omit `DoCreate` for resources that update an existing object, such as grants and
+permissions. Implement `IDFromState` and `DoUpdate` instead. The first deployment
+plans an update, even when its parent must first be created. Apply derives the ID
+after resolving those dependencies and records state after the update succeeds.
 
-A new parent can leave its ID unresolved until apply, so its grants use an
-additive create. Renaming an existing parent also delays its ID, but preserves
-its grants. First or pending adoption during that rename is rejected at plan
-time: deploy the parent rename separately before adding or retrying the grants
-block. This keeps the remote read and revocation approval in the plan.
+When there is no saved ID or a previous adoption is still pending, and the ID
+fields resolve during planning without a created/recreated parent, the planner
+reads the existing resource and plans its actual differences. A literal parent
+ID does not make that parent exist yet.
+`IDFromState` on a resource that
+implements `DoCreate` does not opt it into adoption. Resources without `DoCreate`
+cannot implement `DoDelete` or configure `internal_id_field`: adoption must not
+delete and recreate an object the bundle did not create. A missing remote
+resource still plans an update.
+
+A new or renamed parent can leave its ID unresolved until apply. Its first
+grants update uses an explicit `"add_only": true` plan marker instead of adopting
+unobserved assignments. The same applies when the plan-time grants read returns
+not found. These updates add configured privileges without removing any remote
+principal or privilege, including privileges held by configured principals.
 
 Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
@@ -92,34 +99,64 @@ including for saved plans.
 
 Plan JSON marks adoption with `"adopt": true`, using the same terminology as
 user-facing output. It is a marker on an update, not a separate action. The
-internal lifecycle setting remains `import_on_plan`.
+adapter capability is the absence of `DoCreate`, not a separate lifecycle flag.
 
-The first deployment reconciles all grants with the configuration, revoking
+If deployment history requires a pre-update snapshot after a parent's creation,
+apply must read the actual resource before writing it. A failed read stops the
+update and retains the original error; the failed history operation records only
+status and error when no snapshot was obtained. That record is not a snapshot
+and does not permit the update to proceed. Without history, permissions and
+add-only grants do not need this extra read. Authoritative grants updates need
+an actual snapshot to calculate their changes. Secret-scope ACLs retain their
+own reconciliation reads. Missing grants snapshots are read at the engine's
+read-retry boundary, outside update retries, so a persistent read failure is not
+multiplied by write retries. These idempotent ACL writes also retry backend
+cancellation and HTTP/2 stream resets without repeating the snapshot read.
+
+Resolved adoption reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
-that only adds principals or privileges do not. A failed adoption records the
-remote snapshot read by the plan in deployment history, not the unapplied desired
-grants. The CLI state envelope marks that observation with `adoption_pending`;
-reading or recovering it does not take ownership. A nonempty retry resolves the
-ID and reads remote grants again, requiring fresh approval for any privilege
-loss. Empty grants leave pending assignments untouched, and removing the grants
-block detaches the pending snapshot without a backend write. A successful update,
-including matching state-only adoption, clears the marker and makes the grants
-managed.
+that only adds principals or privileges do not. An add-only first update can follow
+a parent rename in the same deploy without treating a late snapshot as revocation
+consent. After that write succeeds, grants remain pending adoption in both file
+state and deployment history. The saved config records the applied additions,
+not a complete remote snapshot. The next plan reads the assignments afresh and
+requires approval before revoking any privileges it has not previously adopted.
+Saved first updates require either a resolved adoption ID and
+snapshot or the explicit add-only marker; incompatible marker combinations and
+older unmarked updates are rejected before writes. References to pending-adoption IDs
+wait for apply unless the plan has resolved the adoption ID.
 
-Deployment history persists the `adoption_provenance` feature to the workspace
-after approval and before writable staging, including for matching state-only
-adoption. A failure to save or upload the fence stops history staging and resource
-writes. The feature is retained after adoption succeeds, and older CLIs without
-support refuse the target even when no pending entries remain. Existing unmarked
-snapshots retain their previous managed-state semantics; they are not inferred to
-be failed adoptions.
+A failed adoption records the
+actual pre-update snapshot in deployment history, not the unapplied desired
+grants. The CLI state envelope marks that observation `adoption_pending`: reading
+it from DMS, including through recovery, does not take ownership. Nonempty retries
+read fresh grants and renew any required revocation consent; repeated failures
+retain the freshest observation. Empty pending grants leave assignments alone,
+and removing the block detaches state only. A successful authoritative write or
+matching state-only adoption clears the marker, after which emptying managed
+grants revokes the recorded assignments. A successful add-only write retains it.
 
-Only grants currently opt in, enforced across all supported resources by
-`TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
-generic overwrite-approval policy. Enabling it for another resource requires
-defining that resource's overwrite and approval behavior and updating the scope
-test; adapter validation only checks the identity, update, and delete constraints.
+Targets persist and upload the `adoption_provenance` feature after approval and
+before writable staging when an add-only grants update can leave pending state.
+Deployment history also records it for other first updates, including those
+under newly created parents: they are not plan-time imports, but a failed update
+can still record an `adoption_pending` snapshot. Matching state-only adoption in
+history also enables this feature. A failure to save or upload the fence stops
+staging and resource writes. Fencing before staging protects recovery from
+older writers even if the update fails. The feature remains enabled after adoption
+succeeds, so older CLIs without support refuse the target even when no pending
+entries remain. Existing unmarked snapshots retain their previous managed-state
+semantics; they are not inferred to be pending adoptions.
+
+The registered grants, permissions, and secret-scope ACL adapters currently omit
+`DoCreate`, enforced across all supported resources by `TestResourcesWithoutCreate`.
+Approval validates that capability through the caller-owned adapter registry
+before state-only or automatic approval filtering. Only grants use the
+grants-revocation approval calculation; permissions and secret-scope ACLs keep
+their existing overwrite policy. Adding another update-only resource requires
+defining its overwrite and approval behavior and updating the scope test; adapter
+validation only checks the identity, update, and delete constraints.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 

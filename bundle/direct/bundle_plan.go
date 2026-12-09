@@ -43,8 +43,9 @@ func (b *DeploymentBundle) init(client *databricks.WorkspaceClient) error {
 }
 
 // ValidatePlanAgainstState rejects a saved plan that no longer matches the state it was built
-// against: its features, its lineage and its serial.
-func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.Plan) error {
+// against (features, lineage and serial), requests unsupported creation, or omits a required adoption snapshot.
+func (b *DeploymentBundle) ValidatePlanAgainstState(client *databricks.WorkspaceClient, plan *deployplan.Plan) error {
+	stateDB := &b.StateDB
 	stateDB.AssertOpenedForReadOrWrite()
 
 	// A plan is built against a set of state features, and the stamps it carries follow from
@@ -64,6 +65,49 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 	expected := stateDB.GetSerial()
 	if plan.Serial != expected {
 		return fmt.Errorf("plan serial %d does not match state serial %d; the state has been modified since the plan was created. Please run 'bundle plan' again", plan.Serial, expected)
+	}
+
+	// Older saved plans used create for grants and permissions. Reject them before
+	// applying any resources now that these types only support updates.
+	if err := b.init(client); err != nil {
+		return err
+	}
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.AddOnly && action.ActionType != deployplan.Create && action.ActionType != deployplan.Recreate && action.ActionType != deployplan.Update && action.ActionType != deployplan.UpdateWithID {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(action.ResourceKey)
+		if err != nil {
+			return fmt.Errorf("%s: %w", action.ResourceKey, err)
+		}
+		grants := adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
+		if entry.AddOnly && (!grants || action.ActionType != deployplan.Update || entry.Import || entry.StateOnly || entry.RemoteState != nil) {
+			return fmt.Errorf("cannot apply this plan: %s has an incompatible add_only grants update; rerun 'bundle plan'", action.ResourceKey)
+		}
+		if action.ActionType == deployplan.Create || action.ActionType == deployplan.Recreate {
+			if !adapter.HasDoCreate() {
+				return fmt.Errorf("cannot apply this plan: it was created by an older CLI version and requests %s for %s, which is now update-only; rerun 'bundle plan'", action.ActionType, action.ResourceKey)
+			}
+			continue
+		}
+		if !grants {
+			continue
+		}
+		recorded, _ := stateDB.GetResourceEntry(action.ResourceKey)
+		if recorded.ID != "" && !recorded.AdoptionPending {
+			if entry.AddOnly {
+				return fmt.Errorf("cannot apply this plan: %s already has managed grants but requests add_only; rerun 'bundle plan'", action.ResourceKey)
+			}
+			continue
+		}
+		if entry.Import && entry.ID != "" && entry.RemoteState != nil {
+			continue
+		}
+		if entry.AddOnly {
+			continue
+		}
+		return fmt.Errorf("cannot apply this plan: %s requires either an adoption ID and grants snapshot or an explicit add_only update; rerun 'bundle plan'", action.ResourceKey)
 	}
 
 	return nil
@@ -163,6 +207,16 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+	return b.calculatePlan(ctx, client, configRoot, false)
+}
+
+// CalculatePlanForConfigSync defers reads of unrecorded resource permissions so config sync can
+// report unreadable ACLs as skipped changes without blocking other fields. StateDB must be open for read.
+func (b *DeploymentBundle) CalculatePlanForConfigSync(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+	return b.calculatePlan(ctx, client, configRoot, true)
+}
+
+func (b *DeploymentBundle) calculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, deferUnmanagedPermissions bool) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
 	err := b.init(client)
@@ -278,6 +332,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			}
 		}
 
+		var newIDParent bool
+		if !adapter.HasDoCreate() {
+			newIDParent, err = b.hasNewIDParent(resourceKey, adapter)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+		}
+
 		if adapter.HasIDFromState() {
 			if err := b.recordRefTypes(resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
@@ -308,30 +371,20 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
 		// resource types without adoption support cannot resume them.
 		if !hasEntry || dbentry.ID == "" || dbentry.AdoptionPending {
-			entry.Action = deployplan.Create
-			if !adapter.ResourceConfig().ImportOnPlan {
+			if adapter.HasDoCreate() {
 				if dbentry.AdoptionPending {
 					logdiag.LogError(ctx, fmt.Errorf("%s: resource type does not support adoption", errorPrefix))
 					return false
 				}
+				entry.Action = deployplan.Create
 				return true
 			}
-			if hasUnresolvedIDField(adapter, sv) {
-				// A new parent can use an additive create. A rename retains existing grants,
-				// so adopting during it must not bypass the read and revocation approval.
-				for _, dependency := range entry.DependsOn {
-					parent, err := plan.ReadLockEntry(dependency.Node)
-					if err != nil {
-						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-						return false
-					}
-					renaming := parent != nil && parent.Action == deployplan.UpdateWithID
-					plan.ReadUnlockEntry(dependency.Node)
-					if renaming {
-						logdiag.LogError(ctx, fmt.Errorf("%s: cannot adopt while %s changes its ID; deploy the parent rename separately before adopting grants", errorPrefix, dependency.Node))
-						return false
-					}
-				}
+			entry.Action = deployplan.Update
+			if deferUnmanagedPermissions && (adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()) {
+				return true
+			}
+			if newIDParent || hasUnresolvedIDField(adapter, sv) {
+				entry.AddOnly = adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)
@@ -393,6 +446,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if entry.Import && remoteState == nil {
 			entry.Import = false
 			entry.ID = ""
+			entry.AddOnly = adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]()
 			return true
 		}
 
@@ -447,9 +501,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		if remoteState == nil {
-			// Even if local action is "recreate" which is higher than "create", we should still pick "create" here
-			// because we know remote does not exist.
-			action = deployplan.Create
+			// A missing object is created again. Resources without creation update
+			// their parent instead, preserving any planned change to its ID.
+			action = deployplan.GetHigherAction(deployplan.Update, getMaxAction(entry.Changes))
+			if adapter.HasDoCreate() {
+				action = deployplan.Create
+			}
 		} else {
 			action = getMaxAction(entry.Changes)
 		}
@@ -1112,16 +1169,63 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 		if err != nil {
 			return true
 		}
-		for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-			if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
-				return true
-			}
-			if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
-				return true
-			}
+		if isIDField(adapter, path) {
+			return true
 		}
 	}
 	return false
+}
+
+func isIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
+			return true
+		}
+		if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// hasNewIDParent detects ID fields referencing a parent planned for create or recreate.
+// An ID can resolve from the parent's config before it exists remotely, so inspect sv.Refs
+// before resolveReferences drops them and defer the adoption read until after creation.
+func (b *DeploymentBundle) hasNewIDParent(resourceKey string, adapter *dresources.Adapter) (bool, error) {
+	sv, ok := b.StateCache.Load(resourceKey)
+	if !ok {
+		return false, fmt.Errorf("internal error: no state cache entry found for %q", resourceKey)
+	}
+	for field, reference := range sv.Refs {
+		path, err := structpath.ParsePath(field)
+		if err != nil {
+			return false, err
+		}
+		if !isIDField(adapter, path) {
+			continue
+		}
+		ref, ok := dynvar.NewRef(dyn.V(reference))
+		if !ok {
+			continue
+		}
+		for _, target := range ref.References() {
+			path, err := structpath.ParsePath(target)
+			if err != nil {
+				return false, err
+			}
+			key, _ := splitResourcePath(path)
+			parent, err := b.Plan.ReadLockEntry(key)
+			if err != nil {
+				return false, err
+			}
+			newParent := parent != nil && (parent.Action == deployplan.Create || parent.Action == deployplan.Recreate)
+			b.Plan.ReadUnlockEntry(key)
+			if newParent {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // followsParentRename reports whether a change to a parent ID field (see isParentIDField) only
@@ -1432,8 +1536,19 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			if targetEntry.Import {
 				return targetEntry.ID, nil
 			}
-			id := b.StateDB.GetResourceID(targetResourceKey)
+			recorded, _ := b.StateDB.GetResourceEntry(targetResourceKey)
+			if recorded.AdoptionPending && targetEntry.ID == "" {
+				return nil, errDelayed
+			}
+			id := recorded.ID
 			if id == "" {
+				adapter, err := b.getAdapterForKey(targetResourceKey)
+				if err != nil {
+					return nil, err
+				}
+				if !adapter.HasDoCreate() {
+					return nil, errDelayed
+				}
 				return nil, errors.New("internal error: no db entry")
 			}
 			return id, nil

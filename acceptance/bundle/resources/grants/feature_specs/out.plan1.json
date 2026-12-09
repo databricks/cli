@@ -31,7 +31,8 @@
           "label": "${resources.feature_specs.my_feature_spec.id}"
         }
       ],
-      "action": "create",
+      "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "function",

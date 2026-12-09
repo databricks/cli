@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+resources:
+  postgres_projects:
+    foo:
+      project_id: recreated-project
+      display_name: Test Postgres Project
+      permissions:
+        - level: CAN_MANAGE
+          user_name: tester@databricks.com
+        - level: CAN_USE
+          user_name: viewer@example.com

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -502,4 +503,23 @@ func testTarget() forwardTarget {
 		authenticate: fakeAuth,
 		transport:    http.DefaultTransport,
 	}
+}
+
+// The CLI wraps the config's transport to rewrite 404s on retried API DELETEs; the forward
+// proxies app traffic, whose responses must reach the browser unchanged.
+func TestNewForwardTransportSkipsRetriedDeleteWrapper(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	cfg := &config.Config{
+		Host:          server.URL,
+		Token:         "token",
+		HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false }),
+	}
+	// The order MustWorkspaceClient wraps them in.
+	httptransport.RetryReads(cfg)
+
+	transport, err := newForwardTransport(cfg)
+	require.NoError(t, err)
+	assert.IsType(t, &http.Transport{}, transport)
 }

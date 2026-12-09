@@ -7,10 +7,7 @@
         "add": [
           "CREATE_TABLE"
         ],
-        "principal": "deco-test-user@databricks.com",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "deco-test-user@databricks.com"
       }
     ]
   }

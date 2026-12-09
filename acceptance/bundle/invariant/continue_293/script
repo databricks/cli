@@ -11,6 +11,7 @@ $CLI bundle deploy &> LOG.deploy
 cat LOG.deploy | contains.py '!panic:' '!internal error' > /dev/null
 
 # Verify no drift after current CLI deploy
+invariant_adopt_matching_grants
 invariant_verify_no_drift
 
 $CLI bundle plan 2>LOG.plan.err | contains.py '!panic:' '!internal error' 'Plan: 0 to add, 0 to change, 0 to delete' > LOG.plan

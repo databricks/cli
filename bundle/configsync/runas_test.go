@@ -104,11 +104,14 @@ func TestJobOwners(t *testing.T) {
 		{
 			name: "owner from the undeployed permissions",
 			plan: map[string]*deployplan.PlanEntry{
-				jobKey:                  job,
-				jobKey + ".permissions": {Action: deployplan.Create},
+				jobKey: job,
+				jobKey + ".permissions": {
+					Action:      deployplan.Update,
+					Import:      true,
+					RemoteState: &dresources.PermissionsState{EmbeddedSlice: acl},
+				},
 			},
-			remote: map[string][]dresources.StatePermission{jobKey: acl},
-			want:   map[string]string{jobKey: testSPID},
+			want: map[string]string{jobKey: testSPID},
 		},
 		{
 			name:   "creator when the ACL has no owner",

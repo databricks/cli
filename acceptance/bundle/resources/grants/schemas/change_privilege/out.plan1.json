@@ -18,7 +18,8 @@
           "label": "${resources.schemas.grants_schema.id}"
         }
       ],
-      "action": "create",
+      "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "schema",

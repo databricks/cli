@@ -23,21 +23,192 @@ import (
 )
 
 func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
-	db := &dstate.DeploymentState{}
+	deployment := &DeploymentBundle{}
+	db := &deployment.StateDB
 	data := dstate.NewDatabase("lineage", 3)
 	data.Features = map[string]struct{}{dstate.FeatureDeploymentHistoryShadow: {}}
 	db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
 	plan := &deployplan.Plan{Lineage: "lineage", Serial: 3, Features: db.StateFeatures()}
-	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	require.NoError(test, deployment.ValidatePlanAgainstState(nil, plan))
 	db.EnableAdoptionProvenance()
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "different set of state features")
+	assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "different set of state features")
 	plan.Features = db.StateFeatures()
-	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	require.NoError(test, deployment.ValidatePlanAgainstState(nil, plan))
 	plan.Lineage = "older-lineage"
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan lineage")
+	assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "plan lineage")
 	plan.Lineage = "lineage"
 	plan.Serial = 2
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
+	assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "plan serial 2 does not match state serial 3")
+}
+
+func TestSavedGrantsAdoptionRequiresSnapshot(test *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		recorded     dstate.ResourceEntry
+		parentAction deployplan.ActionType
+		imported     bool
+		snapshot     bool
+		addOnly      bool
+		stateOnly    bool
+		wantError    string
+	}{
+		{
+			name:         "untracked grants cannot follow a rename without consent",
+			parentAction: deployplan.UpdateWithID,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+		},
+		{
+			name:         "pending grants cannot follow a rename without consent",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.UpdateWithID,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+		},
+		{
+			name:         "a snapshot without the adoption marker cannot bypass consent",
+			parentAction: deployplan.Skip,
+			snapshot:     true,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+		},
+		{
+			name:         "resolved adoption retains its snapshot and consent",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.Skip,
+			imported:     true,
+			snapshot:     true,
+		},
+		{
+			name:         "new parent defers its grants",
+			parentAction: deployplan.Create,
+			addOnly:      true,
+		},
+		{
+			name:         "recreated parent defers pending grants",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old", AdoptionPending: true},
+			parentAction: deployplan.Recreate,
+			addOnly:      true,
+		},
+		{
+			name:         "new parent still requires an explicit additive mode",
+			parentAction: deployplan.Create,
+			wantError:    "requires either an adoption ID and grants snapshot or an explicit add_only update",
+		},
+		{
+			name:         "untracked grants follow a rename additively",
+			parentAction: deployplan.UpdateWithID,
+			addOnly:      true,
+		},
+		{
+			name:         "plan-time not found defers additively",
+			parentAction: deployplan.Skip,
+			addOnly:      true,
+		},
+		{
+			name:      "additive updates cannot claim an import",
+			addOnly:   true,
+			imported:  true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "additive updates cannot contain a plan-time snapshot",
+			addOnly:   true,
+			snapshot:  true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "additive updates cannot claim state-only adoption",
+			addOnly:   true,
+			stateOnly: true,
+			wantError: "incompatible add_only grants update",
+		},
+		{
+			name:      "managed grants cannot request add-only",
+			recorded:  dstate.ResourceEntry{ID: "schema/main.old"},
+			addOnly:   true,
+			wantError: "already has managed grants but requests add_only",
+		},
+		{
+			name:         "managed grants retain ownership through a rename",
+			recorded:     dstate.ResourceEntry{ID: "schema/main.old"},
+			parentAction: deployplan.UpdateWithID,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			const parentKey = "resources.schemas.foo"
+			const grantsKey = parentKey + ".grants"
+			data := dstate.NewDatabase("test", 0)
+			data.State[grantsKey] = testCase.recorded
+			deployment := &DeploymentBundle{}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), data)
+			plan := deployplan.NewPlanDirect()
+			plan.Lineage = "test"
+			plan.Plan[parentKey] = &deployplan.PlanEntry{Action: testCase.parentAction}
+			plan.Plan[grantsKey] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				Import:    testCase.imported,
+				AddOnly:   testCase.addOnly,
+				StateOnly: testCase.stateOnly,
+			}
+			if testCase.snapshot {
+				plan.Plan[grantsKey].ID = "schema/main.old"
+				plan.Plan[grantsKey].RemoteState = &dresources.GrantsState{}
+			}
+			err := deployment.ValidatePlanAgainstState(nil, plan)
+			if testCase.wantError != "" {
+				assert.ErrorContains(test, err, testCase.wantError)
+				assert.ErrorContains(test, err, "rerun 'bundle plan'")
+			} else {
+				assert.NoError(test, err)
+			}
+		})
+	}
+}
+
+func TestSavedAddOnlyRejectsOtherResourcesAndActions(test *testing.T) {
+	for _, testCase := range []struct {
+		name        string
+		resourceKey string
+		action      deployplan.ActionType
+	}{
+		{
+			name:        "permissions",
+			resourceKey: "resources.jobs.foo.permissions",
+			action:      deployplan.Update,
+		},
+		{
+			name:        "secret ACLs",
+			resourceKey: "resources.secret_scopes.foo.permissions",
+			action:      deployplan.Update,
+		},
+		{
+			name:        "create",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Create,
+		},
+		{
+			name:        "skip",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Skip,
+		},
+		{
+			name:        "delete",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.Delete,
+		},
+		{
+			name:        "update with ID",
+			resourceKey: "resources.schemas.foo.grants",
+			action:      deployplan.UpdateWithID,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			deployment := &DeploymentBundle{}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), dstate.NewDatabase("test", 0))
+			plan := deployplan.NewPlanDirect()
+			plan.Lineage = "test"
+			plan.Plan[testCase.resourceKey] = &deployplan.PlanEntry{Action: testCase.action, AddOnly: true}
+			assert.ErrorContains(test, deployment.ValidatePlanAgainstState(nil, plan), "incompatible add_only grants update")
+		})
+	}
 }
 
 func TestDynPathToStructPath(t *testing.T) {
@@ -637,6 +808,73 @@ func TestShouldSkipBackendDefault_MapDriftUsesBracketKeys(t *testing.T) {
 }
 
 const jobRunKey = "resources.job_runs.my_run"
+
+func TestLookupReferencePreDeployDelaysNewPermissionsID(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	const resourceKey = "resources.jobs.job.permissions"
+	plan := deployplan.NewPlanDirect()
+	plan.Plan[resourceKey] = &deployplan.PlanEntry{Action: deployplan.Update}
+	b := &DeploymentBundle{
+		Adapters: adapters,
+		Plan:     plan,
+	}
+	b.StateDB.OpenWithData("state.json", dstate.NewDatabase("test", 0))
+
+	value, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
+	assert.Nil(t, value)
+	assert.ErrorIs(t, err, errDelayed)
+}
+
+func TestLookupReferencePreDeployPendingAdoptionID(test *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		pending   bool
+		plannedID string
+		wantID    string
+	}{
+		{
+			name:   "managed identity remains available",
+			wantID: "schema/main.old",
+		},
+		{
+			name:    "pending identity waits for its recreated parent",
+			pending: true,
+		},
+		{
+			name:      "pending identity uses its resolved adoption plan",
+			pending:   true,
+			plannedID: "schema/main.resolved",
+			wantID:    "schema/main.resolved",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			const resourceKey = "resources.schemas.foo.grants"
+			data := dstate.NewDatabase("test", 0)
+			data.State[resourceKey] = dstate.ResourceEntry{
+				ID:              "schema/main.old",
+				AdoptionPending: testCase.pending,
+			}
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[resourceKey] = &deployplan.PlanEntry{
+				Action: deployplan.Update,
+				ID:     testCase.plannedID,
+				Import: testCase.plannedID != "",
+			}
+			deployment := &DeploymentBundle{Plan: plan}
+			deployment.StateDB.OpenWithData(filepath.Join(test.TempDir(), "state.json"), data)
+
+			value, err := deployment.LookupReferencePreDeploy(test.Context(), structpath.MustParsePath(resourceKey+".id"))
+			if testCase.wantID == "" {
+				assert.Nil(test, value)
+				assert.ErrorIs(test, err, errDelayed)
+			} else {
+				require.NoError(test, err)
+				assert.Equal(test, testCase.wantID, value)
+			}
+		})
+	}
+}
 
 // The plan skips only a run that reached the required SUCCESS, so a reference
 // served from the remote state cache reads a finished run.

@@ -19,7 +19,8 @@
           "label": "${resources.mcp_services.my_mcp_service.id}"
         }
       ],
-      "action": "create",
+      "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "mcp_service",

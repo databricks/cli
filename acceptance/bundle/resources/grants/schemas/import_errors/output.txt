@@ -3,7 +3,7 @@
 Bundle "grants-import-errors-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === An unexpected read failure must fail planning and deployment
@@ -35,9 +35,11 @@ Files: 1 uploaded, 0 deleted
 >>> print_state.py
 null
 
-=== A missing remote resource still plans a create
+=== Seed extra privileges and an extra principal before the first update
 
->>> [CLI] bundle plan -o json
+=== A missing remote resource plans an explicitly additive update
+
+>>> plan_filter.py resources.schemas.grants_schema.grants
 {
   "depends_on": [
     {
@@ -45,7 +47,8 @@ null
       "label": "${resources.schemas.grants_schema.id}"
     }
   ],
-  "action": "create",
+  "action": "update",
+  "add_only": true,
   "new_state": {
     "value": {
       "securable_type": "schema",
@@ -90,15 +93,35 @@ null
     }
   },
   "changes": {
-    "": {
+    "[principal='deco-test-user@databricks.com']": {
       "action": "update",
+      "old": {
+        "principal": "deco-test-user@databricks.com",
+        "privileges": [
+          "MANAGE",
+          "USE_SCHEMA"
+        ]
+      },
+      "remote": {
+        "principal": "deco-test-user@databricks.com",
+        "privileges": [
+          "MANAGE",
+          "USE_SCHEMA"
+        ]
+      }
+    },
+    "[principal='[USERNAME]'].privileges": {
+      "action": "update",
+      "old": [
+        "CREATE_TABLE",
+        "MANAGE"
+      ],
       "new": [
-        {
-          "principal": "[USERNAME]",
-          "privileges": [
-            "USE_SCHEMA"
-          ]
-        }
+        "USE_SCHEMA"
+      ],
+      "remote": [
+        "CREATE_TABLE",
+        "MANAGE"
       ]
     }
   }
@@ -113,6 +136,145 @@ null
   "method": "GET",
   "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_errors_[UNIQUE_NAME]"
 }
+
+=== A failed additive grants fence upload stops before permissions or history writes
+
+>>> fault.py POST /api/2.0/workspace-files/import-file/**resources.json 400 0 1
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default/files...
+Error: Fault injected by test. (400 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Fgrants-import-errors-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fresources.json?overwrite=true
+HTTP Status: 400 Bad Request
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 4 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+=== A successful late snapshot cannot authorize unplanned revocations
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 7 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.schema_grants_import_errors_[UNIQUE_NAME]",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_SCHEMA"
+        ],
+        "principal": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> [CLI] grants get schema main.schema_grants_import_errors_[UNIQUE_NAME]
+[
+  {
+    "principal": "deco-test-user@databricks.com",
+    "privileges": [
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  },
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "CREATE_TABLE",
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+update schemas.grants_schema.grants
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== The next deployment requires consent for previously unseen assignments
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
+Error: the deployment requires revoking existing grants, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 2 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+true
+
+>>> print_state.py --no-dms
+true
+
+>>> [CLI] grants get schema main.schema_grants_import_errors_[UNIQUE_NAME]
+[
+  {
+    "principal": "deco-test-user@databricks.com",
+    "privileges": [
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  },
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "CREATE_TABLE",
+      "MANAGE",
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+=== Explicit approval adopts assignments after a missing planning read
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-errors-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+    revoke MANAGE from deco-test-user@databricks.com
+    revoke USE_SCHEMA from deco-test-user@databricks.com
+    revoke CREATE_TABLE from [USERNAME]
+    revoke MANAGE from [USERNAME]
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_state.py
+true
+
+>>> [CLI] grants get schema main.schema_grants_import_errors_[UNIQUE_NAME]
+[
+  {
+    "principal": "[USERNAME]",
+    "privileges": [
+      "USE_SCHEMA"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

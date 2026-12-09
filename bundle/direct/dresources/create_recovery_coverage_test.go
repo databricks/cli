@@ -185,6 +185,11 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 			client, transport := newFaultClient(t)
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
+			if !adapter.HasDoCreate() {
+				assert.True(t, adapter.HasIDFromState())
+				assert.True(t, adapter.HasDoUpdate())
+				return
+			}
 			state := prepareTestState(t, resourceType, adapter, client)
 			transport.arm(-1, false)
 			_, _, err = adapter.DoCreate(ctx, state)

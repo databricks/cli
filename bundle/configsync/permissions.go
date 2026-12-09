@@ -30,6 +30,13 @@ const permissionsReadLimit = 10
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
 func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) error {
 	for resourceKey, entry := range plan.Plan {
+		if permissions, ok := entry.RemoteState.(*dresources.PermissionsState); entry.Import && ok {
+			parentKey := strings.TrimSuffix(resourceKey, ".permissions")
+			if err := addUndeployedPermissionsChanges(changes, b, parentKey, permissions.EmbeddedSlice); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := addDeclaredPermissionsChanges(changes, b, resourceKey, entry, true); err != nil {
 			return err
 		}
@@ -37,13 +44,12 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 
 	currentUser := currentUserName(b)
 	for resourceKey, permissions := range remote {
-		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action == deployplan.Create {
+		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action != deployplan.Delete {
 			if err := addUndeployedPermissionsChanges(changes, b, resourceKey, permissions); err != nil {
 				return err
 			}
 			continue
 		}
-
 		permissions = withoutCurrentUserDefaults(slices.Clone(permissions), currentUser, config.GetResourceTypeFromKey(resourceKey))
 		if len(permissions) == 0 {
 			continue
@@ -109,8 +115,7 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 
 // addUndeployedPermissionsChanges compares the remote ACL of a deployed resource with the
 // permissions its config declares but that were never deployed, e.g. after an import was saved.
-// The plan creates those without reading the ACL, and creating them replaces it, so a grant made
-// since would be dropped by the next deploy.
+// Their first update replaces the ACL, so a grant made since would be dropped by the next deploy.
 func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) error {
 	permissionsKey := resourceKey + ".permissions"
 	sv, ok := b.DeploymentBundle.StateCache.Load(permissionsKey)
@@ -181,14 +186,25 @@ func readRemotePermissions(ctx context.Context, b *bundle.Bundle, plan *deploypl
 
 	for resourceKey, adapter := range unreadPermissionsAdapters(b, plan) {
 		g.Go(func() error {
-			permissions, err := readPermissions(ctx, b, adapter, resourceKey)
+			var permissions []dresources.StatePermission
+			var err error
+			secretAcls := adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]()
+			if secretAcls {
+				_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+					return adapter.DoRead(ctx, b.DeploymentBundle.StateDB.GetResourceID(resourceKey))
+				})
+			} else {
+				permissions, err = readPermissions(ctx, b, adapter, resourceKey)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
 				skipped = append(skipped, permissionsReadSkip(resourceKey, err))
 				return nil
 			}
-			result[resourceKey] = permissions
+			if !secretAcls {
+				result[resourceKey] = permissions
+			}
 			return nil
 		})
 	}
@@ -209,7 +225,7 @@ func permissionsReadSkip(resourceKey string, err error) SkippedChange {
 }
 
 // unreadPermissionsAdapters returns the permissions adapter of every deployed resource whose
-// config declares no permissions, or declares permissions that were never deployed. A state-only
+// ACL the plan has not read, including declared permissions never recorded in state. A state-only
 // permissions entry is deleted on the next deploy without changing the ACL, so it does not count.
 func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[string]*dresources.Adapter {
 	result := make(map[string]*dresources.Adapter)
@@ -218,11 +234,20 @@ func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[stri
 			continue
 		}
 		permissionsKey := resourceKey + ".permissions"
-		if permissions := plan.Plan[permissionsKey]; permissions != nil && permissions.Action != deployplan.Delete && permissions.Action != deployplan.Create {
-			continue
+		permissions := plan.Plan[permissionsKey]
+		if permissions != nil && permissions.Action != deployplan.Delete {
+			if permissions.Action != deployplan.Update || permissions.Import || permissions.RemoteState != nil {
+				continue
+			}
+			if state, managed := b.DeploymentBundle.StateDB.GetResourceEntry(permissionsKey); managed && state.ID != "" && !state.AdoptionPending {
+				continue
+			}
 		}
 		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(permissionsKey)]
-		if adapter != nil && adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() {
+		if adapter == nil {
+			continue
+		}
+		if adapter.RemoteType() == reflect.TypeFor[*dresources.PermissionsState]() || (adapter.RemoteType() == reflect.TypeFor[*dresources.SecretScopeAclsState]() && permissions != nil && permissions.Action == deployplan.Update) {
 			result[resourceKey] = adapter
 		}
 	}

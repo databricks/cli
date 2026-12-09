@@ -123,9 +123,9 @@ No changes detected.
 === Plan after sync
 
 >>> [CLI] bundle plan
-create jobs.transferred_owner.permissions
+update jobs.transferred_owner.permissions
 
-Plan: 1 to add, 0 to change, 0 to delete, 8 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 8 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -430,6 +430,19 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	return Response{Body: version}
 }
 
+func (s *FakeWorkspace) GetVersion(deploymentID, versionID string) Response {
+	defer s.LockUnlock()()
+	deployment, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	version, ok := deployment.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+	return Response{Body: *version}
+}
+
 func (s *FakeWorkspace) CompleteVersion(req Request, deploymentID, versionID string) Response {
 	var completeReq bundledeployments.CompleteVersionRequest
 	if err := json.Unmarshal(req.Body, &completeReq); err != nil {
@@ -500,6 +513,9 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 	if err := json.Unmarshal(body, &op); err != nil {
 		return dmsOperationUpdate{}, Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}, false
 	}
+	if sequence, sent := raw["sequence_id"]; !sent || bytes.Equal(sequence, []byte("null")) {
+		return dmsOperationUpdate{}, dmsInvalidArgument("sequence_id is required"), false
+	}
 
 	if updateMask == "" {
 		return dmsOperationUpdate{}, dmsInvalidArgument("update_mask is required"), false
@@ -512,7 +528,7 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 		}
 		// state is the exception: masked with no value is how the service is told the resource
 		// is gone, which is what stops it being listed.
-		if _, sent := raw[path]; !sent && path != "state" {
+		if value, sent := raw[path]; (!sent || bytes.Equal(value, []byte("null"))) && path != "state" {
 			// An empty value is how a field is cleared, so the field has to be there to say so.
 			return dmsOperationUpdate{}, dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask (an empty value clears it)"), false
 		}
@@ -534,8 +550,8 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 
 	// The service counts only a state it was given as recording one, so these ask whether a
 	// value arrived rather than whether the mask names the field.
-	_, stateSent := raw["state"]
-	recordsState := update["state"] && stateSent
+	state, stateSent := raw["state"]
+	recordsState := update["state"] && stateSent && !bytes.Equal(state, []byte("null"))
 
 	// A resource_id can be written but not cleared, and only alongside the state it belongs to.
 	if update["resource_id"] {
@@ -551,7 +567,14 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 }
 
 // checkOperationUpdate validates u against the operation it updates, without changing it.
-func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationUpdate) (Response, bool) {
+func (d *DmsDeployment) checkOperationUpdate(versionID string, existing *bundledeployments.Operation, u dmsOperationUpdate) (Response, bool) {
+	version, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID), false
+	}
+	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return dmsInvalidArgument("version must be IN_PROGRESS to update operations"), false
+	}
 	if u.op.SequenceId != existing.SequenceId {
 		return dmsAborted("sequence_id is outdated; the operation is at " + strconv.FormatInt(existing.SequenceId, 10)), false
 	}
@@ -648,7 +671,7 @@ func (s *FakeWorkspace) UpdateOperation(req Request, deploymentID, versionID, re
 	if !ok {
 		return dmsNotFound("operation " + opName)
 	}
-	if resp, ok := checkOperationUpdate(existing, u); !ok {
+	if resp, ok := d.checkOperationUpdate(versionID, existing, u); !ok {
 		return resp
 	}
 	d.applyOperationUpdate(deploymentID, versionID, resourceKey, existing, u)
@@ -710,7 +733,7 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 		if !ok {
 			return dmsNotFound("operation " + u.op.Name)
 		}
-		if resp, ok := checkOperationUpdate(existing[i], u); !ok {
+		if resp, ok := d.checkOperationUpdate(versionID, existing[i], u); !ok {
 			return resp
 		}
 	}
@@ -777,13 +800,15 @@ func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response 
 		return strings.Compare(a.ResourceKey, b.ResourceKey)
 	})
 
-	response := bundledeployments.ListOperationsResponse{
-		Operations: make([]bundledeployments.Operation, len(ops)),
-	}
+	bodies := make([]map[string]any, len(ops))
 	for i, op := range ops {
-		response.Operations[i] = *op
+		body, err := operationBody(op)
+		if err != nil {
+			return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
+		}
+		bodies[i] = body
 	}
-	return Response{Body: response}
+	return Response{Body: map[string]any{"operations": bodies}}
 }
 
 // leavesLiveResource reports whether a failed operation of this type leaves a resource behind

@@ -51,7 +51,7 @@ const FeatureDeploymentHistory = "deployment_history"
 // Resource state stays in resources.json; recording errors only warn.
 const FeatureDeploymentHistoryShadow = "deployment_history_shadow"
 
-// FeatureAdoptionProvenance distinguishes observed recovery state from successfully adopted state.
+// FeatureAdoptionProvenance distinguishes provisional state from fully adopted state.
 const FeatureAdoptionProvenance = "adoption_provenance"
 
 // featuresDocURL explains the state-features mechanism in the error shown when this CLI refuses a
@@ -289,8 +289,8 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 		return
 	}
 
-	// Re-state the last observed resource when available. An empty resourceID means there is
-	// nothing left: a create that never landed, or a recreate whose delete already went through.
+	// Preserve the actual snapshot when available. Without one, the failure update omits
+	// both state and resource_id, leaving the service's resource projection untouched.
 	entry, hasEntry := db.GetResourceEntry(resourceKey)
 	if adoptedState != nil && (resourceID == "" || entry.AdoptionPending) {
 		entry = *adoptedState
@@ -325,7 +325,7 @@ func NewDatabase(lineage string, serial int) Database {
 }
 
 // SaveState records the resource's state after an operation was applied to it.
-func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry, adoptionPending bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -339,9 +339,10 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		return err
 	}
 	entry := ResourceEntry{
-		ID:        newID,
-		State:     json.RawMessage(jsonMessage),
-		DependsOn: dependsOn,
+		ID:              newID,
+		State:           json.RawMessage(jsonMessage),
+		DependsOn:       dependsOn,
+		AdoptionPending: adoptionPending,
 	}
 
 	switch db.mode {
@@ -355,7 +356,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, AdoptionPending: adoptionPending})
 			if err != nil {
 				return err
 			}
@@ -370,7 +371,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		}
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, AdoptionPending: adoptionPending})
 			if err != nil {
 				return err
 			}
@@ -471,11 +472,8 @@ func (db *DeploymentState) StateFeatures() map[string]struct{} {
 	return maps.Clone(db.Data.Features)
 }
 
-// EnableAdoptionProvenance fences older history writers before an approved adoption is staged.
+// EnableAdoptionProvenance fences older writers before provisional state can be staged.
 func (db *DeploymentState) EnableAdoptionProvenance() {
-	if !db.RecordsHistory() {
-		return
-	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.Data.Features == nil {
@@ -1004,7 +1002,7 @@ func (db *DeploymentState) setupWal() error {
 		}
 		walHead.Features[FeatureDeploymentHistoryShadow] = struct{}{}
 	case WritingFile:
-		walHead.Features = map[string]struct{}{}
+		delete(walHead.Features, FeatureDeploymentHistoryShadow)
 	default:
 		// Other modes preserve the existing markers.
 	}

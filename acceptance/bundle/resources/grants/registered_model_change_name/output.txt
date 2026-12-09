@@ -5,10 +5,10 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created registered_models.model1
-Created registered_models.model1.grants
 Created schemas.schema1
+Updated registered_models.model1.grants
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //unity-catalog
 {
@@ -37,10 +37,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "add": [
           "APPLY_TAG"
         ],
-        "principal": "deco-test-user@databricks.com",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "deco-test-user@databricks.com"
       }
     ]
   }
@@ -48,6 +45,10 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> read_state.py registered_models model1.grants id
 registered_models model1.grants id='function/main.test-schema-[UNIQUE_NAME].mymodel'
+
+=== Finish grants adoption before renaming the parent
+
+>>> [CLI] bundle deploy --auto-approve -qq
 
 === Rename the model: its ID changes, and so does the ID of its grants
 

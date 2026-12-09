@@ -1,0 +1,13 @@
+bundle:
+  name: dms-update-without-create-$UNIQUE_NAME
+
+experimental:
+  deployment_history: true
+
+resources:
+  jobs:
+    job:
+      name: job_$UNIQUE_NAME
+      permissions:
+        - level: CAN_VIEW
+          user_name: viewer@example.test

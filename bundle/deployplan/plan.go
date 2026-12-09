@@ -134,7 +134,8 @@ type PlanEntry struct {
 	// Import marks an update adopting the resource at its IDFromState ID when state has
 	// no entry or only a pending observation from a failed adoption. A matching resource
 	// uses a state-only update so apply records its adoption without a backend call.
-	Import bool `json:"adopt,omitempty"`
+	Import  bool `json:"adopt,omitempty"`
+	AddOnly bool `json:"add_only,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
 	// an older CLI whose create step failed after the delete). Applying such an entry only

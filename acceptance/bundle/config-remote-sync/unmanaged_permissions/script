@@ -10,6 +10,7 @@ trap cleanup EXIT
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 pipeline_id="$(read_id.py my_pipeline)"
+scope_name="$(read_id.py my_scope)"
 
 title "Add permissions remotely to resources that declare none"
 # The current user's owner entry is managed by deploy, so it must not be written to the config.
@@ -41,6 +42,48 @@ rm databricks.yml.backup
 title "Sync again: the permissions are now in the config"
 $CLI bundle config-remote-sync
 
+title "Unreadable first permissions do not block syncing other fields"
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated remotely"
+EOF
+fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 3 PERMISSION_DENIED
+trace musterr $CLI bundle plan 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Unreadable first secret ACLs do not block syncing other fields"
+trace $CLI bundle deployment unbind my_scope
+trace $CLI bundle deployment bind my_scope "$scope_name" --auto-approve
+trace print_state.py --no-dms | jq '.state["resources.secret_scopes.my_scope.permissions"]'
+envsubst < with_secret_permissions.yml.tmpl > secret_permissions.yml
+$CLI secrets put-acl "$scope_name" users WRITE
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated while secret ACL unreadable"
+EOF
+fault.py "GET /api/2.0/secrets/acls/list" 403 0 3 PERMISSION_DENIED
+trace musterr $CLI bundle plan 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
+trace musterr $CLI bundle deploy --auto-approve 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
+cp secret_permissions.yml secret_permissions.yml.backup
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+
+title "Other secret ACL read errors are also reported as skipped"
+edit_resource.py jobs "$job_id" <<'EOF'
+r["description"] = "updated while secret ACL read fails"
+EOF
+fault.py "GET /api/2.0/secrets/acls/list" 400 0 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+
+title "Successful secret ACL reads do not invent YAML synchronization"
+trace $CLI bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py secret_permissions.yml.backup secret_permissions.yml
+trace $CLI secrets list-acls "$scope_name" -o json | jq '[.[] | {principal, permission}]'
+rm secret_permissions.yml.backup
+
 title "Grant access remotely before the saved permissions are deployed"
 $CLI permissions set pipelines $pipeline_id --json '{"access_control_list":[
   {"permission_level":"IS_OWNER","user_name":"owner@example.com"},
@@ -57,8 +100,19 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Deploy keeps the remote owner and grant"
-$CLI bundle deploy
+title "Unreadable pending permissions are skipped by configuration synchronization"
+update_file.py databricks.yml 'level: CAN_MANAGE_RUN' 'level: CAN_MANAGE'
+$CLI bundle plan -o json > plan.json
+trace fault.py "PUT /api/2.0/permissions/jobs/$job_id" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update resources.jobs.my_job.permissions" "!Failed to record deployment history" > LOG.pending_deploy
+if [[ -n "$DMS" ]]; then
+  print_state.py | jq -e '.state["resources.jobs.my_job.permissions"].adoption_pending == true' > LOG.pending_permissions
+fi
+trace fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle config-remote-sync -o json | jq '{status, changes, skippedChanges}'
+
+title "Retrying permissions keeps the remote owner and grant"
+$CLI bundle deploy --auto-approve > LOG.retry_deploy 2>&1
 trace $CLI permissions get pipelines $pipeline_id | jq -c '[.access_control_list[] | {user_name, group_name, level: .all_permissions[0].permission_level}]'
 
 title "Change a level, add and remove principals remotely"
@@ -79,3 +133,11 @@ rm databricks.yml.backup
 title "Deploy and sync again"
 $CLI bundle deploy
 $CLI bundle config-remote-sync
+
+title "Managed permissions and resource read errors still fail sync"
+fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job.permissions" "Fault injected by test."
+fault.py "GET /api/2.0/secrets/acls/list" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.secret_scopes.my_scope.permissions" "Fault injected by test."
+fault.py "GET /api/2.2/jobs/get" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle config-remote-sync 2>&1 | contains.py "cannot plan resources.jobs.my_job" "Fault injected by test."

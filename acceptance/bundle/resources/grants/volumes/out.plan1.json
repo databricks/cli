@@ -35,7 +35,8 @@
           "label": "${resources.volumes.grants_volume.id}"
         }
       ],
-      "action": "create",
+      "action": "update",
+      "add_only": true,
       "new_state": {
         "value": {
           "securable_type": "volume",

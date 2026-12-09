@@ -15,6 +15,10 @@ trace $CLI bundle deploy
 trace print_requests.py //unity-catalog
 trace read_state.py volumes volume1.grants id
 
+title "Finish grants adoption before renaming the parent"
+trace $CLI bundle deploy --auto-approve -qq
+print_requests.py //unity-catalog > /dev/null
+
 title "Rename the volume: its ID changes, and so does the ID of its grants"
 trace update_file.py databricks.yml myvolume myvolume_renamed
 trace $CLI bundle plan --output json | jq '.plan["resources.volumes.volume1.grants"].changes'

@@ -107,45 +107,48 @@ trace $CLI bundle plan -o json > plan.json
 trace $CLI bundle deploy $(readplanarg plan.json)
 trace $CLI bundle plan
 
-title "Detach grants before testing first adoption during a rename"
+title "Stop managing grants before renaming an existing parent"
 envsubst < schema_only.yml.tmpl > databricks.yml
 trace $CLI bundle deploy
+envsubst < update_differ.json > update.rendered.json
+$CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.rendered.json > LOG.seed_rename
+envsubst < with_grants_differ.yml.tmpl > databricks.yml
+update_file.py databricks.yml "$SCHEMA_NAME" "${SCHEMA_NAME}_renamed"
+$CLI bundle plan -o json > plan.json
 print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.rename_setup
 
-title "First adoption cannot skip consent while the parent is renamed"
-envsubst < with_grants_differ.yml.tmpl > databricks.yml
-trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
-trace musterr $CLI bundle plan
-trace musterr $CLI bundle deploy --auto-approve
-trace print_requests.py --dms //unity-catalog //api/2.0/bundle
+title "Reject old unresolved grants updates before any writes"
+jq 'del(.plan["resources.schemas.grants_schema.grants"].add_only)' plan.json > legacy-plan.json
+trace musterr $CLI bundle deploy --auto-approve --plan legacy-plan.json
+trace print_requests.py --dms //unity-catalog //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
-title "Deploy the parent rename separately, without taking ownership of grants"
-envsubst < schema_only.yml.tmpl > databricks.yml
-trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
-trace $CLI bundle deploy
-SCHEMA_FULL_NAME=main.schema_grants_import_renamed_$UNIQUE_NAME
-print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.parent_rename
+title "The first grants update follows a parent rename additively"
+trace jq '.plan["resources.schemas.grants_schema.grants"] | {action, add_only, adopt, id, has_snapshot: has("remote_state")}' plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py //unity-catalog/permissions
+SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_renamed
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle plan
 
-title "Adoption after the rename still requires consent"
-envsubst < with_grants_differ.yml.tmpl > databricks.yml
-trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+title "Additive updates leave adoption pending until revocations are approved"
 $CLI bundle plan -o json > plan.json
-trace plan_filter.py resources.schemas.grants_schema.grants < plan.json | order_grants_changes
+print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.adoption_setup
 trace musterr $CLI bundle deploy $(readplanarg plan.json)
-trace print_requests.py --dms //unity-catalog //api/2.0/bundle
-trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
-
-title "Approve adoption at the renamed ID"
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle | contains.py '!POST' '!PATCH' '!PUT' '!DELETE'
+trace print_state.py | jq -e '.state["resources.schemas.grants_schema.grants"].adoption_pending'
+trace print_state.py --no-dms | jq -e '(.features // {}) | has("adoption_provenance")'
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+trace print_state.py | jq -e '.state["resources.schemas.grants_schema.grants"] | has("adoption_pending") | not'
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan
 
 title "Managed grants follow a later parent rename"
-trace update_file.py databricks.yml schema_grants_import_renamed_ schema_grants_import_managed_
+trace update_file.py databricks.yml "${SCHEMA_NAME}_renamed" "${SCHEMA_NAME}_managed"
 trace $CLI bundle plan -o json > plan.json
 trace $CLI bundle deploy $(readplanarg plan.json)
-SCHEMA_FULL_NAME=main.schema_grants_import_managed_$UNIQUE_NAME
+SCHEMA_FULL_NAME=main.${SCHEMA_NAME}_managed
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then

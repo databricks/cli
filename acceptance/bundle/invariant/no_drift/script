@@ -13,6 +13,7 @@ fi
 
 invariant_deploy LOG.deploy $CLI bundle deploy $(readplanarg plan.json)
 
+invariant_adopt_matching_grants
 invariant_verify_no_drift
 
 # Field removal: dropping a non-required field (tagged `# CAN_REMOVE` on each of its lines) must be

@@ -15,6 +15,7 @@
       }
     },
     "resources.catalogs.grants_catalog.grants": {
+      "id": "catalog/catalog_grants_[UNIQUE_NAME]",
       "depends_on": [
         {
           "node": "resources.catalogs.grants_catalog",
@@ -22,6 +23,7 @@
         }
       ],
       "action": "update",
+      "adopt": true,
       "new_state": {
         "value": {
           "full_name": "catalog_grants_[UNIQUE_NAME]",

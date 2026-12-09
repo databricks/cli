@@ -1,0 +1,49 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+deployment_id=""
+cleanup() {
+    if [ -n "$deployment_id" ]; then
+        MSYS_NO_PATHCONV=1 $CLI bundle-deployments complete-version "deployments/${deployment_id}/versions/2" VERSION_COMPLETE_FAILURE >> LOG.cleanup 2>&1 || true
+    fi
+    $CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Own a real job projection, with no permissions projection"
+trace $CLI bundle deploy
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-status-only-failure-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
+add_repl "$deployment_id" DEPLOYMENT_ID
+MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'sort_by(.resource_key)' > .databricks/before-resources.json
+trace jq -e 'map(.resource_key) == ["jobs.job"] and all(.[]; has("state") and has("resource_id"))' .databricks/before-resources.json
+
+title "Stage UPDATE operations for the existing job and its untracked permissions"
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments create-version "deployments/${deployment_id}" 2 --json @version.json > LOG.create-version
+
+title "Record status and cause at the actual zero and nonzero sequences, without a snapshot"
+for resource_key in jobs.job jobs.job.permissions; do
+    for expected_sequence in 0 1; do
+        MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/${deployment_id}/versions/2/operations" > .databricks/operations.json
+        sequence=$(jq -er --arg key "$resource_key" '.operations[] | select(.resource_key == $key) | .sequence_id | tonumber' .databricks/operations.json)
+        trace test "$sequence" = "$expected_sequence"
+        jq --argjson sequence "$sequence" '. + {sequence_id: $sequence}' failure.json > .databricks/update.json
+        trace jq -e 'keys == ["error_message", "sequence_id", "status"]' .databricks/update.json
+        trace MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/bundle/deployments/${deployment_id}/versions/2/operations/${resource_key}?update_mask=error_message,status" --json @.databricks/update.json > LOG.update-operation
+        trace jq -e --argjson sequence "$sequence" --slurpfile failure failure.json '.action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == $sequence + 1 and (has("state") | not) and (has("resource_id") | not)' LOG.update-operation
+    done
+done
+
+title "Both UPDATEs are terminal before the version completes, with projections byte-for-byte unchanged"
+MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/bundle/deployments/${deployment_id}/versions/2/operations" > .databricks/operations.json
+trace jq -e --slurpfile failure failure.json '(.operations | length) == 2 and all(.operations[]; .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == 2 and (has("state") | not) and (has("resource_id") | not))' .databricks/operations.json
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-version "deployments/${deployment_id}/versions/2" -o json | jq -e '.status == "VERSION_STATUS_IN_PROGRESS"'
+MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'sort_by(.resource_key)' > .databricks/after-resources.json
+trace diff -u .databricks/before-resources.json .databricks/after-resources.json
+
+title "Only status/error-only DMS PATCHes were sent, including explicit sequence zero"
+trace print_requests.py --dms //versions/2/operations //api/2.0/permissions | contains.py '!"method": "PUT"'
+
+title "Complete the failed version without changing its resource projections"
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments complete-version "deployments/${deployment_id}/versions/2" VERSION_COMPLETE_FAILURE > LOG.complete-version
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-version "deployments/${deployment_id}/versions/2" -o json | jq -e '.status == "VERSION_STATUS_COMPLETED" and .completion_reason == "VERSION_COMPLETE_FAILURE"'
+MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'sort_by(.resource_key)' > .databricks/completed-resources.json
+trace diff -u .databricks/before-resources.json .databricks/completed-resources.json

@@ -47,8 +47,43 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		// The plan found the resource through adoption or at its renamed ID.
 		oldID = planEntry.ID
 	}
+	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
+	lateID := !d.Adapter.HasDoCreate() && (oldID == "" || (recordedEntry.AdoptionPending && planEntry.ID == ""))
+	if lateID {
+		// A new parent's ID becomes available only after its creation. The caller
+		// has now resolved the references in newState, so its dependent can update.
+		var err error
+		oldID, err = d.Adapter.IDFromState(newState)
+		if err != nil {
+			return err
+		}
+		planEntry.ID = oldID
+	}
 	if oldID == "" {
 		return errors.New("state entry not found")
+	}
+	// Authoritative grants updates need the actual ACL to calculate their PATCH delta.
+	// Additive updates and other update-only resources need this late snapshot only
+	// for history to recover a failed first update without recording unapplied config.
+	if !planEntry.StateOnly && planEntry.RemoteState == nil &&
+		((lateID && db.RecordsHistory()) ||
+			(d.Adapter.RemoteType() == reflect.TypeFor[*dresources.GrantsState]() && (!planEntry.AddOnly || db.RecordsHistory()))) {
+		readID := oldID
+		if actionType == deployplan.UpdateWithID {
+			// The parent has already been renamed; its old ID no longer addresses the ACL.
+			var err error
+			readID, err = d.Adapter.IDFromState(newState)
+			if err != nil {
+				return err
+			}
+		}
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return d.Adapter.DoRead(ctx, readID)
+		})
+		if err != nil {
+			return fmt.Errorf("reading id=%q before updating: %w", readID, err)
+		}
+		planEntry.RemoteState = remoteState
 	}
 	switch actionType {
 	case deployplan.Recreate:
@@ -103,7 +138,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil {
 		return err
 	}
-	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
+	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil, false)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
@@ -130,7 +165,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 
 	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
 	if waited && stateBeforeWait != newState {
-		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil, false)
 		if err != nil {
 			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
 		}
@@ -184,14 +219,19 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	return d.Create(ctx, db, newState)
 }
 
+func isRetryableUpdate(ctx context.Context, err error) bool {
+	return retry.IsTransient(ctx, err) || dresources.IsRetrySafe(ctx, err)
+}
+
 func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
 	if !d.Adapter.HasDoUpdate() {
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
+	remoteState, err := retry.With(ctx, isRetryableUpdate, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
+	err = dresources.UnwrapRetrySafe(err)
 	if err != nil {
 		return fmt.Errorf("updating id=%s: %w", id, err)
 	}
@@ -215,7 +255,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 			return fmt.Errorf("deleting state id=%s: %w", id, err)
 		}
 	} else {
-		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
+		err = d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState, planEntry.AddOnly)
 		if err != nil {
 			return fmt.Errorf("saving state id=%s: %w", id, err)
 		}
@@ -245,11 +285,12 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
+	_, err = retry.With(ctx, isRetryableUpdate, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
 		return struct{}{}, e
 	})
+	err = dresources.UnwrapRetrySafe(err)
 	if err != nil {
 		return fmt.Errorf("updating id=%s: %w", oldID, err)
 	}
@@ -269,7 +310,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return err
 	}
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, planEntry.AddOnly)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
@@ -340,7 +381,8 @@ func (d *DeploymentUnit) followParentRename(ctx context.Context, db *dstate.Depl
 	}
 
 	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v) after its parent's rename", d.ResourceKey, movedID, oldID)
-	err = d.saveState(ctx, db, movedID, state, d.DependsOn, planEntry.RemoteState)
+	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
+	err = d.saveState(ctx, db, movedID, state, d.DependsOn, planEntry.RemoteState, recordedEntry.AdoptionPending)
 	if err != nil {
 		return "", fmt.Errorf("saving state id=%s: %w", movedID, err)
 	}
@@ -356,7 +398,7 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 	}
 	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v)", d.ResourceKey, newID, oldID)
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState, false)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", newID, err)
 	}
@@ -366,7 +408,7 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 // RecordState saves the state at its ID without a backend call. A state-only update does this to
 // record an adoption or the internal ID the state lacks, from the plan's remote state.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
-	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
+	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState, false)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
@@ -458,7 +500,7 @@ func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("resizing id=%s: %w", id, err)
 	}
 
-	err = d.saveState(ctx, db, id, newState, d.DependsOn, entry.RemoteState)
+	err = d.saveState(ctx, db, id, newState, d.DependsOn, entry.RemoteState, false)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
@@ -474,7 +516,7 @@ func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState,
 // It first records the internal ID in state (see ResourceLifecycleConfig.InternalIDField), from the
 // remote state the operation returned or else from planRemote, the object as the plan read it (nil
 // for a new object).
-func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any) error {
+func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any, adoptionPending bool) error {
 	remote := d.RemoteState
 	if remote == nil {
 		remote = planRemote
@@ -487,7 +529,7 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if err != nil {
 		return err
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn, adoptionPending)
 }
 
 func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
@@ -503,7 +545,7 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 
 // recordFailure records the failed apply in deployment history. For an adoption
 // without owned state, use the plan's pre-update remote snapshot, never desired
-// state. If preparing the snapshot fails, record only the failure status and cause.
+// state. Without a snapshot, or if preparing it fails, record only the failure status and cause.
 // A failed adoption remains pending: observing assignments does not take ownership of them.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
@@ -512,7 +554,8 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 		resourceID := db.GetResourceID(d.ResourceKey)
 		db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
 	}()
-	if entry.Import && db.RecordsHistory() {
+	recordedEntry, _ := db.GetResourceEntry(d.ResourceKey)
+	if (db.GetResourceID(d.ResourceKey) == "" || recordedEntry.AdoptionPending) && !d.Adapter.HasDoCreate() && db.RecordsHistory() && entry.RemoteState != nil {
 		state, err := d.Adapter.RemapState(entry.RemoteState)
 		if err != nil {
 			return err

@@ -1,0 +1,15 @@
+{
+  "cli_version": "0.0.0",
+  "version_type": "VERSION_TYPE_DEPLOY",
+  "previous_version_id": "1",
+  "operations": [
+    {
+      "resource_key": "jobs.job",
+      "action_type": "OPERATION_ACTION_TYPE_UPDATE"
+    },
+    {
+      "resource_key": "jobs.job.permissions",
+      "action_type": "OPERATION_ACTION_TYPE_UPDATE"
+    }
+  ]
+}

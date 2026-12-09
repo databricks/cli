@@ -31,9 +31,13 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
-	// Validate the planner's opt-in before state-only filtering or automatic approval.
+	// Validate adoption before state-only filtering or automatic approval.
 	for _, action := range actions {
-		if plan.Plan[action.ResourceKey].Import && !dresources.GetResourceConfig(config.GetResourceTypeFromKey(action.ResourceKey)).ImportOnPlan {
+		if !plan.Plan[action.ResourceKey].Import {
+			continue
+		}
+		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
+		if adapter == nil || adapter.HasDoCreate() {
 			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
 		}
 	}
@@ -337,9 +341,14 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	// Persist the feature fence remotely before history can record pending adoption state.
+	// Additive grants leave pending file state too; other first updates can record pending
+	// history. Persist the feature fence remotely before either can be staged.
 	for _, action := range plan.GetActions() {
-		if !plan.Plan[action.ResourceKey].Import || !b.DeploymentBundle.StateDB.RecordsHistory() {
+		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
+		entry := plan.Plan[action.ResourceKey]
+		needsAdoptionFence := entry.AddOnly || (b.DeploymentBundle.StateDB.RecordsHistory() &&
+			(entry.Import || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "")))
+		if !needsAdoptionFence {
 			continue
 		}
 		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()

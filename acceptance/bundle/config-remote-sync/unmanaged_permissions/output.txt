@@ -2,8 +2,10 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Created pipelines.my_pipeline
-Files: 2 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Created secret_scopes.my_scope
+Updated secret_scopes.my_scope.permissions
+Files: 4 uploaded, 0 deleted
+Resources: 3 created, 1 changed, 0 deleted, 0 unchanged
 
 === Add permissions remotely to resources that declare none
 
@@ -46,7 +48,7 @@ Resource: resources.pipelines.my_pipeline
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -14,4 +14,9 @@
+@@ -17,4 +17,9 @@
              num_workers: 1
 
 +      permissions:
@@ -56,7 +58,7 @@ Resource: resources.pipelines.my_pipeline
 +          user_name: admin@example.com
    pipelines:
      my_pipeline:
-@@ -20,4 +25,9 @@
+@@ -23,4 +28,9 @@
          - notebook:
              path: /Users/{{workspace_user_name}}/notebook
 +      permissions:
@@ -70,6 +72,166 @@ Resource: resources.pipelines.my_pipeline
 === Sync again: the permissions are now in the config
 No changes detected.
 
+
+=== Unreadable first permissions do not block syncing other fields
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.jobs.my_job.permissions: reading id="/jobs/[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/permissions/jobs/[MY_JOB_ID]?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.jobs.my_job.permissions: reading id="/jobs/[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/permissions/jobs/[MY_JOB_ID]?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: planning failed
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] bundle config-remote-sync --save -o json
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.my_job": {
+      "description": {
+        "operation": "add",
+        "value": "updated remotely"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "permissions_permission_denied",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -22,4 +22,5 @@
+         - level: CAN_MANAGE_RUN
+           user_name: admin@example.com
++      description: updated remotely
+   pipelines:
+     my_pipeline:
+
+=== Unreadable first secret ACLs do not block syncing other fields
+
+>>> [CLI] bundle deployment unbind my_scope
+
+>>> [CLI] bundle deployment bind my_scope [MY_SCOPE_ID] --auto-approve
+Successfully bound secret_scope with an id '[MY_SCOPE_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> print_state.py --no-dms
+null
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.secret_scopes.my_scope.permissions: reading id="[MY_SCOPE_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/secrets/acls/list?scope=[MY_SCOPE_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.secret_scopes.my_scope.permissions: reading id="[MY_SCOPE_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/secrets/acls/list?scope=[MY_SCOPE_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: planning failed
+
+Files: 2 uploaded, 0 deleted
+
+>>> [CLI] bundle config-remote-sync --save -o json
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.my_job": {
+      "description": {
+        "operation": "replace",
+        "value": "updated while secret ACL unreadable"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.secret_scopes.my_scope",
+      "reason": "permissions_permission_denied",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+>>> diff.py secret_permissions.yml.backup secret_permissions.yml
+
+=== Other secret ACL read errors are also reported as skipped
+
+>>> [CLI] bundle config-remote-sync --save -o json
+{
+  "status": "partial",
+  "changes": {
+    "resources.jobs.my_job": {
+      "description": {
+        "operation": "replace",
+        "value": "updated while secret ACL read fails"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.secret_scopes.my_scope",
+      "reason": "permissions_read_failed",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+>>> diff.py secret_permissions.yml.backup secret_permissions.yml
+
+=== Successful secret ACL reads do not invent YAML synchronization
+
+>>> [CLI] bundle config-remote-sync --save -o json
+{
+  "status": "success",
+  "changes": {},
+  "skippedChanges": null
+}
+
+>>> diff.py secret_permissions.yml.backup secret_permissions.yml
+
+>>> [CLI] secrets list-acls [MY_SCOPE_ID] -o json
+[
+  {
+    "principal": "[USERNAME]",
+    "permission": "MANAGE"
+  },
+  {
+    "principal": "users",
+    "permission": "WRITE"
+  }
+]
 
 === Grant access remotely before the saved permissions are deployed
 
@@ -86,7 +248,7 @@ Resource: resources.pipelines.my_pipeline
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -30,4 +30,6 @@
+@@ -34,4 +34,6 @@
          - group_name: users
            level: CAN_VIEW
 +        - level: CAN_RUN
@@ -94,15 +256,29 @@ Resource: resources.pipelines.my_pipeline
 
  targets:
 
-=== Deploy keeps the remote owner and grant
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Created jobs.my_job.permissions
-Created pipelines.my_pipeline.permissions
-Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 2 unchanged
+=== Unreadable pending permissions are skipped by configuration synchronization
+
+>>> fault.py PUT /api/2.0/permissions/jobs/[MY_JOB_ID] 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/jobs/[MY_JOB_ID] 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle config-remote-sync -o json
+{
+  "status": "partial",
+  "changes": {},
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "permissions_permission_denied",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+=== Retrying permissions keeps the remote owner and grant
 
 >>> [CLI] permissions get pipelines [MY_PIPELINE_ID]
-[{"user_name":"owner@example.com","group_name":null,"level":"IS_OWNER"},{"user_name":null,"group_name":"users","level":"CAN_VIEW"},{"user_name":"late@example.com","group_name":null,"level":"CAN_RUN"},{"user_name":"[USERNAME]","group_name":null,"level":"CAN_MANAGE"}]
+[{"user_name":"owner@example.com","group_name":null,"level":"IS_OWNER"},{"user_name":"[USERNAME]","group_name":null,"level":"CAN_MANAGE"},{"user_name":null,"group_name":"users","level":"CAN_VIEW"},{"user_name":"late@example.com","group_name":null,"level":"CAN_RUN"}]
 
 === Change a level, add and remove principals remotely
 
@@ -121,30 +297,65 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -15,8 +15,8 @@
+@@ -18,8 +18,8 @@
 
        permissions:
 -        - level: CAN_MANAGE
 +        - level: CAN_VIEW
            user_name: viewer@example.com
--        - level: CAN_MANAGE_RUN
+-        - level: CAN_MANAGE
 -          user_name: admin@example.com
 +        - group_name: data-team
 +          level: CAN_MANAGE_RUN
+       description: updated while secret ACL read fails
    pipelines:
-     my_pipeline:
 
 === Deploy and sync again
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 6 unchanged
 No changes detected.
 
+
+=== Managed permissions and resource read errors still fail sync
+
+>>> musterr [CLI] bundle config-remote-sync
+Error: cannot plan resources.jobs.my_job.permissions: reading id="/jobs/[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/permissions/jobs/[MY_JOB_ID]?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: failed to detect changes: cannot plan resources.jobs.my_job.permissions: reading id="/jobs/[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+>>> musterr [CLI] bundle config-remote-sync
+Error: cannot plan resources.secret_scopes.my_scope.permissions: reading id="[MY_SCOPE_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/secrets/acls/list?scope=[MY_SCOPE_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: failed to detect changes: cannot plan resources.secret_scopes.my_scope.permissions: reading id="[MY_SCOPE_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+>>> musterr [CLI] bundle config-remote-sync
+Error: cannot plan resources.jobs.my_job: reading id="[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[MY_JOB_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: cannot plan resources.jobs.my_job.permissions: dependency failed: resources.jobs.my_job
+
+Error: failed to detect changes: cannot plan resources.jobs.my_job: reading id="[MY_JOB_ID]": Fault injected by test. (403 PERMISSION_DENIED)
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
   delete resources.pipelines.my_pipeline
+  delete resources.secret_scopes.my_scope
 
 This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
 Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
@@ -152,4 +363,4 @@ Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascad
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 3 deleted

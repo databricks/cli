@@ -29,13 +29,30 @@
       }
     },
     "resources.schemas.apps_schema.grants": {
+      "id": "schema/main.schema_dup_grants_[UNIQUE_NAME]",
       "depends_on": [
         {
           "node": "resources.schemas.apps_schema",
           "label": "${resources.schemas.apps_schema.id}"
         }
       ],
-      "action": "skip",
+      "action": "update",
+      "adopt": true,
+      "state_only": true,
+      "new_state": {
+        "value": {
+          "securable_type": "schema",
+          "full_name": "main.schema_dup_grants_[UNIQUE_NAME]",
+          "__embed__": [
+            {
+              "principal": "deco-test-user@databricks.com",
+              "privileges": [
+                "CREATE_TABLE"
+              ]
+            }
+          ]
+        }
+      },
       "remote_state": {
         "securable_type": "schema",
         "full_name": "main.schema_dup_grants_[UNIQUE_NAME]",

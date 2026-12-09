@@ -126,16 +126,6 @@ func (r *ResourceGrants) DoRead(ctx context.Context, id string) (*GrantsState, e
 	}, nil
 }
 
-func (r *ResourceGrants) DoCreate(ctx context.Context, state *GrantsState) (string, *GrantsState, error) {
-	_, err := r.DoUpdate(ctx, "", state, nil)
-	if err != nil {
-		// Grants Update is idempotent (additive PATCH), so retrying on transient errors is safe.
-		return "", nil, retrySafe(err)
-	}
-
-	return makeGrantsID(state), nil, nil
-}
-
 // DoUpdateWithID records the new ID when the parent's ID changes (a rename, or a recreate
 // under a new name). Otherwise DoRead keeps listing the grants of the old name and every
 // later plan reports an update.
@@ -151,7 +141,7 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 	if state.FullName == "" {
 		return nil, errors.New("internal error: grants full_name must be resolved before deployment")
 	}
-	changes, _ := buildGrantChanges(state.EmbeddedSlice, remoteGrantPrivileges(entry))
+	changes, _ := buildGrantChanges(state.EmbeddedSlice, remoteGrantPrivileges(entry), entry.AddOnly)
 	_, err := r.client.Grants.Update(ctx, catalog.UpdatePermissions{
 		SecurableType:             state.SecurableType,
 		FullName:                  state.FullName,
@@ -159,7 +149,7 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 		OmitPermissionsInResponse: false,
 		ForceSendFields:           nil,
 	})
-	return nil, err
+	return nil, retrySafe(err)
 }
 
 // ResourceGrants intentionally implements no DoDelete: removing grants from the
@@ -167,13 +157,16 @@ func (r *ResourceGrants) DoUpdate(ctx context.Context, _ string, state *GrantsSt
 // be confusing to explain wrt permissions. Deleting the resource is a state-only
 // cleanup (see PlanEntry.StateOnly).
 
-func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege) ([]catalog.PermissionsChange, []catalog.PrivilegeAssignment) {
+func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote map[string][]catalog.Privilege, addOnly bool) ([]catalog.PermissionsChange, []catalog.PrivilegeAssignment) {
 	changes := make([]catalog.PermissionsChange, 0, len(desiredAssignments)+len(remote))
 	var revocations []catalog.PrivilegeAssignment
 	desiredPrincipals := make(map[string]struct{}, len(desiredAssignments))
 	for _, ga := range desiredAssignments {
 		desiredPrincipals[ga.Principal] = struct{}{}
-		remove, revoked := grantRemovals(ga.Privileges, remote[ga.Principal])
+		var remove, revoked []catalog.Privilege
+		if !addOnly {
+			remove, revoked = grantRemovals(ga.Privileges, remote[ga.Principal])
+		}
 		if len(revoked) > 0 {
 			revocations = append(revocations, catalog.PrivilegeAssignment{
 				Principal:       ga.Principal,
@@ -187,6 +180,9 @@ func buildGrantChanges(desiredAssignments []catalog.PrivilegeAssignment, remote 
 			Remove:          remove,
 			ForceSendFields: nil,
 		})
+	}
+	if addOnly {
+		return changes, nil
 	}
 
 	// Principals present remotely but no longer desired: revoke everything.
@@ -292,7 +288,7 @@ func GrantsRevocations(entry *PlanEntry) ([]catalog.PrivilegeAssignment, error) 
 
 	remoteEntry := *entry
 	remoteEntry.RemoteState = &remote
-	_, revocations := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry))
+	_, revocations := buildGrantChanges(desired.EmbeddedSlice, remoteGrantPrivileges(&remoteEntry), entry.AddOnly)
 	return revocations, nil
 }
 

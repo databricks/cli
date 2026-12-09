@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
@@ -21,11 +22,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type remappedLateIDResource struct{ lateIDResource }
+
+func (resource *remappedLateIDResource) New(_ *databricks.WorkspaceClient) any {
+	return resource
+}
+
+func (*remappedLateIDResource) RemapState(state *emptyIDState) *emptyIDState {
+	return state
+}
+
 func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
 	client := mocks.NewMockWorkspaceClient(t)
 	ctx := cmdctx.SetWorkspaceClient(logdiag.InitContext(t.Context()), client.WorkspaceClient)
 	logdiag.SetCollect(ctx, true)
-	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", client.WorkspaceClient)
+	adapter, err := dresources.NewAdapter(&lateIDResource{updateError: errors.New("original update failure")}, "fake", client.WorkspaceClient)
 	require.NoError(t, err)
 	deployment := &DeploymentBundle{Adapters: map[string]*dresources.Adapter{"fakes": adapter}}
 	db := &deployment.StateDB
@@ -38,7 +49,7 @@ func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
 	resourceKey := "resources.fakes.foo"
 	plan := deployplan.NewPlanDirect()
 	plan.Plan[resourceKey] = &deployplan.PlanEntry{
-		Action:      deployplan.UpdateWithID,
+		Action:      deployplan.Update,
 		ID:          "remote-id",
 		Import:      true,
 		RemoteState: make(chan string),
@@ -52,10 +63,10 @@ func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
 	diagnostics := logdiag.Copy(ctx)
 	assert.Equal(t, 1, diagnostics.Errors)
 	assert.Equal(t, 1, diagnostics.Warnings)
-	assert.Equal(t, "cannot update_id resources.fakes.foo: update returned an empty resource id", diagnostics.FirstErrorSummary)
+	assert.Equal(t, "cannot update resources.fakes.foo: updating id=remote-id: original update failure", diagnostics.FirstErrorSummary)
 	require.Len(t, diagnostics.Collected, 2)
 	assert.Contains(t, diagnostics.Collected[0].Summary, "recording failure: json: unsupported type: chan string")
-	assert.Equal(t, "update returned an empty resource id", recorded.Operation.ErrorMessage)
+	assert.Equal(t, "updating id=remote-id: original update failure", recorded.Operation.ErrorMessage)
 	assert.ElementsMatch(t, []string{"status", "error_message"}, recorded.UpdateMask.Paths)
 }
 
@@ -70,28 +81,28 @@ func TestRecordFailureRecordsOriginalCauseDespiteSnapshotError(t *testing.T) {
 	}{
 		{
 			name:         "remapping fails",
-			resource:     (*dresources.ResourceJob)(nil),
-			resourceType: "jobs",
-			remoteState:  &emptyIDState{},
+			resource:     &remappedLateIDResource{},
+			resourceType: "fake",
+			remoteState:  &dresources.PermissionsState{},
 			wantError:    "RemapState: arg 0 type mismatch",
 		},
 		{
 			name:         "compacting fails",
-			resource:     (*dresources.ResourceDashboard)(nil),
+			resource:     &lateIDResource{},
 			resourceType: "dashboards",
 			remoteState:  &emptyIDState{},
 			wantError:    "compacting state",
 		},
 		{
 			name:         "marshaling fails",
-			resource:     (*emptyIDResource)(nil),
+			resource:     &lateIDResource{},
 			resourceType: "fake",
 			remoteState:  make(chan string),
 			wantError:    "json: unsupported type: chan string",
 		},
 		{
 			name:         "actual snapshot is retained",
-			resource:     (*emptyIDResource)(nil),
+			resource:     &lateIDResource{},
 			resourceType: "fake",
 			remoteState:  &emptyIDState{Name: "actual remote name"},
 			wantState:    `{"state":{"name":"actual remote name"},"adoption_pending":true}`,
@@ -192,7 +203,7 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			client := mocks.NewMockWorkspaceClient(test)
 			ctx := cmdctx.SetWorkspaceClient(test.Context(), client.WorkspaceClient)
-			adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", client.WorkspaceClient)
+			adapter, err := dresources.NewAdapter(&lateIDResource{}, "fake", client.WorkspaceClient)
 			require.NoError(test, err)
 			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
 			data := dstate.NewDatabase("lineage", 1)
@@ -210,7 +221,7 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 				Run(func(_ context.Context, request bundledeployments.UpdateOperationRequest) { recorded = request }).
 				Return(&bundledeployments.Operation{SequenceId: 1}, nil)
 			if testCase.saveActual {
-				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil))
+				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil, false))
 			}
 			cause := errors.New("original apply or wait failure")
 			err = unit.recordFailure(db, &deployplan.PlanEntry{Import: true, ID: "remote-id", RemoteState: testCase.remote}, cause)

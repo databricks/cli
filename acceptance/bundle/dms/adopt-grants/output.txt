@@ -235,23 +235,18 @@ true
   "adoption_pending": true
 }
 
-=== A pending adoption cannot become a create during a parent rename
+=== A pending adoption plans a parent rename as an add-only update
 
 >>> update_file.py databricks.yml dms_adopt_grants_ dms_adopt_grants_renamed_
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
-
-Error: planning failed
-
-
->>> musterr [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
-Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
-
-Error: planning failed
-
-Files: 9 uploaded, 0 deleted
+>>> jq .plan["resources.schemas.grants_schema.grants"] | {action, add_only, adopt, id, has_snapshot: has("remote_state")} plan.json
+{
+  "action": "update",
+  "add_only": true,
+  "adopt": null,
+  "id": null,
+  "has_snapshot": false
+}
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
@@ -296,7 +291,7 @@ true
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 9 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
@@ -413,6 +408,44 @@ Error: plan serial 2 does not match state serial 3; the state has been modified 
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
+=== Pending grants defer an existing parent rename without adopting a snapshot
+
+>>> jq .plan["resources.schemas.grants_schema.grants"] | {action, add_only, adopt, id, has_snapshot: has("remote_state")} plan.json
+{
+  "action": "update",
+  "add_only": true,
+  "adopt": null,
+  "id": null,
+  "has_snapshot": false
+}
+
+>>> print_requests.py --dms //unity-catalog //api/2.0/bundle
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_FUNCTION",
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "adoption_pending": true
+}
+
 === Retry still requires consent before permission or history writes
 
 >>> [CLI] bundle plan
@@ -473,7 +506,7 @@ This deployment will adopt the following existing grants. Principals and privile
 Error: the deployment requires revoking existing grants, but the current console does not support prompting.
 To proceed, use --auto-approve after reviewing the plan above.
 
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 

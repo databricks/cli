@@ -6,9 +6,9 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created schemas.schema1
 Created volumes.volume1
-Created volumes.volume1.grants
+Updated volumes.volume1.grants
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //unity-catalog
 {
@@ -38,10 +38,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "add": [
           "READ_VOLUME"
         ],
-        "principal": "deco-test-user@databricks.com",
-        "remove": [
-          "ALL_PRIVILEGES"
-        ]
+        "principal": "deco-test-user@databricks.com"
       }
     ]
   }
@@ -49,6 +46,10 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> read_state.py volumes volume1.grants id
 volumes volume1.grants id='volume/main.test-schema-[UNIQUE_NAME].myvolume'
+
+=== Finish grants adoption before renaming the parent
+
+>>> [CLI] bundle deploy --auto-approve -qq
 
 === Rename the volume: its ID changes, and so does the ID of its grants
 

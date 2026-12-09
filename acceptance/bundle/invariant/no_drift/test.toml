@@ -1,4 +1,5 @@
 EnvMatrix.READPLAN = ["", "1"]
+RecordRequests = true
 
 # A 1000-task job serializes to ~110 KB, over the 64 KB per-operation state limit the
 # deployment metadata service accepts, so recording it fails the deploy. Raising the limit
