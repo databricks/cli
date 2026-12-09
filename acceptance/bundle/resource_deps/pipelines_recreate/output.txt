@@ -24,7 +24,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update jobs.bar
+  description:
+      "depends on foo id [FOO_ID]"
+    → "depends on foo id ${resources.pipelines.foo.id}"
+
 recreate pipelines.foo
+  storage: "dbfs:/my-storage" → "dbfs:/my-new-storage"    forces recreate
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 

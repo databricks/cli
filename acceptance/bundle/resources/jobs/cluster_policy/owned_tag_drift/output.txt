@@ -11,6 +11,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update jobs.my_job
+  job_clusters[job_cluster_key='main'].new_cluster.custom_tags['Mine']:
+      "mine"
+    → "mine" (remote: "changed-out-of-band")
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

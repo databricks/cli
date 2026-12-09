@@ -48,6 +48,7 @@ Error: Cluster [UUID] is in unexpected state Running.
 
 >>> [CLI] bundle plan
 update clusters.mycluster
+  lifecycle.started: true → true (remote: false)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

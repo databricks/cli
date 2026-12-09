@@ -41,6 +41,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update volumes.volume1
+  name: "myvolume" → "mynewvolume"    changes ID
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

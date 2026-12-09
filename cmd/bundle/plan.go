@@ -3,11 +3,10 @@ package bundle
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
-	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
@@ -81,23 +80,15 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 
 		switch root.OutputType(cmd) {
 		case flags.OutputText:
-			// Print summary line and actions to stdout
-			totalChanges := counts.Create + counts.Change + counts.Delete
-			if totalChanges > 0 && bundle.QuietLevel(quiet) < bundle.QuietSummary {
-				// Print all actions in the order they were processed
-				for _, action := range plan.GetActions() {
-					if action.ActionType == deployplan.Skip {
-						continue
-					}
-					// A state-only action has no backend effect; keep it in the JSON
-					// plan but omit it from the human-readable action list.
-					if action.IsStateOnly() {
-						continue
-					}
-					key := strings.TrimPrefix(action.ResourceKey, "resources.")
-					fmt.Fprintf(out, "%s %s\n", action.ActionType.StringShort(), key)
+			// Print the resources that change and the summary line to stdout
+			if bundle.QuietLevel(quiet) < bundle.QuietSummary {
+				shown, err := plantext.Render(ctx, out, plan)
+				if err != nil {
+					return err
 				}
-				fmt.Fprintln(out)
+				if shown {
+					fmt.Fprintln(out)
+				}
 			}
 			if bundle.QuietLevel(quiet) >= bundle.QuietAll {
 				break
