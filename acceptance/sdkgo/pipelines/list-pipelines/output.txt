@@ -1,0 +1,107 @@
+
+=== the query flags
+
+>>> [CLI] pipelines list-pipelines --filter name LIKE 'run%' --max-results 10
+[
+  {
+    "cluster_id": "0123-456789-abcdef01",
+    "creator_user_name": "[USERNAME]",
+    "health": "HEALTHY",
+    "latest_updates": [
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "RUNNING",
+        "update_id": "u2"
+      },
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "COMPLETED",
+        "update_id": "u1"
+      }
+    ],
+    "name": "running",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "RUNNING"
+  },
+  {
+    "pipeline_id": "[UUID][1]"
+  }
+]
+
+=== -o json
+
+>>> [CLI] pipelines list-pipelines -o json
+[
+  {
+    "cluster_id": "0123-456789-abcdef01",
+    "creator_user_name": "[USERNAME]",
+    "health": "HEALTHY",
+    "latest_updates": [
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "RUNNING",
+        "update_id": "u2"
+      },
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "COMPLETED",
+        "update_id": "u1"
+      }
+    ],
+    "name": "running",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "RUNNING"
+  },
+  {
+    "pipeline_id": "[UUID][1]"
+  }
+]
+
+=== --limit caps the results
+
+>>> [CLI] pipelines list-pipelines --limit 1
+[
+  {
+    "cluster_id": "0123-456789-abcdef01",
+    "creator_user_name": "[USERNAME]",
+    "health": "HEALTHY",
+    "latest_updates": [
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "RUNNING",
+        "update_id": "u2"
+      },
+      {
+        "creation_time": "[TIMESTAMP]",
+        "state": "COMPLETED",
+        "update_id": "u1"
+      }
+    ],
+    "name": "running",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "RUNNING"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //pipelines
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "filter": "name LIKE 'run%'",
+    "max_results": "10"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines"
+}

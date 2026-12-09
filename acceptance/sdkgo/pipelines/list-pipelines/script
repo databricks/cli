@@ -1,0 +1,11 @@
+title "the query flags"
+trace $CLI pipelines list-pipelines --filter "name LIKE 'run%'" --max-results 10
+
+title "-o json"
+trace $CLI pipelines list-pipelines -o json
+
+title "--limit caps the results"
+trace $CLI pipelines list-pipelines --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //pipelines
