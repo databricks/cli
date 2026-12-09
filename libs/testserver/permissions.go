@@ -384,9 +384,11 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	if requestObjectType == "directories" {
 		if owner := s.directoryHomeOwner(objectId); owner != "" {
 			response.AccessControlList = slices.Clone(existingPermissions.AccessControlList)
+			user, sp := iamutil.NormalizePrincipal(owner, "")
 			upsertACL(&response, iam.AccessControlResponse{
-				UserName:       owner,
-				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
+				UserName:             user,
+				ServicePrincipalName: sp,
+				AllPermissions:       []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
 			})
 		}
 	}

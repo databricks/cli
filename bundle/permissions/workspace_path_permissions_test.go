@@ -331,6 +331,11 @@ func TestWorkspacePathPermissionsServicePrincipalUserName(t *testing.T) {
 			match:    true,
 		},
 		{
+			name:     "different principals do not match",
+			remote:   resources.Permission{ServicePrincipalName: principal, Level: CAN_MANAGE},
+			declared: resources.Permission{UserName: "bbbbbbbb-cccc-4ddd-eeee-ffffffffffff", Level: CAN_MANAGE},
+		},
+		{
 			name:     "group is not a service principal",
 			remote:   resources.Permission{GroupName: principal, Level: CAN_MANAGE},
 			declared: resources.Permission{UserName: principal, Level: CAN_MANAGE},

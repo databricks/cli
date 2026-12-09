@@ -163,11 +163,9 @@ func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string 
 			if value, ok := permission.Get(key).AsString(); ok && value != "" {
 				selector := structpath.NewKeyValue(nil, key, value).String()
 				planKey := key
-				if key == "user_name" {
-					_, principal := iamutil.NormalizePrincipal(value, "")
-					if principal != "" {
-						planKey = "service_principal_name"
-					}
+				// The plan keys a UUID user name under service_principal_name.
+				if key == "user_name" && iamutil.IsServicePrincipalName(value) {
+					planKey = "service_principal_name"
 				}
 				result[structpath.NewKeyValue(nil, planKey, value).String()] = selector
 			}
