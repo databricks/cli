@@ -26,11 +26,7 @@ func TestNativeSandboxSSHKeyExchange(t *testing.T) {
 	if _, err := os.Stat("/usr/sbin/sshd"); err != nil {
 		t.Skip("key exchange test requires openssh-server")
 	}
-	actualHome, err := env.UserHomeDir(t.Context())
-	require.NoError(t, err)
-	home, err := os.MkdirTemp(actualHome, ".sandbox-ssh-test-") //nolint:usetesting // sshd StrictModes rejects authorized_keys under the shared temporary directory.
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(home) })
+	home := t.TempDir()
 	identity, err := sandbox.LocalIdentity(env.WithUserHomeDir(t.Context(), home), "https://workspace.test", "caller", "sandboxes/kex")
 	require.NoError(t, err)
 	script, err := os.ReadFile("setup.py")
@@ -53,19 +49,39 @@ func TestNativeSandboxSSHKeyExchange(t *testing.T) {
 		"-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
 		"-o", "UserKnownHostsFile=" + identity.KnownHostsPath,
 		"-o", "HostKeyAlias=" + identity.HostKeyAlias,
-		"-o", "ProxyCommand=" + shellquote.BashArg(remote.SSHD) + " -i -e -f " + shellquote.BashArg(remote.Config),
+		// KEX coverage does not depend on permissions above the temporary home.
+		"-o", "ProxyCommand=" + shellquote.BashArg(remote.SSHD) + " -i -e -o StrictModes=no -f " + shellquote.BashArg(remote.Config),
 	}
 	for _, test := range []struct {
 		name      string
 		algorithm string
 		allowed   bool
 	}{
-		{name: "default", allowed: true},
-		{name: "P-384", algorithm: "ecdh-sha2-nistp384", allowed: true},
-		{name: "Curve25519", algorithm: "curve25519-sha256"},
-		{name: "P-256", algorithm: "ecdh-sha2-nistp256"},
-		{name: "P-521", algorithm: "ecdh-sha2-nistp521"},
-		{name: "DH", algorithm: "diffie-hellman-group14-sha256"},
+		{
+			name:    "default",
+			allowed: true,
+		},
+		{
+			name:      "P-384",
+			algorithm: "ecdh-sha2-nistp384",
+			allowed:   true,
+		},
+		{
+			name:      "Curve25519",
+			algorithm: "curve25519-sha256",
+		},
+		{
+			name:      "P-256",
+			algorithm: "ecdh-sha2-nistp256",
+		},
+		{
+			name:      "P-521",
+			algorithm: "ecdh-sha2-nistp521",
+		},
+		{
+			name:      "DH",
+			algorithm: "diffie-hellman-group14-sha256",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := append([]string{}, options...)
