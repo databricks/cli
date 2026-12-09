@@ -312,11 +312,9 @@ func codeOutsideBundleError(ctx context.Context, snap *snapshotSourceConfig, roo
 
 // isWorkloadBundle reports whether --force can replace this workload's YAML bundle.
 func isWorkloadBundle(dir, experimentName string) bool {
-	path, err := config.FileNames.FindInPath(dir)
-	if err != nil || filepath.Base(path) != bundleFileName || experimentName == "" {
-		return false
-	}
-	return existingBundleName(path) == experimentName && checkBundleOutputPaths(dir, experimentName, nil, true) == nil
+	return experimentName != "" &&
+		existingBundleName(filepath.Join(dir, bundleFileName)) == experimentName &&
+		checkBundleOutputPaths(dir, experimentName, nil, true) == nil
 }
 
 // existingBundleName returns the bundle.name declared by the bundle file at path, or
@@ -665,6 +663,7 @@ func existingBundlePath(dir, name string, kind bundlePathKind) (bundlePathStatus
 	case kind == bundleArtifactDirectoryPath && info.IsDir():
 		return bundlePathFree, nil
 	case kind == bundleAlternateRootPath && info.Mode().IsRegular() && !config.IsBundleRootFile(filename):
+		// JSON without a top-level bundle key can coexist with the generated YAML.
 		return bundlePathFree, nil
 	case info.Mode().IsRegular() && (kind == bundleRootPath || kind == bundleSidecarPath):
 		return bundlePathOverwritable, nil
