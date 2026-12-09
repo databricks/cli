@@ -116,7 +116,7 @@ func ConfigFileFromEnv(ctx context.Context) (string, error) {
 
 // getRootWithTraversal returns the bundle root by traversing the filesystem
 // from the working directory to the root looking for a configuration file.
-func getRootWithTraversal() (string, diag.Diagnostics) {
+func getRootWithTraversal(required bool) (string, diag.Diagnostics) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return "", diag.FromErr(err)
@@ -146,7 +146,7 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 	// An unrelated JSON file must not hide a JSON bundle in an ancestor.
 	for dir := wd; ; {
 		isRoot, err := config.IsBundleRootFile(filepath.Join(dir, "databricks.json"))
-		if isRoot || (err != nil && dir == wd) {
+		if isRoot || (required && err != nil && dir == wd) {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
@@ -177,7 +177,7 @@ func FindConfigFile(ctx context.Context, required bool) (string, diag.Diagnostic
 	if file != "" {
 		return file, nil
 	}
-	dir, diags := getRootWithTraversal()
+	dir, diags := getRootWithTraversal(required)
 	if dir == "" {
 		if required {
 			return "", diags

@@ -159,7 +159,7 @@ func TestRootLookupUncleanWorkingDirectory(t *testing.T) {
 			if wd != tc.pwd {
 				t.Skip("Getwd does not preserve PWD aliases on this platform")
 			}
-			path, diags := getRootWithTraversal()
+			path, diags := getRootWithTraversal(true)
 			require.NoError(t, diags.Error())
 			assert.Equal(t, filepath.Clean(root), path)
 			if tc.warning {
@@ -223,6 +223,38 @@ func TestRootLookupUnreadableJSONDoesNotSelectAncestor(t *testing.T) {
 	assert.Equal(t, expected, actual)
 	_, diags = config.Load(file)
 	assert.ErrorContains(t, diags.Error(), fs.ErrPermission.Error())
+}
+
+func TestRootLookupOptionalUnreadableJSON(t *testing.T) {
+	for _, ancestor := range []bool{false, true} {
+		t.Run(strconv.FormatBool(ancestor), func(t *testing.T) {
+			root := t.TempDir()
+			if ancestor {
+				require.NoError(t, os.WriteFile(filepath.Join(root, "databricks.json"), []byte(`{"bundle":{"name":"parent"}}`), 0o600))
+			}
+			child := filepath.Join(root, "child")
+			require.NoError(t, os.Mkdir(child, 0o700))
+			path := filepath.Join(child, "databricks.json")
+			require.NoError(t, os.WriteFile(path, []byte(`{"name":"ordinary job"}`), 0o000))
+			if _, err := os.ReadFile(path); !errors.Is(err, fs.ErrPermission) {
+				t.Skip("file read permissions are not enforced")
+			}
+			t.Chdir(child)
+			t.Setenv(env.RootVariable, "")
+			require.NoError(t, os.Unsetenv(env.RootVariable))
+			file, diags := FindConfigFile(t.Context(), false)
+			require.NoError(t, diags.Error())
+			if ancestor {
+				actual, err := filepath.EvalSymlinks(file)
+				require.NoError(t, err)
+				expected, err := filepath.EvalSymlinks(filepath.Join(root, "databricks.json"))
+				require.NoError(t, err)
+				assert.Equal(t, expected, actual)
+			} else {
+				assert.Empty(t, file)
+			}
+		})
+	}
 }
 
 func TestResolveConfigFileActualCase(t *testing.T) {

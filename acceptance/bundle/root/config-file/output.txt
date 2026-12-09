@@ -93,6 +93,21 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 .databricks/shared/entrypoints/custom.json.d/from_json
 .databricks/shared/entrypoints/independent.yaml.d/from_json
 
+=== Shared TMP files do not become another bundle's recovery state
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/shared-cache DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+create jobs.dependent_job
+create jobs.my_job
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/shared-cache DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> cat shared-cache/notes.txt shared-cache/other-user/project/resources.json.wal
+Unrelated shared temporary directory data.
+Unrelated nested file, outside a target's state directory.
+
 === Target entrypoints and configuration resources.json coexist (yaml-first)
 
 >>> assert_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal

@@ -68,7 +68,7 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 	}
 }
 
-func makeArgsOptionalWithinBundle(cmd *cobra.Command, usage string) {
+func makeArgsOptionalAtBundleRoot(cmd *cobra.Command, usage string) {
 	makeArgsOptionalWithBundle(cmd, usage)
 	originalArgs := cmd.Args
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
@@ -76,15 +76,15 @@ func makeArgsOptionalWithinBundle(cmd *cobra.Command, usage string) {
 			return err
 		}
 		if len(args) == 0 {
-			return requireCwdInsideSelectedBundle(cmd)
+			return requireCwdAtSelectedBundleRoot(cmd)
 		}
 		return nil
 	}
 }
 
-// Project validation and resource destruction must operate inside the selected
-// bundle, even when an explicit root is exported from another directory.
-func requireCwdInsideSelectedBundle(cmd *cobra.Command) error {
+// Project validation and deployment must use the same directory. An exported
+// root must not let a nested app deploy or destroy its parent's bundle.
+func requireCwdAtSelectedBundleRoot(cmd *cobra.Command) error {
 	file, err := bundle.ConfigFileFromEnv(cmd.Context())
 	if err != nil || file == "" {
 		return err
@@ -98,26 +98,15 @@ func requireCwdInsideSelectedBundle(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	dir, err = filepath.EvalSymlinks(dir)
+	current, err := os.Stat(dir)
 	if err != nil {
 		return err
 	}
-	for {
-		info, err := os.Stat(dir)
-		if err != nil {
-			return err
-		}
-		if os.SameFile(info, selected) {
-			return nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
+	if os.SameFile(current, selected) {
+		return nil
 	}
 	name := positionalArgName(cmd.Use)
-	return fmt.Errorf("apps %s without %s requires the working directory to be inside %s; change to that directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
+	return fmt.Errorf("apps %s without %s requires the working directory to be %s; change to that directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
 }
 
 // missingAppNameError returns an error message that explains what the positional

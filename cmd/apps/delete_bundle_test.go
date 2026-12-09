@@ -112,18 +112,18 @@ func TestBundleProjectExplicitRootDirectoryBoundary(t *testing.T) {
 				t.Run(verb, func(t *testing.T) {
 					cmd := &cobra.Command{}
 					cmd.SetContext(t.Context())
-					want := "apps delete without NAME requires the working directory to be inside"
+					want := "apps delete without NAME requires the working directory to be"
 					if verb == "delete" {
 						BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
 					} else {
 						BundleDeployOverrideWithWrapper(nil)(cmd, &apps.CreateAppDeploymentRequest{})
-						want = "apps deploy without APP_NAME requires the working directory to be inside"
+						want = "apps deploy without APP_NAME requires the working directory to be"
 					}
 					for _, cwd := range []string{project, child, sibling, base} {
 						t.Run(filepath.Base(cwd), func(t *testing.T) {
 							t.Chdir(cwd)
 							err := cmd.Args(cmd, nil)
-							if cwd == project || cwd == child {
+							if cwd == project {
 								assert.NoError(t, err)
 							} else {
 								assert.ErrorContains(t, err, want)
@@ -167,6 +167,6 @@ func TestBundleDeleteExplicitRootDirectoryAliases(t *testing.T) {
 		link := filepath.Join(project, "outside-link")
 		require.NoError(t, os.Symlink(outside, link))
 		t.Chdir(link)
-		assert.ErrorContains(t, cmd.Args(cmd, nil), "apps delete without NAME requires the working directory to be inside")
+		assert.ErrorContains(t, cmd.Args(cmd, nil), "apps delete without NAME requires the working directory to be")
 	})
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/apps/manifest"
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
@@ -91,6 +92,15 @@ func runValidate(cmd *cobra.Command) error {
 				if err != nil {
 					return err
 				}
+				if configFile != "" {
+					contains, err := bundleContainsProject(configFile, projectPath)
+					if err != nil {
+						return err
+					}
+					if !contains {
+						return fmt.Errorf("bundle configuration %s selected by %s does not contain the app project %s; set %s to a containing bundle or use --path to select a project", filepath.ToSlash(configFile), env.RootVariable, filepath.ToSlash(projectPath), env.RootVariable)
+					}
+				}
 			}
 			if configFile == "" {
 				configFile, err = config.FileNames.FindInPath(projectPath)
@@ -125,4 +135,30 @@ func runValidate(cmd *cobra.Command) error {
 
 	cmdio.LogString(ctx, "✅ "+result.Message)
 	return nil
+}
+
+func bundleContainsProject(configFile, projectPath string) (bool, error) {
+	selected, err := os.Stat(filepath.Dir(configFile))
+	if err != nil {
+		return false, err
+	}
+	// Walk physical parents so an unrelated symlinked project cannot borrow scopes.
+	dir, err := filepath.EvalSymlinks(projectPath)
+	if err != nil {
+		return false, err
+	}
+	for {
+		info, err := os.Stat(dir)
+		if err != nil {
+			return false, err
+		}
+		if os.SameFile(info, selected) {
+			return true, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false, nil
+		}
+		dir = parent
+	}
 }

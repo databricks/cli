@@ -75,7 +75,7 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 		deployCmd.Flags().BoolVar(&opts.skipValidation, "skip-validation", false, "Skip project validation (build, typecheck, lint)")
 		deployCmd.Flags().BoolVar(&opts.skipTests, "skip-tests", true, "Skip running tests during validation")
 
-		makeArgsOptionalWithinBundle(deployCmd, "deploy [APP_NAME]")
+		makeArgsOptionalAtBundleRoot(deployCmd, "deploy [APP_NAME]")
 
 		originalRunE := deployCmd.RunE
 		deployCmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -93,9 +93,9 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 
 		deployCmd.Long = `Create an app deployment.
 
-When run from a Databricks Apps project directory (containing a bundle configuration file)
-or inside a bundle selected by DATABRICKS_BUNDLE_ROOT, without an APP_NAME argument,
-this command validates the current app directory and runs an enhanced deployment pipeline:
+When run from a Databricks Apps project directory (containing a bundle configuration file),
+without an APP_NAME argument, this command validates the current app directory and runs
+an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace
 3. Runs the app, unless step 2 deployed it: for an app that sets
@@ -103,11 +103,14 @@ this command validates the current app directory and runs an enhanced deployment
    step 2 starts it and deploys it whenever its configuration or source
    changes
 
+DATABRICKS_BUNDLE_ROOT can select a bundle directory or configuration file.
+Without APP_NAME, the working directory must be the selected bundle's root directory.
+
 When an APP_NAME argument is provided, creates an app deployment using the API directly.
 
 Arguments:
   APP_NAME: The name of the app. Required unless the working directory contains a bundle
-            configuration file or is inside a bundle selected by DATABRICKS_BUNDLE_ROOT.
+            configuration file selected by DATABRICKS_BUNDLE_ROOT or discovery.
             When provided, uses API deploy instead of project deploy.
 
 Examples:

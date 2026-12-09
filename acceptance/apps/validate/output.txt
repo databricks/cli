@@ -142,53 +142,15 @@ npm run --if-present typecheck
 npm run --if-present build
 npm run --if-present test
 
-=== Deploy validates the current app directory with a parent bundle override
+=== A parent override cannot validate a child package before deploying its parent
 
->>> DATABRICKS_BUNDLE_ROOT=.. VALIDATION_TEST_FAIL=run --if-present build withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
-Validating project using npm...
-✅ Installing dependencies ([DURATION])
-✅ Generating types ([DURATION])
-✅ Running AST-grep lint ([DURATION])
-✅ Type checking ([DURATION])
-Error: build failed (duration: [DURATION])
-❌ Building failed ([DURATION])
-validation failed (exit code 17)
-Stdout:
-validation stdout
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection; change to that directory or provide APP_NAME to deploy a single app
 
-Stderr:
-validation stderr
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection; change to that directory or provide APP_NAME to deploy a single app
 
-Error: validation failed - fix errors before deploying
-
->>> DATABRICKS_BUNDLE_ROOT=../databricks.yml VALIDATION_TEST_FAIL=run --if-present build withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
-Validating project using npm...
-✅ Installing dependencies ([DURATION])
-✅ Generating types ([DURATION])
-✅ Running AST-grep lint ([DURATION])
-✅ Type checking ([DURATION])
-Error: build failed (duration: [DURATION])
-❌ Building failed ([DURATION])
-validation failed (exit code 17)
-Stdout:
-validation stdout
-
-Stderr:
-validation stderr
-
-Error: validation failed - fix errors before deploying
-
->>> cat ancestor-selection/child/commands.log
-npm install
-npm run --if-present typegen
-npm run --if-present lint:ast-grep
-npm run --if-present typecheck
-npm run --if-present build
-npm install
-npm run --if-present typegen
-npm run --if-present lint:ast-grep
-npm run --if-present typecheck
-npm run --if-present build
+>>> assert_not_exists.py ancestor-selection/child/commands.log
 
 === Ordinary Node validation ignores a stale bundle root override
 
@@ -236,6 +198,14 @@ Validating project using npm...
 ✅ Building ([DURATION])
 ✅ Running tests ([DURATION])
 ✅ All validation checks passed ([DURATION])
+
+=== AppKit validation rejects a root exported from another project
+
+>>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection/databricks.yml withdir json-root [CLI] --profile DEFAULT apps validate
+Error: bundle configuration [TEST_TMP_DIR]/ancestor-selection/databricks.yml selected by DATABRICKS_BUNDLE_ROOT does not contain the app project [TEST_TMP_DIR]/json-root; set DATABRICKS_BUNDLE_ROOT to a containing bundle or use --path to select a project
+
+>>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection withdir json-root [CLI] --profile DEFAULT apps validate
+Error: bundle configuration [TEST_TMP_DIR]/ancestor-selection/databricks.yml selected by DATABRICKS_BUNDLE_ROOT does not contain the app project [TEST_TMP_DIR]/json-root; set DATABRICKS_BUNDLE_ROOT to a containing bundle or use --path to select a project
 
 === An explicit project path takes precedence over the bundle root override
 
@@ -331,35 +301,41 @@ Error: missing: no such target. Available targets: from_child
 Error: missing: no such target. Available targets: from_child
 
 
->>> DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested [CLI] --profile DEFAULT --target missing apps delete --auto-approve
-Error: missing: no such target. Available targets: from_child
+=== Nested directories cannot implicitly deploy or destroy an explicitly selected parent
 
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested [CLI] --profile DEFAULT apps deploy
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
->>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested [CLI] --profile DEFAULT --target missing apps delete --auto-approve
-Error: missing: no such target. Available targets: from_child
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested [CLI] --profile DEFAULT apps deploy --skip-validation
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested [CLI] --profile DEFAULT apps delete --auto-approve
+Error: apps delete without NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested [CLI] --profile DEFAULT apps delete --auto-approve
+Error: apps delete without NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
 
 === A root override cannot deploy a bundle from an unrelated directory
 
 >>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT apps deploy
-Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
 >>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child [CLI] --profile DEFAULT apps deploy --skip-validation
-Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
 >>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app [CLI] --profile DEFAULT apps deploy
-Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
+Error: apps deploy without APP_NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
 === A root override cannot destroy a bundle from an unrelated directory
 
 >>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT apps delete --auto-approve
-Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+Error: apps delete without NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
 
 >>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child [CLI] --profile DEFAULT apps delete --auto-approve
-Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+Error: apps delete without NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
 
 >>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app [CLI] --profile DEFAULT apps delete --auto-approve
-Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+Error: apps delete without NAME requires the working directory to be [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
 
 === Auth mode validation includes databricks.json as a YAML bundle fragment
 

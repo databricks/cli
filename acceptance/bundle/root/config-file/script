@@ -49,6 +49,11 @@ trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICK
 trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle plan
 trace withdir project find.py --dirs '^.databricks/shared/entrypoints/(custom.json|independent.yaml).d/from_json$' --expect 2
 
+title "Shared TMP files do not become another bundle's recovery state"
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/shared-cache" DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/shared-cache" DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle plan
+trace cat shared-cache/notes.txt shared-cache/other-user/project/resources.json.wal
+
 for order in yaml-first json-first; do
     title "Target entrypoints and configuration resources.json coexist ($order)"
     export BUNDLE_VAR_order="$order"

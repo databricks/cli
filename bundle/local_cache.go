@@ -146,7 +146,7 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 				}
 				return base, nil
 			}
-			pending, err := hasLegacyLocalCacheFiles(base)
+			pending, err := hasLegacyLocalCacheFiles(base, false)
 			if err != nil {
 				return "", err
 			}
@@ -157,7 +157,7 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	} else if len(localCacheCandidates(root, config.YAMLFileNames)) == 0 {
 		// Released CLIs did not record the YAML owner. Converting such a root
 		// to JSON must not silently leave its local recovery behind either.
-		pending, err := hasLegacyLocalCacheFiles(base)
+		pending, err := hasLegacyLocalCacheFiles(base, true)
 		if err != nil {
 			return "", err
 		}
@@ -276,31 +276,42 @@ func checkAbandonedLocalCacheNamespaces(base, root string) error {
 	return nil
 }
 
-func hasLegacyLocalCacheFiles(base string) (bool, error) {
+// Only unmarked shared TMP bases can dismiss inaccessible unrelated entries.
+// A recorded owner's recovery must remain protected when its config disappears.
+func hasLegacyLocalCacheFiles(base string, skipUnreadable bool) (bool, error) {
 	entries, err := os.ReadDir(base)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
 	for _, entry := range entries {
-		if entry.Name() == "entrypoints" && entry.IsDir() {
-			nested, err := os.ReadDir(filepath.Join(base, entry.Name()))
-			if err != nil {
-				return false, err
+		dir := filepath.Join(base, entry.Name())
+		info, err := os.Stat(dir)
+		if errors.Is(err, os.ErrNotExist) || skipUnreadable && errors.Is(err, os.ErrPermission) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if !info.IsDir() {
+			continue
+		}
+		// A shared TMP base can contain unrelated files and directories.
+		// Only target-level recovery paths identify a legacy cache.
+		for _, relative := range []string{
+			ResourcesFilename,
+			ResourcesFilename + ".wal",
+			filepath.Join("terraform", TerraformStateFilename),
+			filepath.Join("terraform", TerraformStateBackupFilename),
+			"snapshots",
+			"sync-snapshots",
+		} {
+			found, err := hasLocalCacheFiles(base, filepath.Join(dir, relative))
+			if errors.Is(err, os.ErrNotExist) || skipUnreadable && errors.Is(err, os.ErrPermission) {
+				continue
 			}
-			for _, child := range nested {
-				if child.Name() == localCacheOwnerDir {
-					continue
-				}
-				if child.IsDir() && strings.HasSuffix(child.Name(), localCacheEntrypointSuffix) && config.IsConfigFile(strings.TrimSuffix(child.Name(), localCacheEntrypointSuffix)) {
-					continue
-				}
-				// "entrypoints" itself can also be a preexisting target name.
-				if found, err := hasLocalCacheFiles(base, filepath.Join(base, entry.Name(), child.Name())); found || err != nil {
-					return found, err
-				}
+			if found || err != nil {
+				return found, err
 			}
-		} else if found, err := hasLocalCacheFiles(base, filepath.Join(base, entry.Name())); found || err != nil {
-			return found, err
 		}
 	}
 	return false, nil
@@ -358,7 +369,7 @@ func localCacheOwner(base string, candidates []string) (string, error) {
 		return owner, err
 	}
 
-	unmarked, err := hasLegacyLocalCacheFiles(base)
+	unmarked, err := hasLegacyLocalCacheFiles(base, true)
 	if err != nil {
 		return "", err
 	}

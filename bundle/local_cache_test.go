@@ -1,7 +1,9 @@
 package bundle
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,6 +84,93 @@ func testLocalCacheRejectsAmbiguousUnmarkedRecovery(t *testing.T, target string)
 	assert.Contains(t, err.Error(), "DATABRICKS_BUNDLE_TMP")
 	_, err = readLocalCacheOwner(filepath.Join(base, "entrypoints", localCacheOwnerDir))
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestLocalCacheIgnoresUnrelatedSharedTMPFiles(t *testing.T) {
+	for _, name := range []string{"databricks.yml", "databricks.json", "custom.json"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			path := filepath.Join(root, name)
+			require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			for _, relative := range []string{
+				"README.txt",
+				"resources.json",
+				"default/python/resources.json",
+				"default/python/resources.json.wal",
+				"other/project/resources.json.wal",
+			} {
+				file := filepath.Join(base, filepath.FromSlash(relative))
+				require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+				require.NoError(t, os.WriteFile(file, []byte("unrelated"), 0o600))
+			}
+			b := &Bundle{ConfigFilePath: path}
+			_, err := b.ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			data, err := os.ReadFile(filepath.Join(base, "other", "project", "resources.json.wal"))
+			require.NoError(t, err)
+			assert.Equal(t, "unrelated", string(data))
+		})
+	}
+}
+
+func TestLocalCacheIgnoresInaccessibleSharedTMPDirectory(t *testing.T) {
+	for _, name := range []string{"databricks.yml", "databricks.json", "custom.json"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			path := filepath.Join(root, name)
+			require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			blocked := filepath.Join(base, "other-user")
+			require.NoError(t, os.Mkdir(blocked, 0o000))
+			if _, err := os.ReadDir(blocked); !errors.Is(err, fs.ErrPermission) {
+				t.Skip("directory read permissions are not enforced")
+			}
+			_, err := (&Bundle{ConfigFilePath: path}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestLegacyLocalCacheRecoveryPaths(t *testing.T) {
+	for _, target := range []string{"default", "python", "entrypoints"} {
+		for _, recovery := range []string{
+			ResourcesFilename,
+			ResourcesFilename + ".wal",
+			"terraform/" + TerraformStateFilename,
+			"terraform/" + TerraformStateBackupFilename,
+			"snapshots/staged.zip",
+			"sync-snapshots/snapshot.json",
+		} {
+			t.Run(target+"/"+recovery, func(t *testing.T) {
+				base := t.TempDir()
+				path := filepath.Join(base, target, filepath.FromSlash(recovery))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte("retained recovery"), 0o600))
+				pending, err := hasLegacyLocalCacheFiles(base, false)
+				require.NoError(t, err)
+				assert.True(t, pending)
+			})
+		}
+	}
+}
+
+func TestLegacyLocalCacheTargetSymlinks(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	require.NoError(t, os.WriteFile(file, []byte("unrelated"), 0o600))
+	if err := os.Symlink(file, filepath.Join(base, "notes")); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	pending, err := hasLegacyLocalCacheFiles(base, false)
+	require.NoError(t, err)
+	assert.False(t, pending)
+	state := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(state, ResourcesFilename+".wal"), []byte("recovery"), 0o600))
+	require.NoError(t, os.Symlink(state, filepath.Join(base, "default")))
+	pending, err = hasLegacyLocalCacheFiles(base, false)
+	require.NoError(t, err)
+	assert.True(t, pending)
 }
 
 func TestLocalCacheRejectsInvalidOwner(t *testing.T) {
@@ -212,6 +301,35 @@ func TestLocalCacheReservedJSONCannotAbandonMissingOwner(t *testing.T) {
 			assert.Equal(t, "retained recovery", string(data))
 		})
 	}
+}
+
+func TestLocalCacheMissingOwnerUnreadableRecovery(t *testing.T) {
+	root := t.TempDir()
+	base := t.TempDir()
+	owner := filepath.Join(root, "databricks.yml")
+	sibling := filepath.Join(root, "databricks.json")
+	for _, path := range []string{owner, sibling} {
+		require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+	}
+	_, err := (&Bundle{ConfigFilePath: owner}).ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	target := filepath.Join(base, "default")
+	require.NoError(t, os.Mkdir(target, 0o700))
+	wal := filepath.Join(target, ResourcesFilename+".wal")
+	require.NoError(t, os.WriteFile(wal, []byte("retained recovery"), 0o600))
+	require.NoError(t, os.Remove(owner))
+	require.NoError(t, os.Chmod(target, 0o000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(target, 0o700)) })
+	if _, err := os.Stat(wal); !errors.Is(err, fs.ErrPermission) {
+		t.Skip("directory search permissions are not enforced")
+	}
+	_, err = (&Bundle{ConfigFilePath: sibling}).ScopeLocalCacheDir(base)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.NoDirExists(t, filepath.Join(base, "entrypoints", "databricks.json.d"))
+	require.NoError(t, os.Chmod(target, 0o700))
+	data, err := os.ReadFile(wal)
+	require.NoError(t, err)
+	assert.Equal(t, "retained recovery", string(data))
 }
 
 func TestLocalCacheRenameWithIndependentSibling(t *testing.T) {
@@ -346,7 +464,11 @@ func TestLocalCachePythonScratchDoesNotBlockNewRoot(t *testing.T) {
 				selected := filepath.Join(root, "renamed.yaml")
 				require.NoError(t, os.Rename(original, selected))
 				got, err := (&Bundle{ConfigFilePath: selected}).ScopeLocalCacheDir(base)
-				if recovery == "" {
+				// Unmarked legacy caches only have recovery directly under a target.
+				// Established custom namespaces still protect every retained file.
+				legacy := tc.unmarked || slices.Contains(config.FileNames, tc.filename)
+				unrelated := legacy && filepath.Dir(filepath.FromSlash(recovery)) == filepath.Join("default", "python")
+				if recovery == "" || unrelated {
 					require.NoError(t, err)
 					assert.Equal(t, filepath.Join(base, "entrypoints", "renamed.yaml.d"), got)
 				} else {
@@ -355,6 +477,8 @@ func TestLocalCachePythonScratchDoesNotBlockNewRoot(t *testing.T) {
 					} else {
 						require.ErrorContains(t, err, "belongs to missing bundle root "+tc.filename)
 					}
+				}
+				if recovery != "" {
 					data, err := os.ReadFile(state)
 					require.NoError(t, err)
 					assert.Equal(t, "pending recovery", string(data))

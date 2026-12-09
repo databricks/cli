@@ -364,8 +364,9 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
-// GetLocalStateDir returns the target's cache directory without creating it.
-// It may initialize the cache base's ownership record before returning the path.
+// GetLocalStateDir returns the target's cache directory. It may record cache
+// ownership and create the entrypoint's namespace, but does not create the target
+// directory. Ownership initialization errors are returned to the caller.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	if b.Config.Bundle.Target == "" {
 		panic("target not set")
