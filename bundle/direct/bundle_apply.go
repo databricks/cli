@@ -169,9 +169,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 					cmdio.LogString(ctx, downgradedLine(resourceKey, action, downgraded))
 				}
 				if downgraded == deployplan.Skip {
-					// Nothing changes in the backend. The saved state is written again with the
-					// current dependencies, which also completes the operation staged for the
-					// plan's action.
+					// A plain skip would leave the deployment metadata service operation staged
+					// for the plan's action PENDING. Run a state-only update instead: no API
+					// call, the saved state is written again (with the current dependencies),
+					// and that completes the staged operation.
 					newState, err = d.loadPersistedState(&b.StateDB)
 					if err != nil {
 						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
