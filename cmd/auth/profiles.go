@@ -83,28 +83,34 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 
 		for _, v := range iniFile.Sections() {
 			hash := v.KeysHash()
-			cfg := &config.Config{}
+			// Keep explicit IDs even if another attribute is malformed.
+			cfg := &config.Config{
+				AccountID:   hash["account_id"],
+				WorkspaceID: hash["workspace_id"],
+			}
 			authType := hash["auth_type"]
-			// Parsing can stop at a malformed attribute. Keep listing the profile,
-			// but only infer a method from a fully parsed config.
-			if err := config.ConfigAttributes.ResolveFromStringMap(cfg, hash); err == nil {
+			// Keep listing malformed profiles, but don't infer metadata from a partial config.
+			parseErr := config.ConfigAttributes.ResolveFromStringMap(cfg, hash)
+			if parseErr == nil {
 				authType = authTypeFromConfig(cfg)
 			}
 			host := cfg.CanonicalHostName()
 			var cloud string
-			switch {
-			case cfg.IsAws():
-				cloud = "aws"
-			case cfg.IsAzure():
-				cloud = "azure"
-			case cfg.IsGcp():
-				cloud = "gcp"
+			if parseErr == nil {
+				switch {
+				case cfg.IsAws():
+					cloud = "aws"
+				case cfg.IsAzure():
+					cloud = "azure"
+				case cfg.IsGcp():
+					cloud = "gcp"
+				}
 			}
 			profile := &profileMetadata{
 				Name:        v.Name(),
 				Host:        host,
-				AccountID:   hash["account_id"],
-				WorkspaceID: hash["workspace_id"],
+				AccountID:   cfg.AccountID,
+				WorkspaceID: cfg.WorkspaceID,
 				Cloud:       cloud,
 				AuthType:    authType,
 				Default:     v.Name() == defaultProfile,

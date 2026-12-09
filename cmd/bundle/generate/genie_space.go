@@ -21,7 +21,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/spf13/cobra"
@@ -263,7 +262,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	key := g.cmd.Flag("key").Value.String()
 	if key == "" {
-		key = textutil.NormalizeString(genieSpace.Title)
+		key, err = resourceKeyFromName(genieSpace.Title)
+		if err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 	err = g.saveConfiguration(ctx, b, genieSpace, key)
 	if err != nil {
@@ -363,6 +366,10 @@ func genieSpaceResourceCompletion(cmd *cobra.Command, args []string, toComplete 
 	}
 
 	return slices.Collect(maps.Keys(resources.Completions(b, filterGenieSpaces))), cobra.ShellCompDirectiveNoFileComp
+}
+
+func init() {
+	registerGenerator("genie_spaces", NewGenerateGenieSpaceCommand)
 }
 
 func NewGenerateGenieSpaceCommand() *cobra.Command {

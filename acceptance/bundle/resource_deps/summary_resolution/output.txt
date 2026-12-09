@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy --var secret_value=s3cr3t-value
+Bundle "summary-resolution" path: /Workspace/Users/[USERNAME]/.bundle/summary-resolution/default
 Created job_runs.run
 Created jobs.a
 Created jobs.b

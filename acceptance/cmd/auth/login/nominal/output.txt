@@ -10,3 +10,6 @@ Profile test was successfully saved
 >>> [CLI] auth profiles
 Name            Host
 test (Default)  [DATABRICKS_URL]
+
+>>> [CLI] --profile test auth token
+json.access_token = "oauth-token";

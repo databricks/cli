@@ -7,6 +7,9 @@ Profile discovery-test was successfully saved
 Name                      Host
 discovery-test (Default)  [DATABRICKS_URL]
 
+>>> [CLI] --profile discovery-test auth token
+json.access_token = "oauth-token";
+
 >>> print_requests.py --get //tokens/introspect
 {
   "method": "GET",
