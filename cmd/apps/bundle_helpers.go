@@ -150,12 +150,15 @@ When run from a Databricks Apps project directory (containing a bundle configura
 without a NAME argument, this command automatically detects the app name from
 the project configuration and %ss it.
 
-When a NAME argument is provided (or when not in a project directory),
-%ss the specified app using the API directly.
+DATABRICKS_BUNDLE_ROOT can also select a bundle directory or configuration file
+for app name detection.
+
+When a NAME argument is provided, %ss the specified app using the API directly.
 
 Arguments:
-  NAME: The name of the app. Required when not in a project directory.
-        When provided in a project directory, uses the specified name instead of auto-detection.
+  NAME: The name of the app. Required unless the working directory contains a bundle
+        configuration file or DATABRICKS_BUNDLE_ROOT selects a bundle.
+        When provided, uses the specified name instead of auto-detection.
 
 Examples:
   # %s app from a project directory (auto-detects app name)

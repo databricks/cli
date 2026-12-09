@@ -2,8 +2,11 @@ package apps
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -90,4 +93,70 @@ func TestBundleDeleteOverrideErrorWrapping(t *testing.T) {
 	err := cmd.RunE(cmd, []string{"test-app"})
 	assert.Error(t, err)
 	assert.True(t, wrapperCalled)
+}
+
+func TestBundleDeleteExplicitRootDirectoryBoundary(t *testing.T) {
+	base := t.TempDir()
+	project := filepath.Join(base, "Project")
+	child := filepath.Join(project, "child")
+	sibling := filepath.Join(base, "Project-other")
+	for _, dir := range []string{child, sibling} {
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+	}
+	path := filepath.Join(project, "databricks.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+	for _, selected := range []string{project, path} {
+		t.Run(filepath.Base(selected), func(t *testing.T) {
+			t.Setenv(env.RootVariable, selected)
+			cmd := &cobra.Command{}
+			cmd.SetContext(t.Context())
+			BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
+			for _, cwd := range []string{project, child, sibling, base} {
+				t.Run(filepath.Base(cwd), func(t *testing.T) {
+					t.Chdir(cwd)
+					err := cmd.Args(cmd, nil)
+					if cwd == project || cwd == child {
+						assert.NoError(t, err)
+					} else {
+						assert.ErrorContains(t, err, "apps delete without NAME requires the working directory to be inside")
+					}
+					assert.NoError(t, cmd.Args(cmd, []string{"my-app"}))
+				})
+			}
+		})
+	}
+}
+
+func TestBundleDeleteExplicitRootDirectoryAliases(t *testing.T) {
+	base := t.TempDir()
+	project := filepath.Join(base, "Project")
+	outside := filepath.Join(base, "outside")
+	for _, dir := range []string{project, outside} {
+		require.NoError(t, os.Mkdir(dir, 0o700))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(project, "databricks.yml"), nil, 0o600))
+	t.Setenv(env.RootVariable, project)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
+	t.Run("case alias", func(t *testing.T) {
+		alias := filepath.Join(base, "project")
+		if _, err := os.Stat(alias); err != nil {
+			t.Skip("filesystem is case sensitive")
+		}
+		t.Chdir(alias)
+		assert.NoError(t, cmd.Args(cmd, nil))
+	})
+	t.Run("symlink", func(t *testing.T) {
+		alias := filepath.Join(base, "alias")
+		if err := os.Symlink(project, alias); err != nil {
+			t.Skipf("cannot create directory symlink: %v", err)
+		}
+		t.Chdir(alias)
+		assert.NoError(t, cmd.Args(cmd, nil))
+		link := filepath.Join(project, "outside-link")
+		require.NoError(t, os.Symlink(outside, link))
+		t.Chdir(link)
+		assert.ErrorContains(t, cmd.Args(cmd, nil), "apps delete without NAME requires the working directory to be inside")
+	})
 }

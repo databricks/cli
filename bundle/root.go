@@ -125,6 +125,15 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 	for _, file := range config.YAMLFileNames {
 		path, err := folders.FindDirWithLeaf(wd, file)
 		if err == nil {
+			// Keep legacy YAML priority, but make a skipped nearer JSON root visible.
+			for dir := wd; dir != path; dir = filepath.Dir(dir) {
+				jsonFile := filepath.Join(dir, "databricks.json")
+				if config.IsBundleRootFile(jsonFile) {
+					diags := diag.Warningf("Bundle configuration %s takes precedence over nearer %s", filepath.ToSlash(filepath.Join(path, file)), filepath.ToSlash(jsonFile))
+					diags[0].Detail = fmt.Sprintf("Set %s=%s to select the nearer bundle explicitly.", env.RootVariable, filepath.ToSlash(jsonFile))
+					return path, diags
+				}
+			}
 			return path, nil
 		}
 	}
@@ -169,5 +178,5 @@ func FindConfigFile(ctx context.Context, required bool) (string, diag.Diagnostic
 		return "", nil
 	}
 	file, err = resolveConfigFile(dir)
-	return file, diag.FromErr(err)
+	return file, diags.Extend(diag.FromErr(err))
 }

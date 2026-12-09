@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -154,7 +155,8 @@ func TestLocalCacheDoesNotTransferRecoveryToRemainingSibling(t *testing.T) {
 	// Removing the original leaves exactly one YAML, but it still belongs to the
 	// sibling deployment and must not inherit the original deployment's recovery.
 	require.NoError(t, os.Remove(ownerPath))
-	_, err = sibling.ScopeLocalCacheDir(base)
+	// A new command must recheck ownership even if the sibling ran earlier.
+	_, err = (&Bundle{ConfigFilePath: siblingPath}).ScopeLocalCacheDir(base)
 	assert.ErrorContains(t, err, "belongs to missing bundle root databricks.yml")
 	for _, path := range []string{ownerCache, siblingCache} {
 		data, err := os.ReadFile(filepath.Join(path, "default", ResourcesFilename+".wal"))
@@ -461,7 +463,8 @@ func TestLocalCacheJSONOwnerDoesNotTransferRecoveryToYAML(t *testing.T) {
 			require.Equal(t, base, got)
 			yaml := filepath.Join(root, "databricks.yml")
 			require.NoError(t, os.WriteFile(yaml, nil, 0o600))
-			_, err = owner.ScopeLocalCacheDir(base)
+			// The next command observes and reserves the newly created sibling.
+			_, err = (&Bundle{ConfigFilePath: json}).ScopeLocalCacheDir(base)
 			require.NoError(t, err)
 			state := filepath.Join(base, "default", recovery)
 			require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
@@ -701,4 +704,100 @@ func TestLoadDoesNotCreateLocalCache(t *testing.T) {
 	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(root, ".databricks"))
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestLocalCacheReusesSuccessfulSelection(t *testing.T) {
+	for _, name := range []string{"databricks.yml", "databricks.json", "custom.json"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			t.Setenv(env.TempDirVariable, base)
+			path := filepath.Join(root, name)
+			require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			b := &Bundle{ConfigFilePath: path}
+			b.Config.Bundle.Target = "default"
+			selected, err := b.ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			lock := filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheLockFile)
+			require.NoError(t, os.Remove(lock))
+			require.NoError(t, os.Mkdir(lock, 0o700))
+
+			// State getters and early Python scratch share the successful selection,
+			// even if a later filesystem lock cannot be opened.
+			got, err := b.GetLocalStateDir(t.Context(), "python")
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(selected, "default", "python"), got)
+			results := make(chan string, 16)
+			errors := make(chan error, 16)
+			var wg sync.WaitGroup
+			for range 16 {
+				wg.Go(func() {
+					got, err := b.ScopeLocalCacheDir(base)
+					results <- got
+					errors <- err
+				})
+			}
+			wg.Wait()
+			close(results)
+			close(errors)
+			for err := range errors {
+				assert.NoError(t, err)
+			}
+			for result := range results {
+				assert.Equal(t, selected, result)
+			}
+
+			// A fresh command must still perform the ownership transaction.
+			_, err = (&Bundle{ConfigFilePath: path}).ScopeLocalCacheDir(base)
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestLocalCacheRetriesFailedSelection(t *testing.T) {
+	base := t.TempDir()
+	path := filepath.Join(t.TempDir(), "databricks.yml")
+	b := &Bundle{ConfigFilePath: path}
+	_, err := b.ScopeLocalCacheDir(base)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	got, err := b.ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	assert.Equal(t, base, got)
+}
+
+func TestLocalCacheRechecksChangedSelection(t *testing.T) {
+	root := t.TempDir()
+	yaml := filepath.Join(root, "databricks.yml")
+	json := filepath.Join(root, "custom.json")
+	for _, path := range []string{yaml, json} {
+		require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+	}
+	b := &Bundle{ConfigFilePath: yaml}
+	for range 2 {
+		base := t.TempDir()
+		got, err := b.ScopeLocalCacheDir(base)
+		require.NoError(t, err)
+		assert.Equal(t, base, got)
+		b.ConfigFilePath = json
+		got, err = b.ScopeLocalCacheDir(base)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(base, "entrypoints", "custom.json.d"), got)
+		b.ConfigFilePath = yaml
+	}
+}
+
+func TestLocalCacheRelativeBaseTracksWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "databricks.yml")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	b := &Bundle{ConfigFilePath: path}
+	for range 2 {
+		t.Chdir(t.TempDir())
+		base, err := filepath.Abs("cache")
+		require.NoError(t, err)
+		got, err := b.ScopeLocalCacheDir("cache")
+		require.NoError(t, err)
+		assert.Equal(t, base, got)
+	}
 }

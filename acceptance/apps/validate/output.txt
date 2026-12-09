@@ -289,9 +289,32 @@ Did you mean?
 Error: missing: no such target. Available targets: from_child
 
 
->>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT --target missing apps delete --auto-approve
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json withdir ancestor-selection/child [CLI] --profile DEFAULT --target missing apps delete --auto-approve
 Error: missing: no such target. Available targets: from_child
 
+
+>>> DATABRICKS_BUNDLE_ROOT=. withdir ancestor-selection/child [CLI] --profile DEFAULT --target missing apps delete --auto-approve
+Error: missing: no such target. Available targets: from_child
+
+
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested [CLI] --profile DEFAULT --target missing apps delete --auto-approve
+Error: missing: no such target. Available targets: from_child
+
+
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested [CLI] --profile DEFAULT --target missing apps delete --auto-approve
+Error: missing: no such target. Available targets: from_child
+
+
+=== A root override cannot destroy a bundle from an unrelated directory
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT apps delete --auto-approve
+Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child [CLI] --profile DEFAULT apps delete --auto-approve
+Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
+
+>>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app [CLI] --profile DEFAULT apps delete --auto-approve
+Error: apps delete without NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide NAME to delete a single app
 
 === Auth mode validation includes databricks.json as a YAML bundle fragment
 

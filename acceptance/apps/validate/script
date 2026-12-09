@@ -57,7 +57,15 @@ musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps delet
 
 title "Explicit child entrypoints remain selectable for app commands"
 musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps deploy
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=. withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested $CLI --profile DEFAULT --target missing apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested $CLI --profile DEFAULT --target missing apps delete --auto-approve
+
+title "A root override cannot destroy a bundle from an unrelated directory"
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT apps delete --auto-approve
+musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app $CLI --profile DEFAULT apps delete --auto-approve
 
 title "Auth mode validation includes databricks.json as a YAML bundle fragment"
 trace withdir fragment-root $CLI --profile DEFAULT apps validate

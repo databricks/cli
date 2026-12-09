@@ -109,13 +109,35 @@ from_fragment (default)
 >>> DATABRICKS_BUNDLE_ROOT=json-included-fragment/custom.json [CLI] --profile DEFAULT bundle debug list-targets
 from_fragment (default)
 
-=== Preserve filename priority across ancestors
+=== Warn when filename priority skips a nearer JSON root
 
 >>> withdir precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+Warning: Bundle configuration [TEST_TMP_DIR]/precedence/databricks.yml takes precedence over nearer [TEST_TMP_DIR]/precedence/nested/databricks.json
+
+Set DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/precedence/nested/databricks.json to select the nearer bundle explicitly.
+
+parent_yaml (default)
+
+>>> withdir precedence/nested/child [CLI] --profile DEFAULT bundle debug list-targets
+Warning: Bundle configuration [TEST_TMP_DIR]/precedence/databricks.yml takes precedence over nearer [TEST_TMP_DIR]/precedence/nested/databricks.json
+
+Set DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/precedence/nested/databricks.json to select the nearer bundle explicitly.
+
 parent_yaml (default)
 
 >>> DATABRICKS_BUNDLE_ROOT=precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
 nested_json (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=precedence/nested/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+nested_json (default)
+
+=== Ordinary JSON and arrays do not warn about a skipped root
+
+>>> withdir precedence/job [CLI] --profile DEFAULT bundle debug list-targets
+parent_yaml (default)
+
+>>> withdir precedence/array [CLI] --profile DEFAULT bundle debug list-targets
+parent_yaml (default)
 
 === Existing legacy YAML roots retain priority over parent JSON
 

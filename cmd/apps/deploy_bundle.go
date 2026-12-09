@@ -94,7 +94,8 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 		deployCmd.Long = `Create an app deployment.
 
 When run from a Databricks Apps project directory (containing a bundle configuration file)
-without an APP_NAME argument, this command runs an enhanced deployment pipeline:
+or with a bundle selected by DATABRICKS_BUNDLE_ROOT, without an APP_NAME argument,
+this command runs an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace
 3. Runs the app, unless step 2 deployed it: for an app that sets
@@ -102,12 +103,12 @@ without an APP_NAME argument, this command runs an enhanced deployment pipeline:
    step 2 starts it and deploys it whenever its configuration or source
    changes
 
-When an APP_NAME argument is provided (or when not in a project directory),
-creates an app deployment using the API directly.
+When an APP_NAME argument is provided, creates an app deployment using the API directly.
 
 Arguments:
-  APP_NAME: The name of the app. Required when not in a project directory.
-            When provided in a project directory, uses API deploy instead of project deploy.
+  APP_NAME: The name of the app. Required unless the working directory contains a bundle
+            configuration file or DATABRICKS_BUNDLE_ROOT selects a bundle.
+            When provided, uses API deploy instead of project deploy.
 
 Examples:
   # Deploy from a project directory (enhanced flow with validation)

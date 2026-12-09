@@ -210,6 +210,8 @@ type Bundle struct {
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 
+	localCache localCacheSelection
+
 	// Files that are synced to the workspace.file_path
 	Files []fileset.File
 

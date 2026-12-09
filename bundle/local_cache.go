@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 )
@@ -18,10 +19,41 @@ const (
 	localCacheEntrypointSuffix = ".d"
 )
 
+type localCacheSelection struct {
+	mu         sync.Mutex
+	base       string
+	configFile string
+	path       string
+}
+
 // ScopeLocalCacheDir gives each entrypoint a stable cache, before target selection.
+// The first successful selection records ownership and is reused for this Bundle,
+// so later state and Python accesses do not repeat filesystem locks and discovery.
+func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
+	base, err := filepath.Abs(base)
+	if err != nil {
+		return "", err
+	}
+	cached := &b.localCache
+	cached.mu.Lock()
+	defer cached.mu.Unlock()
+	if cached.path != "" && cached.base == base && cached.configFile == b.ConfigFilePath {
+		return cached.path, nil
+	}
+	cached.path = ""
+	path, err := b.scopeLocalCacheDir(base)
+	if err != nil {
+		return "", err
+	}
+	cached.base = base
+	cached.configFile = b.ConfigFilePath
+	cached.path = path
+	return path, nil
+}
+
 // Conventional roots keep existing recovery through a persistent owner record.
 // Discovery priority must never transfer those files to a sibling root.
-func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
+func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 	if b.ConfigFilePath == "" {
 		return "", errors.New("cannot determine local cache without a bundle configuration file")
 	}
