@@ -2,7 +2,7 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
-    rm -f "$OUT_REQUESTS" "${OUT_REQUESTS}.jobs"
+    rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
 
@@ -13,35 +13,26 @@ APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
 DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
 add_repl "$DIR_ID" DIR_ID
-trace print_requests.py --keep //permissions/directories
+trace print_requests.py //permissions/directories
 
-title "Grant the deploying user the Service Principal User role"
-trace $CLI permissions update servicePrincipals "$APP_ID" --json "{\"access_control_list\":[{\"user_name\":\"$CURRENT_USER_NAME\",\"permission_level\":\"CAN_USE\"}]}" >/dev/null
-trace print_requests.py --keep //permissions/servicePrincipals
-
-# Job creation can follow role propagation, so record only the final attempt's folder ACL.
 envsubst < jobs.yml.tmpl > jobs.yml
 printf '\ninclude:\n  - jobs.yml\n' >> databricks.yml
-rm -f "$OUT_REQUESTS" "${OUT_REQUESTS}.jobs"
-: > "${OUT_REQUESTS}.jobs"
+rm -f "$OUT_REQUESTS"
 title "Deploy the jobs that run as the principal"
-trace RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry bash ./deploy_with_retry.sh
+trace RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry $CLI bundle deploy -qq
 
-cat "$OUT_REQUESTS" >> "${OUT_REQUESTS}.jobs"
-if [ -z "$CLOUD_ENV" ]; then
-    test "$(jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | .path' "${OUT_REQUESTS}.jobs" | wc -l)" -eq 2
-fi
 title "Redeploy keeps the principal in the folder ACL"
-trace print_requests.py --keep //permissions/directories
+trace print_requests.py //permissions/directories
+trace $CLI workspace get-permissions directories "$DIR_ID" | jq -r --arg id "$APP_ID" '.access_control_list[] | select(.service_principal_name == $id) | .service_principal_name'
 
-title "Both jobs send the principal application ID as run_as"
-trace jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | [.body.name, .body.run_as.service_principal_name] | @tsv' "${OUT_REQUESTS}.jobs" | sort -u
+TOP_JOB_ID=$(read_id.py job_top_level_run_as)
+OWN_JOB_ID=$(read_id.py job_own_run_as)
+title "Both jobs run as the principal"
+trace $CLI jobs get "$TOP_JOB_ID" | jq -r .settings.run_as.service_principal_name
+trace $CLI jobs get "$OWN_JOB_ID" | jq -r .settings.run_as.service_principal_name
 
-# Both jobs must exist even if an earlier attempt partially succeeded.
-read_id.py job_top_level_run_as >/dev/null
-JOB_ID=$(read_id.py job_own_run_as)
 title "The job tag resolves to the principal ID"
-trace $CLI jobs get "$JOB_ID" | jq -r .settings.tags.service_principal_id
+trace $CLI jobs get "$OWN_JOB_ID" | jq -r .settings.tags.service_principal_id
 
 trace $CLI bundle plan
 

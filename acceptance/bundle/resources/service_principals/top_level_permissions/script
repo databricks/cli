@@ -1,0 +1,28 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy the principal and defer its folder grant"
+trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
+DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$DIR_ID" DIR_ID
+trace print_requests.py //permissions/directories
+
+title "Redeploy retains the principal with one folder grant"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py //permissions/directories
+
+title "Read the principal's folder permission"
+trace RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --until "$APP_ID" $CLI workspace get-permissions directories "$DIR_ID" | jq -r --arg id "$APP_ID" '.access_control_list[] | select(.service_principal_name == $id) | .service_principal_name'
+
+title "Destroy the resources"
+trace $CLI bundle destroy --auto-approve
+RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1

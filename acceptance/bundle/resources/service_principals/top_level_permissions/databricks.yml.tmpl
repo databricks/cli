@@ -1,0 +1,24 @@
+bundle:
+  name: test-sp-permissions-$UNIQUE_NAME
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-sp-$UNIQUE_NAME
+  jobs:
+    job1:
+      name: test-sp-permission-job-$UNIQUE_NAME
+      tasks:
+        - task_key: t1
+          new_cluster:
+            num_workers: 1
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+          spark_python_task:
+            python_file: ./hello.py

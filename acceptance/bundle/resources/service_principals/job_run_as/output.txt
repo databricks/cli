@@ -5,10 +5,10 @@
 Bundle "test-service-principal-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default/files...
 Created service_principals.sp1
-Files: 5 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --keep //permissions/directories
+>>> print_requests.py //permissions/directories
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/directories/[DIR_ID]",
@@ -33,24 +33,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
       {
         "permission_level": "CAN_READ",
         "service_principal_name": "[APP_ID]"
-      }
-    ]
-  }
-}
-
-=== Grant the deploying user the Service Principal User role
-
->>> [CLI] permissions update servicePrincipals [APP_ID] --json {"access_control_list":[{"user_name":"[USERNAME]","permission_level":"CAN_USE"}]}
-
->>> print_requests.py --keep //permissions/servicePrincipals
-{
-  "method": "PATCH",
-  "path": "/api/2.0/permissions/servicePrincipals/[APP_ID]",
-  "body": {
-    "access_control_list": [
-      {
-        "permission_level": "CAN_USE",
-        "user_name": "[USERNAME]"
       }
     ]
   }
@@ -58,11 +40,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Deploy the jobs that run as the principal
 
->>> RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry bash ./deploy_with_retry.sh
+>>> RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry [CLI] bundle deploy -qq
 
 === Redeploy keeps the principal in the folder ACL
 
->>> print_requests.py --keep //permissions/directories
+>>> print_requests.py //permissions/directories
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/directories/[DIR_ID]",
@@ -80,11 +62,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== Both jobs send the principal application ID as run_as
+>>> [CLI] workspace get-permissions directories [DIR_ID]
+[APP_ID]
 
->>> jq -r select(.method == "POST" and (.path | endswith("/jobs/create"))) | [.body.name, .body.run_as.service_principal_name] | @tsv [OUTPUT_DIR]/out.requests.txt.jobs
-job-own-run-as-[UNIQUE_NAME]	[APP_ID]
-job-top-level-run-as-[UNIQUE_NAME]	[APP_ID]
+=== Both jobs run as the principal
+
+>>> [CLI] jobs get [JOB_TOP_LEVEL_RUN_AS_ID]
+[APP_ID]
+
+>>> [CLI] jobs get [JOB_OWN_RUN_AS_ID]
+[APP_ID]
 
 === The job tag resolves to the principal ID
 

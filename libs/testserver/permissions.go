@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 // source: https://github.com/databricks/terraform-provider-databricks/blob/main/permissions/permission_definitions.go
 
 var requestObjectTypeToObjectType = map[string]string{
-	"servicePrincipals":       "servicePrincipal",
 	"cluster-policies":        "cluster-policy",
 	"instance-pools":          "instance-pool",
 	"clusters":                "cluster",
@@ -191,13 +189,6 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 // that fallback to keep their "empty ACL on miss" behavior.
 func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId string) bool {
 	switch requestObjectType {
-	case "servicePrincipals":
-		for _, sp := range s.ServicePrincipals {
-			if sp.ApplicationId == objectId {
-				return true
-			}
-		}
-		return false
 	case "vector-search-endpoints":
 		for _, ep := range s.VectorSearchEndpoints {
 			if ep.Id == objectId {
@@ -241,10 +232,6 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 		}
 	}
 
-	if requestObjectType == "servicePrincipals" && !s.permissionsParentExists(requestObjectType, objectId) {
-		return Response{StatusCode: 404, Body: map[string]string{"message": "service principal not found"}}
-	}
-
 	var updateRequest iam.UpdateObjectPermissions
 	if err := json.Unmarshal(req.Body, &updateRequest); err != nil {
 		return Response{
@@ -281,10 +268,8 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 		}
 	}
 
-	// PATCH updates named principals; PUT replaces the direct ACL.
-	if req.Method != http.MethodPatch {
-		existingPermissions.AccessControlList = nil
-	}
+	// Convert AccessControlRequest to AccessControlResponse and replace the ACL.
+	existingPermissions.AccessControlList = nil
 	for _, acl := range updateRequest.AccessControlList {
 		display := acl.UserName
 		if display == "" {
