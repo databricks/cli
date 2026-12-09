@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,7 +140,7 @@ func TestResolveRefreshSelectors(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(root, "src", name), []byte(content), 0o600))
 			}
 			t.Chdir(root)
-			b := refreshTestBundle(root)
+			b := refreshTestBundle(t, root)
 			b.Config.Sync.Exclude = []string{"src/excluded.sql"}
 			tables, paths, err := (&refreshSelectorResolver{bundle: b}).resolve(t.Context(), tt.selectors)
 			if tt.err != "" {
@@ -153,9 +154,11 @@ func TestResolveRefreshSelectors(t *testing.T) {
 	}
 }
 
-func refreshTestBundle(root string) *bundle.Bundle {
+func refreshTestBundle(t *testing.T, root string) *bundle.Bundle {
+	t.Helper()
 	return &bundle.Bundle{
 		BundleRootPath: root,
+		ConfigFilePath: testutil.Touch(t, root, "databricks.yml"),
 		SyncRootPath:   root,
 		SyncRoot:       vfs.MustNew(root),
 		WorktreeRoot:   vfs.MustNew(root),
@@ -172,8 +175,10 @@ func TestResolveRefreshSelectorsFromSubdirectory(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "project", "src"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.sql"), []byte("SELECT 1;\n"), 0o600))
 	t.Chdir(filepath.Join(root, "project", "src"))
-	b := refreshTestBundle(root)
-	b.BundleRootPath = filepath.Join(root, "project")
+	b := refreshTestBundle(t, filepath.Join(root, "project"))
+	b.SyncRootPath = root
+	b.SyncRoot = vfs.MustNew(root)
+	b.WorktreeRoot = b.SyncRoot
 	for _, selector := range []string{"../../shared.sql", filepath.Join(root, "shared.sql")} {
 		tables, paths, err := (&refreshSelectorResolver{bundle: b}).resolve(t.Context(), []string{"file:" + selector})
 		require.NoError(t, err)
@@ -187,7 +192,7 @@ func TestResolveRefreshSelectorsOutsideSyncRoot(t *testing.T) {
 	require.NoError(t, os.Mkdir(filepath.Join(root, "project"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "outside.sql"), []byte("SELECT 1;\n"), 0o600))
 	t.Chdir(filepath.Join(root, "project"))
-	_, _, err := (&refreshSelectorResolver{bundle: refreshTestBundle(filepath.Join(root, "project"))}).resolve(t.Context(), []string{"file:../outside.sql"})
+	_, _, err := (&refreshSelectorResolver{bundle: refreshTestBundle(t, filepath.Join(root, "project"))}).resolve(t.Context(), []string{"file:../outside.sql"})
 	require.ErrorContains(t, err, "is outside the bundle sync root")
 }
 
@@ -212,7 +217,7 @@ func TestResolveRefreshSelectorsDeploymentMode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := refreshTestBundle(root)
+			b := refreshTestBundle(t, root)
 			b.Config.Workspace.SyncMode = tt.mode
 			b.Config.Presets.SourceLinkedDeployment = tt.sourceLinked
 			tables, paths, err := (&refreshSelectorResolver{bundle: b}).resolve(t.Context(), []string{"file:query.sql"})
@@ -227,7 +232,7 @@ func TestResolveRefreshSelectorsUnresolvedWorkspacePath(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "query.sql"), []byte("SELECT 1;\n"), 0o600))
 	t.Chdir(root)
-	b := refreshTestBundle(root)
+	b := refreshTestBundle(t, root)
 	b.Config.Workspace.FilePath = "${resources.internal_immutable_snapshots.immutable.full_path}/files"
 	b.Config.Workspace.SyncMode = config.SyncModeImmutable
 	enabled := true
@@ -243,7 +248,7 @@ func TestResolveRefreshSelectorsDeployedSnapshot(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("SELECT 2;\n"), 0o600))
 	}
 	t.Chdir(root)
-	b := refreshTestBundle(root)
+	b := refreshTestBundle(t, root)
 	b.Config.Workspace.SyncMode = config.SyncModeImmutable
 	b.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
 	b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{
@@ -267,7 +272,7 @@ func TestResolveRefreshSelectorsInPlaceExcludedFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "query.sql"), []byte("SELECT 1;\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "notebook.py"), []byte("# Databricks notebook source\nprint('notebook')\n"), 0o600))
 	t.Chdir(root)
-	b := refreshTestBundle(root)
+	b := refreshTestBundle(t, root)
 	b.Config.Workspace.SyncMode = config.SyncModeInPlace
 	b.Config.Sync.Exclude = []string{"query.sql", "notebook.py"}
 	tables, paths, err := (&refreshSelectorResolver{bundle: b}).resolve(t.Context(), []string{"file:query.sql", "file:notebook.py"})
@@ -281,7 +286,7 @@ func TestResolveRefreshSelectorsInPlaceWorkspacePaths(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "notebook.py"), []byte("# Databricks notebook source\nprint('notebook')\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "module.py"), []byte("print('file')\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "invalid.ipynb"), []byte(`{}`), 0o600))
-	b := refreshTestBundle(root)
+	b := refreshTestBundle(t, root)
 	b.SyncRootPath = filepath.FromSlash("/Workspace/Users/test/project")
 	b.Config.Workspace.SyncMode = config.SyncModeInPlace
 	b.Config.Sync.Exclude = []string{"notebook.py"}

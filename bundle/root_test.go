@@ -121,6 +121,30 @@ func TestRootLookupError(t *testing.T) {
 	require.Contains(t, diags[0].Summary, "Unable to locate the bundle root")
 }
 
+func TestRootLookupUnreadableJSONDoesNotSelectAncestor(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "databricks.json"), []byte(`{"bundle":{"name":"parent"}}`), 0o600))
+	child := filepath.Join(root, "child")
+	require.NoError(t, os.Mkdir(child, 0o700))
+	path := filepath.Join(child, "databricks.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"child"}}`), 0o000))
+	if _, err := os.ReadFile(path); !errors.Is(err, fs.ErrPermission) {
+		t.Skip("file read permissions are not enforced")
+	}
+	t.Chdir(child)
+	t.Setenv(env.RootVariable, "")
+	require.NoError(t, os.Unsetenv(env.RootVariable))
+	file, diags := FindConfigFile(t.Context(), true)
+	require.NoError(t, diags.Error())
+	actual, err := filepath.EvalSymlinks(file)
+	require.NoError(t, err)
+	expected, err := filepath.EvalSymlinks(path)
+	require.NoError(t, err)
+	assert.Equal(t, expected, actual)
+	_, diags = config.Load(file)
+	assert.ErrorContains(t, diags.Error(), fs.ErrPermission.Error())
+}
+
 func TestResolveConfigFileActualCase(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "project")

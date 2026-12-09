@@ -4,3 +4,7 @@ Ignore = ["commands.log", "app/commands.log", "json-root/commands.log", "mixed-r
 [[Repls]]
 Old = '\d+\.\d+s'
 New = '[DURATION]'
+
+[[Repls]]
+Old = "GetFileAttributesEx missing.json: The system cannot find the file specified."
+New = "stat missing.json: no such file or directory"

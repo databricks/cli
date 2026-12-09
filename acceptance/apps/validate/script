@@ -18,9 +18,20 @@ trace cat commands.log
 title "Validate a project without a bundle configuration"
 trace withdir app $CLI --profile DEFAULT apps validate
 
+title "A parent bundle root override keeps validation in the current app directory"
+trace DATABRICKS_BUNDLE_ROOT=.. withdir app $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir app $CLI --profile DEFAULT apps validate
+trace cat app/commands.log
+
+title "An invalid root override reports its path"
+musterr trace DATABRICKS_BUNDLE_ROOT=missing.json withdir app $CLI --profile DEFAULT apps validate
+
 title "Auth mode validation discovers databricks.json"
 musterr trace withdir json-root $CLI --profile DEFAULT apps validate
 musterr trace $CLI --profile DEFAULT apps validate --path json-root
+
+title "An exact parent config supplies auth scopes for the current app directory"
+trace DATABRICKS_BUNDLE_ROOT=../scoped.json withdir json-root $CLI --profile DEFAULT apps validate
 
 title "An explicit project path takes precedence over the bundle root override"
 musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps validate --path json-root
@@ -45,11 +56,11 @@ musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $C
 
 title "Auth mode validation includes databricks.json as a YAML bundle fragment"
 trace withdir fragment-root $CLI --profile DEFAULT apps validate
-trace DATABRICKS_BUNDLE_ROOT=fragment-root $CLI --profile DEFAULT apps validate
-trace DATABRICKS_BUNDLE_ROOT=fragment-root/databricks.yml $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=. withdir fragment-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=databricks.yml withdir fragment-root $CLI --profile DEFAULT apps validate
 
 title "An exact entrypoint excludes conventional siblings from scope validation"
-musterr trace DATABRICKS_BUNDLE_ROOT=mixed-roots/custom.json $CLI --profile DEFAULT apps validate
+musterr trace DATABRICKS_BUNDLE_ROOT=custom.json withdir mixed-roots $CLI --profile DEFAULT apps validate
 
 title "Nested fragments named like conventional roots are still included"
-trace DATABRICKS_BUNDLE_ROOT=mixed-roots/custom-includes-nested.json $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=custom-includes-nested.json withdir mixed-roots $CLI --profile DEFAULT apps validate

@@ -519,39 +519,49 @@ create jobs.my_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
-=== Renaming a JSON root to YAML cannot abandon its WAL
+=== JSON-origin conversion retains deployed recovery (default)
 
->>> assert_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d/default/resources.json.wal
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Bundle "json-origin-rename" path: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Created jobs.dependent_job
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> mv json-rename/databricks.json json-rename/databricks.yml
 
 >>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/json-rename/.databricks/bundle/entrypoints/databricks.json.d belongs to missing bundle root databricks.json; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/json-rename/.databricks/bundle/entrypoints/databricks.json.d or set DATABRICKS_BUNDLE_TMP to a separate empty directory
-
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> DATABRICKS_BUNDLE_ROOT=json-rename/databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
-Error: local cache [TEST_TMP_DIR]/json-rename/.databricks/bundle/entrypoints/databricks.json.d belongs to missing bundle root databricks.json; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/json-rename/.databricks/bundle/entrypoints/databricks.json.d or set DATABRICKS_BUNDLE_TMP to a separate empty directory
-
-
->>> assert_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d/default/resources.json.wal
-
->>> assert_not_exists.py json-rename/.databricks/bundle/default/resources.json
-
->>> mv json-rename/databricks.yml json-rename/databricks.json
-
->>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
-Created jobs.dependent_job
-Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> test [MY_JOB_ID_7] = [MY_JOB_ID_7]
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d
 
 >>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID_7]
 json.job_id = [MY_JOB_ID_7];
 json.settings.name = "json-origin-rename";
 
-=== Successful JSON destroy leaves no recovery that prevents a YAML root
+>>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
+true
+
+=== Converting back to JSON retains the same resource IDs (default, deployed)
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [MY_JOB_ID_7] = [MY_JOB_ID_7]
 
 >>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
@@ -562,7 +572,180 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
->>> assert_not_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d/default/resources.json
+>>> assert_not_exists.py json-rename/.databricks/bundle/default/resources.json
+
+=== JSON-origin conversion retains crash recovery (default)
+
+>>> assert_exists.py json-rename/.databricks/bundle/default/resources.json.wal
+
+>>> mv json-rename/databricks.json json-rename/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+create jobs.dependent_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename/databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Created jobs.dependent_job
+Files: 1 uploaded, 1 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [MY_JOB_ID_10] = [MY_JOB_ID_10]
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d
+
+>>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID_10]
+json.job_id = [MY_JOB_ID_10];
+json.settings.name = "json-origin-rename";
+
+>>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
+true
+
+=== Converting back to JSON retains the same resource IDs (default, crash)
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [MY_JOB_ID_10] = [MY_JOB_ID_10]
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.dependent_job
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+
+Destroy: 2 deleted
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/default/resources.json
+
+=== Successful JSON destroy leaves YAML stateful commands usable (default)
+
+>>> mv json-rename/databricks.json json-rename/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+create jobs.dependent_job
+create jobs.my_job
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
+=== JSON-origin conversion retains deployed recovery (custom)
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Bundle "json-origin-rename" path: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Created jobs.dependent_job
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> mv json-rename/databricks.json json-rename/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename/databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [MY_JOB_ID_13] = [MY_JOB_ID_13]
+
+>>> assert_not_exists.py json-rename/.databricks/shared/default/resources.json.wal
+
+>>> assert_not_exists.py json-rename/.databricks/shared/entrypoints/databricks.json.d
+
+>>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID_13]
+json.job_id = [MY_JOB_ID_13];
+json.settings.name = "json-origin-rename";
+
+>>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
+true
+
+=== Converting back to JSON retains the same resource IDs (custom, deployed)
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [MY_JOB_ID_13] = [MY_JOB_ID_13]
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.dependent_job
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+
+Destroy: 2 deleted
+
+>>> assert_not_exists.py json-rename/.databricks/shared/default/resources.json
+
+=== JSON-origin conversion retains crash recovery (custom)
+
+>>> assert_exists.py json-rename/.databricks/shared/default/resources.json.wal
+
+>>> mv json-rename/databricks.json json-rename/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+create jobs.dependent_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename/databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Created jobs.dependent_job
+Files: 1 uploaded, 1 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [MY_JOB_ID_16] = [MY_JOB_ID_16]
+
+>>> assert_not_exists.py json-rename/.databricks/shared/default/resources.json.wal
+
+>>> assert_not_exists.py json-rename/.databricks/shared/entrypoints/databricks.json.d
+
+>>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID_16]
+json.job_id = [MY_JOB_ID_16];
+json.settings.name = "json-origin-rename";
+
+>>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
+true
+
+=== Converting back to JSON retains the same resource IDs (custom, crash)
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [MY_JOB_ID_16] = [MY_JOB_ID_16]
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.dependent_job
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+
+Destroy: 2 deleted
+
+>>> assert_not_exists.py json-rename/.databricks/shared/default/resources.json
+
+=== Successful JSON destroy leaves YAML stateful commands usable (custom)
 
 >>> mv json-rename/databricks.json json-rename/databricks.yml
 

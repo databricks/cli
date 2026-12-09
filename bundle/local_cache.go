@@ -23,7 +23,7 @@ const (
 // Discovery priority must never transfer those files to a sibling root.
 func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	if b.ConfigFilePath == "" {
-		return base, nil
+		return "", errors.New("cannot determine local cache without a bundle configuration file")
 	}
 	name, err := localCacheConfigName(b.ConfigFilePath)
 	if err != nil {
@@ -66,13 +66,15 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 			return "", err
 		}
 	}
-	if errors.Is(ownerErr, os.ErrNotExist) && yaml {
-		owner, ownerErr = localCacheOwner(base, root)
+	candidates := localCacheCandidates(root, config.FileNames)
+	if errors.Is(ownerErr, os.ErrNotExist) && !reserved && slices.Contains(candidates, name) && (yaml || len(candidates) == 1) {
+		// A fresh sole JSON root owns the base too, so later YAML conversions
+		// retain its recovery. Existing namespaces keep their recorded identity.
+		owner, ownerErr = localCacheOwner(base, candidates)
 	}
 	if ownerErr != nil && !errors.Is(ownerErr, os.ErrNotExist) {
 		return "", ownerErr
 	}
-	candidates := localCacheCandidates(root, config.FileNames)
 	if slices.Contains(candidates, owner) {
 		// Remember known siblings even before their first command, so removing
 		// the owner cannot make an existing independent file look like a rename.
@@ -310,23 +312,27 @@ func localCacheCandidates(root string, names config.ConfigFileNames) []string {
 	return candidates
 }
 
-func localCacheOwner(base, root string) (string, error) {
+func localCacheOwner(base string, candidates []string) (string, error) {
 	path := filepath.Join(base, "entrypoints", localCacheOwnerDir)
 	owner, err := readLocalCacheOwner(path)
 	if !errors.Is(err, os.ErrNotExist) {
 		return owner, err
 	}
 
-	candidates := localCacheCandidates(root, config.YAMLFileNames)
-	if len(candidates) == 0 {
-		return "", fmt.Errorf("cannot determine the YAML owner of local cache %s", filepath.ToSlash(base))
+	unmarked, err := hasLegacyLocalCacheFiles(base)
+	if err != nil {
+		return "", err
 	}
-	if len(candidates) > 1 {
-		unmarked, err := hasLegacyLocalCacheFiles(base)
-		if err != nil {
-			return "", err
+	if unmarked {
+		// Released CLIs only used the base for YAML. A new JSON root cannot
+		// adopt recovery left by a YAML root whose filename is now missing.
+		candidates = slices.DeleteFunc(slices.Clone(candidates), func(name string) bool {
+			return !slices.Contains(config.YAMLFileNames, name)
+		})
+		if len(candidates) == 0 {
+			return "", fmt.Errorf("local cache %s contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), filepath.ToSlash(base))
 		}
-		if unmarked {
+		if len(candidates) > 1 {
 			return "", fmt.Errorf("multiple YAML roots could own existing local cache %s; keep only the original YAML root to initialize ownership, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base))
 		}
 	}

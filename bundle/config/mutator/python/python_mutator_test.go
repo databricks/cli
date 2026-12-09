@@ -48,7 +48,7 @@ func TestPythonMutator_loadResources(t *testing.T) {
 	// the current directory is not the bundle root, venv_path is relative to the bundle root
 	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
 
-	b := loadYaml("databricks.yml", `
+	b := loadYaml(t, "databricks.yml", `
 experimental:
   python:
     resources: ["resources:load_resources"]
@@ -64,6 +64,7 @@ workspace: { current_user: { userName: test }}`)
 
 	ctx := withProcessStub(
 		t,
+		b,
 		[]string{
 			pythonPath,
 			"-m",
@@ -181,7 +182,7 @@ workspace: { current_user: { userName: test }}`)
 
 func TestPythonMutator_applyMutators(t *testing.T) {
 	pythonPath := withFakeVEnv(t, ".venv")
-	b := loadYaml("databricks.yml", `
+	b := loadYaml(t, "databricks.yml", `
 experimental:
   python:
     venv_path: .venv
@@ -194,6 +195,7 @@ resources:
 
 	ctx := withProcessStub(
 		t,
+		b,
 		[]string{
 			pythonPath,
 			"-m",
@@ -265,14 +267,14 @@ experimental: {python: {resources: ["resources:load"]}}`, protos.PydabsConfigSec
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, pythonConfigSection(loadYaml("databricks.yml", tc.yaml)))
+			assert.Equal(t, tc.expected, pythonConfigSection(loadYaml(t, "databricks.yml", tc.yaml)))
 		})
 	}
 }
 
 func TestPythonMutator_badOutput(t *testing.T) {
 	pythonPath := withFakeVEnv(t, ".venv")
-	b := loadYaml("databricks.yml", `
+	b := loadYaml(t, "databricks.yml", `
 experimental:
   python:
     venv_path: .venv
@@ -285,6 +287,7 @@ resources:
 
 	ctx := withProcessStub(
 		t,
+		b,
 		[]string{
 			pythonPath,
 			"-m",
@@ -311,7 +314,7 @@ resources:
 func TestPythonMutator_duplicateKeyInOutput(t *testing.T) {
 	rootPath := filepath.Join(t.TempDir(), "my_project")
 	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
-	b := loadYaml("databricks.yml", `
+	b := loadYaml(t, "databricks.yml", `
 experimental:
   python:
     venv_path: .venv
@@ -326,6 +329,7 @@ resources:
 	// json.dump writes the keys 1 and "1" of one Python dict as the same string.
 	ctx := withProcessStub(
 		t,
+		b,
 		[]string{
 			pythonPath,
 			"-m",
@@ -374,7 +378,7 @@ func TestPythonDuplicateKeyWarningsWithoutPythonLocation(t *testing.T) {
 }
 
 func TestPythonMutator_disabled(t *testing.T) {
-	b := loadYaml("databricks.yml", ``)
+	b := loadYaml(t, "databricks.yml", ``)
 
 	ctx := t.Context()
 	mutator := PythonMutator(PythonMutatorPhaseLoadResources)
@@ -397,7 +401,7 @@ func TestIsRelativeToBundleRoot(t *testing.T) {
 func TestPythonMutator_venvNotFound(t *testing.T) {
 	expectedError := fmt.Sprintf("failed to get Python interpreter path: can't find %q, check if virtualenv is created", interpreterPath("bad_path"))
 
-	b := loadYaml("databricks.yml", `
+	b := loadYaml(t, "databricks.yml", `
 experimental:
   python:
     venv_path: bad_path
@@ -584,7 +588,7 @@ func TestCreateCacheDir(t *testing.T) {
 		tempDir := t.TempDir()
 		t.Setenv(env.TempDirVariable, tempDir)
 
-		cacheDir, cleanup, err := createCacheDir(t.Context(), &bundle.Bundle{})
+		cacheDir, cleanup, err := createCacheDir(t.Context(), loadYaml(t, "databricks.yml", ""))
 		require.NoError(t, err)
 		require.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
 
@@ -672,14 +676,14 @@ or activate the environment before running CLI commands:
 	assert.Equal(t, expected, out)
 }
 
-func withProcessStub(t *testing.T, args []string, output, diagnostics, locations string) context.Context {
+func withProcessStub(t *testing.T, b *bundle.Bundle, args []string, output, diagnostics, locations string) context.Context {
 	ctx := t.Context()
 	ctx, stub := process.WithStub(ctx)
 
 	t.Setenv(env.TempDirVariable, t.TempDir())
 
 	// after we override env variable, we always get the same cache dir as mutator
-	cacheDir, _, err := createCacheDir(ctx, &bundle.Bundle{})
+	cacheDir, _, err := createCacheDir(ctx, b)
 	require.NoError(t, err)
 
 	inputPath := filepath.Join(cacheDir, "input.json")
@@ -732,7 +736,10 @@ func getArg(args []string, name string) string {
 	return ""
 }
 
-func loadYaml(name, content string) *bundle.Bundle {
+func loadYaml(t *testing.T, name, content string) *bundle.Bundle {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	v, diag := config.LoadFromBytes(name, []byte(content))
 
 	if diag.Error() != nil {
@@ -741,8 +748,9 @@ func loadYaml(name, content string) *bundle.Bundle {
 
 	// Initialize records the loaded config in the bitmap before the Python mutator runs.
 	b := &bundle.Bundle{
-		Config: *v,
-		Bitmap: bitmap.NewBuilder(bitmap.EmbeddedSchema()),
+		ConfigFilePath: path,
+		Config:         *v,
+		Bitmap:         bitmap.NewBuilder(bitmap.EmbeddedSchema()),
 	}
 	b.Bitmap.Mark(v.Value())
 	return b

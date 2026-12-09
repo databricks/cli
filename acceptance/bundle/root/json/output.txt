@@ -64,7 +64,7 @@ API message: Fault injected by test.
 
 Files: 4 uploaded, 0 deleted
 
->>> assert_exists.py project/.databricks/bundle/entrypoints/databricks.json.d/from_json/resources.json
+>>> assert_exists.py project/.databricks/bundle/from_json/resources.json
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
@@ -80,7 +80,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/fro
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> assert_not_exists.py project/.databricks/bundle/from_json
+>>> assert_not_exists.py project/.databricks/bundle/entrypoints/databricks.json.d
 
 === Directory and exact file selections also share a temporary cache
 
@@ -90,9 +90,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> assert_exists.py project/.databricks/shared/entrypoints/databricks.json.d/from_json/resources.json
+>>> assert_exists.py project/.databricks/shared/from_json/resources.json
 
->>> assert_not_exists.py project/.databricks/shared/from_json
+>>> assert_not_exists.py project/.databricks/shared/entrypoints/databricks.json.d
 
 === Adding a YAML root cannot take the JSON bundle's cache or resources
 
@@ -110,7 +110,7 @@ Created jobs.sibling_job
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.yml
+>>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
@@ -123,21 +123,29 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 json[0].settings.name = "selected job";
 json[1].settings.name = "JSON sibling job";
 
-=== A missing YAML owner blocks deployment without moving either cache
+=== Removing an independent YAML sibling keeps JSON recovery in place
 
 >>> rm project/databricks.yml
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
-Error: local cache [TEST_TMP_DIR]/project/.databricks/bundle belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
-
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 0 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
 
->>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.yml
+>>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.json
 
->>> assert_exists.py project/.databricks/bundle/from_json/resources.json
+>>> assert_exists.py project/.databricks/bundle/entrypoints/databricks.yml.d/from_json/resources.json
 
 >>> cp competing.yml project/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [SIBLING_JOB_ID] = [SIBLING_JOB_ID]
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...

@@ -40,6 +40,7 @@ func setupBundleForFilesToSyncTest(t *testing.T) *bundle.Bundle {
 
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 		BundleRoot:     vfs.MustNew(dir),
 		SyncRootPath:   dir,
 		SyncRoot:       vfs.MustNew(dir),

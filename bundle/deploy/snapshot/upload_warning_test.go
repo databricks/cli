@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
@@ -48,6 +49,7 @@ func makeBundle(t *testing.T, nFiles int) *bundle.Bundle {
 	root := vfs.MustNew(dir)
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 		SyncRoot:       root,
 		WorktreeRoot:   root,
 		Config: config.Root{
@@ -55,7 +57,8 @@ func makeBundle(t *testing.T, nFiles int) *bundle.Bundle {
 			// The SyncDefaultPath mutator sets this to ["."] during initialize;
 			// set it here since these tests bypass the mutator pipeline. Empty
 			// sync paths select no files.
-			Sync: config.Sync{Paths: []string{"."}},
+			// nFiles counts the upload inputs, excluding the loader fixture.
+			Sync: config.Sync{Paths: []string{"."}, Exclude: []string{"databricks.yml"}},
 			Workspace: config.Workspace{
 				CurrentUser: &config.User{
 					User: &iam.User{UserName: "test@example.test"},

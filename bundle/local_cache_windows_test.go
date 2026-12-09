@@ -16,7 +16,7 @@ func TestLocalCacheCaseAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			base := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(root, name), nil, 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(`{"bundle":{"name":"test"}}`), 0o600))
 			original := &Bundle{ConfigFilePath: filepath.Join(root, name)}
 			alias := &Bundle{ConfigFilePath: filepath.Join(root, strings.ToUpper(name[:1])+name[1:])}
 			want, err := original.ScopeLocalCacheDir(base)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -73,9 +72,6 @@ func runValidate(cmd *cobra.Command) error {
 		configFile, err = bundle.ConfigFileFromEnv(ctx)
 		if err != nil {
 			return err
-		}
-		if configFile != "" {
-			projectPath = filepath.Dir(configFile)
 		}
 	}
 	if projectPath == "" {

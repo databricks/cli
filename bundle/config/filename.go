@@ -51,7 +51,9 @@ func IsBundleRootFile(path string) bool {
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		// Keep unreadable candidates so loading reports the error instead of
+		// selecting an ancestor bundle with potentially different resources.
+		return !errors.Is(err, os.ErrNotExist)
 	}
 	defer f.Close()
 	v, _, err := yamlloader.LoadYAMLWithDiagnostics(path, f)

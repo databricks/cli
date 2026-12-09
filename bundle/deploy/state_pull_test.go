@@ -62,6 +62,7 @@ func testStatePull(t *testing.T, opts statePullOpts) {
 	tmpDir := t.TempDir()
 	b := &bundle.Bundle{
 		BundleRootPath: tmpDir,
+		ConfigFilePath: testutil.Touch(t, tmpDir, "databricks.yml"),
 		BundleRoot:     vfs.MustNew(tmpDir),
 
 		SyncRootPath: tmpDir,
@@ -257,8 +258,10 @@ func TestStatePullNoState(t *testing.T) {
 		return f, nil
 	}}
 
+	tmpDir := t.TempDir()
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: tmpDir,
+		ConfigFilePath: testutil.Touch(t, tmpDir, "databricks.yml"),
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "default",
@@ -445,8 +448,10 @@ func TestStatePullNewerDeploymentStateVersion(t *testing.T) {
 		return f, nil
 	}}
 
+	tmpDir := t.TempDir()
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: tmpDir,
+		ConfigFilePath: testutil.Touch(t, tmpDir, "databricks.yml"),
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "default",

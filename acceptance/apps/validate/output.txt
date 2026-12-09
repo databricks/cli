@@ -100,6 +100,53 @@ Validating project using npm...
 ✅ Running tests ([DURATION])
 ✅ All validation checks passed ([DURATION])
 
+=== A parent bundle root override keeps validation in the current app directory
+
+>>> DATABRICKS_BUNDLE_ROOT=.. withdir app [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir app [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+>>> cat app/commands.log
+npm install
+npm run --if-present typegen
+npm run --if-present lint:ast-grep
+npm run --if-present typecheck
+npm run --if-present build
+npm run --if-present test
+npm install
+npm run --if-present typegen
+npm run --if-present lint:ast-grep
+npm run --if-present typecheck
+npm run --if-present build
+npm run --if-present test
+npm install
+npm run --if-present typegen
+npm run --if-present lint:ast-grep
+npm run --if-present typecheck
+npm run --if-present build
+npm run --if-present test
+
+=== An invalid root override reports its path
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json withdir app [CLI] --profile DEFAULT apps validate
+Error: DATABRICKS_BUNDLE_ROOT="missing.json": stat missing.json: no such file or directory
+
 === Auth mode validation discovers databricks.json
 
 >>> withdir json-root [CLI] --profile DEFAULT apps validate
@@ -107,6 +154,18 @@ Error: resource "sql-warehouse" is accessed on behalf of the user but its scope 
 
 >>> [CLI] --profile DEFAULT apps validate --path json-root
 Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
+
+=== An exact parent config supplies auth scopes for the current app directory
+
+>>> DATABRICKS_BUNDLE_ROOT=../scoped.json withdir json-root [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
 
 === An explicit project path takes precedence over the bundle root override
 
@@ -198,7 +257,7 @@ Validating project using npm...
 ✅ Running tests ([DURATION])
 ✅ All validation checks passed ([DURATION])
 
->>> DATABRICKS_BUNDLE_ROOT=fragment-root [CLI] --profile DEFAULT apps validate
+>>> DATABRICKS_BUNDLE_ROOT=. withdir fragment-root [CLI] --profile DEFAULT apps validate
 Validating project using npm...
 ✅ Installing dependencies ([DURATION])
 ✅ Generating types ([DURATION])
@@ -208,7 +267,7 @@ Validating project using npm...
 ✅ Running tests ([DURATION])
 ✅ All validation checks passed ([DURATION])
 
->>> DATABRICKS_BUNDLE_ROOT=fragment-root/databricks.yml [CLI] --profile DEFAULT apps validate
+>>> DATABRICKS_BUNDLE_ROOT=databricks.yml withdir fragment-root [CLI] --profile DEFAULT apps validate
 Validating project using npm...
 ✅ Installing dependencies ([DURATION])
 ✅ Generating types ([DURATION])
@@ -220,12 +279,12 @@ Validating project using npm...
 
 === An exact entrypoint excludes conventional siblings from scope validation
 
->>> DATABRICKS_BUNDLE_ROOT=mixed-roots/custom.json [CLI] --profile DEFAULT apps validate
+>>> DATABRICKS_BUNDLE_ROOT=custom.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
 Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in custom.json
 
 === Nested fragments named like conventional roots are still included
 
->>> DATABRICKS_BUNDLE_ROOT=mixed-roots/custom-includes-nested.json [CLI] --profile DEFAULT apps validate
+>>> DATABRICKS_BUNDLE_ROOT=custom-includes-nested.json withdir mixed-roots [CLI] --profile DEFAULT apps validate
 Validating project using npm...
 ✅ Installing dependencies ([DURATION])
 ✅ Generating types ([DURATION])
