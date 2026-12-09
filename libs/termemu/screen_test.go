@@ -961,7 +961,6 @@ func TestScreenInsertModeAcrossFlush(t *testing.T) {
 	_, _ = s.Write([]byte("YZ\x1b[4l"))
 	s.Flush()
 	assert.Equal(t, "aXYZbc", s.Snapshot().Text())
-
 }
 
 // feedWith is feed with screen options.
