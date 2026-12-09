@@ -622,6 +622,7 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	if s.autoWrap && s.wrapPending {
 		s.wrapLine()
 	}
+	s.wrapForWidth(width)
 	if s.insert {
 		s.openCells(width)
 	}
@@ -638,19 +639,24 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	return lastCell{ok: true, x: at.X, y: at.Y, width: cell.Width, content: cell.Content}
 }
 
+// wrapForWidth moves a grapheme of the given width to the next row when it does
+// not fit in the columns left, as xterm does. x/vt would print it at the margin
+// and lose its last cell, so the screen wraps first, with or without insert mode.
+func (s *Screen) wrapForWidth(width int) {
+	if s.autoWrap && width > 0 && s.emu.CursorPosition().X+width > s.cols {
+		s.wrapLine()
+	}
+}
+
 // openCells makes room for a grapheme of the given width before it is written,
 // as insert mode asks: the cells at the cursor move right. The move is done by
-// x/vt, which handles ICH; the screen only sends it. A wide grapheme that does
-// not fit in the columns left wraps to the next row first, as xterm does.
+// x/vt, which handles ICH; the screen only sends it. The wrap for a grapheme that
+// does not fit is done by wrapForWidth before this.
 func (s *Screen) openCells(width int) {
 	if width <= 0 {
 		return
 	}
 	pos := s.emu.CursorPosition()
-	if s.autoWrap && pos.X+width > s.cols {
-		s.wrapLine()
-		pos = s.emu.CursorPosition()
-	}
 	glyphs := s.wideGlyphsFrom(pos.X, pos.Y)
 	_, _ = s.emu.Write([]byte(ansi.InsertCharacter(width)))
 	s.restoreWideGlyphs(pos.X, pos.Y, width, glyphs)

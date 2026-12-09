@@ -318,10 +318,11 @@ func TestChunkInvarianceInsertMode(t *testing.T) {
 	}
 }
 
-// insertWrapCases are insert-mode streams whose result must not depend on the
-// read boundaries. Each one is fed whole, then split at every byte offset, and
-// every split must give the same screen as the whole write.
-var insertWrapCases = []struct {
+// marginWrapCases are streams that reach the right margin, with or without insert
+// mode, whose result must not depend on the read boundaries. Each one is fed
+// whole, then split at every byte offset, and every split must give the same
+// screen as the whole write.
+var marginWrapCases = []struct {
 	name       string
 	cols, rows int
 	stream     string
@@ -331,6 +332,7 @@ var insertWrapCases = []struct {
 	{"wide glyph fills the last two columns", 4, 2, "\x1b[4hab世X", "ab世\nX"},
 	{"wrapped blank after a scroll", 4, 2, "abcdwxyz \x1b[4hX", "wxyz\n X"},
 	{"plain wide glyph fills the last two columns", 4, 2, "ab世X", "ab世\nX"},
+	{"plain wide glyph starts in the last column", 4, 2, "abc世X", "abc\n世X"},
 	{"wide glyph at the margin, then an insertion", 4, 2, "\x1b[4hab世XY", "ab世\nXY"},
 	{"wide glyph at the margin, then a wide glyph", 4, 2, "\x1b[4hab世世", "ab世\n世"},
 	{"insert before a wide glyph", 10, 2, "a世b\x1b[1;2H\x1b[4hX", "aX世b"},
@@ -341,8 +343,8 @@ var insertWrapCases = []struct {
 	{"wide glyph shifted to the margin", 4, 2, "a世\x1b[1;2H\x1b[4hX", "aX世"},
 }
 
-func TestChunkInvarianceInsertWrapCases(t *testing.T) {
-	for _, tc := range insertWrapCases {
+func TestChunkInvarianceMarginWrapCases(t *testing.T) {
+	for _, tc := range marginWrapCases {
 		t.Run(tc.name, func(t *testing.T) {
 			want := snapshotAfterChunksSized(t, tc.cols, tc.rows, tc.stream)
 			require.Equal(t, tc.want, want.Text())
