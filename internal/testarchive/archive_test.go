@@ -1,6 +1,7 @@
 package testarchive
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -25,6 +26,18 @@ func TestArchive(t *testing.T) {
 
 	err := CreateArchive(archiveDir, binDir, repoRoot)
 	require.NoError(t, err)
+
+	// The downloaders leave only the tools in bin/<arch>: the downloaded tarballs
+	// and the directory uv's tarball extracts into are removed.
+	for _, arch := range []string{"amd64", "arm64"} {
+		entries, err := os.ReadDir(filepath.Join(binDir, arch))
+		require.NoError(t, err)
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		assert.Equal(t, []string{"go", "jq", "python", "ruff", "uv"}, names, arch)
+	}
 
 	assertDir := t.TempDir()
 	err = ExtractTarGz(filepath.Join(archiveDir, "archive.tar.gz"), assertDir)
