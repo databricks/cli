@@ -550,7 +550,7 @@ json.job_id = [MY_JOB_ID_7];
 json.settings.name = "json-origin-rename";
 
 >>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
-1
+json = 1;
 
 === Converting back to JSON retains the same resource IDs (default, deployed)
 
@@ -602,7 +602,7 @@ json.job_id = [MY_JOB_ID_10];
 json.settings.name = "json-origin-rename";
 
 >>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
-1
+json = 1;
 
 === Converting back to JSON retains the same resource IDs (default, crash)
 
@@ -669,7 +669,7 @@ json.job_id = [MY_JOB_ID_13];
 json.settings.name = "json-origin-rename";
 
 >>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
-1
+json = 1;
 
 === Converting back to JSON retains the same resource IDs (custom, deployed)
 
@@ -721,7 +721,7 @@ json.job_id = [MY_JOB_ID_16];
 json.settings.name = "json-origin-rename";
 
 >>> [CLI] --profile DEFAULT -o json jobs list --name json-origin-rename
-1
+json = 1;
 
 === Converting back to JSON retains the same resource IDs (custom, crash)
 
