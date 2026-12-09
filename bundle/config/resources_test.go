@@ -143,6 +143,7 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		"postgres_data_apis":           true,
 		"postgres_databases":           true,
 		"postgres_endpoints":           true,
+		"postgres_projects":            true,
 		"postgres_roles":               true,
 		"postgres_snapshot_schedules":  true,
 		"secret_scopes":                true,

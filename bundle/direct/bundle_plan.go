@@ -923,7 +923,7 @@ func pureRefTarget(refString string) (string, *structpath.PathNode, bool, error)
 // in savedState, so an unrelated object with the same name is never adopted; the create then fails
 // on it instead.
 func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.StructVar, storedID string, savedState any) (string, any, error) {
-	if !adapter.HasInternalID() || !adapter.HasIDFromState() || !adapter.HasDoUpdateWithID() || hasUnresolvedIDField(adapter, sv) {
+	if !findsMoved(adapter) || hasUnresolvedIDField(adapter, sv) {
 		return "", nil, nil
 	}
 	savedInternalID, err := adapter.InternalID(savedState)
@@ -957,8 +957,16 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	return id, remote, nil
 }
 
+// findsMoved reports whether the plan looks for the resource by its internal ID when it is missing
+// from its recorded ID (see findMoved).
+func findsMoved(adapter *dresources.Adapter) bool {
+	return adapter.HasInternalID() && adapter.HasIDFromState() && adapter.HasDoUpdateWithID()
+}
+
 // staleInternalID reports whether savedState lacks the internal ID that remote, the remote state
-// remapped to the state type, has, or holds another one.
+// remapped to the state type, has. Where findMoved does not use it, such as a postgres project's
+// uid, another ID is stale too: the object at the resource's ID was replaced outside the bundle.
+// Where it does, the saved one is kept, as it identifies the deployed resource.
 func staleInternalID(adapter *dresources.Adapter, savedState, remote any) (bool, error) {
 	if !adapter.HasInternalID() || remote == nil {
 		return false, nil
@@ -968,7 +976,7 @@ func staleInternalID(adapter *dresources.Adapter, savedState, remote any) (bool,
 		return false, err
 	}
 	found, err := adapter.InternalID(remote)
-	return found != "" && found != saved, err
+	return found != "" && (saved == "" || (found != saved && !findsMoved(adapter))), err
 }
 
 // RecordMissingInternalIDs adds to data the internal IDs that plan's state-only updates would
@@ -998,9 +1006,9 @@ func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) erro
 	return nil
 }
 
-// ReadMissingInternalIDs reads each resource with an internal ID, and records it where the state in
-// data lacks it or holds another one (see staleInternalID). bundle deployment migrate uses it: it
-// plans nothing, and the terraform state has no volume_id.
+// ReadMissingInternalIDs reads each resource whose state in data has a stale internal ID (see
+// staleInternalID), and records it. bundle deployment migrate uses it: it plans nothing, and the
+// terraform state has no volume_id.
 func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceClient, data *dstate.Database) error {
 	adapters, err := dresources.InitAll(client)
 	if err != nil {
@@ -1019,6 +1027,9 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		state, err := parseState(adapter.StateType(), record.State)
 		if err != nil {
 			return fmt.Errorf("%s: interpreting state: %w", resourceKey, err)
+		}
+		if internalID, err := adapter.InternalID(state); err != nil || (internalID != "" && findsMoved(adapter)) {
+			continue
 		}
 		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)

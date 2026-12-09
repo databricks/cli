@@ -185,13 +185,22 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			}
 		}
 
-		// Compact hashed_fields fields so the persisted state stays small. Not needed for
-		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
+
+		// Record the internal ID from the remote state, as every save during deploy does.
+		if entry != nil {
+			if err := adapter.RecordInternalID(sv.Value, entry.RemoteState); err != nil {
+				os.Remove(tmpStatePath)
+				return nil, fmt.Errorf("recording internal id: %w", err)
+			}
+		}
+
+		// Compact hashed_fields fields so the persisted state stays small. Not needed for
+		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
 		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
 			os.Remove(tmpStatePath)

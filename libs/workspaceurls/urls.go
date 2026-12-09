@@ -31,7 +31,6 @@ var resourceURLPatterns = map[string]string{
 	"notebooks":               "editor/notebooks/%s",
 	"pipelines":               "pipelines/%s",
 	"postgres_catalogs":       "explore/data/%s",
-	"postgres_projects":       "lakebase/projects/%s",
 	"postgres_synced_tables":  "explore/data/%s",
 	"quality_monitors":        "explore/data/%s",
 	"queries":                 "sql/editor/%s",
@@ -83,6 +82,13 @@ func ResourceTypes() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// PostgresProjectURL returns the workspace URL for a Postgres project: <host>/lakebase/projects/<uid>.
+// The page takes the project's uid, not its projects/<project_id> name.
+func PostgresProjectURL(baseURL url.URL, uid string) string {
+	baseURL.Path = "lakebase/projects/" + uid
+	return baseURL.String()
 }
 
 // DeploymentURL returns the workspace URL for a bundle deployment:

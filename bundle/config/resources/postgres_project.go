@@ -75,9 +75,18 @@ func (p *PostgresProject) GetName() string {
 	return p.DisplayName
 }
 
+// GetURL reports no URL for a project whose state has no uid yet (written by an older CLI), rather
+// than showing it as not deployed; its next deploy records the uid.
+func (p *PostgresProject) GetURL() (string, bool) {
+	if p.ID != "" && p.Uid == "" {
+		return "", false
+	}
+	return p.URL, true
+}
+
 func (p *PostgresProject) InitializeURL(baseURL url.URL) {
 	if p.Uid == "" {
 		return
 	}
-	p.URL = workspaceurls.ResourceURL(baseURL, "postgres_projects", p.Uid)
+	p.URL = workspaceurls.PostgresProjectURL(baseURL, p.Uid)
 }
