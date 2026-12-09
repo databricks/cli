@@ -1,0 +1,32 @@
+
+=== Deploy an experiment with a principal declared as a user
+
+>>> [CLI] bundle deploy
+Bundle "test-sync-sp-user-name" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-sp-user-name/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-sp-user-name/default/files...
+Created experiments.exp
+Created experiments.exp.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change the principal permission remotely
+CAN_READ [USERNAME]
+
+=== Sync the remote permission
+
+>>> [CLI] bundle config-remote-sync --save
+Detected changes in 1 resource(s):
+
+Resource: resources.experiments.exp
+  permissions[user_name='[USERNAME]'].level: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -8,3 +8,3 @@
+       permissions:
+         - user_name: ${workspace.current_user.userName}
+-          level: CAN_MANAGE
++          level: CAN_READ

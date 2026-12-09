@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
@@ -84,14 +85,21 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 		if len(nodes) == 0 {
 			// The remote ACL has no direct entries left, so the change covers the whole list.
 			if changeDesc.Action != deployplan.Skip {
-				for selector := range declared {
+				for _, selector := range declared {
 					changes.set(parentKey, "permissions"+selector, &ConfigChangeDesc{Operation: OperationRemove})
 				}
 			}
 			continue
 		}
-		if _, _, ok := nodes[0].KeyValue(); !ok || (changeDesc.New != nil && !declared[nodes[0].String()]) {
+		if _, _, ok := nodes[0].KeyValue(); !ok {
 			continue
+		}
+		selector, isDeclared := declared[nodes[0].String()]
+		if changeDesc.New != nil && !isDeclared {
+			continue
+		}
+		if isDeclared {
+			path = selector + strings.TrimPrefix(path, nodes[0].String())
 		}
 
 		fieldPath := "permissions" + path
@@ -137,23 +145,31 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry, false)
 }
 
-// declaredPrincipals returns the permissions written in the resource's config as the plan's
-// selectors, e.g. "[user_name='a']". Entries added by mutators have no location.
-func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]bool {
+// declaredPrincipals maps plan selectors to selectors in the resource's config.
+// Entries added by mutators have no location.
+func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string {
 	path, err := dyn.NewPathFromString(resourceKey)
 	if err != nil {
 		return nil
 	}
 	permissions, _ := dyn.GetByPath(b.Config.Value(), path)
 	sequence, _ := permissions.AsSequence()
-	result := make(map[string]bool)
+	result := make(map[string]string)
 	for _, permission := range sequence {
 		if permission.Location().File == "" {
 			continue
 		}
 		for _, key := range []string{"user_name", "service_principal_name", "group_name"} {
 			if value, ok := permission.Get(key).AsString(); ok && value != "" {
-				result[structpath.NewKeyValue(nil, key, value).String()] = true
+				selector := structpath.NewKeyValue(nil, key, value).String()
+				planKey := key
+				if key == "user_name" {
+					_, principal := iamutil.NormalizePrincipal(value, "")
+					if principal != "" {
+						planKey = "service_principal_name"
+					}
+				}
+				result[structpath.NewKeyValue(nil, planKey, value).String()] = selector
 			}
 		}
 	}
