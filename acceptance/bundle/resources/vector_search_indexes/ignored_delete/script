@@ -8,11 +8,11 @@ title "A denied delete removes state without polling the surviving index"
 envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
 trace fault.py "DELETE /api/2.0/vector-search/indexes/*" 403 0 1 PERMISSION_DENIED
 rm -f "$OUT_REQUESTS"
-quiet_args=()
+deploy_args=(--auto-approve)
 if [ "$QUIET" != "normal" ]; then
-    quiet_args=("-$QUIET")
+    deploy_args+=("-$QUIET")
 fi
-trace $CLI bundle deploy --auto-approve "${quiet_args[@]}" &> "out.deploy.$QUIET.txt"
+trace $CLI bundle deploy "${deploy_args[@]}" &> "out.deploy.$QUIET.txt"
 trace print_requests.py --get //vector-search/indexes
 trace print_state.py | gron.py | grep __id__
 trace $CLI vector-search-indexes get-index "$index_name" | index_fields
