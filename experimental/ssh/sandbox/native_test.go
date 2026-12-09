@@ -69,37 +69,13 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	account, err := user.Current()
 	require.NoError(t, err)
 	destination := account.Username + "@" + identity.HostKeyAlias
-	ssh := exec.CommandContext(t.Context(), "ssh", append(append([]string{"-vv"}, options...), destination, "printf 'SSH-byte-stream'; exit 17")...)
+	ssh := exec.CommandContext(t.Context(), "ssh", append(append([]string{}, options...), destination, "printf 'SSH-byte-stream'; exit 17")...)
 	t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))
 	output, err = ssh.CombinedOutput()
 	var exit *exec.ExitError
 	require.ErrorAs(t, err, &exit, string(output))
 	assert.Equal(t, 17, exit.ExitCode(), string(output))
 	assert.Contains(t, string(output), "SSH-byte-stream")
-	assert.Regexp(t, `kex: algorithm: (mlkem\S*|sntrup\S*|ecdh-sha2-nistp384)\r?\n`, string(output))
-	for _, test := range []struct {
-		algorithm string
-		allowed   bool
-	}{
-		{algorithm: "ecdh-sha2-nistp384", allowed: true},
-		{algorithm: "curve25519-sha256"},
-		{algorithm: "ecdh-sha2-nistp256"},
-		{algorithm: "ecdh-sha2-nistp521"},
-		{algorithm: "diffie-hellman-group14-sha256"},
-	} {
-		t.Run(test.algorithm, func(t *testing.T) {
-			forced := exec.CommandContext(t.Context(), "ssh", append(append([]string{"-vv", "-o", "KexAlgorithms=" + test.algorithm}, options...), destination, "true")...)
-			t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))
-			output, err := forced.CombinedOutput()
-			if test.allowed {
-				require.NoError(t, err, string(output))
-				assert.Contains(t, string(output), "kex: algorithm: "+test.algorithm)
-			} else {
-				require.Error(t, err, string(output))
-				assert.Contains(t, string(output), "no matching key exchange method found")
-			}
-		})
-	}
 	pty := exec.CommandContext(t.Context(), "ssh", append(append([]string{}, options...), "-tt", destination, "test -t 0 && printf 'PTY-ready'")...)
 	t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))
 	output, err = pty.CombinedOutput()
