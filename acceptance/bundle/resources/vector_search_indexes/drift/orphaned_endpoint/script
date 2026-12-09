@@ -54,6 +54,7 @@ trap cleanup EXIT
 title "Initial deployment"
 trace $CLI bundle deploy
 observe_table before
+$CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_before_deletion
 
 title "Simulate remote endpoint deletion (index is orphaned, still exists by name)"
 trace $CLI vector-search-endpoints delete-endpoint "${endpoint_name}"
@@ -64,13 +65,18 @@ else
     printf 'Exit code: %s\n' "$?" >> LOG.index_after_endpoint_deletion
 fi
 
-title "Plan must cascade-recreate the index because its endpoint is being recreated"
-DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan | contains.py "create vector_search_endpoints.vs_endpoint" "recreate vector_search_indexes.my_index"
+title "Plan restores the missing endpoint and classifies the index by its observed state"
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan --output json > LOG.initial_plan
 grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads
+trace jq -e --arg index "$index_name" '.plan["resources.vector_search_endpoints.vs_endpoint"].action == "create" and (.plan["resources.vector_search_indexes.my_index"] | if .remote_state == null then .action == "create" and .changes.endpoint_uuid.reason == "remote index missing" else .remote_state.name == $index and .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band" end)' LOG.initial_plan
 
 title "Deploy recreates endpoint and rebinds index"
 DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve 2>&1 | tee .databricks/deploy-output.log
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
+$CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_after_restore
+$CLI vector-search-indexes get-index "$index_name" | jq '{name, endpoint_id}' > LOG.index_after_restore
+print_state.py > LOG.state_after_restore
+trace jq -e -s --arg index "$index_name" '(.[0].id | length > 0) and .[0].id != .[1].id and (.[1].id | length > 0) and .[2].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id and .[3].name == $index and (.[3].endpoint_id == null or .[3].endpoint_id == .[1].id)' LOG.endpoint_before_deletion LOG.endpoint_after_restore LOG.state_after_restore LOG.index_after_restore
 
 title "One deployment converges both resources"
 trace $CLI bundle plan

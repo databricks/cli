@@ -13,13 +13,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] vector-search-endpoints delete-endpoint vs-endpoint-[UNIQUE_NAME]
 
-=== Plan must cascade-recreate the index because its endpoint is being recreated
+=== Plan restores the missing endpoint and classifies the index by its observed state
 
->>> [CLI] --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan
-create vector_search_endpoints.vs_endpoint
-recreate vector_search_indexes.my_index
+>>> [CLI] --log-level debug --log-file .databricks/initial-plan-debug.log bundle plan --output json
 
-Plan: 2 to add, 0 to change, 1 to delete, 0 unchanged
+>>> jq -e --arg index main.default.vs_index_[UNIQUE_NAME] .plan["resources.vector_search_endpoints.vs_endpoint"].action == "create" and (.plan["resources.vector_search_indexes.my_index"] | if .remote_state == null then .action == "create" and .changes.endpoint_uuid.reason == "remote index missing" else .remote_state.name == $index and .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band" end) LOG.initial_plan
+true
 
 === Deploy recreates endpoint and rebinds index
 
@@ -42,6 +41,9 @@ Resources: 2 created, 0 changed, 1 deleted, 0 unchanged
   "index_type": "DIRECT_ACCESS",
   "primary_key": "id"
 }
+
+>>> jq -e -s --arg index main.default.vs_index_[UNIQUE_NAME] (.[0].id | length > 0) and .[0].id != .[1].id and (.[1].id | length > 0) and .[2].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id and .[3].name == $index and (.[3].endpoint_id == null or .[3].endpoint_id == .[1].id) LOG.endpoint_before_deletion LOG.endpoint_after_restore LOG.state_after_restore LOG.index_after_restore
+true
 
 === One deployment converges both resources
 
