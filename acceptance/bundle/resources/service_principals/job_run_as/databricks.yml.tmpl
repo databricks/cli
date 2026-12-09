@@ -1,5 +1,5 @@
 bundle:
-  name: test-service-principal
+  name: test-service-principal-$UNIQUE_NAME
 
 run_as:
   service_principal_name: ${resources.service_principals.sp1.application_id}
@@ -7,6 +7,8 @@ run_as:
 permissions:
   - user_name: ${workspace.current_user.userName}
     level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
 
 resources:
   service_principals:

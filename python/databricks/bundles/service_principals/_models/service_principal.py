@@ -30,7 +30,7 @@ class ServicePrincipal(Resource):
 
     display_name: VariableOr[str]
     """
-    The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or recreate the principal.
+    The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or rename it at the account level.
     """
 
     active: VariableOrOptional[bool] = None
@@ -40,14 +40,14 @@ class ServicePrincipal(Resource):
 
     application_id: VariableOrOptional[str] = None
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlement] = field(
         default_factory=list
     )
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. Omit this field to leave entitlements unmanaged; set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
     """
 
     lifecycle: VariableOrOptional[Lifecycle] = None
@@ -68,7 +68,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     display_name: VariableOr[str]
     """
-    The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or recreate the principal.
+    The display name of the service principal. Identity-federated workspaces manage names at the account level. If a rename is not applied, restore the previous name or rename it at the account level.
     """
 
     active: VariableOrOptional[bool]
@@ -78,12 +78,12 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     application_id: VariableOrOptional[str]
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Top-level permissions cannot reference a bundle-created service principal because permissions are applied before resources are created.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. Omit this field to leave entitlements unmanaged; set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
     """
 
     lifecycle: VariableOrOptional[LifecycleParam]

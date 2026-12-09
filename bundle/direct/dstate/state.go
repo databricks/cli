@@ -860,11 +860,17 @@ func (db *DeploymentState) mergeWalIntoState(ctx context.Context) (bool, error) 
 // Safe to call multiple times or on an already-finalized state.
 // Returns the exported state as of the end of this operation.
 func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.ExportedResourcesMap, error) {
+	state, _, err := db.FinalizeWithData(ctx)
+	return state, err
+}
+
+// FinalizeWithData also returns the persisted resource state for post-deploy resolution.
+func (db *DeploymentState) FinalizeWithData(ctx context.Context) (resourcestate.ExportedResourcesMap, Database, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
 	if db.Path == "" {
-		return nil, nil
+		return nil, Database{}, nil
 	}
 
 	var err error
@@ -909,11 +915,12 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 		}
 	}
 
-	state := ExportStateFromData(db.Data)
+	data := db.Data
+	state := ExportStateFromData(data)
 
 	db.reset()
 
-	return state, err
+	return state, data, err
 }
 
 // UpgradeToWrite enables writes using the history features already selected in Data.

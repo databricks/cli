@@ -1,13 +1,17 @@
 package permissions_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/require"
@@ -74,14 +78,12 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 			name:           "bundle-created service principal without permissions",
 			runAs:          jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
 			wantSummary:    "is not in bundle top-level permissions",
-			wantSuggestion: "cannot reference a bundle-created service principal",
+			wantSuggestion: "service_principal_name: ${resources.service_principals.sp1.application_id}",
 		},
 		{
-			name:           "bundle-created service principal in permissions",
-			runAs:          jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
-			permissions:    []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"}},
-			wantSummary:    "top-level permissions cannot reference a bundle-created service principal",
-			wantSuggestion: "Use an existing service principal",
+			name:        "bundle-created service principal in permissions",
+			runAs:       jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"}},
 		},
 		{
 			name:           "user without permissions",
@@ -238,4 +240,57 @@ func mockBundle(permissions []resources.Permission) *bundle.Bundle {
 			Permissions: permissions,
 		},
 	}
+}
+
+func TestPartitionDeferredPrincipalPermissions(t *testing.T) {
+	ready := []resources.Permission{
+		{UserName: "user@example.test", Level: "CAN_MANAGE"},
+		{ServicePrincipalName: "existing-id", Level: "CAN_VIEW"},
+		{ServicePrincipalName: "prefix-${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"},
+	}
+	deferred := []resources.Permission{
+		{ServicePrincipalName: "${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"},
+		{ServicePrincipalName: "${resources.service_principals.sp2.application_id}", Level: "CAN_MANAGE"},
+	}
+	actualReady, actualDeferred := permissions.PartitionDeferredPrincipalPermissions(append(append([]resources.Permission{}, ready...), deferred...))
+	require.Equal(t, ready, actualReady)
+	require.Equal(t, deferred, actualDeferred)
+}
+
+func TestImmutablePrincipalPermissionError(t *testing.T) {
+	deployment := mockBundle([]resources.Permission{
+		{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
+		{Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+	})
+	deployment.Config.Workspace.SyncMode = config.SyncModeImmutable
+	parsed, err := yamlloader.LoadYAML("bundle.yml", strings.NewReader(`permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+`))
+	require.NoError(t, err)
+	entries, err := dyn.Get(parsed, "permissions")
+	require.NoError(t, err)
+	require.NoError(t, deployment.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
+		return dyn.Set(root, "permissions", entries)
+	}))
+	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	require.Len(t, diags, 1)
+	require.Equal(t, diag.Error, diags[0].Severity)
+	require.Equal(t, "top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled", diags[0].Summary)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+}
+
+func TestDeferredPrincipalPermissionsWithoutReferences(t *testing.T) {
+	deployment := mockBundle([]resources.Permission{{UserName: "user@example.test", Level: "CAN_MANAGE"}})
+	require.NoError(t, permissions.ApplyDeferredPrincipalPermissions(t.Context(), deployment, dstate.Database{}))
+}
+
+func TestDeferredPrincipalPermissionsRequireState(t *testing.T) {
+	deployment := mockBundle([]resources.Permission{{ServicePrincipalName: "${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"}})
+	err := deployment.Config.Mutate(func(v dyn.Value) (dyn.Value, error) { return v, nil })
+	require.NoError(t, err)
+	err = permissions.ApplyDeferredPrincipalPermissions(t.Context(), deployment, dstate.Database{})
+	require.ErrorContains(t, err, "cannot resolve a service principal")
 }

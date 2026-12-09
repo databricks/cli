@@ -15,18 +15,17 @@ import (
 // Its fields are the SCIM ServicePrincipalsV2 attributes in snake_case.
 type ServicePrincipalConfig struct {
 	// Identity-federated workspaces manage service principal names at the account level.
-	// If a rename is not applied, restore the previous name or recreate the principal.
+	// If a rename is not applied, restore the previous name or rename it at the account level.
 	DisplayName string `json:"display_name"`
 
 	// Application ID of an Entra ID principal on Azure. Omit it to let the backend generate
-	// one. Changing it recreates the service principal. Top-level permissions cannot reference
-	// a bundle-created principal because they are applied before resources are created.
+	// one. Changing it recreates the service principal.
 	ApplicationId string `json:"application_id,omitempty"`
 
 	// Omit it to keep the backend default (active), which is the same as not managing it.
 	Active *bool `json:"active,omitempty"`
 
-	// Omit entitlements to leave them unmanaged, or set an empty list to clear them.
+	// In YAML, omit entitlements to leave them unmanaged, or set an empty list to clear them.
 	Entitlements []ServicePrincipalEntitlement `json:"entitlements,omitzero"`
 }
 

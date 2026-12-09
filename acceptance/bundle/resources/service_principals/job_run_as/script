@@ -18,6 +18,11 @@ trace jq -r 'select(.method != "GET" and ((.path | endswith("/scim/v2/ServicePri
 SP_ID=$(read_id.py sp1)
 APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
+
+DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$DIR_ID" DIR_ID
+title "Folder access is granted after the principal is created"
+trace print_requests.py --keep //permissions/directories
 title "Both jobs send the application ID of the principal as run_as"
 trace jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | .body.run_as.service_principal_name' "$OUT_REQUESTS" | sort
 
@@ -26,3 +31,7 @@ JOB_ID=$(read_id.py job_own_run_as)
 trace $CLI jobs get "$JOB_ID" | jq -r .settings.tags.service_principal_id
 
 trace $CLI bundle plan
+
+title "Destroy the resources"
+trace $CLI bundle destroy --auto-approve
+RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1

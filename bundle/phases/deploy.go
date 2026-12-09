@@ -63,7 +63,7 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
-	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
+	state, data, err := b.DeploymentBundle.StateDB.FinalizeWithData(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
 	// did), so telemetry needs no extra read or parse of the state file.
@@ -75,6 +75,11 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
 	if logdiag.HasError(ctx) {
+		return
+	}
+
+	if err := permissions.ApplyDeferredPrincipalPermissions(ctx, b, data); err != nil {
+		logdiag.LogError(ctx, err)
 		return
 	}
 

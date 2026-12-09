@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/snapshot"
@@ -188,7 +189,8 @@ func BuildACL(b *bundle.Bundle) []snapshot.ACLEntry {
 	acl := []snapshot.ACLEntry{
 		{UserName: b.Config.Workspace.CurrentUser.UserName, PermissionLevel: "CAN_READ"},
 	}
-	for _, p := range b.Config.Permissions {
+	ready, _ := permissions.PartitionDeferredPrincipalPermissions(b.Config.Permissions)
+	for _, p := range ready {
 		acl = append(acl, snapshot.ACLEntry{
 			UserName:             p.UserName,
 			GroupName:            p.GroupName,
@@ -217,7 +219,8 @@ func BuildCanManage(b *bundle.Bundle) []snapshot.ManagePrincipal {
 			UserName: currentUser.UserName,
 		})
 	}
-	for _, p := range b.Config.Permissions {
+	ready, _ := permissions.PartitionDeferredPrincipalPermissions(b.Config.Permissions)
+	for _, p := range ready {
 		if p.Level != "CAN_MANAGE" {
 			continue
 		}

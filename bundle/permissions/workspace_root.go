@@ -10,9 +10,12 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
@@ -40,7 +43,8 @@ func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) di
 		workspace.ArtifactPath = ""
 	}
 
-	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace)
+	ready, _ := PartitionDeferredPrincipalPermissions(b.Config.Permissions)
+	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, ready)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -49,13 +53,37 @@ func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) di
 	return nil
 }
 
+// ApplyDeferredPrincipalPermissions grants folder access after the principals are in state.
+func ApplyDeferredPrincipalPermissions(ctx context.Context, b *bundle.Bundle, data dstate.Database) error {
+	_, deferred := PartitionDeferredPrincipalPermissions(b.Config.Permissions)
+	if len(deferred) == 0 {
+		return nil
+	}
+	var deployment direct.DeploymentBundle
+	deployment.StateDB.OpenWithData("post-apply", data)
+	var cfg config.Root
+	if err := cfg.Mutate(func(dyn.Value) (dyn.Value, error) { return b.Config.Value(), nil }); err != nil {
+		return err
+	}
+	if err := deployment.ResolveConfigAgainstState(&cfg, dyn.MustPathFromString("permissions")); err != nil {
+		return err
+	}
+	for _, p := range cfg.Permissions {
+		if isBundlePrincipalApplicationID(p.ServicePrincipalName) || p.ServicePrincipalName == "" && p.UserName == "" && p.GroupName == "" {
+			return fmt.Errorf("cannot resolve a service principal in top-level permissions from state")
+		}
+	}
+	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, cfg.Permissions)
+	return err
+}
+
 // giveAccessForWorkspaceRoot applies the bundle's top-level permissions to the
 // workspace folders and returns the resulting permissions of the folder that holds
 // the deployment state. It returns nil only when no permissions are declared, in
 // which case no folders are synced.
-func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig config.Workspace) (*WorkspacePathPermissions, error) {
+func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig config.Workspace, declared []resources.Permission) (*WorkspacePathPermissions, error) {
 	var permissions []workspace.WorkspaceObjectAccessControlRequest
-	for _, p := range b.Config.Permissions {
+	for _, p := range declared {
 		level, err := GetWorkspaceObjectPermissionLevel(string(p.Level))
 		if err != nil {
 			return nil, err

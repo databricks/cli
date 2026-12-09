@@ -2,13 +2,8 @@
 === Deploy the principal and the jobs that run as it
 
 >>> [CLI] bundle deploy
-Warning: run_as identity "${resources.service_principals.sp1.application_id}" is not in bundle top-level permissions
-  in databricks.yml:5:3
-
-Top-level permissions are applied before bundle resources exist and cannot reference a bundle-created service principal. Use an existing service principal and its application ID in run_as and top-level permissions.
-
-Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Bundle "test-service-principal-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default/files...
 Created jobs.job_own_run_as
 Created jobs.job_own_run_as.permissions
 Created jobs.job_top_level_run_as
@@ -22,6 +17,38 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 >>> jq -r select(.method != "GET" and ((.path | endswith("/scim/v2/ServicePrincipals")) or (.path | endswith("/jobs/create")))) | .path [OUTPUT_DIR]/out.requests.txt
 /api/2.0/preview/scim/v2/ServicePrincipals
 
+=== Folder access is granted after the principal is created
+
+>>> print_requests.py --keep //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
 === Both jobs send the application ID of the principal as run_as
 
 >>> jq -r select(.method == "POST" and (.path | endswith("/jobs/create"))) | .body.run_as.service_principal_name [OUTPUT_DIR]/out.requests.txt
@@ -34,9 +61,19 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 [SP1_ID]
 
 >>> [CLI] bundle plan
-Warning: run_as identity "${resources.service_principals.sp1.application_id}" is not in bundle top-level permissions
-  in databricks.yml:5:3
-
-Top-level permissions are applied before bundle resources exist and cannot reference a bundle-created service principal. Use an existing service principal and its application ID in run_as and top-level permissions.
-
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== Destroy the resources
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_own_run_as
+  delete resources.jobs.job_top_level_run_as
+  delete resources.service_principals.sp1
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.sp1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+
+Destroy: 3 deleted
