@@ -484,8 +484,9 @@ func TestValidateConfigRequestOmitsUnsetOptions(t *testing.T) {
 	assert.False(t, hasMlflowRun)
 }
 
-// The Training Service validates an interactive session (`air ssh`) by its own rules: no command,
-// and a time limit in range. Without `interactive` it validates a batch job and requires a command.
+// The Training Service validates an interactive session (`air ssh`) by its own rules, with the
+// same command_path as the submit request (its no-op setup script) and a time limit in range.
+// Without `interactive` it validates a batch job.
 func TestValidateConfigRequestCarriesInteractive(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
@@ -500,15 +501,15 @@ func TestValidateConfigRequestCarriesInteractive(t *testing.T) {
 			srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
 
 			cfg := baseRunConfig()
-			cfg.Command = nil
+			cfg.Command = new(sshSetupCommand)
 			cfg.interactive = tt.interactive
-			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "", nil, "token")
+			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/cmd.sh", nil, "token")
 			require.NoError(t, err)
 
 			task := gotReq["task"].(map[string]any)
 			assert.Equal(t, tt.want, task["interactive"])
 			deployment := task["deployments"].([]any)[0].(map[string]any)
-			assert.NotContains(t, deployment, "command_path")
+			assert.Equal(t, "/Workspace/cmd.sh", deployment["command_path"])
 		})
 	}
 }

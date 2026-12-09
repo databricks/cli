@@ -31,6 +31,12 @@ const (
 	sshCLIVersionEnvVar = "DATABRICKS_AIR_SSH_CLI_VERSION"
 )
 
+// sshSetupCommand is the command.sh an `air ssh` run uploads and submits. It runs on the node as
+// the session's setup, before the SSH server starts, and does nothing: users run their commands
+// over SSH. Sending it as command_path makes the upload stage the run's env vars and secrets
+// next to it, as for an `air run`.
+const sshSetupCommand = "#!/bin/bash\n# air ssh: this session has no setup of its own; run commands over SSH.\nexit 0\n"
+
 const runCleanupTimeout = 30 * time.Second
 
 // interactiveSettings is the ai_runtime_task.interactive block of an `air ssh` run.
@@ -310,8 +316,9 @@ func prepareSSHServer(ctx context.Context, w *databricks.WorkspaceClient, tunnel
 	return tunnel.CreateKeys(ctx, w, server)
 }
 
-// makeInteractive turns cfg into an `air ssh` run: the interactive block, plus the env vars that
-// tell the in-job launcher which session and CLI version to start the server with.
+// makeInteractive turns cfg into an `air ssh` run: the interactive block, the env vars that tell
+// the in-job launcher which session and CLI version to start the server with, and the no-op setup
+// command that the run's env vars and secrets are staged beside.
 func makeInteractive(cfg *runConfig, session, version string, timeLimit, startupTimeout time.Duration) error {
 	if timeLimit < 0 {
 		return fmt.Errorf("--time-limit cannot be negative, got %s", timeLimit)
@@ -351,6 +358,8 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 		}
 	}
 	cfg.MaxRetries = new(0)
+	// The user's command is refused at load, so this is the only command the run has.
+	cfg.Command = new(sshSetupCommand)
 	if cfg.EnvVariables == nil {
 		cfg.EnvVariables = map[string]string{}
 	}

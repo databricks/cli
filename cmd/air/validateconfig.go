@@ -306,8 +306,8 @@ func validateConfigRequest(ctx context.Context, cfg *runConfig, commandPath stri
 		// compute where accelerator_pool_id lives.
 		putOpt(task, "priority_class", cfg.Compute.PriorityClass)
 	}
-	// As in the submit request: the backend validates the task as an interactive session, which
-	// runs no command, only when this is present.
+	// As in the submit request: the backend validates the task as an interactive session only
+	// when this is present.
 	if cfg.interactive != nil {
 		task["interactive"] = cfg.interactive.body()
 	}

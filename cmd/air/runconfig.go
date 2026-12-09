@@ -91,8 +91,9 @@ func (c *runConfig) validate() error {
 	return c.validateFor(false)
 }
 
-// validateFor validates c; sshSession validates it for `air ssh`. Its node runs no command: the
-// launcher starts the SSH server and holds the node, and refuses a run that also has a command.
+// validateFor validates c; sshSession validates it for `air ssh`. A user command or containers are
+// refused there: the session's only command is the no-op setup script makeInteractive adds, and
+// commands run over SSH.
 func (c *runConfig) validateFor(sshSession bool) error {
 	if err := validateExperimentName(c.ExperimentName); err != nil {
 		return err

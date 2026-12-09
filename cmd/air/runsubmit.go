@@ -85,7 +85,7 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 			AcceleratorCount: cfg.Compute.NumAccelerators,
 		},
 	}
-	// An `air ssh` run has neither a command nor containers.
+	// A run with containers has no command of its own; each container carries its command_path.
 	if cfg.Command != nil {
 		deployment.CommandPath = commandPath
 	}
@@ -186,11 +186,6 @@ func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.
 			return 0, err
 		}
 		aiRuntimeTask["interactive"] = interactive.body()
-		// The SDK marshals its required command_path even when empty; a run with no command, as
-		// `air ssh` sends, must not carry one.
-		if err := dropEmptyCommandPath(aiRuntimeTask); err != nil {
-			return 0, err
-		}
 	}
 
 	apiClient, err := client.New(w.Config)
@@ -203,21 +198,6 @@ func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.
 		return 0, err
 	}
 	return response.RunId, nil
-}
-
-func dropEmptyCommandPath(aiRuntimeTask map[string]any) error {
-	deployments, ok := aiRuntimeTask["deployments"].([]any)
-	if !ok || len(deployments) != 1 {
-		return errors.New("AIR submit payload must contain exactly one deployment")
-	}
-	deployment, ok := deployments[0].(map[string]any)
-	if !ok {
-		return errors.New("AIR submit payload deployment has an invalid shape")
-	}
-	if deployment["command_path"] == "" {
-		delete(deployment, "command_path")
-	}
-	return nil
 }
 
 func injectContainers(body map[string]any, containers []submittedContainer) error {

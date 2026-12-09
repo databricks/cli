@@ -31,6 +31,8 @@ func TestMakeInteractive(t *testing.T) {
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
 	assert.Equal(t, 0, *cfg.MaxRetries)
+	require.NotNil(t, cfg.Command)
+	assert.Equal(t, sshSetupCommand, *cfg.Command)
 	// Rounded up to whole minutes.
 	assert.Equal(t, map[string]any{"time_limit_minutes": int64(2)}, cfg.interactive.body())
 }
@@ -117,15 +119,16 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 		require.NoError(t, json.Unmarshal(req.Body, &body))
 		airTask := body["tasks"].([]any)[0].(map[string]any)["ai_runtime_task"].(map[string]any)
 		assert.Equal(t, map[string]any{"time_limit_minutes": float64(120)}, airTask["interactive"])
-		// The launcher refuses an SSH run with a command, so none is sent.
+		// The no-op setup command.sh is the run's command, so its path is sent.
 		deployment := airTask["deployments"].([]any)[0].(map[string]any)
-		assert.NotContains(t, deployment, "command_path")
+		assert.Equal(t, "/command.sh", deployment["command_path"])
 		return jobs.SubmitRunResponse{RunId: 42}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 	payload := buildSubmitPayload(&runConfig{
 		ExperimentName: "exp",
+		Command:        new(sshSetupCommand),
 		Compute:        &computeConfig{AcceleratorType: "GPU_1xH100", NumAccelerators: 1},
 	}, "/command.sh", "4", "", snapshotResult{}, nil)
 
@@ -466,4 +469,31 @@ func TestLoadRunConfigStillRequiresACommand(t *testing.T) {
 	_, err := loadRunConfigWithOverrides(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
 
 	assert.ErrorContains(t, err, "command is required")
+}
+
+func TestLoadSSHRunConfigRejectsCommand(t *testing.T) {
+	yaml := sshConfigBase + "command: python train.py\n"
+
+	_, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, yaml), nil)
+
+	assert.ErrorContains(t, err, "command cannot be used with air ssh")
+}
+
+func TestSSHUploadsSetupScriptAndEnvFiles(t *testing.T) {
+	yaml := sshConfigBase + "env_variables:\n  FOO: bar\nsecrets:\n  HF_TOKEN: research/hf_token\n"
+	cfg, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, yaml), nil)
+	require.NoError(t, err)
+	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", time.Hour, time.Hour))
+
+	items, err := buildArtifacts(cfg)
+	require.NoError(t, err)
+
+	byName := map[string][]byte{}
+	for _, item := range items {
+		byName[item.name] = item.data
+	}
+	assert.Equal(t, sshSetupCommand, string(byName[commandScriptName]))
+	assert.Contains(t, byName, envVarsName)
+	assert.Contains(t, string(byName[envVarsName]), sshSessionIDEnvVar)
+	assert.Contains(t, byName, secretEnvVarsName)
 }
