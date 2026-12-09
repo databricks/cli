@@ -229,6 +229,41 @@ Error: cannot start
 --- raw tail (escaped, last 21 bytes) ---
 "Error: cannot start\r"
 
+>>> musterr ptytest -- sh -c echo ready; exit 3
+exit code: 3
+--- ptytest FAILED: line 2: expect-exit 0: expected exit code 0, got exit code: 3 ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> musterr ptytest -- sh -c echo ready; exit 0
+exit code: 0
+--- ptytest FAILED: line 2: expect-signal TERM: expected exit signal TERM, got exit code: 0 ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> musterr ptytest -- sh -c echo ready; exec cat
+exit signal: SIGHUP
+--- ptytest FAILED: line 3: expect-signal TERM: expected exit signal TERM, got exit signal: SIGHUP ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> musterr ptytest -- sh -c echo ready; exec cat
+--- ptytest FAILED: line 2: wait-regex 'never [0-9]+' --timeout 1s: timed out after 1s ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
 >>> ptytest --stdout LOG.stdout -- sh -c echo to-file; echo ready >&2; exec cat
 --- snapshot: stdout (120x40) ---
 ready

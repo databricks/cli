@@ -196,6 +196,35 @@ trace musterr ptytest -- sh -c 'echo "Error: cannot start"; exit 1' <<'TAPE'
 wait-not "Error"
 TAPE
 
+# expect-exit fails when the program exits with another code. The failure comes at the exit, not at a timeout. The golden
+# shows the code the program did exit with, 3, against the expected 0.
+trace musterr ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
+wait "ready"
+expect-exit 0
+TAPE
+
+# expect-signal fails when the program exits on its own with code 0 instead of by TERM. The failure comes at the exit.
+# The golden shows the exit code 0 in place of the signal.
+trace musterr ptytest -- sh -c 'echo ready; exit 0' <<'TAPE'
+wait "ready"
+expect-signal TERM
+TAPE
+
+# expect-signal fails when the program dies of another signal. cat is exec'd so HUP reaches it. The golden shows SIGHUP
+# in place of TERM.
+trace musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+signal HUP
+expect-signal TERM
+TAPE
+
+# wait-regex fails like wait when no frame matches the pattern. The golden shows the pattern and the timeout that ended
+# the wait. The bound is explicit because the default timeout is 10s, and the wait would otherwise run that long.
+trace musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+wait-regex 'never [0-9]+' --timeout 1s
+TAPE
+
 # --stdout sends the program's stdout to the file, so the screen shows only what reaches the terminal. cat prints the file.
 trace ptytest --stdout LOG.stdout -- sh -c 'echo to-file; echo ready >&2; exec cat' <<'TAPE'
 wait "ready"
