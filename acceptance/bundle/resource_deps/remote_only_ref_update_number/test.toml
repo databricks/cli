@@ -1,1 +1,4 @@
 Cloud = false
+# A plan file stores numbers as JSON numbers; the saved plan must lower the made-up change
+# like a fresh one.
+EnvMatrix.READPLAN = ["", "1"]
