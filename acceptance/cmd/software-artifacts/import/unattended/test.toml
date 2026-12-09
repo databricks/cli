@@ -1,0 +1,3 @@
+RecordRequests = true
+IncludeRequestHeaders = ["Authorization"]
+Ignore = ["stdout.txt"]
