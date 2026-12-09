@@ -31,6 +31,7 @@ var resourceURLPatterns = map[string]string{
 	"notebooks":               "editor/notebooks/%s",
 	"pipelines":               "pipelines/%s",
 	"postgres_catalogs":       "explore/data/%s",
+	"postgres_projects":       "lakebase/projects/%s",
 	"postgres_synced_tables":  "explore/data/%s",
 	"quality_monitors":        "explore/data/%s",
 	"queries":                 "sql/editor/%s",

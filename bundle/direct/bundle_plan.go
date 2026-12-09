@@ -922,7 +922,7 @@ func pureRefTarget(refString string) (string, *structpath.PathNode, bool, error)
 // in savedState, so an unrelated object with the same name is never adopted; the create then fails
 // on it instead.
 func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.StructVar, storedID string, savedState any) (string, any, error) {
-	if !adapter.HasInternalID() || hasUnresolvedIDField(adapter, sv) {
+	if !adapter.HasInternalID() || !adapter.HasIDFromState() || !adapter.HasDoUpdateWithID() || hasUnresolvedIDField(adapter, sv) {
 		return "", nil, nil
 	}
 	savedInternalID, err := adapter.InternalID(savedState)

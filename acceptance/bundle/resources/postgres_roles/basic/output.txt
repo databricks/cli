@@ -21,6 +21,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Role
+      URL:  (not deployed)
   Postgres roles:
     my_role:
       Name: 
@@ -68,6 +69,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Role
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]?w=[WORKSPACE_ID]
   Postgres roles:
     my_role:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
