@@ -39,6 +39,13 @@ trace $CLI bundle plan
 title "Validate the deployed folder permissions"
 trace $CLI bundle validate
 
+title "Validation skips folder comparison when state is unavailable"
+rm -f "$OUT_REQUESTS"
+fault.py "GET /api/2.0/workspace/export" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle validate
+test "$(jq -r 'select(.method == "GET" and .path == "/api/2.0/workspace/export") | .path' "$OUT_REQUESTS" | wc -l)" -ge 1
+test "$(jq -r 'select(.method == "GET" and (.path | contains("/permissions/directories/"))) | .path' "$OUT_REQUESTS" | wc -l)" -eq 0
+
 title "Destroy the resources"
 trace $CLI bundle destroy --auto-approve
 RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1

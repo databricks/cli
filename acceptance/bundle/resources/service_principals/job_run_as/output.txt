@@ -92,6 +92,17 @@ Workspace:
 
 Validation OK!
 
+=== Validation skips folder comparison when state is unavailable
+
+>>> [CLI] bundle validate
+Name: test-service-principal-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+
+Validation OK!
+
 === Destroy the resources
 
 >>> [CLI] bundle destroy --auto-approve
