@@ -100,6 +100,48 @@ envsubst < with_grants_add_privilege.yml.tmpl > databricks.yml
 trace $CLI bundle plan -o json > plan.json
 trace $CLI bundle deploy $(readplanarg plan.json)
 trace $CLI bundle plan
+
+title "Detach grants before testing first adoption during a rename"
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.rename_setup
+
+title "First adoption cannot skip consent while the parent is renamed"
+envsubst < with_grants_differ.yml.tmpl > databricks.yml
+trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+trace musterr $CLI bundle plan
+trace musterr $CLI bundle deploy --auto-approve
+trace print_requests.py --dms //unity-catalog //api/2.0/bundle
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Deploy the parent rename separately, without taking ownership of grants"
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+trace $CLI bundle deploy
+SCHEMA_FULL_NAME=main.schema_grants_import_renamed_$UNIQUE_NAME
+print_requests.py --dms //unity-catalog //api/2.0/bundle > LOG.parent_rename
+
+title "Adoption after the rename still requires consent"
+envsubst < with_grants_differ.yml.tmpl > databricks.yml
+trace update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.schemas.grants_schema.grants < plan.json | order_grants_changes
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog //api/2.0/bundle
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Approve adoption at the renamed ID"
+trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle plan
+
+title "Managed grants follow a later parent rename"
+trace update_file.py databricks.yml schema_grants_import_renamed_ schema_grants_import_managed_
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+SCHEMA_FULL_NAME=main.schema_grants_import_managed_$UNIQUE_NAME
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
+trace $CLI bundle plan
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     mv .databricks/history.match out.history.match.true.txt
     mv .databricks/history.differ out.history.differ.true.txt

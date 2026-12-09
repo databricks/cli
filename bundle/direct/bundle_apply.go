@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -169,7 +170,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
 			if err != nil {
 				if recordErr := d.recordFailure(&b.StateDB, entry, err); recordErr != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: recording failure: %w", errorPrefix, recordErr))
+					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
+					logdiag.LogDiag(ctx, warning[0])
 				}
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false

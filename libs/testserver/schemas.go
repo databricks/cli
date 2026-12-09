@@ -113,6 +113,11 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		// UC normalizes schema names to lowercase.
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
+		oldGrantsKey := grantsKey("schema", name)
+		if assignments, ok := s.Grants[oldGrantsKey]; ok {
+			delete(s.Grants, oldGrantsKey)
+			s.Grants[grantsKey("schema", existing.FullName)] = assignments
+		}
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 

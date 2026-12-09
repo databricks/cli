@@ -124,15 +124,16 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
-	// ID is set when adopting a resource without saved state, or when it is at another ID: a rename moved it there
-	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
-	// addParentMoves). Applying the entry addresses the resource at ID.
+	// ID is set when adopting a resource without owned state (including a pending observation),
+	// or when it is at another ID: a rename moved it there (see findMoved), or a parent renamed
+	// in this plan moves it before it is recreated (see addParentMoves). Applying the entry
+	// addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// Import is the machine-readable adoption marker for a resource found remotely
-	// without a state entry. A matching resource uses a state-only update so apply
-	// records its adoption without a backend call.
+	// Import marks an update adopting the resource at its IDFromState ID when state has
+	// no entry or only a pending observation from a failed adoption. A matching resource
+	// uses a state-only update so apply records its adoption without a backend call.
 	Import bool `json:"adopt,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in

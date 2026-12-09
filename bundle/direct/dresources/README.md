@@ -80,6 +80,12 @@ did not create. The planner reads that ID after the ID fields resolve when there
 is no saved ID or a previous adoption is still pending. A missing remote resource
 plans a create. `IDFromState` alone does not opt a resource into adoption.
 
+A new parent can leave its ID unresolved until apply, so its grants use an
+additive create. Renaming an existing parent also delays its ID, but preserves
+its grants. First or pending adoption during that rename is rejected at plan
+time: deploy the parent rename separately before adding or retrying the grants
+block. This keeps the remote read and revocation approval in the plan.
+
 Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
 including for saved plans.
@@ -102,9 +108,11 @@ including matching state-only adoption, clears the marker and makes the grants
 managed.
 
 Deployment history records the `adoption_provenance` feature after approval and
-before writable staging, so older CLI versions cannot write history without
-preserving this distinction. Existing unmarked snapshots retain their previous
-managed-state semantics; they are not inferred to be failed adoptions.
+before writable staging, including for matching state-only adoption. The feature
+is retained after adoption succeeds, and older CLIs without support refuse the
+target even when no pending entries remain. Existing unmarked snapshots retain
+their previous managed-state semantics; they are not inferred to be failed
+adoptions.
 
 Only grants currently opt in, enforced across all supported resources by
 `TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a

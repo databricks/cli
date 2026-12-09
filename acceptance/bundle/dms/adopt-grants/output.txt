@@ -134,6 +134,52 @@ true
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
 
+=== A pending adoption cannot become a create during a parent rename
+
+>>> update_file.py databricks.yml dms_adopt_grants_ dms_adopt_grants_renamed_
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Error: cannot plan resources.schemas.grants_schema.grants: cannot adopt while resources.schemas.grants_schema changes its ID; deploy the parent rename separately before adopting grants
+
+Error: planning failed
+
+Files: 9 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "adoption_pending": true
+}
+
+>>> update_file.py databricks.yml dms_adopt_grants_renamed_ dms_adopt_grants_
+
 === The pre-failure saved plan cannot cross the provenance feature upgrade
 
 >>> musterr [CLI] bundle deploy --auto-approve --plan before-failure.json
@@ -149,7 +195,7 @@ true
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
-Files: 9 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog/permissions

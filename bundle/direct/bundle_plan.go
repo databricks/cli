@@ -304,10 +304,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
-		// Tolerate empty-ID entries from older partial-recreate failures
-		// (apply.Recreate now deletes state on the way through, but pre-fix
-		// state files may still carry a malformed entry). Treat as missing
-		// and let the resource be re-created on this plan.
+		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
+		// are not owned state: ImportOnPlan must resolve the current ID and reread it, and
+		// resource types without adoption support cannot resume them.
 		if !hasEntry || dbentry.ID == "" || dbentry.AdoptionPending {
 			entry.Action = deployplan.Create
 			if !adapter.ResourceConfig().ImportOnPlan {
@@ -318,6 +317,21 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 			if hasUnresolvedIDField(adapter, sv) {
+				// A new parent can use an additive create. A rename retains existing grants,
+				// so adopting during it must not bypass the read and revocation approval.
+				for _, dependency := range entry.DependsOn {
+					parent, err := plan.ReadLockEntry(dependency.Node)
+					if err != nil {
+						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+						return false
+					}
+					renaming := parent != nil && parent.Action == deployplan.UpdateWithID
+					plan.ReadUnlockEntry(dependency.Node)
+					if renaming {
+						logdiag.LogError(ctx, fmt.Errorf("%s: cannot adopt while %s changes its ID; deploy the parent rename separately before adopting grants", errorPrefix, dependency.Node))
+						return false
+					}
+				}
 				return true
 			}
 			id, err := adapter.IDFromState(sv.Value)

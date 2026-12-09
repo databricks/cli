@@ -12,12 +12,52 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/dms"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
+	client := mocks.NewMockWorkspaceClient(t)
+	ctx := cmdctx.SetWorkspaceClient(logdiag.InitContext(t.Context()), client.WorkspaceClient)
+	logdiag.SetCollect(ctx, true)
+	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", client.WorkspaceClient)
+	require.NoError(t, err)
+	deployment := &DeploymentBundle{Adapters: map[string]*dresources.Adapter{"fakes": adapter}}
+	db := &deployment.StateDB
+	require.NoError(t, db.Open(ctx, filepath.Join(t.TempDir(), "resources.json"), dstate.WritingDeploymentHistoryOnly, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	db.InitializeOperationBuffer(ctx, "deployment", 1, 1)
+	var recorded bundledeployments.UpdateOperationRequest
+	client.GetMockBundleDeploymentsAPI().EXPECT().UpdateOperation(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, request bundledeployments.UpdateOperationRequest) { recorded = request }).
+		Return(&bundledeployments.Operation{SequenceId: 1, Status: bundledeployments.OperationStatusOperationStatusFailed}, nil).Once()
+	resourceKey := "resources.fakes.foo"
+	plan := deployplan.NewPlanDirect()
+	plan.Plan[resourceKey] = &deployplan.PlanEntry{
+		Action:      deployplan.UpdateWithID,
+		ID:          "remote-id",
+		Import:      true,
+		RemoteState: make(chan string),
+	}
+	deployment.StateCache.Store(resourceKey, &structvar.StructVar{Value: &emptyIDState{Name: "desired name"}})
+
+	deployment.Apply(ctx, client.WorkspaceClient, plan, "deployer@test.test", false)
+	_, err = db.Finalize(ctx)
+	require.NoError(t, err)
+
+	diagnostics := logdiag.Copy(ctx)
+	assert.Equal(t, 1, diagnostics.Errors)
+	assert.Equal(t, 1, diagnostics.Warnings)
+	assert.Equal(t, "cannot update_id resources.fakes.foo: update returned an empty resource id", diagnostics.FirstErrorSummary)
+	require.Len(t, diagnostics.Collected, 2)
+	assert.Contains(t, diagnostics.Collected[0].Summary, "recording failure: json: unsupported type: chan string")
+	assert.Equal(t, "update returned an empty resource id", recorded.Operation.ErrorMessage)
+	assert.ElementsMatch(t, []string{"status", "error_message"}, recorded.UpdateMask.Paths)
+}
 
 func TestRecordFailureRecordsOriginalCauseDespiteSnapshotError(t *testing.T) {
 	tests := []struct {
