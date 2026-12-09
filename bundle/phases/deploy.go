@@ -31,10 +31,10 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
-	// Only grants opt into import_on_plan; unsupported saved plans must not bypass approval.
+	// Validate the planner's opt-in before state-only filtering or automatic approval.
 	for _, action := range actions {
-		if plan.Plan[action.ResourceKey].Import && !strings.HasSuffix(action.ResourceKey, ".grants") {
-			return false, fmt.Errorf("cannot adopt %s: only grants resources support adoption", action.ResourceKey)
+		if plan.Plan[action.ResourceKey].Import && !dresources.GetResourceConfig(config.GetResourceTypeFromKey(action.ResourceKey)).ImportOnPlan {
+			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
 		}
 	}
 
@@ -57,7 +57,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	adoptingGrants := false
 	for _, action := range actions {
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.Import {
+		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
 			continue
 		}
 		revokes, err := dresources.GrantsHaveRevocations(entry)
