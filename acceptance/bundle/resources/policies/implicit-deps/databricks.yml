@@ -1,0 +1,27 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    s1:
+      catalog_name: main
+      name: myschema
+  policies:
+    p1:
+      name: my_policy
+      on_securable_type: SCHEMA
+      # Names the schema above without a reference; the dependency is still captured.
+      on_securable_fullname: main.myschema
+      for_securable_type: MODEL_SERVICE
+      policy_type: POLICY_TYPE_SERVICE
+      to_principals:
+        - account users
+      service:
+        mode: LOG
+        phases:
+          - PRE_CALL
+        builtin:
+          sensitive_data:
+            action: BLOCK
+            classifiers:
+              - classifier_name: classifiers/system.data_classification.us_ssn

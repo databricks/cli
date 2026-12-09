@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
 type captureUCDependencies struct{}
@@ -154,7 +155,72 @@ func resolveVolumePath(b *bundle.Bundle, path string) string {
 	return strings.Join(parts, "/")
 }
 
+// aiGatewayServiceRef returns a reference to the id of the AI Gateway service with the given
+// "catalog.schema.service" full name, or "" if the bundle does not define it. The id of these
+// resources is that full name.
+func aiGatewayServiceRef(b *bundle.Bundle, securableType catalog.SecurableType, fullName string) string {
+	matches := func(parent, serviceID string) bool {
+		return parent+"."+serviceID == "schemas/"+fullName
+	}
+	switch securableType {
+	case catalog.SecurableTypeModelService:
+		for k, s := range b.Config.Resources.ModelServices {
+			if s != nil && matches(s.Parent, s.ModelServiceId) {
+				return fmt.Sprintf("${resources.model_services.%s.id}", k)
+			}
+		}
+	case catalog.SecurableTypeMcpService:
+		for k, s := range b.Config.Resources.McpServices {
+			if s != nil && matches(s.Parent, s.McpServiceId) {
+				return fmt.Sprintf("${resources.mcp_services.%s.id}", k)
+			}
+		}
+	case catalog.SecurableTypeModelProviderService:
+		for k, s := range b.Config.Resources.ModelProviderServices {
+			if s != nil && matches(s.Parent, s.ModelProviderServiceId) {
+				return fmt.Sprintf("${resources.model_provider_services.%s.id}", k)
+			}
+		}
+	default:
+	}
+	return ""
+}
+
+// resolvePolicySecurable rewrites the full name of the securable a policy is defined on so that
+// a catalog, schema or AI Gateway service defined in the same bundle becomes an explicit
+// deploy-time dependency. A metastore is never defined in a bundle.
+func resolvePolicySecurable(b *bundle.Bundle, securableType catalog.SecurableType, fullName string) string {
+	if dynvar.ContainsVariableReference(fullName) {
+		return fullName
+	}
+	switch securableType {
+	case catalog.SecurableTypeCatalog:
+		return resolveCatalog(b, fullName)
+	case catalog.SecurableTypeSchema:
+		parts, ok := splitUCName(fullName, 2)
+		if !ok {
+			return fullName
+		}
+		return resolveCatalog(b, parts[0]) + "." + resolveSchema(b, parts[0], parts[1])
+	case catalog.SecurableTypeModelService, catalog.SecurableTypeMcpService, catalog.SecurableTypeModelProviderService:
+		if ref := aiGatewayServiceRef(b, securableType, fullName); ref != "" {
+			return ref
+		}
+		return resolveThreePartName(b, fullName)
+	default:
+		return fullName
+	}
+}
+
 func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	// Match policy securables before the services, schemas and catalogs they name are rewritten.
+	for _, p := range b.Config.Resources.Policies {
+		if p == nil {
+			continue
+		}
+		p.OnSecurableFullname = resolvePolicySecurable(b, p.OnSecurableType, p.OnSecurableFullname)
+	}
+
 	// Match volume paths before volumes and schemas lose their original names.
 	for _, agent := range b.Config.Resources.GenieAgents {
 		if agent == nil {

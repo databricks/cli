@@ -1,0 +1,12 @@
+trace $CLI bundle deploy
+
+title "Delete the policy out of band"
+trace $CLI policies delete-policy SCHEMA main.myschema my_policy
+
+title "Plan should detect the policy is gone and re-create it"
+trace $CLI bundle plan
+
+trace $CLI bundle deploy
+trace $CLI policies get-policy SCHEMA main.myschema my_policy | jq .name
+
+trace $CLI bundle destroy --auto-approve

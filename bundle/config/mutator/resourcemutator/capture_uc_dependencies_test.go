@@ -554,3 +554,64 @@ func TestResolveVolumePath(t *testing.T) {
 		})
 	}
 }
+
+func TestCaptureUCDependenciesPolicies(t *testing.T) {
+	policy := func(securableType catalog.SecurableType, fullName string) *resources.Policy {
+		return &resources.Policy{OnSecurableType: securableType, OnSecurableFullname: fullName}
+	}
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"my_catalog": {CreateCatalog: catalog.CreateCatalog{Name: "mycatalog"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"my_schema": {CreateSchema: catalog.CreateSchema{CatalogName: "mycatalog", Name: "myschema"}},
+				},
+				ModelServices: map[string]*resources.ModelService{
+					"my_model_service": {ModelServiceConfig: resources.ModelServiceConfig{
+						Parent: "schemas/mycatalog.myschema", ModelServiceId: "myservice",
+					}},
+				},
+				McpServices: map[string]*resources.McpService{
+					"my_mcp_service": {McpServiceConfig: resources.McpServiceConfig{
+						Parent: "schemas/mycatalog.myschema", McpServiceId: "mymcp",
+					}},
+				},
+				ModelProviderServices: map[string]*resources.ModelProviderService{
+					"my_mps": {ModelProviderServiceConfig: resources.ModelProviderServiceConfig{
+						Parent: "schemas/mycatalog.myschema", ModelProviderServiceId: "mymps",
+					}},
+				},
+				Policies: map[string]*resources.Policy{
+					"on_catalog":                policy(catalog.SecurableTypeCatalog, "mycatalog"),
+					"on_schema":                 policy(catalog.SecurableTypeSchema, "mycatalog.myschema"),
+					"on_model_service":          policy(catalog.SecurableTypeModelService, "mycatalog.myschema.myservice"),
+					"on_mcp_service":            policy(catalog.SecurableTypeMcpService, "mycatalog.myschema.mymcp"),
+					"on_model_provider_service": policy(catalog.SecurableTypeModelProviderService, "mycatalog.myschema.mymps"),
+					"on_other_model_service":    policy(catalog.SecurableTypeModelService, "mycatalog.myschema.other"),
+					"on_metastore":              policy(catalog.SecurableTypeMetastore, "mycatalog"),
+					"on_other_catalog":          policy(catalog.SecurableTypeCatalog, "othercatalog"),
+					"with_reference":            policy(catalog.SecurableTypeSchema, "${var.catalog}.myschema"),
+					"nil":                       nil,
+				},
+			},
+		},
+	}
+
+	d := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+	require.Nil(t, d)
+
+	schemaRef := "${resources.schemas.my_schema.name}"
+	catalogRef := "${resources.catalogs.my_catalog.name}"
+	policies := b.Config.Resources.Policies
+	assert.Equal(t, catalogRef, policies["on_catalog"].OnSecurableFullname)
+	assert.Equal(t, catalogRef+"."+schemaRef, policies["on_schema"].OnSecurableFullname)
+	assert.Equal(t, "${resources.model_services.my_model_service.id}", policies["on_model_service"].OnSecurableFullname)
+	assert.Equal(t, "${resources.mcp_services.my_mcp_service.id}", policies["on_mcp_service"].OnSecurableFullname)
+	assert.Equal(t, "${resources.model_provider_services.my_mps.id}", policies["on_model_provider_service"].OnSecurableFullname)
+	assert.Equal(t, catalogRef+"."+schemaRef+".other", policies["on_other_model_service"].OnSecurableFullname)
+	assert.Equal(t, "mycatalog", policies["on_metastore"].OnSecurableFullname)
+	assert.Equal(t, "othercatalog", policies["on_other_catalog"].OnSecurableFullname)
+	assert.Equal(t, "${var.catalog}.myschema", policies["with_reference"].OnSecurableFullname)
+}

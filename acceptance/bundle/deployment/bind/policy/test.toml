@@ -1,0 +1,10 @@
+# Policies are managed by the direct deployment engine.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+]
+
+# Deployment history has no "policies." resource-key prefix yet, so the history
+# variant would only record a warning; see the policies resource tests.
+EnvMatrixExclude.no_policy_dms = ["DMS=true"]

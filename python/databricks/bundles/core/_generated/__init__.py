@@ -93,6 +93,7 @@ from databricks.bundles.core._generated.pipelines import (
     _PipelineResources,
     pipeline_mutator,
 )
+from databricks.bundles.core._generated.policies import _PolicyResources, policy_mutator
 from databricks.bundles.core._generated.quality_monitors import (
     _QualityMonitorResources,
     quality_monitor_mutator,
@@ -156,6 +157,7 @@ __all__ = [
     "model_service_mutator",
     "model_serving_endpoint_mutator",
     "pipeline_mutator",
+    "policy_mutator",
     "quality_monitor_mutator",
     "registered_model_mutator",
     "schema_mutator",
@@ -195,6 +197,7 @@ class _GeneratedResources(
     _ModelServingEndpointResources,
     _MlflowModelResources,
     _PipelineResources,
+    _PolicyResources,
     _QualityMonitorResources,
     _RegisteredModelResources,
     _SchemaResources,
@@ -236,6 +239,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         model_serving_endpoints,
         models,
         pipelines,
+        policies,
         quality_monitors,
         registered_models,
         schemas,
@@ -274,6 +278,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         model_serving_endpoints._resource_type(),
         models._resource_type(),
         pipelines._resource_type(),
+        policies._resource_type(),
         quality_monitors._resource_type(),
         registered_models._resource_type(),
         schemas._resource_type(),

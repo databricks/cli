@@ -1,0 +1,255 @@
+
+=== Initial summary before deploy
+
+>>> [CLI] bundle summary -o json
+{
+  "comment": "COMMENT1",
+  "for_securable_type": "MODEL_SERVICE",
+  "modified_status": "created",
+  "name": "my_policy",
+  "on_securable_fullname": "main.myschema",
+  "on_securable_type": "SCHEMA",
+  "policy_type": "POLICY_TYPE_SERVICE",
+  "service": {
+    "builtin": {
+      "sensitive_data": {
+        "action": "BLOCK",
+        "classifiers": [
+          {
+            "classifier_name": "classifiers/system.data_classification.us_ssn"
+          }
+        ]
+      }
+    },
+    "mode": "LOG",
+    "phases": [
+      "PRE_CALL"
+    ]
+  },
+  "to_principals": [
+    "account users"
+  ]
+}
+
+=== Verify it does not exist yet
+
+>>> musterr [CLI] policies get-policy SCHEMA main.myschema my_policy
+Error: Policy 'SCHEMA/main.myschema/my_policy' does not exist.
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created policies.p1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/policies",
+  "body": {
+    "comment": "COMMENT1",
+    "for_securable_type": "MODEL_SERVICE",
+    "name": "my_policy",
+    "on_securable_fullname": "main.myschema",
+    "on_securable_type": "SCHEMA",
+    "policy_type": "POLICY_TYPE_SERVICE",
+    "service": {
+      "builtin": {
+        "sensitive_data": {
+          "action": "BLOCK",
+          "classifiers": [
+            {
+              "classifier_name": "classifiers/system.data_classification.us_ssn"
+            }
+          ]
+        }
+      },
+      "mode": "LOG",
+      "phases": [
+        "PRE_CALL"
+      ]
+    },
+    "to_principals": [
+      "account users"
+    ]
+  }
+}
+
+=== Summary should show the id
+
+>>> [CLI] bundle summary -o json
+SCHEMA,main.myschema,my_policy
+
+=== Verify deployment
+
+>>> [CLI] policies get-policy SCHEMA main.myschema my_policy
+{
+  "name": "my_policy",
+  "on_securable_type": "SCHEMA",
+  "on_securable_fullname": "main.myschema",
+  "for_securable_type": "MODEL_SERVICE",
+  "policy_type": "POLICY_TYPE_SERVICE",
+  "comment": "COMMENT1",
+  "to_principals": [
+    "account users"
+  ],
+  "service": {
+    "builtin": {
+      "sensitive_data": {
+        "action": "BLOCK",
+        "classifiers": [
+          {
+            "classifier_name": "classifiers/system.data_classification.us_ssn"
+          }
+        ]
+      }
+    },
+    "mode": "LOG",
+    "phases": [
+      "PRE_CALL"
+    ]
+  }
+}
+
+=== Update comment and mode (should update in place, not recreate)
+
+>>> update_file.py databricks.yml COMMENT1 COMMENT2
+
+>>> update_file.py databricks.yml mode: LOG mode: ENFORCE
+
+>>> [CLI] bundle plan
+update policies.p1
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated policies.p1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/main.myschema/my_policy",
+  "q": {
+    "update_mask": "column_mask,comment,deny,except_principals,for_securable_type,grant,match_columns,policy_type,row_filter,service,to_principals,when_condition"
+  },
+  "body": {
+    "comment": "COMMENT2",
+    "for_securable_type": "MODEL_SERVICE",
+    "name": "my_policy",
+    "on_securable_fullname": "main.myschema",
+    "on_securable_type": "SCHEMA",
+    "policy_type": "POLICY_TYPE_SERVICE",
+    "service": {
+      "builtin": {
+        "sensitive_data": {
+          "action": "BLOCK",
+          "classifiers": [
+            {
+              "classifier_name": "classifiers/system.data_classification.us_ssn"
+            }
+          ]
+        }
+      },
+      "mode": "ENFORCE",
+      "phases": [
+        "PRE_CALL"
+      ]
+    },
+    "to_principals": [
+      "account users"
+    ]
+  }
+}
+
+>>> [CLI] policies get-policy SCHEMA main.myschema my_policy
+{
+  "comment": "COMMENT2",
+  "mode": "ENFORCE"
+}
+
+=== Rename (should update in place and change the id)
+
+>>> update_file.py databricks.yml name: my_policy name: my_policy_renamed
+
+>>> [CLI] bundle plan
+update policies.p1
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated policies.p1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/main.myschema/my_policy",
+  "q": {
+    "update_mask": "column_mask,comment,deny,except_principals,for_securable_type,grant,match_columns,policy_type,row_filter,service,to_principals,when_condition,name"
+  },
+  "body": {
+    "comment": "COMMENT2",
+    "for_securable_type": "MODEL_SERVICE",
+    "name": "my_policy_renamed",
+    "on_securable_fullname": "main.myschema",
+    "on_securable_type": "SCHEMA",
+    "policy_type": "POLICY_TYPE_SERVICE",
+    "service": {
+      "builtin": {
+        "sensitive_data": {
+          "action": "BLOCK",
+          "classifiers": [
+            {
+              "classifier_name": "classifiers/system.data_classification.us_ssn"
+            }
+          ]
+        }
+      },
+      "mode": "ENFORCE",
+      "phases": [
+        "PRE_CALL"
+      ]
+    },
+    "to_principals": [
+      "account users"
+    ]
+  }
+}
+
+>>> [CLI] bundle summary -o json
+SCHEMA,main.myschema,my_policy_renamed
+
+>>> musterr [CLI] policies get-policy SCHEMA main.myschema my_policy
+Error: Policy 'SCHEMA/main.myschema/my_policy' does not exist.
+
+>>> [CLI] policies get-policy SCHEMA main.myschema my_policy_renamed
+"my_policy_renamed"
+
+=== Move to another securable (should plan a recreate)
+
+>>> update_file.py databricks.yml main.myschema main.otherschema
+
+>>> [CLI] bundle plan
+recreate policies.p1
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.policies.p1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_requests.py //unity
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/main.myschema/my_policy_renamed"
+}

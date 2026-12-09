@@ -1,0 +1,38 @@
+title "Initial summary before deploy"
+trace $CLI bundle summary -o json | jq .resources.policies.p1
+
+title "Verify it does not exist yet"
+trace musterr $CLI policies get-policy SCHEMA main.myschema my_policy
+
+trace $CLI bundle deploy
+trace print_requests.py //unity
+
+title "Summary should show the id"
+trace $CLI bundle summary -o json | jq -r ".resources.policies.p1.id"
+
+title "Verify deployment"
+trace $CLI policies get-policy SCHEMA main.myschema my_policy | policy_fields
+
+title "Update comment and mode (should update in place, not recreate)"
+trace update_file.py databricks.yml COMMENT1 COMMENT2
+trace update_file.py databricks.yml 'mode: LOG' 'mode: ENFORCE'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //unity
+trace $CLI policies get-policy SCHEMA main.myschema my_policy | jq '{comment, mode: .service.mode}'
+
+title "Rename (should update in place and change the id)"
+trace update_file.py databricks.yml 'name: my_policy' 'name: my_policy_renamed'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //unity
+trace $CLI bundle summary -o json | jq -r ".resources.policies.p1.id"
+trace musterr $CLI policies get-policy SCHEMA main.myschema my_policy
+trace $CLI policies get-policy SCHEMA main.myschema my_policy_renamed | jq .name
+
+title "Move to another securable (should plan a recreate)"
+trace update_file.py databricks.yml main.myschema main.otherschema
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity

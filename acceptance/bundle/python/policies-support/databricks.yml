@@ -1,0 +1,31 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_policy"
+
+resources:
+  policies:
+    my_policy_1:
+      name: "my_policy_1"
+      on_securable_type: "SCHEMA"
+      on_securable_fullname: "main.default"
+      for_securable_type: "MODEL_SERVICE"
+      policy_type: "POLICY_TYPE_SERVICE"
+      to_principals:
+        - "account users"
+      comment: "My policy"
+      service:
+        mode: "LOG"
+        phases:
+          - "PRE_CALL"
+        builtin:
+          sensitive_data:
+            action: "BLOCK"
+            classifiers:
+              - classifier_name: "classifiers/system.data_classification.us_ssn"

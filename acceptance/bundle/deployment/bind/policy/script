@@ -1,0 +1,38 @@
+POLICY_CONFIG='{
+  "name": "bound_policy",
+  "on_securable_type": "SCHEMA",
+  "on_securable_fullname": "main.myschema",
+  "for_securable_type": "MODEL_SERVICE",
+  "policy_type": "POLICY_TYPE_SERVICE",
+  "to_principals": ["account users"],
+  "comment": "created out of band",
+  "service": {
+    "mode": "LOG",
+    "phases": ["PRE_CALL"],
+    "builtin": {
+      "sensitive_data": {
+        "action": "BLOCK",
+        "classifiers": [{"classifier_name": "classifiers/system.data_classification.us_ssn"}]
+      }
+    }
+  }
+}'
+
+title "Create the policy outside the bundle"
+trace $CLI policies create-policy --json "$POLICY_CONFIG" | jq '{name, comment}'
+
+title "Bind it with the same ID the Terraform provider imports"
+trace $CLI bundle deployment bind p1 SCHEMA,main.myschema,bound_policy --auto-approve
+
+# Only the comment differs from the config.
+trace $CLI bundle plan
+
+trace $CLI bundle deploy
+trace $CLI policies get-policy SCHEMA main.myschema bound_policy | jq '{name, comment}'
+
+trace $CLI bundle deployment unbind p1
+
+trace $CLI bundle destroy --auto-approve
+
+title "The policy is not deleted after unbind"
+trace $CLI policies get-policy SCHEMA main.myschema bound_policy | jq '{name, comment}'

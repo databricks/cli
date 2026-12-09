@@ -1,0 +1,68 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_policy"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "policies": {
+      "my_policy_1": {
+        "comment": "My policy (updated)",
+        "for_securable_type": "MODEL_SERVICE",
+        "name": "my_policy_1",
+        "on_securable_fullname": "main.default",
+        "on_securable_type": "SCHEMA",
+        "policy_type": "POLICY_TYPE_SERVICE",
+        "service": {
+          "builtin": {
+            "sensitive_data": {
+              "action": "BLOCK",
+              "classifiers": [
+                {
+                  "classifier_name": "classifiers/system.data_classification.us_ssn"
+                }
+              ]
+            }
+          },
+          "mode": "LOG",
+          "phases": [
+            "PRE_CALL"
+          ]
+        },
+        "to_principals": [
+          "account users"
+        ]
+      },
+      "my_policy_2": {
+        "comment": "My policy (2) (updated)",
+        "for_securable_type": "MODEL_SERVICE",
+        "name": "my_policy_2",
+        "on_securable_fullname": "main.default",
+        "on_securable_type": "SCHEMA",
+        "policy_type": "POLICY_TYPE_SERVICE",
+        "service": {
+          "builtin": {
+            "llm_judge": {
+              "guardrail": "JAILBREAK",
+              "model_service_name": "model-services/main.default.judge"
+            }
+          },
+          "mode": "ENFORCE",
+          "phases": [
+            "POST_CALL"
+          ]
+        },
+        "to_principals": [
+          "account users"
+        ]
+      }
+    }
+  }
+}

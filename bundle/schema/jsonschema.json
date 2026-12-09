@@ -2582,6 +2582,104 @@
                   }
                 ]
               },
+              "resources.Policy": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "column_mask": {
+                        "description": "Options for column mask policies. Valid only if `policy_type` is `POLICY_TYPE_COLUMN_MASK`.\nRequired on create and optional on update. When specified on update,\nthe new options will replace the existing options as a whole.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ColumnMaskOptions",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "comment": {
+                        "description": "Optional description of the policy.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "deny": {
+                        "description": "Options for deny policies. Valid only if `policy_type` is `POLICY_TYPE_DENY`.\nRequired on create and optional on update. When specified on update,\nthe new options will replace the existing options as a whole.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.DenyOptions",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "except_principals": {
+                        "description": "Optional list of user or group names that should be excluded from the policy.",
+                        "$ref": "#/$defs/slice/string",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "for_securable_type": {
+                        "description": "Type of securables that the policy should take effect on.\nRequired on create and optional on update.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.SecurableType",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "grant": {
+                        "description": "Options for grant policies. Valid only if `policy_type` is `POLICY_TYPE_GRANT`.\nRequired on create and optional on update. When specified on update,\nthe new options will replace the existing options as a whole.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.GrantOptions",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
+                      },
+                      "match_columns": {
+                        "description": "Optional list of condition expressions used to match table columns.\nOnly valid when `for_securable_type` is `TABLE`.\nWhen specified, the policy only applies to tables whose columns satisfy all match conditions.",
+                        "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.MatchColumn",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "name": {
+                        "description": "Name of the policy. Required on create and optional on update.\nTo rename the policy, set `name` to a different value on update.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "on_securable_fullname": {
+                        "description": "Full name of the securable on which the policy is defined.\nRequired on create.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "on_securable_type": {
+                        "description": "Type of the securable on which the policy is defined. Supported types depend on\n`policy_type`:\n- Row filter and column mask policies support `METASTORE`, `CATALOG`, `SCHEMA` and `TABLE`.\n- Grant and deny policies support `METASTORE`, `CATALOG`, `SCHEMA`, `MODEL`,\n`MODEL_SERVICE`, `MODEL_PROVIDER_SERVICE`, `MCP_SERVICE`, `AGENT_SERVICE` and `SKILL`.\n- Service policies support `METASTORE`, `CATALOG`, `SCHEMA`, `MODEL_SERVICE`,\n`MODEL_PROVIDER_SERVICE` and `MCP_SERVICE`.\nRequired on create.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.SecurableType",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "policy_type": {
+                        "description": "Type of the policy. Required on create.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.PolicyType",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "row_filter": {
+                        "description": "Options for row filter policies. Valid only if `policy_type` is `POLICY_TYPE_ROW_FILTER`.\nRequired on create and optional on update. When specified on update,\nthe new options will replace the existing options as a whole.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.RowFilterOptions",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "service": {
+                        "description": "[Beta] Options for service policies. Valid only if `policy_type` is `POLICY_TYPE_SERVICE`.\nRequired on create and optional on update. When specified on update,\nthe new options will replace the existing options as a whole.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptions",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "to_principals": {
+                        "description": "List of user or group names that the policy applies to.\nRequired on create and optional on update.",
+                        "$ref": "#/$defs/slice/string",
+                        "x-databricks-launch-stage": "GA"
+                      },
+                      "when_condition": {
+                        "description": "Optional condition when the policy should take effect.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "GA"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "for_securable_type",
+                      "policy_type",
+                      "to_principals"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "resources.PostgresBranch": {
                 "oneOf": [
                   {
@@ -4568,6 +4666,10 @@
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Pipeline",
                       "markdownDescription": "The pipeline definitions for the bundle, where each key is the name of the pipeline. See [pipelines](https://docs.databricks.com/dev-tools/bundles/resources.html#pipelines)."
                     },
+                    "policies": {
+                      "description": "The Unity Catalog ABAC policy definitions for the bundle, where each key is the name of the policy. Only service policies (`policy_type: POLICY_TYPE_SERVICE`) are supported for now.",
+                      "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Policy"
+                    },
                     "postgres_branches": {
                       "description": "The Postgres branch definitions for the bundle, where each key is the name of the branch. Each entry defines a branch of a Lakebase Autoscaling project, holding its own copy of the project's databases and roles.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.PostgresBranch"
@@ -5992,6 +6094,90 @@
                 }
               ]
             },
+            "catalog.ColumnMaskOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "function_name": {
+                      "description": "The fully qualified name of the column mask function.\nThe function is called on each row of the target table.\nThe function's first argument and its return type should match the type of the masked column.\nRequired on create and update.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "on_column": {
+                      "description": "The alias of the column to be masked. The alias must refer to one of matched columns.\nThe values of the column is passed to the column mask function as the first argument.\nRequired on create and update.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "using": {
+                      "description": "Optional list of column aliases or constant literals to be passed as additional arguments to the column mask function.\nThe type of each column should match the positional argument of the column mask function.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.FunctionArgument",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "function_name",
+                    "on_column"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ColumnTagValueExtraction": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Extracts the value of a column-level tag: get_column_tag_value(col, \"tagKey\").",
+                  "properties": {
+                    "column_alias": {
+                      "description": "The alias from MATCH COLUMNS that identifies the column.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "tag_key": {
+                      "description": "1024 matches the max_length on FunctionArgument.constant above.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "column_alias",
+                    "tag_key"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.DenyOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "privileges": {
+                      "description": "List of privileges to deny.\nWhen any of these privileges are requested, the policy will deny access\nif the principal and condition match.\nRequired on create and update.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "privileges"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "catalog.EncryptionDetails": {
               "oneOf": [
                 {
@@ -6080,6 +6266,55 @@
                 }
               ]
             },
+            "catalog.FunctionArgExpression": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "An expression that is evaluated at query time against per-request context.\nNew variants (e.g., identity attributes) are added as additional oneof cases.",
+                  "properties": {
+                    "tag_introspection": {
+                      "description": "An expression that introspects tags at query time.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.TagIntrospectionExpression",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.FunctionArgument": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "alias": {
+                      "description": "The alias of a matched column.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "constant": {
+                      "description": "A constant literal.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "function_arg_expression": {
+                      "description": "An expression evaluated at query time. Wraps per-request expression variants\n(e.g., tag introspection) so new variants can be added without extending the\nFunctionArgument oneof.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.FunctionArgExpression",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "catalog.GcpPubsub": {
               "oneOf": [
                 {
@@ -6092,6 +6327,56 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.GovernedTagReference": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A governed tag referenced by a policy condition.",
+                  "properties": {
+                    "tag_key": {
+                      "description": "The governed tag key.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "tag_value": {
+                      "description": "The governed tag value, when the policy references a specific value.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "tag_key"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.GrantOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "privileges": {
+                      "description": "List of privileges to grant.\nWhen any of these privileges are requested, the policy will grant access\nif the principal and condition match.\nRequired on create and update.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "privileges"
+                  ]
                 },
                 {
                   "type": "string",
@@ -6125,6 +6410,30 @@
                   "required": [
                     "parent"
                   ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.MatchColumn": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "alias": {
+                      "description": "Optional alias of the matched column.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "condition": {
+                      "description": "The condition expression used to match a table column.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 {
                   "type": "string",
@@ -7392,6 +7701,31 @@
                 }
               ]
             },
+            "catalog.PolicyType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "POLICY_TYPE_ROW_FILTER",
+                    "POLICY_TYPE_COLUMN_MASK",
+                    "POLICY_TYPE_DENY",
+                    "POLICY_TYPE_GRANT",
+                    "POLICY_TYPE_SERVICE"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "catalog.Privilege": {
               "oneOf": [
                 {
@@ -7662,6 +7996,33 @@
                 }
               ]
             },
+            "catalog.RowFilterOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "function_name": {
+                      "description": "The fully qualified name of the row filter function.\nThe function is called on each row of the target table. It should return a boolean value\nindicating whether the row should be visible to the user.\nRequired on create and update.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "using": {
+                      "description": "Optional list of column aliases or constant literals to be passed as arguments to the row filter function.\nThe type of each column should match the positional argument of the row filter function.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.FunctionArgument",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "function_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "catalog.SchemaInfoSchemaSecretStorage": {
               "oneOf": [
                 {
@@ -7707,6 +8068,512 @@
                 }
               ]
             },
+            "catalog.SecurableType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The type of Unity Catalog securable.",
+                  "enum": [
+                    "CATALOG",
+                    "SCHEMA",
+                    "TABLE",
+                    "STORAGE_CREDENTIAL",
+                    "EXTERNAL_LOCATION",
+                    "FUNCTION",
+                    "SHARE",
+                    "PROVIDER",
+                    "RECIPIENT",
+                    "CLEAN_ROOM",
+                    "METASTORE",
+                    "PIPELINE",
+                    "VOLUME",
+                    "CONNECTION",
+                    "CREDENTIAL",
+                    "EXTERNAL_METADATA",
+                    "STAGING_TABLE",
+                    "MODEL",
+                    "MODEL_SERVICE",
+                    "MCP_SERVICE",
+                    "MODEL_PROVIDER_SERVICE",
+                    "AGENT_SERVICE",
+                    "SKILL",
+                    "FEATURE"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Beta]",
+                    "[Beta]",
+                    ""
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "LINT.IfChange(service_policy_limits)\nConfiguration of a service policy, which evaluates requests to and responses from model services,\nmodel provider services, and MCP services. Exactly one of `builtin`, `custom`, or `external` is\nrequired.",
+                  "properties": {
+                    "builtin": {
+                      "description": "[Beta] A Databricks-provided policy.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltin",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "conversation_window": {
+                      "description": "[Beta] Conversation history made available to the policy evaluator. Supported only for policies on\nmodel services and model provider services, and requires the PRE_CALL phase unless the policy\nis external. Not supported for sensitive-data or HALLUCINATION policies.\n\nHow the window applies depends on the policy:\n- LLM judges (built-in and custom) evaluate the windowed conversation in PRE_CALL. In\nPOST_CALL they evaluate only the response.\n- External policies receive the model request trimmed to the window, in both phases.\n- SQL and Python functions receive the windowed conversation in `event.context.conversation`,\nin both phases. The rest of `event` is not trimmed.\n\nIf unset, the entire conversation is made available, the same as an empty window.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsConversationWindow",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "custom": {
+                      "description": "[Beta] A user-defined policy, such as a Unity Catalog function or an LLM judge with your prompt.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsCustom",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "external": {
+                      "description": "[Beta] A policy evaluated by a partner or another external provider.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsExternal",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "mode": {
+                      "description": "[Beta] Whether policy outcomes are enforced or only recorded.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsMode",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "phases": {
+                      "description": "[Beta] Invocation phases in which the policy runs. Required for every policy except SQL and Python\nfunction policies, which always run in both PRE_CALL and POST_CALL and distinguish them with\n`event.type`; for those, leave it unset or specify both.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsExecutionPhase",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "rank": {
+                      "description": "[Beta] Order in which policies that apply to the same invocation run, from 1 to 100. Lower ranks run\nfirst on the request and last on the response. If unset, the policy runs after all ranked\npolicies on the request and before them on the response.",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "stream_mode": {
+                      "description": "[Beta] How POST_CALL policies are evaluated on streamed responses. If unset, responses use full\nresponse evaluation (FULLY_BUFFERED) and do not stream. Applies when the policy and request\nsupport streaming evaluation. Not supported for policies on MCP services.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsStreamMode",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "mode"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsAction": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Action taken when a service policy detects a violation.",
+                  "enum": [
+                    "BLOCK",
+                    "ASK",
+                    "MASK"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsBuiltin": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A Databricks-provided policy. Exactly one option is required.",
+                  "properties": {
+                    "llm_judge": {
+                      "description": "[Beta] A Databricks-provided LLM judge.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltinLlmJudge",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "sensitive_data": {
+                      "description": "[Beta] Deterministic sensitive-data detection.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltinSensitiveData",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsBuiltinLlmJudge": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A Databricks-provided LLM judge that checks requests or responses for a guardrail.",
+                  "properties": {
+                    "guardrail": {
+                      "description": "[Beta] Databricks-provided guardrail to run.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltinLlmJudgeGuardrail",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "model_service_name": {
+                      "description": "[Beta] Resource name of the model service that evaluates the request or response, in the form\n`model-services/{catalog}.{schema}.{model_service}`.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "guardrail",
+                    "model_service_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsBuiltinLlmJudgeGuardrail": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Databricks-provided guardrails.",
+                  "enum": [
+                    "UNSAFE_CONTENT",
+                    "JAILBREAK",
+                    "HALLUCINATION"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsBuiltinSensitiveData": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Detects selected categories of sensitive data in requests or responses.",
+                  "properties": {
+                    "action": {
+                      "description": "[Beta] Action taken when a selected data category is detected: BLOCK, MASK, or ASK. ASK is\nsupported only for MCP services and only in the PRE_CALL phase.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsAction",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "classifiers": {
+                      "description": "[Beta] One to 15 data classifiers to apply. Classifier names must be unique.\nA PATCH request that selects only `service.builtin.sensitive_data.action` in the update\nmask can omit this field. The policy keeps its stored classifiers.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltinSensitiveDataClassifier",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "action",
+                    "classifiers"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsBuiltinSensitiveDataClassifier": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A data classifier that detects one category of sensitive data.",
+                  "properties": {
+                    "classifier_name": {
+                      "description": "[Beta] Resource name of a built-in data classifier, in the form\n`classifiers/system.data_classification.{classifier}`, such as\n`classifiers/system.data_classification.us_ssn`. The classifier name must be lowercase.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "classifier_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsConversationWindow": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Limits the conversation history supplied to the policy evaluator.",
+                  "properties": {
+                    "max_turns": {
+                      "description": "[Beta] Maximum number of recent conversation turns made available to the evaluator, from 1 to 100.\nUnset means the entire conversation.",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsCustom": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A user-defined policy. Exactly one of `llm_judge`, `sql_function`, or `python_function` is\nrequired.",
+                  "properties": {
+                    "llm_judge": {
+                      "description": "[Beta] A Unity Catalog model service that evaluates requests or responses against your prompt.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsCustomLlmJudge",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "python_function": {
+                      "description": "[Beta] A Python Unity Catalog function.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsCustomPythonFunction",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "sql_function": {
+                      "description": "[Beta] A SQL Unity Catalog function.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsCustomSqlFunction",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsCustomLlmJudge": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A Unity Catalog model service that evaluates requests or responses against your prompt.",
+                  "properties": {
+                    "action": {
+                      "description": "[Beta] Action taken when the judge detects a violation: BLOCK or ASK. ASK is supported only\nfor MCP services and only in the PRE_CALL phase.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsAction",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "model_service_name": {
+                      "description": "[Beta] Resource name of the model service that evaluates the request or response, in the form\n`model-services/{catalog}.{schema}.{model_service}`.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "prompt": {
+                      "description": "[Beta] Policy prompt evaluated by the LLM judge. Must not exceed 8 KiB.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "action",
+                    "model_service_name",
+                    "prompt"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsCustomPythonFunction": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A Python Unity Catalog function that evaluates the policy event.",
+                  "properties": {
+                    "config": {
+                      "description": "[Beta] Configuration supplied to the Python function as its `config` argument. Up to 32 entries\nwith keys of up to 256 characters; the serialized configuration must not exceed 8 KiB.",
+                      "$ref": "#/$defs/map/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "function_name": {
+                      "description": "[Beta] Resource name of the existing Python Unity Catalog function, in the form\n`functions/{catalog}.{schema}.{function}`.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "function_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsCustomSqlFunction": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A SQL Unity Catalog function that evaluates the policy event. Model-service events expose\n`context.message`; MCP-service events expose `context.tool`.",
+                  "properties": {
+                    "function_name": {
+                      "description": "[Beta] Resource name of the existing Unity Catalog function, in the form\n`functions/{catalog}.{schema}.{function}`. The function must take one VARIANT parameter\n(`event`) or two (`event`, `config`) and return VARIANT or STRUCT.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "function_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsExecutionPhase": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Point in the service invocation at which the policy runs.",
+                  "enum": [
+                    "PRE_CALL",
+                    "POST_CALL"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsExternal": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A policy evaluated by an external provider, called through a Unity Catalog connection.",
+                  "properties": {
+                    "connection_name": {
+                      "description": "[Beta] Resource name of the Unity Catalog connection used to call the external provider, in the form\n`connections/{catalog}.{schema}.{connection}`.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "path": {
+                      "description": "[Beta] Subpath appended to the connection's base URL. If unset, `/` is used.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "policy_config": {
+                      "description": "[Beta] Provider-specific configuration supplied on every evaluation, as a JSON object.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "timeout": {
+                      "description": "[Beta] Maximum external evaluation time, from 1ms to 10s. If unset, 5 seconds is used.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "connection_name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsMode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Whether policy outcomes affect the invocation or are only recorded.",
+                  "enum": [
+                    "ENFORCE",
+                    "LOG"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.ServiceOptionsStreamMode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Streaming evaluation modes for POST_CALL policies.",
+                  "enum": [
+                    "WINDOWED_SYNC",
+                    "FULLY_BUFFERED"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "catalog.SseEncryptionDetails": {
               "oneOf": [
                 {
@@ -7740,6 +8607,54 @@
                   "enum": [
                     "AWS_SSE_S3",
                     "AWS_SSE_KMS"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.TagIntrospectionExpression": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "An expression that introspects tags at query time.",
+                  "properties": {
+                    "column_tag_value": {
+                      "description": "Extracts the value of a column-level tag.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ColumnTagValueExtraction",
+                      "x-databricks-launch-stage": "GA"
+                    },
+                    "tag_value": {
+                      "description": "Extracts the value of a securable-level tag.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.TagValueExtraction",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.TagValueExtraction": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Extracts the value of a securable-level tag: get_tag_value(\"tagKey\").",
+                  "properties": {
+                    "tag_key": {
+                      "description": "1024 matches the max_length on FunctionArgument.constant above.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "tag_key"
                   ]
                 },
                 {
@@ -23901,6 +24816,20 @@
                     }
                   ]
                 },
+                "resources.Policy": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Policy"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
                 "resources.PostgresBranch": {
                   "oneOf": [
                     {
@@ -24562,6 +25491,48 @@
                   }
                 ]
               },
+              "catalog.FunctionArgument": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.FunctionArgument"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "catalog.GovernedTagReference": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.GovernedTagReference"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "catalog.MatchColumn": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.MatchColumn"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "catalog.ModelProviderServiceConfigModelTargetConfig": {
                 "oneOf": [
                   {
@@ -24652,6 +25623,34 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.RegisteredModelAlias"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "catalog.ServiceOptionsBuiltinSensitiveDataClassifier": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsBuiltinSensitiveDataClassifier"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "catalog.ServiceOptionsExecutionPhase": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.ServiceOptionsExecutionPhase"
                     }
                   },
                   {

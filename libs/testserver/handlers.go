@@ -1170,6 +1170,24 @@ func AddDefaultHandlers(server *Server) {
 		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
 	})
 
+	// Unity Catalog ABAC policies:
+
+	server.Handle("POST", "/api/2.1/unity-catalog/policies", func(req Request) any {
+		return req.Workspace.PoliciesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/policies/{on_securable_type}/{on_securable_fullname}/{name}", func(req Request) any {
+		return req.Workspace.PoliciesGet(req.Vars["on_securable_type"], req.Vars["on_securable_fullname"], req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/policies/{on_securable_type}/{on_securable_fullname}/{name}", func(req Request) any {
+		return req.Workspace.PoliciesUpdate(req, req.Vars["on_securable_type"], req.Vars["on_securable_fullname"], req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/policies/{on_securable_type}/{on_securable_fullname}/{name}", func(req Request) any {
+		return req.Workspace.PoliciesDelete(req.Vars["on_securable_type"], req.Vars["on_securable_fullname"], req.Vars["name"])
+	})
+
 	// Volumes: looked up case-insensitively, see volumeKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {

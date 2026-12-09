@@ -1,0 +1,20 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+trace $CLI policies get-policy SCHEMA main.default "test_policy_$UNIQUE_NAME" | jq '{name, comment, policy_type}'
+
+# Verify there is no drift right after deploy. Text plan (not -o json) keeps the
+# output identical between the mock and a real workspace.
+trace $CLI bundle plan
+
+title "Update the comment in place"
+trace update_file.py databricks.yml "Logs requests" "Records requests"
+trace $CLI bundle deploy
+trace $CLI policies get-policy SCHEMA main.default "test_policy_$UNIQUE_NAME" | jq .comment
+trace $CLI bundle plan

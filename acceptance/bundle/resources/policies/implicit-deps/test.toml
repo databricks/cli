@@ -1,0 +1,8 @@
+# Local only: inspects the recorded request order.
+Cloud = false
+
+RecordRequests = true
+
+Ignore = [
+    ".databricks",
+]

@@ -49,6 +49,7 @@ var unsupportedResources = []string{
 	"internal_immutable_snapshots",
 	"secrets",
 	"cluster_policies",
+	"policies",
 }
 
 func TestApplyBundlePermissions(t *testing.T) {

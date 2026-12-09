@@ -306,6 +306,16 @@ var EnumFields = map[string][]string{
 	"resources.pipelines.*.permissions[*].level":           {"CAN_EDIT", "CAN_MANAGE", "CAN_RUN", "CAN_VIEW", "IS_OWNER"},
 	"resources.pipelines.*.restart_window.days_of_week[*]": {"FRIDAY", "MONDAY", "SATURDAY", "SUNDAY", "THURSDAY", "TUESDAY", "WEDNESDAY"},
 
+	"resources.policies.*.for_securable_type":                    {"AGENT_SERVICE", "CATALOG", "CLEAN_ROOM", "CONNECTION", "CREDENTIAL", "EXTERNAL_LOCATION", "EXTERNAL_METADATA", "FEATURE", "FUNCTION", "MCP_SERVICE", "METASTORE", "MODEL", "MODEL_PROVIDER_SERVICE", "MODEL_SERVICE", "PIPELINE", "PROVIDER", "RECIPIENT", "SCHEMA", "SHARE", "SKILL", "STAGING_TABLE", "STORAGE_CREDENTIAL", "TABLE", "VOLUME"},
+	"resources.policies.*.on_securable_type":                     {"AGENT_SERVICE", "CATALOG", "CLEAN_ROOM", "CONNECTION", "CREDENTIAL", "EXTERNAL_LOCATION", "EXTERNAL_METADATA", "FEATURE", "FUNCTION", "MCP_SERVICE", "METASTORE", "MODEL", "MODEL_PROVIDER_SERVICE", "MODEL_SERVICE", "PIPELINE", "PROVIDER", "RECIPIENT", "SCHEMA", "SHARE", "SKILL", "STAGING_TABLE", "STORAGE_CREDENTIAL", "TABLE", "VOLUME"},
+	"resources.policies.*.policy_type":                           {"POLICY_TYPE_COLUMN_MASK", "POLICY_TYPE_DENY", "POLICY_TYPE_GRANT", "POLICY_TYPE_ROW_FILTER", "POLICY_TYPE_SERVICE"},
+	"resources.policies.*.service.builtin.llm_judge.guardrail":   {"HALLUCINATION", "JAILBREAK", "UNSAFE_CONTENT"},
+	"resources.policies.*.service.builtin.sensitive_data.action": {"ASK", "BLOCK", "MASK"},
+	"resources.policies.*.service.custom.llm_judge.action":       {"ASK", "BLOCK", "MASK"},
+	"resources.policies.*.service.mode":                          {"ENFORCE", "LOG"},
+	"resources.policies.*.service.phases[*]":                     {"POST_CALL", "PRE_CALL"},
+	"resources.policies.*.service.stream_mode":                   {"FULLY_BUFFERED", "WINDOWED_SYNC"},
+
 	"resources.postgres_data_apis.*.openapi_mode": {"OPEN_API_MODE_DISABLED", "OPEN_API_MODE_IGNORE_PRIVILEGES"},
 
 	"resources.postgres_endpoints.*.endpoint_type": {"ENDPOINT_TYPE_READ_ONLY", "ENDPOINT_TYPE_READ_WRITE"},

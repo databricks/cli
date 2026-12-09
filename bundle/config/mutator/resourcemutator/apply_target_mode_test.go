@@ -193,6 +193,9 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 				ClusterPolicies: map[string]*resources.ClusterPolicy{
 					"cluster_policy1": {CreatePolicy: compute.CreatePolicy{Name: "cluster_policy1"}},
 				},
+				Policies: map[string]*resources.Policy{
+					"policy1": {PolicyInfo: catalog.PolicyInfo{Name: "policy1", OnSecurableType: catalog.SecurableTypeSchema, OnSecurableFullname: "main.default"}},
+				},
 				Dashboards: map[string]*resources.Dashboard{
 					"dashboard1": {
 						DashboardConfig: resources.DashboardConfig{
@@ -574,6 +577,7 @@ func TestAppropriateResourcesAreRenamed(t *testing.T) {
 		reflect.TypeFor[*resources.Catalog](),
 		reflect.TypeFor[*resources.ExternalLocation](),
 		reflect.TypeFor[*resources.Volume](),
+		reflect.TypeFor[*resources.Policy](),
 		reflect.TypeFor[*resources.VectorSearchEndpoint](),
 		reflect.TypeFor[*resources.VectorSearchIndex](),
 	}

@@ -1,0 +1,65 @@
+
+=== Create the policy outside the bundle
+
+>>> [CLI] policies create-policy --json {
+  "name": "bound_policy",
+  "on_securable_type": "SCHEMA",
+  "on_securable_fullname": "main.myschema",
+  "for_securable_type": "MODEL_SERVICE",
+  "policy_type": "POLICY_TYPE_SERVICE",
+  "to_principals": ["account users"],
+  "comment": "created out of band",
+  "service": {
+    "mode": "LOG",
+    "phases": ["PRE_CALL"],
+    "builtin": {
+      "sensitive_data": {
+        "action": "BLOCK",
+        "classifiers": [{"classifier_name": "classifiers/system.data_classification.us_ssn"}]
+      }
+    }
+  }
+}
+{
+  "name": "bound_policy",
+  "comment": "created out of band"
+}
+
+=== Bind it with the same ID the Terraform provider imports
+
+>>> [CLI] bundle deployment bind p1 SCHEMA,main.myschema,bound_policy --auto-approve
+Successfully bound policy with an id 'SCHEMA,main.myschema,bound_policy'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan
+update policies.p1
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated policies.p1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] policies get-policy SCHEMA main.myschema bound_policy
+{
+  "name": "bound_policy",
+  "comment": "bound policy"
+}
+
+>>> [CLI] bundle deployment unbind p1
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 0 deleted
+
+=== The policy is not deleted after unbind
+
+>>> [CLI] policies get-policy SCHEMA main.myschema bound_policy
+{
+  "name": "bound_policy",
+  "comment": "bound policy"
+}

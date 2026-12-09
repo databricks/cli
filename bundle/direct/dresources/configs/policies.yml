@@ -1,0 +1,16 @@
+provided_id_fields:
+  # on_securable_type + on_securable_fullname + name compose the ID the policy is fetched by
+  # (GET /policies/{on_securable_type}/{on_securable_fullname}/{name}). The API has no way to move
+  # a policy to another securable, so a change to either securable field recreates.
+  - field: on_securable_type
+    reason: id_field
+  - field: on_securable_fullname
+    reason: id_field
+updatable_id_fields:
+  # The API renames a policy when the update sets a different name.
+  - field: name
+    reason: id_changes
+recreate_on_changes:
+  # The policy type selects which options block applies; the API documents no way to change it.
+  - field: policy_type
+    reason: immutable
