@@ -19,6 +19,7 @@ API error_code: BAD_REQUEST
 API message: A project with this resource name already exists in the workspace.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The same deploy, but its create request fails with a 504 that the backend did not apply: deploy takes the project
 

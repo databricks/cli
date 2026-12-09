@@ -1,0 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+trace $CLI bundle deploy
+
+title "An empty destroy still prints its zero summary after file cleanup fails"
+fault.py --body-contains ".bundle/destroy-empty-cleanup-error-$UNIQUE_NAME/default" "POST /api/2.0/workspace/delete" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve 2>&1 | contains.py "Destroy: 0 deleted" "Fault injected by test."
+test -d .databricks/bundle/default
+
+title "An empty destroy -qq keeps the cleanup error without a summary"
+fault.py --body-contains ".bundle/destroy-empty-cleanup-error-$UNIQUE_NAME/default" "POST /api/2.0/workspace/delete" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve -qq 2>&1 | contains.py "Fault injected by test." "!Destroy:"
+test -d .databricks/bundle/default
+
+title "Retry the empty destroy cleanup"
+trace $CLI bundle destroy --auto-approve 2>&1 | contains.py "Destroy: 0 deleted"
+test ! -f .databricks/bundle/default/resources.json
+trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status "/Workspace/Users/$CURRENT_USER_NAME/.bundle/destroy-empty-cleanup-error-$UNIQUE_NAME/default"

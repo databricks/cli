@@ -15,6 +15,10 @@ type Action struct {
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
+	// Attempted and Applied mirror the same PlanEntry fields: Attempted means Apply
+	// reached this resource, Applied means its operation completed.
+	Attempted bool
+	Applied   bool
 }
 
 func (a Action) String() string {

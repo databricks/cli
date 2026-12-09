@@ -16,3 +16,15 @@ trace print_requests.py //apps
 
 title "Plan is a no-op after the deploy"
 trace $CLI bundle plan
+
+title "Save a recreate plan before another actor deletes the app"
+add_repl "$($CLI apps get test-app-deleted-out-of-band -o json | app_service_principal_id)" SERVICE_PRINCIPAL_ID
+trace update_file.py databricks.yml "name: test-app-deleted-out-of-band" "name: test-app-replacement"
+trace $CLI bundle plan -o json > .databricks/recreate-plan.json
+trace plan_filter.py < .databricks/recreate-plan.json
+trace $CLI apps delete test-app-deleted-out-of-band
+
+title "Apply the saved plan without attributing terminal teardown to this delete"
+trace $CLI bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 0 changed, 0 deleted, 0 unchanged"
+trace print_requests.py --get --summary //apps
+trace $CLI bundle plan

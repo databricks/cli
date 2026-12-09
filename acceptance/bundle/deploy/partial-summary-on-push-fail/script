@@ -1,17 +1,51 @@
 cleanup() {
-    # Second deploy has no fault, so it succeeds and prints both summary lines; this
-    # both cleans up and shows the contrast with the failed deploy above.
-    trace $CLI bundle deploy
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
-# Inject a 403 on the resource-state upload (PushResourcesState). The files are
-# uploaded by then, so "Files:" still reports them; "Resources:" must NOT print,
-# because this fails before planning and there are no resource counts to report.
+# Inject a 403 on the resource-state upload after apply (PushResourcesState).
+# The job was created, so both summary lines must survive the upload failure.
 fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/resources.json" 403 0 1
 
-# -q: the state-push 403 races resource apply, so whether "Created jobs.my_job" is
-# emitted before the failure is platform-dependent. This test asserts Files is reported
-# and Resources is not; -q drops the racing per-resource line while keeping both.
-trace musterr $CLI bundle deploy -q
+trace musterr $CLI bundle deploy
+
+title "The created job exists despite the state-upload failure"
+trace $CLI jobs list --name my-job -o json | job_fields | gron.py | contains.py 'name = "my-job"'
+
+title "Retry the state upload without recreating the job"
+trace $CLI bundle deploy
+
+title "Delete the last resource and persist an empty state"
+update_file.py databricks.yml "resources:
+  jobs:
+    my_job:
+      name: my-job
+" ""
+trace $CLI bundle deploy
+test -f .databricks/bundle/default/resources.json
+trace print_state.py | contains.py '!__id__' > LOG.empty-state
+trace $CLI jobs list --name my-job -o json | job_fields | contains.py '[]'
+
+for state_file in resources.json metadata.json; do
+    title "An empty deploy reports zero resources after $state_file upload fails"
+    fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/$state_file" 403 0 1
+    trace musterr $CLI bundle deploy 2>&1 | tee "LOG.$state_file.normal"
+
+    title "An empty deploy -q keeps the summary after $state_file upload fails"
+    fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/$state_file" 403 0 1
+    trace musterr $CLI bundle deploy -q 2>&1 | tee "LOG.$state_file.quiet"
+
+    title "An empty deploy -qq keeps only the error after $state_file upload fails"
+    fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/$state_file" 403 0 1
+    trace musterr $CLI bundle deploy -qq 2>&1 | tee "LOG.$state_file.quiet-all"
+done
+
+for state_file in resources.json metadata.json; do
+    for quiet_level in normal quiet; do
+        contains.py 'Fault injected by test.' 'Files: 0 uploaded, 0 deleted' 'Resources: 0 created, 0 changed, 0 deleted, 0 unchanged' < "LOG.$state_file.$quiet_level" > "LOG.$state_file.$quiet_level.checked"
+    done
+    contains.py 'Fault injected by test.' '!Files:' '!Resources:' < "LOG.$state_file.quiet-all" > "LOG.$state_file.quiet-all.checked"
+done
+
+trace print_state.py | contains.py '!__id__' > LOG.empty-state-after-failure
+trace $CLI jobs list --name my-job -o json | job_fields | contains.py '[]'
