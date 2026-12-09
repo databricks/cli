@@ -242,10 +242,11 @@ func TestConnectProxyCleansUpAfterCompletionFailureAndCancellation(t *testing.T)
 			if tc.quiet {
 				ctx = cmdio.WithQuiet(ctx)
 			}
-			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			defer cancel()
 			identity, err := sandbox.LocalIdentity(ctx, "https://workspace.test", "caller", "sandboxes/test")
 			require.NoError(t, err)
+			// RSA key generation is fixture setup, outside the connection deadline.
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
 			fixture := &remoteFixture{mode: mode, terminateError: tc.terminateError, forwardStatus: tc.forwardStatus, forwardFailures: tc.forwardFailures, resumeVersion: tc.resumeVersion, publicKey: string(identity.PublicKey), connected: make(chan struct{}), outputEnded: make(chan struct{})}
 			grpcServer := grpc.NewServer()
 			grpcServer.RegisterService(&grpc.ServiceDesc{ServiceName: "databricks.sandbox.SandboxService", HandlerType: (*execService)(nil), Streams: []grpc.StreamDesc{{StreamName: "ExecuteCommand", ServerStreams: true, Handler: fixture.execute}}, Methods: []grpc.MethodDesc{{MethodName: "TerminateCommand", Handler: fixture.terminate}}}, fixture)
