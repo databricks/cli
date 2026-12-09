@@ -94,7 +94,7 @@ API message: job rejected
 
 Error: cannot create resources.jobs.failing_job.permissions: dependency failed: resources.jobs.failing_job
 
-Error: granting top-level permissions to service principals created by this deploy: Fault injected by test. (400 PERMISSION_DENIED)
+Error: cannot grant the bundle folder to service principals defined in this bundle: Fault injected by test. (400 PERMISSION_DENIED)
 
 Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/directories/[NEW_DIR_ID]
 HTTP Status: 400 Bad Request
