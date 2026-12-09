@@ -55,15 +55,17 @@ EnvMatrix.READPLAN = ["", "1"]
 Ignore = ["databricks.yml"]
 ```
 
-**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory. `databricks.yml` is a static input unless it references environment variables the config does not expand, such as `$UNIQUE_NAME` or `$NODE_TYPE_ID`. A local-only test (`Cloud = false` in `out.test.toml`) needs no unique names, so if that was the only reason, it commits `databricks.yml` as is. Otherwise commit one `databricks.yml.tmpl` and run `envsubst < databricks.yml.tmpl > databricks.yml` once at the start. The helper replaces every `$VAR` and `${VAR}` it finds, unset ones with an empty string, so a template can't keep a shell reference such as `$HOME` as is; bundle references such as `${resources.jobs.x.id}` are not touched.
+**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory. `databricks.yml` is a static input unless it references environment variables the config does not expand, such as `$UNIQUE_NAME` or `$NODE_TYPE_ID`. A local-only test (`Cloud = false` in `out.test.toml`) needs no unique names, so if that was the only reason, it commits `databricks.yml` as is. The exception is `bundle/dms`: those tests also run against DMS in Litebox, where all tests share one identity and their bundle roots, so they keep `$UNIQUE_NAME` in the bundle name. Otherwise commit one `databricks.yml.tmpl` and run `envsubst < databricks.yml.tmpl > databricks.yml` once at the start. The helper replaces every `$VAR` and `${VAR}` it finds, unset ones with an empty string, so a template can't keep a shell reference such as `$HOME` as is; bundle references such as `${resources.jobs.x.id}` are not touched.
 
-**RULE: When a test changes its config between steps, edit `databricks.yml` in place instead of committing a second copy of it (`databricks.yml.after.tmpl` and the like).** Mark the lines that change in `databricks.yml`, so a reader sees there what the test does to it later. Tag lines to remove with a trailing comment and drop them with `grep -v`; write lines to add commented out behind a marker and remove the marker with `update_file.py`. To change a single value, `update_file.py databricks.yml OLD NEW` alone is enough; it replaces every occurrence of `OLD`, so pick a string that appears once.
+**RULE: When a test changes its config between steps, edit `databricks.yml` in place instead of committing a second copy of it (`databricks.yml.after.tmpl` and the like).** Mark the lines that change in `databricks.yml`, so a reader sees there what the test does to it later. Tag lines to remove with a trailing comment and drop them with `grep -v`; write lines to add commented out behind a marker and remove the marker with `update_file.py`. `./task fmt` re-indents a commented-out block that ends its mapping, which nests it under the previous key, so put it right before a sibling key at the same indentation. `grep -v` doesn't fail when its pattern matches nothing, so the output after the step must show the change, for example the plan's delete line. To change a single value, `update_file.py databricks.yml OLD NEW` alone is enough; it replaces every occurrence of `OLD`, so pick a string that appears once.
 
 ```yaml
-    beta: # REMOVE_BETA
-      name: beta # REMOVE_BETA
+    alpha:
+      name: alpha
     #ADD_GAMMA#gamma:
     #ADD_GAMMA#  name: gamma
+    beta: # REMOVE_BETA
+      name: beta # REMOVE_BETA
 ```
 
 ```bash
