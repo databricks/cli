@@ -1,0 +1,12 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+echo "this upload fails" > fail.txt
+musterr trace $CLI bundle deploy
+
+# A deploy that fails before StateUpdate reports the existing deployment's id, not all zeros.
+deployment_id=$(jq -r .id .databricks/bundle/default/deployment.json)
+title "Failed deploy reports the existing deployment id"
+cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.deployment_id' | sed "s/$deployment_id/[DEPLOYMENT_ID]/"
+
+rm "$OUT_REQUESTS"

@@ -58,6 +58,16 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		return diag.FromErr(err)
 	}
 
+	var state DeploymentState
+	err = json.Unmarshal(data, &state)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	// Report the existing deployment's id even if the deploy fails before StateUpdate,
+	// which is where a first deploy gets its id.
+	b.Metrics.DeploymentId = state.ID
+
 	// A missing or unreadable local file counts as stale, so we write the remote copy.
 	localData, _ := os.ReadFile(statePath)
 	if !isLocalStateStale(bytes.NewReader(localData), bytes.NewReader(data)) {
@@ -68,12 +78,6 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 	// Write file to disk.
 	log.Infof(ctx, "Writing remote deployment state file to local cache directory")
 	if err := atomicfile.Write(statePath, data, 0o600); err != nil {
-		return diag.FromErr(err)
-	}
-
-	var state DeploymentState
-	err = json.Unmarshal(data, &state)
-	if err != nil {
 		return diag.FromErr(err)
 	}
 
