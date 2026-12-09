@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -236,4 +237,34 @@ func TestUserHomeOwner(t *testing.T) {
 		require.Equal(t, tc.ok, ok, tc.path)
 		require.Equal(t, tc.owner, owner, tc.path)
 	}
+}
+
+func TestServicePrincipalDeployerPermissionMetrics(t *testing.T) {
+	const deployer = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	declared := []resources.Permission{{Level: CAN_MANAGE, GroupName: "team"}}
+	b := &bundle.Bundle{Config: config.Root{
+		Workspace: config.Workspace{
+			CurrentUser: &config.User{User: &iam.User{UserName: deployer}},
+			StatePath:   "/Workspace/Users/" + deployer + "/state",
+		},
+		Permissions: declared,
+	}}
+	folder := &WorkspacePathPermissions{Permissions: []resources.Permission{
+		{Level: CAN_MANAGE, ServicePrincipalName: deployer},
+	}}
+
+	recordPermissionMetrics(b, folder, declared)
+	require.True(t, *b.Telemetry.DMSUndeclaredDeployingUser)
+	require.False(t, *b.Telemetry.DMSUndeclaredOtherUser)
+	require.False(t, *b.Telemetry.DMSUndeclaredServicePrincipal)
+	require.True(t, b.Telemetry.DMSCompatOnlySelfUndeclared)
+	require.False(t, b.Telemetry.DMSCompatNot)
+
+	other := resources.Permission{Level: CAN_MANAGE, ServicePrincipalName: "bbbbbbbb-cccc-4ddd-eeee-ffffffffffff"}
+	require.False(t, isDeployingUser(b, other))
+	self, _, sp, _ := undeclaredWriterTypes([]resources.Permission{other}, deployer)
+	require.False(t, self)
+	require.True(t, sp)
+	require.False(t, permissionMatchesIdentity(resources.Permission{GroupName: deployer}, deployer))
+	require.False(t, permissionMatchesIdentity(resources.Permission{}, ""))
 }

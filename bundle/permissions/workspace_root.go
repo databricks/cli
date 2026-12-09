@@ -248,7 +248,7 @@ func autoMigrationVerdict(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermi
 func undeclaredWriterTypes(undeclared []resources.Permission, deployer string) (self, otherUser, servicePrincipal, group bool) {
 	for _, p := range undeclared {
 		switch {
-		case p.UserName != "" && p.UserName == deployer:
+		case permissionMatchesIdentity(p, deployer):
 			self = true
 		case p.UserName != "":
 			otherUser = true
@@ -288,5 +288,9 @@ func deployingUserName(b *bundle.Bundle) string {
 // isDeployingUser reports whether p is the user performing the deploy.
 func isDeployingUser(b *bundle.Bundle, p resources.Permission) bool {
 	deployer := deployingUserName(b)
-	return p.UserName != "" && p.UserName == deployer
+	return permissionMatchesIdentity(p, deployer)
+}
+
+func permissionMatchesIdentity(p resources.Permission, identity string) bool {
+	return identity != "" && (p.UserName == identity || p.ServicePrincipalName == identity)
 }
