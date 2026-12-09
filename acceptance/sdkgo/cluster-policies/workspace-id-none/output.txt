@@ -1,2 +1,8 @@
 
 === the workspace header of a list
+
+>>> print_requests.py --get //policies/clusters/list
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}

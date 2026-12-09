@@ -1,9 +1,0 @@
-{
-  "headers": {
-    "X-Databricks-Workspace-Id": [
-      "none"
-    ]
-  },
-  "method": "GET",
-  "path": "/api/2.0/policies/clusters/list"
-}
