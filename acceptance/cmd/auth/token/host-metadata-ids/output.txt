@@ -11,3 +11,23 @@ ws1-token
 
 >>> [CLI] auth token --host [DATABRICKS_URL] --workspace-id 1002
 ws2-token
+
+=== M2M profile for the host: the host-key lookup
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL]
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== two profiles without IDs for the host: the host-key token
+
+>>> [CLI] auth token --host [DATABRICKS_URL]
+host-key-token
+
+=== profile whose host URL names another workspace: the host-key token
+
+>>> [CLI] auth token --host [DATABRICKS_URL]
+host-key-token
+
+=== one profile without IDs, token also under the host key: the host-key token
+
+>>> [CLI] auth token --host [DATABRICKS_URL]
+host-key-token

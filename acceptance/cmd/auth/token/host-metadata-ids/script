@@ -57,3 +57,70 @@ auth_type = databricks-cli
 ENDCFG
 trace $CLI auth token --host $HOST_ORIG | jq -r .access_token
 trace $CLI auth token --host $HOST_ORIG --workspace-id 1002 | jq -r .access_token
+
+title "M2M profile for the host: the host-key lookup"
+cat > "./home/.databrickscfg" <<ENDCFG
+[sp]
+host = $HOST_ORIG
+client_id = sp-id
+client_secret = sp-secret
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG
+
+# Plaintext storage also writes the login token under the host key, which
+# older SDKs and the lookup without a profile still read.
+cat > "./home/.databricks/token-cache.json" <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "$HOST_ORIG": {
+      "access_token": "host-key-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "legacy": {
+      "access_token": "legacy-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "other": {
+      "access_token": "other-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws2": {
+      "access_token": "ws2-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "two profiles without IDs for the host: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[other]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG | jq -r .access_token
+
+title "profile whose host URL names another workspace: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG | jq -r .access_token
+
+title "one profile without IDs, token also under the host key: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG | jq -r .access_token
