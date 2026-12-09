@@ -1,0 +1,7 @@
+title "Create the cluster to bind"
+cluster_id=$($CLI clusters create --no-wait --json '{"cluster_name": "external cluster", "spark_version": "13.3.x-scala2.12", "node_type_id": "i3.xlarge", "num_workers": 1}' | jq -r '.cluster_id')
+add_repl "$cluster_id" CLUSTER_ID
+
+title "Bind the cluster: the job that reads its driver is not part of the bind"
+trace $CLI bundle deployment bind c $cluster_id --auto-approve
+trace jq '.state | keys' .databricks/bundle/default/resources.json
