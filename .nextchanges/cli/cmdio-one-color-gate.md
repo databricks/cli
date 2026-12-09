@@ -1,1 +1,1 @@
-* Colored output is now shown only where the terminal is known to support it, and all of it is turned off by `CLICOLOR=0` or `CI`. Before, spinners and tables followed these rules while list output, warnings and errors stayed colored. ([#8259](https://github.com/databricks/cli/pull/8259))
+* Show colored output only on a terminal that supports it: `CLICOLOR=0` and `CI` now turn off all colors, and stderr redirected to a file or pipe no longer gets color codes. ([#7738](https://github.com/databricks/cli/pull/7738), [#8259](https://github.com/databricks/cli/pull/8259))

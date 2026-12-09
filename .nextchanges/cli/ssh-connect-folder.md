@@ -1,1 +1,1 @@
-* Add a `--folder` flag to `databricks ssh connect` that sets the remote folder the IDE opens and the interactive shell starts in; it defaults to the workspace home folder. ([#8487](https://github.com/databricks/cli/pull/8487))
+* Add `--folder` to `databricks ssh connect` to choose the remote folder the IDE and shell open in; it defaults to the workspace home folder. ([#8487](https://github.com/databricks/cli/pull/8487))

@@ -1,1 +1,1 @@
-* `databricks aitools install` on Windows now retries for up to 2 seconds when another program, such as antivirus or search indexing, briefly holds the new skill files open, and names that program as the likely cause when a skill still cannot be moved into place. ([#8473](https://github.com/databricks/cli/pull/8473))
+* `databricks aitools install` on Windows now retries for a moment when another program, such as antivirus, briefly holds the new skill files open. ([#8473](https://github.com/databricks/cli/pull/8473))

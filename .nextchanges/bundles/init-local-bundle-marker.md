@@ -1,1 +1,1 @@
-* `bundle init` on Databricks Runtime now writes an empty `.databricks/.local_bundle` file next to each `databricks.yml` a template creates in the workspace outside a Git folder, so the workspace can tell the bundle from a deployed copy. ([#8445](https://github.com/databricks/cli/pull/8445))
+* `bundle init` in a Databricks workspace outside a Git folder now writes a `.databricks/.local_bundle` marker file next to each `databricks.yml` it creates. ([#8445](https://github.com/databricks/cli/pull/8445))

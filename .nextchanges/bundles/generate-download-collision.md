@@ -1,1 +1,1 @@
-* `bundle generate job`, `bundle generate pipeline`, `bundle generate app` and `apps import` now fail when two different notebooks or files would be saved to the same local file, instead of saving one of them and pointing every task or library at it. ([#8476](https://github.com/databricks/cli/pull/8476))
+* `bundle generate` and `apps import` now fail when two workspace notebooks or files would be saved to the same local file, instead of silently keeping one. ([#8476](https://github.com/databricks/cli/pull/8476))
