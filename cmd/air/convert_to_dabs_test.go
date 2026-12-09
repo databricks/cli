@@ -1,7 +1,9 @@
 package aircmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -200,6 +202,20 @@ func TestConvertToDabsRejectsAlternateRoot(t *testing.T) {
 			})
 		}
 	}
+	t.Run("unreadable JSON", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg, path := rayLayoutConfig(t, dir, "core")
+		jsonPath := filepath.Join(dir, "databricks.json")
+		require.NoError(t, os.WriteFile(jsonPath, []byte(contents), 0o000))
+		if _, err := os.ReadFile(jsonPath); !errors.Is(err, fs.ErrPermission) {
+			t.Skip("file read permissions are not enforced")
+		}
+		assert.Equal(t, "databricks.json", bundleFileIn(dir))
+		_, err := writeBundle(t.Context(), cfg, path, dir, true)
+		assert.EqualError(t, err, fmt.Sprintf("databricks.json already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
+		assert.NoFileExists(t, filepath.Join(dir, canonical))
+		assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+	})
 }
 
 func TestConvertToDabsPreflightsAllCollisions(t *testing.T) {

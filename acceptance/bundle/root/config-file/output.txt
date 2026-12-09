@@ -102,11 +102,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> mv cache-paths/databricks.yml cache-paths/databricks.saved
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> assert_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal
@@ -158,11 +158,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
 >>> mv cache-paths/databricks.yml cache-paths/databricks.saved
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> test [YAML_JOB_ID] = [YAML_JOB_ID]
@@ -210,11 +210,11 @@ Destroy: 2 deleted
 >>> mv cache-paths/databricks.yml cache-paths/databricks.saved
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> assert_exists.py project/.databricks/yaml-first/entrypoints/.bundle-root/databricks.yml
@@ -291,11 +291,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
 >>> mv cache-paths/databricks.yml cache-paths/databricks.saved
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> test [YAML_JOB_ID_8] = [YAML_JOB_ID_8]
@@ -343,11 +343,11 @@ Destroy: 2 deleted
 >>> mv cache-paths/databricks.yml cache-paths/databricks.saved
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> assert_exists.py project/.databricks/json-first/entrypoints/.bundle-root/databricks.yml

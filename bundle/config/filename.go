@@ -44,46 +44,49 @@ func IsConfigFile(path string) bool {
 
 // IsBundleRootFile recognizes a conventional root at path. JSON needs a top-level
 // bundle key so job specifications and include fragments do not enable bundle mode.
-func IsBundleRootFile(path string) bool {
+// An unreadable JSON candidate returns an error so callers can protect it from
+// overwrite without letting it enable bundle mode from an ancestor directory.
+func IsBundleRootFile(path string) (bool, error) {
 	if filepath.Base(path) != jsonRootFileName {
 		_, err := os.Stat(path)
-		return err == nil
+		return err == nil, nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		// Keep unreadable candidates so loading reports the error instead of
-		// selecting an ancestor bundle with potentially different resources.
-		return !errors.Is(err, os.ErrNotExist)
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
 	}
 	defer f.Close()
 	v, _, err := yamlloader.LoadYAMLWithDiagnostics(path, f)
 	if err == nil {
-		return v.Kind() == dyn.KindMap && v.Get("bundle").IsValid()
+		return v.Kind() == dyn.KindMap && v.Get("bundle").IsValid(), nil
 	}
 	// A bundle key before a syntax error still identifies the intended root.
 	// Select it so loading reports that error instead of deploying an ancestor.
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return false
+		return false, nil
 	}
 	decoder := json.NewDecoder(f)
 	first, err := decoder.Token()
 	if err != nil || first != json.Delim('{') {
-		return false
+		return false, nil
 	}
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
-			return false
+			return false, nil
 		}
 		if key == "bundle" {
-			return true
+			return true, nil
 		}
 		var value json.RawMessage
 		if err := decoder.Decode(&value); err != nil {
-			return false
+			return false, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (c ConfigFileNames) FindInPath(path string) (string, error) {
@@ -92,7 +95,8 @@ func (c ConfigFileNames) FindInPath(path string) (string, error) {
 
 	for _, file := range c {
 		filePath := filepath.Join(path, file)
-		if IsBundleRootFile(filePath) {
+		// Keep unreadable candidates in the selected directory for loader diagnostics.
+		if isRoot, err := IsBundleRootFile(filePath); isRoot || err != nil {
 			// A sibling databricks.json can be an existing YAML bundle's fragment.
 			if file == jsonRootFileName {
 				jsonResult = filePath

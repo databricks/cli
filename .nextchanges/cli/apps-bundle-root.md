@@ -1,1 +1,1 @@
-* Honor `DATABRICKS_BUNDLE_ROOT` for app commands without a name, so `apps deploy` deploys the selected bundle and `apps delete` destroys all its deployed resources when run from inside its directory. ([#8057](https://github.com/databricks/cli/pull/8057))
+* Honor `DATABRICKS_BUNDLE_ROOT` for app commands without a name. Require `apps deploy` and `apps delete` to run inside the selected bundle; deploy validates the current app directory, and delete destroys all deployed resources in the selected bundle. ([#8057](https://github.com/databricks/cli/pull/8057))

@@ -28,8 +28,12 @@ musterr trace DATABRICKS_BUNDLE_ROOT=.. VALIDATION_TEST_FAIL="run --if-present b
 musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.yml VALIDATION_TEST_FAIL="run --if-present build" withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy 2>&1 | contains.py "validation failed - fix errors before deploying"
 trace cat ancestor-selection/child/commands.log
 
-title "An invalid root override reports its path"
-musterr trace DATABRICKS_BUNDLE_ROOT=missing.json withdir app $CLI --profile DEFAULT apps validate
+title "Ordinary Node validation ignores a stale bundle root override"
+trace DATABRICKS_BUNDLE_ROOT=missing.json withdir app $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=missing.json withdir manifest-only $CLI --profile DEFAULT apps validate
+
+title "An invalid root override still reports its path for AppKit validation"
+musterr trace DATABRICKS_BUNDLE_ROOT=missing.json withdir json-root $CLI --profile DEFAULT apps validate
 
 title "Auth mode validation discovers databricks.json"
 musterr trace withdir json-root $CLI --profile DEFAULT apps validate
@@ -46,8 +50,11 @@ title "App commands select YAML when JSON is also present"
 trace withdir mixed-roots $CLI --profile DEFAULT apps validate
 musterr trace withdir mixed-roots $CLI --profile DEFAULT --target missing apps deploy
 
-title "App commands reject multiple YAML roots"
-musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps validate
+title "Ordinary Node validation ignores multiple YAML roots"
+trace withdir ambiguous-roots $CLI --profile DEFAULT apps validate
+
+title "AppKit validation and bundle commands reject multiple YAML roots"
+musterr trace DATABRICKS_BUNDLE_ROOT=../ambiguous-roots withdir json-root $CLI --profile DEFAULT apps validate
 musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps deploy
 
 title "A child JSON project cannot implicitly deploy or delete its parent YAML bundle"
@@ -56,11 +63,16 @@ musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps deplo
 musterr trace withdir ancestor-selection/child $CLI --profile DEFAULT apps delete --auto-approve
 
 title "Explicit child entrypoints remain selectable for app commands"
-musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT --target missing apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps deploy
 musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
 musterr trace DATABRICKS_BUNDLE_ROOT=. withdir ancestor-selection/child $CLI --profile DEFAULT --target missing apps delete --auto-approve
 musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.json withdir ancestor-selection/child/nested $CLI --profile DEFAULT --target missing apps delete --auto-approve
 musterr trace DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested $CLI --profile DEFAULT --target missing apps delete --auto-approve
+
+title "A root override cannot deploy a bundle from an unrelated directory"
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT apps deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child $CLI --profile DEFAULT apps deploy --skip-validation
+musterr trace DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app $CLI --profile DEFAULT apps deploy
 
 title "A root override cannot destroy a bundle from an unrelated directory"
 musterr trace DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json $CLI --profile DEFAULT apps delete --auto-approve

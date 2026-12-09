@@ -629,6 +629,21 @@ func TestCreateCacheDir(t *testing.T) {
 		assert.NoDirExists(t, cacheDir)
 	})
 
+	t.Run("empty DATABRICKS_BUNDLE_TMP is not set", func(t *testing.T) {
+		t.Setenv(env.TempDirVariable, "")
+		b := loadYaml(t, "databricks.json", `{"bundle":{"name":"test"}}`)
+		projectDir := filepath.Dir(b.ConfigFilePath)
+		t.Chdir(projectDir)
+		cacheDir, cleanup, err := createCacheDir(t.Context(), b)
+		require.NoError(t, err)
+		require.DirExists(t, cacheDir)
+		assert.NoDirExists(t, filepath.Join(projectDir, "entrypoints"))
+
+		cleanup()
+
+		assert.NoDirExists(t, cacheDir)
+	})
+
 	t.Run("conventional YAML claims cache before target selection", func(t *testing.T) {
 		tempDir := t.TempDir()
 		rootDir := t.TempDir()

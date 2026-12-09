@@ -341,7 +341,7 @@ func quotedPath(path string) string {
 // bundleFileIn returns the first recognized bundle filename in dir, or "" if none exists.
 func bundleFileIn(dir string) string {
 	for _, name := range config.FileNames {
-		if config.IsBundleRootFile(filepath.Join(dir, name)) {
+		if isRoot, err := config.IsBundleRootFile(filepath.Join(dir, name)); isRoot || err != nil {
 			return name
 		}
 	}
@@ -662,9 +662,13 @@ func existingBundlePath(dir, name string, kind bundlePathKind) (bundlePathStatus
 		return bundlePathFree, pathErr
 	case kind == bundleArtifactDirectoryPath && info.IsDir():
 		return bundlePathFree, nil
-	case kind == bundleAlternateRootPath && info.Mode().IsRegular() && !config.IsBundleRootFile(filename):
+	case kind == bundleAlternateRootPath && info.Mode().IsRegular():
 		// JSON without a top-level bundle key can coexist with the generated YAML.
-		return bundlePathFree, nil
+		isRoot, err := config.IsBundleRootFile(filename)
+		if !isRoot && err == nil {
+			return bundlePathFree, nil
+		}
+		return bundlePathMustMove, nil
 	case info.Mode().IsRegular() && (kind == bundleRootPath || kind == bundleSidecarPath):
 		return bundlePathOverwritable, nil
 	default:

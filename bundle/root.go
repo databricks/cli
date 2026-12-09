@@ -121,25 +121,32 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 	if err != nil {
 		return "", diag.FromErr(err)
 	}
+	wd = filepath.Clean(wd)
 
 	for _, file := range config.YAMLFileNames {
 		path, err := folders.FindDirWithLeaf(wd, file)
 		if err == nil {
 			// Keep legacy YAML priority, but make a skipped nearer JSON root visible.
-			for dir := wd; dir != path; dir = filepath.Dir(dir) {
+			for dir := wd; dir != path; {
 				jsonFile := filepath.Join(dir, "databricks.json")
-				if config.IsBundleRootFile(jsonFile) {
+				if isRoot, err := config.IsBundleRootFile(jsonFile); isRoot && err == nil {
 					diags := diag.Warningf("Bundle configuration %s takes precedence over nearer %s", filepath.ToSlash(filepath.Join(path, file)), filepath.ToSlash(jsonFile))
 					diags[0].Detail = fmt.Sprintf("Set %s=%s to select the nearer bundle explicitly.", env.RootVariable, filepath.ToSlash(jsonFile))
 					return path, diags
 				}
+				parent := filepath.Dir(dir)
+				if parent == dir {
+					break
+				}
+				dir = parent
 			}
 			return path, nil
 		}
 	}
 	// An unrelated JSON file must not hide a JSON bundle in an ancestor.
 	for dir := wd; ; {
-		if _, err := config.FileNames.FindInPath(dir); err == nil {
+		isRoot, err := config.IsBundleRootFile(filepath.Join(dir, "databricks.json"))
+		if isRoot || (err != nil && dir == wd) {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)

@@ -151,7 +151,7 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 				return "", err
 			}
 			if pending {
-				return "", fmt.Errorf("local cache %s belongs to missing bundle root %s; restore that filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner, filepath.ToSlash(base))
+				return "", fmt.Errorf("local cache %s belongs to missing bundle root %s; restore that filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner)
 			}
 		}
 	} else if len(localCacheCandidates(root, config.YAMLFileNames)) == 0 {
@@ -162,7 +162,7 @@ func (b *Bundle) scopeLocalCacheDir(base string) (string, error) {
 			return "", err
 		}
 		if pending {
-			return "", fmt.Errorf("local cache %s contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), filepath.ToSlash(base))
+			return "", fmt.Errorf("local cache %s contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base))
 		}
 	}
 	// Reserve before releasing the lock, even if the caller has not written state
@@ -344,7 +344,7 @@ func hasLocalCacheFiles(base, path string) (bool, error) {
 func localCacheCandidates(root string, names config.ConfigFileNames) []string {
 	var candidates []string
 	for _, name := range names {
-		if config.IsBundleRootFile(filepath.Join(root, name)) {
+		if isRoot, err := config.IsBundleRootFile(filepath.Join(root, name)); isRoot || err != nil {
 			candidates = append(candidates, name)
 		}
 	}
@@ -369,7 +369,7 @@ func localCacheOwner(base string, candidates []string) (string, error) {
 			return !slices.Contains(config.YAMLFileNames, name)
 		})
 		if len(candidates) == 0 {
-			return "", fmt.Errorf("local cache %s contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), filepath.ToSlash(base))
+			return "", fmt.Errorf("local cache %s contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base))
 		}
 		if len(candidates) > 1 {
 			return "", fmt.Errorf("multiple YAML roots could own existing local cache %s; keep only the original YAML root to initialize ownership, or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base))

@@ -95,7 +95,7 @@ func TestBundleDeleteOverrideErrorWrapping(t *testing.T) {
 	assert.True(t, wrapperCalled)
 }
 
-func TestBundleDeleteExplicitRootDirectoryBoundary(t *testing.T) {
+func TestBundleProjectExplicitRootDirectoryBoundary(t *testing.T) {
 	base := t.TempDir()
 	project := filepath.Join(base, "Project")
 	child := filepath.Join(project, "child")
@@ -108,19 +108,29 @@ func TestBundleDeleteExplicitRootDirectoryBoundary(t *testing.T) {
 	for _, selected := range []string{project, path} {
 		t.Run(filepath.Base(selected), func(t *testing.T) {
 			t.Setenv(env.RootVariable, selected)
-			cmd := &cobra.Command{}
-			cmd.SetContext(t.Context())
-			BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
-			for _, cwd := range []string{project, child, sibling, base} {
-				t.Run(filepath.Base(cwd), func(t *testing.T) {
-					t.Chdir(cwd)
-					err := cmd.Args(cmd, nil)
-					if cwd == project || cwd == child {
-						assert.NoError(t, err)
+			for _, verb := range []string{"delete", "deploy"} {
+				t.Run(verb, func(t *testing.T) {
+					cmd := &cobra.Command{}
+					cmd.SetContext(t.Context())
+					want := "apps delete without NAME requires the working directory to be inside"
+					if verb == "delete" {
+						BundleDeleteOverrideWithWrapper(nil)(cmd, &apps.DeleteAppRequest{})
 					} else {
-						assert.ErrorContains(t, err, "apps delete without NAME requires the working directory to be inside")
+						BundleDeployOverrideWithWrapper(nil)(cmd, &apps.CreateAppDeploymentRequest{})
+						want = "apps deploy without APP_NAME requires the working directory to be inside"
 					}
-					assert.NoError(t, cmd.Args(cmd, []string{"my-app"}))
+					for _, cwd := range []string{project, child, sibling, base} {
+						t.Run(filepath.Base(cwd), func(t *testing.T) {
+							t.Chdir(cwd)
+							err := cmd.Args(cmd, nil)
+							if cwd == project || cwd == child {
+								assert.NoError(t, err)
+							} else {
+								assert.ErrorContains(t, err, want)
+							}
+							assert.NoError(t, cmd.Args(cmd, []string{"my-app"}))
+						})
+					}
 				})
 			}
 		})

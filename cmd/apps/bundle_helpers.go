@@ -68,6 +68,58 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 	}
 }
 
+func makeArgsOptionalWithinBundle(cmd *cobra.Command, usage string) {
+	makeArgsOptionalWithBundle(cmd, usage)
+	originalArgs := cmd.Args
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if err := originalArgs(cmd, args); err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			return requireCwdInsideSelectedBundle(cmd)
+		}
+		return nil
+	}
+}
+
+// Project validation and resource destruction must operate inside the selected
+// bundle, even when an explicit root is exported from another directory.
+func requireCwdInsideSelectedBundle(cmd *cobra.Command) error {
+	file, err := bundle.ConfigFileFromEnv(cmd.Context())
+	if err != nil || file == "" {
+		return err
+	}
+	root := filepath.Dir(file)
+	selected, err := os.Stat(root)
+	if err != nil {
+		return err
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	for {
+		info, err := os.Stat(dir)
+		if err != nil {
+			return err
+		}
+		if os.SameFile(info, selected) {
+			return nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	name := positionalArgName(cmd.Use)
+	return fmt.Errorf("apps %s without %s requires the working directory to be inside %s; change to that directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
+}
+
 // missingAppNameError returns an error message that explains what the positional
 // argument should be, and attempts to infer a suggestion from the local environment.
 // The full subcommand path (e.g. "databricks apps start") is rendered from cmd so

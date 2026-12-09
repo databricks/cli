@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -119,6 +120,85 @@ func TestRootLookupError(t *testing.T) {
 	_, diags := FindConfigFile(ctx, true)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags[0].Summary, "Unable to locate the bundle root")
+}
+
+func TestRootLookupUncleanWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	child := filepath.Join(root, "child")
+	require.NoError(t, os.Mkdir(child, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "databricks.yml"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(child, "databricks.json"), []byte(`{"bundle":{"name":"child"}}`), 0o600))
+	for _, tc := range []struct {
+		name    string
+		cwd     string
+		pwd     string
+		warning bool
+	}{
+		{
+			name: "current directory alias",
+			cwd:  root,
+			pwd:  filepath.Dir(root) + "/./" + filepath.Base(root),
+		},
+		{
+			name: "parent directory alias",
+			cwd:  root,
+			pwd:  root + "/child/..",
+		},
+		{
+			name:    "nearer JSON warning",
+			cwd:     child,
+			pwd:     root + "/./child",
+			warning: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(tc.cwd)
+			t.Setenv("PWD", tc.pwd)
+			wd, err := os.Getwd()
+			require.NoError(t, err)
+			if wd != tc.pwd {
+				t.Skip("Getwd does not preserve PWD aliases on this platform")
+			}
+			path, diags := getRootWithTraversal()
+			require.NoError(t, diags.Error())
+			assert.Equal(t, filepath.Clean(root), path)
+			if tc.warning {
+				require.Len(t, diags, 1)
+				assert.Contains(t, diags[0].Summary, "takes precedence over nearer")
+			} else {
+				assert.Empty(t, diags)
+			}
+		})
+	}
+}
+
+func TestRootLookupIgnoresUnreadableJSONAncestors(t *testing.T) {
+	for _, yamlRoot := range []bool{false, true} {
+		t.Run(strconv.FormatBool(yamlRoot), func(t *testing.T) {
+			root := t.TempDir()
+			parent := filepath.Join(root, "parent")
+			child := filepath.Join(parent, "child")
+			require.NoError(t, os.MkdirAll(child, 0o700))
+			path := filepath.Join(parent, "databricks.json")
+			require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"parent"}}`), 0o000))
+			if _, err := os.ReadFile(path); !errors.Is(err, fs.ErrPermission) {
+				t.Skip("file read permissions are not enforced")
+			}
+			if yamlRoot {
+				require.NoError(t, os.WriteFile(filepath.Join(root, "databricks.yml"), nil, 0o600))
+			}
+			t.Chdir(child)
+			t.Setenv(env.RootVariable, "")
+			require.NoError(t, os.Unsetenv(env.RootVariable))
+			file, diags := FindConfigFile(t.Context(), false)
+			assert.Empty(t, diags)
+			if yamlRoot {
+				assert.Equal(t, filepath.Join(root, "databricks.yml"), file)
+			} else {
+				assert.Empty(t, file)
+			}
+		})
+	}
 }
 
 func TestRootLookupUnreadableJSONDoesNotSelectAncestor(t *testing.T) {

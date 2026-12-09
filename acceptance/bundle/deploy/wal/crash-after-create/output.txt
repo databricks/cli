@@ -57,15 +57,15 @@ Exit code: [KILLED]
 >>> mv .databricks/bundle/entrypoints/.bundle-root/databricks.yml .databricks/owner.saved
 
 >>> [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> DATABRICKS_BUNDLE_ROOT=converted.json [CLI] --profile DEFAULT bundle deploy --force-lock
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
 >>> assert_exists.py .databricks/bundle/default/resources.json.wal

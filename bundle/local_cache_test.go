@@ -506,7 +506,8 @@ func TestLocalCacheConversionPreservesOrRejectsRecovery(t *testing.T) {
 						assert.FileExists(t, filepath.Join(base, "entrypoints", localCacheOwnerDir, name))
 					} else {
 						require.ErrorContains(t, err, "restore")
-						assert.Contains(t, err.Error(), "remove "+filepath.ToSlash(base))
+						assert.NotContains(t, err.Error(), "remove "+filepath.ToSlash(base))
+						assert.Contains(t, err.Error(), "set DATABRICKS_BUNDLE_TMP to a separate empty directory")
 					}
 					assert.NoDirExists(t, filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix))
 					data, err := os.ReadFile(state)

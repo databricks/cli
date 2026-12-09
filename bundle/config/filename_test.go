@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,7 +171,24 @@ func TestIsBundleRootFileJSON(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), jsonRootFileName)
 			require.NoError(t, os.WriteFile(path, []byte(tc.input), 0o600))
-			assert.Equal(t, tc.want, IsBundleRootFile(path))
+			root, err := IsBundleRootFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, root)
 		})
 	}
+}
+
+func TestIsBundleRootFileUnreadableJSON(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, jsonRootFileName)
+	require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o000))
+	if _, err := os.ReadFile(path); !errors.Is(err, fs.ErrPermission) {
+		t.Skip("file read permissions are not enforced")
+	}
+	root, err := IsBundleRootFile(path)
+	assert.False(t, root)
+	assert.ErrorIs(t, err, fs.ErrPermission)
+	selected, err := FileNames.FindInPath(dir)
+	require.NoError(t, err)
+	assert.Equal(t, path, selected)
 }

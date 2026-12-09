@@ -1,11 +1,6 @@
 package apps
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-
-	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
@@ -23,17 +18,7 @@ func BundleDeleteOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 		deleteCmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip interactive approvals for deleting resources and files")
 		deleteCmd.Flags().BoolVar(&forceDestroy, "force-lock", false, "Force acquisition of deployment lock.")
 
-		makeArgsOptionalWithBundle(deleteCmd, "delete [NAME]")
-		originalArgs := deleteCmd.Args
-		deleteCmd.Args = func(cmd *cobra.Command, args []string) error {
-			if err := originalArgs(cmd, args); err != nil {
-				return err
-			}
-			if len(args) == 0 {
-				return requireCwdInsideSelectedBundle(cmd)
-			}
-			return nil
-		}
+		makeArgsOptionalWithinBundle(deleteCmd, "delete [NAME]")
 
 		originalRunE := deleteCmd.RunE
 		deleteCmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -73,41 +58,4 @@ Examples:
   # Delete a specific app resource using the API (even from a project directory)
   databricks apps delete my-app`
 	}
-}
-
-// An explicit root must not turn deletion from an unrelated directory into a
-// destroy of every resource in the selected bundle.
-func requireCwdInsideSelectedBundle(cmd *cobra.Command) error {
-	file, err := bundle.ConfigFileFromEnv(cmd.Context())
-	if err != nil || file == "" {
-		return err
-	}
-	root := filepath.Dir(file)
-	selected, err := os.Stat(root)
-	if err != nil {
-		return err
-	}
-	dir, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	dir, err = filepath.EvalSymlinks(dir)
-	if err != nil {
-		return err
-	}
-	for {
-		info, err := os.Stat(dir)
-		if err != nil {
-			return err
-		}
-		if os.SameFile(info, selected) {
-			return nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	return fmt.Errorf("apps delete without NAME requires the working directory to be inside %s; change to that directory or provide NAME to delete a single app", filepath.ToSlash(root))
 }

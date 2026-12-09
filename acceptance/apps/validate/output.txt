@@ -190,9 +190,31 @@ npm run --if-present lint:ast-grep
 npm run --if-present typecheck
 npm run --if-present build
 
-=== An invalid root override reports its path
+=== Ordinary Node validation ignores a stale bundle root override
 
 >>> DATABRICKS_BUNDLE_ROOT=missing.json withdir app [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json withdir manifest-only [CLI] --profile DEFAULT apps validate
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+=== An invalid root override still reports its path for AppKit validation
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json withdir json-root [CLI] --profile DEFAULT apps validate
 Error: DATABRICKS_BUNDLE_ROOT="missing.json": stat missing.json: no such file or directory
 
 === Auth mode validation discovers databricks.json
@@ -246,10 +268,22 @@ Validating project using npm...
 Error: missing: no such target. Available targets: from_yaml
 
 
-=== App commands reject multiple YAML roots
+=== Ordinary Node validation ignores multiple YAML roots
 
 >>> withdir ambiguous-roots [CLI] --profile DEFAULT apps validate
-Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous-roots
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
+=== AppKit validation and bundle commands reject multiple YAML roots
+
+>>> DATABRICKS_BUNDLE_ROOT=../ambiguous-roots withdir json-root [CLI] --profile DEFAULT apps validate
+Error: DATABRICKS_BUNDLE_ROOT="../ambiguous-roots": multiple bundle root configuration files found in ../ambiguous-roots
 
 >>> withdir ambiguous-roots [CLI] --profile DEFAULT apps deploy
 Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous-roots
@@ -285,7 +319,7 @@ Did you mean?
 
 === Explicit child entrypoints remain selectable for app commands
 
->>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT --target missing apps deploy
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json withdir ancestor-selection/child [CLI] --profile DEFAULT --target missing apps deploy
 Error: missing: no such target. Available targets: from_child
 
 
@@ -304,6 +338,17 @@ Error: missing: no such target. Available targets: from_child
 >>> DATABRICKS_BUNDLE_ROOT=.. withdir ancestor-selection/child/nested [CLI] --profile DEFAULT --target missing apps delete --auto-approve
 Error: missing: no such target. Available targets: from_child
 
+
+=== A root override cannot deploy a bundle from an unrelated directory
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child/databricks.json [CLI] --profile DEFAULT apps deploy
+Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
+
+>>> DATABRICKS_BUNDLE_ROOT=ancestor-selection/child [CLI] --profile DEFAULT apps deploy --skip-validation
+Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
+
+>>> DATABRICKS_BUNDLE_ROOT=../ancestor-selection/child/databricks.json withdir app [CLI] --profile DEFAULT apps deploy
+Error: apps deploy without APP_NAME requires the working directory to be inside [TEST_TMP_DIR]/ancestor-selection/child; change to that directory or provide APP_NAME to deploy a single app
 
 === A root override cannot destroy a bundle from an unrelated directory
 

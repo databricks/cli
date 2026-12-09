@@ -30,3 +30,10 @@ json.bundle.name = "python-cache";
 >>> assert_exists.py [TEST_TMP_DIR]/cache/custom.yml/entrypoints/custom.yml.d/default/python/input.json
 
 >>> mv renamed.yaml custom.yml
+
+=== An empty Python TMP uses temporary scratch without polluting the project
+
+>>> DATABRICKS_BUNDLE_TMP= DATABRICKS_BUNDLE_ROOT=databricks.json uv run [UV_ARGS] -q [CLI] --profile DEFAULT bundle validate -o json
+json.bundle.name = "python-json-cache";
+
+>>> assert_not_exists.py entrypoints

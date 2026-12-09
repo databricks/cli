@@ -14,4 +14,8 @@ for config in databricks.yml custom.yml; do
     trace mv renamed.yaml "$config"
 done
 
+title "An empty Python TMP uses temporary scratch without polluting the project"
+trace DATABRICKS_BUNDLE_TMP= DATABRICKS_BUNDLE_ROOT=databricks.json uv run $UV_ARGS -q $CLI --profile DEFAULT bundle validate -o json | gron.py | grep 'json.bundle.name ='
+trace assert_not_exists.py entrypoints
+
 rm -rf __pycache__

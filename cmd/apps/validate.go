@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/apps/manifest"
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
@@ -66,14 +68,7 @@ func runValidate(cmd *cobra.Command) error {
 
 	// Get project path
 	projectPath, _ := cmd.Flags().GetString("path")
-	var configFile string
 	var err error
-	if !cmd.Flags().Changed("path") {
-		configFile, err = bundle.ConfigFileFromEnv(ctx)
-		if err != nil {
-			return err
-		}
-	}
 	if projectPath == "" {
 		projectPath, err = os.Getwd()
 		if err != nil {
@@ -87,14 +82,26 @@ func runValidate(cmd *cobra.Command) error {
 		SkipTests: skipTests,
 	}
 
-	if configFile == "" {
-		configFile, err = config.FileNames.FindInPath(projectPath)
-		if err != nil && !errors.Is(err, config.ErrConfigFileNotFound) {
+	if manifest.HasManifest(projectPath) {
+		var configFile string
+		// Without app.yaml, auth-mode validation only checks the manifest.
+		if _, appErr := os.Stat(filepath.Join(projectPath, "app.yaml")); !errors.Is(appErr, os.ErrNotExist) {
+			if !cmd.Flags().Changed("path") {
+				configFile, err = bundle.ConfigFileFromEnv(ctx)
+				if err != nil {
+					return err
+				}
+			}
+			if configFile == "" {
+				configFile, err = config.FileNames.FindInPath(projectPath)
+				if err != nil && !errors.Is(err, config.ErrConfigFileNotFound) {
+					return err
+				}
+			}
+		}
+		if err := validation.ValidateAuthModes(projectPath, configFile, config.YAMLFileNames...); err != nil {
 			return err
 		}
-	}
-	if err := validation.ValidateAuthModes(projectPath, configFile, config.YAMLFileNames...); err != nil {
-		return err
 	}
 
 	// Get validator for project type

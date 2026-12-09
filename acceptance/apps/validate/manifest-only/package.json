@@ -1,0 +1,6 @@
+{
+  "name": "manifest-only-validation",
+  "scripts": {
+    "build": "echo build"
+  }
+}
