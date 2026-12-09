@@ -80,6 +80,11 @@ func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Under the home directory the project skills directory is the global one,
+	// so a project scope would not be distinct.
+	if sameDir(cwd, homeDir) {
+		return installer.ScopeGlobal, nil
+	}
 	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
 
 	globalLabel := "User global (" + globalPath + "/)\n    Available to you across all projects."
@@ -149,11 +154,29 @@ func parseScopeFlag(scopeFlag string, projectFlag, globalFlag, allowBoth bool) (
 	}
 }
 
+// sameDir reports whether a and b refer to the same directory. It compares the
+// underlying files so symlinks and case-insensitive file systems are handled,
+// and falls back to a lexical comparison when either path cannot be stat'd.
+func sameDir(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(infoA, infoB)
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
 // detectInstalledScopes checks which scopes have a .state.json file present.
+// When the project directory is the global one (the working directory is the
+// home directory), the installation counts as global only.
 func detectInstalledScopes(globalDir, projectDir string) (global, project bool, err error) {
 	globalState, err := installer.LoadState(globalDir)
 	if err != nil {
 		return false, false, err
+	}
+
+	if sameDir(globalDir, projectDir) {
+		return globalState != nil, false, nil
 	}
 
 	projectState, err := installer.LoadState(projectDir)

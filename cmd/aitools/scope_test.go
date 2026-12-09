@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -690,4 +691,128 @@ func TestDetectInstalledScopesIgnoresMCPOnlyState(t *testing.T) {
 
 	_, err = withExplicitScopeCheck(globalDir, installer.ScopeGlobal, "update", projectDir, false, false)
 	assert.Error(t, err)
+}
+
+func TestDetectInstalledScopesProjectDirIsGlobalDir(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+
+	hasGlobal, hasProject, err := detectInstalledScopes(globalDir, globalDir)
+	require.NoError(t, err)
+	assert.True(t, hasGlobal)
+	assert.False(t, hasProject)
+}
+
+func TestDetectInstalledScopesProjectDirIsGlobalDirNotInstalled(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+
+	hasGlobal, hasProject, err := detectInstalledScopes(globalDir, globalDir)
+	require.NoError(t, err)
+	assert.False(t, hasGlobal)
+	assert.False(t, hasProject)
+}
+
+func TestDetectInstalledScopesProjectDirIsSymlinkToGlobalDir(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+
+	link := filepath.Join(t.TempDir(), "home-link")
+	if err := os.Symlink(filepath.Dir(filepath.Dir(filepath.Dir(globalDir))), link); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	projectDir := filepath.Join(link, ".databricks", "aitools", "skills")
+
+	hasGlobal, hasProject, err := detectInstalledScopes(globalDir, projectDir)
+	require.NoError(t, err)
+	assert.True(t, hasGlobal)
+	assert.False(t, hasProject)
+}
+
+func TestResolveScopeForUpdateNoFlagsFromHomeDirInteractive(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	ctx, cleanup := interactiveCtx(t)
+	defer cleanup()
+
+	orig := promptUpdateScopeSelection
+	t.Cleanup(func() { promptUpdateScopeSelection = orig })
+	promptUpdateScopeSelection = func(context.Context) ([]string, error) {
+		t.Fatal("scope prompt must not be shown when the project directory is the global directory")
+		return nil, nil
+	}
+
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
+}
+
+func TestResolveScopeForUninstallNoFlagsFromHomeDirInteractive(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	ctx, cleanup := interactiveCtx(t)
+	defer cleanup()
+
+	orig := promptUninstallScopeSelection
+	t.Cleanup(func() { promptUninstallScopeSelection = orig })
+	promptUninstallScopeSelection = func(context.Context) (string, error) {
+		t.Fatal("scope prompt must not be shown when the project directory is the global directory")
+		return "", nil
+	}
+
+	scope, err := resolveScopeForUninstall(ctx, false, false, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
+func TestResolveScopeForUpdateBothFlagsFromHomeDirUpdatesGlobalOnce(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	ctx := nonInteractiveCtx(t)
+
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
+}
+
+func TestDefaultPromptScopeSelectionFromHomeDirReturnsGlobal(t *testing.T) {
+	home := t.TempDir()
+	t.Chdir(home)
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	// Reaching the prompt would panic: the context has no cmdio.
+	scope, err := defaultPromptScopeSelection(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
+func TestDefaultPromptScopeSelectionFromSymlinkedHomeDirReturnsGlobal(t *testing.T) {
+	home := t.TempDir()
+	link := filepath.Join(t.TempDir(), "home-link")
+	if err := os.Symlink(home, link); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	t.Chdir(link)
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	scope, err := defaultPromptScopeSelection(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeGlobal, scope)
+}
+
+func TestSameDir(t *testing.T) {
+	dir := t.TempDir()
+	other := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	linked := os.Symlink(dir, link) == nil
+
+	assert.True(t, sameDir(dir, dir))
+	assert.True(t, sameDir(dir, dir+string(filepath.Separator)))
+	assert.False(t, sameDir(dir, other))
+	if linked {
+		assert.True(t, sameDir(dir, link))
+	}
+	// Missing paths fall back to a lexical comparison.
+	missing := filepath.Join(dir, "missing")
+	assert.True(t, sameDir(missing, filepath.Join(dir, ".", "missing")))
+	assert.False(t, sameDir(missing, filepath.Join(dir, "other-missing")))
 }
