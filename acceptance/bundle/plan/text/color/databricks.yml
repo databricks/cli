@@ -10,10 +10,10 @@ resources:
       tags:
         owner: alice # REMOVE
         #ADD#team: data
-    retired: # REMOVE
-      name: retired # REMOVE
     #ADD#nightly:
     #ADD#  name: nightly
+    retired: # REMOVE
+      name: retired # REMOVE
 
   pipelines:
     events:

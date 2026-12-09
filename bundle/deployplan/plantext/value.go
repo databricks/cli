@@ -135,7 +135,28 @@ func (v value) truncated(limit int) string {
 		return v.text
 	}
 	if _, ok := v.raw.(string); ok {
-		return string(text[:limit-2]) + `…"`
+		return string(trimPartialEscape(text[:limit-2])) + `…"`
 	}
-	return string(text[:limit-1]) + "…"
+	return string(trimPartialEscape(text[:limit-1])) + "…"
+}
+
+// trimPartialEscape drops an escape sequence that the cut left unfinished at the
+// end of text, such as the backslash of "\n" or the first digits of "\u2028".
+// Backslashes appear in the text only inside strings, where each starts an
+// escape sequence.
+func trimPartialEscape(text []rune) []rune {
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		length := 2
+		if i+1 < len(text) && text[i+1] == 'u' {
+			length = 6
+		}
+		if i+length > len(text) {
+			return text[:i]
+		}
+		i += length - 1
+	}
+	return text
 }

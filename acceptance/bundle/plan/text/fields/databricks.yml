@@ -16,10 +16,10 @@ resources:
           interval: 6
           unit: HOURS
       permissions:
-        - level: CAN_VIEW
-          group_name: analysts
         #ADD#- level: CAN_MANAGE_RUN
         #ADD#  group_name: data-team
+        - level: CAN_VIEW
+          group_name: analysts
       job_clusters:
         - job_cluster_key: main
           new_cluster:
@@ -41,19 +41,19 @@ resources:
           libraries:
             - pypi:
                 package: pandas==2.1.0
+        #ADD#- task_key: report
+        #ADD#  job_cluster_key: main
+        #ADD#  notebook_task:
+        #ADD#    notebook_path: /Workspace/Shared/etl/report
         - task_key: transform
           job_cluster_key: main
           depends_on:
             - task_key: ingest
           notebook_task:
             notebook_path: /Workspace/Shared/etl/transform
-        #ADD#- task_key: report
-        #ADD#  job_cluster_key: main
-        #ADD#  notebook_task:
-        #ADD#    notebook_path: /Workspace/Shared/etl/report
-    retired: # REMOVE
-      name: retired # REMOVE
     #ADD#nightly:
     #ADD#  name: nightly
+    retired: # REMOVE
+      name: retired # REMOVE
     unchanged:
       name: unchanged

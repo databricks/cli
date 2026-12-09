@@ -385,6 +385,17 @@ func TestFieldLines(t *testing.T) {
 			want: "<faint>  f:</>\n      \"<dim>…</> over the lazy dog. <bold-red>" + strings.Repeat("a", 159) + "…</>. The end.\"\n    <faint>→ </>\"<dim>…</> over the lazy dog. <bold-green>" + strings.Repeat("b", 159) + "…</>. The end.\"\n",
 		},
 		{
+			// Too large to search whole: only the start and the end that the
+			// values share are found, and what is between them is one difference.
+			name: "a large value with two edits far apart",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    "SELECT a FROM t WHERE " + strings.Repeat("x = 1 AND ", 60) + "y = 2 AND " + strings.Repeat("x = 1 AND ", 60) + "z = 3",
+				New:    "SELECT b FROM t WHERE " + strings.Repeat("x = 1 AND ", 60) + "y = 9 AND " + strings.Repeat("x = 1 AND ", 60) + "z = 3",
+			},
+			want: "<faint>  f:</>\n      \"SELECT <bold-red>a FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <dim>…</>\"\n    <faint>→ </>\"SELECT <bold-green>b FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <dim>…</>\"\n",
+		},
+		{
 			name: "a block that changed as a whole shows only its notes",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,

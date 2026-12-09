@@ -158,6 +158,36 @@ func TestTruncated(t *testing.T) {
 			want:  `{package: "requests…`,
 		},
 		{
+			name:  "the cut does not split an escaped newline",
+			in:    "abcd\nefgh",
+			limit: 8,
+			want:  `"abcd…"`,
+		},
+		{
+			name:  "the cut does not split an escaped backslash",
+			in:    `abcd\efgh`,
+			limit: 8,
+			want:  `"abcd…"`,
+		},
+		{
+			name:  "an escaped backslash before the cut is kept",
+			in:    `abc\defgh`,
+			limit: 8,
+			want:  `"abc\\…"`,
+		},
+		{
+			name:  "the cut does not split a unicode escape",
+			in:    "ab\u2028cdefgh",
+			limit: 8,
+			want:  `"ab…"`,
+		},
+		{
+			name:  "the cut does not split an escape inside an object",
+			in:    map[string]any{"a": "bcd\nefgh"},
+			limit: 10,
+			want:  `{a: "bcd…`,
+		},
+		{
 			name:  "long number",
 			in:    int64(123456789012),
 			limit: 6,

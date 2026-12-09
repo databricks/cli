@@ -409,7 +409,11 @@ func diffValues(before, after value) (beforeSpans, afterSpans line) {
 	}
 
 	blocks := matchingBlocks(a, b)
-	if !similar(blocks, a, b) {
+	// A value too large to search whole is cut around the start and the end it
+	// shares with the other one. Shown whole, both would be cut to the same
+	// text whenever they differ past the cut.
+	large := len(a)*len(b) > maxMatchArea && len(blocks) > 0
+	if !similar(blocks, a, b) && !large {
 		return wholeValues(before, after)
 	}
 
