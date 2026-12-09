@@ -2,7 +2,7 @@ module github.com/databricks/cli
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.1 // MIT
@@ -38,6 +38,7 @@ require (
 	github.com/zalando/go-keyring v0.2.8 // MIT
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
 	golang.org/x/crypto v0.59.0 // BSD-3-Clause
+	golang.org/x/image v0.48.0 // BSD-3-Clause
 	golang.org/x/mod v0.43.0 // BSD-3-Clause
 	golang.org/x/net v0.63.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
