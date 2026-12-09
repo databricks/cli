@@ -204,7 +204,7 @@ for location in default custom; do
         trace assert_not_exists.py "$state.wal"
         trace assert_not_exists.py "$cache/entrypoints/databricks.json.d"
         trace $CLI --profile DEFAULT -o json jobs get "$created_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $created_id;" '"json-origin-rename"'
-        trace $CLI --profile DEFAULT -o json jobs list --name json-origin-rename | jq -e '[.[] | select(.settings.name == "json-origin-rename")] | length == 1'
+        trace $CLI --profile DEFAULT -o json jobs list --name json-origin-rename | gron.py --noindex | grep -cFx 'json[].settings.name = "json-origin-rename";' | grep -x 1
 
         title "Converting back to JSON retains the same resource IDs ($location, $recovery)"
         trace mv json-rename/databricks.yml json-rename/databricks.json

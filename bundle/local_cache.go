@@ -233,7 +233,7 @@ func checkAbandonedLocalCacheNamespaces(base, root string) error {
 			return err
 		}
 		namespace := filepath.Join(path, entry.Name())
-		pending, err := hasLocalCacheFiles(namespace)
+		pending, err := hasLocalCacheFiles(namespace, namespace)
 		if err != nil {
 			return err
 		}
@@ -263,24 +263,31 @@ func hasLegacyLocalCacheFiles(base string) (bool, error) {
 					continue
 				}
 				// "entrypoints" itself can also be a preexisting target name.
-				if found, err := hasLocalCacheFiles(filepath.Join(base, entry.Name(), child.Name())); found || err != nil {
+				if found, err := hasLocalCacheFiles(base, filepath.Join(base, entry.Name(), child.Name())); found || err != nil {
 					return found, err
 				}
 			}
-		} else if found, err := hasLocalCacheFiles(filepath.Join(base, entry.Name())); found || err != nil {
+		} else if found, err := hasLocalCacheFiles(base, filepath.Join(base, entry.Name())); found || err != nil {
 			return found, err
 		}
 	}
 	return false, nil
 }
 
-func hasLocalCacheFiles(path string) (bool, error) {
+func hasLocalCacheFiles(base, path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return false, err
 	}
 	if !info.IsDir() {
 		if info.Mode().IsRegular() {
+			// Python validation retains these subprocess files for inspection.
+			if filepath.Dir(path) == filepath.Join(base, "default", "python") {
+				switch info.Name() {
+				case "input.json", "output.json", "diagnostics.json", "locations.json":
+					return false, nil
+				}
+			}
 			// Successful destroy leaves these two metadata files after removing
 			// resources, WAL and sync snapshots. They need no recovery on their own.
 			switch info.Name() {
@@ -295,7 +302,7 @@ func hasLocalCacheFiles(path string) (bool, error) {
 		return false, err
 	}
 	for _, entry := range entries {
-		if found, err := hasLocalCacheFiles(filepath.Join(path, entry.Name())); found || err != nil {
+		if found, err := hasLocalCacheFiles(base, filepath.Join(path, entry.Name())); found || err != nil {
 			return found, err
 		}
 	}

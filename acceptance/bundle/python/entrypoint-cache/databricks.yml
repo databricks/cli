@@ -1,0 +1,6 @@
+bundle:
+  name: python-cache
+
+python:
+  resources:
+    - resources:load_resources

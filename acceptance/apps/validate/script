@@ -23,6 +23,11 @@ trace DATABRICKS_BUNDLE_ROOT=.. withdir app $CLI --profile DEFAULT apps validate
 trace DATABRICKS_BUNDLE_ROOT=../databricks.yml withdir app $CLI --profile DEFAULT apps validate
 trace cat app/commands.log
 
+title "Deploy validates the current app directory with a parent bundle override"
+musterr trace DATABRICKS_BUNDLE_ROOT=.. VALIDATION_TEST_FAIL="run --if-present build" withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy 2>&1 | contains.py "validation failed - fix errors before deploying"
+musterr trace DATABRICKS_BUNDLE_ROOT=../databricks.yml VALIDATION_TEST_FAIL="run --if-present build" withdir ancestor-selection/child $CLI --profile DEFAULT apps deploy 2>&1 | contains.py "validation failed - fix errors before deploying"
+trace cat ancestor-selection/child/commands.log
+
 title "An invalid root override reports its path"
 musterr trace DATABRICKS_BUNDLE_ROOT=missing.json withdir app $CLI --profile DEFAULT apps validate
 

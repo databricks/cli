@@ -142,6 +142,54 @@ npm run --if-present typecheck
 npm run --if-present build
 npm run --if-present test
 
+=== Deploy validates the current app directory with a parent bundle override
+
+>>> DATABRICKS_BUNDLE_ROOT=.. VALIDATION_TEST_FAIL=run --if-present build withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+Error: build failed (duration: [DURATION])
+❌ Building failed ([DURATION])
+validation failed (exit code 17)
+Stdout:
+validation stdout
+
+Stderr:
+validation stderr
+
+Error: validation failed - fix errors before deploying
+
+>>> DATABRICKS_BUNDLE_ROOT=../databricks.yml VALIDATION_TEST_FAIL=run --if-present build withdir ancestor-selection/child [CLI] --profile DEFAULT apps deploy
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+Error: build failed (duration: [DURATION])
+❌ Building failed ([DURATION])
+validation failed (exit code 17)
+Stdout:
+validation stdout
+
+Stderr:
+validation stderr
+
+Error: validation failed - fix errors before deploying
+
+>>> cat ancestor-selection/child/commands.log
+npm install
+npm run --if-present typegen
+npm run --if-present lint:ast-grep
+npm run --if-present typecheck
+npm run --if-present build
+npm install
+npm run --if-present typegen
+npm run --if-present lint:ast-grep
+npm run --if-present typecheck
+npm run --if-present build
+
 === An invalid root override reports its path
 
 >>> DATABRICKS_BUNDLE_ROOT=missing.json withdir app [CLI] --profile DEFAULT apps validate

@@ -1,0 +1,17 @@
+for config in databricks.yml custom.yml; do
+    title "Python scratch does not prevent renaming $config"
+    export DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/cache/$config"
+    trace DATABRICKS_BUNDLE_ROOT="$config" uv run $UV_ARGS -q $CLI --profile DEFAULT bundle validate -o json | gron.py | grep 'json.bundle.name ='
+    if [ "$config" = databricks.yml ]; then
+        scratch="$DATABRICKS_BUNDLE_TMP/default/python"
+    else
+        scratch="$DATABRICKS_BUNDLE_TMP/entrypoints/custom.yml.d/default/python"
+    fi
+    trace assert_exists.py "$scratch/input.json"
+    trace mv "$config" renamed.yaml
+    trace DATABRICKS_BUNDLE_ROOT=renamed.yaml uv run $UV_ARGS -q $CLI --profile DEFAULT bundle validate -o json | gron.py | grep 'json.bundle.name ='
+    trace assert_exists.py "$scratch/input.json"
+    trace mv renamed.yaml "$config"
+done
+
+rm -rf __pycache__

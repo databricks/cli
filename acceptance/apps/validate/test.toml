@@ -1,5 +1,5 @@
 Env.VALIDATION_TEST_FAIL = ""
-Ignore = ["commands.log", "app/commands.log", "json-root/commands.log", "mixed-roots/commands.log", "fragment-root/commands.log"]
+Ignore = ["commands.log", "app/commands.log", "json-root/commands.log", "mixed-roots/commands.log", "fragment-root/commands.log", "ancestor-selection/child/commands.log"]
 
 [[Repls]]
 Old = '\d+\.\d+s'

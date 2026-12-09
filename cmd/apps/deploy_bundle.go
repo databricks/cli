@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -83,7 +84,7 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 				if b == nil || logdiag.HasError(cmd.Context()) {
 					return root.ErrAlreadyPrinted
 				}
-				return runBundleDeploy(cmd, opts, b.BundleRootPath)
+				return runBundleDeploy(cmd, opts)
 			}
 
 			err := originalRunE(cmd, args)
@@ -136,8 +137,13 @@ Examples:
 }
 
 // runBundleDeploy executes the enhanced deployment flow for project directories.
-func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions, workDir string) error {
+func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 	ctx := cmd.Context()
+
+	workDir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("failed to get working directory: %w", err)
+	}
 
 	// Step 1: Validate project (unless skipped)
 	if !opts.skipValidation {

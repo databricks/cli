@@ -291,6 +291,82 @@ func TestLocalCacheDestroyLeftoversDoNotBlockNewRoot(t *testing.T) {
 	}
 }
 
+func TestLocalCachePythonScratchDoesNotBlockNewRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		filename string
+		unmarked bool
+	}{
+		{
+			name:     "unmarked YAML",
+			filename: "databricks.yml",
+			unmarked: true,
+		},
+		{
+			name:     "conventional YAML",
+			filename: "databricks.yml",
+		},
+		{
+			name:     "conventional JSON",
+			filename: "databricks.json",
+		},
+		{
+			name:     "custom YAML",
+			filename: "custom.yml",
+		},
+		{
+			name:     "custom JSON",
+			filename: "custom.json",
+		},
+	} {
+		for _, recovery := range []string{"", "default/resources.json", "default/resources.json.wal", "python/resources.json", "python/resources.json.wal", "default/python/resources.json", "default/python/resources.json.wal", "default/sync-snapshots/snapshot.json"} {
+			t.Run(tc.name+"/"+recovery, func(t *testing.T) {
+				root := t.TempDir()
+				base := t.TempDir()
+				original := filepath.Join(root, tc.filename)
+				require.NoError(t, os.WriteFile(original, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+				cache := base
+				if !tc.unmarked {
+					var err error
+					cache, err = (&Bundle{ConfigFilePath: original}).ScopeLocalCacheDir(base)
+					require.NoError(t, err)
+				}
+				python := filepath.Join(cache, "default", "python")
+				require.NoError(t, os.MkdirAll(python, 0o700))
+				for _, name := range []string{"input.json", "output.json", "diagnostics.json", "locations.json"} {
+					require.NoError(t, os.WriteFile(filepath.Join(python, name), []byte("scratch"), 0o600))
+				}
+				state := filepath.Join(cache, filepath.FromSlash(recovery))
+				if recovery != "" {
+					require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
+					require.NoError(t, os.WriteFile(state, []byte("pending recovery"), 0o600))
+				}
+				selected := filepath.Join(root, "renamed.yaml")
+				require.NoError(t, os.Rename(original, selected))
+				got, err := (&Bundle{ConfigFilePath: selected}).ScopeLocalCacheDir(base)
+				if recovery == "" {
+					require.NoError(t, err)
+					assert.Equal(t, filepath.Join(base, "entrypoints", "renamed.yaml.d"), got)
+				} else {
+					if tc.unmarked {
+						require.ErrorContains(t, err, "contains recovery without a YAML root")
+					} else {
+						require.ErrorContains(t, err, "belongs to missing bundle root "+tc.filename)
+					}
+					data, err := os.ReadFile(state)
+					require.NoError(t, err)
+					assert.Equal(t, "pending recovery", string(data))
+				}
+				for _, name := range []string{"input.json", "output.json", "diagnostics.json", "locations.json"} {
+					data, err := os.ReadFile(filepath.Join(python, name))
+					require.NoError(t, err)
+					assert.Equal(t, "scratch", string(data))
+				}
+			})
+		}
+	}
+}
+
 func TestLocalCachePreservesConventionalRenames(t *testing.T) {
 	for _, start := range config.FileNames {
 		for _, recovery := range []string{"", ResourcesFilename, ResourcesFilename + ".wal", "deployment.json", "released-deploy-locks.json", "snapshots/snapshot.json"} {
