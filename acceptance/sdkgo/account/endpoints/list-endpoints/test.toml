@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/networking/v1/accounts/abc-123/endpoints"
+Response.Body = '''
+{
+  "items": [
+    {"name": "accounts/abc-123/endpoints/endpoint-1", "endpoint_id": "endpoint-1", "account_id": "abc-123", "display_name": "endpoint", "region": "us-west-2", "state": "APPROVED", "create_time": "1999-01-02T03:04:05Z", "aws_vpc_endpoint_info": {"aws_vpc_endpoint_id": "vpce-1", "aws_account_id": "123456789012"}},
+    {"name": "accounts/abc-123/endpoints/endpoint-2", "display_name": "other", "region": "us-east-1"}
+  ]
+}
+'''

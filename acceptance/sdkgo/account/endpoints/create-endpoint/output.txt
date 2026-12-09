@@ -1,0 +1,27 @@
+
+>>> [CLI] account endpoints create-endpoint accounts/abc-123 endpoint us-west-2
+{
+  "account_id": "abc-123",
+  "aws_vpc_endpoint_info": {
+    "aws_account_id": "123456789012",
+    "aws_vpc_endpoint_id": "vpce-1"
+  },
+  "create_time": "1999-01-02T03:04:05Z",
+  "display_name": "endpoint",
+  "endpoint_id": "endpoint-1",
+  "name": "accounts/abc-123/endpoints/endpoint-1",
+  "region": "us-west-2",
+  "state": "APPROVED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/networking/v1/accounts/abc-123/endpoints",
+  "body": {
+    "display_name": "endpoint",
+    "region": "us-west-2"
+  }
+}

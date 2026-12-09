@@ -1,0 +1,36 @@
+
+>>> [CLI] account disaster-recovery failover-failover-group accounts/abc-123/failover-groups/fg-1 us-west-2 FORCED --etag RENUAAABs+M/2w==
+{
+  "create_time": "1999-01-02T03:04:05.123Z",
+  "effective_primary_region": "us-west-2",
+  "etag": "RENUAAABs+M/2w==",
+  "initial_primary_region": "us-east-1",
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "regions": [
+    "us-east-1",
+    "us-west-2"
+  ],
+  "state": "FAILING_OVER",
+  "workspace_sets": [
+    {
+      "name": "set-1",
+      "workspace_ids": [
+        "1234",
+        "5678"
+      ]
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1/failover",
+  "body": {
+    "etag": "RENUAAABs+M/2w==",
+    "failover_type": "FORCED",
+    "target_primary_region": "us-west-2"
+  }
+}

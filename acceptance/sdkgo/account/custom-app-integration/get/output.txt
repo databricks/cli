@@ -1,0 +1,28 @@
+
+>>> [CLI] account custom-app-integration get integration-1
+{
+  "client_id": "client-1",
+  "confidential": true,
+  "create_time": "1999-01-02T03:04:05Z",
+  "created_by": 1234,
+  "integration_id": "integration-1",
+  "name": "app",
+  "redirect_urls": [
+    "https://example.test/callback"
+  ],
+  "scopes": [
+    "all-apis"
+  ],
+  "token_access_policy": {
+    "access_token_ttl_in_minutes": 60,
+    "refresh_token_ttl_in_minutes": 1440
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations/integration-1"
+}
