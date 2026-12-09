@@ -8,6 +8,7 @@
 === Deploy uploads the thumbnail of each app
 
 >>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "my_project" path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
 Created apps.my_app_1
 Created apps.my_app_2
