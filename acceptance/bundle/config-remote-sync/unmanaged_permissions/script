@@ -100,8 +100,19 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Deploy keeps the remote owner and grant"
-$CLI bundle deploy
+title "Unreadable pending permissions are skipped by configuration synchronization"
+update_file.py databricks.yml 'level: CAN_MANAGE_RUN' 'level: CAN_MANAGE'
+$CLI bundle plan -o json > plan.json
+trace fault.py "PUT /api/2.0/permissions/jobs/$job_id" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update resources.jobs.my_job.permissions" "!Failed to record deployment history" > LOG.pending_deploy
+if [[ -n "$DMS" ]]; then
+  print_state.py | jq -e '.state["resources.jobs.my_job.permissions"].adoption_pending == true' > LOG.pending_permissions
+fi
+trace fault.py "GET /api/2.0/permissions/jobs/$job_id" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle config-remote-sync -o json | jq '{status, changes, skippedChanges}'
+
+title "Retrying permissions keeps the remote owner and grant"
+$CLI bundle deploy --auto-approve > LOG.retry_deploy 2>&1
 trace $CLI permissions get pipelines $pipeline_id | jq -c '[.access_control_list[] | {user_name, group_name, level: .all_permissions[0].permission_level}]'
 
 title "Change a level, add and remove principals remotely"

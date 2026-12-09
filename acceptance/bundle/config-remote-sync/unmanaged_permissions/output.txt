@@ -256,11 +256,26 @@ Resource: resources.pipelines.my_pipeline
 
  targets:
 
-=== Deploy keeps the remote owner and grant
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Updated secret_scopes.my_scope.permissions
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 5 unchanged
+=== Unreadable pending permissions are skipped by configuration synchronization
+
+>>> fault.py PUT /api/2.0/permissions/jobs/[MY_JOB_ID] 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/jobs/[MY_JOB_ID] 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle config-remote-sync -o json
+{
+  "status": "partial",
+  "changes": {},
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "permissions_permission_denied",
+      "error": "Fault injected by test."
+    }
+  ]
+}
+
+=== Retrying permissions keeps the remote owner and grant
 
 >>> [CLI] permissions get pipelines [MY_PIPELINE_ID]
 [{"user_name":"owner@example.com","group_name":null,"level":"IS_OWNER"},{"user_name":"[USERNAME]","group_name":null,"level":"CAN_MANAGE"},{"user_name":null,"group_name":"users","level":"CAN_VIEW"},{"user_name":"late@example.com","group_name":null,"level":"CAN_RUN"}]
@@ -288,7 +303,7 @@ Resource: resources.jobs.my_job
 -        - level: CAN_MANAGE
 +        - level: CAN_VIEW
            user_name: viewer@example.com
--        - level: CAN_MANAGE_RUN
+-        - level: CAN_MANAGE
 -          user_name: admin@example.com
 +        - group_name: data-team
 +          level: CAN_MANAGE_RUN
@@ -297,7 +312,7 @@ Resource: resources.jobs.my_job
 
 === Deploy and sync again
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 6 unchanged
 No changes detected.
 
