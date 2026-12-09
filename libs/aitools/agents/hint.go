@@ -457,14 +457,13 @@ const skillsCommandPath = "skills"
 // hintExemptCommands are the commands, with their subcommands, on which no
 // tooling hint prints. Paths are relative to the root command. The aitools
 // trees are exempt because telling the agent to run aitools while it already
-// runs aitools makes no sense; `air init` runs the aitools installer itself.
-// The rest are plumbing or one-shot lookups (auth checks, "who am I", version,
-// help, shell completion): the agent has no task to apply the skills to. The
-// nudge eval measured only "who am I": 0 of 20 runs installed the tooling.
+// runs aitools makes no sense. The rest are plumbing or one-shot lookups (auth
+// checks, "who am I", version, help, shell completion): the agent has no task
+// to apply the skills to. The nudge eval measured only "who am I": 0 of 20
+// runs installed the tooling.
 var hintExemptCommands = []string{
 	"aitools",
 	"experimental aitools",
-	"air init",
 	"auth",
 	"configure",
 	"current-user me",

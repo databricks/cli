@@ -12,7 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
-  init            Set up AI Runtime and optionally download a cookbook recipe
+  init            Get started with AI Runtime and optionally download a cookbook recipe
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -49,9 +49,9 @@ Learn more:
 === init help
 
 >>> [CLI] air init --help
-Install the databricks-ai-runtime skill for coding agents. With --recipe, also
-download that recipe from the AI Runtime Cookbook into the current directory
-and print a command to run it.
+Show how to install the databricks-ai-runtime skill for coding agents. With
+--recipe, also download that recipe from the AI Runtime Cookbook into the
+current directory and print a command to run it.
 
 Usage:
   databricks air init [flags]

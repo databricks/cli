@@ -1,36 +1,34 @@
 package aircmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"runtime"
+	"strings"
 
-	"github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/spf13/cobra"
 )
 
-// skillInstallArgs are the aitools install flags of skillInstallCommand.
-var skillInstallArgs = []string{"--skills-only", "--skills", "databricks-ai-runtime"}
-
-// installAIRuntimeSkill runs the skill installer. Tests replace it so they
-// neither detect the host's coding agents nor fetch skills.
-var installAIRuntimeSkill = runSkillInstaller
+// aiRuntimeSkill is the skill that skillInstallCommand installs.
+const aiRuntimeSkill = "databricks-ai-runtime"
 
 func newInitCommand() *cobra.Command {
 	var recipe string
 	cmd := &cobra.Command{
 		Use:   "init",
 		Args:  root.NoArgs,
-		Short: "Set up AI Runtime and optionally download a cookbook recipe",
-		Long: `Install the databricks-ai-runtime skill for coding agents. With --recipe, also
-download that recipe from the AI Runtime Cookbook into the current directory
-and print a command to run it.`,
+		Short: "Get started with AI Runtime and optionally download a cookbook recipe",
+		Long: `Show how to install the databricks-ai-runtime skill for coding agents. With
+--recipe, also download that recipe from the AI Runtime Cookbook into the
+current directory and print a command to run it.`,
 		Example: `  databricks air init
   databricks air init --recipe sft-qwen3.8-27b-fsdp2-b300 -p my-profile`,
 	}
@@ -45,31 +43,26 @@ and print a command to run it.`,
 			return errors.New("--recipe must not be empty")
 		}
 
-		// Everything that can fail about the recipe fails before the installer
-		// runs, so a failed init leaves neither skills nor a partial recipe.
+		// The recipe is downloaded, resolved and checked before anything is
+		// written. A failed write removes what it created.
 		var pending *pendingRecipe
 		if withRecipe {
-			if !isSafeCookbookPath(recipe) {
+			// A shell completes a directory name with a trailing slash.
+			name := strings.TrimSuffix(recipe, "/")
+			if !isSafeCookbookPath(name) {
 				return fmt.Errorf("invalid recipe %q: use a recipe name or cookbook-relative path", recipe)
 			}
 			var err error
-			pending, err = prepareRecipe(cmd, recipe, ".")
+			pending, err = prepareRecipe(cmd, name, ".")
 			if err != nil {
 				return err
 			}
-		}
-
-		if err := installAIRuntimeSkill(cmd); err != nil {
-			return err
-		}
-
-		if pending != nil {
 			if err := pending.write(); err != nil {
 				return err
 			}
 		}
 
-		printInitSummary(cmd.OutOrStdout(), pending, profileFlag(cmd))
+		printInitSummary(cmd.OutOrStdout(), pending, profileFlag(cmd), aiRuntimeSkillInstalled(cmd.Context()))
 		return nil
 	}
 	return cmd
@@ -126,12 +119,25 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	return pending, nil
 }
 
-// runSkillInstaller runs `databricks aitools install` for the
-// databricks-ai-runtime skill. Its --skills-only is init's choice, not the
-// user's, so it is not recorded and `aitools update` can still move the agents
-// to the plugin.
-func runSkillInstaller(cmd *cobra.Command) error {
-	return aitools.RunDelegatedInstall(cmd, skillInstallArgs, false)
+// aiRuntimeSkillInstalled reports whether the install state of the global
+// scope, or of a project scope in the working directory, lists the
+// databricks-ai-runtime skill. It only reads the state; an unreadable state
+// counts as not installed, so init then shows how to install the skill.
+func aiRuntimeSkillInstalled(ctx context.Context) bool {
+	for _, dir := range []func(context.Context) (string, error){installer.GlobalSkillsDir, installer.ProjectSkillsDir} {
+		path, err := dir(ctx)
+		if err != nil {
+			continue
+		}
+		state, err := installer.LoadState(path)
+		if err != nil || state == nil {
+			continue
+		}
+		if _, ok := state.Skills[aiRuntimeSkill]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // profileFlag returns the --profile value when it was set on the command line.
@@ -146,8 +152,12 @@ func profileFlag(cmd *cobra.Command) *string {
 	return &value
 }
 
-func printInitSummary(w io.Writer, recipe *pendingRecipe, profile *string) {
+func printInitSummary(w io.Writer, recipe *pendingRecipe, profile *string, skillInstalled bool) {
 	fmt.Fprintln(w, "Welcome to AI Runtime!")
+	if !skillInstalled {
+		fmt.Fprintln(w, "To let your coding agent use AI Runtime, install its skill:")
+		fmt.Fprintln(w, "  "+skillInstallCommand)
+	}
 	fmt.Fprintln(w, "Explore the AI Runtime Cookbook for inspiration: "+cookbookRepoURL)
 	if recipe == nil {
 		return

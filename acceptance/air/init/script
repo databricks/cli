@@ -7,70 +7,11 @@
 # so the path is relative to it.
 export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../cookbook.tar.gz
 
-# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+# A fresh HOME has no install state, so the skill counts as not installed.
 sethome home
-
-# Agent config dirs can also be moved by environment variables. Point them all
-# at the fixture HOME, so the developer's own agents are not detected and
-# nothing is written outside it.
-unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
-export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
-export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
-
-# Agents are also detected by their CLI binary on PATH, so drop every PATH entry
-# that holds one; otherwise the developer's own agents would join the run. That
-# can drop /usr/bin, so resolve the commands the script runs first. Windows also
-# finds a command under each PATHEXT extension (e.g. claude.cmd).
-mkdir_bin=$(command -v mkdir)
-rm_bin=$(command -v rm)
-jq_bin=$(command -v jq)
-exts=""
-if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
-filtered_path=""
-IFS=:
-for dir in $PATH; do
-  keep=1
-  for bin in claude cursor-agent codex opencode copilot pi gemini goose kiro; do
-    if [ -x "$dir/$bin" ]; then keep=; fi
-    for ext in $exts; do
-      if [ -f "$dir/$bin$ext" ]; then keep=; fi
-    done
-  done
-  if [ -n "$keep" ]; then filtered_path="$filtered_path:$dir"; fi
-done
-unset IFS
-export PATH="${filtered_path#:}"
-
-# Claude Code is the one detected agent and gets the skill files.
-"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude" work
+home="${USERPROFILE:-$HOME}"
+mkdir work
 cd work
-
-# The cache also holds entries of other features, under a directory named for
-# the CLI build, so only the hint's marker buckets are listed.
-list_hint_markers() {
-  for d in hint-cache/*/aitools-*; do
-    if [ -e "$d" ]; then echo "${d##*/}"; else echo "no hint marker"; fi
-  done
-}
-
-# CLAUDECODE makes the CLI hint other commands; with a session id the hint also
-# writes its throttle marker to the cache. The SDK detects the agent once per
-# process, so with -inprocess this test must run in a process of its own.
-# Turning auto-install off would also silence the hint, so it is unset here.
-unset_ci_env
-(
-  export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=air-init DATABRICKS_CACHE_ENABLED=true DATABRICKS_CACHE_DIR=hint-cache
-  unset DATABRICKS_AITOOLS_AUTO_INSTALL
-
-  title "under a coding agent, a failed init prints no install hint and leaves no hint marker"
-  musterr trace $CLI air init -o json
-  list_hint_markers
-
-  title "another air command is still hinted"
-  musterr trace $CLI air run -f missing.yaml
-  list_hint_markers
-)
-"$rm_bin" -rf hint-cache
 
 list_files() {
   for f in "$1"/* "$1"/*/*; do
@@ -78,34 +19,8 @@ list_files() {
   done
 }
 
-title "without --recipe, init installs the skill"
+title "without --recipe, init shows how to install the skill"
 trace $CLI air init
-
-# The harness's agent CLI stand-ins (acceptance/internal/fakeagent). With
-# Claude Code's CLI on PATH, a --skills-only that the user chose is recorded so
-# that update keeps the skill files; init chose it, so it is not.
-if [[ -z "${FAKE_AGENT_DIR:-}" ]]; then
-  echo "FAKE_AGENT_DIR is empty: the agent CLI stand-ins were not built" >&2
-  exit 1
-fi
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
-  fake_agent_path=$(cygpath -u "$FAKE_AGENT_DIR")
-else
-  fake_agent_path=$FAKE_AGENT_DIR
-fi
-state="${USERPROFILE:-$HOME}/.databricks/aitools/skills/.state.json"
-(
-  export PATH="$fake_agent_path:$PATH" FAKE_AGENT_LOG="$PWD/agent-calls.log"
-
-  title "init does not record skills-only for an agent whose CLI is on PATH"
-  trace $CLI air init
-  "$jq_bin" -c '{skills_only_agents}' "$state"
-
-  title "while the same install run by the user records it"
-  trace $CLI aitools install --skills-only --skills databricks-ai-runtime
-  "$jq_bin" -c '{skills_only_agents}' "$state"
-)
-"$rm_bin" -f agent-calls.log
 
 title "with --recipe, init also downloads the recipe into the current directory"
 trace $CLI air init --recipe sft-small
@@ -122,6 +37,14 @@ list_files getting-started/ray
 title "an existing destination is not touched"
 musterr trace $CLI air init --recipe sft-small
 
+title "a parent of the destination that is a file is not touched"
+mkdir parent-is-file
+cd parent-is-file
+echo "notes" > language-models
+musterr trace DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../../cookbook.tar.gz $CLI air init --recipe sft-small
+cat language-models
+cd ..
+
 title "an unknown recipe"
 musterr trace $CLI air init --recipe nope
 
@@ -129,7 +52,7 @@ title "JSON output is rejected"
 musterr trace $CLI air init --recipe other -o json
 musterr trace DATABRICKS_OUTPUT_FORMAT=json $CLI air init
 
-title "a failed skill install writes no recipe"
-"$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude" language-models
-musterr trace $CLI air init --recipe sft-small
-if [ -e language-models ]; then echo "language-models exists"; else echo "language-models does not exist"; fi
+title "with the skill installed, init does not show how to install it"
+mkdir -p "$home/.databricks/aitools/skills"
+cp ../installed-state.json "$home/.databricks/aitools/skills/.state.json"
+trace $CLI air init

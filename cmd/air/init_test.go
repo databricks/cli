@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
@@ -327,24 +327,6 @@ func TestRecipeRunCommand(t *testing.T) {
 	assert.Equal(t, "databricks air run --file 'my recipes/sft/workload.yaml'", got)
 }
 
-func TestSkillInstallArgsMatchHelpCommand(t *testing.T) {
-	assert.Equal(t, skillInstallCommand, "databricks aitools install "+strings.Join(skillInstallArgs, " "))
-}
-
-// stubSkillInstaller replaces the installer, which would otherwise detect the
-// host's coding agents and fetch skills from GitHub. It returns the call count.
-func stubSkillInstaller(t *testing.T, err error) *int {
-	t.Helper()
-	calls := 0
-	original := installAIRuntimeSkill
-	installAIRuntimeSkill = func(*cobra.Command) error {
-		calls++
-		return err
-	}
-	t.Cleanup(func() { installAIRuntimeSkill = original })
-	return &calls
-}
-
 // serveCookbook serves body at the tarball URL and counts the requests.
 func serveCookbook(t *testing.T, status int, body []byte) (string, *atomic.Int32) {
 	t.Helper()
@@ -369,7 +351,7 @@ type initRun struct {
 func runInit(t *testing.T, ctx context.Context, args ...string) initRun {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, nil, &stdout, &stderr, "", ""))
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 
 	output := flags.OutputText
 	rootCmd := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
@@ -383,35 +365,119 @@ func runInit(t *testing.T, ctx context.Context, args ...string) initRun {
 	return initRun{stdout: stdout.String(), stderr: stderr.String(), err: err}
 }
 
+// initContext runs init in a fresh working directory with a fresh home, so no
+// install state of the host is read.
 func initContext(t *testing.T, url string) context.Context {
 	t.Chdir(t.TempDir())
-	return env.Set(t.Context(), cookbookTarballURLEnv, url)
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	return env.Set(ctx, cookbookTarballURLEnv, url)
+}
+
+const (
+	welcomeLine      = "Welcome to AI Runtime!\n"
+	skillInstallHint = "To let your coding agent use AI Runtime, install its skill:\n  databricks aitools install --skills-only --skills databricks-ai-runtime\n"
+	cookbookLine     = "Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook\n"
+)
+
+// seedInstallState writes an install state that lists skills to dir, as
+// `databricks aitools install` would.
+func seedInstallState(t *testing.T, dir string, skills ...string) {
+	t.Helper()
+	state := &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v1", Skills: map[string]string{}}
+	for _, skill := range skills {
+		state.Skills[skill] = "1.0.0"
+	}
+	require.NoError(t, installer.SaveState(dir, state))
 }
 
 func TestInitWithoutRecipe(t *testing.T) {
 	url, requests := serveCookbook(t, http.StatusOK, testCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "-p", "ignored")
 	require.NoError(t, run.err)
-	assert.Equal(t, 1, *calls)
 	assert.Zero(t, requests.Load())
-	assert.Equal(t, "Welcome to AI Runtime!\nExplore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook\n", run.stdout)
+	assert.Equal(t, welcomeLine+skillInstallHint+cookbookLine, run.stdout)
 	assert.Empty(t, run.stderr)
+	entries, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestInitSkipsTheInstallHintWhenTheSkillIsInstalled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		project bool
+	}{
+		{
+			name: "global scope",
+		},
+		{
+			name:    "project scope",
+			project: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+			ctx := initContext(t, url)
+			dir, err := installer.GlobalSkillsDir(ctx)
+			if tc.project {
+				dir, err = installer.ProjectSkillsDir(ctx)
+			}
+			require.NoError(t, err)
+			seedInstallState(t, dir, "databricks", aiRuntimeSkill)
+
+			run := runInit(t, ctx)
+			require.NoError(t, run.err)
+			assert.Equal(t, welcomeLine+cookbookLine, run.stdout)
+		})
+	}
+}
+
+func TestInitShowsTheInstallHintForOtherSkillsOrABrokenState(t *testing.T) {
+	t.Run("other skills", func(t *testing.T) {
+		url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+		ctx := initContext(t, url)
+		dir, err := installer.GlobalSkillsDir(ctx)
+		require.NoError(t, err)
+		seedInstallState(t, dir, "databricks")
+
+		run := runInit(t, ctx)
+		require.NoError(t, run.err)
+		assert.Equal(t, welcomeLine+skillInstallHint+cookbookLine, run.stdout)
+	})
+
+	t.Run("unreadable state", func(t *testing.T) {
+		url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+		ctx := initContext(t, url)
+		dir, err := installer.GlobalSkillsDir(ctx)
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".state.json"), []byte("{"), 0o600))
+
+		run := runInit(t, ctx)
+		require.NoError(t, run.err)
+		assert.Equal(t, welcomeLine+skillInstallHint+cookbookLine, run.stdout)
+	})
+}
+
+func TestInitAcceptsATrailingSlash(t *testing.T) {
+	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
+
+	run := runInit(t, initContext(t, url), "--recipe", "language-models/sft/")
+	require.NoError(t, run.err)
+	assert.Equal(t, "Downloading recipe \"language-models/sft\"...\n", run.stderr)
+	assert.Contains(t, run.stdout, "Recipe downloaded to language-models/sft\n")
+	assert.FileExists(t, filepath.Join("language-models", "sft", "workload.yaml"))
 }
 
 func TestInitWithRecipe(t *testing.T) {
 	url, requests := serveCookbook(t, http.StatusOK, testCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "--recipe", "sft")
 	require.NoError(t, run.err)
-	assert.Equal(t, 1, *calls)
 	assert.Equal(t, int32(1), requests.Load())
 	assert.Equal(t, "Downloading recipe \"sft\"...\n", run.stderr)
-	assert.Equal(t, `Welcome to AI Runtime!
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
-Recipe downloaded to language-models/sft
+	assert.Equal(t, welcomeLine+skillInstallHint+cookbookLine+`Recipe downloaded to language-models/sft
 Run the recipe:
   databricks air run --file language-models/sft/workload.yaml
 `, run.stdout)
@@ -439,7 +505,6 @@ Run the recipe:
 
 func TestInitWithRecipeAndProfile(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "--recipe", "getting-started/ray/data", "-p", "my profile")
 	require.NoError(t, run.err)
@@ -452,7 +517,6 @@ func TestInitWithRecipeAndProfile(t *testing.T) {
 
 func TestInitProfileFromEnvironmentIsNotPrinted(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	stubSkillInstaller(t, nil)
 
 	ctx := env.Set(initContext(t, url), "DATABRICKS_CONFIG_PROFILE", "env-profile")
 	run := runInit(t, ctx, "--recipe", "sft")
@@ -508,9 +572,9 @@ func TestInitRejectsBeforeSideEffects(t *testing.T) {
 			want: `invalid recipe "language-models\\sft": use a recipe name or cookbook-relative path`,
 		},
 		{
-			name: "trailing slash",
-			args: []string{"--recipe", "language-models/sft/"},
-			want: `invalid recipe "language-models/sft/": use a recipe name or cookbook-relative path`,
+			name: "two trailing slashes",
+			args: []string{"--recipe", "language-models/sft//"},
+			want: `invalid recipe "language-models/sft//": use a recipe name or cookbook-relative path`,
 		},
 		{
 			name: "control",
@@ -524,14 +588,12 @@ func TestInitRejectsBeforeSideEffects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, requests := serveCookbook(t, http.StatusOK, testCookbook(t))
-			calls := stubSkillInstaller(t, nil)
 
 			run := runInit(t, initContext(t, url), tc.args...)
 			require.Error(t, run.err)
 			if tc.want != "" {
 				assert.EqualError(t, run.err, tc.want)
 			}
-			assert.Zero(t, *calls)
 			assert.Zero(t, requests.Load())
 			assert.Empty(t, run.stdout)
 			entries, err := os.ReadDir(".")
@@ -541,7 +603,7 @@ func TestInitRejectsBeforeSideEffects(t *testing.T) {
 	}
 }
 
-func TestInitRecipeErrorsSkipInstaller(t *testing.T) {
+func TestInitRecipeErrorsWriteNothing(t *testing.T) {
 	for _, tc := range []struct {
 		recipe string
 		want   string
@@ -561,26 +623,25 @@ func TestInitRecipeErrorsSkipInstaller(t *testing.T) {
 	} {
 		t.Run(tc.recipe, func(t *testing.T) {
 			url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-			calls := stubSkillInstaller(t, nil)
 
 			run := runInit(t, initContext(t, url), "--recipe", tc.recipe)
 			assert.EqualError(t, run.err, tc.want)
-			assert.Zero(t, *calls)
 			assert.Empty(t, run.stdout)
+			entries, err := os.ReadDir(".")
+			require.NoError(t, err)
+			assert.Empty(t, entries)
 		})
 	}
 }
 
 func TestInitDestinationExists(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.MkdirAll(filepath.Join("language-models", "sft"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join("language-models", "sft", "notes.txt"), []byte("mine"), 0o644))
 
 	run := runInit(t, ctx, "--recipe", "sft")
 	assert.EqualError(t, run.err, "recipe destination already exists: language-models/sft")
-	assert.Zero(t, *calls)
 	data, err := os.ReadFile(filepath.Join("language-models", "sft", "notes.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, "mine", string(data))
@@ -590,7 +651,6 @@ func TestInitDestinationExists(t *testing.T) {
 
 func TestInitExistingParentIsKept(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.MkdirAll(filepath.Join("language-models", "other"), 0o755))
 
@@ -603,7 +663,6 @@ func TestInitExistingParentIsKept(t *testing.T) {
 // The test override may name a local tarball instead of a URL, relative to the
 // working directory.
 func TestInitWithLocalCookbook(t *testing.T) {
-	stubSkillInstaller(t, nil)
 	ctx := initContext(t, "cookbook.tar.gz")
 	require.NoError(t, os.WriteFile("cookbook.tar.gz", testCookbook(t), 0o644))
 
@@ -614,60 +673,37 @@ func TestInitWithLocalCookbook(t *testing.T) {
 }
 
 func TestInitWithMissingLocalCookbook(t *testing.T) {
-	calls := stubSkillInstaller(t, nil)
-
 	run := runInit(t, initContext(t, "missing.tar.gz"), "--recipe", "sft")
 	require.Error(t, run.err)
 	assert.True(t, strings.HasPrefix(run.err.Error(), "failed to download the AI Runtime Cookbook: "), run.err.Error())
 	assert.ErrorIs(t, run.err, os.ErrNotExist)
-	assert.Zero(t, *calls)
 }
 
 func TestInitDownloadFailure(t *testing.T) {
 	t.Run("http status", func(t *testing.T) {
 		url, _ := serveCookbook(t, http.StatusInternalServerError, []byte("boom"))
-		calls := stubSkillInstaller(t, nil)
 
 		run := runInit(t, initContext(t, url), "--recipe", "sft")
 		assert.EqualError(t, run.err, "failed to download the AI Runtime Cookbook: HTTP 500 from "+url)
-		assert.Zero(t, *calls)
 	})
 
 	t.Run("unreachable", func(t *testing.T) {
 		server := httptest.NewServer(http.NotFoundHandler())
 		url := server.URL + "/cookbook.tar.gz"
 		server.Close()
-		calls := stubSkillInstaller(t, nil)
 
 		run := runInit(t, initContext(t, url), "--recipe", "sft")
 		require.Error(t, run.err)
 		assert.True(t, strings.HasPrefix(run.err.Error(), "failed to download the AI Runtime Cookbook: "), run.err.Error())
-		assert.Zero(t, *calls)
 	})
 
 	t.Run("not a tarball", func(t *testing.T) {
 		url, _ := serveCookbook(t, http.StatusOK, []byte("<html>captive portal</html>"))
-		calls := stubSkillInstaller(t, nil)
 
 		run := runInit(t, initContext(t, url), "--recipe", "sft")
 		require.Error(t, run.err)
 		assert.True(t, strings.HasPrefix(run.err.Error(), "failed to download the AI Runtime Cookbook: "), run.err.Error())
-		assert.Zero(t, *calls)
 	})
-}
-
-func TestInitInstallerFailureWritesNothing(t *testing.T) {
-	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	installErr := errors.New("nothing was installed")
-	calls := stubSkillInstaller(t, installErr)
-
-	run := runInit(t, initContext(t, url), "--recipe", "sft")
-	assert.ErrorIs(t, run.err, installErr)
-	assert.Equal(t, 1, *calls)
-	assert.Empty(t, run.stdout)
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
-	assert.Empty(t, entries)
 }
 
 func TestInitWriteFailureRemovesCreatedDirectories(t *testing.T) {
@@ -677,7 +713,6 @@ func TestInitWriteFailureRemovesCreatedDirectories(t *testing.T) {
 		tarFile("group/sft/workload.yaml", "command: a\n"),
 		tarFile("group/sft/workload.yaml", "command: b\n"),
 	))
-	stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "--recipe", "sft")
 	require.Error(t, run.err)
@@ -838,7 +873,6 @@ func TestRecipeSupportPathsRejectsUnsafeEntries(t *testing.T) {
 
 func TestInitCopiesSupportFiles(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
-	stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "--recipe", "data")
 	require.NoError(t, run.err)
@@ -856,7 +890,6 @@ func TestInitCopiesSupportFiles(t *testing.T) {
 
 func TestInitCopiesWholeRootWithoutIncludePaths(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbookWithData(t, rayWorkload()))
-	stubSkillInstaller(t, nil)
 
 	run := runInit(t, initContext(t, url), "--recipe", "data")
 	require.NoError(t, run.err)
@@ -867,29 +900,25 @@ func TestInitCopiesWholeRootWithoutIncludePaths(t *testing.T) {
 
 func TestInitSharesIdenticalSupportFiles(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 
 	require.NoError(t, runInit(t, ctx, "--recipe", "data").err)
 	run := runInit(t, ctx, "--recipe", "train")
 	require.NoError(t, run.err)
-	assert.Equal(t, 2, *calls)
 	assert.FileExists(t, filepath.Join("getting-started", "ray", "train", "train.py"))
 	data, err := os.ReadFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
 	require.NoError(t, err)
 	assert.Equal(t, "#!/bin/sh\n", string(data))
 }
 
-func TestInitDifferingSupportFileFailsBeforeInstall(t *testing.T) {
+func TestInitDifferingSupportFileFailsBeforeWriting(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.MkdirAll(filepath.Join("getting-started", "ray"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"), []byte("mine\n"), 0o644))
 
 	run := runInit(t, ctx, "--recipe", "data")
 	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray/ray_bootstrap.sh")
-	assert.Zero(t, *calls)
 	assert.NoDirExists(t, filepath.Join("getting-started", "ray", "data"))
 	data, err := os.ReadFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"))
 	require.NoError(t, err)
@@ -904,7 +933,6 @@ func TestInitWriteFailureRemovesSupportFiles(t *testing.T) {
 		tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n  include_paths: [bootstrap.sh, sft]\n"),
 		tarFile("group/sft/workload.yaml", "code_source:\n  root_path: ..\n  include_paths: [bootstrap.sh, sft]\n"),
 	))
-	stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	// The group directory exists, so the support file must be removed itself.
 	require.NoError(t, os.Mkdir("group", 0o755))
@@ -968,37 +996,31 @@ func TestCheckRecipeSizeCapsTheFilesToWrite(t *testing.T) {
 
 func TestInitSameSizeSupportFileWithOtherContentFails(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.MkdirAll(filepath.Join("getting-started", "ray"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray", "ray_bootstrap.sh"), []byte("#!/bin/xx\n"), 0o644))
 
 	run := runInit(t, ctx, "--recipe", "data")
 	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray/ray_bootstrap.sh")
-	assert.Zero(t, *calls)
 }
 
 func TestInitDestinationParentIsAFile(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.WriteFile("language-models", []byte("mine"), 0o644))
 
 	run := runInit(t, ctx, "--recipe", "sft")
 	assert.EqualError(t, run.err, "recipe destination already exists: language-models")
-	assert.Zero(t, *calls)
 }
 
 func TestInitSupportParentIsAFile(t *testing.T) {
 	url, _ := serveCookbook(t, http.StatusOK, rayCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	ctx := initContext(t, url)
 	require.NoError(t, os.MkdirAll("getting-started", 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join("getting-started", "ray"), []byte("mine"), 0o644))
 
 	run := runInit(t, ctx, "--recipe", "data")
 	assert.EqualError(t, run.err, "recipe destination already exists: getting-started/ray")
-	assert.Zero(t, *calls)
 }
 
 func TestInitDestinationParentIsASymlink(t *testing.T) {
@@ -1006,14 +1028,12 @@ func TestInitDestinationParentIsASymlink(t *testing.T) {
 		t.Skip("creating a symlink needs extra privileges on Windows")
 	}
 	url, _ := serveCookbook(t, http.StatusOK, testCookbook(t))
-	calls := stubSkillInstaller(t, nil)
 	outside := t.TempDir()
 	ctx := initContext(t, url)
 	require.NoError(t, os.Symlink(outside, "language-models"))
 
 	run := runInit(t, ctx, "--recipe", "sft")
 	assert.EqualError(t, run.err, "recipe destination already exists: language-models")
-	assert.Zero(t, *calls)
 	entries, err := os.ReadDir(outside)
 	require.NoError(t, err)
 	assert.Empty(t, entries)

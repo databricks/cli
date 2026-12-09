@@ -42,6 +42,14 @@ func newLegacySkillsInstallCmd() *cobra.Command {
 		Deprecated: `use "databricks aitools install --skills-only --skills <name>" instead.`,
 		Args:       cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Its --skills-only is not the user's choice, so it is not recorded.
+			installCmd := newInstallCmd(false)
+			installCmd.SetContext(cmd.Context())
+			// Root prints the returned error; the detached command must not print
+			// it, or its usage, a second time.
+			installCmd.SilenceErrors = true
+			installCmd.SilenceUsage = true
+
 			// This legacy alias predates the plugin-first default, so it stays on
 			// raw skill files to preserve its behavior.
 			delegateArgs := []string{"--skills-only"}
@@ -51,8 +59,12 @@ func newLegacySkillsInstallCmd() *cobra.Command {
 			if includeExperimental {
 				delegateArgs = append(delegateArgs, "--experimental")
 			}
-			// Its --skills-only is not the user's choice, so it is not recorded.
-			return RunDelegatedInstall(cmd, delegateArgs, false)
+			installCmd.SetArgs(delegateArgs)
+			err := installCmd.Execute()
+			// Root uploads telemetry from this command's context, so carry over
+			// the auth config the install resolved on its own context.
+			cmd.SetContext(installCmd.Context())
+			return err
 		},
 	}
 

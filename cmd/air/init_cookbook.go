@@ -219,7 +219,7 @@ func isSafeCookbookPath(p string) bool {
 	if p == "" || strings.ContainsRune(p, '\\') || strings.ContainsFunc(p, unicode.IsControl) {
 		return false
 	}
-	// IsLocal also rejects names Windows reserves, such as NUL or COM1.
+	// On Windows, IsLocal also rejects reserved names such as NUL or COM1.
 	if path.IsAbs(p) || filepath.IsAbs(p) || filepath.VolumeName(p) != "" || !filepath.IsLocal(filepath.FromSlash(p)) {
 		return false
 	}
@@ -286,8 +286,8 @@ func checkRecipeSize(r *pendingRecipe) error {
 	return nil
 }
 
-// pendingRecipe is a resolved and checked recipe, written once the skill
-// install succeeded.
+// pendingRecipe is a resolved and checked recipe, written once every check
+// passed.
 type pendingRecipe struct {
 	archive *cookbookArchive
 	name    string
