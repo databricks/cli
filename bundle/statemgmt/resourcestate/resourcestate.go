@@ -13,6 +13,9 @@ type ResourceState struct {
 	// the deployed value to restore it at load time.
 	JobID int64
 
+	// The backend-generated application ID of a service principal.
+	ApplicationID string
+
 	// Size in bytes of the resource's serialized state blob. Populated by the
 	// direct engine (len of the JSON stored in resources.json) for deploy
 	// telemetry; left zero by the terraform path.

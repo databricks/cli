@@ -16,6 +16,11 @@ trace $CLI bundle deploy
 
 # The backend assigns the SCIM id; read it from state so the golden does not pin it.
 SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
+
+title "The generated application ID is available in the summary"
+trace $CLI bundle summary -o json | jq -r '.resources.service_principals.sp1.application_id'
 
 title "Verify the create request"
 trace print_requests.py //scim/v2/ServicePrincipals

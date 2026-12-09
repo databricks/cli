@@ -421,9 +421,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			if missing {
-				// The state was recorded without the internal ID (by a CLI from before it was, or by
-				// bind): applying only records it, from the remote state.
+			remoteFieldsChanged, err := adapter.RecordRemoteFields(savedState, remoteState)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: recording remote fields: %w", errorPrefix, err))
+				return false
+			}
+			if missing || remoteFieldsChanged {
+				// Backfill backend-generated fields without changing the remote resource.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}

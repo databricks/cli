@@ -64,6 +64,15 @@ If the ID is built from the resource's own fields (a UC full name), implement `I
 
 If the backend also has its own ID that a rename keeps (a volume's `volume_id`), add it to the state type, copy it in `RemapState`, and name it in the config as `internal_id_field`. The framework records it on every save and skips its changes in the plan. When nothing is at the recorded ID, the plan reads at the ID the config gives the resource and takes what it finds only if the internal ID matches. This covers a rename done out of band, or by a deploy that stopped before re-keying the resource.
 
+## Backend-generated fields: RecordRemoteFields
+
+Use `RecordRemoteFields` when a backend-generated value must be available in persisted state,
+including to later `bundle run` commands, but is not an `internal_id_field`. Copy the value from
+the remote response into state and report whether it changed. The engine calls the hook when
+saving and plans a state-only update to backfill existing state after a remote read. Keep the
+field's normal change classification so an omitted value can remain unmanaged while an explicit
+change is still applied.
+
 ## Empty states: IsEmptyState
 
 If a desired state describes no resource at all (e.g. an empty grants list), implement `IsEmptyState`. The planner omits such a node instead of planning a create, and apply drops its state entry instead of persisting one.

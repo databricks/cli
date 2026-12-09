@@ -1568,3 +1568,23 @@ func AssertFullResourceCoverage(t *testing.T, config *config.Root) {
 		}
 	}
 }
+
+func TestStateToBundleServicePrincipalApplicationID(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		configured string
+		want       string
+	}{
+		{name: "generated", want: "remote-id"},
+		{name: "configured", configured: "configured-id", want: "configured-id"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Root{Resources: config.Resources{ServicePrincipals: map[string]*resources.ServicePrincipal{
+				"sp": {ServicePrincipalConfig: resources.ServicePrincipalConfig{DisplayName: "sp", ApplicationId: tc.configured}},
+			}}}
+			state := ExportedResourcesMap{"resources.service_principals.sp": {ID: "scim-id", ApplicationID: "remote-id"}}
+			assert.NoError(t, StateToBundle(t.Context(), state, &cfg))
+			assert.Equal(t, tc.want, cfg.Resources.ServicePrincipals["sp"].ApplicationId)
+		})
+	}
+}

@@ -39,6 +39,15 @@ func servicePrincipalEntitlementKey(entitlement resources.ServicePrincipalEntitl
 	return "value", entitlement.Value
 }
 
+// RecordRemoteFields keeps the generated application ID available to later commands.
+func (*ResourceServicePrincipal) RecordRemoteFields(state, remote *resources.ServicePrincipalConfig) bool {
+	if remote.ApplicationId == "" || state.ApplicationId == remote.ApplicationId {
+		return false
+	}
+	state.ApplicationId = remote.ApplicationId
+	return true
+}
+
 func (*ResourceServicePrincipal) KeyedSlices() map[string]any {
 	return map[string]any{"entitlements": servicePrincipalEntitlementKey}
 }
