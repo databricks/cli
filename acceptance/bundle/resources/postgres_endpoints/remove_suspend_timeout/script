@@ -21,7 +21,7 @@ trace update_file.py databricks.yml "      suspend_timeout_duration: 300s" ""
 # spec.suspension with no member of that oneof in the body and the API rejects it; the
 # Terraform provider masks the whole spec, which the API accepts and then ignores. See
 # test.toml.
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 musterr $CLI bundle deploy &> out.deploy.txt
@@ -31,5 +31,5 @@ trace print_requests.py --del-body project_id,branch_id,endpoint_id --sort '//po
 # record the drift it leaves behind: direct still has the removal pending and will
 # fail again on every deploy, terraform applied it and is clean.
 trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
-trace $CLI bundle plan &> out.plan.drift.txt
+trace $CLI bundle plan -q &> out.plan.drift.txt
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.drift.json

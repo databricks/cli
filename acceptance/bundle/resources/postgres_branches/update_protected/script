@@ -14,7 +14,7 @@ print_requests() {
 
 title "Initial deployment"
 trace $CLI bundle validate
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.create.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -27,7 +27,7 @@ branch_id_1=`read_id.py dev_branch`
 trace retry $CLI postgres get-branch "${branch_name}" | branch_fields
 
 title "Verify no_change (no changes)"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.no_change.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -38,7 +38,7 @@ title "Update is_protected to true and re-deploy"
 trace update_file.py databricks.yml "is_protected: false" "is_protected: true"
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.update.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -50,7 +50,7 @@ trace retry $CLI postgres get-branch "${branch_name}" | branch_fields
 
 title "Restore is_protected to false"
 trace update_file.py databricks.yml "is_protected: true" "is_protected: false"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.restore.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy

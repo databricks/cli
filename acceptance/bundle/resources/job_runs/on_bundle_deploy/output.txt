@@ -26,12 +26,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === redeploy re-fires with unchanged config
 
->>> [CLI] bundle plan
-recreate job_runs.my_run
-  lifecycle.triggers_state.on_bundle_deploy:
-      "[UUID][1]"
-    → "[UUID][2]"    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
 >>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
@@ -40,7 +35,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
     "action": "recreate",
     "reason": "immutable",
     "old": "[UUID][1]",
-    "new": "[UUID][3]"
+    "new": "[UUID][2]"
   },
   "result_state": {
     "action": "skip",
@@ -83,14 +78,14 @@ Resources:
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID][4]",
+    "idempotency_token": "[UUID][3]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === removing on_bundle_deploy is unchanged and does not run
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json

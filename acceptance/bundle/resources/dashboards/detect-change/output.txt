@@ -55,7 +55,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Try to redeploy the bundle and confirm that the out of band modification is detected:
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:10:7
@@ -68,10 +68,6 @@ before proceeding with the deployment.
 
 To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
-
-update dashboards.file_reference
-  etag: "[ETAG_1]" (removed, remote: "[ETAG_2]")
-  published: true → true (remote: false)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

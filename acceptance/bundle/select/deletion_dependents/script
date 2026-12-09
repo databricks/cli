@@ -18,7 +18,7 @@ replace_ids.py
 # Selecting producer for deletion must error: it would leave consumer broken.
 envsubst '$UNIQUE_NAME' < databricks.yml.live_consumer.tmpl > databricks.yml
 
-musterr trace $CLI bundle plan --select jobs.producer
+musterr trace $CLI bundle plan -q --select jobs.producer
 
 # bundle deploy --select also errors before sending any delete request.
 musterr trace $CLI bundle deploy --select jobs.producer
@@ -27,7 +27,7 @@ musterr trace $CLI bundle deploy --select jobs.producer
 trace print_requests.py --sort //jobs/delete --keep
 
 # A full plan still works and shows producer as a pending delete.
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 # --- success case: both producer and consumer are removed from config ---
 # Remove producer and consumer from config; both are now planned for deletion.
@@ -36,7 +36,7 @@ envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
 # Selecting the depended-upon producer for deletion also deletes its dependent
 # consumer (which would otherwise be left referencing a deleted job). 'keep' is
 # untouched. The dependency direction is reversed for deletes.
-trace $CLI bundle plan --select jobs.producer
+trace $CLI bundle plan -q --select jobs.producer
 
 title "bundle deploy --select jobs.producer"
 trace $CLI bundle deploy --select jobs.producer
@@ -46,4 +46,4 @@ trace $CLI bundle deploy --select jobs.producer
 trace print_requests.py //jobs/delete
 
 # A full plan now has nothing to delete and 'keep' is unchanged.
-trace $CLI bundle plan
+trace $CLI bundle plan -q

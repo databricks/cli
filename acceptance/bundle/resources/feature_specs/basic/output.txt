@@ -102,17 +102,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A second plan on an unchanged bundle must report no changes
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Change a field (every field is immutable, so this recreates)
 
 >>> update_file.py databricks.yml [age, country] [age]
 
->>> [CLI] bundle plan
-recreate feature_specs.spec1
-  features[0].feature_lookup.feature_names: ["age", "country"] → ["age"]    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

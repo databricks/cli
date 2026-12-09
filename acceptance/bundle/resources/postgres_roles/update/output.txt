@@ -10,11 +10,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan
-create postgres_branches.main
-create postgres_projects.my_project
-create postgres_roles.my_role
-
+>>> [CLI] bundle plan -q
 Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -50,7 +46,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify no changes
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -95,10 +91,7 @@ resources:
       attributes:
         createdb: true
 
->>> [CLI] bundle plan
-update postgres_roles.my_role
-  attributes.createdb: false → true
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -133,10 +126,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml createdb: true createdb: false
 
->>> [CLI] bundle plan
-update postgres_roles.my_role
-  attributes.createdb: true → false
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json

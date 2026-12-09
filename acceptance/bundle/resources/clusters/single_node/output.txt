@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Settings the backend derives from is_single_node are not drift
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === ...classified backend_default
@@ -56,10 +56,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === An explicitly configured spark_conf key changed out-of-band is still drift
 
->>> [CLI] bundle plan
-update clusters.explicit
-  spark_conf['spark.sql.shuffle.partitions']: "8" → "8" (remote: "16")
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json

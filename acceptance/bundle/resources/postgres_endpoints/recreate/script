@@ -16,7 +16,7 @@ envsubst < databricks.yml.tmpl | sed "s/ENDPOINT_ID_PLACEHOLDER/test-endpoint-${
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 endpoint_id_1=`read_id.py my_endpoint`
@@ -28,7 +28,7 @@ envsubst < databricks.yml.tmpl | sed "s/ENDPOINT_ID_PLACEHOLDER/test-endpoint-${
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy --auto-approve
 
 trace print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'

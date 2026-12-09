@@ -25,7 +25,7 @@ trace $CLI lakeview unpublish $DASHBOARD_ID
 
 # Terraform: shows "skip" because it only reads draft state, not published state
 # Direct: shows "update" because Published field changes from false to true
-trace $CLI bundle plan > out.plan.txt
+trace $CLI bundle plan -q > out.plan.txt
 
 # Save raw plan (with DMS headers), then apply nostamp for golden file
 $CLI bundle plan -o json > plan_raw.json

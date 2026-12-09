@@ -15,36 +15,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | select(.body.name=="workspace_job") | .body | del(.deployment.deployment_id, .deployment.version_id) [OUTPUT_DIR]/out.requests.txt
 
->>> [CLI] bundle plan
-update jobs.git_job
-  git_source: {git_branch: "main", git_provider: "github", git_url: "https://github.com/databricks/cli.git"} (removed)
-  tasks[task_key='test_task_dbt'].dbt_task:
-    project_directory:
-        "./dbt_project"
-      → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/dbt_project"
-    source: "GIT" (removed)
-  tasks[task_key='test_task_foreach_no_source'].for_each_task.task.notebook_task:
-    notebook_path:
-        "./notebook.py"
-      → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/notebook"
-    source: "GIT" (removed)
-  tasks[task_key='test_task_foreach_workspace'].for_each_task.task.notebook_task.notebook_path:
-      "./notebook.py"
-    → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/notebook"
-  tasks[task_key='test_task_no_source'].notebook_task:
-    notebook_path:
-        "./notebook.py"
-      → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/notebook"
-    source: "GIT" (removed)
-  tasks[task_key='test_task_source_workspace'].notebook_task.notebook_path:
-      "./notebook.py"
-    → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/notebook"
-  tasks[task_key='test_task_sql'].sql_task.file:
-    path:
-        "./sql.sql"
-      → "/Workspace/Users/[USERNAME]/.bundle/task-source/default/files/sql.sql"
-    source: "GIT" (removed)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

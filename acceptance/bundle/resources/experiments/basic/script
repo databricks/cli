@@ -8,7 +8,7 @@ title "create the experiment"
 trace export EXPERIMENT_ARTIFACT_LOCATION="s3://original-${UNIQUE_NAME}"
 trace export EXPERIMENT_NAME_PREFIX="original"
 trace envsubst < templates/one_tag.tmpl > databricks.yml
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
@@ -16,7 +16,7 @@ trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, 
 title "update the name"
 trace export EXPERIMENT_NAME_PREFIX="new-name"
 trace envsubst < templates/one_tag.tmpl > databricks.yml
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
@@ -24,14 +24,14 @@ trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, 
 title "updating the artifact location should cause a recreation"
 trace export EXPERIMENT_ARTIFACT_LOCATION="s3://new-${UNIQUE_NAME}"
 trace envsubst < templates/one_tag.tmpl > databricks.yml
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
 
 title "adding a new tag should be a no-op"
 trace envsubst < templates/two_tag.tmpl > databricks.yml
-trace $CLI bundle plan > out.plan.txt
+trace $CLI bundle plan -q > out.plan.txt
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'

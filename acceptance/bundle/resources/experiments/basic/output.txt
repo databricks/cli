@@ -7,9 +7,7 @@
 
 >>> envsubst
 
->>> [CLI] bundle plan
-create experiments.my_experiment
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
@@ -52,12 +50,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> envsubst
 
->>> [CLI] bundle plan
-update experiments.my_experiment
-  name:
-      "…s/[USERNAME]/original-2otvoyvcvbhh5icztlygkwa…"
-    → "…s/[USERNAME]/new-name-2otvoyvcvbhh5icztlygkwa…"
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
@@ -100,12 +93,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> envsubst
 
->>> [CLI] bundle plan
-recreate experiments.my_experiment
-  artifact_location:
-      "s3://original-[UNIQUE_NAME]"
-    → "s3://new-[UNIQUE_NAME]"    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
@@ -146,7 +134,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> envsubst
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 

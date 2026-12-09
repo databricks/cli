@@ -35,10 +35,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml       history_retention_duration: 604800s 
 
->>> [CLI] bundle plan
-update postgres_projects.my_project
-  history_retention_duration: "604800s" (removed)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json

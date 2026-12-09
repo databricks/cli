@@ -21,7 +21,7 @@ trace update_file.py databricks.yml "statement_timeout: 8000" "statement_timeout
 # Verified against a real workspace on 2026-08-31: spec.settings and
 # spec.settings.pg_settings are both accepted, while an indexed path is answered with
 # 400 "Unknown field path in update_mask".
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -30,4 +30,4 @@ trace $CLI bundle deploy
 trace print_requests.py --del-body project_id,branch_id,endpoint_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 title "Plan again: the change must leave no drift behind"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

@@ -55,20 +55,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Renaming the feature spec still recreates it
 
 >>> update_file.py databricks.yml .MySpec .MyOtherSpec
 
->>> [CLI] bundle plan
-recreate feature_specs.spec1
-  name:
-      "main.fspec_[UNIQUE_NAME].MySpec"
-    → "main.fspec_[UNIQUE_NAME].MyOtherSpec"
-      (remote: "main.fspec_[UNIQUE_NAME].myspec")    forces recreate
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

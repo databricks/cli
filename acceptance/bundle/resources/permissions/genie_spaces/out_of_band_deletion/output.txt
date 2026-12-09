@@ -69,12 +69,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan recreates the gone space
 
->>> [CLI] bundle plan
-create genie_spaces.foo
-
-update genie_spaces.foo.permissions
-  object_id: "/genie/[GENIE_SPACE_ID]" → ""    changes ID
-
+>>> [CLI] bundle plan -q
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

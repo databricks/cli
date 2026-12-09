@@ -24,7 +24,7 @@ trace update_file.py databricks.yml "suspend_timeout_duration: 300s" "suspend_ti
 # Only terraform applies it: suspend_timeout_duration is a
 # member of the suspension oneof, nested under default_endpoint_settings, and the
 # direct engine masks it under its own name. See test.toml.
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy

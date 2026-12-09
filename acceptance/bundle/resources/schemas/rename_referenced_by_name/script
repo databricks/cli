@@ -17,7 +17,7 @@ print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "Rename the app schema. The model and the secret stay in the shared schema, so only their own name changes"
 trace update_file.py databricks.yml test_app_ test_app_renamed_
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py --sort //unity-catalog
 
@@ -29,4 +29,4 @@ trace $CLI registered-models get "$SHARED.test_app_renamed_${UNIQUE_NAME}" | jq 
 trace $CLI secrets-uc get-secret "$SHARED.test_app_renamed_${UNIQUE_NAME}" | jq '{full_name}'
 
 title "Redeploy is a no-op"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

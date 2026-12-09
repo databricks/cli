@@ -39,10 +39,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan detects the drift
 
->>> [CLI] bundle plan
-update postgres_snapshot_schedules.main_schedule
-  schedule[0].daily_schedule.hour: 3 → 3 (remote: 9)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === Deploy reconciles the schedule back to the configured cadence

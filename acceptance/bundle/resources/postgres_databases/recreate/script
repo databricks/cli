@@ -16,7 +16,7 @@ envsubst < databricks.yml.tmpl | sed "s/DATABASE_ID_PLACEHOLDER/test-database-${
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 database_id_1=`read_id.py my_database`
@@ -28,7 +28,7 @@ envsubst < databricks.yml.tmpl | sed "s/DATABASE_ID_PLACEHOLDER/test-database-${
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Recreate requires approval: non-interactive deploy must abort, not silently delete the database"
 musterr trace $CLI bundle deploy

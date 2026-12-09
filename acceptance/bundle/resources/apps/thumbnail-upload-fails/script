@@ -8,5 +8,5 @@ trace $CLI bundle deploy
 trace jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
 
 title "The next deploy retries the upload"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace musterr $CLI bundle deploy

@@ -4,7 +4,7 @@
 
 === create secret scope with permissions
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 
@@ -22,7 +22,7 @@
 
 === update permissions (remove sp, change permission for user, add users and remove deco-test-group)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 
@@ -33,7 +33,7 @@
 
 === change scope name (should recreate scope and update permissions)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 

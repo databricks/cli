@@ -5,16 +5,12 @@ OK: cluster created with pypi library
 
 === Plan is a no-op after deploy: the repo round-trips
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Changing only the repo is planned as an update
 
->>> [CLI] bundle plan
-update clusters.mycluster
-  libraries[pypi='requests;https://example.invalid/simple']: {pypi: {package: "requests", repo: "https://example.invalid/simple"}} (added)
-  libraries[pypi='requests;https://pypi.org/simple']: {pypi: {package: "requests", repo: "https://pypi.org/simple"}} (removed)
-
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

@@ -3,23 +3,23 @@
 
 >>> pty_run.py -- [CLI] bundle plan
 exit code: 0
-<33>update<0> <1>catalogs.sales<0>
-<1><33>  name:<0><0> "sales<1><31>_dev<0><0>"<2> → <0>"sales"    <1><33>changes ID<0><0>
+<yellow>update</> <bold>catalogs.sales</>
+<bold-yellow>  name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
 
-<33>update<0> <1>jobs.etl<0>
-<2>  description:<0> "<1><31>Night<0><0>ly ETL for sales data"<2> → <0>"<1><32>Hour<0><0>ly ETL for sales <1><32>and returns <0><0>data"
-<2>  max_concurrent_runs:<0> 1<2> → <0>1 <90>(remote: 5)<0>
-<2>  tags['owner']:<0> <31>"alice"<0> <90>(removed)<0>
-<2>  tags['team']:<0> <32>"data"<0> <90>(added)<0>
+<yellow>update</> <bold>jobs.etl</>
+<faint>  description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
+<faint>  max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: 5)</>
+<faint>  tags['owner']:</> <red>"alice"</> <gray>(removed)</>
+<faint>  tags['team']:</> <green>"data"</> <gray>(added)</>
 
-<32>create<0> <1>jobs.nightly<0>
-<31>delete<0> <1>jobs.retired<0>
+<green>create</> <bold>jobs.nightly</>
+<red>delete</> <bold>jobs.retired</>
 
-<1><31>recreate<0><0> <1>pipelines.events<0>
-<1><31>  storage:<0><0> "dbfs:/pipelines/events"<2> → <0>"dbfs:/pipelines/events<1><32>_v2<0><0>"    <1><31>forces recreate<0><0>
+<bold-red>recreate</> <bold>pipelines.events</>
+<bold-red>  storage:</> "dbfs:/pipelines/events"<faint> → </>"dbfs:/pipelines/events<bold-green>_v2</>"    <bold-red>forces recreate</>
 
-<2>update schemas.orders<0> <90>(state only)<0>
-<2>  catalog_name:<0> "sales<1><31>_dev<0><0>"<2> → <0>"sales" <90>(parent renamed)<0>
+<faint>update schemas.orders</> <gray>(state only)</>
+<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 

@@ -19,11 +19,11 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 trace $CLI bundle deploy
 
-trace $CLI bundle plan | contains.py "1 unchanged"
+trace $CLI bundle plan -q | contains.py "1 unchanged"
 
 update_file.py databricks.yml "assets_dir: /Workspace/Users/$CURRENT_USER_NAME/monitor_assets_$UNIQUE_NAME" "assets_dir: /Workspace/Users/$CURRENT_USER_NAME/monitor_assets2_$UNIQUE_NAME"
 
-trace $CLI bundle plan &> out.plan.txt
+trace $CLI bundle plan -q &> out.plan.txt
 # Untraced: with &> the trace header lands in the file, leaving it unfilterable. Capture the raw
 # plan aside and stamp it out into the golden instead.
 $CLI bundle plan -o json &> .databricks/tmp.plan.json
@@ -32,4 +32,4 @@ plan_monitor_fields < .databricks/tmp.plan.json | nostamp > out.plan.json
 rm "$OUT_REQUESTS"
 trace $CLI bundle deploy &> out.deploy.txt
 trace print_requests.py '^//api/2.0/bundle' '^//import-file/' '^//workspace/' '^//telemetry-ext' > out.deploy.requests.json
-trace $CLI bundle plan &> out.plan_after_deploy.txt
+trace $CLI bundle plan -q &> out.plan_after_deploy.txt

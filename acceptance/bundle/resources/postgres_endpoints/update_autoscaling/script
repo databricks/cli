@@ -14,7 +14,7 @@ print_requests() {
 
 title "Initial deployment"
 trace $CLI bundle validate
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > out.plan.create.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -28,7 +28,7 @@ endpoint_id_1=`read_id.py my_endpoint`
 trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
 
 title "Verify no changes"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > out.plan.no_change.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -39,7 +39,7 @@ title "Update endpoint autoscaling and re-deploy"
 trace update_file.py databricks.yml "autoscaling_limit_max_cu: 8" "autoscaling_limit_max_cu: 4"
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > out.plan.update.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -51,7 +51,7 @@ trace retry $CLI postgres get-endpoint "${endpoint_name}" | endpoint_fields
 
 title "Restore endpoint autoscaling to original value"
 trace update_file.py databricks.yml "autoscaling_limit_max_cu: 4" "autoscaling_limit_max_cu: 8"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_endpoints.my_endpoint > out.plan.restore.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
