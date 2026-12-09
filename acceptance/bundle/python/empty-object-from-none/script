@@ -3,6 +3,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The previous wheel: keep in sync with EnvMatrix.PYDAB_VERSION in acceptance/bundle/python/test.toml,
+# which this test opts out of to compare both wheels in one run.
 OLD_UV_ARGS="--with databricks-bundles==0.266.0"
 
 # Every command warns that sp-123 is not in the bundle permissions; keep that out of output.txt.
@@ -23,13 +25,14 @@ uv run $UV_ARGS -q $CLI bundle validate -t dev -o json 2>> LOG.warnings | jq -c 
 title "Deploy with the previous wheel: every resource gets the bundle's run_as, nothing is continuous"
 uv run $OLD_UV_ARGS -q $CLI bundle deploy 2>> LOG.warnings
 print_requests.py //jobs/create //pipelines | jq -c 'select(.body.name) | .body | {name, run_as, continuous, trigger}' | sort
+# replace_ids.py runs bundle validate under DMS, which needs the wheel to load the Python resources.
+uv run $UV_ARGS -q replace_ids.py -t prod 2>> LOG.warnings
 
 title "Same code with the current wheel: plan"
-# Only the changes to the fields under test; the rest of each entry is the same before and after.
-uv run $UV_ARGS -q $CLI bundle plan -o json 2>> LOG.warnings | jq -c '.plan | to_entries[] | select(.value.action != "skip") | {key, action: .value.action, changes: (.value.changes // {} | with_entries(select(.key | test("run_as|continuous|trigger"))))}'
+uv run $UV_ARGS -q $CLI bundle plan 2>> LOG.warnings
 
 title "Same code with the current wheel: deploy"
 # The output goes to LOG files, one per stream: in one file the two streams can interleave within a line.
 uv run $UV_ARGS -q $CLI bundle deploy > LOG.deploy.out 2> LOG.deploy.err
-grep -hE '^(Error|Updated|Resources:)' LOG.deploy.err LOG.deploy.out | sed -E 's/id=[0-9a-f-]+/id=[ID]/' | sort
+grep -hE '^(Error|Updated|Resources:)' LOG.deploy.err LOG.deploy.out | sort
 print_requests.py //jobs/reset //pipelines | jq -c '{name: (.body.new_settings.name // .body.name), run_as: (.body.new_settings.run_as // .body.run_as), continuous: .body.new_settings.continuous, trigger: .body.new_settings.trigger}' | sort
