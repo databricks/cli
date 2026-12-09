@@ -239,8 +239,8 @@ func (r *ResourceVectorSearchIndex) WaitAfterDelete(ctx context.Context, id stri
 // otherwise leak into the plan.
 //
 // Unlike vector_search_endpoint, this intentionally does NOT require
-// remoteUuid != "". An empty remoteUuid here is the orphan signal: the index
-// still exists by name but its backing endpoint has been deleted out-of-band.
+// remoteUuid != "" when the index exists. An empty remoteUuid is the orphan
+// signal: the index still exists but its backing endpoint was deleted.
 // lookupEndpointUuid distinguishes this (404 -> "") from transient errors
 // (propagated through DoRead/DoCreate), so reaching this branch with empty
 // remoteUuid unambiguously means the endpoint is gone.
@@ -248,11 +248,13 @@ func (*ResourceVectorSearchIndex) OverrideChangeDesc(_ context.Context, path *st
 	if path.String() != "endpoint_uuid" {
 		return nil
 	}
-	savedUuid, _ := change.Old.(string)
-	var remoteUuid string
-	if remote != nil {
-		remoteUuid = remote.EndpointUuid
+	if remote == nil {
+		change.Action = deployplan.Skip
+		change.Reason = "remote index missing"
+		return nil
 	}
+	savedUuid, _ := change.Old.(string)
+	remoteUuid := remote.EndpointUuid
 	if savedUuid != "" && savedUuid != remoteUuid {
 		change.Action = deployplan.Recreate
 		change.Reason = "endpoint replaced out-of-band"

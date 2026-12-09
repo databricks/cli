@@ -18,3 +18,19 @@ trace $CLI bundle plan | contains.py "create vector_search_indexes.my_index"
 title "Deploy recreates the index"
 trace $CLI bundle deploy
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
+
+title "A missing endpoint and index plan creates rather than replacements"
+endpoint_name="vs-endpoint-${UNIQUE_NAME}"
+$CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_before
+trace $CLI vector-search-indexes delete-index "$index_name"
+trace $CLI vector-search-endpoints delete-endpoint "$endpoint_name"
+$CLI bundle plan --select vector_search_endpoints.my_endpoint --output json > .databricks/missing-plan.json
+trace jq -e '.plan["resources.vector_search_endpoints.my_endpoint"].action == "create" and .plan["resources.vector_search_indexes.my_index"].action == "create" and .plan["resources.vector_search_indexes.my_index"].changes.endpoint_uuid.reason == "remote index missing"' .databricks/missing-plan.json
+
+title "One saved-plan deploy restores the index on the new endpoint"
+trace $CLI bundle deploy --auto-approve --plan .databricks/missing-plan.json
+$CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_after
+print_state.py --no-dms > LOG.state_after
+trace jq -e -s '.[0].id != .[1].id and (.[1].id | length > 0) and .[2].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id' LOG.endpoint_before LOG.endpoint_after LOG.state_after
+trace $CLI vector-search-indexes get-index "$index_name" | jq '{name, endpoint_name, index_type, primary_key}'
+trace $CLI bundle plan

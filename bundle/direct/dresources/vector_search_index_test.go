@@ -146,6 +146,14 @@ func TestVectorSearchIndexReadsLiveEndpointUUID(t *testing.T) {
 	}
 }
 
+func TestVectorSearchIndexMissingRemoteDoesNotReportEndpointReplacement(t *testing.T) {
+	resource := &ResourceVectorSearchIndex{}
+	change := &ChangeDesc{Old: "original-endpoint"}
+	require.NoError(t, resource.OverrideChangeDesc(t.Context(), structpath.MustParsePath("endpoint_uuid"), change, nil))
+	assert.Equal(t, deployplan.Skip, change.Action)
+	assert.Equal(t, "remote index missing", change.Reason)
+}
+
 // TestVectorSearchIndexAllSDKFieldsAreClassified guards against a future SDK
 // bump silently adding a field that the planner classifies as Update. The
 // resource has no update API and intentionally omits DoUpdate, so any

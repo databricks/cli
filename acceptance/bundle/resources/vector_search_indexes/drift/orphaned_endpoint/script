@@ -3,6 +3,9 @@ endpoint_name="vs-endpoint-${UNIQUE_NAME}"
 index_name="main.default.vs_index_${UNIQUE_NAME}"
 
 cleanup() {
+    if [ -f .databricks/initial-plan-debug.log ]; then
+        grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.log > LOG.initial_plan_index_reads || true
+    fi
     if [ -f .databricks/deploy-debug.log ]; then
         grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/deploy-debug.log > LOG.deploy_index_reads || true
     fi
