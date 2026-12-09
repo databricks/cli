@@ -479,13 +479,3 @@ func TestGetSerialWithHistoryUsesLatestCounter(t *testing.T) {
 		assert.Equal(t, 9, db.GetSerial(), "mode=%d: file serial is ahead", mode)
 	}
 }
-
-func TestExportStateFromDataServicePrincipalApplicationID(t *testing.T) {
-	data := Database{State: map[string]ResourceEntry{
-		"resources.service_principals.sp":             {ID: "scim-id", State: json.RawMessage(`{"application_id":"app-id"}`)},
-		"resources.service_principals.sp.permissions": {ID: "permissions-id", State: json.RawMessage(`{"application_id":"other"}`)},
-	}}
-	result := ExportStateFromData(data)
-	assert.Equal(t, "app-id", result["resources.service_principals.sp"].ApplicationID)
-	assert.Empty(t, result["resources.service_principals.sp.permissions"].ApplicationID)
-}

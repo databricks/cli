@@ -480,9 +480,6 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if remote == nil {
 		remote = planRemote
 	}
-	if _, err := d.Adapter.RecordRemoteFields(state, remote); err != nil {
-		return fmt.Errorf("recording remote fields: %w", err)
-	}
 	err := d.Adapter.RecordInternalID(state, remote)
 	if err != nil {
 		return fmt.Errorf("recording internal id: %w", err)

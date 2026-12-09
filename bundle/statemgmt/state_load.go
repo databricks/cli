@@ -151,17 +151,6 @@ func StateToBundle(ctx context.Context, state ExportedResourcesMap, config *conf
 				if err != nil {
 					return dyn.InvalidValue, err
 				}
-				if groupName == "service_principals" && attrs.ApplicationID != "" {
-					appIDPath := dyn.Path{dyn.Key("resources"), dyn.Key(groupName), dyn.Key(resourceName), dyn.Key("application_id")}
-					configured, _ := dyn.GetByPath(v, appIDPath)
-					configuredID, _ := configured.AsString()
-					if configuredID == "" {
-						v, err = dyn.SetByPath(v, appIDPath, dyn.V(attrs.ApplicationID))
-						if err != nil {
-							return dyn.InvalidValue, err
-						}
-					}
-				}
 			}
 		}
 

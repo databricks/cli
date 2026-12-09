@@ -1074,21 +1074,10 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 			}
 		}
 
-		var applicationID string
-		if resourceType == "service_principals" && len(entry.State) > 0 {
-			var holder struct {
-				ApplicationID string `json:"application_id"`
-			}
-			if err := json.Unmarshal(entry.State, &holder); err == nil {
-				applicationID = holder.ApplicationID
-			}
-		}
-
 		result[key] = resourcestate.ResourceState{
 			ID:             entry.ID,
 			ETag:           etag,
 			JobID:          jobID,
-			ApplicationID:  applicationID,
 			StateSizeBytes: len(entry.State),
 		}
 	}

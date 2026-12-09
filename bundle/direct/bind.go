@@ -185,6 +185,14 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			}
 		}
 
+		// Preserve the generated application ID for references after binding.
+		if strings.Contains(resourceKey, ".service_principals.") && entry != nil && entry.RemoteState != nil {
+			applicationID, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "application_id"))
+			if err == nil && applicationID != nil {
+				_ = structaccess.Set(sv.Value, structpath.NewStringKey(nil, "application_id"), applicationID)
+			}
+		}
+
 		// Compact hashed_fields fields so the persisted state stays small. Not needed for
 		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
 		adapter, err := b.getAdapterForKey(resourceKey)

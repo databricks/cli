@@ -39,15 +39,6 @@ func servicePrincipalEntitlementKey(entitlement resources.ServicePrincipalEntitl
 	return "value", entitlement.Value
 }
 
-// RecordRemoteFields keeps the generated application ID available to later commands.
-func (*ResourceServicePrincipal) RecordRemoteFields(state, remote *resources.ServicePrincipalConfig) bool {
-	if remote.ApplicationId == "" || state.ApplicationId == remote.ApplicationId {
-		return false
-	}
-	state.ApplicationId = remote.ApplicationId
-	return true
-}
-
 func (*ResourceServicePrincipal) KeyedSlices() map[string]any {
 	return map[string]any{"entitlements": servicePrincipalEntitlementKey}
 }
@@ -137,6 +128,8 @@ func (r *ResourceServicePrincipal) DoCreate(ctx context.Context, config *resourc
 	if err != nil {
 		return "", nil, err
 	}
+	// Persist the generated application ID for later bundle references.
+	config.ApplicationId = sp.ApplicationId
 	return sp.Id, servicePrincipalToConfig(&sp), nil
 }
 
@@ -163,6 +156,8 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 	if remote.DisplayName != config.DisplayName {
 		return nil, fmt.Errorf("the workspace did not apply the new display name for service principal %s: identity-federated workspaces manage service principal names at the account level; change display_name back to %q or recreate the principal", config.DisplayName, remote.DisplayName)
 	}
+	// Persist the generated application ID for later bundle references.
+	config.ApplicationId = remote.ApplicationId
 	return remote, nil
 }
 

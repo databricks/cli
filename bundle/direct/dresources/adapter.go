@@ -117,11 +117,6 @@ type IResource interface {
 	// timeout here leaves the bundle consistent (resource was requested deleted, retry on next plan).
 	WaitAfterDelete(ctx context.Context, id string) error
 
-	// [Optional] RecordRemoteFields copies backend-generated fields into state. It returns whether
-	// state changed, allowing the planner to backfill older state without an API update.
-	// Both arguments are non-nil; remote is the unremapped RemoteType returned by DoRead.
-	RecordRemoteFields(state, remoteState any) bool
-
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
@@ -157,7 +152,6 @@ type Adapter struct {
 	doUpdateWithID     *calladapt.BoundCaller
 	waitAfterCreate    *calladapt.BoundCaller
 	stateBeforeWait    *calladapt.BoundCaller
-	recordRemoteFields *calladapt.BoundCaller
 	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
@@ -205,7 +199,6 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		doResize:                nil,
 		waitAfterCreate:         nil,
 		stateBeforeWait:         nil,
-		recordRemoteFields:      nil,
 		waitAfterUpdate:         nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
@@ -314,11 +307,6 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.stateBeforeWait, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateBeforeWait")
-	if err != nil {
-		return err
-	}
-
-	a.recordRemoteFields, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "RecordRemoteFields")
 	if err != nil {
 		return err
 	}
@@ -449,13 +437,6 @@ func (a *Adapter) validate() error {
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
-	}
-
-	if a.recordRemoteFields != nil {
-		validations = append(validations,
-			"RecordRemoteFields state", a.recordRemoteFields.InTypes[0], stateType,
-			"RecordRemoteFields remote", a.recordRemoteFields.InTypes[1], remoteType,
-		)
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
@@ -856,18 +837,6 @@ func (a *Adapter) InternalID(state any) (string, error) {
 	}
 	id, _ := value.(string)
 	return id, nil
-}
-
-// RecordRemoteFields stores resource-specific backend-generated fields in state.
-func (a *Adapter) RecordRemoteFields(state, remoteState any) (bool, error) {
-	if a.recordRemoteFields == nil || remoteState == nil || reflect.ValueOf(remoteState).IsNil() {
-		return false, nil
-	}
-	out, err := a.recordRemoteFields.Call(state, remoteState)
-	if err != nil {
-		return false, err
-	}
-	return out[0].(bool), nil
 }
 
 // RecordInternalID copies the internal ID from remoteState into state, which is about to be saved.
