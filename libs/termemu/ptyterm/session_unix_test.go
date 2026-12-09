@@ -340,7 +340,9 @@ func TestWaitReturnsStatusReapedBeforeDeadlinePassed(t *testing.T) {
 func TestWaitReportsExitWhileDescendantKeepsPrinting(t *testing.T) {
 	skipUnlessLinux(t)
 	defer ptyterm.SetDrainLimit(300 * time.Millisecond)()
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (while :; do echo tick; sleep 0.1; done) & echo started"}, ptyterm.Options{})
+	// The loop is bounded: once the leader is reaped, Close signals nothing, so an
+	// unbounded loop that ignores HUP would outlive the test.
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (for i in $(seq 50); do echo tick; sleep 0.1; done) & echo started"}, ptyterm.Options{})
 
 	began := time.Now()
 	status, err := s.Wait(t.Context())
