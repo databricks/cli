@@ -15,6 +15,15 @@ DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/dire
 add_repl "$DIR_ID" DIR_ID
 trace print_requests.py //permissions/directories
 
+title "Plan shows no changes after the deploy"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq '.plan["resources.jobs.job1.permissions"] | if . == null or .action == "skip" then "unchanged" else . end'
+
+title "The principal holds CAN_VIEW on the job"
+JOB_ID=$(read_id.py job1)
+add_repl "$JOB_ID" JOB_ID
+trace $CLI jobs get-permissions "$JOB_ID" | jq -S '[.access_control_list[] | {principal: (.user_name // .service_principal_name // .group_name), levels: [.all_permissions[] | select(.inherited | not) | .permission_level]} | select(.levels | length > 0)] | sort_by(.levels[0], .principal)'
+
 title "Redeploy retains the principal with one folder grant"
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
