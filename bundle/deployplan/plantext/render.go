@@ -1,0 +1,484 @@
+// Package plantext renders a deployment plan as text for "bundle plan": one line
+// per resource that changes and, below it, the fields that change with their
+// values.
+package plantext
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/cmdio"
+)
+
+const (
+	// maxLineWidth is the width above which the old and the new value of a field
+	// go on lines of their own. It is fixed, not the terminal's, so that the
+	// output is the same in a terminal, a pipe and a CI log.
+	maxLineWidth = 100
+
+	// maxValueWidth limits a value that is shown whole, and maxChangedPart one
+	// differing part of a value. They keep a large value (a dashboard, a query)
+	// from flooding the plan; a path or a sentence fits.
+	maxValueWidth  = 160
+	maxChangedPart = 160
+
+	// elideOver is the length above which the text that the old and the new
+	// value share is cut down to elideContext characters around each difference.
+	elideOver    = 60
+	elideContext = 24
+
+	ellipsis = "…"
+	arrow    = "→"
+)
+
+// style says how a span is shown on a terminal with colors. The text of the plan
+// is complete without them: nothing is told by color alone.
+type style int
+
+const (
+	styleNone style = iota
+	// styleFaint is for field names, which are read after the values.
+	styleFaint
+	// styleDim is for notes and elided text.
+	styleDim
+	styleBold
+	styleGreen
+	styleYellow
+	styleRed
+	// The bold colors mark the part of a value that differs, the field that
+	// forces a recreate (red) and the field that changes the ID (yellow).
+	styleBoldGreen
+	styleBoldYellow
+	styleBoldRed
+)
+
+type span struct {
+	text  string
+	style style
+}
+
+type line []span
+
+func (l line) width() int {
+	n := 0
+	for _, s := range l {
+		n += utf8.RuneCountInString(s.text)
+	}
+	return n
+}
+
+// Render writes the resources of the plan that change, with their changed
+// fields, to w. It reports whether it wrote anything.
+func Render(ctx context.Context, w io.Writer, plan *deployplan.Plan) (bool, error) {
+	lines, err := planLines(plan)
+	if err != nil {
+		return false, err
+	}
+	var out strings.Builder
+	for _, l := range lines {
+		for _, s := range l {
+			out.WriteString(paint(ctx, s))
+		}
+		out.WriteString("\n")
+	}
+	_, err = io.WriteString(w, out.String())
+	return len(lines) > 0, err
+}
+
+func paint(ctx context.Context, s span) string {
+	switch s.style {
+	case styleFaint:
+		return cmdio.Faint(ctx, s.text)
+	case styleDim:
+		return cmdio.HiBlack(ctx, s.text)
+	case styleBold:
+		return cmdio.Bold(ctx, s.text)
+	case styleGreen:
+		return cmdio.Green(ctx, s.text)
+	case styleYellow:
+		return cmdio.Yellow(ctx, s.text)
+	case styleRed:
+		return cmdio.Red(ctx, s.text)
+	// Each helper ends with a full reset, so two of them combine only around
+	// the same text.
+	case styleBoldGreen:
+		return cmdio.Bold(ctx, cmdio.Green(ctx, s.text))
+	case styleBoldYellow:
+		return cmdio.Bold(ctx, cmdio.Yellow(ctx, s.text))
+	case styleBoldRed:
+		return cmdio.Bold(ctx, cmdio.Red(ctx, s.text))
+	default:
+		return s.text
+	}
+}
+
+func planLines(plan *deployplan.Plan) ([]line, error) {
+	var lines []line
+	previousHadFields := false
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if !isShown(entry) {
+			continue
+		}
+		var fields []line
+		if showsFields(entry.Action) {
+			var err error
+			fields, err = nodeLines(buildTree(entry.Changes), 1)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
+			}
+		}
+		// An empty line sets a resource with fields apart from its neighbors.
+		if len(lines) > 0 && (previousHadFields || len(fields) > 0) {
+			lines = append(lines, nil)
+		}
+		lines = append(lines, headerLine(action.ResourceKey, entry))
+		lines = append(lines, fields...)
+		previousHadFields = len(fields) > 0
+	}
+	return lines, nil
+}
+
+// isShown reports whether the entry is part of the text plan. An entry that
+// changes nothing in the workspace is left out, except for a resource that moves
+// to a new ID with its renamed parent: the user did change its config, and
+// without it the plan would seem to ignore that change.
+func isShown(entry *deployplan.PlanEntry) bool {
+	if entry.Action == deployplan.Skip {
+		return false
+	}
+	if entry.IsStateOnly() {
+		return isRekey(entry)
+	}
+	return true
+}
+
+func isRekey(entry *deployplan.PlanEntry) bool {
+	return entry.StateOnly && entry.Action == deployplan.UpdateWithID
+}
+
+// showsFields reports whether the fields of a resource are listed. For a create
+// or a delete every field would be, which hides the changes around it.
+func showsFields(action deployplan.ActionType) bool {
+	switch action {
+	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize, deployplan.Recreate:
+		return true
+	default:
+		return false
+	}
+}
+
+func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
+	verb := entry.Action.StringShort()
+	key := strings.TrimPrefix(resourceKey, "resources.")
+	if isRekey(entry) {
+		return line{{verb + " " + key, styleFaint}, {" (state only)", styleDim}}
+	}
+	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
+}
+
+func verbStyle(action deployplan.ActionType) style {
+	switch action {
+	case deployplan.Create:
+		return styleGreen
+	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize:
+		return styleYellow
+	case deployplan.Delete:
+		return styleRed
+	case deployplan.Recreate:
+		return styleBoldRed
+	default:
+		return styleNone
+	}
+}
+
+func nodeLines(n *node, depth int) ([]line, error) {
+	var lines []line
+	indent := strings.Repeat("  ", depth)
+	for _, c := range n.children {
+		if c.change == nil {
+			lines = append(lines, line{{indent + c.label + ":", styleFaint}})
+		} else {
+			field, err := fieldLines(indent, c.label, c.change, len(c.children) > 0)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", c.label, err)
+			}
+			lines = append(lines, field...)
+		}
+		below, err := nodeLines(c, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, below...)
+	}
+	return lines, nil
+}
+
+// fieldLines renders one changed field: "name: old → new", followed by notes in
+// parentheses and by a label when the change does more than update the field.
+// The arrow goes from the value of the last deploy to the value in the config;
+// the remote value is a note, shown when it differs from the last deploy.
+//
+// A change can cover a whole block while other changes cover fields inside it:
+// the remote side lacks the block, or has one the config does not. With
+// hasFieldsBelow, the block's own values are left to those fields and only its
+// notes and label are shown.
+func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBelow bool) ([]line, error) {
+	was, err := newValue(change.Old)
+	if err != nil {
+		return nil, err
+	}
+	now, err := newValue(change.New)
+	if err != nil {
+		return nil, err
+	}
+	remoteVal, err := newValue(change.Remote)
+	if err != nil {
+		return nil, err
+	}
+
+	nameStyle, label := styleFaint, ""
+	var notes []line
+	switch {
+	case change.Action == deployplan.Recreate:
+		nameStyle, label = styleBoldRed, "forces recreate"
+	case change.Reason == deployplan.ReasonParentRenamed:
+		// The backend moves the resource with its parent: this field changes
+		// without a request of its own.
+		notes = append(notes, line{{"parent renamed", styleDim}})
+	case change.Action == deployplan.UpdateWithID:
+		nameStyle, label = styleBoldYellow, "changes ID"
+	}
+
+	var oldSpans, newSpans line
+	unchanged := was.text == now.text
+	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleDim}}
+	switch {
+	case hasFieldsBelow:
+	case was.present && now.present && unchanged:
+		// Only the remote value differs. Two long strings would be cut to the
+		// same text, so they are cut around what differs in the remote one.
+		oldSpans = line{{was.truncated(maxValueWidth), styleNone}}
+		if remoteVal.present && remoteVal.text != now.text {
+			remoteSpans, oldSpans = diffValues(remoteVal, now)
+			remoteSpans, oldSpans = remoteSpans.restyled(styleDim), oldSpans.restyled(styleNone)
+		}
+		newSpans = oldSpans
+	case was.present && now.present:
+		oldSpans, newSpans = diffValues(was, now)
+	case now.present:
+		newSpans = line{{now.truncated(maxValueWidth), styleGreen}}
+		notes = append(notes, line{{"added", styleDim}})
+	case was.present:
+		oldSpans = line{{was.truncated(maxValueWidth), styleRed}}
+		notes = append(notes, line{{"removed", styleDim}})
+	}
+
+	// A field that the remote does not return (input-only) has no remote value
+	// on any side, which is not a difference. When the config did not change,
+	// though, the plan acts only because of the remote value, so its absence is
+	// then the difference to show.
+	if remoteVal.text != was.text && (remoteVal.present || unchanged || hasFieldsBelow) {
+		note := line{{"remote: ", styleDim}}
+		if remoteVal.present {
+			note = append(note, remoteSpans...)
+		} else {
+			note = append(note, span{"not set", styleDim})
+		}
+		notes = append(notes, note)
+	}
+
+	var tail line
+	for i, note := range notes {
+		if i == 0 {
+			tail = append(tail, span{" (", styleDim})
+		} else {
+			tail = append(tail, span{", ", styleDim})
+		}
+		tail = append(tail, note...)
+	}
+	if len(notes) > 0 {
+		tail = append(tail, span{")", styleDim})
+	}
+	if label != "" {
+		tail = append(tail, span{"    ", styleNone}, span{label, nameStyle})
+	}
+
+	head := line{{indent + name + ":", nameStyle}}
+	if len(oldSpans) == 0 || len(newSpans) == 0 {
+		// Added, removed, or set only in the remote: one value or none.
+		result := head
+		if value := append(oldSpans, newSpans...); len(value) > 0 {
+			result = append(result, span{" ", styleNone})
+			result = append(result, value...)
+		}
+		return []line{append(result, tail...)}, nil
+	}
+
+	single := append(line{}, head...)
+	single = append(single, span{" ", styleNone})
+	single = append(single, oldSpans...)
+	single = append(single, span{" " + arrow + " ", styleFaint})
+	single = append(single, newSpans...)
+	single = append(single, tail...)
+	if single.width() <= maxLineWidth {
+		return []line{single}, nil
+	}
+
+	// Too wide: the values go below the name, aligned with one another.
+	before := append(line{{indent + "    ", styleNone}}, oldSpans...)
+	after := append(line{{indent + "  ", styleNone}, {arrow + " ", styleFaint}}, newSpans...)
+	return []line{head, before, append(after, tail...)}, nil
+}
+
+// restyled returns the spans in one style, keeping the text and what was elided.
+func (l line) restyled(s style) line {
+	result := make(line, len(l))
+	for i, sp := range l {
+		result[i] = span{sp.text, s}
+		if sp.text == ellipsis {
+			result[i].style = styleDim
+		}
+	}
+	return result
+}
+
+// diffValues renders two values that differ. When they have enough text in
+// common, only the parts that differ are colored, and for long values the common
+// text far from a difference is replaced with an ellipsis. Otherwise each is
+// colored whole, quotes included.
+func diffValues(before, after value) (beforeSpans, afterSpans line) {
+	// Strings are compared as they are and escaped part by part, so that a part
+	// never ends inside an escape sequence. Objects and lists are compared as
+	// printed. Numbers and booleans are not compared: 1000 and 10000 are two
+	// values, not an edit.
+	var a, b []rune
+	quoted := false
+	beforeString, isString := before.raw.(string)
+	afterString, isAlsoString := after.raw.(string)
+	switch {
+	case isString && isAlsoString:
+		a, b = []rune(beforeString), []rune(afterString)
+		quoted = true
+	case isComposite(before.raw) && isComposite(after.raw):
+		a, b = []rune(before.text), []rune(after.text)
+	default:
+		return wholeValues(before, after)
+	}
+
+	blocks := matchingBlocks(a, b)
+	if !similar(blocks, a, b) {
+		return wholeValues(before, after)
+	}
+
+	elide := max(len(a), len(b)) > elideOver
+	if quoted {
+		beforeSpans, afterSpans = line{{`"`, styleNone}}, line{{`"`, styleNone}}
+	}
+	i, j := 0, 0
+	for _, m := range append(blocks, match{len(a), len(b), 0}) {
+		if m.i > i {
+			beforeSpans = append(beforeSpans, span{partText(limitPart(a[i:m.i]), quoted), styleBoldRed})
+		}
+		if m.j > j {
+			afterSpans = append(afterSpans, span{partText(limitPart(b[j:m.j]), quoted), styleBoldGreen})
+		}
+		if m.n > 0 {
+			atStart := m.i == 0 && m.j == 0
+			atEnd := m.i+m.n == len(a) && m.j+m.n == len(b)
+			for _, part := range commonParts(a[m.i:m.i+m.n], elide, atStart, atEnd) {
+				common := span{partText(part, quoted), styleNone}
+				if part == nil {
+					common = span{ellipsis, styleDim}
+				}
+				beforeSpans = append(beforeSpans, common)
+				afterSpans = append(afterSpans, common)
+			}
+		}
+		i, j = m.i+m.n, m.j+m.n
+	}
+	if quoted {
+		beforeSpans, afterSpans = append(beforeSpans, span{`"`, styleNone}), append(afterSpans, span{`"`, styleNone})
+	}
+	return beforeSpans, afterSpans
+}
+
+// wholeValues renders two values as one replaced by the other.
+func wholeValues(before, after value) (beforeSpans, afterSpans line) {
+	return line{{before.truncated(maxValueWidth), styleRed}}, line{{after.truncated(maxValueWidth), styleGreen}}
+}
+
+// partText returns a part of a value as it is printed: a part of a string is
+// escaped like the string itself.
+func partText(part []rune, quoted bool) string {
+	if quoted {
+		return escape(string(part))
+	}
+	return string(part)
+}
+
+func isComposite(raw any) bool {
+	switch raw.(type) {
+	case map[string]any, []any:
+		return true
+	default:
+		return false
+	}
+}
+
+// limitPart cuts a differing part to maxChangedPart characters.
+func limitPart(text []rune) []rune {
+	if len(text) > maxChangedPart {
+		return append(text[:maxChangedPart-1:maxChangedPart-1], []rune(ellipsis)...)
+	}
+	return text
+}
+
+// commonParts returns the pieces of a text that both values share. With elide, it
+// keeps only the text next to a difference: the end of it when it starts the
+// values, the start when it ends them, and both otherwise. A nil piece stands for
+// the text left out.
+func commonParts(text []rune, elide, atStart, atEnd bool) [][]rune {
+	switch {
+	case !elide:
+	case atStart:
+		if len(text) > elideContext+1 {
+			return [][]rune{nil, tailWords(text)}
+		}
+	case atEnd:
+		if len(text) > elideContext+1 {
+			return [][]rune{headWords(text), nil}
+		}
+	case len(text) > 2*elideContext+1:
+		return [][]rune{headWords(text), nil, tailWords(text)}
+	}
+	return [][]rune{text}
+}
+
+// headWords returns the first elideContext characters of text, cut back to the
+// end of a word when there is one.
+func headWords(text []rune) []rune {
+	head := text[:elideContext]
+	for k := len(head) - 1; k > 0; k-- {
+		if head[k] == ' ' {
+			return head[:k+1]
+		}
+	}
+	return head
+}
+
+// tailWords returns the last elideContext characters of text, starting at the
+// beginning of a word when there is one.
+func tailWords(text []rune) []rune {
+	tail := text[len(text)-elideContext:]
+	for k := range len(tail) - 1 {
+		if tail[k] == ' ' {
+			return tail[k:]
+		}
+	}
+	return tail
+}

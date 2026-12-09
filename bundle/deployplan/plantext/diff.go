@@ -1,0 +1,99 @@
+package plantext
+
+// minMatch is the shortest run of characters that counts as common text. Shorter
+// matches are coincidences between unrelated values ("LEGACY" and "ENHANCED"
+// share an "E"), and highlighting around them makes the result harder to read
+// than coloring both values whole.
+const minMatch = 3
+
+// maxMatchArea bounds the quadratic search for common text between the parts of
+// two values that are left after their common prefix and suffix. Larger parts are
+// treated as replaced as a whole.
+const maxMatchArea = 512 * 512
+
+// match is a run of n characters at a[i:] that equals the run at b[j:].
+type match struct {
+	i, j, n int
+}
+
+// matchingBlocks returns the runs of at least minMatch characters that a and b
+// have in common, in order and without overlaps.
+func matchingBlocks(a, b []rune) []match {
+	prefix := 0
+	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+
+	var blocks []match
+	if prefix > 0 {
+		blocks = append(blocks, match{0, 0, prefix})
+	}
+	blocks = appendMatches(blocks, a, b, prefix, len(a)-suffix, prefix, len(b)-suffix)
+	if suffix > 0 {
+		blocks = append(blocks, match{len(a) - suffix, len(b) - suffix, suffix})
+	}
+
+	result := blocks[:0]
+	for _, m := range blocks {
+		if m.n >= minMatch {
+			result = append(result, m)
+		}
+	}
+	return result
+}
+
+// appendMatches appends the common runs of a[alo:ahi] and b[blo:bhi]: the longest
+// one, then recursively those on its left and on its right. This is the method of
+// Python's difflib, which favors long runs over the largest number of matched
+// characters and so gives a result that reads well.
+func appendMatches(blocks []match, a, b []rune, alo, ahi, blo, bhi int) []match {
+	if ahi-alo < minMatch || bhi-blo < minMatch || (ahi-alo)*(bhi-blo) > maxMatchArea {
+		return blocks
+	}
+	m := longestMatch(a, b, alo, ahi, blo, bhi)
+	if m.n < minMatch {
+		return blocks
+	}
+	blocks = appendMatches(blocks, a, b, alo, m.i, blo, m.j)
+	blocks = append(blocks, m)
+	return appendMatches(blocks, a, b, m.i+m.n, ahi, m.j+m.n, bhi)
+}
+
+// longestMatch returns the longest common run of a[alo:ahi] and b[blo:bhi]; of
+// several, the one that starts earliest in a, then earliest in b.
+func longestMatch(a, b []rune, alo, ahi, blo, bhi int) match {
+	var best match
+	// runs[j+1] is the length of the common run that ends at a[i] and b[j].
+	runs := make([]int, bhi-blo+1)
+	for i := alo; i < ahi; i++ {
+		// Backwards, so that runs[j] still holds the value for a[i-1].
+		for j := bhi - 1; j >= blo; j-- {
+			if a[i] != b[j] {
+				runs[j-blo+1] = 0
+				continue
+			}
+			n := runs[j-blo] + 1
+			runs[j-blo+1] = n
+			start := match{i - n + 1, j - n + 1, n}
+			if n > best.n || (n == best.n && (start.i < best.i || (start.i == best.i && start.j < best.j))) {
+				best = start
+			}
+		}
+	}
+	return best
+}
+
+// similar reports whether the blocks cover enough of the shorter value to show
+// the two values as an edit of one another. Otherwise they are shown as one
+// value replaced by another.
+func similar(blocks []match, a, b []rune) bool {
+	common := 0
+	for _, m := range blocks {
+		common += m.n
+	}
+	return common >= minMatch && common*2 >= min(len(a), len(b))
+}

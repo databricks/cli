@@ -2,14 +2,24 @@ create clusters.test_cluster
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 update clusters.test_cluster
+  autoscale: {max_workers: 4, min_workers: 2} (added)
+  num_workers: 2 (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 update clusters.test_cluster
+  autoscale:
+    max_workers: 4 → 5
+    min_workers: 2 → 3
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 resize clusters.test_cluster
+  autoscale:
+    max_workers: 5 → 6
+    min_workers: 3 → 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 resize clusters.test_cluster
+  autoscale: {max_workers: 6, min_workers: 4} (removed)
+  num_workers: 3 (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

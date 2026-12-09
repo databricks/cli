@@ -58,6 +58,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update clusters.explicit
+  spark_conf['spark.sql.shuffle.partitions']: "8" → "8" (remote: "16")
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
