@@ -53,6 +53,8 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
 
+If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
+
 ## Slice ordering: KeyedSlices
 
 If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.

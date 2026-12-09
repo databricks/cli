@@ -23,7 +23,7 @@ func TestNewRegistersAllSubcommands(t *testing.T) {
 		registered[c.Name()] = true
 	}
 
-	want := []string{"run", "get", "list", "pools", "logs", "cancel", "models", "serve", "convert-to-dabs", "images"}
+	want := []string{"run", "get", "list", "pools", "logs", "cancel", "models", "serve", "convert-to-dabs", "images", "recap2026"}
 	for _, name := range want {
 		assert.True(t, registered[name], "subcommand %q is not registered", name)
 	}
