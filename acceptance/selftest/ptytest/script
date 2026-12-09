@@ -186,6 +186,16 @@ wait "ready"
 wait-exit --timeout 1m
 TAPE
 
+# A wait for text that the program exits without showing fails at the exit and names the status. Without that, the
+# wait would run to its 10s default and fail with the timeout instead. wait-not fails the same way when the text is
+# still shown at the exit.
+trace musterr ptytest -- sh -c 'echo "Error: cannot start"; exit 1' <<'TAPE'
+wait "profile name"
+TAPE
+trace musterr ptytest -- sh -c 'echo "Error: cannot start"; exit 1' <<'TAPE'
+wait-not "Error"
+TAPE
+
 # --stdout sends the program's stdout to the file, so the screen shows only what reaches the terminal. cat prints the file.
 trace ptytest --stdout LOG.stdout -- sh -c 'echo to-file; echo ready >&2; exec cat' <<'TAPE'
 wait "ready"

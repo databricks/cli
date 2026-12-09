@@ -366,7 +366,7 @@ func TestRunWaitHistoryFindsScrolledOffText(t *testing.T) {
 		var sink captureSink
 		err := runTape(t, scrolled(t), &sink, Options{}, script)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "timed out after 50ms")
+		assert.Contains(t, err.Error(), "the program exited (exit code: 0) before the text appeared")
 	})
 
 	t.Run("history", func(t *testing.T) {
@@ -809,7 +809,7 @@ func TestRunFailureAfterExitReportsStatus(t *testing.T) {
 		err := runTape(t, term, sink, Options{}, "wait \"never\" --timeout 1s\n")
 		require.Error(t, err)
 		assert.Equal(t, "exit code: 0\n", out.String())
-		assert.Contains(t, errOut.String(), "--- ptytest FAILED: line 1: wait \"never\" --timeout 1s: timed out after 1s ---\n")
+		assert.Contains(t, errOut.String(), "--- ptytest FAILED: line 1: wait \"never\" --timeout 1s: the program exited (exit code: 0) before the text appeared ---\n")
 	})
 }
 
@@ -1802,7 +1802,7 @@ func TestRunWaitDoesNotPassWhenMatchEndsAfterDeadline(t *testing.T) {
 			return true
 		}
 
-		err := st.until(t.Context(), 40*time.Millisecond, false, slowMatch)
+		err := st.until(t.Context(), 40*time.Millisecond, false, false, slowMatch)
 		require.EqualError(t, err, "timed out after 40ms")
 	})
 }
@@ -1818,7 +1818,7 @@ func TestRunWaitTimeoutCountsTimeBeforeSubscribe(t *testing.T) {
 		term.onScreen = func() { time.Sleep(50 * time.Millisecond) }
 		st := &run{r: &Runner{Term: term}, opts: Options{}.withDefaults()}
 
-		err := st.until(t.Context(), 40*time.Millisecond, false, func(s *termemu.Snapshot) bool {
+		err := st.until(t.Context(), 40*time.Millisecond, false, false, func(s *termemu.Snapshot) bool {
 			return s.Contains("READY")
 		})
 		require.EqualError(t, err, "timed out after 40ms")
@@ -2071,7 +2071,7 @@ func TestRunNoteWriteFailureKeepsDrainError(t *testing.T) {
 }
 
 // The same when the drain is reached through a failure after the exit: the
-// timeout is the failure, the drain's error is attached to it, and the note's
+// wait's failure is the exit, the drain's error is attached to it, and the note's
 // write error is reported beside both.
 func TestRunFailureAfterExitKeepsDrainErrorWhenNoteFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -2083,7 +2083,7 @@ func TestRunFailureAfterExitKeepsDrainErrorWhenNoteFails(t *testing.T) {
 
 		err := runTape(t, term, sink, Options{}, "wait \"never\" --timeout 1s\n")
 		require.Error(t, err)
-		assert.Equal(t, "line 1: wait \"never\" --timeout 1s: timed out after 1s\nwriting raw log: no space left on device\nwrite /dev/stdout: connection refused", err.Error())
+		assert.Equal(t, "line 1: wait \"never\" --timeout 1s: the program exited (exit code: 0) before the text appeared\nwriting raw log: no space left on device\nwrite /dev/stdout: connection refused", err.Error())
 		assert.Equal(t, []string{"exit", "note", "failure"}, sink.calls)
 	})
 }
@@ -2324,4 +2324,42 @@ func withProgress(w frameWatch) frameWatch {
 		}
 	}
 	return w
+}
+
+// A wait for text that the program exits without showing fails at the exit. The
+// timeout is an hour, so a wait that ran to it would show on the fake clock.
+func TestRunWaitFailsAtExitWithoutTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 40, 5)
+		term.emit("Error: cannot start\r\n")
+		term.exit(termemu.ExitStatus{Code: 1})
+		var sink captureSink
+		start := time.Now()
+
+		err := runTape(t, term, &sink, Options{}, "wait \"profile name\" --timeout 1h\n")
+		require.EqualError(t, err, "line 1: wait \"profile name\" --timeout 1h: the program exited (exit code: 1) before the text appeared")
+		assert.Zero(t, time.Since(start))
+	})
+}
+
+// wait-not on a program that exits with the text still shown fails at the exit.
+// The same wait-not passes when the text is gone by the exit.
+func TestRunWaitNotJudgesFinalFrameAtExit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 40, 5)
+		term.emit("busy\r\n")
+		term.exit(termemu.ExitStatus{Code: 0})
+		var sink captureSink
+
+		err := runTape(t, term, &sink, Options{}, "wait-not \"busy\" --timeout 1h\n")
+		require.EqualError(t, err, "line 1: wait-not \"busy\" --timeout 1h: the program exited (exit code: 0) with the text still on the screen")
+	})
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 40, 5)
+		term.emit("busy\r\n\x1b[2J\x1b[Hdone\r\n")
+		term.exit(termemu.ExitStatus{Code: 0})
+		var sink captureSink
+
+		require.NoError(t, runTape(t, term, &sink, Options{}, "wait-not \"busy\" --timeout 1h\n"))
+	})
 }

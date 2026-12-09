@@ -182,7 +182,7 @@ func (st *run) exec(ctx context.Context, o op) error {
 		return st.write(ctx, o)
 	case *waitOp:
 		timeout := orDefault(o.timeout, st.opts.WaitTimeout)
-		return st.until(ctx, timeout, o.m.history, func(s *termemu.Snapshot) bool {
+		return st.until(ctx, timeout, o.m.history, o.negate, func(s *termemu.Snapshot) bool {
 			return o.m.match(s) != o.negate
 		})
 	case *settleOp:
@@ -272,7 +272,11 @@ func (st *run) write(ctx context.Context, o *writeOp) error {
 // frame that is still changing or has a held grapheme: the first frame is no
 // exception, so a text that shows only for a moment, before the program redraws
 // the frame, does not match.
-func (st *run) until(ctx context.Context, timeout time.Duration, history bool, pred func(*termemu.Snapshot) bool) error {
+//
+// A program that exits stops the frames. Once it has exited and its output has
+// been drained, the final frame is judged once, and the wait fails at once if pred
+// rejects it, since no later frame can differ. negate is the wait-not form.
+func (st *run) until(ctx context.Context, timeout time.Duration, history, negate bool, pred func(*termemu.Snapshot) bool) error {
 	// The deadline is taken before the screen is read or subscribed to. Subscribing
 	// waits for the screen's lock, which a feed holds, and that wait is part of the
 	// time the tape allowed.
@@ -282,13 +286,21 @@ func (st *run) until(ctx context.Context, timeout time.Duration, history bool, p
 	defer cancel()
 	wctx, stop := context.WithDeadline(ctx, deadline)
 	defer stop()
+	fctx, endFrames := context.WithCancel(wctx)
+	defer endFrames()
+	exited := st.watchExit(wctx, endFrames)
 	obs := newFrameObserver(st.watch(screen, changed, history))
 	defer obs.stop()
 	for {
-		frame, err := obs.next(wctx, nil)
+		frame, err := obs.next(fctx, nil)
 		if err != nil {
 			if errors.Is(err, errNoFrame) {
 				return err
+			}
+			select {
+			case status := <-exited:
+				return finalFrameWait(screen, history, status, negate, pred)
+			default:
 			}
 			return waitEnded(ctx, timeout)
 		}
@@ -301,6 +313,44 @@ func (st *run) until(ctx context.Context, timeout time.Duration, history bool, p
 			return nil
 		}
 	}
+}
+
+// watchExit reports the program's status on the returned channel once it has
+// exited and its output has been drained, then calls endFrames. Only the exit
+// stops the frames this way. A wait that ends first, or a drain that the deadline
+// cuts short, sends nothing.
+func (st *run) watchExit(ctx context.Context, endFrames context.CancelFunc) <-chan termemu.ExitStatus {
+	exited := make(chan termemu.ExitStatus, 1)
+	go func() {
+		status, err := st.r.Term.Wait(ctx)
+		if err != nil || status.Killed {
+			return
+		}
+		if st.r.Term.Drain(ctx) != nil && ctx.Err() != nil {
+			return
+		}
+		exited <- status
+		endFrames()
+	}()
+	return exited
+}
+
+// finalFrameWait judges the screen after the program exited and its output was
+// drained. The screen does not change from here on, so a frame that pred rejects
+// is the last one, and the wait fails with the exit status instead of its timeout.
+func finalFrameWait(screen *termemu.Screen, history bool, status termemu.ExitStatus, negate bool, pred func(*termemu.Snapshot) bool) error {
+	observe := screen.Observe
+	if history {
+		observe = screen.ObserveWithScrollback
+	}
+	snap, _ := observe()
+	if pred(snap) {
+		return nil
+	}
+	if negate {
+		return fmt.Errorf("the program exited (%s) with the text still on the screen", status)
+	}
+	return fmt.Errorf("the program exited (%s) before the text appeared", status)
 }
 
 // deadlineErr returns why ctx is done: its error once it has been canceled, and

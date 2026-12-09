@@ -211,6 +211,24 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
+>>> musterr ptytest -- sh -c echo "Error: cannot start"; exit 1
+exit code: 1
+--- ptytest FAILED: line 1: wait "profile name": the program exited (exit code: 1) before the text appeared ---
+--- screen at failure ---
+Error: cannot start
+--- end screen at failure ---
+--- raw tail (escaped, last 21 bytes) ---
+"Error: cannot start\r"
+
+>>> musterr ptytest -- sh -c echo "Error: cannot start"; exit 1
+exit code: 1
+--- ptytest FAILED: line 1: wait-not "Error": the program exited (exit code: 1) with the text still on the screen ---
+--- screen at failure ---
+Error: cannot start
+--- end screen at failure ---
+--- raw tail (escaped, last 21 bytes) ---
+"Error: cannot start\r"
+
 >>> ptytest --stdout LOG.stdout -- sh -c echo to-file; echo ready >&2; exec cat
 --- snapshot: stdout (120x40) ---
 ready
