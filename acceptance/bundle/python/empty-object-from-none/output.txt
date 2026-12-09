@@ -1,8 +1,8 @@
 
 === Every argument is None, as with RUN_AS_SP and PAUSE_STATUS unset
-{"job_run_as":{},"job_run_as_dict":{},"yaml_job":{"service_principal_name":"sp-123"},"pipeline_run_as":{},"job_continuous":{"pause_status":"UNPAUSED"},"job_trigger":{"pause_status":"UNPAUSED"}}
+{"job_run_as":{"service_principal_name":"sp-123"},"job_run_as_dict":{"service_principal_name":"sp-123"},"yaml_job":{"service_principal_name":"sp-123"},"pipeline_run_as":{"service_principal_name":"sp-123"},"job_continuous":null,"job_trigger":null}
 
-=== A mutator that sets continuous=None clears it: Go fills pause_status before apply_mutators runs
+=== A mutator that sets continuous=None clears it
 null
 
 === Deploy with the previous wheel: every resource gets the bundle's run_as, nothing is continuous
@@ -14,20 +14,6 @@ null
 {"name":"pipeline_run_as","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
 
 === Same code with the current wheel: plan
-{"key":"resources.jobs.job_continuous","action":"update","changes":{"continuous":{"action":"update","new":{"pause_status":"UNPAUSED"}}}}
-{"key":"resources.jobs.job_run_as","action":"update","changes":{"run_as.service_principal_name":{"action":"update","old":"sp-123","remote":"sp-123"}}}
-{"key":"resources.jobs.job_run_as_dict","action":"update","changes":{"run_as.service_principal_name":{"action":"update","old":"sp-123","remote":"sp-123"}}}
-{"key":"resources.jobs.job_trigger","action":"update","changes":{"trigger":{"action":"update","new":{"pause_status":"UNPAUSED"}}}}
-{"key":"resources.pipelines.pipeline_run_as","action":"update","changes":{"run_as.service_principal_name":{"action":"update","old":"sp-123","remote":"sp-123"}}}
 
 === Same code with the current wheel: deploy
-Error: cannot update resources.jobs.job_run_as: updating id=[ID]: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
-Error: cannot update resources.jobs.job_run_as_dict: updating id=[ID]: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
-Error: cannot update resources.jobs.job_trigger: updating id=[ID]: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
-Error: cannot update resources.pipelines.pipeline_run_as: updating id=[ID]: run_as object must have user_name, service_principal_name or group_name fields filled. (400 INVALID_PARAMETER_VALUE)
-Updated jobs.job_continuous
-{"name":"job_continuous","run_as":{"service_principal_name":"sp-123"},"continuous":{"pause_status":"UNPAUSED"},"trigger":null}
-{"name":"job_run_as","run_as":{},"continuous":null,"trigger":null}
-{"name":"job_run_as_dict","run_as":{},"continuous":null,"trigger":null}
-{"name":"job_trigger","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":{"pause_status":"UNPAUSED"}}
-{"name":"pipeline_run_as","run_as":{},"continuous":null,"trigger":null}
+Resources: 0 created, 0 changed, 0 deleted, 6 unchanged
