@@ -2,7 +2,6 @@ package permissions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,20 +10,25 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/bundle/direct"
-	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
 
-type workspaceRootPermissions struct{}
+type workspaceRootPermissions struct {
+	declared []resources.Permission
+	provided bool
+}
 
 func ApplyWorkspaceRootPermissions() bundle.Mutator {
 	return &workspaceRootPermissions{}
+}
+
+// ApplyWorkspaceRootPermissionsWith applies the supplied resolved permissions.
+func ApplyWorkspaceRootPermissionsWith(declared []resources.Permission) bundle.Mutator {
+	return &workspaceRootPermissions{declared: declared, provided: true}
 }
 
 func (*workspaceRootPermissions) Name() string {
@@ -32,7 +36,7 @@ func (*workspaceRootPermissions) Name() string {
 }
 
 // Apply implements bundle.Mutator.
-func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	workspace := b.Config.Workspace
 	if b.IsImmutableFolder() {
 		// For immutable bundles, file_path and artifact_path point into content-addressed
@@ -44,37 +48,22 @@ func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) di
 		workspace.ArtifactPath = ""
 	}
 
-	ready, _ := PartitionDeferredPrincipalPermissions(b.Config.Permissions)
-	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, ready)
+	declared := b.Config.Permissions
+	if m.provided {
+		declared = m.declared
+	}
+	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	recordPermissionMetrics(b, stateFolderPermissions)
+	recordPermissionMetrics(b, stateFolderPermissions, declared)
 	return nil
 }
 
-// ApplyDeferredPrincipalPermissions grants folder access after the principals are in state.
-func ApplyDeferredPrincipalPermissions(ctx context.Context, b *bundle.Bundle, data dstate.Database) error {
-	_, deferred := PartitionDeferredPrincipalPermissions(b.Config.Permissions)
-	if len(deferred) == 0 {
-		return nil
-	}
-	var deployment direct.DeploymentBundle
-	deployment.StateDB.OpenWithData("post-apply", data)
-	var cfg config.Root
-	if err := cfg.Mutate(func(dyn.Value) (dyn.Value, error) { return b.Config.Value(), nil }); err != nil {
-		return err
-	}
-	if err := deployment.ResolveConfigAgainstState(&cfg, dyn.MustPathFromString("permissions")); err != nil {
-		return err
-	}
-	for _, p := range cfg.Permissions {
-		if isBundlePrincipalApplicationID(p.ServicePrincipalName) || p.ServicePrincipalName == "" && p.UserName == "" && p.GroupName == "" {
-			return errors.New("cannot resolve a service principal in top-level permissions from state")
-		}
-	}
-	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, cfg.Permissions)
+// SetWorkspaceRootPermissions applies a resolved ACL after deployment.
+func SetWorkspaceRootPermissions(ctx context.Context, b *bundle.Bundle, declared []resources.Permission) error {
+	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, declared)
 	return err
 }
 
@@ -184,7 +173,7 @@ func GetWorkspaceObjectPermissionLevel(bundlePermission string) (workspace.Works
 // Alongside the single auto-migration verdict it emits an independent boolean breakdown
 // (state folder location, whether a permissions section is set, and which principal
 // types have undeclared write access) so the population can be sliced directly.
-func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermissions) {
+func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermissions, declared []resources.Permission) {
 	statePath := b.Config.Workspace.StatePath
 	deployer := deployingUserName(b)
 
@@ -206,7 +195,7 @@ func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPe
 	// no undeclared writers (the migration mirrors the folder's ACLs).
 	var undeclared []resources.Permission
 	if stateFolderPerms != nil {
-		undeclared = stateFolderPerms.UndeclaredWriters(b.Config.Permissions)
+		undeclared = stateFolderPerms.UndeclaredWriters(declared)
 	}
 	self, otherUser, servicePrincipal, group := undeclaredWriterTypes(undeclared, deployer)
 	b.Telemetry.DMSUndeclaredDeployingUser = new(self)

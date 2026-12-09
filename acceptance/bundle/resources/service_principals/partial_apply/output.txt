@@ -1,0 +1,104 @@
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-partial-principal-permission" path: /Workspace/Users/[USERNAME]/.bundle/test-partial-principal-permission/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-partial-principal-permission/default/files...
+Created service_principals.sp1
+Error: cannot create resources.jobs.failing_job: job rejected (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: job rejected
+
+Error: cannot create resources.jobs.failing_job.permissions: dependency failed: resources.jobs.failing_job
+
+Files: 1 uploaded, 0 deleted
+
+=== The principal retains folder access despite the failed job
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
+=== A failed redeploy keeps the existing grant
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-partial-principal-permission/default/files...
+Error: cannot create resources.jobs.failing_job: job rejected (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: job rejected
+
+Error: cannot create resources.jobs.failing_job.permissions: dependency failed: resources.jobs.failing_job
+
+Files: 0 uploaded, 0 deleted
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
+=== A failed grant is reported alongside the failed job
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-partial-principal-permission" path: /Workspace/Users/[USERNAME]/.bundle/test-partial-principal-permission/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-partial-principal-permission/default/files...
+Created service_principals.sp1
+Error: cannot create resources.jobs.failing_job: job rejected (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: job rejected
+
+Error: cannot create resources.jobs.failing_job.permissions: dependency failed: resources.jobs.failing_job
+
+Error: granting top-level permissions to service principals created by this deploy: Fault injected by test. (400 PERMISSION_DENIED)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/directories/[NEW_DIR_ID]
+HTTP Status: 400 Bad Request
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted

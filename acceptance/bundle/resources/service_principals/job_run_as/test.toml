@@ -2,5 +2,6 @@ Cloud = true
 
 Ignore = [
     "databricks.yml",
+    "jobs.yml",
     ".databricks",
 ]

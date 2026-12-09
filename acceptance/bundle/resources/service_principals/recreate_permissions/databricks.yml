@@ -1,0 +1,14 @@
+bundle:
+  name: test-principal-permission-recreate
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-principal
+      application_id: 11111111-1111-1111-1111-111111111111

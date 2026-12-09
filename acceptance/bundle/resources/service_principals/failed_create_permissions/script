@@ -1,0 +1,7 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace musterr $CLI bundle deploy

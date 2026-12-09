@@ -7,7 +7,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -242,21 +241,6 @@ func mockBundle(permissions []resources.Permission) *bundle.Bundle {
 	}
 }
 
-func TestPartitionDeferredPrincipalPermissions(t *testing.T) {
-	ready := []resources.Permission{
-		{UserName: "user@example.test", Level: "CAN_MANAGE"},
-		{ServicePrincipalName: "existing-id", Level: "CAN_VIEW"},
-		{ServicePrincipalName: "prefix-${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"},
-	}
-	deferred := []resources.Permission{
-		{ServicePrincipalName: "${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"},
-		{ServicePrincipalName: "${resources.service_principals.sp2.application_id}", Level: "CAN_MANAGE"},
-	}
-	actualReady, actualDeferred := permissions.PartitionDeferredPrincipalPermissions(append(append([]resources.Permission{}, ready...), deferred...))
-	require.Equal(t, ready, actualReady)
-	require.Equal(t, deferred, actualDeferred)
-}
-
 func TestImmutablePrincipalPermissionError(t *testing.T) {
 	deployment := mockBundle([]resources.Permission{
 		{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
@@ -280,17 +264,4 @@ func TestImmutablePrincipalPermissionError(t *testing.T) {
 	require.Equal(t, diag.Error, diags[0].Severity)
 	require.Equal(t, "top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled", diags[0].Summary)
 	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
-}
-
-func TestDeferredPrincipalPermissionsWithoutReferences(t *testing.T) {
-	deployment := mockBundle([]resources.Permission{{UserName: "user@example.test", Level: "CAN_MANAGE"}})
-	require.NoError(t, permissions.ApplyDeferredPrincipalPermissions(t.Context(), deployment, dstate.Database{}))
-}
-
-func TestDeferredPrincipalPermissionsRequireState(t *testing.T) {
-	deployment := mockBundle([]resources.Permission{{ServicePrincipalName: "${resources.service_principals.sp1.application_id}", Level: "CAN_VIEW"}})
-	err := deployment.Config.Mutate(func(v dyn.Value) (dyn.Value, error) { return v, nil })
-	require.NoError(t, err)
-	err = permissions.ApplyDeferredPrincipalPermissions(t.Context(), deployment, dstate.Database{})
-	require.ErrorContains(t, err, "cannot resolve a service principal")
 }

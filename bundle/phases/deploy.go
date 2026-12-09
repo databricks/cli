@@ -9,12 +9,14 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/lock"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -59,7 +61,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
-func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, ready []resources.Permission, previous map[string]string) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
@@ -74,12 +76,34 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
+	if err == nil && len(previous) > 0 {
+		var resolved []resources.Permission
+		for _, p := range b.Config.Permissions {
+			oldID, isReference := previous[p.ServicePrincipalName]
+			if !isReference {
+				resolved = append(resolved, p)
+				continue
+			}
+			current, missing := direct.ResolveServicePrincipalPermissionsFromData(data, []resources.Permission{p})
+			if len(missing) == 0 {
+				resolved = append(resolved, current...)
+				continue
+			}
+			// Keep previously granted access if a recreation fails before producing new state.
+			if oldID != "" {
+				p.ServicePrincipalName = oldID
+				resolved = append(resolved, p)
+			}
+			path, _ := resources.ServicePrincipalApplicationIDReference(missing[0].ServicePrincipalName)
+			logdiag.LogError(ctx, fmt.Errorf("granting top-level permissions to service principals created by this deploy: cannot resolve resources.service_principals.%s from state", path[2].Key()))
+		}
+		if !slices.Equal(ready, resolved) {
+			if grantErr := permissions.SetWorkspaceRootPermissions(ctx, b, resolved); grantErr != nil {
+				logdiag.LogError(ctx, fmt.Errorf("granting top-level permissions to service principals created by this deploy: %w", grantErr))
+			}
+		}
 	}
-
-	if err := permissions.ApplyDeferredPrincipalPermissions(ctx, b, data); err != nil {
-		logdiag.LogError(ctx, err)
+	if logdiag.HasError(ctx) {
 		return
 	}
 
@@ -229,11 +253,24 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}()
 
+	bundle.ApplySeqContext(ctx, b, deploy.StateUpdate(), deploy.StatePush())
+	if logdiag.HasError(ctx) {
+		return
+	}
+	ready, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+	previous := make(map[string]string)
+	for _, p := range b.Config.Permissions {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName); ok {
+			resolved, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions([]resources.Permission{p})
+			previous[p.ServicePrincipalName] = ""
+			if len(resolved) > 0 {
+				previous[p.ServicePrincipalName] = resolved[0].ServicePrincipalName
+			}
+		}
+	}
 	bundle.ApplySeqContext(
 		ctx, b,
-		deploy.StateUpdate(),
-		deploy.StatePush(),
-		permissions.ApplyWorkspaceRootPermissions(),
+		permissions.ApplyWorkspaceRootPermissionsWith(ready),
 		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)
@@ -338,7 +375,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	deployCore(ctx, b, plan)
+	deployCore(ctx, b, plan, ready, previous)
 
 	if logdiag.HasError(ctx) {
 		return

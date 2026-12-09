@@ -2,35 +2,51 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
-    rm -f "$OUT_REQUESTS"
+    rm -f "$OUT_REQUESTS" "${OUT_REQUESTS}.jobs"
 }
 trap cleanup EXIT
 
-title "Deploy the principal and the jobs that run as it"
+title "Deploy the principal and defer its folder grant"
 trace $CLI bundle deploy
-
-# The two job creates run concurrently, so their arrival order is not recorded. print_requests.py
-# would print the job bodies in that order, so the order check reads only the paths, with jq.
-title "The service principal is created before the jobs"
-trace jq -r 'select(.method != "GET" and ((.path | endswith("/scim/v2/ServicePrincipals")) or (.path | endswith("/jobs/create")))) | .path' "$OUT_REQUESTS" | head -1
-
-# Both jobs name the generated application ID; the job create requests are not ordered between themselves.
 SP_ID=$(read_id.py sp1)
 APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
-
 DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
 add_repl "$DIR_ID" DIR_ID
-title "Folder access is granted after the principal is created"
 trace print_requests.py --keep //permissions/directories
-title "Both jobs send the application ID of the principal as run_as"
-trace jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | .body.run_as.service_principal_name' "$OUT_REQUESTS" | sort
 
-title "The job tag resolves to the principal's ID"
+title "Grant the deploying user the Service Principal User role"
+trace $CLI permissions update servicePrincipals "$APP_ID" --json "{\"access_control_list\":[{\"user_name\":\"$CURRENT_USER_NAME\",\"permission_level\":\"CAN_USE\"}]}" >/dev/null
+trace print_requests.py --keep //permissions/servicePrincipals
+
+# Job creation can follow role propagation, so record only the final attempt's folder ACL.
+envsubst < jobs.yml.tmpl > jobs.yml
+printf '\ninclude:\n  - jobs.yml\n' >> databricks.yml
+rm -f "$OUT_REQUESTS" "${OUT_REQUESTS}.jobs"
+: > "${OUT_REQUESTS}.jobs"
+title "Deploy the jobs that run as the principal"
+trace RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry bash ./deploy_with_retry.sh
+
+cat "$OUT_REQUESTS" >> "${OUT_REQUESTS}.jobs"
+if [ -z "$CLOUD_ENV" ]; then
+    test "$(jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | .path' "${OUT_REQUESTS}.jobs" | wc -l)" -eq 2
+fi
+title "Redeploy keeps the principal in the folder ACL"
+trace print_requests.py --keep //permissions/directories
+
+title "Both jobs send the principal application ID as run_as"
+trace jq -r 'select(.method == "POST" and (.path | endswith("/jobs/create"))) | [.body.name, .body.run_as.service_principal_name] | @tsv' "${OUT_REQUESTS}.jobs" | sort -u
+
+# Both jobs must exist even if an earlier attempt partially succeeded.
+read_id.py job_top_level_run_as >/dev/null
 JOB_ID=$(read_id.py job_own_run_as)
+title "The job tag resolves to the principal ID"
 trace $CLI jobs get "$JOB_ID" | jq -r .settings.tags.service_principal_id
 
 trace $CLI bundle plan
+
+title "Validate the deployed folder permissions"
+trace $CLI bundle validate
 
 title "Destroy the resources"
 trace $CLI bundle destroy --auto-approve

@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
 )
@@ -123,18 +122,13 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 	}}
 }
 
-func isBundlePrincipalApplicationID(value string) bool {
-	path, ok := dynvar.PureReferenceToPath(value)
-	return ok && len(path) == 4 && path[0].Key() == "resources" && path[1].Key() == "service_principals" && path[3].Key() == "application_id"
-}
-
 func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 	if !b.IsImmutableFolder() {
 		return nil
 	}
 	var diags diag.Diagnostics
 	for i, permission := range b.Config.Permissions {
-		if isBundlePrincipalApplicationID(permission.ServicePrincipalName) {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName); ok {
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   "top-level permissions cannot reference a service principal created by the same bundle when immutable sync is enabled",
@@ -143,18 +137,6 @@ func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics 
 		}
 	}
 	return diags
-}
-
-// PartitionDeferredPrincipalPermissions leaves unresolved bundle principal references for post-apply.
-func PartitionDeferredPrincipalPermissions(permissions []resources.Permission) (ready, deferred []resources.Permission) {
-	for _, p := range permissions {
-		if isBundlePrincipalApplicationID(p.ServicePrincipalName) {
-			deferred = append(deferred, p)
-		} else {
-			ready = append(ready, p)
-		}
-	}
-	return ready, deferred
 }
 
 // analyzeBundlePermissions analyzes the top-level permissions of the bundle.

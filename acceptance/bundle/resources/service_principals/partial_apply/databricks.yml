@@ -1,0 +1,22 @@
+bundle:
+  name: test-partial-principal-permission
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-partial-principal
+  jobs:
+    failing_job:
+      name: test-failing-job
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook

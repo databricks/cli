@@ -1,0 +1,4 @@
+[[Server]]
+Pattern = "POST /api/2.0/preview/scim/v2/ServicePrincipals"
+Response.StatusCode = 400
+Response.Body = '{"error_code":"INVALID_PARAMETER_VALUE","message":"principal rejected"}'

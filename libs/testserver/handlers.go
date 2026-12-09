@@ -1735,6 +1735,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Generic permissions endpoints
+	server.Handle("PATCH", "/api/2.0/permissions/servicePrincipals/{object_id}", func(req Request) any {
+		req.Vars["object_type"] = "servicePrincipals"
+		return req.Workspace.SetPermissions(req)
+	})
+
 	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
 		return req.Workspace.GetPermissions(req)
 	})

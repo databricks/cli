@@ -323,6 +323,20 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	if opts.Validate {
+		// Folder ACL validation needs persisted IDs for bundle-created principals.
+		_, pending := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+		if len(pending) > 0 && !shouldReadState {
+			desc := statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(true))
+			if logdiag.HasError(ctx) {
+				return b, desc, root.ErrAlreadyPrinted
+			}
+			if desc.Engine.IsDirect() {
+				if err := OpenDirectStateForRead(ctx, b, desc); err != nil {
+					logdiag.LogError(ctx, err)
+					return b, desc, root.ErrAlreadyPrinted
+				}
+			}
+		}
 		validate.Validate(ctx, b)
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted

@@ -1,23 +1,12 @@
 
-=== Deploy the principal and the jobs that run as it
+=== Deploy the principal and defer its folder grant
 
 >>> [CLI] bundle deploy
 Bundle "test-service-principal-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default/files...
-Created jobs.job_own_run_as
-Created jobs.job_own_run_as.permissions
-Created jobs.job_top_level_run_as
-Created jobs.job_top_level_run_as.permissions
 Created service_principals.sp1
-Files: 3 uploaded, 0 deleted
-Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
-
-=== The service principal is created before the jobs
-
->>> jq -r select(.method != "GET" and ((.path | endswith("/scim/v2/ServicePrincipals")) or (.path | endswith("/jobs/create")))) | .path [OUTPUT_DIR]/out.requests.txt
-/api/2.0/preview/scim/v2/ServicePrincipals
-
-=== Folder access is granted after the principal is created
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --keep //permissions/directories
 {
@@ -49,19 +38,72 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== Both jobs send the application ID of the principal as run_as
+=== Grant the deploying user the Service Principal User role
 
->>> jq -r select(.method == "POST" and (.path | endswith("/jobs/create"))) | .body.run_as.service_principal_name [OUTPUT_DIR]/out.requests.txt
-[APP_ID]
-[APP_ID]
+>>> [CLI] permissions update servicePrincipals [APP_ID] --json {"access_control_list":[{"user_name":"[USERNAME]","permission_level":"CAN_USE"}]}
 
-=== The job tag resolves to the principal's ID
+>>> print_requests.py --keep //permissions/servicePrincipals
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/servicePrincipals/[APP_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_USE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+=== Deploy the jobs that run as the principal
+
+>>> RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry bash ./deploy_with_retry.sh
+
+=== Redeploy keeps the principal in the folder ACL
+
+>>> print_requests.py --keep //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
+=== Both jobs send the principal application ID as run_as
+
+>>> jq -r select(.method == "POST" and (.path | endswith("/jobs/create"))) | [.body.name, .body.run_as.service_principal_name] | @tsv [OUTPUT_DIR]/out.requests.txt.jobs
+job-own-run-as-[UNIQUE_NAME]	[APP_ID]
+job-top-level-run-as-[UNIQUE_NAME]	[APP_ID]
+
+=== The job tag resolves to the principal ID
 
 >>> [CLI] jobs get [JOB_OWN_RUN_AS_ID]
 [SP1_ID]
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== Validate the deployed folder permissions
+
+>>> [CLI] bundle validate
+Name: test-service-principal-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+
+Validation OK!
 
 === Destroy the resources
 

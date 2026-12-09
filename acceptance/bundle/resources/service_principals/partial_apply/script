@@ -1,0 +1,28 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace musterr $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
+DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$DIR_ID" DIR_ID
+
+title "The principal retains folder access despite the failed job"
+trace print_requests.py //permissions/directories
+
+title "A failed redeploy keeps the existing grant"
+rm -f "$OUT_REQUESTS"
+trace musterr $CLI bundle deploy
+trace print_requests.py //permissions/directories
+
+$CLI bundle destroy --auto-approve >/dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+fault.py "PUT /api/2.0/permissions/directories/*" 400 1 1 PERMISSION_DENIED
+title "A failed grant is reported alongside the failed job"
+trace musterr $CLI bundle deploy
+NEW_DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$NEW_DIR_ID" NEW_DIR_ID

@@ -3578,7 +3578,7 @@
                         "$ref": "#/$defs/bool"
                       },
                       "application_id": {
-                        "description": "The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal.",
+                        "description": "The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. To use a bundle-created principal in `run_as`, the deploying identity must have the Service Principal User role on it.",
                         "$ref": "#/$defs/string"
                       },
                       "display_name": {

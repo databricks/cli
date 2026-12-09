@@ -1,0 +1,14 @@
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-principal-permission-failure" path: /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-failure/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-failure/default/files...
+Error: cannot create resources.service_principals.sp1: principal rejected (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/preview/scim/v2/ServicePrincipals
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: principal rejected
+
+Error: granting top-level permissions to service principals created by this deploy: cannot resolve resources.service_principals.sp1 from state
+
+Files: 1 uploaded, 0 deleted

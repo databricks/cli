@@ -14,30 +14,3 @@ resources:
   service_principals:
     sp1:
       display_name: test-sp-$UNIQUE_NAME
-
-  jobs:
-    job_top_level_run_as:
-      name: job-top-level-run-as-$UNIQUE_NAME
-      tasks:
-        - task_key: t1
-          new_cluster:
-            num_workers: 1
-            spark_version: $DEFAULT_SPARK_VERSION
-            node_type_id: $NODE_TYPE_ID
-          spark_python_task:
-            python_file: ./hello.py
-
-    job_own_run_as:
-      name: job-own-run-as-$UNIQUE_NAME
-      tags:
-        service_principal_id: ${resources.service_principals.sp1.id}
-      run_as:
-        service_principal_name: ${resources.service_principals.sp1.application_id}
-      tasks:
-        - task_key: t1
-          new_cluster:
-            num_workers: 1
-            spark_version: $DEFAULT_SPARK_VERSION
-            node_type_id: $NODE_TYPE_ID
-          spark_python_task:
-            python_file: ./hello.py

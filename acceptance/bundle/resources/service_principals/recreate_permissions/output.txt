@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-principal-permission-recreate" path: /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-recreate/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-recreate/default/files...
+Created service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> update_file.py databricks.yml [UUID][0] [UUID][1]
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-recreate/default/files...
+
+This action will result in the deletion or recreation of the following service principals.
+A service principal removed from the workspace stops authenticating, and every job, pipeline or
+other resource that runs as it fails. A recreated service principal also loses the group
+memberships, roles and entitlements given to it outside the bundle, and gets a new application ID:
+  recreate resources.service_principals.sp1
+Recreated service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+=== The folder ACL follows the recreated principal's application ID
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[UUID][0]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[UUID][1]"
+      }
+    ]
+  }
+}
