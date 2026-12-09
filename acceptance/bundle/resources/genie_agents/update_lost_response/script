@@ -1,15 +1,19 @@
 unset MSYS_NO_PATHCONV
 
 cleanup() {
-    local sdk_log_status=0
+    local original_status=$?
+    local cleanup_status=0
     for STATUS in 504 503; do
         if [ -f "LOG.sdk-$STATUS.json" ]; then
-            print_sdk_logs.py < "LOG.sdk-$STATUS.json" > "LOG.http-$STATUS.json" || sdk_log_status=$?
+            python3 "$TESTDIR/../../print_sdk_logs.py" < "LOG.sdk-$STATUS.json" > "LOG.http-$STATUS.json" || cleanup_status=$?
         fi
     done
-    trace $CLI bundle destroy --auto-approve
-    rm -f "$OUT_REQUESTS"
-    return "$sdk_log_status"
+    trace $CLI bundle destroy --auto-approve || cleanup_status=$?
+    rm -f "$OUT_REQUESTS" || cleanup_status=$?
+    if [ "$original_status" -ne 0 ]; then
+        return "$original_status"
+    fi
+    return "$cleanup_status"
 }
 trap cleanup EXIT
 

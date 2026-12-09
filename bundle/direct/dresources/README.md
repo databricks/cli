@@ -95,6 +95,13 @@ only the definition, not metadata. Recovery of a metadata-only update may keep t
 same token, but still requires the complete requested metadata and definition to
 match the read response.
 
+For Genie Agents, these token checks protect definition changes, not concurrent
+metadata changes. The [public SDK contract](https://github.com/databricks/databricks-sdk-go/blob/6722610c53c3cc468576134e4396df06584f1be9/service/genieagents/model.go#L734-L737)
+also permits metadata to have been applied when an update returns `ABORTED`.
+Failure therefore does not imply that remote metadata is unchanged. If recovery
+cannot establish complete equality, inspect the remote resource and create a
+fresh plan; do not retry automatically with a newly fetched token.
+
 ## Update mask
 
 When implementing DoUpdate, use a **static list** of updatable API field names or `*` if the API supports it.

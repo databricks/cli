@@ -68,7 +68,7 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 			}
 			if err != nil {
 				kind := strings.ReplaceAll(group.Description.SingularName, "_", " ")
-				diagnostic := diag.Errorf("failed to get %s %q", kind, name)
+				diagnostic := diag.Errorf("failed to read etag for %s %q", kind, name)
 				diagnostic[0].Detail = err.Error()
 				diagnostic[0].Paths = []*structpath.PathNode{path}
 				diagnostic[0].Locations = b.Config.GetLocationsOf(path)

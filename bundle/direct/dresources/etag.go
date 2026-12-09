@@ -20,16 +20,19 @@ func RemoteEtag(remoteState any) (string, error) {
 		return "", fmt.Errorf("could not read etag from remote state: %w", err)
 	}
 	etag, ok := value.(string)
-	if !ok || etag == "" {
-		return "", fmt.Errorf("remote state etag must be a non-empty string, got %T", value)
+	if !ok && value != nil {
+		return "", fmt.Errorf("remote state etag must be a string, got %T", value)
+	}
+	if etag == "" {
+		return "", errors.New("remote state etag is missing or empty")
 	}
 	return etag, nil
 }
 
 // recoverEtagWrite checks ambiguous write failures with one initial read and at
 // most retry.MaxRetries additional reads. It adopts remote state only when its
-// etag is nonempty and matches confirms the full intended writable payload.
-// Unmatched payloads are re-read only while they retain originalEtag. Read or
+// etag is nonempty and the matches predicate confirms the full intended writable
+// payload. Unmatched payloads are re-read only while they retain originalEtag. Read or
 // token errors, a changed unmatched token, exhaustion, or cancellation stop
 // recovery. It never retries a write with a fresh token.
 func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr error, read func(context.Context) (T, error), matches func(T) bool) (T, bool) {

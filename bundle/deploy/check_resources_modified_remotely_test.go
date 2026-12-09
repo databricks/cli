@@ -37,6 +37,7 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 			getError     error
 			wantSeverity diag.Severity
 			wantSummary  string
+			wantDetail   string
 		}{
 			{
 				name:       "unchanged",
@@ -85,7 +86,8 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				baseline:     "v1",
 				getError:     errors.New("failure"),
 				wantSeverity: diag.Error,
-				wantSummary:  "failed to get",
+				wantSummary:  "failed to read etag for",
+				wantDetail:   "failure",
 			},
 			{
 				name:         "get failure during plan",
@@ -93,13 +95,23 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				isPlan:       true,
 				getError:     errors.New("failure"),
 				wantSeverity: diag.Error,
-				wantSummary:  "failed to get",
+				wantSummary:  "failed to read etag for",
+				wantDetail:   "failure",
 			},
 			{
 				name:         "remote omits etag",
 				baseline:     "v1",
 				wantSeverity: diag.Error,
-				wantSummary:  "failed to get",
+				wantSummary:  "failed to read etag for",
+				wantDetail:   "remote state etag is missing or empty",
+			},
+			{
+				name:         "remote omits etag during plan",
+				baseline:     "v1",
+				isPlan:       true,
+				wantSeverity: diag.Error,
+				wantSummary:  "failed to read etag for",
+				wantDetail:   "remote state etag is missing or empty",
 			},
 		} {
 			t.Run(resourceType+"/"+testCase.name, func(t *testing.T) {
@@ -143,6 +155,9 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 					require.Len(t, diagnostics, 1)
 					assert.Contains(t, diagnostics[0].Summary, testCase.wantSummary)
 					assert.Contains(t, diagnostics[0].Summary, kind+` "resource"`)
+					if testCase.wantDetail != "" {
+						assert.Equal(t, testCase.wantDetail, diagnostics[0].Detail)
+					}
 					if testCase.wantSummary == "has been modified remotely" {
 						assert.Equal(t, kind+` "resource" has been modified remotely`, diagnostics[0].Summary)
 						assert.Contains(t, diagnostics[0].Detail, "These modifications are untracked and will be overwritten on deploy.")

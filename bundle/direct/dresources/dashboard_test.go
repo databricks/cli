@@ -55,7 +55,7 @@ func TestDashboardDoReadEtag(t *testing.T) {
 		{
 			name:      "missing etag fails closed",
 			remote:    &dashboards.Dashboard{LifecycleState: dashboards.LifecycleStateActive},
-			wantError: "remote state etag must be a non-empty string",
+			wantError: "remote state etag is missing or empty",
 		},
 		{
 			name:    "missing dashboard error is preserved",

@@ -63,12 +63,12 @@ func TestEtagUpdateError(test *testing.T) {
 	}
 }
 
-func TestRemoteEtag(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		state any
-		want  string
-		fail  bool
+func TestRemoteEtag(test *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		state     any
+		want      string
+		wantError string
 	}{
 		{
 			name:  "typed remote state",
@@ -81,38 +81,59 @@ func TestRemoteEtag(t *testing.T) {
 			want:  "etag-2",
 		},
 		{
-			name:  "missing",
-			state: map[string]any{},
-			fail:  true,
+			name:      "missing",
+			state:     map[string]any{},
+			wantError: "could not read etag from remote state",
 		},
 		{
-			name: "nil",
-			fail: true,
+			name:      "nil",
+			wantError: "could not read etag from remote state",
 		},
 		{
-			name:  "typed nil",
-			state: (*resources.GenieAgentConfig)(nil),
-			fail:  true,
+			name:      "typed nil",
+			state:     (*resources.GenieAgentConfig)(nil),
+			wantError: "could not read etag from remote state",
 		},
 		{
-			name:  "empty",
-			state: map[string]any{"etag": ""},
-			fail:  true,
+			name:      "typed state omits etag",
+			state:     &resources.GenieAgentConfig{},
+			wantError: "remote state etag is missing or empty",
 		},
 		{
-			name:  "wrong type",
-			state: map[string]any{"etag": 42.0},
-			fail:  true,
+			name:      "null etag",
+			state:     map[string]any{"etag": nil},
+			wantError: "remote state etag is missing or empty",
+		},
+		{
+			name:      "empty",
+			state:     map[string]any{"etag": ""},
+			wantError: "remote state etag is missing or empty",
+		},
+		{
+			name:      "number",
+			state:     map[string]any{"etag": 42.0},
+			wantError: "remote state etag must be a string, got float64",
+		},
+		{
+			name:      "boolean",
+			state:     map[string]any{"etag": true},
+			wantError: "remote state etag must be a string, got bool",
+		},
+		{
+			name:      "object",
+			state:     map[string]any{"etag": map[string]any{}},
+			wantError: "remote state etag must be a string, got map[string]interface {}",
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := RemoteEtag(tc.state)
-			if tc.fail {
-				require.Error(t, err)
+		test.Run(testCase.name, func(test *testing.T) {
+			got, err := RemoteEtag(testCase.state)
+			if testCase.wantError != "" {
+				require.ErrorContains(test, err, testCase.wantError)
+				assert.Empty(test, got)
 				return
 			}
-			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
+			require.NoError(test, err)
+			assert.Equal(test, testCase.want, got)
 		})
 	}
 }

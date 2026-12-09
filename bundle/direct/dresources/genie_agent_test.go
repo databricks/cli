@@ -32,7 +32,7 @@ func TestGenieAgentDoReadEtag(t *testing.T) {
 		{
 			name:      "missing etag fails closed",
 			remote:    &genieagents.GenieAgent{Name: "agents/agent-id"},
-			wantError: "remote state etag must be a non-empty string",
+			wantError: "remote state etag is missing or empty",
 		},
 		{
 			name:    "missing agent error is preserved",
