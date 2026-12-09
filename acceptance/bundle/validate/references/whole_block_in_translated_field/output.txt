@@ -7,4 +7,6 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default
 
 Validation OK!
+
+>>> [CLI] bundle plan -o json
 {"notebook_path":"/Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default/files/notebook"}
