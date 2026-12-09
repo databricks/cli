@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,14 +70,7 @@ type timedWrite struct {
 
 func newFakeTerm(t *testing.T, cols, rows int) *fakeTerm {
 	t.Helper()
-	return newFakeTermWith(t, cols, rows)
-}
-
-// newFakeTermWith is newFakeTerm with options for its Screen, such as a text
-// filter, which changes how trailing text is held back.
-func newFakeTermWith(t *testing.T, cols, rows int, opts ...termemu.ScreenOption) *fakeTerm {
-	t.Helper()
-	screen := termemu.NewScreen(cols, rows, opts...)
+	screen := termemu.NewScreen(cols, rows)
 	t.Cleanup(func() { _ = screen.Close() })
 	return &fakeTerm{screen: screen, done: make(chan struct{})}
 }
@@ -178,7 +170,7 @@ func (f *fakeTerm) Drain(ctx context.Context) error {
 }
 
 // emit writes program output and then lets the idle gap pass. A Session flushes
-// a held run once the output has been silent for the hold gap; here the gap is
+// a held grapheme once the output has been silent for the hold gap; here the gap is
 // taken at once, so the fake's output is visible as soon as it is written.
 func (f *fakeTerm) emit(text string) {
 	_, _ = f.screen.Write([]byte(text))
@@ -1111,17 +1103,6 @@ func TestOptionsDefaults(t *testing.T) {
 	}, got)
 }
 
-// screenVariants are the two paths a Screen can take: a plain one, which holds
-// back only its last grapheme, and one with a text filter, which holds back the
-// whole trailing run. Frame boundaries must behave the same on both.
-var screenVariants = []struct {
-	name string
-	opts []termemu.ScreenOption
-}{
-	{"unfiltered", nil},
-	{"filtered", []termemu.ScreenOption{termemu.WithTextFilter(func(s string) string { return s })}},
-}
-
 // redrawEvery writes text(i) every period, starting at the first period, until
 // stop is closed. Nothing flushes the screen, so each write leaves its trailing
 // text held. A program that writes this often never gives the runner an idle gap,
@@ -1162,73 +1143,61 @@ func redrawFlushedEvery(term *fakeTerm, first, period time.Duration, stop <-chan
 // so there is no boundary to judge, and the wait fails with the no-frame error
 // after NoFrameTimeout.
 func TestRunWaitFailsWithNoFrameOnIdenticalRedrawsEndingInText(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawEvery(term, 10*time.Millisecond, stop, func(int) string { return "\rREADY" })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawEvery(term, 10*time.Millisecond, stop, func(int) string { return "\rREADY" })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "wait \"READY\"\n")
-				require.Error(t, err)
-				assert.Equal(t, "line 1: wait \"READY\": "+noFrameMessage, err.Error())
-				assert.Equal(t, []string{"failure"}, sink.calls)
-				assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
-				assert.Less(t, time.Since(start), 2100*time.Millisecond)
-			})
-		})
-	}
+		err := runTape(t, term, &sink, Options{}, "wait \"READY\"\n")
+		require.Error(t, err)
+		assert.Equal(t, "line 1: wait \"READY\": "+noFrameMessage, err.Error())
+		assert.Equal(t, []string{"failure"}, sink.calls)
+		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
+		assert.Less(t, time.Since(start), 2100*time.Millisecond)
+	})
 }
 
 // settle has the same limit on identical redraws: with no boundary there is no
 // quiet frame to judge, so it fails after NoFrameTimeout, not at the 5s maximum.
 func TestRunSettleFailsWithNoFrameOnIdenticalRedrawsEndingInText(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawEvery(term, 10*time.Millisecond, stop, func(int) string { return "\rREADY" })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawEvery(term, 10*time.Millisecond, stop, func(int) string { return "\rREADY" })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "settle\n")
-				require.Error(t, err)
-				assert.Equal(t, "line 1: settle: "+noFrameMessage, err.Error())
-				assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
-				assert.Less(t, time.Since(start), 2100*time.Millisecond)
-			})
-		})
-	}
+		err := runTape(t, term, &sink, Options{}, "settle\n")
+		require.Error(t, err)
+		assert.Equal(t, "line 1: settle: "+noFrameMessage, err.Error())
+		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
+		assert.Less(t, time.Since(start), 2100*time.Millisecond)
+	})
 }
 
 // Identical redraws spaced more than FrameGap apart leave a boundary after each
 // flush, so the first one that shows READY is the one the wait matches. The first
 // write is at 5ms and its flush at 25ms, so the boundary is at 45ms.
 func TestRunWaitReturnsOnIdenticalRedrawsSlowerThanGap(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawFlushedEvery(term, 5*time.Millisecond, 50*time.Millisecond, stop, "\rREADY")
-				time.AfterFunc(200*time.Millisecond, func() { term.exit(termemu.ExitStatus{Code: 0}) })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawFlushedEvery(term, 5*time.Millisecond, 50*time.Millisecond, stop, "\rREADY")
+		time.AfterFunc(200*time.Millisecond, func() { term.exit(termemu.ExitStatus{Code: 0}) })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "wait \"READY\"\nsnapshot --now\nexpect-exit 0\n")
-				require.NoError(t, err)
-				require.Len(t, sink.frames, 1)
-				assert.Equal(t, "READY", sink.frames[0].Snapshot.Text())
-				assert.Equal(t, 45*time.Millisecond, sink.frameAt[0].Sub(start))
-			})
-		})
-	}
+		err := runTape(t, term, &sink, Options{}, "wait \"READY\"\nsnapshot --now\nexpect-exit 0\n")
+		require.NoError(t, err)
+		require.Len(t, sink.frames, 1)
+		assert.Equal(t, "READY", sink.frames[0].Snapshot.Text())
+		assert.Equal(t, 45*time.Millisecond, sink.frameAt[0].Sub(start))
+	})
 }
 
 // The same redraws settle at the gap path too. Each boundary repeats the frame, so
@@ -1236,34 +1205,22 @@ func TestRunWaitReturnsOnIdenticalRedrawsSlowerThanGap(t *testing.T) {
 // timer ends the 100ms window at 100ms, between the boundary at 95ms and the next
 // write.
 func TestRunSettleSettlesOnIdenticalRedrawsSlowerThanGap(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				term.emit("READY")
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawFlushedEvery(term, 5*time.Millisecond, 50*time.Millisecond, stop, "\rREADY")
-				time.AfterFunc(time.Second, func() { term.exit(termemu.ExitStatus{Code: 0}) })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		term.emit("READY")
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawFlushedEvery(term, 5*time.Millisecond, 50*time.Millisecond, stop, "\rREADY")
+		time.AfterFunc(time.Second, func() { term.exit(termemu.ExitStatus{Code: 0}) })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "settle 100ms --max 2s\nsnapshot --now\nexpect-exit 0\n")
-				require.NoError(t, err)
-				require.Len(t, sink.frames, 1)
-				assert.Equal(t, "READY", sink.frames[0].Snapshot.Text())
-				assert.Equal(t, 100*time.Millisecond, sink.frameAt[0].Sub(start))
-			})
-		})
-	}
-}
-
-// digitRuns is the replacement the growing-value tests apply: every run of digits
-// is one placeholder, however long the run is so far.
-var digitRuns = regexp.MustCompile(`[0-9]+`)
-
-func digitRunFilter() termemu.ScreenOption {
-	return termemu.WithTextFilter(func(s string) string { return digitRuns.ReplaceAllString(s, "[N]") })
+		err := runTape(t, term, &sink, Options{}, "settle 100ms --max 2s\nsnapshot --now\nexpect-exit 0\n")
+		require.NoError(t, err)
+		require.Len(t, sink.frames, 1)
+		assert.Equal(t, "READY", sink.frames[0].Snapshot.Text())
+		assert.Equal(t, 100*time.Millisecond, sink.frameAt[0].Sub(start))
+	})
 }
 
 // A number written one digit at a time, 4ms apart, is one placeholder at every
@@ -1272,7 +1229,7 @@ func digitRunFilter() termemu.ScreenOption {
 // fails with the no-frame error instead.
 func TestRunWaitDoesNotMatchPrefixOfGrowingReplacement(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		term := newFakeTermWith(t, 40, 5, digitRunFilter())
+		term := newFakeTerm(t, 40, 5)
 		stop := make(chan struct{})
 		t.Cleanup(func() { close(stop) })
 		go func() {
@@ -1288,9 +1245,9 @@ func TestRunWaitDoesNotMatchPrefixOfGrowingReplacement(t *testing.T) {
 		var sink captureSink
 		start := time.Now()
 
-		err := runTape(t, term, &sink, Options{}, "wait \"[N][N]\"\n")
+		err := runTape(t, term, &sink, Options{}, "wait \"11\"\n")
 		require.Error(t, err)
-		assert.Equal(t, "line 1: wait \"[N][N]\": "+noFrameMessage, err.Error())
+		assert.Equal(t, "line 1: wait \"11\": "+noFrameMessage, err.Error())
 		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
 	})
 }
@@ -1299,9 +1256,9 @@ func TestRunWaitDoesNotMatchPrefixOfGrowingReplacement(t *testing.T) {
 // the frame the wait matches. DONE is held until the line end that follows it.
 func TestRunWaitOnGrowingReplacementEndsWithOnePlaceholder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		term := newFakeTermWith(t, 40, 5, digitRunFilter())
+		term := newFakeTerm(t, 40, 5)
 		go func() {
-			for range 48 {
+			for range 20 {
 				time.Sleep(4 * time.Millisecond)
 				_, _ = term.screen.Write([]byte("1"))
 			}
@@ -1314,7 +1271,7 @@ func TestRunWaitOnGrowingReplacementEndsWithOnePlaceholder(t *testing.T) {
 		err := runTape(t, term, &sink, Options{}, "wait \"DONE\"\nsnapshot --now\nexpect-exit 0\n")
 		require.NoError(t, err)
 		require.Len(t, sink.frames, 1)
-		assert.Equal(t, "[N]\nDONE", sink.frames[0].Snapshot.Text())
+		assert.Equal(t, strings.Repeat("1", 20)+"\nDONE", sink.frames[0].Snapshot.Text())
 	})
 }
 
@@ -1328,71 +1285,59 @@ const noFrameMessage = "no frame boundary was observed within 2s: the program ma
 // fail with the no-frame message after NoFrameTimeout, not sit out its 10s
 // timeout, and the frame it matched is not reported as a result.
 func TestRunWaitFailsWithNoFrameBoundaryWhenChanging(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "wait \"READY\"\n")
-				require.Error(t, err)
-				assert.Equal(t, "line 1: wait \"READY\": "+noFrameMessage, err.Error())
-				assert.Equal(t, []string{"failure"}, sink.calls)
-				assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
-				assert.Less(t, time.Since(start), 2100*time.Millisecond)
-			})
-		})
-	}
+		err := runTape(t, term, &sink, Options{}, "wait \"READY\"\n")
+		require.Error(t, err)
+		assert.Equal(t, "line 1: wait \"READY\": "+noFrameMessage, err.Error())
+		assert.Equal(t, []string{"failure"}, sink.calls)
+		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
+		assert.Less(t, time.Since(start), 2100*time.Millisecond)
+	})
 }
 
 // settle has the same limit: a screen that never has a boundary fails with the
 // no-frame message after NoFrameTimeout, well before the 5s settle maximum.
 func TestRunSettleFailsWithNoFrameBoundaryWhenChanging(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
-				var sink captureSink
-				start := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
+		var sink captureSink
+		start := time.Now()
 
-				err := runTape(t, term, &sink, Options{}, "settle\n")
-				require.Error(t, err)
-				assert.Equal(t, "line 1: settle: "+noFrameMessage, err.Error())
-				assert.Less(t, time.Since(start), 2100*time.Millisecond)
-			})
-		})
-	}
+		err := runTape(t, term, &sink, Options{}, "settle\n")
+		require.Error(t, err)
+		assert.Equal(t, "line 1: settle: "+noFrameMessage, err.Error())
+		assert.Less(t, time.Since(start), 2100*time.Millisecond)
+	})
 }
 
 // snapshot --now takes the frame as it is, so it must flush the trailing run
 // first: a screen that is still redrawing shows the text the program last wrote,
 // not the text before its last idle gap.
 func TestRunSnapshotNowFlushesTrailingRunDuringChangingRedraws(t *testing.T) {
-	for _, v := range screenVariants {
-		t.Run(v.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				term := newFakeTermWith(t, 20, 5, v.opts...)
-				stop := make(chan struct{})
-				t.Cleanup(func() { close(stop) })
-				redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
-				time.AfterFunc(200*time.Millisecond, func() { term.exit(termemu.ExitStatus{Code: 0}) })
-				var sink captureSink
+	synctest.Test(t, func(t *testing.T) {
+		term := newFakeTerm(t, 20, 5)
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		redrawEvery(term, 10*time.Millisecond, stop, func(i int) string { return "\rREADY " + strconv.Itoa(i) })
+		time.AfterFunc(200*time.Millisecond, func() { term.exit(termemu.ExitStatus{Code: 0}) })
+		var sink captureSink
 
-				// The write at 100ms is the ninth, "READY 9"; the one at 110ms is still to come.
-				err := runTape(t, term, &sink, Options{}, "sleep 105ms\nsnapshot --now\nexpect-exit 0\n")
-				require.NoError(t, err)
-				require.Len(t, sink.frames, 1)
-				assert.Equal(t, "READY 9", sink.frames[0].Snapshot.Text())
-			})
-		})
-	}
+		// The write at 100ms is the ninth, "READY 9"; the one at 110ms is still to come.
+		err := runTape(t, term, &sink, Options{}, "sleep 105ms\nsnapshot --now\nexpect-exit 0\n")
+		require.NoError(t, err)
+		require.Len(t, sink.frames, 1)
+		assert.Equal(t, "READY 9", sink.frames[0].Snapshot.Text())
+	})
 }
 
 // The text is on screen when the wait begins, but the program redraws the frame
@@ -1915,46 +1860,6 @@ func TestAwaitQuietDoesNotAcceptFrameReadAfterMax(t *testing.T) {
 		require.ErrorIs(t, err, errStillChanging)
 		assert.Nil(t, got)
 	})
-}
-
-// The wait must not pass a frame that an erasure follows. The program writes
-// READY, and the observer's read of it waits for the screen lock that the write
-// holds. The erasure lands 10ms after READY, and Enter follows a pass at once, so
-// a wait that passes leaves READY on screen for less than 20ms. The wait must
-// time out in every attempt. This runs on real time, not synctest: a goroutine
-// that sleeps while holding the screen lock deadlocks a synctest bubble, since
-// the lock waiter keeps the bubble from advancing its clock.
-func TestRunWaitNeverPassesWhenEnterFollowsErasedFrame(t *testing.T) {
-	for attempt := range 16 {
-		term := newFakeTermWith(t, 40, 2, termemu.WithTextFilter(func(s string) string {
-			if s == "READY" {
-				time.Sleep(45 * time.Millisecond)
-			}
-			return s
-		}))
-		acted := false
-		unsub := term.screen.Subscribe(func() {
-			if acted {
-				return
-			}
-			acted = true
-			_, _ = term.screen.Write([]byte("READY\r"))
-			go func() {
-				time.Sleep(10 * time.Millisecond)
-				_, _ = term.screen.Write([]byte("GONE!\r"))
-			}()
-			time.Sleep(45 * time.Millisecond)
-		})
-		// Enter ends the program, so a wait that passed finishes the tape at once
-		// instead of waiting out the exit timeout.
-		term.onWrite = func() { term.exit(termemu.ExitStatus{Code: 0}) }
-		time.AfterFunc(35*time.Millisecond, func() { _, _ = term.screen.Write([]byte("A\r")) })
-		var sink captureSink
-
-		err := runTape(t, term, &sink, Options{}, "wait \"READY\" --timeout 100ms\nkey Enter\n")
-		unsub()
-		assert.Error(t, err, "attempt %d: the wait passed with READY on screen for under 20ms", attempt)
-	}
 }
 
 // A program that is silent for longer than NoFrameTimeout is not a program that

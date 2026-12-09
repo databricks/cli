@@ -26,22 +26,6 @@ func TestRawLogGetsEveryByteUnfiltered(t *testing.T) {
 	assert.Equal(t, strings.Join(rawChunks, ""), raw.String())
 }
 
-// The raw log sees the text before the filter rewrites it, and the screen shows
-// the rewritten text. The order of the two is what the log must preserve.
-func TestRawLogGetsTextBeforeFilter(t *testing.T) {
-	var raw bytes.Buffer
-	upper := func(s string) string { return strings.ToUpper(s) }
-	s := NewScreen(20, 4, WithRawLog(&raw), WithTextFilter(upper))
-	t.Cleanup(func() { _ = s.Close() })
-	for _, c := range rawChunks {
-		_, err := s.Write([]byte(c))
-		require.NoError(t, err)
-	}
-	s.Flush()
-	assert.Equal(t, strings.Join(rawChunks, ""), raw.String())
-	assert.Contains(t, s.Snapshot().Text(), "RED")
-}
-
 // The log's content does not depend on how the program's output was split into
 // writes, just as the screen's does not.
 func TestRawLogChunkInvariant(t *testing.T) {
@@ -53,7 +37,7 @@ func TestRawLogChunkInvariant(t *testing.T) {
 
 	for _, size := range []int{1, 2, 3, 7} {
 		var split bytes.Buffer
-		sc := NewScreen(10, 6, WithRawLog(&split), WithTextFilter(strings.ToUpper))
+		sc := NewScreen(10, 6, WithRawLog(&split))
 		for i := 0; i < len(stream); i += size {
 			end := min(i+size, len(stream))
 			_, _ = sc.Write([]byte(stream[i:end]))

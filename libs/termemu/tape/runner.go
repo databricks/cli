@@ -269,7 +269,7 @@ func (st *run) write(ctx context.Context, o *writeOp) error {
 }
 
 // until returns the first boundary frame that pred accepts. pred never sees a
-// frame that is still changing or has a held run: the first frame is no
+// frame that is still changing or has a held grapheme: the first frame is no
 // exception, so a text that shows only for a moment, before the program redraws
 // the frame, does not match.
 func (st *run) until(ctx context.Context, timeout time.Duration, history bool, pred func(*termemu.Snapshot) bool) error {
@@ -405,7 +405,7 @@ func (st *run) watch(screen *termemu.Screen, changed <-chan struct{}, history bo
 // awaitQuiet returns the frame at which the last boundary frame that differed has
 // stayed the same for window, or errStillChanging once deadline has passed.
 //
-// Only boundary frames are compared (see frameObserver), so a held run does not
+// Only boundary frames are compared (see frameObserver), so a held grapheme does not
 // count as a change, and a frame with a run held back is never compared. The
 // window counts from the boundary that last differed, so a program that repaints
 // an identical frame, text at the end included, does not restart it. The first
@@ -457,7 +457,7 @@ func awaitQuiet(ctx context.Context, w frameWatch, window time.Duration, deadlin
 
 // frameObserver reports the boundary frames of a screen. A boundary is a frame
 // that has stayed unchanged for FrameGap, with no run held back. The observer
-// never commits a held run itself: the Session flushes it once the output has
+// never commits a held grapheme itself: the Session flushes it once the output has
 // been idle for the hold gap, and that flush is a change notification, so the
 // observer waits for it.
 //
@@ -603,7 +603,7 @@ func (o *frameObserver) accepted(ctx context.Context, cur *termemu.Snapshot) (*t
 // in time. The caller has already checked that FrameGap has passed since
 // observedAt, or is judging a quiet window that is not gapped.
 //
-// A held run is committed by a flush, and the flush is a change the next read
+// A held grapheme is committed by a flush, and the flush is a change the next read
 // finds. While the run is held, judge keeps the gap running, so that read happens
 // on its own schedule and does not wait for the flush's notification, which can
 // be late.

@@ -95,27 +95,6 @@ func TestReplacement_DistinctSingleValueRepeated(t *testing.T) {
 	assert.Equal(t, "[NUMBER]\n[NUMBER]", got)
 }
 
-func TestReplaceParts_NumbersDistinctValuesAcrossParts(t *testing.T) {
-	rc := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`\d+`), New: "[NUMBER]", Distinct: true},
-	}}
-
-	// The same value gets the same suffix in every part, as it would in one text.
-	got := rc.ReplaceParts([]string{"25 and ", "35", " 25"})
-	assert.Equal(t, []string{"[NUMBER][0] and ", "[NUMBER][1]", " [NUMBER][0]"}, got)
-}
-
-func TestReplaceParts_DoesNotMatchAcrossParts(t *testing.T) {
-	rc := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`ab`), New: "X"},
-	}}
-
-	// A match is found within one part only, so "a" at the end of one part and "b"
-	// at the start of the next are not a match.
-	assert.Equal(t, []string{"a", "b"}, rc.ReplaceParts([]string{"a", "b"}))
-	assert.Equal(t, []string{"X", "X"}, rc.ReplaceParts([]string{"ab", "ab"}))
-}
-
 func TestReplaceAppliesInOrder(t *testing.T) {
 	input := "A"
 
@@ -126,52 +105,4 @@ func TestReplaceAppliesInOrder(t *testing.T) {
 
 	got := rc.Replace(input)
 	assert.Equal(t, "C", got)
-}
-
-func TestStream_NumbersDistinctValuesAcrossPieces(t *testing.T) {
-	rc := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`\d+`), New: "[NUMBER]", Distinct: true},
-	}}
-
-	// Each piece is one run of the screen. The numbers follow the order the values
-	// first appear in, across pieces, as they would in one text.
-	s := rc.NewStream()
-	assert.Equal(t, "[NUMBER][0] and ", s.Replace("25 and "))
-	assert.Equal(t, "[NUMBER][1]", s.Replace("35"))
-	assert.Equal(t, " [NUMBER][0]", s.Replace(" 25"))
-}
-
-func TestStream_IndexesALoneValue(t *testing.T) {
-	rc := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`\d+`), New: "[NUMBER]", Distinct: true},
-	}}
-
-	// A piece cannot be renumbered once it is written, so a lone value is indexed
-	// as soon as it is seen. ReplaceParts over the whole output leaves it bare.
-	s := rc.NewStream()
-	assert.Equal(t, "[NUMBER][0]", s.Replace("25"))
-	assert.Equal(t, "[NUMBER][1]", s.Replace("35"))
-	assert.Equal(t, "[NUMBER]", rc.Replace("25"))
-}
-
-func TestStream_AppliesReplacementsInOrder(t *testing.T) {
-	// The rules are listed in the reverse of their Order. The one with the lower
-	// Order must apply first, so "dog" becomes "cat" and then "[C]".
-	rc := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`cat`), New: "[C]", Order: 0},
-		{Old: regexp.MustCompile(`dog`), New: "cat", Order: -1},
-	}}
-
-	assert.Equal(t, "[C] and [C]", rc.NewStream().Replace("dog and cat"))
-}
-
-// A numbered expansion reads its submatches in the text around the match. Here
-// \B fails at the start of "foo" alone, so matching the matched text again would
-// drop the $1 capture; the expansion must see the match in place.
-func TestReplacement_DistinctExpandsCapturesInContext(t *testing.T) {
-	repls := ReplacementsContext{Repls: []Replacement{
-		{Old: regexp.MustCompile(`\B(f)(o+)`), New: "[$1]", Distinct: true},
-	}}
-
-	assert.Equal(t, "x[f][0] x[f][1]", repls.Replace("xfoo xfo"))
 }

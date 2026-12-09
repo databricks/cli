@@ -69,9 +69,6 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	if err := checkSize(cols, rows); err != nil {
 		return nil, err
 	}
-	if opts.HoldGap < 0 {
-		return nil, fmt.Errorf("ptyterm: HoldGap %v is negative: use zero for the default of %v", opts.HoldGap, defaultHoldGap)
-	}
 	term := opts.Term
 	if term == "" {
 		term = defaultTerm
@@ -111,12 +108,8 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	if opts.Stdout != nil {
 		cmd.Stdout = opts.Stdout
 	}
-	holdGap := opts.HoldGap
-	if holdGap == 0 {
-		holdGap = defaultHoldGap
-	}
 	s := &Session{
-		holdGap:    holdGap,
+		holdGap:    defaultHoldGap,
 		drainLimit: drainLimit,
 		cmd:        cmd,
 		pty:        pty,
@@ -139,7 +132,7 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 		return nil, err
 	}
 	tail := termemu.NewTail(rawTailSize)
-	s.screen = termemu.NewScreen(cols, rows, termemu.WithReplies(replies), termemu.WithTextFilter(opts.TextFilter), termemu.WithRawLog(tail),
+	s.screen = termemu.NewScreen(cols, rows, termemu.WithReplies(replies), termemu.WithRawLog(tail),
 		termemu.WithDefaultColors(opts.Foreground, opts.Background))
 	s.tail = tail
 	s.closeFn = sync.OnceValue(s.teardown)
@@ -241,7 +234,7 @@ func pollableMaster(ptm *os.File) (*os.File, error) {
 // failure says nothing about whether the terminal stayed open.
 //
 // Each read has a deadline of holdGap. A timeout means the output has been
-// silent that long, so the held run is committed with Flush and the read is
+// silent that long, so the held grapheme is committed with Flush and the read is
 // armed again, before and after the exit alike. The timeout is not output, so it
 // does not count toward the drain. After the exit the drain also ends at
 // drainEnd, a silence bound measured from the last output, so the read that
@@ -270,7 +263,7 @@ func (s *Session) pump() {
 					s.readErr = err
 				}
 			}
-			// The output has ended, so the held run is final.
+			// The output has ended, so the held grapheme is final.
 			s.screen.Flush()
 			return
 		}

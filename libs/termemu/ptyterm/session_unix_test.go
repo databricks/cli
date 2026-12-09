@@ -115,22 +115,6 @@ func TestStartTermWithoutEnvTERMOverridesInherited(t *testing.T) {
 	ptytermtest.WaitFor(t, s, "term=screen")
 }
 
-// The filter sees the text the child prints, so a value replaced by it is laid
-// out at the width of the replacement: the raw value would wrap in 20 columns.
-func TestStartTextFilterLaysOutReplacement(t *testing.T) {
-	const value = "/tmp/xxxxxxxxxxxxxxxxx"
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'x %s/rest\\n' " + value}, ptyterm.Options{
-		Cols: 20,
-		Rows: 6,
-		TextFilter: func(text string) string {
-			return strings.ReplaceAll(text, value, "[D]")
-		},
-	})
-
-	ptytermtest.WaitFor(t, s, "x [D]/rest")
-	assert.False(t, s.Screen().Snapshot().Contains("/rest\n/"), "the value must not wrap")
-}
-
 func TestStartInDirectory(t *testing.T) {
 	dir := t.TempDir()
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "pwd"}, ptyterm.Options{Dir: dir})
@@ -153,13 +137,6 @@ func TestStartRejectsOutOfRangeSize(t *testing.T) {
 		_, err := ptyterm.Start(t.Context(), []string{"/bin/sleep", "100"}, opts)
 		require.Error(t, err, "options %+v", opts)
 	}
-}
-
-// A negative hold gap is a caller's mistake, so Start reports it instead of
-// quietly using the default.
-func TestStartRejectsNegativeHoldGap(t *testing.T) {
-	_, err := ptyterm.Start(t.Context(), []string{"/bin/sleep", "100"}, ptyterm.Options{HoldGap: -time.Millisecond})
-	require.ErrorContains(t, err, "HoldGap")
 }
 
 func TestResizeRejectsOutOfRangeSizeAndKeepsScreen(t *testing.T) {
@@ -378,14 +355,12 @@ func TestWaitReportsExitWhileDescendantKeepsPrinting(t *testing.T) {
 	assert.True(t, strings.HasSuffix(string(s.RawTail()), "\n[ptyterm: the terminal stayed open after exit]\n"), "tail: %q", s.RawTail())
 }
 
-// The drain must not hold back text that is still on the screen as a held run.
-// A prompt without a newline is shown one hold gap after it is written, even
+// The drain must not hold back the grapheme the screen still holds. A prompt
+// without a newline is shown one hold gap after it is written, even
 // while a descendant keeps the terminal open after the exit. Only the drain's
 // own silence bound, 2 s here, would commit it otherwise.
 func TestHeldPromptShowsDuringDrainWithoutWaitingForIdle(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 5) & printf 'prompt> '"}, ptyterm.Options{
-		TextFilter: func(text string) string { return text },
-	})
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 5) & printf 'prompt> '"}, ptyterm.Options{})
 	_, err := s.Wait(t.Context())
 	require.NoError(t, err)
 
@@ -779,10 +754,12 @@ func TestHelperTerminalQueries(t *testing.T) {
 	fmt.Printf("reply=%s\nreply-end\n", strings.ReplaceAll(string(got), "\x1b", "^["))
 }
 
-// A prompt ends in a printable run with no newline after it. The screen shows
-// it once the output has been silent for the hold gap, not later.
+// A prompt ends in text with no newline after it. The screen shows
+// it once the output has been silent for the hold gap, not later. The prompt
+// ends in a colon, not a space: a trailing space would be the held grapheme, and
+// the colon before it would show without the flush.
 func TestIdleGapShowsPromptWithoutNewline(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'Install? [y/n]: '; sleep 5"}, ptyterm.Options{})
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'Install? [y/n]:'; sleep 5"}, ptyterm.Options{})
 	start := time.Now()
 	require.Eventually(t, func() bool {
 		return s.Screen().Snapshot().Contains("Install? [y/n]:")
@@ -790,47 +767,12 @@ func TestIdleGapShowsPromptWithoutNewline(t *testing.T) {
 	assert.Less(t, time.Since(start), time.Second)
 }
 
-// Text that is still held when the child exits is shown by Wait.
+// The grapheme that is still held when the child exits is shown by Wait.
 func TestWaitShowsTrailingRun(t *testing.T) {
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'tail'"}, ptyterm.Options{})
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
 	assert.True(t, s.Screen().Snapshot().Contains("tail"))
-}
-
-// A value written in two parts 5 ms apart is one run for the filter, since
-// the output is not silent for the hold gap between them.
-func TestIdleGapKeepsValueSplitWithinGap(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	const value = "/tmp/abcdef"
-	// The split is 5 ms and the gap 500 ms: a loaded runner can delay the second
-	// write by more than the default 20 ms, but not by half a second. The sibling
-	// TestIdleGapSplitValueAcrossLongPauseIsNotReplaced covers the other side, a
-	// pause past the default gap.
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.005; printf 'def/rest'; sleep 5"}, ptyterm.Options{
-		HoldGap:    500 * time.Millisecond,
-		TextFilter: func(text string) string { return strings.ReplaceAll(text, value, "[D]") },
-	})
-	require.Eventually(t, func() bool {
-		return s.Screen().Snapshot().Contains("[D]/rest")
-	}, 2*time.Second, time.Millisecond)
-}
-
-// A value written in two parts 200 ms apart is committed at the gap in between,
-// so it is not replaced. This is the documented residual of the hold gap. The
-// pause is ten times the default 20 ms gap, so a pump that reads or arms its
-// flush timer late under load cannot merge the two writes: the timer would have
-// to be delayed by the whole pause.
-func TestIdleGapSplitValueAcrossLongPauseIsNotReplaced(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	const value = "/tmp/abcdef"
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.2; printf 'def/rest'; sleep 5"}, ptyterm.Options{
-		TextFilter: func(text string) string { return strings.ReplaceAll(text, value, "[D]") },
-	})
-	require.Eventually(t, func() bool {
-		return s.Screen().Snapshot().Contains("/tmp/abcdef/rest")
-	}, 2*time.Second, time.Millisecond)
-	assert.False(t, s.Screen().Snapshot().Contains("[D]"))
 }
 
 // A raw-mode child that never reads fills the PTY input queue after a few

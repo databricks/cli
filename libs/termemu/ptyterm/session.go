@@ -21,8 +21,8 @@ const (
 	defaultCols = 120
 	defaultRows = 40
 	defaultTerm = "xterm-256color"
-	// defaultHoldGap is the silence after which a printable run that the
-	// screen still holds is committed, so a prompt without a newline shows up.
+	// defaultHoldGap is the silence after which the pump flushes the grapheme
+	// the screen still holds, so a prompt without a newline shows up.
 	defaultHoldGap = 20 * time.Millisecond
 
 	// rawTailSize bounds RawTail. The last output is what a failing test
@@ -74,17 +74,6 @@ type Options struct {
 	// delays Drain and Close, since both wait for the pump to stop. Use a writer
 	// that returns promptly, such as a file.
 	RawLog io.Writer
-	// TextFilter, if set, rewrites printable text before the screen lays it
-	// out, so a replacement is wrapped as its own text is. See
-	// termemu.WithTextFilter. It is applied to the screen only, not to RawLog
-	// or Stdout.
-	TextFilter func(string) string
-	// HoldGap is how long the output must be silent before the screen commits
-	// a printable run that is still held, so that a prompt without a newline
-	// becomes visible. Zero means 20 ms, and a negative value makes Start fail. The
-	// run is committed at the gap, so a value split by a longer pause is not
-	// replaced by TextFilter.
-	HoldGap time.Duration
 	// Foreground and Background are the colors the screen reports for OSC 10 and
 	// 11 queries, see termemu.WithDefaultColors. Nil keeps the screen's dark default.
 	Foreground, Background color.Color
@@ -338,7 +327,7 @@ func (s *Session) Drain(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	// The output has ended, so the held run is final.
+	// The output has ended, so the held grapheme is final.
 	s.screen.Flush()
 	var errs []error
 	if s.readErr != nil {

@@ -54,7 +54,7 @@
 // after such a write is FrameGap plus the hold gap later, and a program that
 // never leaves that quiet stretch has no boundary either. After NoFrameTimeout
 // (2s) the wait fails with a "no frame boundary" error. snapshot --now does not
-// wait for a boundary: it flushes the held run and captures the screen then. A
+// wait for a boundary: it flushes the held grapheme and captures the screen then. A
 // snapshot after the wait takes its own capture and settles first, so it can
 // show a later frame than the one the wait matched. wait-not and wait-regex
 // follow the same rule.

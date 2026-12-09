@@ -66,9 +66,6 @@ type Screen struct {
 
 	replies *replyPump
 
-	// filter, when set, rewrites each printable run before it enters the grid,
-	// see WithTextFilter.
-	filter func(string) string
 	// rawLog receives every byte handed to Write, see WithRawLog.
 	rawLog io.Writer
 	// lfMapping makes a line feed outside a control string reach the emulator as
@@ -81,7 +78,6 @@ type ScreenOption func(*screenOptions)
 
 type screenOptions struct {
 	replies   io.Writer
-	filter    func(string) string
 	rawLog    io.Writer
 	lfMapping bool
 	// fg and bg are nil unless WithDefaultColors set them, so the emulator keeps its own defaults.
@@ -103,42 +99,9 @@ func WithReplies(w io.Writer) ScreenOption {
 	return func(o *screenOptions) { o.replies = w }
 }
 
-// WithTextFilter sets a function that rewrites printable text before the
-// screen lays it out. The text is passed to f in runs: a run is the longest
-// stretch of printable text between two control bytes or escape sequences,
-// spaces included. f returns the text that is drawn instead, so a replacement
-// that is shorter or longer than its input wraps and aligns as the terminal
-// would wrap the replacement.
-//
-// A run is held back until a control or escape byte follows it, so a value
-// split across writes is filtered whole. Until then the held run is invisible
-// to Snapshot: Snapshot shows only the committed screen, and reading it does
-// not commit anything. The run becomes visible at the next control or escape
-// byte, at Flush, at Resize and at Close. A caller that feeds the screen from a
-// byte stream and waits for text that ends in a printable run, such as a prompt,
-// must call Flush once the stream has been idle. ptyterm does this after an idle
-// gap of 20 ms. Runs longer than 4 KiB are committed in parts at grapheme
-// boundaries, so a value that long is not replaced. Resize and Close commit the
-// held run, the first one onto the screen it was written to.
-//
-// A value split by a pause longer than the caller's idle gap is not replaced,
-// because the run is committed at the gap. A value split by an escape sequence
-// is not replaced either: the filter sees text, not renditions.
-//
-// Anchors (^ and $) in a regular expression match the start and end of a run,
-// not of a line. f runs once for each committed run, in the order the runs are
-// committed and with the screen's lock held, so it may keep state across runs,
-// as a numbering does. It must be fast, must not call the Screen, and must return
-// text, not escape sequences.
-//
-// Replies and queries are not filtered, and they are answered as before.
-func WithTextFilter(f func(string) string) ScreenOption {
-	return func(o *screenOptions) { o.filter = f }
-}
-
 // WithRawLog sets a writer that receives a copy of every byte passed to Write,
-// before any filtering, so it holds the program's output as the program wrote
-// it, escape sequences included. The copy is made on the caller's goroutine,
+// before the screen reads it, so it holds the program's output as the program
+// wrote it, escape sequences included. The copy is made on the caller's goroutine,
 // outside the screen's lock, so a slow log delays the caller of Write but not
 // Snapshot or Resize. The log keeps receiving bytes after Close, so a caller that
 // closes the screen early still has every byte.
@@ -159,9 +122,6 @@ func WithRawLog(w io.Writer) ScreenOption {
 func WithLFMapping() ScreenOption {
 	return func(o *screenOptions) { o.lfMapping = true }
 }
-
-// maxHeldRun bounds the run that WithTextFilter holds back.
-const maxHeldRun = 4 << 10
 
 // NewScreen returns a blank screen of cols by rows cells.
 func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
@@ -185,7 +145,6 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		wake:      make(chan struct{}, 1),
 		done:      make(chan struct{}),
 		replies:   newReplyPump(emu, o.replies),
-		filter:    o.filter,
 		rawLog:    o.rawLog,
 		lfMapping: o.lfMapping,
 	}
@@ -341,20 +300,14 @@ const maxHeldEscape = 4 << 10
 
 // writeLocked is Write under s.mu, for a non-empty p. The bytes the screen does
 // not commit yet are, in order, an escape sequence still waiting for its final
-// byte (esc) or a trailing printable run (held), never both: a run is text, and
-// text followed by an escape is committed before the escape starts.
+// byte (esc) or a trailing printable grapheme (held), never both: a grapheme is
+// text, and text followed by an escape is committed before the escape starts.
 func (s *Screen) writeLocked(p []byte) {
 	buf := append(append(s.esc, s.held...), p...)
 	s.esc, s.held = nil, nil
 	if start := escStart(buf, s.tok); start < len(buf) && len(buf)-start <= maxHeldEscape {
 		s.tok = s.commitTokens(buf[:start], s.tok)
 		s.esc = append([]byte(nil), buf[start:]...)
-		return
-	}
-	if s.filter != nil {
-		cut, _ := holdBackRun(buf, s.tok)
-		s.tok = s.commitTokens(buf[:cut], s.tok)
-		s.held = append([]byte(nil), buf[cut:]...)
 		return
 	}
 	buf = s.extendLast(buf)
@@ -396,38 +349,6 @@ func midEscape(state byte) bool {
 	return state != ansi.NormalState && state != ansi.StringState
 }
 
-// holdBackRun returns where the bytes that are not committed yet start: the
-// trailing printable run in ground state, or the end of the complete UTF-8 when
-// there is none. A run longer than maxHeldRun is cut before its last grapheme,
-// so the bytes before the cut are committed and the grapheme is kept to join
-// what follows.
-func holdBackRun(buf []byte, tok escState) (int, escState) {
-	complete := completeUTF8Len(buf)
-	runStart := -1
-	for i := 0; i < complete; {
-		before := tok
-		seq, n, next := decodeEsc(buf[i:complete], tok)
-		if before.state == ansi.NormalState && printable(seq) {
-			if runStart < 0 {
-				runStart = i
-			}
-		} else {
-			runStart = -1
-		}
-		tok = next
-		i += n
-	}
-	if runStart < 0 {
-		return complete, tok
-	}
-	if len(buf)-runStart > maxHeldRun {
-		if c := lastClusterStart(buf[runStart:complete]); c > 0 {
-			return runStart + c, escState{}
-		}
-	}
-	return runStart, escState{}
-}
-
 // lastClusterStart returns the offset of the last grapheme cluster of b, or 0
 // when b holds one cluster.
 func lastClusterStart(b []byte) int {
@@ -444,9 +365,9 @@ func lastClusterStart(b []byte) int {
 }
 
 // commitTokens writes buf, which the decoder reads from state tok, to the
-// emulator. Each printable run is filtered and written as one piece, and each
-// escape or control is written as it arrives. It returns the decoder state at
-// the end of buf.
+// emulator. Each printable run is written as one piece, and each escape or
+// control is written as it arrives. It returns the decoder state at the end of
+// buf.
 func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 	var run []byte
 	for i := 0; i < len(buf); {
@@ -538,19 +459,14 @@ func (s *Screen) repeatLast(n int) {
 	}
 }
 
-// commitRun writes one printable run, filtered when a filter is set. The run's
-// last grapheme is remembered, as flushHeld does, so a combining mark that
-// arrives after a flush joins it. A run that continues the last committed
-// grapheme joins it first.
+// commitRun writes one printable run. The run's last grapheme is remembered, as
+// flushHeld does, so a combining mark that arrives after a flush joins it. A run
+// that continues the last committed grapheme joins it first.
 func (s *Screen) commitRun(run []byte) {
 	if len(run) == 0 {
 		return
 	}
-	out := run
-	if s.filter != nil {
-		out = []byte(s.filter(string(run)))
-	}
-	out = s.extendLast(out)
+	out := s.extendLast(run)
 	if len(out) == 0 {
 		return
 	}
@@ -573,20 +489,11 @@ func (s *Screen) writeClusters(p []byte) {
 	}
 }
 
-// commitHeld commits the complete part of the held bytes, filtered. Flush and
-// Resize use it. An incomplete UTF-8 sequence at the end stays held, as it does
-// on the unfiltered path, until its remaining bytes arrive: the filter must never
-// see half a rune, and the rune is not final until it is whole.
-func (s *Screen) commitHeld() {
-	n := completeUTF8Len(s.held)
-	s.tok = s.commitTokens(s.held[:n], s.tok)
-	s.held = append([]byte(nil), s.held[n:]...)
-}
-
-// Flush commits the held run, so that Snapshot shows it. A caller calls it once
-// the program's output has been idle, because nothing else commits a trailing
-// run that no later byte ends. Committing it is what makes it visible; a
-// combining mark that arrives after a Flush still joins its base (extendLast).
+// Flush commits the held grapheme, so that Snapshot shows it. A caller calls it
+// once the program's output has been idle, because nothing else commits a
+// trailing grapheme that no later byte ends. Committing it is what makes it
+// visible; a combining mark that arrives after a Flush still joins its base
+// (extendLast).
 // A Flush that commits something bumps the generation and notifies subscribers.
 // Flush after Close does nothing.
 func (s *Screen) Flush() {
@@ -613,20 +520,16 @@ func (s *Screen) FlushSnapshot(withScrollback bool) *Snapshot {
 	return s.snapshotLocked(withScrollback)
 }
 
-// flushLocked commits the held run and reports whether it committed anything.
-// The caller holds s.mu. An unfiltered flush keeps an incomplete UTF-8 sequence
-// held, so a flush can consume nothing; that is not a change, and bumping the
+// flushLocked commits the held grapheme and reports whether it committed
+// anything. The caller holds s.mu. A flush keeps an incomplete UTF-8 sequence
+// held, so it can consume nothing; that is not a change, and bumping the
 // generation for it would make the observer see changes that never arrive.
 func (s *Screen) flushLocked() bool {
 	if s.closed || len(s.held) == 0 {
 		return false
 	}
 	held := len(s.held)
-	if s.filter != nil {
-		s.commitHeld()
-	} else {
-		s.flushHeld()
-	}
+	s.flushHeld()
 	if len(s.held) == held {
 		return false
 	}
@@ -937,11 +840,7 @@ func (s *Screen) Resize(cols, rows int) {
 	}
 	// The held text was written before the resize in program order, so it
 	// must land on the old screen.
-	if s.filter != nil {
-		s.commitHeld()
-	} else {
-		s.flushHeld()
-	}
+	s.flushHeld()
 	// The anchor holds coordinates on the old screen, which a shrink can move
 	// or remove. A mark after the resize must not reach for them, so the
 	// anchor is cleared on both paths, after any commit above has set it.
@@ -1037,12 +936,12 @@ func (s *Screen) dispatch() {
 
 // Snapshot returns a deep copy of the visible grid together with the
 // generation it was taken at. It shows the committed screen only and does not
-// change it: a run still held shows after Flush.
+// change it: a grapheme still held shows after Flush.
 //
 // Flush rule: Snapshot never commits held text. A caller that feeds the screen
 // from a byte stream flushes once the stream has been idle, so a trailing prompt
 // shows. A caller that writes in-process and then reads calls Flush before
-// Snapshot, the way Flush is documented for WithTextFilter.
+// Snapshot.
 func (s *Screen) Snapshot() *Snapshot {
 	return s.snapshot(false)
 }
@@ -1052,11 +951,11 @@ func (s *Screen) SnapshotWithScrollback() *Snapshot {
 	return s.snapshot(true)
 }
 
-// snapshot renders the committed screen only. It never commits the held run:
-// committing at an observation would change how a following byte lands (a wide
-// grapheme that ends at the margin would be placed differently), so a snapshot
-// taken between writes would differ from one taken at the end. The held run
-// shows once Flush, a following byte, a Resize or Close commits it.
+// snapshot renders the committed screen only. It never commits the held
+// grapheme: committing at an observation would change how a following byte lands
+// (a wide grapheme that ends at the margin would be placed differently), so a
+// snapshot taken between writes would differ from one taken at the end. The held
+// grapheme shows once Flush, a following byte, a Resize or Close commits it.
 func (s *Screen) snapshot(withScrollback bool) *Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1109,11 +1008,7 @@ func (s *Screen) Close() error {
 	if len(s.held) > 0 {
 		// Committed through the same path as Flush, so insert mode opens its cells.
 		// What is left is an incomplete UTF-8 sequence, which is written as it is.
-		if s.filter != nil {
-			s.commitHeld()
-		} else {
-			s.flushHeld()
-		}
+		s.flushHeld()
 		_, _ = s.emu.Write(s.held)
 		s.held = nil
 		s.gen++

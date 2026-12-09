@@ -2,7 +2,6 @@ package termemu
 
 import (
 	"bytes"
-	"strings"
 	"sync"
 	"testing"
 
@@ -10,22 +9,20 @@ import (
 )
 
 // An OSC ended by BEL is read by the decoder only when its introducer is in the
-// bytes it is given. A filtered screen must read the text after such an OSC as
-// ordinary text whatever the write boundaries, so a value after the title is
-// still replaced.
-func TestFilterAfterOSCSplitAtBELMatchesWholeWrite(t *testing.T) {
+// bytes it is given. The text after such an OSC is ordinary text whatever the
+// write boundaries, so it must show the same on every split.
+func TestTextAfterOSCSplitAtBELMatchesWholeWrite(t *testing.T) {
 	const stream = "\x1b]0;title\x07ORIGINAL"
-	filter := func(s string) string { return strings.ReplaceAll(s, "ORIGINAL", "[TOKEN]") }
 
-	whole := NewScreen(40, 3, WithTextFilter(filter))
+	whole := NewScreen(40, 3)
 	t.Cleanup(func() { _ = whole.Close() })
 	_, _ = whole.Write([]byte(stream))
 	whole.Flush()
 	want := whole.Snapshot().Text()
-	assert.Equal(t, "[TOKEN]", want)
+	assert.Equal(t, "ORIGINAL", want)
 
 	for cut := 1; cut < len(stream); cut++ {
-		split := NewScreen(40, 3, WithTextFilter(filter))
+		split := NewScreen(40, 3)
 		_, _ = split.Write([]byte(stream[:cut]))
 		_, _ = split.Write([]byte(stream[cut:]))
 		split.Flush()

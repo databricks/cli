@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/iamutil"
@@ -46,15 +45,6 @@ func (r *ReplacementsContext) Clone() ReplacementsContext {
 }
 
 func (r *ReplacementsContext) Replace(s string) string {
-	return r.ReplaceParts([]string{s})[0]
-}
-
-// ReplaceParts applies the replacements to parts and returns the parts after them.
-// The parts are one text for numbering, so a distinct value gets the same [N]
-// suffix in every part, but a match is found within one part only. A caller that
-// must keep some text out of the match, such as markup, splits the text into
-// parts around it.
-func (r *ReplacementsContext) ReplaceParts(parts []string) []string {
 	// QQQ Should probably only replace whole words
 	// Sort replacements stably by Order to guarantee deterministic application sequence.
 	// A cloned slice is used to avoid mutating the original order held in the context.
@@ -62,12 +52,9 @@ func (r *ReplacementsContext) ReplaceParts(parts []string) []string {
 	slices.SortStableFunc(repls, func(a, b Replacement) int {
 		return cmp.Compare(a.Order, b.Order)
 	})
-	out := slices.Clone(parts)
 	for _, repl := range repls {
 		if !repl.Distinct {
-			for i, s := range out {
-				out[i] = repl.Old.ReplaceAllString(s, repl.New)
-			}
+			s = repl.Old.ReplaceAllString(s, repl.New)
 			continue
 		}
 
@@ -76,93 +63,23 @@ func (r *ReplacementsContext) ReplaceParts(parts []string) []string {
 		// value (even if repeated) stays unsuffixed, so the common single-match output
 		// is identical to the non-distinct case.
 		seen := make(map[string]int)
-		for _, s := range out {
-			for _, match := range repl.Old.FindAllString(s, -1) {
-				if _, ok := seen[match]; !ok {
-					seen[match] = len(seen)
-				}
+		for _, match := range repl.Old.FindAllString(s, -1) {
+			if _, ok := seen[match]; !ok {
+				seen[match] = len(seen)
 			}
 		}
 		if len(seen) <= 1 {
-			for i, s := range out {
-				out[i] = repl.Old.ReplaceAllString(s, repl.New)
-			}
+			s = repl.Old.ReplaceAllString(s, repl.New)
 			continue
 		}
 
-		for i, s := range out {
-			out[i] = replaceNumbered(repl, s, func(match string) int { return seen[match] })
-		}
-	}
-	return out
-}
-
-// replaceNumbered replaces each match of repl in s with its expansion followed by
-// "[N]", where N is number(match). The expansion reads the submatches of the
-// match in s itself: matching the matched text alone would lose the context
-// around it, which a pattern such as \B depends on.
-func replaceNumbered(repl Replacement, s string, number func(match string) int) string {
-	var out []byte
-	last := 0
-	for _, loc := range repl.Old.FindAllStringSubmatchIndex(s, -1) {
-		out = append(out, s[last:loc[0]]...)
-		out = repl.Old.ExpandString(out, repl.New, s, loc)
-		out = append(out, "["+strconv.Itoa(number(s[loc[0]:loc[1]]))+"]"...)
-		last = loc[1]
-	}
-	return string(append(out, s[last:]...))
-}
-
-// Stream applies replacements to text that arrives in pieces, such as the runs of
-// a screen as the program writes them, and numbers Distinct values across all the
-// pieces, in order of first appearance. A piece is final when Replace returns it,
-// so every Distinct value gets an index, even a lone one: a later piece may show a
-// second value, and the first could not be renumbered. ReplaceParts numbers a
-// whole output after the fact, and leaves a lone value bare.
-//
-// A Stream is safe for concurrent use.
-type Stream struct {
-	mu    sync.Mutex
-	repls []Replacement
-	// numbers[i] numbers the matches of repls[i] when it is Distinct.
-	numbers []map[string]int
-}
-
-// NewStream returns a Stream that applies r's replacements in their Order.
-func (r *ReplacementsContext) NewStream() *Stream {
-	repls := slices.Clone(r.Repls)
-	slices.SortStableFunc(repls, func(a, b Replacement) int {
-		return cmp.Compare(a.Order, b.Order)
-	})
-	numbers := make([]map[string]int, len(repls))
-	for i, repl := range repls {
-		if repl.Distinct {
-			numbers[i] = make(map[string]int)
-		}
-	}
-	return &Stream{repls: repls, numbers: numbers}
-}
-
-// Replace returns text with the replacements applied, numbering its Distinct
-// matches after those of every earlier piece.
-func (s *Stream) Replace(text string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i, repl := range s.repls {
-		if !repl.Distinct {
-			text = repl.Old.ReplaceAllString(text, repl.New)
-			continue
-		}
-		numbers := s.numbers[i]
-		text = replaceNumbered(repl, text, func(match string) int {
-			if n, ok := numbers[match]; ok {
-				return n
-			}
-			numbers[match] = len(numbers)
-			return numbers[match]
+		s = repl.Old.ReplaceAllStringFunc(s, func(match string) string {
+			submatches := repl.Old.FindStringSubmatchIndex(match)
+			replaced := repl.Old.ExpandString(nil, repl.New, match, submatches)
+			return string(replaced) + "[" + strconv.Itoa(seen[match]) + "]"
 		})
 	}
-	return text
+	return s
 }
 
 func (r *ReplacementsContext) append(pattern *regexp.Regexp, replacement string, order int) {

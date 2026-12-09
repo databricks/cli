@@ -6,7 +6,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
@@ -672,6 +671,21 @@ func TestScreenFlushThenCombiningMarkJoinsBase(t *testing.T) {
 	assert.Equal(t, "éx", s.Snapshot().Text())
 }
 
+// A shrinking resize moves the cursor, and the base cell of the last grapheme may
+// then lie outside the screen. The anchor is cleared on resize, so a mark that
+// follows does not reach for that cell and changes nothing on the screen.
+func TestResizeClearsCombiningAnchor(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("xxxxxxxxe"))
+	require.NoError(t, err)
+	s.Resize(5, 3)
+	_, err = s.Write([]byte("\u0301"))
+	require.NoError(t, err)
+	s.Flush()
+	assert.Equal(t, "xxxx", s.Snapshot().Text())
+}
+
 // A bottom-row wrap scrolls the screen, and the cursor then sits in the last
 // column, as it does after a write that stays on the row. An idle flush between
 // the base and its mark must still join the mark to the base that scrolled to
@@ -691,39 +705,24 @@ func TestFlushedBaseAfterBottomWrapTakesMark(t *testing.T) {
 // pending is what lets the tape runner skip a frame that lacks held text. A
 // flush clears it, for both paths, and the runner then reads the whole frame.
 func TestScreenPendingUntilFlush(t *testing.T) {
-	cases := map[string][]ScreenOption{
-		"unfiltered": nil,
-		"filtered":   {WithTextFilter(func(s string) string { return s })},
-	}
-	for name, opts := range cases {
-		t.Run(name, func(t *testing.T) {
-			s := NewScreen(20, 3, opts...)
-			t.Cleanup(func() { _ = s.Close() })
-			_, _ = s.Write([]byte("\rab"))
-			assert.True(t, s.pending())
-			s.Flush()
-			assert.False(t, s.pending())
-		})
-	}
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, _ = s.Write([]byte("\rab"))
+	assert.True(t, s.pending())
+	s.Flush()
+	assert.False(t, s.pending())
 }
 
 // An incomplete UTF-8 sequence stays held after a flush until its bytes arrive,
 // so it must not read as pending: that would hold every settle open. A filtered
 // screen holds the same bytes, so it must agree.
 func TestScreenPendingIgnoresIncompleteUTF8(t *testing.T) {
-	for name, opts := range map[string][]ScreenOption{
-		"unfiltered": nil,
-		"filtered":   {WithTextFilter(replaceTmp)},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := NewScreen(20, 3, opts...)
-			t.Cleanup(func() { _ = s.Close() })
-			_, _ = s.Write([]byte("\xe2\x82"))
-			assert.False(t, s.pending())
-			s.Flush()
-			assert.False(t, s.pending())
-		})
-	}
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, _ = s.Write([]byte("\xe2\x82"))
+	assert.False(t, s.pending())
+	s.Flush()
+	assert.False(t, s.pending())
 }
 
 // A flush whose held bytes are all an incomplete UTF-8 sequence commits nothing,
@@ -731,78 +730,43 @@ func TestScreenPendingIgnoresIncompleteUTF8(t *testing.T) {
 // generation with the same frame and nothing pending, on every idle flush. The
 // generation moves once the rest of the sequence arrives and commits.
 func TestScreenFlushOfIncompleteUTF8DoesNotAdvanceGeneration(t *testing.T) {
-	for name, opts := range map[string][]ScreenOption{
-		"unfiltered": nil,
-		"filtered":   {WithTextFilter(replaceTmp)},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := NewScreen(20, 3, opts...)
-			t.Cleanup(func() { _ = s.Close() })
-			_, _ = s.Write([]byte("\xe2\x82"))
-			before := s.Generation()
-
-			s.Flush()
-			assert.Equal(t, before, s.Generation(), "a flush that commits nothing is not a change")
-
-			_, _ = s.Write([]byte("\xac"))
-			s.Flush()
-			assert.Greater(t, s.Generation(), before, "the completed euro sign is committed")
-			assert.Contains(t, s.Snapshot().Text(), "€")
-		})
-	}
-}
-
-// A flush after a complete run and a lead byte commits the run and keeps the
-// lead byte held. The filter must see only whole runes, and the rune must
-// finish on the screen once its last byte arrives.
-func TestFilteredFlushKeepsIncompleteRuneHeld(t *testing.T) {
-	var seen []string
-	s := NewScreen(20, 3, WithTextFilter(func(in string) string {
-		seen = append(seen, in)
-		return in
-	}))
+	s := NewScreen(20, 3)
 	t.Cleanup(func() { _ = s.Close() })
-	_, _ = s.Write([]byte("a\xc3"))
+	_, _ = s.Write([]byte("\xe2\x82"))
+	before := s.Generation()
+
 	s.Flush()
-	assert.Equal(t, "a", s.Snapshot().Text(), "the lead byte is not committed")
-	_, _ = s.Write([]byte("\xa9 y"))
+	assert.Equal(t, before, s.Generation(), "a flush that commits nothing is not a change")
+
+	_, _ = s.Write([]byte("\xac"))
 	s.Flush()
-	assert.Equal(t, "aé y", s.Snapshot().Text())
-	for _, in := range seen {
-		assert.True(t, utf8.ValidString(in), "filter received a broken rune: %q", in)
-	}
+	assert.Greater(t, s.Generation(), before, "the completed euro sign is committed")
+	assert.Contains(t, s.Snapshot().Text(), "€")
 }
 
 // FlushSnapshot is Flush and Snapshot in one step: the snapshot shows the held
-// run, the generation counts the commit, and the subscribers hear about it.
+// grapheme, the generation counts the commit, and the subscribers hear about it.
 func TestScreenFlushSnapshotCommitsAndCaptures(t *testing.T) {
-	for name, opts := range map[string][]ScreenOption{
-		"unfiltered": nil,
-		"filtered":   {WithTextFilter(func(s string) string { return s })},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := NewScreen(20, 3, opts...)
-			t.Cleanup(func() { _ = s.Close() })
-			notified := make(chan struct{}, 1)
-			cancel := s.Subscribe(func() {
-				select {
-				case notified <- struct{}{}:
-				default:
-				}
-			})
-			t.Cleanup(cancel)
-			_, _ = s.Write([]byte("\rready"))
-			before := s.Generation()
-			<-notified // the write itself
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	notified := make(chan struct{}, 1)
+	cancel := s.Subscribe(func() {
+		select {
+		case notified <- struct{}{}:
+		default:
+		}
+	})
+	t.Cleanup(cancel)
+	_, _ = s.Write([]byte("\rready"))
+	before := s.Generation()
+	<-notified // the write itself
 
-			snap := s.FlushSnapshot(false)
-			assert.Equal(t, "ready", snap.Text())
-			assert.False(t, s.pending())
-			assert.Greater(t, s.Generation(), before)
-			assert.Equal(t, s.Generation(), snap.Generation)
-			<-notified
-		})
-	}
+	snap := s.FlushSnapshot(false)
+	assert.Equal(t, "ready", snap.Text())
+	assert.False(t, s.pending())
+	assert.Greater(t, s.Generation(), before)
+	assert.Equal(t, s.Generation(), snap.Generation)
+	<-notified
 }
 
 // A variation selector that changes the width of its base (U+2764 becomes a
@@ -835,27 +799,20 @@ func TestScreenWidthChangingMarkAfterFlush(t *testing.T) {
 // returns is the one the flag describes. Its frame has the same generation as
 // Generation reports, and a write that is still held shows as pending.
 func TestScreenObserveReadsFrameAndPendingTogether(t *testing.T) {
-	for name, opts := range map[string][]ScreenOption{
-		"unfiltered": nil,
-		"filtered":   {WithTextFilter(func(s string) string { return s })},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := NewScreen(20, 3, opts...)
-			t.Cleanup(func() { _ = s.Close() })
-			_, _ = s.Write([]byte("\x1b[1;1Hab"))
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, _ = s.Write([]byte("\x1b[1;1Hab"))
 
-			snap, pending := s.Observe()
-			assert.True(t, pending)
-			assert.Equal(t, s.Generation(), snap.Generation)
-			assert.NotEqual(t, "ab", snap.Text(), "the held run is not in the frame")
+	snap, pending := s.Observe()
+	assert.True(t, pending)
+	assert.Equal(t, s.Generation(), snap.Generation)
+	assert.NotEqual(t, "ab", snap.Text(), "the held grapheme is not in the frame")
 
-			s.Flush()
-			snap, pending = s.Observe()
-			assert.False(t, pending)
-			assert.Equal(t, "ab", snap.Text())
-			assert.Equal(t, s.Generation(), snap.Generation)
-		})
-	}
+	s.Flush()
+	snap, pending = s.Observe()
+	assert.False(t, pending)
+	assert.Equal(t, "ab", snap.Text())
+	assert.Equal(t, s.Generation(), snap.Generation)
 }
 
 // ObserveWithScrollback is Observe with the scrollback, as SnapshotWithScrollback
@@ -871,7 +828,7 @@ func TestScreenObserveWithScrollbackIncludesScrollback(t *testing.T) {
 	assert.Equal(t, "one\ntwo", snap.TextWithScrollback())
 }
 
-// A held run that Close writes out is a commit like any other: subscribers are
+// A held grapheme that Close writes out is a commit like any other: subscribers are
 // notified after it, and the generation moves, so a waiter sees the final text.
 func TestScreenCloseNotifiesFinalCommit(t *testing.T) {
 	s := NewScreen(20, 5)
@@ -994,10 +951,9 @@ func TestScreenREPMatchesRepeatedTyping(t *testing.T) {
 	}
 }
 
-// Insert mode follows the cursor across Flush and across a filter. A held run
-// committed in pieces opens exactly the cells that are printed, and a filter
-// that widens text widens the cells it opens.
-func TestScreenInsertModeAcrossFlushAndFilter(t *testing.T) {
+// Insert mode follows the cursor across Flush. A held grapheme committed in
+// pieces opens exactly the cells that are printed.
+func TestScreenInsertModeAcrossFlush(t *testing.T) {
 	s := NewScreen(10, 1)
 	t.Cleanup(func() { _ = s.Close() })
 	_, _ = s.Write([]byte("abc\x1b[2D\x1b[4hX"))
@@ -1006,16 +962,6 @@ func TestScreenInsertModeAcrossFlushAndFilter(t *testing.T) {
 	s.Flush()
 	assert.Equal(t, "aXYZbc", s.Snapshot().Text())
 
-	f := NewScreen(10, 1, WithTextFilter(func(text string) string {
-		if text == "x" {
-			return "XX"
-		}
-		return text
-	}))
-	t.Cleanup(func() { _ = f.Close() })
-	_, _ = f.Write([]byte("abc\x1b[2D\x1b[4hx"))
-	f.Flush()
-	assert.Equal(t, "aXXbc", f.Snapshot().Text())
 }
 
 // feedWith is feed with screen options.
