@@ -1,1 +1,0 @@
-* `databricks fs` commands on `/Volumes` and `/Skills` print a Files API error that has a message without the `databricks-api error: ` prefix, and print the host, auth type and next steps after every Files API 401 or 403. ([#8585](https://github.com/databricks/cli/pull/8585))

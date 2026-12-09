@@ -1,7 +1,6 @@
 package diag
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
-	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 func FormatAPIErrorSummary(e error) string {
@@ -59,28 +57,6 @@ func FormatHTTPStatus(statusCode int) string {
 		status += " " + text
 	}
 	return status
-}
-
-// HasSDKGoErrorMessage reports whether an API error of the modular Go SDK
-// (github.com/databricks/sdk-go) has a message to print. A message of only whitespace would
-// print as nothing, so the CLI describes such an error as one without a message.
-func HasSDKGoErrorMessage(apiErr *sdkgoapierr.APIError) bool {
-	return strings.TrimSpace(apiErr.Message()) != ""
-}
-
-// SDKGoErrorCode returns the error_code of the JSON body of an API error of the modular Go SDK
-// (github.com/databricks/sdk-go) as the classic SDK formats it, or "" when the body has none.
-// sdk-go keeps only the canonical code that it maps the error_code to. Like the classic SDK
-// (standardErrorParser in apierr/errors.go), it prints the decoded JSON value with %v, so a
-// legacy API's integer code reads as a number, such as 400.
-func SDKGoErrorCode(apiErr *sdkgoapierr.APIError) string {
-	var body struct {
-		ErrorCode any `json:"error_code"`
-	}
-	if json.Unmarshal(apiErr.HTTPBody(), &body) != nil || body.ErrorCode == nil {
-		return ""
-	}
-	return fmt.Sprint(body.ErrorCode)
 }
 
 // FormatAPIErrorEndpoint returns the method and path of the request that failed, e.g.

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/sdkgo"
@@ -291,10 +291,18 @@ type filesAPIError struct {
 }
 
 func (e filesAPIError) Error() string {
-	msg := fmt.Sprintf("%s %s: Files API returned HTTP %s", e.op, e.absPath, diag.FormatHTTPStatus(e.err.HTTPStatusCode()))
+	status := e.err.HTTPStatusCode()
+	msg := fmt.Sprintf("%s %s: Files API returned HTTP %d", e.op, e.absPath, status)
+	// Non-standard codes such as 520 have no status text.
+	if text := http.StatusText(status); text != "" {
+		msg += " " + text
+	}
 	// A JSON body can carry an error_code without a message.
-	if code := diag.SDKGoErrorCode(e.err); code != "" {
-		msg += " (" + code + ")"
+	var body struct {
+		ErrorCode string `json:"error_code"`
+	}
+	if json.Unmarshal(e.err.HTTPBody(), &body) == nil && body.ErrorCode != "" {
+		msg += " (" + body.ErrorCode + ")"
 	}
 	return msg
 }
@@ -308,7 +316,7 @@ func (e filesAPIError) Unwrap() error {
 func describeFilesError(err error, op, absPath string) error {
 	// Only a bare error: a wrapped one already has context from its wrapper.
 	aerr, ok := err.(*apierr.APIError) //nolint:errorlint // must not match wrapped errors
-	if !ok || diag.HasSDKGoErrorMessage(aerr) || aerr.HTTPStatusCode() < 0 {
+	if !ok || aerr.Message() != "" || aerr.HTTPStatusCode() < 0 {
 		return err
 	}
 	return filesAPIError{op: op, absPath: absPath, err: aerr}

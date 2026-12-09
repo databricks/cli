@@ -6,7 +6,6 @@ import (
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 // describedError replaces the text of an error while keeping it unwrappable.
@@ -40,32 +39,6 @@ func describeEmptyAPIError(err error) error {
 	}
 	if endpoint := diag.FormatAPIErrorEndpoint(apiErr); endpoint != "" {
 		desc += " from " + endpoint
-	}
-	return &describedError{msg: desc, err: err}
-}
-
-// describeSDKGoAPIError gives an API error of the modular Go SDK (github.com/databricks/sdk-go)
-// the text of a classic one: its message, or, when it has none, the description of
-// describeEmptyAPIError. sdk-go's error carries no request, so that description names no
-// endpoint. The text is built from the error's parts, since sdk-go's own text is a placeholder.
-//
-// Only the error itself is described: a wrapper's own text says something about the failure.
-func describeSDKGoAPIError(err error) error {
-	apiErr, ok := err.(*sdkgoapierr.APIError) //nolint:errorlint // Only the error itself, as a wrapper keeps its text.
-	if !ok {
-		return err
-	}
-	if diag.HasSDKGoErrorMessage(apiErr) {
-		return &describedError{msg: apiErr.Message(), err: err}
-	}
-	// HTTPStatusCode is -1 for an error that no HTTP response made, which has no status to name.
-	if apiErr.HTTPStatusCode() < 0 {
-		return err
-	}
-
-	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
-	if code := diag.SDKGoErrorCode(apiErr); code != "" {
-		desc += " (" + code + ")"
 	}
 	return &describedError{msg: desc, err: err}
 }

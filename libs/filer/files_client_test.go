@@ -20,7 +20,6 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/sdk-go/core/apierr"
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
@@ -514,28 +513,6 @@ func TestFilesAPIErrorText(t *testing.T) {
 
 	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
-
-	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
-	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
-
-	whitespaceMessage := apierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`))
-	assert.EqualError(t, describeFilesError(whitespaceMessage, "read", "/p"), "read /p: Files API returned HTTP 500 Internal Server Error")
-}
-
-// The CLI adds its auth guidance to a Files API 401 or 403 that describeFilesError describes,
-// which EnrichAuthError finds through filesAPIError's Unwrap.
-func TestFilesAPIErrorGetsAuthGuidance(t *testing.T) {
-	cfg := &config.Config{Host: "https://example.test", AuthType: cliauth.AuthTypePat}
-	denied := apierr.FromHTTPError(http.StatusForbidden, nil, nil)
-	got := cliauth.EnrichAuthError(t.Context(), cfg, describeFilesError(denied, "stat", "/Volumes/x"))
-	assert.EqualError(t, got, "stat /Volumes/x: Files API returned HTTP 403 Forbidden\n"+
-		"\nHost:      https://example.test"+
-		"\nAuth type: Personal Access Token (pat)"+
-		"\n\nNext steps:"+
-		"\n  - Verify you have the required permissions for this operation"+
-		"\n  - Check your identity: databricks auth describe"+
-		"\n  - Consider setting up a profile: databricks auth login --profile <name>")
-	assert.ErrorIs(t, got, denied)
 }
 
 // failThenNotFound answers the first request with status and every later one
