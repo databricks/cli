@@ -1,0 +1,19 @@
+bundle:
+  name: plan-text-rename
+
+resources:
+  catalogs:
+    sales:
+      name: sales_dev
+
+  schemas:
+    orders:
+      catalog_name: ${resources.catalogs.sales.name}
+      name: orders
+
+  volumes:
+    landing:
+      catalog_name: ${resources.catalogs.sales.name}
+      schema_name: ${resources.schemas.orders.name}
+      name: raw_files
+      comment: Raw files

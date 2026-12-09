@@ -1,0 +1,14 @@
+trace $CLI bundle deploy
+
+title "Rename the catalog: the schema and the volume move with it, with no request of their own"
+update_file.py databricks.yml "name: sales_dev" "name: sales"
+trace $CLI bundle plan
+
+title "Rename the volume as well: a rename is an update that changes the ID"
+update_file.py databricks.yml "name: raw_files" "name: landing_files"
+update_file.py databricks.yml "comment: Raw files" "comment: Landing zone for raw files"
+trace $CLI bundle plan
+
+title "After the deploy there is nothing to show"
+trace $CLI bundle deploy
+trace $CLI bundle plan

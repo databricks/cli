@@ -1,0 +1,59 @@
+
+>>> [CLI] bundle deploy
+Bundle "plan-text-fields" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-fields/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-fields/default/files...
+Created jobs.etl
+Created jobs.etl.permissions
+Created jobs.retired
+Created jobs.unchanged
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change, add and remove fields at every depth; add a job and remove one
+
+>>> [CLI] bundle plan
+update jobs.etl
+  description:
+      "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
+    → "… deduplicates them by event_id, joins them with … table every hour. Owned by the data …"
+  job_clusters[job_cluster_key='main'].new_cluster:
+    num_workers: 2 → 4
+    spark_conf['spark.executor.memory']: "4g" → "8g"
+    spark_conf['spark.sql.shuffle.partitions']: "200" (removed)
+  max_concurrent_runs: 1 → 4
+  tags['owner']: "alice" (removed)
+  tags['team']: "data" (added)
+  tasks[task_key='ingest']:
+    libraries[0].pypi.package: "pandas==2.1.0" → "pandas==2.2.0"
+    notebook_task.base_parameters['env']: "staging" → "prod"
+    timeout_seconds: 600 → 3600
+  tasks[task_key='report']: {job_cluster_key: "main", notebook_task: {notebook_path: "/Workspace/Shared/etl/report"}, task_key: "report"} (added)
+  trigger.periodic.interval: 6 → 12
+
+update jobs.etl.permissions
+  [group_name='analysts'].level: "CAN_VIEW" → "CAN_MANAGE"
+  [group_name='data-team']: {group_name: "data-team", level: "CAN_MANAGE_RUN"} (added)
+
+create jobs.nightly
+delete jobs.retired
+
+Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
+
+=== -q keeps only the summary
+
+>>> [CLI] bundle plan -q
+Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
+
+=== After the deploy there is nothing to show
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-fields/default/files...
+Created jobs.nightly
+Deleted jobs.retired
+Updated jobs.etl
+Updated jobs.etl.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 2 changed, 1 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged

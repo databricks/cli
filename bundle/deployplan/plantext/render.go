@@ -63,10 +63,14 @@ type span struct {
 
 type line []span
 
+func (s span) width() int {
+	return utf8.RuneCountInString(s.text)
+}
+
 func (l line) width() int {
 	n := 0
 	for _, s := range l {
-		n += utf8.RuneCountInString(s.text)
+		n += s.width()
 	}
 	return n
 }
@@ -80,9 +84,17 @@ func Render(ctx context.Context, w io.Writer, plan *deployplan.Plan) (bool, erro
 	}
 	var out strings.Builder
 	for _, l := range lines {
+		// Spans of one style that follow one another are painted as one, which
+		// keeps the escape codes few.
+		run := span{}
 		for _, s := range l {
-			out.WriteString(paint(ctx, s))
+			if s.style != run.style {
+				out.WriteString(paint(ctx, run))
+				run = span{style: s.style}
+			}
+			run.text += s.text
 		}
+		out.WriteString(paint(ctx, run))
 		out.WriteString("\n")
 	}
 	_, err = io.WriteString(w, out.String())
@@ -176,7 +188,7 @@ func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	verb := entry.Action.StringShort()
 	key := strings.TrimPrefix(resourceKey, "resources.")
 	if isRekey(entry) {
-		return line{{verb + " " + key, styleFaint}, {" (state only)", styleDim}}
+		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}
 	}
 	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
 }
@@ -254,20 +266,22 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 		nameStyle, label = styleBoldYellow, "changes ID"
 	}
 
+	// The remote value is compared with the value deploy sets, so that a long
+	// one is cut around what differs, like the old and the new value.
+	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleDim}}
+	configSpans := line{{now.truncated(maxValueWidth), styleNone}}
+	if remoteVal.present && now.present && remoteVal.text != now.text {
+		remoteSpans, configSpans = diffValues(remoteVal, now)
+		remoteSpans, configSpans = remoteSpans.restyled(styleDim), configSpans.restyled(styleNone)
+	}
+
 	var oldSpans, newSpans line
 	unchanged := was.text == now.text
-	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleDim}}
 	switch {
 	case hasFieldsBelow:
 	case was.present && now.present && unchanged:
-		// Only the remote value differs. Two long strings would be cut to the
-		// same text, so they are cut around what differs in the remote one.
-		oldSpans = line{{was.truncated(maxValueWidth), styleNone}}
-		if remoteVal.present && remoteVal.text != now.text {
-			remoteSpans, oldSpans = diffValues(remoteVal, now)
-			remoteSpans, oldSpans = remoteSpans.restyled(styleDim), oldSpans.restyled(styleNone)
-		}
-		newSpans = oldSpans
+		// Only the remote value differs: both sides show the config value.
+		oldSpans, newSpans = configSpans, configSpans
 	case was.present && now.present:
 		oldSpans, newSpans = diffValues(was, now)
 	case now.present:
@@ -292,10 +306,11 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 		notes = append(notes, note)
 	}
 
+	// tail is what follows the values: the notes, then the label.
 	var tail line
 	for i, note := range notes {
 		if i == 0 {
-			tail = append(tail, span{" (", styleDim})
+			tail = append(tail, span{"(", styleDim})
 		} else {
 			tail = append(tail, span{", ", styleDim})
 		}
@@ -305,7 +320,15 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 		tail = append(tail, span{")", styleDim})
 	}
 	if label != "" {
-		tail = append(tail, span{"    ", styleNone}, span{label, nameStyle})
+		if len(tail) > 0 {
+			tail = append(tail, span{"    ", styleNone})
+		}
+		tail = append(tail, span{label, nameStyle})
+	}
+	// A label stands further from the value than a note.
+	tailGap := span{" ", styleNone}
+	if len(notes) == 0 {
+		tailGap.text = "    "
 	}
 
 	head := line{{indent + name + ":", nameStyle}}
@@ -316,7 +339,10 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 			result = append(result, span{" ", styleNone})
 			result = append(result, value...)
 		}
-		return []line{append(result, tail...)}, nil
+		if len(tail) > 0 {
+			result = append(append(result, tailGap), tail...)
+		}
+		return []line{result}, nil
 	}
 
 	single := append(line{}, head...)
@@ -324,15 +350,27 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	single = append(single, oldSpans...)
 	single = append(single, span{" " + arrow + " ", styleFaint})
 	single = append(single, newSpans...)
-	single = append(single, tail...)
+	if len(tail) > 0 {
+		single = append(append(single, tailGap), tail...)
+	}
 	if single.width() <= maxLineWidth {
 		return []line{single}, nil
 	}
 
-	// Too wide: the values go below the name, aligned with one another.
-	before := append(line{{indent + "    ", styleNone}}, oldSpans...)
+	// Too wide: the values go below the name, aligned with one another, and
+	// what follows them goes below when it does not fit either.
+	valueIndent := span{indent + "    ", styleNone}
+	before := append(line{valueIndent}, oldSpans...)
 	after := append(line{{indent + "  ", styleNone}, {arrow + " ", styleFaint}}, newSpans...)
-	return []line{head, before, append(after, tail...)}, nil
+	lines := []line{head, before, after}
+	switch {
+	case len(tail) == 0:
+	case after.width()+tailGap.width()+tail.width() <= maxLineWidth:
+		lines[2] = append(append(after, tailGap), tail...)
+	default:
+		lines = append(lines, append(line{valueIndent}, tail...))
+	}
+	return lines, nil
 }
 
 // restyled returns the spans in one style, keeping the text and what was elided.

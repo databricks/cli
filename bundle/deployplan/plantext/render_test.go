@@ -174,7 +174,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				New:    "data",
 			},
-			want: "<faint>  f:</> <green>\"data\"</><dim> (added)</>\n",
+			want: "<faint>  f:</> <green>\"data\"</> <dim>(added)</>\n",
 		},
 		{
 			name: "added, already set in the remote",
@@ -183,7 +183,7 @@ func TestFieldLines(t *testing.T) {
 				New:    false,
 				Remote: false,
 			},
-			want: "<faint>  f:</> <green>false</><dim> (added, remote: false)</>\n",
+			want: "<faint>  f:</> <green>false</> <dim>(added, remote: false)</>\n",
 		},
 		{
 			name: "added object",
@@ -191,7 +191,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				New:    map[string]any{"level": "CAN_VIEW", "group_name": "data-team"},
 			},
-			want: "<faint>  f:</> <green>{group_name: \"data-team\", level: \"CAN_VIEW\"}</><dim> (added)</>\n",
+			want: "<faint>  f:</> <green>{group_name: \"data-team\", level: \"CAN_VIEW\"}</> <dim>(added)</>\n",
 		},
 		{
 			name: "removed",
@@ -200,7 +200,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "200",
 				Remote: "200",
 			},
-			want: "<faint>  f:</> <red>\"200\"</><dim> (removed)</>\n",
+			want: "<faint>  f:</> <red>\"200\"</> <dim>(removed)</>\n",
 		},
 		{
 			name: "removed, changed in the remote",
@@ -209,7 +209,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "200",
 				Remote: "400",
 			},
-			want: "<faint>  f:</> <red>\"200\"</><dim> (removed, remote: \"400\")</>\n",
+			want: "<faint>  f:</> <red>\"200\"</> <dim>(removed, remote: \"400\")</>\n",
 		},
 		{
 			name: "removed, an input-only field has no remote value",
@@ -217,7 +217,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				Old:    "200",
 			},
-			want: "<faint>  f:</> <red>\"200\"</><dim> (removed)</>\n",
+			want: "<faint>  f:</> <red>\"200\"</> <dim>(removed)</>\n",
 		},
 		{
 			name: "set only in the remote",
@@ -225,7 +225,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				Remote: "new_value",
 			},
-			want: "<faint>  f:</><dim> (remote: \"new_value\")</>\n",
+			want: "<faint>  f:</> <dim>(remote: \"new_value\")</>\n",
 		},
 		{
 			name: "config unchanged, remote changed",
@@ -235,7 +235,7 @@ func TestFieldLines(t *testing.T) {
 				New:    3600,
 				Remote: 0,
 			},
-			want: "<faint>  f:</> 3600<faint> → </>3600<dim> (remote: 0)</>\n",
+			want: "<faint>  f:</> 3600<faint> → </>3600 <dim>(remote: 0)</>\n",
 		},
 		{
 			name: "config unchanged, removed in the remote",
@@ -244,7 +244,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "UTC",
 				New:    "UTC",
 			},
-			want: "<faint>  f:</> \"UTC\"<faint> → </>\"UTC\"<dim> (remote: not set)</>\n",
+			want: "<faint>  f:</> \"UTC\"<faint> → </>\"UTC\" <dim>(remote: not set)</>\n",
 		},
 		{
 			name: "config changed and remote changed",
@@ -254,7 +254,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "SPOT_WITH_FALLBACK",
 				Remote: "ON_DEMAND",
 			},
-			want: "<faint>  f:</> \"SPOT\"<faint> → </>\"SPOT<bold-green>_WITH_FALLBACK</>\"<dim> (remote: \"ON_DEMAND\")</>\n",
+			want: "<faint>  f:</> \"SPOT\"<faint> → </>\"SPOT<bold-green>_WITH_FALLBACK</>\" <dim>(remote: \"ON_DEMAND\")</>\n",
 		},
 		{
 			name: "config changed, an input-only field has no remote value",
@@ -273,7 +273,7 @@ func TestFieldLines(t *testing.T) {
 				New:    3,
 				Remote: 3,
 			},
-			want: "<faint>  f:</> <red>2</><faint> → </><green>3</><dim> (remote: 3)</>\n",
+			want: "<faint>  f:</> <red>2</><faint> → </><green>3</> <dim>(remote: 3)</>\n",
 		},
 		{
 			name: "forces recreate",
@@ -294,7 +294,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "MANAGED",
 				Remote: "EXTERNAL",
 			},
-			want: "<bold-red>  f:</> \"MANAGED\"<faint> → </>\"MANAGED\"<dim> (remote: \"EXTERNAL\")</>    <bold-red>forces recreate</>\n",
+			want: "<bold-red>  f:</> \"MANAGED\"<faint> → </>\"MANAGED\" <dim>(remote: \"EXTERNAL\")</>    <bold-red>forces recreate</>\n",
 		},
 		{
 			name: "changes the ID",
@@ -315,7 +315,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "sales",
 				Remote: "sales_dev",
 			},
-			want: "<faint>  f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\"<dim> (parent renamed)</>\n",
+			want: "<faint>  f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\" <dim>(parent renamed)</>\n",
 		},
 		{
 			name: "follows a renamed parent, changed in the remote",
@@ -326,7 +326,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "sales",
 				Remote: "other",
 			},
-			want: "<faint>  f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\"<dim> (parent renamed, remote: \"other\")</>\n",
+			want: "<faint>  f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\" <dim>(parent renamed, remote: \"other\")</>\n",
 		},
 		{
 			name: "resize is an update of the field",
@@ -365,7 +365,7 @@ func TestFieldLines(t *testing.T) {
 				New:    longNew,
 				Remote: longOld,
 			},
-			want: "<faint>  f:</>\n      \"<dim>…</> deduplicates them by event_id, joins them with <dim>…</> table every hour. Owned by the data <dim>…</>\"\n    <faint>→ </>\"<dim>…</> deduplicates them by event_id, joins them with <dim>…</> table every hour. Owned by the data <dim>…</>\"<dim> (remote: \"… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …\")</>\n",
+			want: "<faint>  f:</>\n      \"<dim>…</> deduplicates them by event_id, joins them with <dim>…</> table every hour. Owned by the data <dim>…</>\"\n    <faint>→ </>\"<dim>…</> deduplicates them by event_id, joins them with <dim>…</> table every hour. Owned by the data <dim>…</>\"\n      <dim>(remote: \"… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …\")</>\n",
 		},
 		{
 			name: "a long value shown whole is cut",
@@ -373,7 +373,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				New:    strings.Repeat("0123456789", 20),
 			},
-			want: "<faint>  f:</> <green>\"" + strings.Repeat("0123456789", 15) + "0123456…\"</><dim> (added)</>\n",
+			want: "<faint>  f:</> <green>\"" + strings.Repeat("0123456789", 15) + "0123456…\"</> <dim>(added)</>\n",
 		},
 		{
 			name: "a long differing part is cut",
@@ -392,7 +392,7 @@ func TestFieldLines(t *testing.T) {
 				New:    map[string]any{"timezone_id": "America/New_York"},
 			},
 			hasFieldsBelow: true,
-			want:           "<faint>  f:</><dim> (remote: not set)</>\n",
+			want:           "<faint>  f:</> <dim>(remote: not set)</>\n",
 		},
 		{
 			name: "a block that changed as a whole, same in the remote",
@@ -544,15 +544,15 @@ func TestPlanLines(t *testing.T) {
 			want: `<yellow>update</> <bold>jobs.etl</>
 <faint>  max_concurrent_runs:</> <red>1</><faint> → </><green>4</>
 <faint>  tags:</>
-<faint>    owner:</> <red>"alice"</><dim> (removed)</>
-<faint>    team:</> <green>"data"</><dim> (added)</>
+<faint>    owner:</> <red>"alice"</> <dim>(removed)</>
+<faint>    team:</> <green>"data"</> <dim>(added)</>
 <faint>  tasks[task_key='ingest']:</>
 <faint>    for_each_task:</>
 <faint>      concurrency:</> <red>2</><faint> → </><green>10</>
 <faint>      task.new_cluster:</>
 <faint>        autoscale.max_workers:</> <red>4</><faint> → </><green>8</>
 <faint>        spark_conf['spark.executor.memory']:</> <red>"4g"</><faint> → </><green>"8g"</>
-<faint>    timeout_seconds:</> 3600<faint> → </>3600<dim> (remote: 0)</>
+<faint>    timeout_seconds:</> 3600<faint> → </>3600 <dim>(remote: 0)</>
 <faint>  tasks[task_key='transform'].libraries[0].whl:</>
       "dist/etl-0.<bold-red>1</>.0-py3-none-any.whl"
     <faint>→ </>"dist/etl-0.<bold-green>2</>.0-py3-none-any.whl"
@@ -621,12 +621,12 @@ func TestPlanLines(t *testing.T) {
 <bold-yellow>  name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
 
 <yellow>update</> <bold>schemas.orders</>
-<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"<dim> (parent renamed)</>
+<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <dim>(parent renamed)</>
 <bold-yellow>  name:</> "orders"<faint> → </>"orders<bold-green>_v2</>"    <bold-yellow>changes ID</>
 
-<faint>update volumes.landing</><dim> (state only)</>
-<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"<dim> (parent renamed)</>
-<faint>  schema_name:</> "orders"<faint> → </>"orders<bold-green>_v2</>"<dim> (parent renamed)</>
+<faint>update volumes.landing</> <dim>(state only)</>
+<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <dim>(parent renamed)</>
+<faint>  schema_name:</> "orders"<faint> → </>"orders<bold-green>_v2</>" <dim>(parent renamed)</>
 `,
 		},
 		{
@@ -662,7 +662,7 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<yellow>update</> <bold>jobs.etl.permissions</>
-<faint>  [group_name='data-team']:</> <green>{group_name: "data-team", level: "CAN_VIEW"}</><dim> (added)</>
+<faint>  [group_name='data-team']:</> <green>{group_name: "data-team", level: "CAN_VIEW"}</> <dim>(added)</>
 <faint>  [user_name='a@example.test'].level:</> "CAN_<bold-red>VIEW</>"<faint> → </>"CAN_<bold-green>MANAGE</>"
 `,
 		},
@@ -678,7 +678,7 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<yellow>update</> <bold>jobs.a</>
-<faint>  schedule:</><dim> (remote: not set)</>
+<faint>  schedule:</> <dim>(remote: not set)</>
 <faint>    timezone_id:</> <red>"UTC"</><faint> → </><green>"Europe/Paris"</>
 `,
 		},
@@ -773,8 +773,8 @@ func TestRenderWithColor(t *testing.T) {
 	assert.True(t, shown)
 	want := cmdio.Yellow(ctx, "update") + " " + cmdio.Bold(ctx, "jobs.etl") + "\n" +
 		cmdio.Faint(ctx, "  description:") + ` "` + cmdio.Bold(ctx, cmdio.Red(ctx, "Night")) + `ly ETL"` + cmdio.Faint(ctx, " → ") +
-		`"` + cmdio.Bold(ctx, cmdio.Green(ctx, "Hour")) + `ly ETL"` + cmdio.HiBlack(ctx, " (") + cmdio.HiBlack(ctx, "remote: ") + cmdio.HiBlack(ctx, `"Daily ETL"`) + cmdio.HiBlack(ctx, ")") + "\n" +
-		cmdio.Faint(ctx, "  tags.team:") + " " + cmdio.Green(ctx, `"data"`) + cmdio.HiBlack(ctx, " (") + cmdio.HiBlack(ctx, "added") + cmdio.HiBlack(ctx, ")") + "\n" +
+		`"` + cmdio.Bold(ctx, cmdio.Green(ctx, "Hour")) + `ly ETL" ` + cmdio.HiBlack(ctx, `(remote: "Daily ETL")`) + "\n" +
+		cmdio.Faint(ctx, "  tags.team:") + " " + cmdio.Green(ctx, `"data"`) + " " + cmdio.HiBlack(ctx, "(added)") + "\n" +
 		"\n" +
 		cmdio.Green(ctx, "create") + " " + cmdio.Bold(ctx, "jobs.new") + "\n" +
 		"\n" +
