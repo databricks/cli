@@ -146,9 +146,7 @@ func toStatePermissions(ps any) ([]StatePermission, error) {
 		}
 		// The API returns service principal grants under service_principal_name, so
 		// the desired key must match to avoid repeated updates.
-		if result[i].ServicePrincipalName == "" && iamutil.IsServicePrincipalName(result[i].UserName) {
-			result[i].ServicePrincipalName, result[i].UserName = result[i].UserName, ""
-		}
+		result[i].UserName, result[i].ServicePrincipalName = iamutil.NormalizePrincipal(result[i].UserName, result[i].ServicePrincipalName)
 	}
 	return result, nil
 }

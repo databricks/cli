@@ -19,3 +19,11 @@ func IsServicePrincipalName(userName string) bool {
 	_, err := uuid.Parse(userName)
 	return err == nil
 }
+
+// NormalizePrincipal matches UUID user names to the service principal field used by the permissions API.
+func NormalizePrincipal(userName, servicePrincipalName string) (string, string) {
+	if servicePrincipalName == "" && IsServicePrincipalName(userName) {
+		return "", userName
+	}
+	return userName, servicePrincipalName
+}

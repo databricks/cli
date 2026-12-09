@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -84,10 +83,4 @@ func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {
 	}
 	assert.Equal(t, want, got)
 	assert.Equal(t, principal, input[0].UserName)
-
-	remote := &PermissionsState{EmbeddedSlice: want}
-	desired := &PermissionsState{EmbeddedSlice: got}
-	changes, err := structdiff.GetStructDiff(remote, desired, (&ResourcePermissions{}).KeyedSlices())
-	require.NoError(t, err)
-	assert.Empty(t, changes)
 }

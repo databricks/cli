@@ -272,10 +272,8 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	// Convert AccessControlRequest to AccessControlResponse and replace the ACL.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range updateRequest.AccessControlList {
-		// The jobs API returns service principals under service_principal_name.
-		if requestObjectType == "jobs" && acl.ServicePrincipalName == "" && iamutil.IsServicePrincipalName(acl.UserName) {
-			acl.ServicePrincipalName, acl.UserName = acl.UserName, ""
-		}
+		// The permissions API returns service principal grants under service_principal_name.
+		acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 		display := acl.UserName
 		if display == "" {
 			display = acl.ServicePrincipalName
