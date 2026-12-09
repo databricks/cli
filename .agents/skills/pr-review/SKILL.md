@@ -53,6 +53,24 @@ changed (changelog location, test matrix variables), say so in the review
 body with the new location, so the author rebases before the next round.
 That is the only use of this check; do not re-review against main.
 
+A clean `git merge-tree` proves only that there is no text conflict. It does
+not prove the merged tree builds: main can remove or rename a symbol the
+change calls, or the change can delete one that main now calls, and neither
+shows as a conflict. So when main's commits since `$BASE` touch files the
+change touches, or `gh pr checks` shows build or lint failing with
+`undefined:` for a symbol the PR deleted, check the merged result. Run
+`git grep <symbol> origin/main` for each symbol the PR deleted or renamed,
+and confirm each symbol the PR calls still exists on main. Name the new
+caller or the removed symbol in the review body, so the author knows what to
+fix on rebase. To test the merged result, check out `TARGET` detached in a
+throwaway worktree (`git worktree add --detach <dir> "$TARGET"`), run
+`git merge --no-commit --no-ff origin/main` there, and run only the packages
+the change touches. Do not use `git archive` for this: acceptance tests and
+tools such as `tools/list_embeds.py` need a real checkout with `.git`. A
+trial merge and that package's tests tell a text conflict in an edited
+function, which needs a resolution, from a semantic one, which the tests
+catch. Remove the worktree afterwards.
+
 Read every changed non-generated file in full at `TARGET`, not just the hunks
 (`git show "$TARGET":path`). Skim generated files (schemas, codegen output,
 acceptance test output) only to confirm they follow from the source change;
