@@ -65,3 +65,15 @@ func TestSshTunnelEventBoolFieldsOmitOmitempty(t *testing.T) {
 		}
 	}
 }
+
+// The install-failure reason applies only to IDE_SSH_EXTENSION_INSTALL_FAILED events, so it is
+// absent from every other event. This pins both that and its wire name.
+func TestSshTunnelEventEncodesExtensionInstallFailure(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "ssh_extension_install_failure")
+
+	b, err = json.Marshal(SshTunnelEvent{SshExtensionInstallFailure: SshTunnelExtensionInstallFailureNetwork})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"ssh_extension_install_failure":"NETWORK"`)
+}

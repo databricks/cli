@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/tailwriter"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -443,6 +444,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		}
 		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
 			outcome.errorCategory = sshExtensionErrorCategory(err)
+			if installErr, ok := errors.AsType[*vscode.InstallError](err); ok {
+				outcome.sshExtensionInstallFailure = installErr.Reason
+			}
 			return err
 		}
 	}
@@ -1217,7 +1221,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	sshCmd.Stdout = os.Stdout
 	// Tee ssh's stderr so the user still sees it while we retain the tail to inspect after exit.
 	// A host-key-verification failure is reported only on stderr, so we need a copy to detect it.
-	stderrTail := &tailWriter{maxBytes: hostKeyStderrTailBytes}
+	stderrTail := &tailwriter.Writer{MaxBytes: hostKeyStderrTailBytes}
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
 	err = runSSHClient(sshCmd)
@@ -1533,25 +1537,6 @@ func truncateTail(s string, maxBytes int) string {
 // The host-key warning block ssh prints is well under this, so the tail always captures it.
 const hostKeyStderrTailBytes = 4096
 
-// tailWriter retains the last maxBytes written to it, so we can inspect an external command's
-// recent stderr without buffering an unbounded amount.
-type tailWriter struct {
-	maxBytes int
-	buf      []byte
-}
-
-func (w *tailWriter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
-	if len(w.buf) > w.maxBytes {
-		w.buf = w.buf[len(w.buf)-w.maxBytes:]
-	}
-	return len(p), nil
-}
-
-func (w *tailWriter) String() string {
-	return string(w.buf)
-}
-
 // hostKeyChangedHint returns advice when ssh's stderr shows a host-key-verification failure,
 // or "" if the failure was something else. The CLI pins the key the workspace published for
 // this session into knownHostsFile immediately before connecting, so the entry ssh rejected
@@ -1809,7 +1794,10 @@ type connectOutcome struct {
 	serverStartTimeMs int64
 	// errorCategory is set at the failure site. Empty means the failure was not attributed.
 	errorCategory protos.SshTunnelErrorCategory
-	err           error
+	// sshExtensionInstallFailure is why the Remote SSH extension install command failed, set
+	// alongside an IDE_SSH_EXTENSION_INSTALL_FAILED errorCategory.
+	sshExtensionInstallFailure protos.SshTunnelExtensionInstallFailure
+	err                        error
 	// ctxErr is the connect context's error when the outcome is logged. Tracked apart from err
 	// because a step that shells out reports a killed child as *exec.ExitError, which carries no
 	// trace of the cancellation. Only a cancellation counts as the user giving up: a deadline
@@ -1918,6 +1906,14 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		clientMode = protos.SshTunnelClientModeSSH
 	}
 
+	// The install reason is reported only with its own category: an install the user
+	// interrupted reports USER_ABORTED, and the killed child's output explains nothing.
+	category := outcome.category()
+	var installFailure protos.SshTunnelExtensionInstallFailure
+	if category == protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed {
+		installFailure = outcome.sshExtensionInstallFailure
+	}
+
 	return &protos.SshTunnelEvent{
 		ComputeType:        computeType,
 		AcceleratorType:    opts.Accelerator,
@@ -1932,7 +1928,8 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		HasUsagePolicy:     opts.UsagePolicyID != "",
 		// The connect side can only report that the knob was asked for. Whether any detached
 		// process was there to keep is reported by the server, at teardown.
-		KeepDetachedRequested: opts.KeepDetachedProcesses,
-		ErrorCategory:         outcome.category(),
+		KeepDetachedRequested:      opts.KeepDetachedProcesses,
+		ErrorCategory:              category,
+		SshExtensionInstallFailure: installFailure,
 	}
 }
