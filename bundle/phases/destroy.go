@@ -140,7 +140,7 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		// already deleted remotely, so applying their Delete only cleans up stale
 		// state and is not a destruction to report. Attempted operations that did not
 		// complete count as failed.
-		counts := plan.CountAppliedTopLevelDeletes()
+		counts := plan.CountAppliedTopLevelDeletes(&b.DeploymentBundle.DeployDurations)
 		summary := fmt.Sprintf("Destroy: %d deleted", counts.Delete)
 		if counts.Failed > 0 {
 			summary += fmt.Sprintf(", %d failed", counts.Failed)

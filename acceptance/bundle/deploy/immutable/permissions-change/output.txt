@@ -11,6 +11,25 @@ First snapshot path: /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAP
 
 === Add permissions and redeploy
 
+>>> [CLI] bundle plan
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - service_principal_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:22:3
+
+recreate internal_immutable_snapshots.immutable
+update jobs.my_job
+create jobs.my_job.permissions
+
+Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged
+
 >>> [CLI] bundle deploy
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
@@ -28,7 +47,7 @@ Created jobs.my_job.permissions
 Recreated internal_immutable_snapshots.immutable
 Updated jobs.my_job
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 1 changed, 1 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 Second snapshot path: /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][2]/snapshot/files/src/main.py
 
 === Verify snapshot path changed after permissions change

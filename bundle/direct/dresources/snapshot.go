@@ -102,14 +102,6 @@ func (s *ResourceSnapshot) DoCreate(ctx context.Context, state *SnapshotState) (
 	return path, &SnapshotRemote{RelativePath: path, FullPath: info.Path}, nil
 }
 
-// DoDelete is a no-op: a snapshot is immutable and cannot be deleted, so this only
-// clears the state entry. DoUpdate is omitted entirely (the adapter treats it as
-// optional) because every change recreates the snapshot. IsGone below keeps
-// delete/destroy idempotent.
-func (s *ResourceSnapshot) DoDelete(ctx context.Context, id string, state *SnapshotState) error {
-	return nil
-}
-
 // IsGone treats a snapshot as already-deleted. The snapshot is immutable, so it can't be deleted.
 func (s *ResourceSnapshot) IsGone(remote *SnapshotRemote) bool {
 	return true

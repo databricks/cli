@@ -94,40 +94,41 @@ type AppliedCounts struct {
 }
 
 // CountApplied tallies the plan by outcome rather than by plan: a create/change/delete
-// is counted in its category only if its entry was applied successfully, an eligible
+// is counted in its category only if its key is in deployDurations, an eligible
 // operation that was attempted but not applied (it errored, or a failed dependency
 // skipped it) is counted as Failed, and one Apply never reached is counted as neither.
 // Skips are unchanged regardless, since they run no backend operation; state-only deletes
 // are excluded entirely and an applied re-key is unchanged, matching CountActions. A failed
 // recreate can still count a completed deletion.
-func (p *Plan) CountApplied() AppliedCounts {
-	return p.countApplied(false)
+func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, false)
 }
 
 // CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
-func (p *Plan) CountAppliedTopLevelDeletes() AppliedCounts {
-	return p.countApplied(true)
+func (p *Plan) CountAppliedTopLevelDeletes(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, true)
 }
 
-func (p *Plan) countApplied(topLevelDeletesOnly bool) AppliedCounts {
+func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool) AppliedCounts {
 	var c AppliedCounts
 	for key, entry := range p.Plan {
 		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
 			continue
 		}
+		_, applied := deployDurations.Load(key)
 		switch entry.Action {
 		case Create:
-			if entry.Applied {
+			if applied {
 				c.Create++
 			} else if entry.Attempted {
 				c.Failed++
 			}
 		case Update, UpdateWithID, Resize:
 			switch {
-			case entry.Applied && entry.StateOnly:
+			case applied && entry.StateOnly:
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
-			case entry.Applied:
+			case applied:
 				c.Change++
 			case entry.Attempted:
 				c.Failed++
@@ -136,7 +137,7 @@ func (p *Plan) countApplied(topLevelDeletesOnly bool) AppliedCounts {
 			if entry.IsStateOnly() {
 				continue
 			}
-			if entry.Applied {
+			if applied {
 				c.Delete++
 			} else if entry.Attempted {
 				c.Failed++
@@ -146,7 +147,7 @@ func (p *Plan) countApplied(topLevelDeletesOnly bool) AppliedCounts {
 			if entry.RecreateDeleted {
 				c.Delete++
 			}
-			if entry.Applied {
+			if applied {
 				c.Create++
 			} else if entry.Attempted {
 				c.Failed++
@@ -240,14 +241,10 @@ type PlanEntry struct {
 	// backend delete operation. The recreate still creates a resource and needs approval.
 	DeleteStateOnly bool `json:"-"`
 
-	// Attempted is set when Apply starts processing this entry (the apply graph ran and
-	// reached this node); Applied is set when its operation completes. Both
-	// are runtime-only (never serialized). Together they let the deploy/destroy summaries
-	// report what actually happened - applied, or attempted-but-failed - rather than the
-	// planned count. An entry Apply never reached (e.g. a config error bailed out before
-	// the graph ran) has neither set and is reported as neither applied nor failed.
+	// Attempted is set when Apply starts processing this entry. It is runtime-only,
+	// and together with DeployDurations distinguishes failed attempts from operations
+	// the graph never reached (e.g. a config error before the graph ran).
 	Attempted bool `json:"-"`
-	Applied   bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
 	RecreateDeleted bool `json:"-"`
@@ -372,8 +369,6 @@ func (p *Plan) GetActions() []Action {
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
 			StateOnly:   entry.StateOnly,
-			Attempted:   entry.Attempted,
-			Applied:     entry.Applied,
 		})
 	}
 

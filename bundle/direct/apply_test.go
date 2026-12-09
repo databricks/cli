@@ -351,15 +351,13 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			defer finalizeEmptyIDState(t, db)
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 			require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
-			entry := &deployplan.PlanEntry{}
-
-			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"}, entry)
+			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"})
 			if test.wantError != nil {
 				require.ErrorIs(t, err, test.wantError)
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, test.wantDeleted, entry.RecreateDeleted)
+			assert.Equal(t, test.wantDeleted, d.recreateDeleted)
 			assert.Equal(t, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
