@@ -39,7 +39,8 @@ func (m *noStarInResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Di
 			b.Telemetry.ResourceKeyHasStar = true
 			diags = append(diags, diag.Diagnostic{
 				Severity:  diag.Error,
-				Summary:   fmt.Sprintf("resource key %q must not contain \"*\"", key),
+				Summary:   fmt.Sprintf("resource key %q contains \"*\", which is not allowed", key),
+				Detail:    "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})

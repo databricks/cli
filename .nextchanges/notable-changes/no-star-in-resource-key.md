@@ -1,0 +1,1 @@
+* `bundle` commands now reject resource keys containing `*`, `bundle destroy` included. Such resources could not be referenced and could not have permissions or grants, and `*` is the pattern character of `--select`. Rename the key to fix it; renaming a deployed resource deletes it and creates it again under the new key. ([#8601](https://github.com/databricks/cli/pull/8601))
