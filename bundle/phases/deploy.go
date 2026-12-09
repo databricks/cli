@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/databricks/cli/libs/shortid"
-	"github.com/databricks/cli/libs/telemetry"
-
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
 	"github.com/databricks/cli/bundle/config"
@@ -26,7 +23,9 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/shortid"
 	"github.com/databricks/cli/libs/sync"
+	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
