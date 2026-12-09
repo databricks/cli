@@ -1,3 +1,4 @@
-trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs.my_job | {queue, parameters, health}'
+trace uv run $UV_ARGS -q $CLI bundle validate --output json --debug 2> debug.txt | jq '.resources.jobs.my_job | {queue, parameters, health}'
+contains.py '!updated resource at' < debug.txt > /dev/null
 
-rm -fr .databricks __pycache__
+rm -fr .databricks __pycache__ debug.txt

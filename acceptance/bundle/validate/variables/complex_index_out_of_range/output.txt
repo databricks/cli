@@ -7,4 +7,4 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/complex-index-out-of-range/default
 
 Validation OK!
-${var.c.l[5]}
+json.resources.jobs.my_job.description = "${var.c.l[5]}";

@@ -9,5 +9,7 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default
 
 Found 1 error
+
+>>> [CLI] bundle plan -o json
 Error: failed to normalize paths: expected a map to index "resources.jobs.other.tasks[0].notebook_task.notebook_path", found string
 
