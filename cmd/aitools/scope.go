@@ -82,12 +82,10 @@ func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 		return "", err
 	}
 	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
-	// In the home directory, the project skills directory is the global one,
-	// so a project scope would not be distinct. Check .databricks too so a
-	// symlinked .databricks dir is caught before aitools/skills exists.
-	if mcp.SamePath(cwd, homeDir) ||
-		mcp.SamePath(filepath.Join(homeDir, ".databricks"), filepath.Join(cwd, ".databricks")) ||
-		mcp.SamePath(globalPath, projectPath) {
+	// In the home directory (or when any parent under cwd symlinks to the
+	// global skills tree), the project skills directory resolves to the global
+	// one, so a project scope would not be distinct.
+	if mcp.SamePath(cwd, homeDir) || sameTargetPath(globalPath, projectPath) {
 		return installer.ScopeGlobal, nil
 	}
 
@@ -155,6 +153,28 @@ func parseScopeFlag(scopeFlag string, projectFlag, globalFlag, allowBoth bool) (
 			return false, false, fmt.Errorf("invalid --scope %q: must be one of project, global, both", scopeFlag)
 		}
 		return false, false, fmt.Errorf("invalid --scope %q: must be one of project, global", scopeFlag)
+	}
+}
+
+// sameTargetPath reports whether a and b resolve to the same directory even
+// when trailing directories do not exist yet, by walking up matching path
+// components until both ancestors exist.
+func sameTargetPath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	for {
+		infoA, errA := os.Stat(a)
+		infoB, errB := os.Stat(b)
+		if errA == nil && errB == nil {
+			return os.SameFile(infoA, infoB)
+		}
+		if filepath.Base(a) != filepath.Base(b) {
+			return false
+		}
+		parentA, parentB := filepath.Dir(a), filepath.Dir(b)
+		if parentA == a || parentB == b {
+			return false
+		}
+		a, b = parentA, parentB
 	}
 }
 
@@ -234,11 +254,7 @@ func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, gl
 		return checkExplicitProjectScope("update", projectDir, hasGlobal, hasProject)
 	}
 	if globalFlag {
-		if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
-			return nil, scopeNotInstalledError(installer.ScopeGlobal, "update", projectDir, hasGlobal, hasProject)
-		}
-		// Always pass through to the installer layer, which handles legacy installs.
-		return []string{installer.ScopeGlobal}, nil
+		return checkExplicitGlobalScope("update", globalDir, projectDir, hasGlobal, hasProject)
 	}
 
 	// No flags: auto-detect.
@@ -288,11 +304,11 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 		return scopes[0], nil
 	}
 	if globalFlag {
-		if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
-			return "", scopeNotInstalledError(installer.ScopeGlobal, "uninstall", projectDir, hasGlobal, hasProject)
+		scopes, err := checkExplicitGlobalScope("uninstall", globalDir, projectDir, hasGlobal, hasProject)
+		if err != nil {
+			return "", err
 		}
-		// Always pass through to the installer layer, which handles legacy installs.
-		return installer.ScopeGlobal, nil
+		return scopes[0], nil
 	}
 
 	// No flags: auto-detect.
@@ -320,6 +336,17 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 		// appropriate migration guidance.
 		return installer.ScopeGlobal, nil
 	}
+}
+
+// checkExplicitGlobalScope rejects --scope=global when globalDir and
+// projectDir share one project-recorded state, while preserving the passthrough
+// for legacy installs without .state.json.
+func checkExplicitGlobalScope(verb, globalDir, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
+	if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
+		return nil, scopeNotInstalledError(installer.ScopeGlobal, verb, projectDir, hasGlobal, hasProject)
+	}
+	// Always pass through to the installer layer, which handles legacy installs.
+	return []string{installer.ScopeGlobal}, nil
 }
 
 // checkExplicitProjectScope validates that the project scope has an installation.

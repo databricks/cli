@@ -13,7 +13,6 @@ export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
 # can drop /usr/bin (and /bin on a merged-/usr system), so resolve the commands
 # the script runs first.
 mkdir_bin=$(command -v mkdir)
-rm_bin=$(command -v rm)
 exts=""
 if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
 filtered_path=""
@@ -40,7 +39,7 @@ cd "${USERPROFILE:-$HOME}"
 
 title "interactive install in HOME skips the scope prompt and opens the global agent picker"
 trace pty_run.py --wait-for "Select agents to set up (global scope)" --timeout 20 -- $CLI aitools install
-contains.py "!Where should skills be installed?" < pty.log > /dev/null
-"$rm_bin" -f pty.log
+mv pty.log "$testdir/LOG.pty"
+contains.py "!Where should skills be installed?" < "$testdir/LOG.pty" > /dev/null
 
 cd "$testdir"
