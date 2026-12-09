@@ -266,9 +266,9 @@ type PlanEntry struct {
 	RecreateDeleted bool `json:"-"`
 	// Unbound means a rejected Delete successfully removed state without confirmed remote deletion.
 	Unbound bool `json:"-"`
-	// UnboundReason retains the rejection after state removal. MANAGED_BY_PARENT defers
-	// verification and reporting until after the graph; strict missing clears both fields.
-	UnboundReason error `json:"-"`
+	// UnboundByParent defers verification and reporting for parent-managed resources until
+	// after the graph; strict missing clears both unbinding fields.
+	UnboundByParent bool `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
@@ -392,8 +392,6 @@ func (p *Plan) GetActions() []Action {
 			StateOnly:   entry.StateOnly,
 			Attempted:   entry.Attempted,
 			Applied:     entry.Applied,
-			Deleted:     entry.Deleted,
-			Unbound:     entry.Unbound,
 		})
 	}
 

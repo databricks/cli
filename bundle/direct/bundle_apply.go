@@ -232,7 +232,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	// Deletes run child-first, so a managed child's parent can only finish deleting after its node.
 	for _, action := range plan.GetActions() {
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.Applied || !entry.Unbound || !isManagedByParent(entry.UnboundReason) {
+		if !entry.Applied || !entry.Unbound || !entry.UnboundByParent {
 			continue
 		}
 		id := initialDeleteIDs[action.ResourceKey]
@@ -248,7 +248,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		switch {
 		case apierr.IsMissing(err):
 			entry.Unbound = false
-			entry.UnboundReason = nil
+			entry.UnboundByParent = false
 			entry.Deleted = true
 		case err != nil:
 			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent; could not confirm remote deletion: %s", action.ResourceKey, id, err)

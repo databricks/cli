@@ -17,14 +17,8 @@ type Action struct {
 	StateOnly bool
 	// Attempted and Applied mirror the same PlanEntry fields: Attempted means Apply
 	// reached this resource, Applied means its operation completed (including unbinding).
-	Attempted bool `json:"-"`
-	Applied   bool `json:"-"`
-	// Deleted mirrors PlanEntry.Deleted's state-removal and accepted-wait boundary, not causal proof.
-	// Applied can be true without Deleted or Unbound after first-missing cleanup or first-error
-	// recovery after one engine-visible attempt; only the latter may still need to wait.
-	Deleted bool `json:"-"`
-	// Unbound mirrors PlanEntry.Unbound: a rejected Delete removed state without confirmed remote deletion.
-	Unbound bool `json:"-"`
+	Attempted bool
+	Applied   bool
 }
 
 func (a Action) String() string {

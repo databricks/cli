@@ -426,7 +426,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	}
 	entry.Unbound = unbound
 	if unbound {
-		entry.UnboundReason = deleteErr
+		entry.UnboundByParent = isManagedByParent(deleteErr)
 		if errors.Is(deleteErr, apierr.ErrPermissionDenied) {
 			log.Warnf(ctx, "%s (id=%s); delete permission denied, remote deletion not confirmed: %s", deployplan.RemovedFromStateLine(d.ResourceKey), oldID, deleteErr)
 		}

@@ -272,7 +272,7 @@ func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
 				assert.Equal(testingT, wantMessage, attribute.Value.String())
 				assert.Empty(testingT, db.GetResourceID(unit.ResourceKey))
 				assert.True(testingT, entry.Unbound)
-				assert.ErrorIs(testingT, entry.UnboundReason, denied)
+				assert.False(testingT, entry.UnboundByParent)
 			}
 			return attribute
 		},
@@ -296,17 +296,18 @@ func TestDeleteOutcomes(testingT *testing.T) {
 	badRequest := &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Path resolution failed"}
 	transient := &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "INJECTED", Message: "transient delete failure"}
 	for _, test := range []struct {
-		name          string
-		deleteErrors  []error
-		readState     *emptyIDState
-		readError     error
-		gone          bool
-		waitErr       error
-		wantErr       error
-		wantStateID   string
-		wantDeleted   bool
-		wantUnbound   bool
-		wantWaitCalls int
+		name                string
+		deleteErrors        []error
+		readState           *emptyIDState
+		readError           error
+		gone                bool
+		waitErr             error
+		wantErr             error
+		wantStateID         string
+		wantDeleted         bool
+		wantUnbound         bool
+		wantUnboundByParent bool
+		wantWaitCalls       int
 	}{
 		{
 			name:          "successful backend delete",
@@ -326,10 +327,11 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			wantUnbound:  true,
 		},
 		{
-			name:         "managed parent rejection unbinds without waiting",
-			deleteErrors: []error{managed},
-			waitErr:      assert.AnError,
-			wantUnbound:  true,
+			name:                "managed parent rejection unbinds without waiting",
+			deleteErrors:        []error{managed},
+			waitErr:             assert.AnError,
+			wantUnbound:         true,
+			wantUnboundByParent: true,
 		},
 		{
 			name:          "first error and missing read wait without attributing deletion",
@@ -420,14 +422,10 @@ func TestDeleteOutcomes(testingT *testing.T) {
 			}
 			assert.Equal(testingT, test.wantDeleted, entry.Deleted)
 			assert.Equal(testingT, test.wantUnbound, entry.Unbound)
+			assert.Equal(testingT, test.wantUnboundByParent, entry.UnboundByParent)
 			assert.Equal(testingT, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(testingT, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(testingT, test.wantStateID, db.GetResourceID(unit.ResourceKey))
-			if test.wantUnbound {
-				assert.ErrorIs(testingT, entry.UnboundReason, test.deleteErrors[0])
-			} else {
-				assert.NoError(testingT, entry.UnboundReason)
-			}
 		})
 	}
 }

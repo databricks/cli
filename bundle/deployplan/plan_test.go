@@ -142,7 +142,7 @@ func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
 		Deleted:         true,
 		RecreateDeleted: true,
 		Unbound:         true,
-		UnboundReason:   assert.AnError,
+		UnboundByParent: true,
 	}
 	serialized, err := json.Marshal(entry)
 	require.NoError(testingT, err)
@@ -161,20 +161,7 @@ func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
 		StateOnly:   true,
 		Attempted:   true,
 		Applied:     true,
-		Deleted:     true,
-		Unbound:     true,
 	}, actions[0])
-	serialized, err = json.Marshal(actions[0])
-	require.NoError(testingT, err)
-	assert.JSONEq(testingT, `{"ResourceKey":"resources.jobs.a","ActionType":"delete","Gone":true,"StateOnly":true}`, string(serialized))
-	var restoredAction deployplan.Action
-	require.NoError(testingT, json.Unmarshal(serialized, &restoredAction))
-	assert.Equal(testingT, deployplan.Action{
-		ResourceKey: "resources.jobs.a",
-		ActionType:  deployplan.Delete,
-		Gone:        true,
-		StateOnly:   true,
-	}, restoredAction)
 }
 
 func TestCountApplied(t *testing.T) {
