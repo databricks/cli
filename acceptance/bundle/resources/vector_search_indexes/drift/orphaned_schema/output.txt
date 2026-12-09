@@ -1,6 +1,9 @@
 
 === Deploy a schema with a registered model and vector search index
 
+>>> jq -e [.plan["resources.registered_models.model"].depends_on[] | select(.node == "resources.schemas.parent" and .label == "depends_on")] | length == 1 LOG.initial_plan.json
+true
+
 >>> [CLI] bundle deploy
 Bundle "drift-vs-index-orphaned-schema-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-schema-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-orphaned-schema-[UNIQUE_NAME]/default/files...
@@ -23,6 +26,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 true
 
 >>> jq -e .plan["resources.registered_models.model"].action == "create" .databricks/plan.json
+true
+
+>>> jq -e [.plan["resources.registered_models.model"].depends_on[] | select(.node == "resources.schemas.parent" and .label == "parent:schema_name")] | length == 1 .databricks/plan.json
 true
 
 >>> jq -e .plan["resources.vector_search_endpoints.endpoint"].action == "skip" .databricks/plan.json

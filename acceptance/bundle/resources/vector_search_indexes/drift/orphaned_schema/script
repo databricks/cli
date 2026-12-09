@@ -7,6 +7,8 @@ cleanup() {
 trap cleanup EXIT
 
 title "Deploy a schema with a registered model and vector search index"
+$CLI bundle plan --output json > LOG.initial_plan.json
+trace jq -e '[.plan["resources.registered_models.model"].depends_on[] | select(.node == "resources.schemas.parent" and .label == "depends_on")] | length == 1' LOG.initial_plan.json
 trace $CLI bundle deploy
 
 title "Force-delete the schema while both children are still deployed"
@@ -17,6 +19,7 @@ title "The plan rebuilds the schema and every child, never skipping the index"
 trace $CLI bundle plan --output json | tee .databricks/plan.json > LOG.plan_after_schema_delete
 trace jq -e '.plan["resources.schemas.parent"].action == "create"' .databricks/plan.json
 trace jq -e '.plan["resources.registered_models.model"].action == "create"' .databricks/plan.json
+trace jq -e '[.plan["resources.registered_models.model"].depends_on[] | select(.node == "resources.schemas.parent" and .label == "parent:schema_name")] | length == 1' .databricks/plan.json
 trace jq -e '.plan["resources.vector_search_endpoints.endpoint"].action == "skip"' .databricks/plan.json
 trace jq -e '.plan["resources.vector_search_indexes.index"] | .action == "create" or (.action == "recreate" and .changes.name.reason == "parent_recreated")' .databricks/plan.json
 

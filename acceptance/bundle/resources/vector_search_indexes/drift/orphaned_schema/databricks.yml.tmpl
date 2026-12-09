@@ -15,6 +15,9 @@ resources:
       catalog_name: main
       schema_name: vs_schema_$UNIQUE_NAME
       name: mymodel
+      lifecycle:
+        depends_on:
+          - resource: schemas.parent
   vector_search_endpoints:
     endpoint:
       name: vs-endpoint-$UNIQUE_NAME
