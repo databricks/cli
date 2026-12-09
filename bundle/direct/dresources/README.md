@@ -107,12 +107,13 @@ block detaches the pending snapshot without a backend write. A successful update
 including matching state-only adoption, clears the marker and makes the grants
 managed.
 
-Deployment history records the `adoption_provenance` feature after approval and
-before writable staging, including for matching state-only adoption. The feature
-is retained after adoption succeeds, and older CLIs without support refuse the
-target even when no pending entries remain. Existing unmarked snapshots retain
-their previous managed-state semantics; they are not inferred to be failed
-adoptions.
+Deployment history persists the `adoption_provenance` feature to the workspace
+after approval and before writable staging, including for matching state-only
+adoption. A failure to save or upload the fence stops history staging and resource
+writes. The feature is retained after adoption succeeds, and older CLIs without
+support refuse the target even when no pending entries remain. Existing unmarked
+snapshots retain their previous managed-state semantics; they are not inferred to
+be failed adoptions.
 
 Only grants currently opt in, enforced across all supported resources by
 `TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a

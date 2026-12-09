@@ -332,15 +332,26 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
+	// Persist the feature fence remotely before history can record pending adoption state.
+	for _, action := range plan.GetActions() {
+		if !plan.Plan[action.ResourceKey].Import || !b.DeploymentBundle.StateDB.RecordsHistory() {
+			continue
+		}
+		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
+		if err := b.DeploymentBundle.StateDB.Persist(); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("persisting adoption provenance: %w", err))
+			return
+		}
+		statemgmt.PushResourcesState(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+		break
+	}
+
 	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
 	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
 	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
-	for _, action := range plan.GetActions() {
-		if plan.Plan[action.ResourceKey].Import {
-			b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
-			break
-		}
-	}
 	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
 		logdiag.LogError(ctx, err)
 		return
