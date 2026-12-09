@@ -115,6 +115,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		defer cancel()
 	}
 	var diags diag.Diagnostics
+	lookupsInterrupted := false
 	// ResourceURL preserves cached ancestor error identity so each shared failure is reported once.
 	reportedErrors := make(map[error]bool)
 	b.ResourceURLUnavailable = make(map[string]bool)
@@ -134,9 +135,18 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if id == "" {
 				continue
 			}
+			if resourceKey == "" && ctx.Err() != nil {
+				b.ResourceURLUnavailable[qualifiedKey] = true
+				lookupsInterrupted = true
+				continue
+			}
 			resolved, err := resolver.ResourceURL(ctx, *baseURL, group.Description.PluralName, id)
 			if err != nil {
 				b.ResourceURLUnavailable[qualifiedKey] = true
+				if resourceKey == "" && ctx.Err() != nil {
+					lookupsInterrupted = true
+					continue
+				}
 				if reportedErrors[err] {
 					continue
 				}
@@ -146,6 +156,9 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			}
 			*target = resolved
 		}
+	}
+	if lookupsInterrupted {
+		diags = diags.Extend(diag.Warningf("Cannot determine remaining Lakebase workspace URLs: %v", ctx.Err()))
 	}
 
 	return diags

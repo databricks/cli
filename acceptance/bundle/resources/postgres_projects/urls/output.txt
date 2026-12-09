@@ -214,9 +214,7 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 === summary bounds retryable metadata failures across projects
 
 >>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
-
-Warning: Cannot determine workspace URL for resources.postgres_projects.second_project: resolve project UID for "projects/second-project-slug": failed in rate limiter: context deadline exceeded
+Warning: Cannot determine remaining Lakebase workspace URLs: context deadline exceeded
 
 Name: postgres-project-urls
 Target: default
