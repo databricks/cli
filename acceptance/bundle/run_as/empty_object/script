@@ -25,7 +25,7 @@ update_file.py databricks.yml '      trigger:
 ' '      trigger: {}
 '
 update_file.py databricks.yml '#ADD#' ''
-# Every API rejects them. Errors come in no fixed order, so stderr goes to LOG.deploy.
+# The Jobs API rejects the empty triggers; the empty run_as objects are ignored with a warning. Errors come in no fixed order, so stderr goes to LOG.deploy.
 musterr $CLI bundle deploy > LOG.deploy.out 2> LOG.deploy.err
 grep '^Error:' LOG.deploy.err | sort
 trace print_requests.py --nostamp //jobs //pipelines //alerts | jq -c '{path, run_as: (.body.new_settings.run_as // .body.run_as), trigger: (.body.new_settings.trigger // .body.trigger)}' | sort

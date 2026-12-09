@@ -3,6 +3,7 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle"
@@ -127,6 +128,46 @@ func validateRunAs(b *bundle.Bundle) diag.Diagnostics {
 	return diags
 }
 
+// clearEmptyRunAs treats a resource run_as that names no identity as unset, so the resource gets the
+// bundle's run_as (or none) instead of a run_as the Jobs, Pipelines and Alerts APIs reject. Python
+// sends one when every argument is None, e.g. JobRunAs(service_principal_name=os.getenv("SP")) with
+// SP unset, which before #7790 dropped the field.
+func clearEmptyRunAs(b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Jobs)) {
+		job := b.Config.Resources.Jobs[key]
+		if job.RunAs != nil && job.RunAs.UserName == "" && job.RunAs.ServicePrincipalName == "" && job.RunAs.GroupName == "" {
+			job.RunAs = nil
+			diags = diags.Append(emptyRunAsWarning(b, "jobs", key))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Pipelines)) {
+		pipeline := b.Config.Resources.Pipelines[key]
+		if pipeline.RunAs != nil && pipeline.RunAs.UserName == "" && pipeline.RunAs.ServicePrincipalName == "" && pipeline.RunAs.GroupName == "" {
+			pipeline.RunAs = nil
+			diags = diags.Append(emptyRunAsWarning(b, "pipelines", key))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Alerts)) {
+		alert := b.Config.Resources.Alerts[key]
+		if alert.RunAs != nil && alert.RunAs.UserName == "" && alert.RunAs.ServicePrincipalName == "" {
+			alert.RunAs = nil
+			diags = diags.Append(emptyRunAsWarning(b, "alerts", key))
+		}
+	}
+	return diags
+}
+
+func emptyRunAsWarning(b *bundle.Bundle, resourceType, key string) diag.Diagnostic {
+	path := structpath.NewPath(nil, "resources", resourceType, key, "run_as")
+	return diag.Diagnostic{
+		Severity:  diag.Warning,
+		Summary:   "run_as names no identity and is ignored; set user_name, service_principal_name or group_name, or remove it",
+		Paths:     []*structpath.PathNode{path},
+		Locations: b.Config.GetLocationsOf(path),
+	}
+}
+
 func setRunAsForJobs(b *bundle.Bundle) {
 	runAs := b.Config.RunAs
 	if runAs == nil {
@@ -220,9 +261,11 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// Track whether top level run_as is set.
 	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").Kind() != dyn.KindInvalid)
 
+	diags := clearEmptyRunAs(b)
+
 	// Mutator is a no-op if run_as is not specified in the bundle
 	if b.Config.Value().Get("run_as").Kind() == dyn.KindInvalid {
-		return nil
+		return diags
 	}
 
 	// User has opted to use the legacy behavior of run_as with the
@@ -233,18 +276,18 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 		}
 		setPipelineOwnersToRunAsIdentity(b)
 		setRunAsForJobs(b)
-		return diag.Diagnostics{
+		return diags.Extend(diag.Diagnostics{
 			{
 				Severity:  diag.Warning,
 				Summary:   "You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.",
 				Paths:     structpath.NewPathSlice("experimental", "use_legacy_run_as"),
 				Locations: b.Config.GetLocations("experimental.use_legacy_run_as"),
 			},
-		}
+		})
 	}
 
 	// Assert the run_as configuration is valid in the context of the bundle
-	diags := validateRunAs(b)
+	diags = diags.Extend(validateRunAs(b))
 	if diags.HasError() {
 		return diags
 	}
@@ -252,5 +295,5 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	setRunAsForJobs(b)
 	setRunAsForPipelines(b)
 	setRunAsForAlerts(b)
-	return nil
+	return diags
 }

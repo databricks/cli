@@ -1,0 +1,1 @@
+* A job, pipeline or alert `run_as` that names no identity, such as `run_as: {}` or `JobRunAs(service_principal_name=None)` in Python, is now ignored with a warning, so the resource gets the bundle's `run_as`; the APIs rejected it. ([#8613](https://github.com/databricks/cli/pull/8613))

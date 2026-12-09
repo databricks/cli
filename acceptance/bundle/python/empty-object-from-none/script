@@ -8,8 +8,8 @@ OLD_UV_ARGS="--with databricks-bundles==0.266.0"
 # Every command warns that sp-123 is not in the bundle permissions; keep that out of output.txt.
 
 title "Every argument is None, as with RUN_AS_SP and PAUSE_STATUS unset"
-# Badness: job_run_as, job_run_as_dict and pipeline_run_as get run_as: {} instead of the bundle's
-# run_as, which the APIs reject; job_trigger gets a trigger with no type, which the Jobs API rejects.
+# An empty run_as is ignored with a warning (in LOG.warnings), so those resources get the bundle's run_as.
+# Badness: job_trigger gets a trigger with no type, which the Jobs API rejects.
 uv run $UV_ARGS -q $CLI bundle validate -o json 2>> LOG.warnings | jq -c '.resources | {
   job_run_as: .jobs.job_run_as.run_as,
   job_run_as_dict: .jobs.job_run_as_dict.run_as,
@@ -31,8 +31,8 @@ title "Same code with the current wheel: plan"
 uv run $UV_ARGS -q $CLI bundle plan -o json 2>> LOG.warnings | jq -c '.plan | to_entries[] | select(.value.action != "skip") | {key, action: .value.action, changes: (.value.changes // {} | with_entries(select(.key | test("run_as|continuous|trigger"))))}'
 
 title "Same code with the current wheel: deploy"
-# Badness: the deploy that worked with the previous wheel now fails for every run_as built from
-# None, and for the trigger, after job_continuous was already updated to run continuously.
+# Badness: the deploy that worked with the previous wheel now fails for the trigger, after
+# job_continuous was already updated to run continuously.
 # Errors come in no fixed order, so the output goes to LOG files, one per stream: in one file
 # the two streams can interleave within a line.
 musterr uv run $UV_ARGS -q $CLI bundle deploy > LOG.deploy.out 2> LOG.deploy.err

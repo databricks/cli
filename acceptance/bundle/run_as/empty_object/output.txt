@@ -12,30 +12,49 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {"job_trigger":{"pause_status":"PAUSED","periodic":{"interval":1,"unit":"DAYS"}}}
 
 === Make run_as and trigger empty objects, and add resources created with them
-Error: cannot create resources.alerts.alert_empty_run_as: run_as is provided but doesn't contain any value, please remove this field if you don't want to set it (400 INVALID_PARAMETER_VALUE)
-Error: cannot create resources.jobs.job_empty_run_as: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
 Error: cannot create resources.jobs.job_empty_trigger: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
-Error: cannot create resources.pipelines.pipeline_empty_run_as: run_as object must have user_name, service_principal_name or group_name fields filled. (400 INVALID_PARAMETER_VALUE)
-Error: cannot update resources.jobs.job_run_as: updating id=[JOB_RUN_AS_ID]: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
 Error: cannot update resources.jobs.job_trigger: updating id=[JOB_TRIGGER_ID]: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
 
 >>> print_requests.py --nostamp //jobs //pipelines //alerts
-{"path":"/api/2.0/alerts","run_as":{},"trigger":null}
-{"path":"/api/2.0/pipelines","run_as":{},"trigger":null}
+{"path":"/api/2.0/alerts","run_as":null,"trigger":null}
+{"path":"/api/2.0/pipelines","run_as":null,"trigger":null}
+{"path":"/api/2.2/jobs/create","run_as":null,"trigger":null}
 {"path":"/api/2.2/jobs/create","run_as":null,"trigger":{"pause_status":"UNPAUSED"}}
-{"path":"/api/2.2/jobs/create","run_as":{},"trigger":null}
+{"path":"/api/2.2/jobs/reset","run_as":null,"trigger":null}
 {"path":"/api/2.2/jobs/reset","run_as":null,"trigger":{"pause_status":"UNPAUSED"}}
-{"path":"/api/2.2/jobs/reset","run_as":{},"trigger":null}
 
 === The deployed jobs keep their previous identity and trigger
 {"job_run_as":{"user_name":"deco-test-user@databricks.com"}}
 {"job_trigger":{"pause_status":"PAUSED","periodic":{"interval":1,"unit":"DAYS"}}}
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: run_as names no identity and is ignored; set user_name, service_principal_name or group_name, or remove it
+  at resources.jobs.job_empty_run_as.run_as
+  in databricks.yml:14:15
+
+Warning: run_as names no identity and is ignored; set user_name, service_principal_name or group_name, or remove it
+  at resources.jobs.job_run_as.run_as
+  in databricks.yml:8:15
+
+Warning: run_as names no identity and is ignored; set user_name, service_principal_name or group_name, or remove it
+  at resources.pipelines.pipeline_empty_run_as.run_as
+  in databricks.yml:24:15
+
+Warning: run_as names no identity and is ignored; set user_name, service_principal_name or group_name, or remove it
+  at resources.alerts.alert_empty_run_as.run_as
+  in databricks.yml:40:15
+
 The following resources will be deleted:
+  delete resources.alerts.alert_empty_run_as
+  delete resources.jobs.job_empty_run_as
   delete resources.jobs.job_run_as
   delete resources.jobs.job_trigger
+  delete resources.pipelines.pipeline_empty_run_as
+
+This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
+  delete resources.pipelines.pipeline_empty_run_as
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/run_as_empty_object_[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 5 deleted
