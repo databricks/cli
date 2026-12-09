@@ -32,8 +32,9 @@ var testPidRegex = regexp.MustCompile(testPidKey + `/(\d+)`)
 // auto-forwards every new localhost listener and probes it to decide whether it
 // speaks HTTP or HTTPS, connecting back and sending `HEAD / HTTP/1.0` with
 // `Host: localhost`. All legitimate test traffic is configured against
-// 127.0.0.1:PORT, so the Host is the reliable discriminator: a request whose
-// host is bare "localhost" never originates from the test. The method and path
+// 127.0.0.1:PORT (or [::1]:PORT, see [LoopbackHostEnvVar]), so the Host is the
+// reliable discriminator: a request whose host is bare "localhost" never
+// originates from the test. The method and path
 // checks keep the match tight so a genuinely misdirected request still surfaces.
 func IsLocalhostProbe(r *http.Request) bool {
 	host := r.Host
@@ -68,6 +69,7 @@ type Server struct {
 
 	kills  *killRules
 	faults *FaultRules
+	hooks  *hookRules
 
 	sqlHandler *testsql.Handler
 
@@ -239,7 +241,7 @@ func New(t testutil.TestingT) *Server {
 		router.ServeHTTP(w, r)
 	})
 
-	server := httptest.NewServer(killMiddleware)
+	server := NewLoopbackServer(t, killMiddleware)
 	t.Cleanup(server.Close)
 
 	s := &Server{
@@ -250,6 +252,7 @@ func New(t testutil.TestingT) *Server {
 		fakeOidc:       &FakeOidc{url: server.URL},
 		kills:          kills,
 		faults:         faults,
+		hooks:          newHookRules(),
 		sqlHandler:     testsql.New(),
 	}
 	router.Dispatch = s.serve
@@ -307,16 +310,24 @@ Response.Body = '<response body here>'
 	})
 	router.NotFound = notFoundFunc
 
-	// Register test-only endpoints for setting up kill and fault rules from scripts.
+	// Register test-only endpoints for setting up kill, fault and hook rules from scripts.
 	s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
 	s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults))
+	s.Handle("POST", "/__testserver/hook", hookEndpointHandler(s.hooks))
+	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
+		return req.Workspace.GenieAgentMove(req)
+	})
+	s.Handle("POST", "/__testserver/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksPush(req)
+	})
 
 	// Register a default handler for the SDK's host metadata discovery endpoint.
 	// The SDK resolves this during config initialization (as of v0.126.0) to
 	// determine workspace/account IDs, cloud, and OIDC endpoints. Without this
 	// handler, any test that creates an SDK client against this server would fail
-	// with "No handler for URL: /.well-known/databricks-config".
-	s.Handle("GET", "/.well-known/databricks-config", func(_ Request) any {
+	// with "No handler for URL: /.well-known/databricks-config". It is a
+	// fallback so that test stubs can serve other host metadata.
+	s.HandleFallback("GET", "/.well-known/databricks-config", func(_ Request) any {
 		return map[string]any{
 			"oidc_endpoint": server.URL + "/oidc",
 			"workspace_id":  strconv.Itoa(TestWorkspaceID),
@@ -395,6 +406,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 			Body:       []byte(fault.Body),
 			Headers:    getJsonHeaders(),
 		}
+	}
+
+	// The request is handled, or failed by a fault, and not answered yet: what a hook sends now
+	// lands between this request and the client's next one.
+	if hook := s.hooks.check(r.Method, r.URL.Path, token); hook != nil {
+		s.sendHookRequest(r.Context(), token, hook)
 	}
 
 	maps.Copy(w.Header(), resp.Headers)

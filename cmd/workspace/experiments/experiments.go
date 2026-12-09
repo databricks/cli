@@ -3,6 +3,7 @@
 package experiments
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,11 +23,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "experiments",
-		Short: `Experiments are the primary unit of organization in MLflow; all MLflow runs belong to an experiment.`,
-		Long: `Experiments are the primary unit of organization in MLflow; all MLflow runs
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "experiments",
+	Short:   `Experiments are the primary unit of organization in MLflow; all MLflow runs belong to an experiment.`,
+	GroupID: "ml",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Experiments are the primary unit of organization in MLflow; all MLflow runs
   belong to an experiment. Each experiment lets you visualize, search, and
   compare runs, as well as download run artifacts or metadata for analysis in
   other tools. Experiments are maintained in a Databricks hosted MLflow tracking
@@ -34,31 +40,34 @@ func New() *cobra.Command {
 
   Experiments are located in the workspace file tree. You manage experiments
   using the same tools you use to manage other workspace objects such as
-  folders, notebooks, and libraries.`,
-		GroupID: "ml",
-		RunE:    root.ReportUnknownSubcommand,
+  folders, notebooks, and libraries.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
 	// Add methods
+	cmd.AddCommand(newCancelIssueDetectionRun())
 	cmd.AddCommand(newCreateExperiment())
 	cmd.AddCommand(newCreateIssue())
 	cmd.AddCommand(newCreateLoggedModel())
 	cmd.AddCommand(newCreateRun())
 	cmd.AddCommand(newDeleteExperiment())
+	cmd.AddCommand(newDeleteIssue())
 	cmd.AddCommand(newDeleteLoggedModel())
 	cmd.AddCommand(newDeleteLoggedModelTag())
 	cmd.AddCommand(newDeleteRun())
 	cmd.AddCommand(newDeleteRuns())
 	cmd.AddCommand(newDeleteTag())
+	cmd.AddCommand(newDetectIssues())
 	cmd.AddCommand(newFinalizeLoggedModel())
 	cmd.AddCommand(newGetByName())
 	cmd.AddCommand(newGetExperiment())
 	cmd.AddCommand(newGetHistory())
 	cmd.AddCommand(newGetIssue())
+	cmd.AddCommand(newGetIssueDetectionRun())
 	cmd.AddCommand(newGetLoggedModel())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
@@ -92,6 +101,72 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
+}
+
+// start cancel-issue-detection-run command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cancelIssueDetectionRunOverrides []func(
+	*cobra.Command,
+	*ml.CancelIssueDetectionRunRequest,
+)
+
+func newCancelIssueDetectionRun() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var cancelIssueDetectionRunReq ml.CancelIssueDetectionRunRequest
+
+	cmd.Use = "cancel-issue-detection-run NAME"
+	cmd.Short = `*Beta* Cancel an issue detection run.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Cancel an issue detection run.
+
+  Cancels an issue detection run that is running, whoever started it, and
+  returns the run. The caller needs CAN_EDIT on the experiment. The run stops
+  once its agent's session ends, which can take a moment; Issues it filed before
+  then are kept. Cancelling a run that has already ended returns it unchanged.
+
+  Arguments:
+    NAME: The run to cancel, as
+      experiments/{experiment}/issue-detection-runs/{job_run_id}, where
+      {experiment} is the experiment ID and {job_run_id} is the run's Jobs
+      run ID. For example,
+      experiments/1234567890/issue-detection-runs/987654321.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		cancelIssueDetectionRunReq.Name = args[0]
+
+		response, err := w.Experiments.CancelIssueDetectionRun(ctx, cancelIssueDetectionRunReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range cancelIssueDetectionRunOverrides {
+		fn(cmd, &cancelIssueDetectionRunReq)
+	}
 
 	return cmd
 }
@@ -113,7 +188,7 @@ func newCreateExperiment() *cobra.Command {
 
 	cmd.Flags().Var(&createExperimentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createExperimentReq.ArtifactLocation, "artifact-location", createExperimentReq.ArtifactLocation, `Location where all artifacts for the experiment are stored.`)
+	cmd.Flags().StringVar(&createExperimentReq.ArtifactLocation, "artifact-location", createExperimentReq.ArtifactLocation, `URI of the location where the artifacts of the experiment's runs are stored, such as a Unity Catalog volume path of the form dbfs:/Volumes/<catalog>/<schema>/<volume>/<path>.`)
 	// TODO: array: tags
 	// TODO: complex arg: trace_location
 
@@ -131,7 +206,8 @@ func newCreateExperiment() *cobra.Command {
   safe, clients should check for both error codes.
 
   Arguments:
-    NAME: Experiment name.`
+    NAME: Name of the experiment, as an absolute path in the workspace. Experiments
+      cannot be created under /Repos.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -214,7 +290,7 @@ func newCreateIssue() *cobra.Command {
 	var lastSeenTimeParam string
 	cmd.Flags().StringVar(&lastSeenTimeParam, "last-seen-time", lastSeenTimeParam, `The request time of the latest trace the Issue affects.`)
 	// TODO: map via StringToStringVar: metadata
-	cmd.Flags().StringVar(&createIssueReq.Issue.Name, "name", createIssueReq.Issue.Name, `experiments/{experiment}/issues/{issue}.`)
+	cmd.Flags().StringVar(&createIssueReq.Issue.Name, "name", createIssueReq.Issue.Name, `The Issue's resource name, as experiments/{experiment}/issues/{issue}, where {experiment} is the experiment ID and {issue} is the Issue ID: iss- followed by 32 lowercase hex digits.`)
 	cmd.Flags().StringVar(&createIssueReq.Issue.SourceId, "source-id", createIssueReq.Issue.SourceId, `Set once at create.`)
 	cmd.Flags().Var(&createIssueReq.Issue.SourceType, "source-type", `Set once at create. Supported values: [ADHOC_RUN, MANUAL, SCHEDULED_RUN, SINGLE_TRACE_ANALYSIS]`)
 	cmd.Flags().Var(&createIssueReq.Issue.Status, "status", `Defaults to PENDING on create, and can't be cleared. Supported values: [PENDING, REJECTED, RESOLVED]`)
@@ -229,7 +305,9 @@ Create an issue.
   Creates an issue in an experiment.
 
   Arguments:
-    PARENT: experiments/{experiment}
+    PARENT: The experiment to create the Issue in, as experiments/{experiment},
+      where {experiment} is the experiment ID. For example,
+      experiments/1234567890.
     TITLE: Non-empty, at most 250 UTF-8 bytes.
     SEVERITY: Cannot be cleared: an Issue without a severity would match no severity
       filter.
@@ -425,9 +503,8 @@ func newCreateRun() *cobra.Command {
 	cmd.Long = `Create a run.
 
   Creates a new run within an experiment. A run is usually a single execution of
-  a machine learning or data ETL pipeline. MLflow uses runs to track the
-  mlflowParam, mlflowMetric, and mlflowRunTag associated with a single
-  execution.`
+  a machine learning or data ETL pipeline. MLflow uses runs to track the params,
+  metrics, and tags associated with a single execution.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -499,7 +576,8 @@ func newDeleteExperiment() *cobra.Command {
 
   Marks an experiment and associated metadata, runs, metrics, params, and tags
   for deletion. If the experiment uses FileStore, artifacts associated with the
-  experiment are also deleted.
+  experiment are also deleted. Only workspace experiments can be deleted through
+  this method.
 
   Arguments:
     EXPERIMENT_ID: ID of the associated experiment.`
@@ -555,6 +633,75 @@ func newDeleteExperiment() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range deleteExperimentOverrides {
 		fn(cmd, &deleteExperimentReq)
+	}
+
+	return cmd
+}
+
+// start delete-issue command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteIssueOverrides []func(
+	*cobra.Command,
+	*ml.DeleteIssueRequest,
+)
+
+func newDeleteIssue() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteIssueReq ml.DeleteIssueRequest
+
+	cmd.Flags().BoolVar(&deleteIssueReq.Force, "force", deleteIssueReq.Force, `Whether to also delete the assessments that reference the Issue on the experiment's Unity Catalog traces.`)
+	cmd.Flags().StringVar(&deleteIssueReq.SqlWarehouseId, "sql-warehouse-id", deleteIssueReq.SqlWarehouseId, `The SQL warehouse that searches and deletes the Issue's assessments.`)
+
+	cmd.Use = "delete-issue NAME"
+	cmd.Short = `*Beta* Delete an issue.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete an issue.
+
+  Deletes an issue. Fails if assessments on the experiment's Unity Catalog
+  traces reference it, unless force is set to delete them too. An assessment
+  written shortly before the request might not be found yet, so it is neither
+  checked nor deleted.
+
+  Arguments:
+    NAME: The Issue to delete, as experiments/{experiment}/issues/{issue}, where
+      {experiment} is the experiment ID and {issue} is the Issue ID: iss-
+      followed by 32 lowercase hex digits. For example,
+      experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		deleteIssueReq.Name = args[0]
+
+		err = w.Experiments.DeleteIssue(ctx, deleteIssueReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteIssueOverrides {
+		fn(cmd, &deleteIssueReq)
 	}
 
 	return cmd
@@ -940,6 +1087,99 @@ func newDeleteTag() *cobra.Command {
 	return cmd
 }
 
+// start detect-issues command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var detectIssuesOverrides []func(
+	*cobra.Command,
+	*ml.DetectIssuesRequest,
+)
+
+func newDetectIssues() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var detectIssuesReq ml.DetectIssuesRequest
+	var detectIssuesJson flags.JsonFlag
+
+	cmd.Flags().Var(&detectIssuesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().StringVar(&detectIssuesReq.FilterString, "filter-string", detectIssuesReq.FilterString, `Restricts the run to traces that match this filter, written in MLflow's trace search syntax: conditions joined with AND, on fields such as trace.status, trace.name, trace.timestamp_ms, trace.execution_time_ms, tags.<key> and metadata.<key>.`)
+	cmd.Flags().StringVar(&detectIssuesReq.IdempotencyToken, "idempotency-token", detectIssuesReq.IdempotencyToken, `A token the caller generates to make the request safe to retry.`)
+	cmd.Flags().StringVar(&detectIssuesReq.SqlWarehouseId, "sql-warehouse-id", detectIssuesReq.SqlWarehouseId, `The SQL warehouse the run reads the experiment's traces through.`)
+	// TODO: array: trace_ids
+
+	cmd.Use = "detect-issues PARENT"
+	cmd.Short = `*Beta* Detect issues in an experiment.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Detect issues in an experiment.
+
+  Starts an issue detection run over the experiment's traces, and returns the
+  run as soon as it starts, before its analysis finishes. A Genie Code agent
+  analyzes the traces as the caller, which might take a long time. The run is a
+  Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on the
+  experiment, which must store its traces in Unity Catalog; otherwise this fails
+  with BAD_REQUEST. The caller also needs SELECT on the trace tables and MODIFY
+  on the table that stores the traces' assessments, plus USE CATALOG and USE
+  SCHEMA on their catalogs and schemas; otherwise this fails with
+  PERMISSION_DENIED before any run starts. An experiment can have several runs
+  at once. Retrying a request with the same idempotency_token returns the run
+  the first request started.
+
+  Arguments:
+    PARENT: The experiment whose traces the run analyzes, as
+      experiments/{experiment}, where {experiment} is the experiment ID. For
+      example, experiments/1234567890.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := detectIssuesJson.Unmarshal(&detectIssuesReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		detectIssuesReq.Parent = args[0]
+
+		response, err := w.Experiments.DetectIssues(ctx, detectIssuesReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range detectIssuesOverrides {
+		fn(cmd, &detectIssuesReq)
+	}
+
+	return cmd
+}
+
 // start finalize-logged-model command
 
 // Slice with functions to override default command behavior.
@@ -1256,7 +1496,10 @@ Get an issue.
   Gets an issue.
 
   Arguments:
-    NAME: experiments/{experiment}/issues/{issue}`
+    NAME: The Issue to get, as experiments/{experiment}/issues/{issue}, where
+      {experiment} is the experiment ID and {issue} is the Issue ID: iss-
+      followed by 32 lowercase hex digits. For example,
+      experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1289,6 +1532,72 @@ Get an issue.
 	// Apply optional overrides to this command.
 	for _, fn := range getIssueOverrides {
 		fn(cmd, &getIssueReq)
+	}
+
+	return cmd
+}
+
+// start get-issue-detection-run command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getIssueDetectionRunOverrides []func(
+	*cobra.Command,
+	*ml.GetIssueDetectionRunRequest,
+)
+
+func newGetIssueDetectionRun() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getIssueDetectionRunReq ml.GetIssueDetectionRunRequest
+
+	cmd.Use = "get-issue-detection-run NAME"
+	cmd.Short = `*Beta* Get an issue detection run.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get an issue detection run.
+
+  Gets an issue detection run, which anyone who can read the experiment can see,
+  whoever started it.
+
+  Arguments:
+    NAME: The run to get, as
+      experiments/{experiment}/issue-detection-runs/{job_run_id}, where
+      {experiment} is the experiment ID and {job_run_id} is the run's Jobs
+      run ID. For example,
+      experiments/1234567890/issue-detection-runs/987654321.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		getIssueDetectionRunReq.Name = args[0]
+
+		response, err := w.Experiments.GetIssueDetectionRun(ctx, getIssueDetectionRunReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getIssueDetectionRunOverrides {
+		fn(cmd, &getIssueDetectionRunReq)
 	}
 
 	return cmd
@@ -1645,7 +1954,8 @@ func newListExperiments() *cobra.Command {
 	cmd.Short = `List experiments.`
 	cmd.Long = `List experiments.
 
-  Gets a list of all experiments.`
+  Gets a list of all experiments, ordered by creation time with the newest
+  first.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -1911,7 +2221,7 @@ func newLogLoggedModelParams() *cobra.Command {
   Logs params for a logged model. A param is a key-value pair (string key,
   string value). Examples include hyperparameters used for ML model training. A
   param can be logged only once for a logged model, and attempting to overwrite
-  an existing param with a different value will result in an error
+  an existing param with a different value will result in an error.
 
   Arguments:
     MODEL_ID: The ID of the logged model to log params for.`
@@ -2347,6 +2657,8 @@ func newRestoreExperiment() *cobra.Command {
   metadata, runs, metrics, params, and tags. If experiment uses FileStore,
   underlying artifacts associated with experiment are also restored.
 
+  Only workspace experiments can be restored through this method.
+
   Throws RESOURCE_DOES_NOT_EXIST if experiment was never created or was
   permanently deleted.
 
@@ -2613,8 +2925,8 @@ func newSearchExperiments() *cobra.Command {
 
 	cmd.Flags().Var(&searchExperimentsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&searchExperimentsReq.Filter, "filter", searchExperimentsReq.Filter, `String representing a SQL filter condition (e.g.`)
-	cmd.Flags().Int64Var(&searchExperimentsReq.MaxResults, "max-results", searchExperimentsReq.MaxResults, `Maximum number of experiments desired.`)
+	cmd.Flags().StringVar(&searchExperimentsReq.Filter, "filter", searchExperimentsReq.Filter, `Filter condition on the experiment name and tags.`)
+	cmd.Flags().Int64Var(&searchExperimentsReq.MaxResults, "max-results", searchExperimentsReq.MaxResults, `Maximum number of experiments to return per page.`)
 	// TODO: array: order_by
 	cmd.Flags().Var(&searchExperimentsReq.ViewType, "view-type", `Qualifier for type of experiments to be returned. Supported values: [ACTIVE_ONLY, ALL, DELETED_ONLY]`)
 
@@ -2728,7 +3040,9 @@ Search issues in an experiment.
   Searches the issues in an experiment, filtered and sorted.
 
   Arguments:
-    PARENT: experiments/{experiment}`
+    PARENT: The experiment to search, as experiments/{experiment}, where
+      {experiment} is the experiment ID. For example,
+      experiments/1234567890.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -2898,7 +3212,7 @@ func newSearchRuns() *cobra.Command {
 
   Searches for runs that satisfy expressions.
 
-  Search expressions can use mlflowMetric and mlflowParam keys.`
+  Search expressions can use metric, param, and tag keys.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -2975,9 +3289,10 @@ func newSetExperimentTag() *cobra.Command {
 
   Arguments:
     EXPERIMENT_ID: ID of the experiment under which to log the tag. Must be provided.
-    KEY: Name of the tag. Keys up to 250 bytes in size are supported.
-    VALUE: String value of the tag being logged. Values up to 64KB in size are
-      supported.`
+    KEY: Key of the tag. Keys are at most 255 characters long. Setting a key that
+      already exists replaces its value. System tags such as mlflow.ownerId,
+      mlflow.ownerEmail and mlflow.experimentType cannot be set.
+    VALUE: Value of the tag. Values are at most 65535 characters long.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -3300,13 +3615,14 @@ func newUpdateExperiment() *cobra.Command {
 
 	cmd.Flags().Var(&updateExperimentJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateExperimentReq.NewName, "new-name", updateExperimentReq.NewName, `If provided, the experiment's name is changed to the new name.`)
+	cmd.Flags().StringVar(&updateExperimentReq.NewName, "new-name", updateExperimentReq.NewName, `New name for the experiment, as an absolute path in the workspace.`)
 
 	cmd.Use = "update-experiment EXPERIMENT_ID"
 	cmd.Short = `Update an experiment.`
 	cmd.Long = `Update an experiment.
 
-  Updates experiment metadata.
+  Updates experiment metadata. Only workspace experiments can be updated; a
+  notebook experiment takes its name from its notebook.
 
   Arguments:
     EXPERIMENT_ID: ID of the associated experiment.`
@@ -3390,7 +3706,7 @@ func newUpdateIssue() *cobra.Command {
 	var lastSeenTimeParam string
 	cmd.Flags().StringVar(&lastSeenTimeParam, "last-seen-time", lastSeenTimeParam, `The request time of the latest trace the Issue affects.`)
 	// TODO: map via StringToStringVar: metadata
-	cmd.Flags().StringVar(&updateIssueReq.Issue.Name, "name", updateIssueReq.Issue.Name, `experiments/{experiment}/issues/{issue}.`)
+	cmd.Flags().StringVar(&updateIssueReq.Issue.Name, "name", updateIssueReq.Issue.Name, `The Issue's resource name, as experiments/{experiment}/issues/{issue}, where {experiment} is the experiment ID and {issue} is the Issue ID: iss- followed by 32 lowercase hex digits.`)
 	cmd.Flags().StringVar(&updateIssueReq.Issue.SourceId, "source-id", updateIssueReq.Issue.SourceId, `Set once at create.`)
 	cmd.Flags().Var(&updateIssueReq.Issue.SourceType, "source-type", `Set once at create. Supported values: [ADHOC_RUN, MANUAL, SCHEDULED_RUN, SINGLE_TRACE_ANALYSIS]`)
 	cmd.Flags().Var(&updateIssueReq.Issue.Status, "status", `Defaults to PENDING on create, and can't be cleared. Supported values: [PENDING, REJECTED, RESOLVED]`)
@@ -3405,7 +3721,10 @@ Update an issue.
   Updates the fields of an issue named in update_mask.
 
   Arguments:
-    NAME: experiments/{experiment}/issues/{issue}
+    NAME: The Issue's resource name, as experiments/{experiment}/issues/{issue},
+      where {experiment} is the experiment ID and {issue} is the Issue ID:
+      iss- followed by 32 lowercase hex digits. For example,
+      experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef.
     UPDATE_MASK: Accepts title, description, status, severity, categories, tags,
       last_seen_time, and metadata.<key>. A path with an empty value clears the
       field, except that title, status, and severity can't be cleared, and

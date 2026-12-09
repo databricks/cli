@@ -3,6 +3,11 @@ version: 2
 before:
   hooks:
     - go mod download
+    # Fills the bundled skills snapshot before the binaries are compiled. Skipped
+    # when the checked-out tag has no fill package (older tags ship the empty
+    # snapshot as they always did) and, via -skip, on snapshot builds. A fill
+    # that fails fails the release. See internal/build/README.md.
+    - sh -c 'if [ -d internal/build/skillssnapshot ]; then go run ./internal/build/skillssnapshot -skip={{ .IsSnapshot }}; else echo "No skills snapshot fill in this tree, skipping"; fi'
 
 builds:
   - env:
@@ -11,7 +16,7 @@ builds:
       # a frozen version rather than an alias: only v1.0.0 carries a CMVP
       # certificate, "latest" tracks the in-tree source with no fixed artifact to
       # cite, and "certified" is resolved by the toolchain so it moves on upgrade.
-      # Callers who need the previous behaviour can start the binary with
+      # Callers who need the previous behavior can start the binary with
       # GODEBUG=fips140=off.
       - GOFIPS140=v1.0.0
     mod_timestamp: '{{ .CommitTimestamp }}'
@@ -21,6 +26,12 @@ builds:
       - '-s -w'
       - -X github.com/databricks/cli/internal/build.buildProjectName={{ .ProjectName }}
       - -X github.com/databricks/cli/internal/build.buildVersion={{ .Version }}
+      # The skills release that was the latest at build time, resolved by the
+      # release-build workflow; empty when it could not be resolved and for
+      # rebuilds of older tags. The variable comes with #8202. The linker
+      # ignores -X for a variable the built source does not declare, so this is
+      # a no-op before then; the workflow checks that the source declares it.
+      - -X github.com/databricks/cli/internal/build.agentSkillsFallbackVersion={{ envOrDefault "DATABRICKS_SKILLS_FALLBACK_VERSION" "" }}
 
       # Git information
       - -X github.com/databricks/cli/internal/build.buildBranch={{ .Branch }}

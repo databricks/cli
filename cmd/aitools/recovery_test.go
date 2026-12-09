@@ -12,10 +12,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/clicompat"
@@ -38,17 +39,17 @@ func TestInstallRecovery(t *testing.T) {
 		{
 			name: "release lookup rate limited",
 			err:  fmt.Errorf("resolve latest skills release: %w", &installer.FetchError{Stage: installer.FetchStageRelease, StatusCode: http.StatusForbidden, RateLimited: true, Err: errors.New("HTTP 403 fetching latest skills release")}),
-			want: "api.github.com rate-limited the lookup of the latest Databricks skills release. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
+			want: "raw.githubusercontent.com rate-limited the lookup of the latest Databricks skills release. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
 		},
 		{
 			name: "release lookup denied without rate-limit evidence",
 			err:  &installer.FetchError{Stage: installer.FetchStageRelease, StatusCode: http.StatusForbidden, Err: errors.New("HTTP 403 fetching latest skills release")},
-			want: "Could not look up the latest Databricks skills release on api.github.com. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
+			want: "Could not look up the latest Databricks skills release on raw.githubusercontent.com. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
 		},
 		{
 			name: "release lookup network error",
 			err:  &installer.FetchError{Stage: installer.FetchStageRelease, Err: dnsError},
-			want: "Could not look up the latest Databricks skills release on api.github.com. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
+			want: "Could not look up the latest Databricks skills release on raw.githubusercontent.com. Wait a few minutes and re-run 'databricks aitools install', or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from https://github.com/databricks/databricks-agent-skills/releases.",
 		},
 		{
 			name: "manifest fetch server error",
@@ -69,6 +70,16 @@ func TestInstallRecovery(t *testing.T) {
 			name: "manifest is not JSON",
 			err:  &installer.FetchError{Stage: installer.FetchStageManifest, StatusCode: http.StatusOK, Err: fmt.Errorf("failed to parse manifest: %w", &json.SyntaxError{})},
 			want: "raw.githubusercontent.com answered with something that is not a skills manifest (a proxy or captive portal page, or a broken mirror). Check what this machine gets from raw.githubusercontent.com, then re-run 'databricks aitools install'.",
+		},
+		{
+			name: "manifest names a path outside the skills directory",
+			err:  fmt.Errorf("%w: skill %q lists file %q", installer.ErrUnsafeManifestPath, "databricks-core", "../../.bashrc"),
+			want: "No skill files were written. Set DATABRICKS_SKILLS_REF to an earlier release tag from " + skillsReleasesURL + " and re-run 'databricks aitools install', and report the manifest from raw.githubusercontent.com at " + cliIssuesURL + ".",
+		},
+		{
+			name: "named skill is not portable",
+			err:  &installer.SkillError{Skill: "Databricks_Core", Reason: installer.ReasonUnportableSkill, Detail: "cannot be installed"},
+			want: "No skill files were written. Set DATABRICKS_SKILLS_REF to an earlier release tag from " + skillsReleasesURL + " and re-run 'databricks aitools install', and report the manifest from raw.githubusercontent.com at " + cliIssuesURL + ".",
 		},
 		{
 			name: "manifest fetch without a response",
@@ -207,13 +218,14 @@ func TestFetchRecoveryNamesOverriddenHost(t *testing.T) {
 }
 
 func TestReleaseLookupRecoveryNamesOverriddenHost(t *testing.T) {
-	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", "https://ghe.example.test/api/v3")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", "https://mirror.example.test/skills")
 	got := installRecovery(t.Context(), installInvocation{}, &installer.FetchError{Stage: installer.FetchStageRelease, Err: dnsError})
-	assert.Contains(t, got, "Could not look up the latest Databricks skills release on ghe.example.test.")
+	assert.Contains(t, got, "Could not look up the latest Databricks skills release on mirror.example.test.")
 }
 
 func TestPluginFailureText(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
+	stubPluginAlreadyInstalled(t, false)
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	claude.Plugin.Source = "anthropics/claude-plugins-official"
 	claude.Plugin.Marketplace = "claude-plugins-official"
@@ -271,6 +283,7 @@ func TestPluginFailureTextKeepsTheRunsFlags(t *testing.T) {
 	// The fallback after a plugin failure must not drop --experimental or
 	// --output json, and must name only the failed agent.
 	t.Setenv("PATH", t.TempDir())
+	stubPluginAlreadyInstalled(t, false)
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	item := agentPlanItem{agent: claude, delivery: deliveryPlugin, scope: agentScopeUser}
 	inv := installInvocation{scope: installer.ScopeGlobal, agents: "claude-code,codex", experimental: true, jsonOutput: true}
@@ -279,14 +292,47 @@ func TestPluginFailureTextKeepsTheRunsFlags(t *testing.T) {
 	assert.Equal(t, "Install or update the Claude Code CLI so 'claude' is on PATH, then re-run 'databricks aitools install --scope=global --agents=claude-code --experimental --output json'. Or install skill files instead: databricks aitools install --scope=global --agents=claude-code --skills-only --experimental --output json", recovery)
 }
 
+// An agent that already has the plugin is skipped under --skills-only, so the
+// skill files alternative starts with removing the plugin.
+func TestPluginFailureTextForAgentWithPlugin(t *testing.T) {
+	fakeBinsOnPath(t, "claude")
+	stubPluginAlreadyInstalled(t, true)
+	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
+	item := agentPlanItem{agent: claude, delivery: deliveryPlugin, scope: agentScopeUser}
+	inv := installInvocation{scope: installer.ScopeGlobal, agents: agents.NameClaudeCode}
+
+	_, recovery := pluginFailureText(t.Context(), inv, item, errors.New("boom"))
+	assert.Equal(t, "Re-run 'databricks aitools install --scope=global --agents=claude-code --debug' to see details, or install skill files instead: remove the plugin first with 'databricks aitools uninstall --scope=global --agents=claude-code', then run: databricks aitools install --scope=global --agents=claude-code --skills-only", recovery)
+}
+
+func TestSkipRecoveryForAgentWithPluginKeepsTheScope(t *testing.T) {
+	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
+	inv := installInvocation{scope: installer.ScopeProject, agents: "claude-code,cursor", skillsOnly: true, skills: "databricks-jobs"}
+	it := agentPlanItem{agent: claude, delivery: deliverySkip, pluginRemoval: "remove the plugin first with 'databricks aitools uninstall --scope=project --agents=claude-code'"}
+	assert.Equal(t, "To use skill files instead, remove the plugin first with 'databricks aitools uninstall --scope=project --agents=claude-code', then run: databricks aitools install --scope=project --agents=claude-code --skills-only --skills=databricks-jobs", skipRecovery(inv, it))
+}
+
 func TestSkipRecoveryNamesOnlyTheAgentInTheGlobalScope(t *testing.T) {
 	cursor := agents.ByName(agents.NameCursor)
 	inv := installInvocation{scope: installer.ScopeProject, agents: "claude-code,cursor", skillsOnly: true, experimental: true}
 	assert.Equal(t, "To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor --skills-only --experimental", skipRecovery(inv, agentPlanItem{agent: cursor, delivery: deliverySkip}))
 
-	inv = installInvocation{scope: installer.ScopeProject, agents: "codex", jsonOutput: true}
-	codex := testPluginAgent(agents.NameCodex, "Codex CLI", "codex")
-	assert.Equal(t, "To set up Codex CLI in the global scope, run: databricks aitools install --scope=global --agents=codex --output json", skipRecovery(inv, agentPlanItem{agent: codex, delivery: deliverySkip}))
+	inv = installInvocation{scope: installer.ScopeProject, agents: "copilot", jsonOutput: true}
+	copilot := agents.ByName(agents.NameCopilot)
+	assert.Equal(t, "To set up GitHub Copilot in the global scope, run: databricks aitools install --scope=global --agents=copilot --output json", skipRecovery(inv, agentPlanItem{agent: copilot, delivery: deliverySkip}))
+}
+
+func TestSkipRecoveryForUserOnlyPluginKeepsTheProjectScopeForSkillFiles(t *testing.T) {
+	// The Codex plugin is user-only, but Codex reads project skill files, so a
+	// project install it skipped recovers with --skills-only in the same scope.
+	fakeBinsOnPath(t, "codex")
+	codex := agents.ByName(agents.NameCodex)
+	plan := buildPlan(t.Context(), []*agents.Agent{codex}, installer.ScopeProject, false, true)
+	require.Len(t, plan, 1)
+	assert.Equal(t, deliverySkip, plan[0].delivery)
+
+	inv := installInvocation{scope: installer.ScopeProject, agents: "codex", jsonOutput: true}
+	assert.Equal(t, "To install skill files for Codex CLI in the project scope instead, run: databricks aitools install --scope=project --agents=codex --skills-only --output json", skipRecovery(inv, plan[0]))
 }
 
 func TestBuildInstallOutputIncludesRecovery(t *testing.T) {
@@ -310,6 +356,7 @@ func TestBuildInstallOutputIncludesRecovery(t *testing.T) {
 
 func TestPluginFailureTextCLIWithoutPluginCommand(t *testing.T) {
 	fakeBinsOnPath(t, "claude")
+	stubPluginAlreadyInstalled(t, false)
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	err := &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "unknown command 'plugin'"}
 
@@ -323,6 +370,7 @@ func TestRecoveryCommandsKeepTheProjectScope(t *testing.T) {
 	// A project-scoped run must not be told to run a command that defaults to
 	// the global scope or to every detected agent.
 	t.Setenv("PATH", t.TempDir())
+	stubPluginAlreadyInstalled(t, false)
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	item := agentPlanItem{agent: claude, delivery: deliveryPlugin, scope: agentScopeProject}
 	inv := installInvocation{scope: installer.ScopeProject}
@@ -485,4 +533,25 @@ func TestPinnedRefRecoveryMentionsTheVariableOnlyWhenSet(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v9.9.9")
 	err := &installer.FetchError{Stage: installer.FetchStageManifest, StatusCode: http.StatusNotFound, Err: fmt.Errorf("skills manifest at x@v9.9.9: %w", clicompat.ErrNotFound)}
 	assert.Equal(t, "No skills release exists at the version DATABRICKS_SKILLS_REF names. Unset it, or set it to a release tag from https://github.com/databricks/databricks-agent-skills/releases, then re-run 'databricks aitools install'.", installRecovery(t.Context(), installInvocation{}, err))
+}
+
+func TestMoveRecovery(t *testing.T) {
+	dest := filepath.FromSlash("/home/u/.databricks/aitools/skills/x")
+	moveErr := func(err error) error {
+		return &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", err)}
+	}
+	permission := moveErr(&os.LinkError{Op: "rename", Old: filepath.FromSlash("/home/u/.tmp/x"), New: dest, Err: fs.ErrPermission})
+	busy := moveErr(&os.LinkError{Op: "rename", Old: filepath.FromSlash("/home/u/.tmp/x"), New: dest, Err: syscall.EBUSY})
+	inv := installInvocation{}
+
+	assert.Equal(t,
+		"Another program, such as antivirus or search indexing, may have had files in /home/u/.databricks/aitools/skills/x open. Wait a few seconds, then re-run "+rerunPhrase("windows", inv)+".",
+		moveRecovery("windows", inv, permission))
+	assert.Equal(t,
+		"Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run "+rerunPhrase("windows", inv)+".",
+		moveRecovery("windows", inv, moveErr(errors.New("rename failed"))))
+	assert.Equal(t, permissionRecovery(inv, permission), moveRecovery("linux", inv, permission))
+	assert.Equal(t, filesystemRecovery(inv, busy), moveRecovery("linux", inv, busy))
+	assert.Equal(t, moveRecovery(runtime.GOOS, inv, permission), installRecovery(t.Context(), inv, permission))
+	assert.Equal(t, moveRecovery(runtime.GOOS, inv, busy), installRecovery(t.Context(), inv, busy))
 }

@@ -53,6 +53,7 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		{"resources.dashboards.*.parent_path", b.Config.Workspace.ResourcePath},
 		{"resources.dashboards.*.embed_credentials", false},
 		{"resources.genie_spaces.*.parent_path", b.Config.Workspace.ResourcePath},
+		{"resources.genie_agents.*.parent_path", b.Config.Workspace.ResourcePath},
 		{"resources.volumes.*.volume_type", "MANAGED"},
 
 		{"resources.alerts.*.parent_path", b.Config.Workspace.ResourcePath},
@@ -139,10 +140,14 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 
 		validate.SingleNodeCluster(),
 
+		// Record on_value_change expressions before variable resolution replaces them.
+		mutator.SnapshotJobRunValueTriggers(),
+
 		// Reads (dynamic): * (strings) (searches for variable references in string values)
 		// Updates (dynamic): resources.* (strings) (resolves variable references to their actual values)
 		// Resolves variable references in 'resources' using bundle, workspace, and variables prefixes
 		mutator.ResolveVariableReferencesOnlyResources(),
+		mutator.RecordJobRunValueTriggers(),
 
 		// Reads (dynamic): resources.pipelines.*.libraries (checks for notebook.path and file.path fields)
 		// Updates (dynamic): resources.pipelines.*.libraries (expands glob patterns in path fields to multiple library entries)
@@ -187,6 +192,10 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Updates (dynamic): resources.dashboards.*.serialized_dashboard
 		// Drops (dynamic): resources.dashboards.*.file_path
 		ConfigureDashboardSerializedDashboard(),
+
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail_content
+		ConfigureAppThumbnail(),
 
 		// Reads (dynamic): resources.genie_spaces.*.file_path
 		// Updates (dynamic): resources.genie_spaces.*.serialized_space

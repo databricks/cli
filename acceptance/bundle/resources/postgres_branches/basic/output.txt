@@ -23,13 +23,14 @@ Resources:
       Name: Test Project for Branch
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-branch-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-branch-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-branch-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+>>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/main
 {
   "branch_id": "main",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",

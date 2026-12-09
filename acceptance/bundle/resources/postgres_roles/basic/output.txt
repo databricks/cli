@@ -26,6 +26,7 @@ Resources:
       Name: 
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-role-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-role-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-role-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -33,7 +34,7 @@ Created postgres_roles.my_role
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-role projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
+>>> retry [CLI] postgres get-role projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/test-role",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",

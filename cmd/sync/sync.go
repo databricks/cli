@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
@@ -60,44 +57,11 @@ func readPatternsFile(flagName, filePath string) ([]string, error) {
 	return patterns, nil
 }
 
-func (f *syncFlags) syncOptionsFromBundle(cmd *cobra.Command, args []string, b *bundle.Bundle) (*sync.SyncOptions, error) {
-	if len(args) > 0 {
-		return nil, errors.New("SRC and DST are not configurable in the context of a bundle")
-	}
-
-	opts, err := files.GetSyncOptions(cmd.Context(), b)
-	if err != nil {
-		return nil, fmt.Errorf("cannot get sync options: %w", err)
-	}
-
-	excludePatterns, err := readPatternsFile("exclude-from", f.excludeFrom)
-	if err != nil {
-		return nil, err
-	}
-
-	includePatterns, err := readPatternsFile("include-from", f.includeFrom)
-	if err != nil {
-		return nil, err
-	}
-
-	opts.Full = f.full
-	opts.PollInterval = f.interval
-	opts.WorktreeRoot = b.WorktreeRoot
-	opts.Exclude = append(opts.Exclude, f.exclude...)
-	opts.Exclude = append(opts.Exclude, excludePatterns...)
-	opts.Include = append(opts.Include, f.include...)
-	opts.Include = append(opts.Include, includePatterns...)
-	opts.DryRun = f.dryRun
-	return opts, nil
-}
-
-func (f *syncFlags) syncOptionsFromArgs(cmd *cobra.Command, args []string) (*sync.SyncOptions, error) {
-	if err := root.ExactArgs(2)(cmd, args); err != nil {
-		return nil, err
-	}
-
+// syncOptionsFromArgs returns the options to sync the SRC and DST in args,
+// writing progress in the output format to stdout.
+func (f *syncFlags) syncOptionsFromArgs(ctx context.Context, output flags.Output, stdout io.Writer, args []string) (*sync.SyncOptions, error) {
 	var outputFunc func(context.Context, <-chan sync.Event, io.Writer)
-	switch root.OutputType(cmd) {
+	switch output {
 	case flags.OutputText:
 		outputFunc = sync.TextOutput
 	case flags.OutputJSON:
@@ -107,11 +71,10 @@ func (f *syncFlags) syncOptionsFromArgs(cmd *cobra.Command, args []string) (*syn
 	var outputHandler sync.OutputHandler
 	if outputFunc != nil {
 		outputHandler = func(ctx context.Context, events <-chan sync.Event) {
-			outputFunc(ctx, events, cmd.OutOrStdout())
+			outputFunc(ctx, events, stdout)
 		}
 	}
 
-	ctx := cmd.Context()
 	client := cmdctx.WorkspaceClient(ctx)
 
 	if f.dryRun {
@@ -166,13 +129,16 @@ func (f *syncFlags) syncOptionsFromArgs(cmd *cobra.Command, args []string) (*syn
 	return &opts, nil
 }
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "sync [flags] SRC DST",
-		Short:   "Synchronize a local directory to a workspace directory",
-		Args:    root.MaximumNArgs(2),
-		GroupID: "development",
-	}
+// Spec declares the sync command.
+var Spec = root.CommandSpec{
+	Use:     "sync [flags] SRC DST",
+	Short:   "Synchronize a local directory to a workspace directory",
+	GroupID: "development",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Args = root.MaximumNArgs(2)
 
 	var f syncFlags
 	cmd.Flags().DurationVar(&f.interval, "interval", 1*time.Second, "file system polling interval (for --watch)")
@@ -192,15 +158,15 @@ func New() *cobra.Command {
 
 	cmd.PreRunE = mustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		var opts *sync.SyncOptions
-		var err error
-
-		opts, err = f.syncOptionsFromArgs(cmd, args)
+		ctx := cmd.Context()
+		if err := root.ExactArgs(2)(cmd, args); err != nil {
+			return err
+		}
+		opts, err := f.syncOptionsFromArgs(ctx, root.OutputType(cmd), cmd.OutOrStdout(), args)
 		if err != nil {
 			return err
 		}
 
-		ctx := cmd.Context()
 		s, err := sync.New(ctx, *opts)
 		if err != nil {
 			return err
@@ -224,13 +190,6 @@ func New() *cobra.Command {
 			return nil, cobra.ShellCompDirectiveError
 		}
 
-		// No completion in the context of a bundle.
-		// Source and destination paths are taken from bundle configuration.
-		b := bundle.GetOrNil(cmd.Context())
-		if b != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-
 		switch len(args) {
 		case 0:
 			return nil, cobra.ShellCompDirectiveFilterDirs
@@ -241,6 +200,4 @@ func New() *cobra.Command {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 	}
-
-	return cmd
 }

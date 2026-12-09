@@ -7,19 +7,26 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
+
+var runClock = time.Now
 
 // dryRunValidationTimeout bounds only the config:validate request.
 const dryRunValidationTimeout = 15 * time.Second
@@ -32,9 +39,11 @@ type runResult struct {
 	Status string `json:"status"`
 	DryRun bool   `json:"dry_run,omitempty"`
 	// SnapshotFileCount is set on a dry run whose config has a code_source snapshot.
-	SnapshotFileCount *int   `json:"snapshot_file_count,omitempty"`
-	RunID             string `json:"run_id,omitempty"`
-	DashboardURL      string `json:"dashboard_url,omitempty"`
+	SnapshotFileCount *int `json:"snapshot_file_count,omitempty"`
+	// Note is set on a dry run: what was validated and what was not.
+	Note         string `json:"note,omitempty"`
+	RunID        string `json:"run_id,omitempty"`
+	DashboardURL string `json:"dashboard_url,omitempty"`
 }
 
 const experimentalContainersWarning = `+--------------------------------------------------------------------+
@@ -55,7 +64,7 @@ func warnExperimentalContainers(ctx context.Context, cfg *runConfig) {
 func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []string, cfg *runConfig, idempotencyToken string, timeout time.Duration) (context.Context, error) {
 	if !cmdctx.HasWorkspaceClient(ctx) {
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
-			return ctx, err
+			return ctx, &workspaceClientError{err}
 		}
 		ctx = cmd.Context()
 	}
@@ -65,6 +74,10 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 	if err != nil {
 		unavailable, retryable := classifyValidationFailure(err)
 		if !unavailable {
+			// The current-user lookup rejects only bad credentials, even with a 403.
+			if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
+				return ctx, &validationAuthenticationError{err}
+			}
 			return ctx, err
 		}
 		return ctx, asValidationUnavailable(err, retryable)
@@ -73,11 +86,92 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 	return ctx, validateDryRunConfig(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), idempotencyToken, timeout)
 }
 
-func newRunCommand() *cobra.Command {
-	return newRunCommandWithValidationTimeout(dryRunValidationTimeout)
+// workspaceClientError marks a --dry-run failure to build the workspace client,
+// so RunE classifies it with renderWorkspaceClientError rather than as a
+// validation error.
+type workspaceClientError struct {
+	err error
 }
 
-func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.Command {
+func (e *workspaceClientError) Error() string { return e.err.Error() }
+func (e *workspaceClientError) Unwrap() error { return e.err }
+
+// renderWorkspaceClientError renders a failure to build the workspace client.
+// Bundle diagnostics that were already printed pass through, as in air get. A
+// missing profile, rejected credentials, or a failure that may pass on retry
+// (network, timeout, 429, 5xx) go through authError, and an expired login is
+// UNAUTHENTICATED. Any other setup failure (an unknown or account-only profile,
+// for example) is a config mistake that a retry can't fix, so it is
+// INVALID_ARGS rather than authError's retryable fallback. Text mode keeps the
+// original error.
+func renderWorkspaceClientError(ctx context.Context, cmd *cobra.Command, err error) error {
+	_, transient := classifyValidationFailure(err)
+	_, expiredLogin := errors.AsType[*u2m.InvalidRefreshTokenError](err)
+	switch {
+	case errors.Is(err, root.ErrAlreadyPrinted), root.OutputType(cmd) != flags.OutputJSON:
+		return err
+	case expiredLogin:
+		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, err)
+	case errors.Is(err, config.ErrCannotConfigureDefault), errors.Is(err, apierr.ErrUnauthenticated), errors.Is(err, apierr.ErrPermissionDenied), transient:
+		return authError(ctx, cmd, err)
+	}
+	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+}
+
+// renderDryRunCallerError renders a --dry-run failure that is the caller's to
+// fix, keeping credential and permission failures apart from config errors so
+// agents don't edit a valid config. A 401 or 403 from the current-user lookup
+// and a 401 from config:validate go through authError, as in air get. A 403
+// from config:validate is PERMISSION_DENIED: the same credentials just passed the
+// current-user lookup. Text mode keeps the original error.
+func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error) error {
+	_, credentialsRejected := errors.AsType[*validationAuthenticationError](err)
+	switch {
+	case root.OutputType(cmd) != flags.OutputJSON:
+		return err
+	case credentialsRejected || errors.Is(err, apierr.ErrUnauthenticated):
+		return authError(ctx, cmd, err)
+	case errors.Is(err, apierr.ErrPermissionDenied):
+		return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false, err)
+	}
+	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+}
+
+// dryRunSuccessNote states what a --dry-run validated and what it did not do.
+// Text output wraps it in "Dry run: ... Not submitting."; JSON prints it as data.note.
+func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
+	source := filepath.ToSlash(file)
+	if withOverrides {
+		source += " with overrides"
+	}
+	return fmt.Sprintf("configuration for %q (%s) passed static and workspace validation; dependencies were not installed and code was not run.", experimentName, source)
+}
+
+// runLong is the run help text without the skill pointer. It is used alone when
+// agentSkill is false; otherwise runSkillLong is appended.
+const runLong = `Submit a workload to Databricks serverless GPU compute.
+
+The workload is described by a YAML file (see --file). To look up a YAML
+field, pass its path to -h as a separate argument:
+
+  databricks air run -h config                            all fields
+  databricks air run -h config.compute                    one section
+  databricks air run -h config.compute.accelerator_type   one field
+`
+
+const runSkillLong = `
+To have a coding agent write the YAML and follow the run, install the
+databricks-ai-runtime skill:
+
+  ` + skillInstallCommand
+
+// newRunCommand builds the run command. agentSkill adds the agent skill install
+// pointer to its help and to the config help.
+func newRunCommand(agentSkill bool) *cobra.Command {
+	return newRunCommandWithValidationTimeout(dryRunValidationTimeout, agentSkill)
+}
+
+func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSkill bool) *cobra.Command {
 	var (
 		file           string
 		watch          bool
@@ -86,18 +180,16 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.
 		idempotencyKey string
 	)
 
+	long := runLong
+	if agentSkill {
+		long += runSkillLong
+	}
+
 	cmd := &cobra.Command{
 		Use:   "run",
 		Args:  root.NoArgs,
 		Short: "Submit a workload from a YAML config",
-		Long: `Submit a workload to Databricks serverless GPU compute.
-
-The workload is described by a YAML file (see --file). To look up a YAML
-field, pass its path to -h as a separate argument:
-
-  databricks air run -h config                            all fields
-  databricks air run -h config.compute                    one section
-  databricks air run -h config.compute.accelerator_type   one field`,
+		Long:  long,
 		Example: `  # Submit and stream logs until the run finishes
   databricks air run -f workload.yaml --watch
 
@@ -108,31 +200,12 @@ field, pass its path to -h as a separate argument:
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
 
-	// cobra passes -h's positional args to the help func before Args/required-flag
-	// validation, so a config path documents a field without needing -f.
-	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
+	cmd.SetHelpFunc(schemaHelp(configSchema, runCommandPath, agentSkill, func(c *cobra.Command, args []string, field configField) []computeOption {
+		if !fieldUsesComputeOptions(field.path) {
+			return nil
 		}
-		field, err := resolveConfigField(fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-
-		var computeOptions []computeOption
-		if field.path == "config.compute" || field.path == "config.compute.accelerator_type" {
-			computeOptions = loadComputeOptionsForHelp(c, args)
-		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions)
-	})
+		return loadComputeOptionsForHelp(c, args)
+	}))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -140,7 +213,7 @@ field, pass its path to -h as a separate argument:
 	cmd.Flags().BoolVar(&watch, "watch", false, "Stream logs until the run completes")
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate the config against the workspace without submitting a run")
-	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "Return the existing run if this key was already used")
+	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "Return the existing run if this key was already used (max 64 characters)")
 	_ = cmd.MarkFlagRequired("file")
 
 	// --dry-run authenticates after local parsing and validation so syntax, unknown
@@ -149,7 +222,10 @@ field, pass its path to -h as a separate argument:
 		if dryRun {
 			return nil
 		}
-		return root.MustWorkspaceClient(cmd, args)
+		if err := root.MustWorkspaceClient(cmd, args); err != nil {
+			return renderWorkspaceClientError(cmd.Context(), cmd, err)
+		}
+		return nil
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -157,7 +233,14 @@ field, pass its path to -h as a separate argument:
 
 		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
 		if err != nil {
-			return err
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+		}
+
+		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
+		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+			cmdio.LogString(ctx, msg)
 		}
 
 		if dryRun {
@@ -166,19 +249,22 @@ field, pass its path to -h as a separate argument:
 			if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
 				count, err := countSnapshotFiles(ctx, cfg.CodeSource.Snapshot, file)
 				if err != nil {
-					return err
+					return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
-				return err
+				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+			}
+			if clientErr, ok := errors.AsType[*workspaceClientError](validationErr); ok {
+				return renderWorkspaceClientError(ctx, cmd, clientErr.err)
 			}
 			if validationErr != nil {
 				unavailable, ok := validationUnavailable(validationErr)
 				if !ok {
-					return validationErr
+					return renderDryRunCallerError(ctx, cmd, validationErr)
 				}
 				kind := "PERMANENT"
 				if unavailable.retryable {
@@ -186,14 +272,15 @@ field, pass its path to -h as a separate argument:
 				}
 				return renderError(ctx, cmd, "VALIDATION_UNAVAILABLE", kind, unavailable.retryable, validationErr)
 			}
+			note := dryRunSuccessNote(cfg.ExperimentName, file, len(overrides) > 0)
 			if root.OutputType(cmd) == flags.OutputText {
 				if snapshotFileCount != nil {
 					cmdio.LogString(ctx, fmt.Sprintf("Dry run: code_source snapshot would include %d file(s).", *snapshotFileCount))
 				}
-				cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for %q is valid; not submitting.", cfg.ExperimentName))
+				cmdio.LogString(ctx, "Dry run: "+note+" Not submitting.")
 				return nil
 			}
-			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount})
+			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount, Note: note})
 		}
 
 		warnExperimentalContainers(ctx, cfg)
@@ -220,6 +307,7 @@ field, pass its path to -h as a separate argument:
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -236,12 +324,14 @@ field, pass its path to -h as a separate argument:
 		// `air logs <run>` (Bricklens with MLflow fallback).
 		maxRetries := cfg.maxRetries()
 		req := logRequest{
-			runID:        runID,
-			attempt:      -1,
-			tailLines:    -1,
-			jsonOutput:   jsonOut,
-			maxRetries:   &maxRetries,
-			retryTracker: newRetryTracker(logRunStatus{}),
+			runID:             runID,
+			runURL:            dashboardURL,
+			attempt:           -1,
+			tailLines:         -1,
+			jsonOutput:        jsonOut,
+			maxRetries:        &maxRetries,
+			retryTracker:      newRetryTracker(logRunStatus{}),
+			preemptionTracker: newLogPreemptionTracker(w),
 		}
 
 		watchCtx, stop := notifyInterrupt(ctx)
@@ -260,6 +350,7 @@ field, pass its path to -h as a separate argument:
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
@@ -273,16 +364,16 @@ field, pass its path to -h as a separate argument:
 		out := cmd.OutOrStdout()
 		printSubmittedEvent(out, runIDStr, dashboardURL)
 		grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, false)
-		req.onStatusChange = func(current, previous string) {
+		req.onStatusChange = newStatusTransitionReporter(func(current, previous string) {
 			printStatusEvent(out, current, previous)
-		}
+		})
 		err = runLogs(watchCtx, cmd, req)
 
 		// Re-resolve the run for the closing envelope. STATUS events only fire on
 		// the Bricklens path, so the terminal status must come from the run's
 		// actual state — correct whether Bricklens or the MLflow fallback served
 		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, runID), dashboardURL)
+		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
 		return err
 	}
 
@@ -314,7 +405,7 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 }
 
 func airLogsCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID)}
+	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID), "--follow"}
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
@@ -336,7 +427,7 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C),
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C),
 // which lets the log stream unwind and print resume guidance via
 // handleWatchResult; the CLI root installs no signal handler of its own. The
 // caller must defer the returned stop.
@@ -384,11 +475,10 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
+	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 
 // logsDividerWidth is the total display width of the --watch logs divider.
@@ -398,20 +488,19 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, _ := newPalette(ctx, out)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
-	fmt.Fprintln(out, p.n7.Render(rule))
+	fmt.Fprintln(out, p.N7.Render(rule))
 }
 
 // watchTerminalStatus resolves a watched run's final display state for the
 // closing --watch envelope. The run is terminal once streaming returns; if the
 // status can't be re-fetched, "UNKNOWN" is reported rather than guessing.
-func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) string {
-	status, err := resolveRunStatus(ctx, w, runID)
+func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, req logRequest) string {
+	status, err := req.resolveStatus(ctx, w)
 	if err != nil {
 		return "UNKNOWN"
 	}

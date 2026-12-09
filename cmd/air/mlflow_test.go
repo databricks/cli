@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -228,5 +228,11 @@ func TestFetchMLflowRunName(t *testing.T) {
 	t.Run("empty when the run cannot be fetched", func(t *testing.T) {
 		srv := mlflowServer(`{}`)
 		assert.Empty(t, fetchMLflowRunName(ctx, newTestWorkspaceClient(t, srv.URL), "run1"))
+	})
+
+	t.Run("strips control characters from the name", func(t *testing.T) {
+		// A set-window-title OSC, a clear-screen CSI and a carriage return.
+		srv := mlflowServer(`{"run":{"info":{"run_name":"\u001b]0;pwned\u0007sunny\u001b[2J-cat\r-42"}}}`)
+		assert.Equal(t, "sunny-cat-42", fetchMLflowRunName(ctx, newTestWorkspaceClient(t, srv.URL), "run1"))
 	})
 }

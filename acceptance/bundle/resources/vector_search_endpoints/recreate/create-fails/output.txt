@@ -2,6 +2,7 @@
 === Initial deploy creates two endpoints with distinct names
 
 >>> [CLI] bundle deploy
+Bundle "recreate-create-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-create-fails-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-create-fails-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.blocker_endpoint
 Created vector_search_endpoints.my_endpoint
@@ -26,8 +27,6 @@ API error_code: ALREADY_EXISTS
 API message: AI Search endpoint vs-endpoint-b-[UNIQUE_NAME] already exists. Please try again with a different endpoint name.
 
 Files: 0 uploaded, 0 deleted
-
-Exit code: 1
 
 === Subsequent plan recovers: my_endpoint state was dropped, replan as Create
 

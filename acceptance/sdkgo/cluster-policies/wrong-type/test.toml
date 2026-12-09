@@ -1,0 +1,10 @@
+# The test server answers with the types of the API, so the wrong types are stubs.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.Body = '{"policy_id": 5, "name": "a number"}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.Body = '{"policies": [{"policy_id": "an-object", "name": {"first": "a"}}]}'
+Response.Headers = { "Content-Type" = ["application/json"] }

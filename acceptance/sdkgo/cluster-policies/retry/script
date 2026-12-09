@@ -1,0 +1,13 @@
+# Both SDKs send their requests through the classic client, whose transport repeats a read
+# answered with 500 (libs/httptransport/retry_reads.go), so they send the same requests and
+# print the same warnings.
+title "a GET answered with 500 each time"
+fault.py "GET /api/2.0/policies/clusters/list" 500 0 3
+# KD-1: the text of the error of the last 500.
+trace musterr $CLI cluster-policies list &> out.list-fails.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //policies/clusters/list
+
+title "a GET answered with 500 once"
+fault.py "GET /api/2.0/policies/clusters/list" 500 0 1
+trace $CLI cluster-policies list
+trace print_requests.py --get //policies/clusters/list

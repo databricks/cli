@@ -10,6 +10,7 @@ Inserted sample data into main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=main)
 
 >>> [CLI] bundle deploy
+Bundle "test-matset-removal-scope-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-removal-scope-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-removal-scope-[UNIQUE_NAME]/default/files...
 Created features.featf1
 Created features.featf2
@@ -40,7 +41,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 >>> set_members
 [
   {
-    "feature_name": "${resources.features.featf2.full_name}",
+    "feature_name": "main.matset_[UNIQUE_NAME].featf2_[UNIQUE_NAME]",
     "is_online": null
   }
 ]

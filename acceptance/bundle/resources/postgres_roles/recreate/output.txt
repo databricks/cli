@@ -34,6 +34,7 @@ create postgres_roles.my_role
 Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-role-recreate-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-role-recreate-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-role-recreate-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -139,7 +140,7 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 === Fetch role and verify it exists after recreation
 
->>> [CLI] postgres get-role [MY_ROLE_ID]-v2
+>>> retry [CLI] postgres get-role [MY_ROLE_ID]-v2
 {
   "name": "[MY_ROLE_ID]-v2",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",

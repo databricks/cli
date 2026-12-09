@@ -1,11 +1,12 @@
+# Keep history warnings in separate outputs.
+EnvMatrix.OUTPUT_MODE = ["plain", "recorded"]
+EnvMatrixExclude.plain_history = ["DMS=true", "OUTPUT_MODE=plain"]
+EnvMatrixExclude.recorded_without_history = ["DMS=", "OUTPUT_MODE=recorded"]
+EnvVaryOutput = "OUTPUT_MODE"
+
 Ignore = [
     ".databricks",
 ]
-
-# Fake SQL endpoint so create_feature_spec_fixtures.py works against the local test server too.
-[[Server]]
-Pattern = "POST /api/2.0/sql/statements/"
-Response.Body = '{"status": {"state": "SUCCEEDED"}, "manifest": {"schema": {"columns": []}}}'
 
 # Azure and GCP hosts carry the workspace ID, so their summary URLs have no ?w=<id>.
 [[Repls]]

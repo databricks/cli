@@ -1,5 +1,5 @@
 
-=== Unicode job names resolve in resources references
+=== A unicode resource key passes validate, plan and deploy
 
 >>> [CLI] bundle validate
 Name: test-bundle
@@ -10,6 +10,23 @@ Workspace:
 
 Validation OK!
 
+=== Before deploy, a reference to a job that was not deployed yet stays a reference
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    foo:
+      Name: ${resources.jobs.变量.id}
+      URL:  (not deployed)
+    变量:
+      Name: hello
+      URL:  (not deployed)
+
 >>> [CLI] bundle plan
 create jobs.foo
 create jobs.变量
@@ -17,6 +34,7 @@ create jobs.变量
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.foo
 Created jobs.变量
@@ -32,7 +50,7 @@ Workspace:
 Resources:
   Jobs:
     foo:
-      Name: ${resources.jobs.变量.id}
+      Name: [变量_ID]
       URL:  [DATABRICKS_URL]/jobs/[FOO_ID]?w=[WORKSPACE_ID]
     变量:
       Name: hello

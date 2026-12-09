@@ -21,11 +21,10 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const genieSpaceWatchInterval = 1 * time.Second
@@ -179,7 +178,9 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 	}
 
 	genieSpaceID := resource.ID
-	genieSpacePath := resource.FilePath
+
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	genieSpacePath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
@@ -261,7 +262,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	key := g.cmd.Flag("key").Value.String()
 	if key == "" {
-		key = textutil.NormalizeString(genieSpace.Title)
+		key, err = resourceKeyFromName(genieSpace.Title)
+		if err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 	err = g.saveConfiguration(ctx, b, genieSpace, key)
 	if err != nil {
@@ -271,11 +276,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	if g.bind {
 		err = deployment.BindResource(g.cmd, key, genieSpaceID, true, false, true)
-		if err != nil {
+		// BindResource prints the success message, and the errors that it returns as ErrAlreadyPrinted;
+		// others (such as resolving the key or fetching the resource) are returned unprinted.
+		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Successfully bound genie space with an id '%s'", genieSpaceID))
 	}
 }
 
@@ -361,6 +366,10 @@ func genieSpaceResourceCompletion(cmd *cobra.Command, args []string, toComplete 
 	}
 
 	return slices.Collect(maps.Keys(resources.Completions(b, filterGenieSpaces))), cobra.ShellCompDirectiveNoFileComp
+}
+
+func init() {
+	registerGenerator("genie_spaces", NewGenerateGenieSpaceCommand)
 }
 
 func NewGenerateGenieSpaceCommand() *cobra.Command {

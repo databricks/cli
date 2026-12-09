@@ -1,0 +1,23 @@
+export RETRY_MAX_ATTEMPTS=3 RETRY_INTERVAL_MS=0
+
+title "Default success retries failed commands"
+trace retry python3 command.py LOG.default 1 0
+
+title "Expected nonzero exit retries successful commands"
+trace retry --expect-exit-code 7 python3 command.py LOG.expected 0 7
+
+title "Unexpected success never satisfies an expected error"
+trace musterr retry --expect-exit-code 7 python3 command.py LOG.success 0
+
+title "A different error never satisfies an expected exit code"
+trace musterr retry --expect-exit-code 7 python3 command.py LOG.error 2
+
+title "Expected exit code and content must match on the same attempt"
+trace retry --expect-exit-code 7 --until "attempt 2" --until-not "attempt 1" python3 command.py LOG.content 7
+
+title "Matching exit code cannot bypass an unmet content condition"
+trace musterr retry --expect-exit-code 7 --until missing python3 command.py LOG.stale 7
+
+title "Default failure preserves the last exit code"
+trace musterr retry python3 command.py LOG.failure 2
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

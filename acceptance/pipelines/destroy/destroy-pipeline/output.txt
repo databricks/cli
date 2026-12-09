@@ -2,6 +2,7 @@
 === Test basic pipelines destroy
 
 >>> [CLI] pipelines deploy
+Bundle "test-pipeline-destroy" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-destroy/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-destroy/default/files...
 Created pipelines.my_pipeline
 Files: 1 uploaded, 0 deleted
@@ -22,7 +23,5 @@ Destroy: 1 deleted
 
 === Assert pipeline is deleted
 
->>> errcode [CLI] pipelines get [UUID]
+>>> musterr [CLI] pipelines get [UUID]
 Error: The specified pipeline [UUID] was not found.
-
-Exit code: 1

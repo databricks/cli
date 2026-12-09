@@ -1,11 +1,13 @@
 package aitools
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
@@ -25,7 +27,7 @@ func TestVersionShowsPlugin(t *testing.T) {
 		Release:       "v0.2.6",
 		LastUpdated:   time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC),
 		Plugins: map[string]installer.PluginRecord{
-			"claude-code": {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.2.6"},
+			agents.NameCodex: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.2.6"},
 		},
 	}))
 
@@ -34,7 +36,7 @@ func TestVersionShowsPlugin(t *testing.T) {
 	cmd.SetContext(ctx)
 	require.NoError(t, cmd.RunE(cmd, nil))
 
-	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.6")
+	assert.Contains(t, stderr.String(), "Plugin (Codex CLI, global, user scope): v0.2.6")
 }
 
 func TestVersionClarifiesLatest(t *testing.T) {
@@ -51,7 +53,7 @@ func TestVersionClarifiesLatest(t *testing.T) {
 		LastUpdated:   time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC),
 		Skills:        map[string]string{"databricks-sql": "0.1.0"},
 		Plugins: map[string]installer.PluginRecord{
-			"claude-code": {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "latest"},
+			agents.NameCodex: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "latest"},
 		},
 	}))
 
@@ -62,7 +64,7 @@ func TestVersionClarifiesLatest(t *testing.T) {
 
 	output := stderr.String()
 	assert.Contains(t, output, "Skills (global): main")
-	assert.Contains(t, output, "Plugin (Claude Code, global, user scope): latest (tracking main)")
+	assert.Contains(t, output, "Plugin (Codex CLI, global, user scope): latest (tracking main)")
 }
 
 func TestVersionShowsBothScopes(t *testing.T) {
@@ -156,4 +158,174 @@ func TestVersionAlwaysLabelsScope(t *testing.T) {
 	// is unambiguous where skills/plugins live.
 	assert.Contains(t, output, "Skills (global): v0.1.0")
 	assert.NotContains(t, output, "Skills (project)")
+}
+
+// TestVersionMCPOnlyStateReportsNothingInstalled checks that a state file holding only MCP records
+// is reported as having no skills or plugins.
+func TestVersionMCPOnlyStateReportsNothingInstalled(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveMCPState(globalDir, &installer.MCPState{Servers: []installer.MCPEntry{{Name: "github-logfood"}}}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "No Databricks skills or plugins installed.")
+	assert.NotContains(t, stderr.String(), "Databricks skills and plugins:")
+}
+
+// writeClaudeManifestBody writes body as Claude Code's installed_plugins.json
+// under home.
+func writeClaudeManifestBody(t *testing.T, home, body string) {
+	t.Helper()
+	dir := filepath.Join(home, ".claude", "plugins")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "installed_plugins.json"), []byte(body), 0o600))
+}
+
+// Each scope's record is matched with the manifest record of the same native
+// scope, so a global record shows its own version next to a newer project one.
+func TestVersionMatchesManifestRecordPerScope(t *testing.T) {
+	tmp := setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.62")
+	project, err := filepath.EvalSymlinks(tmp)
+	require.NoError(t, err)
+	project = filepath.Join(project, "project")
+	require.NoError(t, os.MkdirAll(project, 0o755))
+	t.Chdir(project)
+
+	manifest, err := json.Marshal(map[string]any{"version": 2, "plugins": map[string]any{
+		"databricks@claude-plugins-official": []map[string]string{
+			{"scope": "user", "version": "0.2.28"},
+			{"scope": "project", "projectPath": project, "version": "0.2.62"},
+		},
+	}})
+	require.NoError(t, err)
+	writeClaudeManifestBody(t, tmp, string(manifest))
+	for dir, scope := range map[string]string{
+		filepath.Join(tmp, ".databricks", "aitools", "skills"):     "user",
+		filepath.Join(project, ".databricks", "aitools", "skills"): "project",
+	} {
+		require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+			SchemaVersion: 2,
+			Release:       "v0.2.62",
+			LastUpdated:   time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+			Plugins: map[string]installer.PluginRecord{
+				agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: scope, Version: "0.2.62"},
+			},
+		}))
+	}
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.28")
+	assert.Contains(t, stderr.String(), "Plugin (Claude Code, project, project scope): v0.2.62")
+}
+
+// In a project nested in another project, both projects' records from the same
+// marketplace apply in cwd. The project state is the one in cwd, so the version
+// shown for its record is the one Claude Code records for cwd's own project,
+// for both 'aitools version' and 'update --check'.
+func TestVersionAndCheckMatchProjectRecordOfNestedProject(t *testing.T) {
+	tmp := setupTestAgents(t)
+	noTelemetryAuth(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.62")
+	outer, err := filepath.EvalSymlinks(tmp)
+	require.NoError(t, err)
+	outer = filepath.Join(outer, "outer")
+	inner := filepath.Join(outer, "inner")
+	require.NoError(t, os.MkdirAll(inner, 0o755))
+	t.Chdir(inner)
+
+	manifest, err := json.Marshal(map[string]any{"version": 2, "plugins": map[string]any{
+		"databricks@claude-plugins-official": []map[string]string{
+			{"scope": "project", "projectPath": outer, "version": "0.2.28"},
+			{"scope": "project", "projectPath": inner, "version": "0.2.62"},
+		},
+	}})
+	require.NoError(t, err)
+	writeClaudeManifestBody(t, tmp, string(manifest))
+	require.NoError(t, installer.SaveState(filepath.Join(inner, ".databricks", "aitools", "skills"), &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.62",
+		LastUpdated:   time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		Plugins: map[string]installer.PluginRecord{
+			agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "project", Version: "0.2.62"},
+		},
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	assert.Contains(t, stderr.String(), "Plugin (Claude Code, project, project scope): v0.2.62")
+	assert.NotContains(t, stderr.String(), "v0.2.28")
+
+	ctx, stderr = cmdio.NewTestContextWithStderr(t.Context())
+	cmd = NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "project", "--check"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, stderr.String(), "Claude Code  databricks plugin v0.2.62 (up to date)")
+	assert.NotContains(t, stderr.String(), "v0.2.28")
+}
+
+// A plugin the CLI recorded but Claude Code's own manifest no longer has (e.g.
+// removed with 'claude plugin uninstall') is shown as not installed.
+func TestVersionClaudePluginMissingFromManifest(t *testing.T) {
+	tmp := setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.62")
+	t.Chdir(tmp)
+
+	writeClaudeManifestBody(t, tmp, `{"plugins":{}}`)
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.62",
+		LastUpdated:   time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		Plugins: map[string]installer.PluginRecord{
+			agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.62"},
+		},
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): not installed in Claude Code")
+}
+
+// In the home directory the project state is the global one: it is shown once,
+// as global, and not again as a project record whose project Claude Code has no
+// install for.
+func TestVersionInHomeShowsGlobalStateOnce(t *testing.T) {
+	tmp := setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.62")
+	t.Chdir(tmp)
+
+	writeClaudeManifestBody(t, tmp, `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.28"}]}}`)
+	require.NoError(t, installer.SaveState(filepath.Join(tmp, ".databricks", "aitools", "skills"), &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.62",
+		LastUpdated:   time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		Plugins: map[string]installer.PluginRecord{
+			agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.62"},
+		},
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.28")
+	assert.NotContains(t, stderr.String(), "project")
+	assert.NotContains(t, stderr.String(), "not installed in Claude Code")
 }

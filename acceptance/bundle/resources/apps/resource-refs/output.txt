@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "resource-refs" path: /Workspace/Users/[USERNAME]/.bundle/resource-refs/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-refs/default/files...
 Created apps.data_app
 Created jobs.example_job
@@ -26,7 +27,8 @@ You can access the app at data-app-123.cloud.databricksapps.com
   },
   "body": {
     "description": "A Streamlit app that uses a SQL warehouse",
-    "name": "data-app"
+    "name": "data-app",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/resource-refs/default/files/app"
   }
 }
 {

@@ -192,7 +192,8 @@ func TestPatchWheel(t *testing.T) {
 			runCmd(t, tempDir, "uv", "pip", "install", "-q", "--no-index", "--find-links", vendoredPackages, "pip")
 
 			pippath := filepath.Join(tempDir, ".venv", getPythonScriptsDir(), "pip")
-			runCmd(t, tempDir, pippath, "install", "-q", patchedWheel3)
+			// Stay offline: pip's version check queries the index, and any warning it prints fails runCmd.
+			runCmd(t, tempDir, pippath, "install", "-q", "--no-index", "--disable-pip-version-check", patchedWheel3)
 			verifyVersion(t, tempDir, patchedWheel3)
 		})
 	}
@@ -230,4 +231,94 @@ func TestNonZip(t *testing.T) {
 	_, err := os.Stat("patch.go")
 	require.NoError(t, err, "file must exist for this test")
 	errPatchWheel(t, "patch.go", tempDir)
+}
+
+func TestPatchMetadata(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+		err      string
+	}{
+		{
+			name:     "headers only",
+			input:    "Metadata-Version: 2.1\nName: foo\nVersion: 1.0\n",
+			expected: "Metadata-Version: 2.1\nName: foo\nVersion: 1.0+1\n",
+		},
+		{
+			name:     "Version line in description is kept",
+			input:    "Name: foo\nVersion: 1.0\n\nVersion: 0.9\nVersion: 1.0\n",
+			expected: "Name: foo\nVersion: 1.0+1\n\nVersion: 0.9\nVersion: 1.0\n",
+		},
+		{
+			// bufio.ScanLines drops the \r, so the blank separator line is still empty.
+			name:     "CRLF line endings",
+			input:    "Name: foo\r\nVersion: 1.0\r\n\r\nVersion: 0.9\r\n",
+			expected: "Name: foo\nVersion: 1.0+1\n\nVersion: 0.9\n",
+		},
+		{
+			name:  "different version",
+			input: "Name: foo\nVersion: 2.0\n",
+			err:   "unexpected version in METADATA: Version: 2.0 (expected 1.0)",
+		},
+		{
+			name:  "no Version header",
+			input: "Name: foo\n\nVersion: 1.0\n",
+			err:   "expected one Version header in METADATA, found 0",
+		},
+		{
+			name:  "duplicate Version header",
+			input: "Name: foo\nVersion: 1.0\nVersion: 1.0\n",
+			err:   "expected one Version header in METADATA, found 2",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := patchMetadata(strings.NewReader(tc.input), "1.0", "1.0+1")
+			if tc.err != "" {
+				assert.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, string(out))
+		})
+	}
+}
+
+func TestRenameWheelPath(t *testing.T) {
+	tests := map[string]string{
+		"mypkg-1.0.dist-info/METADATA":      "mypkg-1.0+1.dist-info/METADATA",
+		"mypkg-1.0.data/scripts/myscript":   "mypkg-1.0+1.data/scripts/myscript",
+		"mypkg/__init__.py":                 "mypkg/__init__.py",
+		"mypkg/mypkg-1.0.dist-info/x":       "mypkg/mypkg-1.0.dist-info/x",
+		"mypkg-1.0.dist-infox/METADATA":     "mypkg-1.0.dist-infox/METADATA",
+		"mypkg-1.00.dist-info/METADATA":     "mypkg-1.00.dist-info/METADATA",
+		"othermypkg-1.0.dist-info/METADATA": "othermypkg-1.0.dist-info/METADATA",
+	}
+	for name, expected := range tests {
+		assert.Equal(t, expected, renameWheelPath(name, "mypkg", "1.0", "1.0+1"), name)
+	}
+}
+
+func TestPatchRecord(t *testing.T) {
+	input := strings.Join([]string{
+		"mypkg/__init__.py,sha256=abc,0",
+		`"mypkg-1.0.data/data/a,b.txt",sha256=def,10`,
+		"  \t",
+		"",
+		"mypkg-1.0.dist-info/METADATA,sha256=old,5",
+		"short-row",
+		"mypkg-1.0.dist-info/RECORD,,",
+	}, "\r\n") + "\r\n"
+	expected := strings.Join([]string{
+		"mypkg/__init__.py,sha256=abc,0",
+		`"mypkg-1.0+1.data/data/a,b.txt",sha256=def,10`,
+		"mypkg-1.0+1.dist-info/METADATA,sha256=newhash,42",
+		"short-row",
+		"mypkg-1.0+1.dist-info/RECORD,,",
+	}, "\n") + "\n"
+
+	out, err := patchRecord(strings.NewReader(input), "mypkg", "1.0", "1.0+1", "newhash", 42)
+	require.NoError(t, err)
+	assert.Equal(t, expected, string(out))
 }
