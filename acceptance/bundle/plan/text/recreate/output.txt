@@ -1,0 +1,23 @@
+
+>>> [CLI] bundle deploy
+Bundle "plan-text-recreate" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-recreate/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-recreate/default/files...
+Created pipelines.events
+Created schemas.staging
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change a field that cannot be updated in place, next to one that can
+
+=== Move a schema to another catalog: catalog_name is part of its ID
+
+>>> [CLI] bundle plan
+recreate pipelines.events
+  channel: "CURRENT" → "PREVIEW"
+  storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+
+recreate schemas.staging
+  catalog_name: "main" → "sandbox"    forces recreate
+  comment: "Staging tables" → "Staging tables of the sandbox"
+
+Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged

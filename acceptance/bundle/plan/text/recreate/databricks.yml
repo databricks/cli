@@ -1,0 +1,18 @@
+bundle:
+  name: plan-text-recreate
+
+resources:
+  pipelines:
+    events:
+      name: events
+      storage: dbfs:/pipelines/events
+      channel: CURRENT
+      libraries:
+        - notebook:
+            path: /Workspace/Shared/events
+
+  schemas:
+    staging:
+      catalog_name: main
+      name: staging
+      comment: Staging tables

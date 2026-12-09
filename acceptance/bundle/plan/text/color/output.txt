@@ -1,0 +1,71 @@
+
+=== On a terminal the plan is colored
+
+>>> pty_run.py -- [CLI] bundle plan
+exit code: 0
+<33>update<0> <1>catalogs.sales<0>
+<1><33>  name:<0><0> "sales<1><31>_dev<0><0>"<2> → <0>"sales"    <1><33>changes ID<0><0>
+
+<33>update<0> <1>jobs.etl<0>
+<2>  description:<0> "<1><31>Night<0><0>ly ETL for sales data"<2> → <0>"<1><32>Hour<0><0>ly ETL for sales <1><32>and returns <0><0>data"
+<2>  max_concurrent_runs:<0> 1<2> → <0>1 <90>(remote: 5)<0>
+<2>  tags['owner']:<0> <31>"alice"<0> <90>(removed)<0>
+<2>  tags['team']:<0> <32>"data"<0> <90>(added)<0>
+
+<32>create<0> <1>jobs.nightly<0>
+<31>delete<0> <1>jobs.retired<0>
+
+<1><31>recreate<0><0> <1>pipelines.events<0>
+<1><31>  storage:<0><0> "dbfs:/pipelines/events"<2> → <0>"dbfs:/pipelines/events<1><32>_v2<0><0>"    <1><31>forces recreate<0><0>
+
+<2>update schemas.orders<0> <90>(state only)<0>
+<2>  catalog_name:<0> "sales<1><31>_dev<0><0>"<2> → <0>"sales" <90>(parent renamed)<0>
+
+Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+
+=== With NO_COLOR it is the same text without colors
+
+>>> pty_run.py -- [CLI] bundle plan
+exit code: 0
+update catalogs.sales
+  name: "sales_dev" → "sales"    changes ID
+
+update jobs.etl
+  description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  max_concurrent_runs: 1 → 1 (remote: 5)
+  tags['owner']: "alice" (removed)
+  tags['team']: "data" (added)
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+
+update schemas.orders (state only)
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+
+Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+
+=== Redirected, it has no colors either
+
+>>> [CLI] bundle plan
+update catalogs.sales
+  name: "sales_dev" → "sales"    changes ID
+
+update jobs.etl
+  description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  max_concurrent_runs: 1 → 1 (remote: 5)
+  tags['owner']: "alice" (removed)
+  tags['team']: "data" (added)
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+
+update schemas.orders (state only)
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+
+Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged

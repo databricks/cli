@@ -1,0 +1,34 @@
+# The terminal decides on color from the environment; CI turns it off.
+unset_ci_env
+
+$CLI bundle deploy > LOG.deploy 2>&1
+job_id="$(read_id.py etl)"
+
+edit_resource.py jobs $job_id <<EOF
+r["max_concurrent_runs"] = 5
+EOF
+update_file.py databricks.yml "Nightly ETL for sales data" "Hourly ETL for sales and returns data"
+update_file.py databricks.yml "storage: dbfs:/pipelines/events" "storage: dbfs:/pipelines/events_v2"
+update_file.py databricks.yml "name: sales_dev" "name: sales"
+grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD#' ''
+
+# Prints what a terminal received, with each color code readable: <31> red,
+# <32> green, <33> yellow, <90> gray, <1> bold, <2> faint, <0> back to normal.
+show_terminal_output() {
+    tr -d '\r' < pty.log | sed "s/$(printf '\033')\[\([0-9;]*\)m/<\1>/g"
+    mv pty.log "LOG.$1"
+}
+
+title "On a terminal the plan is colored"
+trace pty_run.py -- $CLI bundle plan
+show_terminal_output color
+
+title "With NO_COLOR it is the same text without colors"
+export NO_COLOR=1
+trace pty_run.py -- $CLI bundle plan
+show_terminal_output no_color
+unset NO_COLOR
+
+title "Redirected, it has no colors either"
+trace $CLI bundle plan

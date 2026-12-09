@@ -1,0 +1,51 @@
+
+>>> [CLI] bundle deploy
+Bundle "plan-text-rename" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-rename/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-rename/default/files...
+Created catalogs.sales
+Created schemas.orders
+Created volumes.landing
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Rename the catalog: the schema and the volume move with it, with no request of their own
+
+>>> [CLI] bundle plan
+update catalogs.sales
+  name: "sales_dev" → "sales"    changes ID
+
+update schemas.orders (state only)
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+
+update volumes.landing (state only)
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+=== Rename the volume as well: a rename is an update that changes the ID
+
+>>> [CLI] bundle plan
+update catalogs.sales
+  name: "sales_dev" → "sales"    changes ID
+
+update schemas.orders (state only)
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+
+update volumes.landing
+  catalog_name: "sales_dev" → "sales" (parent renamed)
+  comment: "Raw files" → "Landing zone for raw files"
+  name: "raw_files" → "landing_files"    changes ID
+
+Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
+
+=== After the deploy there is nothing to show
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-rename/default/files...
+Updated catalogs.sales
+Updated volumes.landing
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
