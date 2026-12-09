@@ -23,8 +23,9 @@ title "leaf field"
 trace $CLI air run -h config.compute.accelerator_type
 trace $CLI air run -h config.compute.num_accelerators
 
-title "env variables document the ingress opt-in"
+title "env variables delivery is documented"
 trace $CLI air run -h config.env_variables
+trace $CLI air run -h config.env_variables_delivery
 
 title "code source fields"
 trace $CLI air run -h config.code_source

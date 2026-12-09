@@ -1,1 +1,1 @@
-* Inline `env_variables` in the `databricks air run` Jobs payload only when `ENABLE_AIR_MODEL_SERVER: 'true'` is set, enabling AI Runtime native ingress; other runs keep the launcher-sidecar behavior. ([#8590](https://github.com/databricks/cli/pull/8590))
+* Add `env_variables_delivery` to `databricks air run`: 'jobs_api' sends plain `env_variables` in the Jobs payload (required for AI Runtime native ingress); the default 'sidecar' keeps today's launcher-file behavior. ([#8590](https://github.com/databricks/cli/pull/8590))

@@ -121,13 +121,12 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 	// slices, so a no-deps run omits the key.
 	envSpec := buildRunEnvironment(dlImage, deps)
 
-	// Plain env vars ride the inline entry only when the config opts in via
-	// ENABLE_AIR_MODEL_SERVER: the scheduler reads AI Runtime native ingress
-	// only from task env. Inlining suppresses the plain sidecar, so the complete
-	// set is sent (validated at load); secrets keep flowing via
-	// secret_env_vars.json.
+	// Plain env vars ride the inline entry only under jobs_api delivery: the
+	// scheduler reads AI Runtime native ingress only from task env. Jobs-API
+	// delivery suppresses the plain sidecar, so the complete set is sent
+	// (validated at load); secrets keep flowing via secret_env_vars.json.
 	var inlineEnvVars []jobs.JobEnvironmentVariables
-	if schedulerIngressEnabled(cfg.EnvVariables) {
+	if cfg.deliversEnvVariablesInline() {
 		st.EnvironmentVariablesKey = aiRuntimeEnvironmentKey
 		inlineEnvVars = []jobs.JobEnvironmentVariables{{
 			EnvironmentVariablesKey: aiRuntimeEnvironmentKey,

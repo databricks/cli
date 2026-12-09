@@ -512,33 +512,40 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 			c.EnvVariables = map[string]string{"TOK": "v"}
 			c.Secrets = map[string]string{"TOK": "scope/key"}
 		}, `"TOK" is set in both env_variables and secrets`},
-		// Inline env vars (ENABLE_AIR_MODEL_SERVER=true) carry the stricter
-		// scheduler-side limits; without the opt-in the sidecar path is unchanged.
-		{"inline opt-in ok", func(c *runConfig) {
-			c.EnvVariables = map[string]string{ingressEnvVar: "true", "LOG_LEVEL": "debug"}
+		// Inline delivery (env_variables_delivery: jobs_api) carries the stricter
+		// scheduler-side limits; the default sidecar delivery is unchanged.
+		{"jobs_api delivery ok", func(c *runConfig) {
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+			c.EnvVariables = map[string]string{"LOG_LEVEL": "debug"}
 		}, ""},
-		{"sidecar names stay allowed without opt-in", func(c *runConfig) {
-			c.EnvVariables = map[string]string{"my_var": "v"}
+		{"sidecar delivery ignores inline limits", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"my_var": strings.Repeat("a", 513)}
 		}, ""},
-		{"inline too many variables", func(c *runConfig) {
-			env := map[string]string{ingressEnvVar: "true"}
+		{"jobs_api too many variables", func(c *runConfig) {
+			env := map[string]string{}
 			for i := range 20 {
 				env[fmt.Sprintf("V%02d", i)] = "v"
 			}
 			c.EnvVariables = env
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
 		}, "at most 19 variables"},
-		{"inline long value", func(c *runConfig) {
-			c.EnvVariables = map[string]string{ingressEnvVar: "true", "BIG": strings.Repeat("a", 513)}
+		{"jobs_api long value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"BIG": strings.Repeat("a", 513)}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
 		}, "at most 512 characters"},
-		{"inline lowercase name", func(c *runConfig) {
-			c.EnvVariables = map[string]string{ingressEnvVar: "true", "my_var": "v"}
+		{"jobs_api lowercase name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"my_var": "v"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
 		}, "must match ^[A-Z][A-Z0-9_]*$"},
-		{"inline long name", func(c *runConfig) {
-			c.EnvVariables = map[string]string{ingressEnvVar: "true", strings.Repeat("A", 64): "v"}
+		{"jobs_api long name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{strings.Repeat("A", 64): "v"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
 		}, "at most 63 characters"},
-		{"inline secret reference value", func(c *runConfig) {
-			c.EnvVariables = map[string]string{ingressEnvVar: "true", "TOKEN": "{{secrets/scope/key}}"}
+		{"jobs_api secret reference value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"TOKEN": "{{secrets/scope/key}}"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
 		}, "use secrets: instead"},
+		{"bad delivery value", func(c *runConfig) { c.EnvVariablesDelivery = "inline" }, "env_variables_delivery must be 'sidecar' or 'jobs_api', got \"inline\""},
 		{"long mlflow_run_name", func(c *runConfig) { c.MLflowRunName = str(strings.Repeat("a", 101)) }, "100 characters or less"},
 		{"usage policy name and id", func(c *runConfig) {
 			c.UsagePolicyName = str("p")
@@ -568,12 +575,32 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 	}
 }
 
-func TestSchedulerIngressEnabled(t *testing.T) {
-	assert.True(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: " True "}))
-	assert.False(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: "false"}))
-	assert.False(t, schedulerIngressEnabled(map[string]string{ingressEnvVar: ""}))
-	assert.False(t, schedulerIngressEnabled(map[string]string{}))
-	assert.False(t, schedulerIngressEnabled(nil))
+func TestEnvIngressDeliveryWarning(t *testing.T) {
+	testCases := []struct {
+		name     string
+		delivery string
+		env      map[string]string
+		want     bool
+	}{
+		{"ingress variable with default delivery", "", map[string]string{aiRuntimeIngressEnvVar: "true"}, true},
+		{"ingress variable trimmed and case-insensitive", "", map[string]string{aiRuntimeIngressEnvVar: " True "}, true},
+		{"ingress variable with jobs_api delivery", envDeliveryJobsAPI, map[string]string{aiRuntimeIngressEnvVar: "true"}, false},
+		{"ingress variable false", "", map[string]string{aiRuntimeIngressEnvVar: "false"}, false},
+		{"no ingress variable", "", map[string]string{"LOG_LEVEL": "debug"}, false},
+		{"no env variables", "", nil, false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &runConfig{EnvVariables: tc.env, EnvVariablesDelivery: tc.delivery}
+			got := envIngressDeliveryWarning(cfg)
+			if tc.want {
+				assert.Contains(t, got, "does not enable AI Runtime native ingress")
+				assert.Contains(t, got, "set env_variables_delivery: jobs_api")
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
 }
 
 func TestEnvironmentConfigValidate(t *testing.T) {

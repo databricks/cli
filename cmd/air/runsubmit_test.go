@@ -104,23 +104,24 @@ func TestBuildSubmitPayload(t *testing.T) {
 	assert.NotContains(t, string(payloadJSON), "environment_variables")
 }
 
-// TestBuildSubmitPayloadEnvVariables covers the opt-in inline entry: with
-// ENABLE_AIR_MODEL_SERVER=true the complete plain set rides a named run-level
-// entry that the task references (the scheduler reads native ingress only from
-// task env); any other env_variables keep the sidecar-only payload.
+// TestBuildSubmitPayloadEnvVariables covers the delivery option: jobs_api
+// delivery sends the complete plain set as a named run-level entry that the
+// task references (AI Runtime native ingress reads task env); the default
+// sidecar delivery keeps the payload identical to a config without env vars.
 func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
-	build := func(env map[string]string) jobs.SubmitRun {
+	build := func(delivery string, env map[string]string) jobs.SubmitRun {
 		return buildSubmitPayload(&runConfig{
-			ExperimentName: "exp",
-			Command:        new("x"),
-			Compute:        &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
-			EnvVariables:   env,
+			ExperimentName:       "exp",
+			Command:              new("x"),
+			Compute:              &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
+			EnvVariables:         env,
+			EnvVariablesDelivery: delivery,
 		}, "/d/command.sh", "5", "", snapshotResult{}, nil)
 	}
 
-	t.Run("opt-in inlines the complete plain set", func(t *testing.T) {
-		env := map[string]string{"ENABLE_AIR_MODEL_SERVER": " True ", "LOG_LEVEL": "debug"}
-		p := build(env)
+	t.Run("jobs_api delivery inlines the complete plain set", func(t *testing.T) {
+		env := map[string]string{"LOG_LEVEL": "debug", "WANDB": "demo"}
+		p := build(envDeliveryJobsAPI, env)
 		require.Len(t, p.EnvironmentVariables, 1)
 		entry := p.EnvironmentVariables[0]
 		assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
@@ -129,20 +130,19 @@ func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
 		require.Len(t, p.Tasks, 1)
 		assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
 
-		// The wire entry nests the raw values, opt-in marker included, under
-		// spec.variables.
+		// The wire entry nests the values under spec.variables.
 		entryJSON, err := json.Marshal(p.EnvironmentVariables)
 		require.NoError(t, err)
-		assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"ENABLE_AIR_MODEL_SERVER":" True ","LOG_LEVEL":"debug"}}}]`, string(entryJSON))
+		assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"LOG_LEVEL":"debug","WANDB":"demo"}}}]`, string(entryJSON))
 	})
 
-	t.Run("without the opt-in nothing is inlined", func(t *testing.T) {
+	t.Run("default delivery adds nothing", func(t *testing.T) {
 		for name, env := range map[string]map[string]string{
-			"no ingress variable": {"LOG_LEVEL": "debug"},
-			"ingress disabled":    {"ENABLE_AIR_MODEL_SERVER": "false", "LOG_LEVEL": "debug"},
+			"env vars only":             {"LOG_LEVEL": "debug"},
+			"with the ingress variable": {aiRuntimeIngressEnvVar: "true", "LOG_LEVEL": "debug"},
 		} {
 			t.Run(name, func(t *testing.T) {
-				p := build(env)
+				p := build("", env)
 				assert.Empty(t, p.EnvironmentVariables)
 				require.Len(t, p.Tasks, 1)
 				assert.Empty(t, p.Tasks[0].EnvironmentVariablesKey)

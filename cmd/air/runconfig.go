@@ -56,11 +56,17 @@ var secretTemplateRe = sync.OnceValue(func() *regexp.Regexp { return regexp.Must
 
 var inlineEnvVarNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`) })
 
-// ingressEnvVar is the env_variables entry whose "true" value opts the plain
-// set into the scheduler-visible Jobs payload (see schedulerIngressEnabled).
-const ingressEnvVar = "ENABLE_AIR_MODEL_SERVER"
+// Delivery modes for env_variables_delivery.
+const (
+	// envDeliverySidecar is the default: the plain set goes to the launcher's
+	// env_vars.json only.
+	envDeliverySidecar = "sidecar"
+	// envDeliveryJobsAPI additionally sends the plain set in the submitted
+	// run's Jobs payload.
+	envDeliveryJobsAPI = "jobs_api"
+)
 
-// Inline-channel limits the launcher sidecar does not enforce: the Jobs
+// Inline-delivery limits the launcher sidecar does not enforce: the Jobs
 // environment-variables entry caps 20 variables and 512-character values, and
 // the backend adds ENABLE_V1_SP_API to the plain set itself, leaving 19.
 // Names follow the runtime's Linux env convention.
@@ -70,47 +76,67 @@ const (
 	maxInlineEnvVarValueLength = 512
 )
 
-// schedulerIngressEnabled reports whether env_variables opts in to scheduler
-// inlining: AI Runtime native ingress is read from task env, which the
-// env_vars.json sidecar alone cannot provide.
-func schedulerIngressEnabled(vars map[string]string) bool {
-	value, ok := vars[ingressEnvVar]
-	return ok && strings.EqualFold(strings.TrimSpace(value), "true")
+// deliversEnvVariablesInline reports whether the plain set also rides the Jobs
+// payload: the scheduler reads AI Runtime native ingress only from task env,
+// which the sidecar alone cannot provide.
+func (c *runConfig) deliversEnvVariablesInline() bool {
+	return c.EnvVariablesDelivery == envDeliveryJobsAPI
 }
 
-// validateInlineEnvVariables enforces the inline channel's stricter limits on
-// the plain set before inlining replaces the sidecar: variable count, name
-// convention, and value length, plus no whole {{secrets/...}} value, which the
-// backend would treat as an inline secret and drop the secret sidecar over.
+// validateInlineEnvVariables enforces the stricter limits of Jobs-API delivery,
+// which the sidecar path does not have: variable count, name convention, and
+// value length, plus no whole {{secrets/...}} value, which the backend would
+// read as an inline secret instead of the secret sidecar.
 func validateInlineEnvVariables(vars map[string]string) error {
 	if len(vars) > maxInlineEnvVars {
-		return fmt.Errorf("env_variables: inlining (%s=true) allows at most %d variables (the backend adds ENABLE_V1_SP_API itself), got %d; remove some variables or drop %s to keep using the launcher sidecar", ingressEnvVar, maxInlineEnvVars, len(vars), ingressEnvVar)
+		return fmt.Errorf("env_variables: jobs_api delivery allows at most %d variables (the backend adds ENABLE_V1_SP_API itself), got %d; remove some variables or set env_variables_delivery: sidecar (the default), which has no such limits", maxInlineEnvVars, len(vars))
 	}
 	for _, name := range slices.Sorted(maps.Keys(vars)) {
 		if len(name) > maxInlineEnvVarNameLength || !inlineEnvVarNameRe().MatchString(name) {
-			return fmt.Errorf("env_variables.%s: inlined variable names must match ^[A-Z][A-Z0-9_]*$ with at most %d characters; rename it or drop %s to keep using the launcher sidecar", name, maxInlineEnvVarNameLength, ingressEnvVar)
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable names must match ^[A-Z][A-Z0-9_]*$ with at most %d characters; rename it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarNameLength)
 		}
 		if len(vars[name]) > maxInlineEnvVarValueLength {
-			return fmt.Errorf("env_variables.%s: inlined variable values must be at most %d characters, got %d; shorten it or drop %s to keep using the launcher sidecar", name, maxInlineEnvVarValueLength, len(vars[name]), ingressEnvVar)
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable values must be at most %d characters, got %d; shorten it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarValueLength, len(vars[name]))
 		}
 		if secretTemplateRe().MatchString(vars[name]) {
-			return fmt.Errorf("env_variables.%s: an inlined value cannot be a {{secrets/...}} reference; use secrets: instead", name)
+			return fmt.Errorf("env_variables.%s: a jobs_api-delivered value cannot be a {{secrets/...}} reference; use secrets: instead, or set env_variables_delivery: sidecar (the default), which has no such limits", name)
 		}
 	}
 	return nil
 }
 
+// aiRuntimeIngressEnvVar is the variable AI Runtime native ingress keys off.
+// The scheduler reads it only from Jobs-API-delivered env, so this name is
+// referenced solely by envIngressDeliveryWarning.
+const aiRuntimeIngressEnvVar = "ENABLE_AIR_MODEL_SERVER"
+
+// envIngressDeliveryWarning returns a warning when the config sets
+// ENABLE_AIR_MODEL_SERVER=true while env_variables keep using the default
+// sidecar delivery, which the scheduler does not read for native ingress; ""
+// otherwise.
+func envIngressDeliveryWarning(cfg *runConfig) string {
+	if cfg.deliversEnvVariablesInline() {
+		return ""
+	}
+	value, ok := cfg.EnvVariables[aiRuntimeIngressEnvVar]
+	if !ok || !strings.EqualFold(strings.TrimSpace(value), "true") {
+		return ""
+	}
+	return "Warning: ENABLE_AIR_MODEL_SERVER=true does not enable AI Runtime native ingress while env variables are delivered via the launcher sidecar; set env_variables_delivery: jobs_api to send them through the Jobs API."
+}
+
 // runConfig is the top-level run YAML schema: experiment_name + compute /
 // environment / code_source plus the command and run options.
 type runConfig struct {
-	ExperimentName string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
-	Compute        *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
-	Environment    *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
-	Command        *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
-	Containers     []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
-	EnvVariables   map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets. Setting ENABLE_AIR_MODEL_SERVER: 'true' enables AI Runtime native ingress by inlining all variables in the submitted run, subject to the inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." group:"Workload"`
-	Secrets        map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
-	CodeSource     *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
+	ExperimentName       string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
+	Compute              *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
+	Environment          *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
+	Command              *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
+	Containers           []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
+	EnvVariables         map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
+	EnvVariablesDelivery string             `yaml:"env_variables_delivery" help:"Delivery path for plain env_variables. 'sidecar' (default) writes them to the launcher's env_vars.json only; 'jobs_api' also sends them in the submitted run's Jobs payload, which AI Runtime native ingress requires. Jobs-API delivery enforces inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." group:"Workload"`
+	Secrets              map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
+	CodeSource           *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
 	// MaxRetries defaults to 3 when unset; default-filling is a normalization
 	// concern handled at launch, so a nil pointer is left as-is here.
 	MaxRetries                *int           `yaml:"max_retries" help:"How many times to retry a failed run. Must be >= 0. Defaults to 3 when unset." group:"Execution"`
@@ -180,9 +206,16 @@ func (c *runConfig) validate() error {
 		}
 	}
 
-	// Inlining is opted into per run and carries limits the sidecar path does
-	// not have; checking here rejects it for --dry-run too.
-	if schedulerIngressEnabled(c.EnvVariables) {
+	// An unknown delivery value would silently fall back to the sidecar.
+	switch c.EnvVariablesDelivery {
+	case "", envDeliverySidecar, envDeliveryJobsAPI:
+	default:
+		return fmt.Errorf("env_variables_delivery must be 'sidecar' or 'jobs_api', got %q", c.EnvVariablesDelivery)
+	}
+
+	// Jobs-API delivery carries limits the sidecar path does not have; checking
+	// here rejects it for --dry-run too.
+	if c.deliversEnvVariablesInline() {
 		if err := validateInlineEnvVariables(c.EnvVariables); err != nil {
 			return err
 		}
