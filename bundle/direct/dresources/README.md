@@ -76,9 +76,9 @@ Set `import_on_plan: true` in the resource's lifecycle config when the first
 deployment should manage what already exists at its `IDFromState` ID. This is
 limited to resources such as grants that have `DoUpdate` but no `DoDelete` or
 `internal_id_field`: adoption must not delete and recreate an object the bundle
-did not create. The planner reads that ID only without a saved ID and after the
-ID fields resolve. A missing remote resource plans a create. `IDFromState`
-alone does not opt a resource into adoption.
+did not create. The planner reads that ID after the ID fields resolve when there
+is no saved ID or a previous adoption is still pending. A missing remote resource
+plans a create. `IDFromState` alone does not opt a resource into adoption.
 
 Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
@@ -91,11 +91,20 @@ internal lifecycle setting remains `import_on_plan`.
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges
 requires approval or `--auto-approve`; matching state-only adoption and adoption
-that only adds principals or privileges do not. A failed update records
-the remote snapshot read by the plan in deployment history, not the unapplied
-desired grants. Reading that snapshot from DMS, including through recovery, makes
-the grants tracked state. A later empty grants configuration then revokes those
-assignments, unlike a failed adoption that left no state or history snapshot.
+that only adds principals or privileges do not. A failed adoption records the
+remote snapshot read by the plan in deployment history, not the unapplied desired
+grants. The CLI state envelope marks that observation with `adoption_pending`;
+reading or recovering it does not take ownership. A nonempty retry resolves the
+ID and reads remote grants again, requiring fresh approval for any privilege
+loss. Empty grants leave pending assignments untouched, and removing the grants
+block detaches the pending snapshot without a backend write. A successful update,
+including matching state-only adoption, clears the marker and makes the grants
+managed.
+
+Deployment history records the `adoption_provenance` feature after approval and
+before writable staging, so older CLI versions cannot write history without
+preserving this distinction. Existing unmarked snapshots retain their previous
+managed-state semantics; they are not inferred to be failed adoptions.
 
 Only grants currently opt in, enforced across all supported resources by
 `TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a
