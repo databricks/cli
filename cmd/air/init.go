@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime"
 
 	"github.com/databricks/cli/cmd/aitools"
@@ -36,7 +37,7 @@ and print a command to run it.`,
 	cmd.Flags().StringVar(&recipe, "recipe", "", "Name or cookbook-relative path of a recipe to download")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if outputIsJSON(cmd) {
+		if root.OutputType(cmd) == flags.OutputJSON {
 			return errors.New("--output json is not supported by databricks air init")
 		}
 		withRecipe := cmd.Flags().Changed("recipe")
@@ -95,58 +96,42 @@ func prepareRecipe(cmd *cobra.Command, recipe, destRoot string) (*pendingRecipe,
 	if err := archive.check(recipe, dir); err != nil {
 		return nil, err
 	}
-	if err := checkRecipeDestination(destRoot, dir); err != nil {
+	root, err := os.OpenRoot(destRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := checkRecipeDestination(root, dir); err != nil {
 		return nil, err
 	}
 	support, err := archive.recipeSupportPaths(recipe, dir)
 	if err != nil {
 		return nil, err
 	}
-	unchanged, err := checkSupportDestinations(destRoot, archive, support)
+	unchanged, err := checkSupportDestinations(root, archive, support)
 	if err != nil {
 		return nil, err
 	}
-	return &pendingRecipe{
+	pending := &pendingRecipe{
 		archive:   archive,
 		name:      recipe,
 		dir:       dir,
 		support:   support,
 		unchanged: unchanged,
 		destRoot:  destRoot,
-	}, nil
+	}
+	if err := checkRecipeSize(pending); err != nil {
+		return nil, err
+	}
+	return pending, nil
 }
 
 // runSkillInstaller runs `databricks aitools install` for the
-// databricks-ai-runtime skill on a detached command, as the legacy `skills
-// install` alias does, so the installer keeps its own pre-run, prompts and
-// errors.
+// databricks-ai-runtime skill. Its --skills-only is init's choice, not the
+// user's, so it is not recorded and `aitools update` can still move the agents
+// to the plugin.
 func runSkillInstaller(cmd *cobra.Command) error {
-	installCmd := aitools.NewInstallCmd()
-	installCmd.SetContext(cmd.Context())
-	installCmd.SetIn(cmd.InOrStdin())
-	installCmd.SetOut(cmd.OutOrStdout())
-	installCmd.SetErr(cmd.ErrOrStderr())
-	// Root prints the returned error; the detached command must not print it,
-	// or its usage, a second time.
-	installCmd.SilenceErrors = true
-	installCmd.SilenceUsage = true
-	installCmd.SetArgs(skillInstallArgs)
-	err := installCmd.Execute()
-	// Root uploads telemetry from this command's context, so carry over the
-	// auth config the install resolved on its own context.
-	cmd.SetContext(installCmd.Context())
-	return err
-}
-
-// outputIsJSON reports whether --output json was requested, also through
-// DATABRICKS_OUTPUT_FORMAT, which sets the flag's default.
-func outputIsJSON(cmd *cobra.Command) bool {
-	f := cmd.Flag("output")
-	if f == nil {
-		return false
-	}
-	out, ok := f.Value.(*flags.Output)
-	return ok && *out == flags.OutputJSON
+	return aitools.RunDelegatedInstall(cmd, skillInstallArgs, false)
 }
 
 // profileFlag returns the --profile value when it was set on the command line.
