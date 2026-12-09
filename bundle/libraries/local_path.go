@@ -94,6 +94,9 @@ var libraryFileExtensions = []string{
 	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
 }
 
+// Pip extras at the end of a requirement, such as "[jinja2]" in "ruamel.yaml[jinja2]".
+var pipExtrasSuffixRegex = regexp.MustCompile(`\[[^\]]*\]$`)
+
 // looksLikePath reports whether a dependency names a local file: it contains a path
 // separator, is a glob with no version operator, or ends with an extension in
 // libraryFileExtensions. A Maven coordinate such as com.databricks:spark-xml_2.12:0.17.0
@@ -104,7 +107,8 @@ func looksLikePath(dep string) bool {
 		return true
 	}
 
-	if strings.ContainsAny(dep, "*?") && !strings.ContainsAny(dep, "=<>~!:;") {
+	isGlob := strings.ContainsAny(dep, "*?") || (strings.Contains(dep, "[") && !pipExtrasSuffixRegex.MatchString(dep))
+	if isGlob && !strings.ContainsAny(dep, "=<>~!:;") {
 		return true
 	}
 

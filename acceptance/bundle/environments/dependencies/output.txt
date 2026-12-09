@@ -12,12 +12,14 @@ Validation OK!
 Bundle "dependencies" path: /Workspace/Users/[USERNAME]/.bundle/dependencies/default
 Uploading acme-1.0-py3-none-any.whl...
 Uploading dist/test.whl...
+Uploading internal.utils...
+Uploading internal.utils-1.0.tar.gz...
 Uploading my_pkg-1.0-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files...
 Created jobs.test_job
 Created pipelines.test_pipeline
 Created volumes.libs
-Files: 8 uploaded, 0 deleted
+Files: 10 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --keep //api/2.2/jobs/create
@@ -44,6 +46,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "org.example:lib:[1.0,2.0)",
         "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/test.whl",
         "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/acme-1.0-py3-none-any.whl",
+        "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/internal.utils-1.0.tar.gz",
+        "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/internal.utils",
         "/Volumes/main/default/libs/pkg.whl",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",
@@ -149,6 +153,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "org.example:lib:[1.0,2.0)",
         "./dist/*.whl",
         "./acme-*",
+        "./internal.utils-1.0.tar.[gx]z",
+        "./internal.utils",
         "/Volumes/main/default/libs/pkg.whl",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",

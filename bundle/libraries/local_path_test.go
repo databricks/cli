@@ -149,6 +149,18 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: true,
 		},
 		{
+			path:     "acme-[12]-pkg",
+			expected: true,
+		},
+		{
+			path:     "acme-1.0.tar.[gx]z",
+			expected: true,
+		},
+		{
+			path:     "ruamel.yaml[jinja2]",
+			expected: false,
+		},
+		{
 			path:     "../local/*.whl",
 			expected: true,
 		},

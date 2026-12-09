@@ -297,6 +297,7 @@ func TestRootLevelExtensionlessGlobsAndCodeSourcePath(t *testing.T) {
 	testutil.Touch(t, dir, "my_pkg-1.0-py3-none-any.whl")
 	testutil.Touch(t, dir, "acme-1.0-py3-none-any.whl")
 	testutil.Touch(t, dir, "snapshot.gz")
+	testutil.Touch(t, dir, "internal.utils")
 
 	b := &bundle.Bundle{
 		SyncRootPath: dir,
@@ -323,7 +324,7 @@ func TestRootLevelExtensionlessGlobsAndCodeSourcePath(t *testing.T) {
 								{
 									EnvironmentKey: "env",
 									Spec: &compute.Environment{
-										Dependencies: []string{"./acme-*", "my_pkg-*"},
+										Dependencies: []string{"./acme-*", "my_pkg-*", "./internal.utils"},
 									},
 								},
 							},
@@ -341,11 +342,12 @@ func TestRootLevelExtensionlessGlobsAndCodeSourcePath(t *testing.T) {
 
 	job := b.Config.Resources.Jobs["job"]
 	require.Equal(t, []compute.Library{{Whl: "my_pkg-1.0-py3-none-any.whl"}}, job.Tasks[0].Libraries)
-	require.Equal(t, []string{"acme-1.0-py3-none-any.whl", "my_pkg-1.0-py3-none-any.whl"}, job.Environments[0].Spec.Dependencies)
+	require.Equal(t, []string{"acme-1.0-py3-none-any.whl", "my_pkg-1.0-py3-none-any.whl", "./internal.utils"}, job.Environments[0].Spec.Dependencies)
 
 	libs, err := collectLocalLibraries(b)
 	require.NoError(t, err)
 	assert.Contains(t, libs, filepath.Join(dir, "my_pkg-1.0-py3-none-any.whl"))
 	assert.Contains(t, libs, filepath.Join(dir, "acme-1.0-py3-none-any.whl"))
 	assert.Contains(t, libs, filepath.Join(dir, "snapshot.gz"))
+	assert.Contains(t, libs, filepath.Join(dir, "internal.utils"))
 }

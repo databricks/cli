@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -136,4 +137,65 @@ func TestLocationDirectoryNoFile(t *testing.T) {
 	loc := diag.Location{}
 	_, err := locationDirectory(loc)
 	assert.Error(t, err)
+}
+
+func TestNormalizePaths_environmentDependencyKeepsLocalPrefix(t *testing.T) {
+	tmpDir := t.TempDir()
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"job1": {JobSettings: jobs.JobSettings{
+						Environments: []jobs.JobEnvironment{
+							{
+								EnvironmentKey: "root_env",
+								Spec: &compute.Environment{
+									Dependencies: []string{
+										"./acme-*",
+										"./ruamel.yaml",
+										"ruamel.yaml",
+										"${resources.volumes.libs.volume_path}/pkg.whl",
+									},
+								},
+							},
+							{
+								EnvironmentKey: "sub_env",
+								Spec: &compute.Environment{
+									Dependencies: []string{"../acme-*"},
+								},
+							},
+						},
+					}},
+				},
+			},
+		},
+		BundleRootPath: tmpDir,
+	}
+
+	rootLoc := diag.Location{File: filepath.Join(tmpDir, "databricks.yml")}
+	subLoc := diag.Location{File: filepath.Join(tmpDir, "resources", "job.yml")}
+	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+		var err error
+		v, err = dyn.MapByPattern(v, dyn.MustPatternFromString("resources.jobs.job1.environments[0].spec.dependencies[*]"), func(_ dyn.Path, val dyn.Value) (dyn.Value, error) {
+			return dyn.NewValue(val.MustString(), []diag.Location{rootLoc}), nil
+		})
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		return dyn.MapByPath(v, dyn.MustPathFromString("resources.jobs.job1.environments[1].spec.dependencies[0]"), func(_ dyn.Path, val dyn.Value) (dyn.Value, error) {
+			return dyn.NewValue(val.MustString(), []diag.Location{subLoc}), nil
+		})
+	})
+	require.NoError(t, err)
+
+	diags := bundle.Apply(t.Context(), b, NormalizePaths())
+	require.NoError(t, diags.Error())
+
+	assert.Equal(t, []string{
+		"./acme-*",
+		"./ruamel.yaml",
+		"ruamel.yaml",
+		"${resources.volumes.libs.volume_path}/pkg.whl",
+	}, b.Config.Resources.Jobs["job1"].Environments[0].Spec.Dependencies)
+	assert.Equal(t, []string{"./acme-*"}, b.Config.Resources.Jobs["job1"].Environments[1].Spec.Dependencies)
 }
