@@ -1,6 +1,7 @@
 # The test server speaks plain HTTP, so a request over HTTPS fails without a response, and
-# the SDKs don't retry the error.
+# the SDKs don't retry the error, except as ../plain-http.databrickscfg explains.
 export DATABRICKS_HOST="${DATABRICKS_HOST/http:/https:}"
+export DATABRICKS_CONFIG_FILE="$TESTDIR/../plain-http.databrickscfg" DATABRICKS_CONFIG_PROFILE=DEFAULT
 
 # KD-6: the URL of a request in the text of its connection error.
 title "list"
