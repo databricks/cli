@@ -124,7 +124,7 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.job_clusters[*].new_cluster.kind":                                                                  {"CLASSIC_PREVIEW"},
 	"resources.jobs.*.job_clusters[*].new_cluster.runtime_engine":                                                        {"NULL", "PHOTON", "STANDARD"},
 	"resources.jobs.*.performance_target":                                                                                {"PERFORMANCE_OPTIMIZED", "STANDARD"},
-	"resources.jobs.*.permissions[*].level":                                                                              {"CAN_MANAGE", "CAN_MANAGE_RUN", "CAN_VIEW", "IS_OWNER"},
+	"resources.jobs.*.permissions[*].level":                                                                              {"CAN_EDIT", "CAN_MANAGE", "CAN_MANAGE_RUN", "CAN_VIEW", "IS_OWNER"},
 	"resources.jobs.*.schedule.pause_status":                                                                             {"PAUSED", "UNPAUSED"},
 	"resources.jobs.*.schedule.sql_condition.file.source":                                                                {"GIT", "WORKSPACE"},
 	"resources.jobs.*.schedule.sql_condition.trigger_mode":                                                               {"QUERY_RETURNS_ROWS", "RESULT_VALUE_CHANGES"},
@@ -303,7 +303,7 @@ var EnumFields = map[string][]string{
 	"resources.pipelines.*.ingestion_definition.objects[*].table.table_configuration.scd_type":                                                          {"APPEND_ONLY", "SCD_TYPE_1", "SCD_TYPE_2"},
 	"resources.pipelines.*.ingestion_definition.source_type":                                                                                            {"BIGQUERY", "CONFLUENCE", "DYNAMICS365", "FOREIGN_CATALOG", "GA4_RAW_DATA", "GOOGLE_ADS", "GOOGLE_DRIVE", "JIRA", "MANAGED_POSTGRESQL", "META_MARKETING", "MYSQL", "NETSUITE", "ONEDRIVE", "ORACLE", "OUTLOOK", "POSTGRESQL", "RABBITMQ", "SALESFORCE", "SERVICENOW", "SHAREPOINT", "SMARTSHEET", "SQLSERVER", "TERADATA", "TIKTOK_ADS", "WORKDAY_RAAS", "ZENDESK"},
 	"resources.pipelines.*.ingestion_definition.table_configuration.scd_type":                                                                           {"APPEND_ONLY", "SCD_TYPE_1", "SCD_TYPE_2"},
-	"resources.pipelines.*.permissions[*].level":           {"CAN_MANAGE", "CAN_RUN", "CAN_VIEW", "IS_OWNER"},
+	"resources.pipelines.*.permissions[*].level":           {"CAN_EDIT", "CAN_MANAGE", "CAN_RUN", "CAN_VIEW", "IS_OWNER"},
 	"resources.pipelines.*.restart_window.days_of_week[*]": {"FRIDAY", "MONDAY", "SATURDAY", "SUNDAY", "THURSDAY", "TUESDAY", "WEDNESDAY"},
 
 	"resources.postgres_data_apis.*.openapi_mode": {"OPEN_API_MODE_DISABLED", "OPEN_API_MODE_IGNORE_PRIVILEGES"},

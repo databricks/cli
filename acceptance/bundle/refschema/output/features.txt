@@ -63,7 +63,6 @@ resources.features.*.function.aggregation_function.time_window.rolling.delay	*du
 resources.features.*.function.aggregation_function.time_window.rolling.window_duration	*duration.Duration	ALL
 resources.features.*.function.aggregation_function.time_window.sawtooth	*ml.SawtoothWindow	ALL
 resources.features.*.function.aggregation_function.time_window.sawtooth.delay	*duration.Duration	ALL
-resources.features.*.function.aggregation_function.time_window.sawtooth.step	*duration.Duration	ALL
 resources.features.*.function.aggregation_function.time_window.sawtooth.window_duration	*duration.Duration	ALL
 resources.features.*.function.aggregation_function.time_window.sliding	*ml.SlidingWindow	ALL
 resources.features.*.function.aggregation_function.time_window.sliding.delay	*duration.Duration	ALL
@@ -193,7 +192,6 @@ resources.features.*.time_window.rolling.delay	*duration.Duration	ALL
 resources.features.*.time_window.rolling.window_duration	*duration.Duration	ALL
 resources.features.*.time_window.sawtooth	*ml.SawtoothWindow	ALL
 resources.features.*.time_window.sawtooth.delay	*duration.Duration	ALL
-resources.features.*.time_window.sawtooth.step	*duration.Duration	ALL
 resources.features.*.time_window.sawtooth.window_duration	*duration.Duration	ALL
 resources.features.*.time_window.sliding	*ml.SlidingWindow	ALL
 resources.features.*.time_window.sliding.delay	*duration.Duration	ALL

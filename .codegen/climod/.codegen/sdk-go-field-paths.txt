@@ -8229,7 +8229,6 @@ features/v1 CreateFeatureRequest
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Rolling.Delay              feature.function.aggregation_function.time_window.rolling.delay
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.WindowDuration    feature.function.aggregation_function.time_window.sawtooth.window_duration
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Delay             feature.function.aggregation_function.time_window.sawtooth.delay
-  Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Step              feature.function.aggregation_function.time_window.sawtooth.step
   Feature.Function.Function.AggregationFunction.TimeWindow.StartTime                             feature.function.aggregation_function.time_window.start_time
   Feature.Function.Function.ColumnSelection.Column                                               feature.function.column_selection.column
   Feature.Function.Function.CustomUdf.FunctionPath                                               feature.function.custom_udf.function_path
@@ -8254,7 +8253,6 @@ features/v1 CreateFeatureRequest
   Feature.TimeWindow.WindowType.Rolling.Delay                                                    feature.time_window.rolling.delay
   Feature.TimeWindow.WindowType.Sawtooth.WindowDuration                                          feature.time_window.sawtooth.window_duration
   Feature.TimeWindow.WindowType.Sawtooth.Delay                                                   feature.time_window.sawtooth.delay
-  Feature.TimeWindow.WindowType.Sawtooth.Step                                                    feature.time_window.sawtooth.step
   Feature.TimeWindow.StartTime                                                                   feature.time_window.start_time
   Feature.Description                                                                            feature.description
   Feature.FilterCondition                                                                        feature.filter_condition
@@ -8599,7 +8597,6 @@ features/v1 Feature
   Function.Function.AggregationFunction.TimeWindow.WindowType.Rolling.Delay              function.aggregation_function.time_window.rolling.delay
   Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.WindowDuration    function.aggregation_function.time_window.sawtooth.window_duration
   Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Delay             function.aggregation_function.time_window.sawtooth.delay
-  Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Step              function.aggregation_function.time_window.sawtooth.step
   Function.Function.AggregationFunction.TimeWindow.StartTime                             function.aggregation_function.time_window.start_time
   Function.Function.ColumnSelection.Column                                               function.column_selection.column
   Function.Function.CustomUdf.FunctionPath                                               function.custom_udf.function_path
@@ -8624,7 +8621,6 @@ features/v1 Feature
   TimeWindow.WindowType.Rolling.Delay                                                    time_window.rolling.delay
   TimeWindow.WindowType.Sawtooth.WindowDuration                                          time_window.sawtooth.window_duration
   TimeWindow.WindowType.Sawtooth.Delay                                                   time_window.sawtooth.delay
-  TimeWindow.WindowType.Sawtooth.Step                                                    time_window.sawtooth.step
   TimeWindow.StartTime                                                                   time_window.start_time
   Description                                                                            description
   FilterCondition                                                                        filter_condition
@@ -8827,7 +8823,6 @@ features/v1 ListFeaturesResponse
   Features[*].Function.Function.AggregationFunction.TimeWindow.WindowType.Rolling.Delay              features[*].function.aggregation_function.time_window.rolling.delay
   Features[*].Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.WindowDuration    features[*].function.aggregation_function.time_window.sawtooth.window_duration
   Features[*].Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Delay             features[*].function.aggregation_function.time_window.sawtooth.delay
-  Features[*].Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Step              features[*].function.aggregation_function.time_window.sawtooth.step
   Features[*].Function.Function.AggregationFunction.TimeWindow.StartTime                             features[*].function.aggregation_function.time_window.start_time
   Features[*].Function.Function.ColumnSelection.Column                                               features[*].function.column_selection.column
   Features[*].Function.Function.CustomUdf.FunctionPath                                               features[*].function.custom_udf.function_path
@@ -8852,7 +8847,6 @@ features/v1 ListFeaturesResponse
   Features[*].TimeWindow.WindowType.Rolling.Delay                                                    features[*].time_window.rolling.delay
   Features[*].TimeWindow.WindowType.Sawtooth.WindowDuration                                          features[*].time_window.sawtooth.window_duration
   Features[*].TimeWindow.WindowType.Sawtooth.Delay                                                   features[*].time_window.sawtooth.delay
-  Features[*].TimeWindow.WindowType.Sawtooth.Step                                                    features[*].time_window.sawtooth.step
   Features[*].TimeWindow.StartTime                                                                   features[*].time_window.start_time
   Features[*].Description                                                                            features[*].description
   Features[*].FilterCondition                                                                        features[*].filter_condition
@@ -9354,7 +9348,6 @@ features/v1 UpdateFeatureRequest
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Rolling.Delay              feature.function.aggregation_function.time_window.rolling.delay
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.WindowDuration    feature.function.aggregation_function.time_window.sawtooth.window_duration
   Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Delay             feature.function.aggregation_function.time_window.sawtooth.delay
-  Feature.Function.Function.AggregationFunction.TimeWindow.WindowType.Sawtooth.Step              feature.function.aggregation_function.time_window.sawtooth.step
   Feature.Function.Function.AggregationFunction.TimeWindow.StartTime                             feature.function.aggregation_function.time_window.start_time
   Feature.Function.Function.ColumnSelection.Column                                               feature.function.column_selection.column
   Feature.Function.Function.CustomUdf.FunctionPath                                               feature.function.custom_udf.function_path
@@ -9379,7 +9372,6 @@ features/v1 UpdateFeatureRequest
   Feature.TimeWindow.WindowType.Rolling.Delay                                                    feature.time_window.rolling.delay
   Feature.TimeWindow.WindowType.Sawtooth.WindowDuration                                          feature.time_window.sawtooth.window_duration
   Feature.TimeWindow.WindowType.Sawtooth.Delay                                                   feature.time_window.sawtooth.delay
-  Feature.TimeWindow.WindowType.Sawtooth.Step                                                    feature.time_window.sawtooth.step
   Feature.TimeWindow.StartTime                                                                   feature.time_window.start_time
   Feature.Description                                                                            feature.description
   Feature.FilterCondition                                                                        feature.filter_condition
@@ -24635,11 +24627,14 @@ oauth/v1 CustomOAuthAppIntegration
   CreateTime                                          create_time
   CreatorUsername                                     creator_username
   UserAuthorizedScopes                                user_authorized_scopes
+  PrincipalId                                         principal_id
 
 oauth/v1 CustomOAuthAppIntegrationSecret
-  IntegrationId  integration_id
-  ClientId       client_id
-  ClientSecret   client_secret
+  IntegrationId           integration_id
+  ClientId                client_id
+  ClientSecret            client_secret
+  PrincipalId             principal_id
+  ClientSecretExpireTime  client_secret_expire_time
 
 oauth/v1 DeleteCustomOAuthAppIntegrationRequest
   AccountId      account_id
@@ -24690,6 +24685,7 @@ oauth/v1 ListCustomOAuthAppIntegrationsResponse
   Apps[*].CreateTime                                          apps[*].create_time
   Apps[*].CreatorUsername                                     apps[*].creator_username
   Apps[*].UserAuthorizedScopes                                apps[*].user_authorized_scopes
+  Apps[*].PrincipalId                                         apps[*].principal_id
   NextPageToken                                               next_page_token
 
 oauth/v1 ListPublishedOAuthAppIntegrationsRequest
