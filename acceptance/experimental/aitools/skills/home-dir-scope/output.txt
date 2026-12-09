@@ -1,0 +1,5 @@
+
+=== interactive install in HOME skips the scope prompt and opens the global agent picker
+
+>>> pty_run.py --wait-for Select agents to set up (global scope) --timeout 20 -- [CLI] aitools install
+"Select agents to set up (global scope)" shown: yes

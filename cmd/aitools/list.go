@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -171,8 +172,7 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 		return listOutput{}, fmt.Errorf("failed to fetch manifest: %w", err)
 	}
 
-	globalState := loadStateForScope(ctx, scope, installer.ScopeProject, installer.GlobalSkillsDir, "global")
-	projectState := loadStateForScope(ctx, scope, installer.ScopeGlobal, installer.ProjectSkillsDir, "project")
+	globalState, projectState := loadListScopeStates(ctx, scope)
 
 	names := slices.Sorted(maps.Keys(manifest.Skills))
 
@@ -330,6 +330,25 @@ func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) b
 // scope filter allows it. excludeScope is the scope value that means "skip
 // loading this one" (so passing ScopeProject to the global loader skips
 // global when --scope=project).
+func loadListScopeStates(ctx context.Context, scope string) (globalState, projectState *installer.InstallState) {
+	globalState = loadStateForScope(ctx, scope, installer.ScopeProject, installer.GlobalSkillsDir, "global")
+	projectState = loadStateForScope(ctx, scope, installer.ScopeGlobal, installer.ProjectSkillsDir, "project")
+
+	// In the home directory, both scope dirs point to the same state file;
+	// attribute it only to the scope recorded in state.Scope.
+	globalDir, gErr := installer.GlobalSkillsDir(ctx)
+	projectDir, pErr := installer.ProjectSkillsDir(ctx)
+	if gErr == nil && pErr == nil && mcp.SamePath(globalDir, projectDir) {
+		if globalState != nil && globalState.Scope == installer.ScopeProject {
+			globalState = nil
+		}
+		if projectState != nil && projectState.Scope != installer.ScopeProject {
+			projectState = nil
+		}
+	}
+	return globalState, projectState
+}
+
 func loadStateForScope(ctx context.Context, scopeFilter, excludeScope string, dirFn func(context.Context) (string, error), label string) *installer.InstallState {
 	if scopeFilter == excludeScope {
 		return nil

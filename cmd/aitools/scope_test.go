@@ -703,6 +703,16 @@ func TestDetectInstalledScopesProjectDirIsGlobalDir(t *testing.T) {
 	assert.False(t, hasProject)
 }
 
+func TestDetectInstalledScopesProjectDirIsGlobalDirWithProjectState(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installProjectState(t, globalDir)
+
+	hasGlobal, hasProject, err := detectInstalledScopes(globalDir, globalDir)
+	require.NoError(t, err)
+	assert.False(t, hasGlobal)
+	assert.True(t, hasProject)
+}
+
 func TestDetectInstalledScopesProjectDirIsGlobalDirNotInstalled(t *testing.T) {
 	globalDir, _ := setupScopeTest(t)
 
@@ -764,6 +774,38 @@ func TestResolveScopeForUninstallNoFlagsFromHomeDirInteractive(t *testing.T) {
 	assert.Equal(t, installer.ScopeGlobal, scope)
 }
 
+func TestResolveScopeForUninstallNoFlagsFromHomeDirWithProjectState(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installProjectState(t, globalDir)
+	ctx, cleanup := interactiveCtx(t)
+	defer cleanup()
+
+	orig := promptUninstallScopeSelection
+	t.Cleanup(func() { promptUninstallScopeSelection = orig })
+	promptUninstallScopeSelection = func(context.Context) (string, error) {
+		t.Fatal("scope prompt must not be shown when the project directory is the global directory")
+		return "", nil
+	}
+
+	scope, err := resolveScopeForUninstall(ctx, false, false, globalDir, globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeProject, scope)
+}
+
+func TestResolveScopeForExplicitProjectFromHomeDirWithGlobalState(t *testing.T) {
+	globalDir, _ := setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	ctx := nonInteractiveCtx(t)
+
+	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, globalDir)
+	require.ErrorIs(t, err, installer.ErrNothingInstalled)
+	assert.Contains(t, err.Error(), "Global skills are installed")
+
+	_, err = resolveScopeForUninstall(ctx, true, false, globalDir, globalDir)
+	require.ErrorIs(t, err, installer.ErrNothingInstalled)
+	assert.Contains(t, err.Error(), "Global skills are installed")
+}
+
 func TestResolveScopeForUpdateBothFlagsFromHomeDirUpdatesGlobalOnce(t *testing.T) {
 	globalDir, _ := setupScopeTest(t)
 	installGlobalState(t, globalDir)
@@ -799,20 +841,29 @@ func TestDefaultPromptScopeSelectionFromSymlinkedHomeDirReturnsGlobal(t *testing
 	assert.Equal(t, installer.ScopeGlobal, scope)
 }
 
-func TestSameDir(t *testing.T) {
-	dir := t.TempDir()
-	other := t.TempDir()
-	link := filepath.Join(t.TempDir(), "link")
-	linked := os.Symlink(dir, link) == nil
+func TestDefaultPromptScopeSelectionFromSubdirOfHomePrompts(t *testing.T) {
+	home := t.TempDir()
+	sub := filepath.Join(home, "repo")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	t.Chdir(sub)
 
-	assert.True(t, sameDir(dir, dir))
-	assert.True(t, sameDir(dir, dir+string(filepath.Separator)))
-	assert.False(t, sameDir(dir, other))
-	if linked {
-		assert.True(t, sameDir(dir, link))
-	}
-	// Missing paths fall back to a lexical comparison.
-	missing := filepath.Join(dir, "missing")
-	assert.True(t, sameDir(missing, filepath.Join(dir, ".", "missing")))
-	assert.False(t, sameDir(missing, filepath.Join(dir, "other-missing")))
+	ctx, test := cmdio.SetupTest(t.Context(), cmdio.TestOptions{
+		PromptSupported: true,
+		Environ:         map[string]string{"TERM": "dumb"},
+	})
+	defer test.Done()
+	go func() {
+		_, _ = io.Copy(io.Discard, test.Stdout)
+	}()
+	go func() {
+		_, _ = io.Copy(io.Discard, test.Stderr)
+	}()
+	go func() {
+		_, _ = test.Stdin.WriteString("2\n")
+		_ = test.Stdin.Flush()
+	}()
+
+	scope, err := defaultPromptScopeSelection(env.WithUserHomeDir(ctx, home))
+	require.NoError(t, err)
+	assert.Equal(t, installer.ScopeProject, scope)
 }

@@ -1,0 +1,37 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+
+unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
+export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
+export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
+
+mkdir_bin=$(command -v mkdir)
+rm_bin=$(command -v rm)
+exts=""
+if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
+filtered_path=""
+IFS=:
+for dir in $PATH; do
+  keep=1
+  for bin in claude cursor-agent codex opencode copilot pi gemini goose kiro; do
+    if [ -x "$dir/$bin" ]; then keep=; fi
+    for ext in $exts; do
+      if [ -f "$dir/$bin$ext" ]; then keep=; fi
+    done
+  done
+  if [ -n "$keep" ]; then filtered_path="$filtered_path:$dir"; fi
+done
+unset IFS
+export PATH="${filtered_path#:}"
+
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.cursor"
+
+testdir=$(pwd)
+cd "${USERPROFILE:-$HOME}"
+
+title "interactive install in HOME skips the scope prompt and opens the global agent picker"
+trace pty_run.py --wait-for "Select agents to set up (global scope)" --timeout 20 -- $CLI aitools install
+contains.py "!Where should skills be installed?" < pty.log > /dev/null
+"$rm_bin" -f pty.log
+
+cd "$testdir"

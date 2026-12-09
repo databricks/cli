@@ -108,6 +108,12 @@ if [ -e .claude/skills/test-stable ]; then echo "The project has Claude Code ski
 "$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude/plugins"
 cd "$testdir"
 
+title "running from HOME treats the global install as global-only"
+cd "${USERPROFILE:-$HOME}"
+trace $CLI aitools update --force
+trace musterr $CLI aitools update --scope=project
+cd "$testdir"
+
 title "nothing can be set up: the run fails instead of exiting 0"
 # Cursor only supports global skills, so a project-scope run has nothing to do.
 "$rm_bin" -rf "${USERPROFILE:-$HOME}/.claude"

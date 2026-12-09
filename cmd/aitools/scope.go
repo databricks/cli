@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -80,12 +81,12 @@ func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Under the home directory the project skills directory is the global one,
+	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
+	// In the home directory, the project skills directory is the global one,
 	// so a project scope would not be distinct.
-	if sameDir(cwd, homeDir) {
+	if mcp.SamePath(cwd, homeDir) || mcp.SamePath(globalPath, projectPath) {
 		return installer.ScopeGlobal, nil
 	}
-	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
 
 	globalLabel := "User global (" + globalPath + "/)\n    Available to you across all projects."
 	projectLabel := "Project (" + projectPath + "/)\n    Checked into the repo, shared with everyone on the project."
@@ -154,29 +155,24 @@ func parseScopeFlag(scopeFlag string, projectFlag, globalFlag, allowBoth bool) (
 	}
 }
 
-// sameDir reports whether a and b refer to the same directory. It compares the
-// underlying files so symlinks and case-insensitive file systems are handled,
-// and falls back to a lexical comparison when either path cannot be stat'd.
-func sameDir(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	if errA == nil && errB == nil {
-		return os.SameFile(infoA, infoB)
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
-}
-
 // detectInstalledScopes checks which scopes have a .state.json file present.
-// When the project directory is the global one (the working directory is the
-// home directory), the installation counts as global only.
+// When the project and global directories resolve to the same directory (such
+// as running from the home directory), the single state file counts only under
+// the scope recorded in it (defaulting to global for legacy state files).
 func detectInstalledScopes(globalDir, projectDir string) (global, project bool, err error) {
 	globalState, err := installer.LoadState(globalDir)
 	if err != nil {
 		return false, false, err
 	}
 
-	if sameDir(globalDir, projectDir) {
-		return globalState != nil, false, nil
+	if mcp.SamePath(globalDir, projectDir) {
+		if globalState == nil {
+			return false, false, nil
+		}
+		if globalState.Scope == installer.ScopeProject {
+			return false, true, nil
+		}
+		return true, false, nil
 	}
 
 	projectState, err := installer.LoadState(projectDir)
@@ -313,6 +309,9 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 // Returns a helpful error with CWD guidance for project scope and cross-scope hints.
 // The verb parameter (e.g. "update", "uninstall") is used in cross-scope hint messages.
 func withExplicitScopeCheck(dir, scope, verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
+	if scope == installer.ScopeProject && !hasProject {
+		return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
+	}
 	state, err := installer.LoadState(dir)
 	if err != nil {
 		return nil, err

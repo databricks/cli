@@ -69,6 +69,23 @@ Skipped Cursor: does not support project-scoped skills.
 Already up to date.
 The project has Claude Code skill files
 
+=== running from HOME treats the global install as global-only
+
+>>> [CLI] aitools update --force
+  updated test-stable v1.0.0 -> v1.0.0
+Updated 1 skill.
+
+>>> musterr [CLI] aitools update --scope=project
+Error: no project-scoped skills found in the current directory.
+
+Project-scoped skills are detected based on your working directory.
+Make sure you are in the project root where you originally ran
+'databricks aitools install --scope=project'.
+
+Expected location: [TEST_TMP_DIR]/home/.databricks/aitools/skills/
+
+Global skills are installed. Run with --scope=global to update those.
+
 === nothing can be set up: the run fails instead of exiting 0
 
 >>> musterr [CLI] aitools install --scope=project

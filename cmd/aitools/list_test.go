@@ -715,3 +715,51 @@ func TestBuildAgentEntriesFindsSkillsLinkedInTheLegacyHome(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadListScopeStatesHomeDir(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		stateScope  string
+		filterScope string
+		wantGlobal  bool
+		wantProject bool
+	}{
+		{
+			name:       "global state with no filter",
+			stateScope: installer.ScopeGlobal,
+			wantGlobal: true,
+		},
+		{
+			name:        "global state with project filter",
+			stateScope:  installer.ScopeGlobal,
+			filterScope: installer.ScopeProject,
+		},
+		{
+			name:        "project state with no filter",
+			stateScope:  installer.ScopeProject,
+			wantProject: true,
+		},
+		{
+			name:        "project state with global filter",
+			stateScope:  installer.ScopeProject,
+			filterScope: installer.ScopeGlobal,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Chdir(home)
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			dir, err := installer.GlobalSkillsDir(ctx)
+			require.NoError(t, err)
+			require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+				SchemaVersion: installer.CurrentSchemaVersion,
+				Scope:         tc.stateScope,
+				Skills:        map[string]string{"databricks": "1.0.0"},
+			}))
+
+			globalState, projectState := loadListScopeStates(ctx, tc.filterScope)
+			assert.Equal(t, tc.wantGlobal, globalState != nil)
+			assert.Equal(t, tc.wantProject, projectState != nil)
+		})
+	}
+}
