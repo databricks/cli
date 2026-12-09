@@ -362,11 +362,7 @@ func TestFilterToExcluded_AllowsStableDependencyOfExcludedResource(t *testing.T)
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.jobs.bar"] = &deployplan.PlanEntry{Action: deployplan.Update}
 	p.Plan["resources.jobs.foo"] = &deployplan.PlanEntry{Action: deployplan.Update}
-	existingDependencies := map[string][]deployplan.DependsOnEntry{
-		"resources.jobs.foo": {{Node: "resources.jobs.bar"}},
-	}
-
-	require.NoError(t, p.FilterToExcluded([]string{"jobs.foo"}, existingDependencies))
+	require.NoError(t, p.FilterToExcluded([]string{"jobs.foo"}, nil))
 	assert.NotContains(t, p.Plan, "resources.jobs.foo")
 	assert.Contains(t, p.Plan, "resources.jobs.bar")
 }
@@ -375,13 +371,47 @@ func TestFilterToExcluded_AllowsRecreatedImmutableSnapshot(t *testing.T) {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.internal_immutable_snapshots.immutable"] = &deployplan.PlanEntry{Action: deployplan.Recreate}
 	p.Plan["resources.jobs.deferred"] = &deployplan.PlanEntry{Action: deployplan.Update}
-	existingDependencies := map[string][]deployplan.DependsOnEntry{
-		"resources.jobs.deferred": {{Node: "resources.internal_immutable_snapshots.immutable", Label: "${resources.internal_immutable_snapshots.immutable.full_path}"}},
+	p.Plan["resources.jobs.active"] = &deployplan.PlanEntry{
+		Action:    deployplan.Update,
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.internal_immutable_snapshots.immutable"}},
 	}
 
-	require.NoError(t, p.FilterToExcluded([]string{"jobs.deferred"}, existingDependencies))
+	require.NoError(t, p.FilterToExcluded([]string{"jobs.deferred"}, nil))
 	assert.Contains(t, p.Plan, "resources.internal_immutable_snapshots.immutable")
 	assert.NotContains(t, p.Plan, "resources.jobs.deferred")
+}
+
+func TestFilterToExcluded_PrunesUnusedInternalResources(t *testing.T) {
+	for _, action := range []deployplan.ActionType{deployplan.Create, deployplan.Recreate, deployplan.Delete} {
+		t.Run(string(action), func(t *testing.T) {
+			p := deployplan.NewPlanDirect()
+			p.Plan["resources.jobs.deferred"] = &deployplan.PlanEntry{
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.internal_snapshots.current"}},
+			}
+			p.Plan["resources.internal_snapshots.current"] = &deployplan.PlanEntry{Action: action}
+			require.NoError(t, p.FilterToExcluded([]string{"jobs.deferred"}, nil))
+			if action == deployplan.Delete {
+				assert.Contains(t, p.Plan, "resources.internal_snapshots.current")
+				assert.Equal(t, 1, p.NotSelected)
+			} else {
+				assert.Empty(t, p.Plan)
+				assert.Equal(t, 2, p.NotSelected)
+			}
+		})
+	}
+}
+
+func TestFilterToExcluded_DiagnosticSuggestsSelectableParent(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan["resources.apps.x"] = &deployplan.PlanEntry{}
+	p.Plan["resources.jobs.r"] = &deployplan.PlanEntry{}
+	p.Plan["resources.jobs.r.permissions"] = &deployplan.PlanEntry{
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.apps.x"}},
+	}
+	err := p.FilterToExcluded([]string{"apps.x"}, nil)
+	require.EqualError(t, err, "cannot exclude apps.x: jobs.r depends on it; also exclude jobs.r or remove the dependency")
+	_, err = deployplan.ResolveSelectors(slices.Values([]string{"resources.apps.x", "resources.jobs.r"}), []string{"jobs.r"})
+	require.NoError(t, err)
 }
 
 func TestFilterToExcluded_AllowsChangingOrderingDependency(t *testing.T) {

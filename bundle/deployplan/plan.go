@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -459,8 +458,9 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 }
 
 // FilterToExcluded removes the named resources and their child plan nodes. It
-// rejects exclusions that would break references in retained or deployed resources.
-func (p *Plan) FilterToExcluded(excluded []string, existingDependencies map[string][]DependsOnEntry) error {
+// rejects broken references. invalidatedDependencies contains deployed references
+// that the retained actions would invalidate, as classified by the engine.
+func (p *Plan) FilterToExcluded(excluded []string, invalidatedDependencies map[string][]DependsOnEntry) error {
 	resolved, err := ResolveSelectors(maps.Keys(p.Plan), excluded)
 	if err != nil {
 		return err
@@ -476,12 +476,37 @@ func (p *Plan) FilterToExcluded(excluded []string, existingDependencies map[stri
 		}
 	}
 
+	reachable := make(map[string]struct{})
+	var queue []string
+	for key := range p.Plan {
+		if _, removed := toRemove[key]; !removed && !isInternalResource(key) {
+			p.enqueueReachable(reachable, &queue, key)
+		}
+	}
+	for len(queue) > 0 {
+		key := queue[0]
+		queue = queue[1:]
+		if p.Plan[key].Action == Delete {
+			continue
+		}
+		for _, dep := range p.Plan[key].DependsOn {
+			if _, removed := toRemove[dep.Node]; !removed {
+				p.enqueueReachable(reachable, &queue, dep.Node)
+			}
+		}
+	}
+	for key, entry := range p.Plan {
+		if _, needed := reachable[key]; !needed && isInternalResource(key) && entry.Action != Delete {
+			toRemove[key] = struct{}{}
+		}
+	}
+
 	var conflicts []string
 	for key, entry := range p.Plan {
 		_, removed := toRemove[key]
 		dependencies := entry.DependsOn
 		if removed {
-			dependencies = existingDependencies[key]
+			dependencies = invalidatedDependencies[key]
 		}
 		for _, dep := range dependencies {
 			dependencyEntry, exists := p.Plan[dep.Node]
@@ -495,8 +520,8 @@ func (p *Plan) FilterToExcluded(excluded []string, existingDependencies map[stri
 			if removed && dep.Label == LifecycleDependsOnLabel {
 				continue
 			}
-			dependent := strings.TrimPrefix(key, "resources.")
-			dependency := strings.TrimPrefix(dep.Node, "resources.")
+			dependent := resourceSelector(key)
+			dependency := resourceSelector(dep.Node)
 			reference := ""
 			if dep.Label != "" {
 				reference = " through " + dep.Label
@@ -505,13 +530,17 @@ func (p *Plan) FilterToExcluded(excluded []string, existingDependencies map[stri
 				if entry.Action == Delete {
 					continue
 				}
-				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: %s depends on it%s; also exclude %s or remove the dependency", dependency, dependent, reference, dependent))
-			} else {
-				// Recreating an immutable snapshot leaves its old path available.
-				if dependencyEntry.Action.KeepsID() || (dep.Node == resources.SnapshotKey && dependencyEntry.Action == Recreate) {
-					continue
+				hint := "remove the dependency"
+				if !isInternalResource(key) {
+					hint = "also exclude " + dependent + " or " + hint
 				}
-				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: deployed %s still depends on %s%s, which is planned for %s; also exclude %s or update %s first", dependent, dependent, dependency, reference, dependencyEntry.Action, dependency, dependent))
+				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: %s depends on it%s; %s", dependency, dependent, reference, hint))
+			} else {
+				hint := "update " + dependent + " first"
+				if !isInternalResource(dep.Node) {
+					hint = "also exclude " + dependency + " or " + hint
+				}
+				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: deployed %s still depends on %s%s, which is planned for %s; %s", dependent, dependent, dependency, reference, dependencyEntry.Action, hint))
 			}
 		}
 	}
@@ -525,6 +554,15 @@ func (p *Plan) FilterToExcluded(excluded []string, existingDependencies map[stri
 	}
 	p.NotSelected = len(toRemove)
 	return nil
+}
+
+func isInternalResource(key string) bool {
+	return strings.HasPrefix(key, "resources.internal_")
+}
+
+func resourceSelector(key string) string {
+	parts := strings.SplitN(key, ".", 4)
+	return strings.Join(parts[1:3], ".")
 }
 
 // reverseEdges returns the reverse of the plan's DependsOn edges: for each node, the

@@ -367,13 +367,7 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			return nil
 		}
 	} else if len(b.Exclude) > 0 {
-		existingDependencies := make(map[string][]deployplan.DependsOnEntry)
-		for key := range plan.Plan {
-			if entry, ok := b.DeploymentBundle.StateDB.GetResourceEntry(key); ok {
-				existingDependencies[key] = entry.DependsOn
-			}
-		}
-		if err := plan.FilterToExcluded(b.Exclude, existingDependencies); err != nil {
+		if err := b.DeploymentBundle.FilterToExcluded(b.Exclude); err != nil {
 			logdiag.LogError(ctx, err)
 			return nil
 		}
