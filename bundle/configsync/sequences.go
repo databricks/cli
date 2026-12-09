@@ -704,12 +704,15 @@ func (r *blockResolver) insertIndexWithinBlock(block sourceBlock, change resolve
 	if len(r.blocksDefiningSequence(change, step.sequencePath)) > 1 {
 		return 0, fmt.Errorf("%w: a new element at the end of a sequence several blocks write has no position in %s", errAmbiguousBlock, block.file)
 	}
-	sequence, _ := dyn.GetByPath(r.blocks[block], r.regionPath(block, sequencePath))
-	entries, ok := sequence.AsSequence()
-	if !ok {
+	sequence := r.blocks[block].Lookup(r.regionPath(block, sequencePath))
+	if sequence.Kind() != structvar.KindSequence {
 		return -1, nil
 	}
-	return len(entries), nil
+	n := 0
+	for range sequence.Sequence() {
+		n++
+	}
+	return n, nil
 }
 
 // sequenceStep records a sequence element that a change path navigated through.
@@ -725,7 +728,7 @@ type sequenceStep struct {
 	newElement bool
 	// before is the element a new element addressed by index goes before; invalid for one
 	// that goes at the end.
-	before dyn.Value
+	before structvar.View
 }
 
 // scopedParent keys index bookkeeping by the sequence a path addresses, per block.
