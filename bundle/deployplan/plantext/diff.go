@@ -6,9 +6,10 @@ package plantext
 // than coloring both values whole.
 const minMatch = 3
 
-// maxMatchArea bounds the quadratic search for common text between the parts of
-// two values that are left after their common prefix and suffix. Larger parts are
-// treated as replaced as a whole.
+// maxMatchArea bounds the quadratic search for common text, so that a large value
+// such as a serialized dashboard costs no more than a small one. Above it, only
+// the common prefix and suffix are found directly, and what lies between them is
+// searched only if it fits.
 const maxMatchArea = 512 * 512
 
 // match is a run of n characters at a[i:] that equals the run at b[j:].
@@ -19,13 +20,16 @@ type match struct {
 // matchingBlocks returns the runs of at least minMatch characters that a and b
 // have in common, in order and without overlaps.
 func matchingBlocks(a, b []rune) []match {
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
+	// Small values are searched whole: taking the prefix and the suffix first
+	// would claim characters that read better as part of a longer match.
+	prefix, suffix := 0, 0
+	if len(a)*len(b) > maxMatchArea {
+		for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+			prefix++
+		}
+		for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+			suffix++
+		}
 	}
 
 	var blocks []match
