@@ -71,7 +71,15 @@ grep -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/initial-plan-debug.l
 trace jq -e --arg index "$index_name" '.plan["resources.vector_search_endpoints.vs_endpoint"].action == "create" and (.plan["resources.vector_search_indexes.my_index"] | if .remote_state == null then .action == "create" and .changes.endpoint_uuid.reason == "remote index missing" else .remote_state.name == $index and .action == "recreate" and .changes.endpoint_uuid.reason == "endpoint replaced out-of-band" end)' LOG.initial_plan
 
 title "Deploy recreates endpoint and rebinds index"
-DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve 2>&1 | tee .databricks/deploy-output.log
+DATABRICKS_DEBUG_HEADERS=false trace $CLI --log-level debug --log-file .databricks/deploy-debug.log bundle deploy --auto-approve 2>&1 | tee .databricks/deploy-output.log > LOG.deploy_execution
+grep -m 1 -A 1 'GET /api/2.0/vector-search/indexes/' .databricks/deploy-debug.log > LOG.deploy_planning_index_read
+if grep -q '< HTTP/[0-9.]* 404 ' LOG.deploy_planning_index_read; then
+    contains.py 'Created vector_search_endpoints.vs_endpoint' 'Created vector_search_indexes.my_index' 'Resources: 2 created, 0 changed, 0 deleted, 0 unchanged' < LOG.deploy_execution > LOG.deploy_assertions
+else
+    grep -q '< HTTP/[0-9.]* 200 ' LOG.deploy_planning_index_read
+    contains.py 'Created vector_search_endpoints.vs_endpoint' 'Recreated vector_search_indexes.my_index' 'Resources: 2 created, 0 changed, 1 deleted, 0 unchanged' < LOG.deploy_execution > LOG.deploy_assertions
+fi
+trace printf 'Deployment actions match the deploy-time index read\n'
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
 $CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_after_restore
 $CLI vector-search-indexes get-index "$index_name" | jq '{name, endpoint_id}' > LOG.index_after_restore

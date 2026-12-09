@@ -28,7 +28,7 @@ title "A single deployment recreates every child, including the literal model pa
 if [[ -n $READPLAN ]]; then
     trace $CLI bundle deploy --auto-approve --plan .databricks/plan.json
 else
-    trace $CLI bundle deploy --auto-approve --select registered_models.model
+    trace $CLI bundle deploy --auto-approve
 fi
 trace print_requests.py --sort //unity-catalog //vector-search
 trace $CLI grants get schema "$schema_name" | jq '{privilege_assignments}'

@@ -19,7 +19,7 @@ title "Deploy recreates the index"
 trace $CLI bundle deploy
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
 
-title "A missing endpoint and index plan creates rather than replacements"
+title "A missing endpoint and index are planned as creates, not recreates"
 endpoint_name="vs-endpoint-${UNIQUE_NAME}"
 $CLI vector-search-endpoints get-endpoint "$endpoint_name" | jq '{id}' > LOG.endpoint_before
 trace $CLI vector-search-indexes delete-index "$index_name"
