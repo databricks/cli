@@ -313,3 +313,134 @@ func TestCountApplied(t *testing.T) {
 		})
 	}
 }
+
+func TestCountAppliedTopLevelDeletes(t *testing.T) {
+	assert.Empty(t, (&deployplan.Plan{}).CountAppliedTopLevelDeletes())
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.deleted": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+			Deleted:   true,
+		},
+		"resources.jobs.failed": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.deleted.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+			Deleted:   true,
+		},
+		"resources.jobs.unbound": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+			Unbound:   true,
+		},
+		"resources.jobs.unbound.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+			Unbound:   true,
+		},
+		"resources.jobs.neutral_cleanup": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.neutral_cleanup.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.failed.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.gone": {
+			Action:    deployplan.Delete,
+			Gone:      true,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.job_runs.state_only": {
+			Action:    deployplan.Delete,
+			StateOnly: true,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.unreached": {
+			Action: deployplan.Delete,
+		},
+		"resources.jobs.created": {
+			Action:    deployplan.Create,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.failed_create": {
+			Action:    deployplan.Create,
+			Attempted: true,
+		},
+		"resources.jobs.changed": {
+			Action:    deployplan.Update,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.failed_update": {
+			Action:    deployplan.Update,
+			Attempted: true,
+		},
+		"resources.jobs.failed_recreate_after_delete": {
+			Action:          deployplan.Recreate,
+			Attempted:       true,
+			RecreateDeleted: true,
+		},
+		"resources.jobs.failed_recreate_delete": {
+			Action:    deployplan.Recreate,
+			Attempted: true,
+		},
+		"resources.jobs.rekeyed": {
+			Action:    deployplan.UpdateWithID,
+			StateOnly: true,
+			Attempted: true,
+			Applied:   true,
+		},
+		"resources.jobs.skipped": {
+			Action: deployplan.Skip,
+		},
+		"resources.jobs.undefined": {},
+	}}
+	originalEntries := make(map[string]deployplan.PlanEntry, len(plan.Plan))
+	for key, entry := range plan.Plan {
+		originalEntries[key] = *entry
+	}
+	unrestricted := plan.CountApplied()
+	assert.Equal(t, deployplan.AppliedCounts{
+		Create:    1,
+		Change:    1,
+		Delete:    3,
+		Unchanged: 3,
+		Failed:    6,
+		Unbound:   2,
+	}, unrestricted)
+	want := deployplan.AppliedCounts{
+		Delete:  1,
+		Failed:  1,
+		Unbound: 1,
+	}
+	assert.Equal(t, want, plan.CountAppliedTopLevelDeletes())
+	deletes := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.deleted":         plan.Plan["resources.jobs.deleted"],
+		"resources.jobs.failed":          plan.Plan["resources.jobs.failed"],
+		"resources.jobs.unbound":         plan.Plan["resources.jobs.unbound"],
+		"resources.jobs.neutral_cleanup": plan.Plan["resources.jobs.neutral_cleanup"],
+	}}
+	assert.Equal(t, deletes.CountApplied(), plan.CountAppliedTopLevelDeletes())
+	assert.Equal(t, unrestricted, plan.CountApplied())
+	assert.Len(t, plan.Plan, len(originalEntries))
+	for key, original := range originalEntries {
+		assert.Equal(t, original, *plan.Plan[key], key)
+	}
+}

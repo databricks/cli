@@ -62,7 +62,7 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default
 
-Warn: destroying resources.jobs.foo: Ignoring permission error when deleting resources.jobs.foo id=[FOO_ID]: Fault injected by test.
+Warn: destroying resources.jobs.foo: Removed jobs.foo from state (id=[FOO_ID]); delete permission denied, remote deletion not confirmed: Fault injected by test.
 Destroy: 0 deleted, 1 removed from state
 
 >>> print_state.py

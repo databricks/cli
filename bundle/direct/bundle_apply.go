@@ -152,12 +152,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 			// State-only and already-missing cleanups are not reported. Parent-managed outcomes
 			// are reported after the graph, once remote deletion is checked.
-			if reportApplied && !entry.IsStateOnly() && !isManagedByParent(entry.UnboundReason) {
-				if entry.Unbound {
-					cmdio.LogString(ctx, deployplan.RemovedFromStateLine(resourceKey))
-				} else if entry.Deleted {
-					cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
-				}
+			if reportApplied && !entry.IsStateOnly() && entry.Deleted {
+				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 			entry.Applied = true
 			return true

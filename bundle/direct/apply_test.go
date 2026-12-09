@@ -168,7 +168,8 @@ func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
 }
 
 // goneAfterDeleteResource models a delete error followed by a read that can confirm the resource
-// is gone, without establishing who deleted it.
+// is gone, without establishing who deleted it. On UC secrets, a retry of an applied delete
+// failed with a 400 "Path resolution failed" instead of a NotFound.
 type goneAfterDeleteResource struct {
 	deleteCalls  int
 	deleteErrors []error
@@ -220,7 +221,8 @@ func (*goneAfterDeleteResource) OverrideChangeDesc(ctx context.Context, path *st
 }
 
 // A single DoDelete call can fail although the resource is gone; that alone says nothing about
-// whether this call or another actor deleted it.
+// whether this call or another actor deleted it. Engine-visible retries are covered by
+// acceptance/bundle/resources/secrets/delete_transient_500.
 func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	var logs bytes.Buffer
 	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
@@ -244,6 +246,43 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	assert.Equal(t, 1, resource.waitCalls)
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
 	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")
+}
+
+func TestDeletePermissionWarningFollowsStateRemoval(testingT *testing.T) {
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	resource := &goneAfterDeleteResource{
+		deleteErrors: []error{denied},
+		waitError:    assert.AnError,
+	}
+	adapter, err := dresources.NewAdapter(resource, "fake", nil)
+	require.NoError(testingT, err)
+	db := newEmptyIDDeploymentState(testingT)
+	defer finalizeEmptyIDState(testingT, db)
+	unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+	require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+	entry := &deployplan.PlanEntry{}
+	var logs bytes.Buffer
+	warningCount := 0
+	wantMessage := "Removed fakes.foo from state (id=old-id); delete permission denied, remote deletion not confirmed: not allowed"
+	ctx := log.NewContext(testingT.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		Level: slog.LevelWarn,
+		ReplaceAttr: func(_ []string, attribute slog.Attr) slog.Attr {
+			if attribute.Key == slog.MessageKey {
+				warningCount++
+				assert.Equal(testingT, wantMessage, attribute.Value.String())
+				assert.Empty(testingT, db.GetResourceID(unit.ResourceKey))
+				assert.True(testingT, entry.Unbound)
+				assert.ErrorIs(testingT, entry.UnboundReason, denied)
+			}
+			return attribute
+		},
+	})))
+
+	require.NoError(testingT, unit.Delete(ctx, db, "old-id", entry))
+	assert.Equal(testingT, 1, warningCount)
+	assert.Equal(testingT, 1, resource.deleteCalls)
+	assert.Zero(testingT, resource.waitCalls)
+	assert.False(testingT, entry.Deleted)
 }
 
 func TestDeleteOutcomes(testingT *testing.T) {

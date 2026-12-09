@@ -409,7 +409,6 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		// mean configuration error that user is trying to fix by removing resource from their bundle.
 		if errors.Is(err, apierr.ErrPermissionDenied) {
 			unbound = true
-			log.Warnf(ctx, "Ignoring permission error when deleting %s id=%s: %s", d.ResourceKey, oldID, err)
 		} else if d.deleteConfirmedGone(ctx, oldID) {
 			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
 			deleted = deleteAttempts > 1
@@ -428,6 +427,9 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	entry.Unbound = unbound
 	if unbound {
 		entry.UnboundReason = deleteErr
+		if errors.Is(deleteErr, apierr.ErrPermissionDenied) {
+			log.Warnf(ctx, "%s (id=%s); delete permission denied, remote deletion not confirmed: %s", deployplan.RemovedFromStateLine(d.ResourceKey), oldID, deleteErr)
+		}
 		return nil
 	}
 	if !waitAfterDelete {

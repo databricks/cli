@@ -6,5 +6,5 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Warn: destroying resources.jobs.foo: Ignoring permission error when deleting resources.jobs.foo id=[FOO_ID]: User [TEST_SP_APPLICATION_ID] does not have Admin or Owner permissions on job [FOO_ID]
+Warn: destroying resources.jobs.foo: Removed jobs.foo from state (id=[FOO_ID]); delete permission denied, remote deletion not confirmed: User [TEST_SP_APPLICATION_ID] does not have Admin or Owner permissions on job [FOO_ID]
 Destroy: 0 deleted, 1 removed from state

@@ -19,10 +19,11 @@ type Action struct {
 	// reached this resource, Applied means its operation completed (including unbinding).
 	Attempted bool `json:"-"`
 	Applied   bool `json:"-"`
-	// Deleted mirrors PlanEntry.Deleted's completed, countable outcome, not causal proof.
-	// Applied can be true without Deleted or Unbound when a first delete finds it already gone.
+	// Deleted mirrors PlanEntry.Deleted's state-removal and accepted-wait boundary, not causal proof.
+	// Applied can be true without Deleted or Unbound after first-missing cleanup or first-error
+	// recovery after one engine-visible attempt; only the latter may still need to wait.
 	Deleted bool `json:"-"`
-	// Unbound mirrors PlanEntry.Unbound: only the state entry was removed.
+	// Unbound mirrors PlanEntry.Unbound: a rejected Delete removed state without confirmed remote deletion.
 	Unbound bool `json:"-"`
 }
 

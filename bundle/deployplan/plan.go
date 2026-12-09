@@ -102,10 +102,24 @@ type AppliedCounts struct {
 // Skips are unchanged regardless, since they run no backend operation; state-only deletes
 // are excluded entirely and an applied re-key is unchanged, matching CountActions. A failed
 // recreate can still count a completed deletion, and ignored delete errors count as Unbound
-// instead of Delete.
+// instead of Delete. Delete outcomes are exclusive: failure takes precedence over Unbound,
+// then Deleted. Successful first-missing cleanup and first-error recovery after one
+// engine-visible attempt are neutral: neither Delete nor Unbound, even if recovery waited.
 func (p *Plan) CountApplied() AppliedCounts {
+	return p.countApplied(false)
+}
+
+// CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
+func (p *Plan) CountAppliedTopLevelDeletes() AppliedCounts {
+	return p.countApplied(true)
+}
+
+func (p *Plan) countApplied(topLevelDeletesOnly bool) AppliedCounts {
 	var c AppliedCounts
-	for _, entry := range p.Plan {
+	for key, entry := range p.Plan {
+		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
+			continue
+		}
 		switch entry.Action {
 		case Create:
 			if entry.Applied {
@@ -242,17 +256,18 @@ type PlanEntry struct {
 	// the graph ran) has neither set and is reported as neither applied nor failed.
 	Attempted bool `json:"-"`
 	Applied   bool `json:"-"`
-	// Deleted records a completed, countable delete: a successful adapter delete, an engine retry
-	// that could have landed before safe recovery, or a strictly missing post-graph managed resource.
-	// It is not causal proof. First-missing or first-error cleanup can be Applied without Deleted
-	// or Unbound; strict cascade verification can set Deleted later.
+	// Deleted records a countable Delete after state removal and the accepted wait boundary
+	// (which may be capped), or a strict post-graph missing read for a parent-managed resource.
+	// First-missing cleanup skips waiting; first-error recovery after one engine-visible attempt
+	// may wait but remains uncounted. SDK retries are opaque, so this is not causal attribution.
 	Deleted bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
 	RecreateDeleted bool `json:"-"`
-	// Unbound means a delete only removed the state entry: the API rejected the
-	// delete and the engine ignored that error without confirming remote deletion.
-	Unbound       bool  `json:"-"`
+	// Unbound means a rejected Delete successfully removed state without confirmed remote deletion.
+	Unbound bool `json:"-"`
+	// UnboundReason retains the rejection after state removal. MANAGED_BY_PARENT defers
+	// verification and reporting until after the graph; strict missing clears both fields.
 	UnboundReason error `json:"-"`
 }
 

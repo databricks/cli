@@ -1,2 +1,4 @@
 EnvMatrix.DMS = ["", "true"]
+EnvMatrix.QUIET = ["normal", "q", "qq"]
+EnvVaryOutput = "QUIET"
 Cloud = false
