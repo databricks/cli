@@ -2,6 +2,9 @@ package root
 
 import (
 	"context"
+	"net/http"
+
+	"github.com/databricks/databricks-sdk-go/config"
 )
 
 type skipPrompt int
@@ -63,4 +66,23 @@ func SkipTokenRefresh(ctx context.Context) context.Context {
 func shouldSkipTokenRefresh(ctx context.Context) bool {
 	skip, ok := ctx.Value(skipTokenRefreshKey{}).(bool)
 	return ok && skip
+}
+
+type httpTransportKey struct{}
+
+// WithHTTPTransport makes the config that [MustWorkspaceClient] builds use the HTTP transport
+// that newTransport returns for it. newTransport gets the config before it is resolved, so a
+// transport that depends on the config's attributes must read them when it is used.
+//
+// It applies to that config only. A bundle's workspace client and the config of a profile
+// picked interactively use their default transport, so combine it with [SkipLoadBundle] and
+// [SkipPrompt].
+func WithHTTPTransport(ctx context.Context, newTransport func(*config.Config) http.RoundTripper) context.Context {
+	return context.WithValue(ctx, httpTransportKey{}, newTransport)
+}
+
+// httpTransport returns the function set by [WithHTTPTransport], or nil.
+func httpTransport(ctx context.Context) func(*config.Config) http.RoundTripper {
+	newTransport, _ := ctx.Value(httpTransportKey{}).(func(*config.Config) http.RoundTripper)
+	return newTransport
 }
