@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -26,21 +27,28 @@ func generateDashboardId() (string, error) {
 
 // Transform the serialized dashboard to mimic remote behavior.
 func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSchema string) string {
+	decoder := json.NewDecoder(strings.NewReader(serializedDashboard))
+	decoder.UseNumber()
 	var dashboardContent map[string]any
-	err := json.Unmarshal([]byte(serializedDashboard), &dashboardContent)
-	if err != nil {
+	if decoder.Decode(&dashboardContent) != nil {
+		return serializedDashboard
+	}
+	var trailing any
+	if decoder.Decode(&trailing) != io.EOF {
 		return serializedDashboard
 	}
 
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
+	// Lakeview's undocumented page default applies only when pageType is absent.
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {
-				pageMap["pageType"] = "PAGE_TYPE_CANVAS"
-				mutated = true
+				if _, exists := pageMap["pageType"]; !exists {
+					pageMap["pageType"] = "PAGE_TYPE_CANVAS"
+					mutated = true
+				}
 			}
 		}
 	}
@@ -208,6 +216,15 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
+	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ABORTED",
+				"message":    "The dashboard was modified. Fetch it again before updating.",
+			},
+		}
+	}
 	if resp, ok := updated.bumpEtag(); !ok {
 		return resp
 	}

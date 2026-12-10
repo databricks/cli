@@ -58,7 +58,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
-  in databricks.yml:10:7
+  in databricks.yml:16:7
 
 This dashboard has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -76,7 +76,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan -o json
 Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
-  in databricks.yml:10:7
+  in databricks.yml:16:7
 
 This dashboard has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -91,7 +91,7 @@ The remote modifications will be lost.
 >>> musterr [CLI] bundle deploy
 Error: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
-  in databricks.yml:10:7
+  in databricks.yml:16:7
 
 This dashboard has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -108,8 +108,92 @@ The remote modifications will be lost.
 >>> [CLI] bundle deploy --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Updated dashboards.file_reference
-Files: 2 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== A saved plan still requires consent to overwrite drift since the last deployment
+
+>>> [CLI] bundle plan -o json
+Warning: dashboard "file_reference" has been modified remotely
+  at resources.dashboards.file_reference
+  in databricks.yml:16:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --plan plan_raw.json
+Error: dashboard "file_reference" has been modified remotely
+  at resources.dashboards.file_reference
+  in databricks.yml:16:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] bundle deploy --plan plan_raw.json --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated dashboards.file_reference
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Even --force cannot overwrite an edit made after saving a plan
+
+>>> update_file.py dashboard.lvdash.json New Page Updated Page
+
+>>> [CLI] bundle plan -o json
+
+>>> contains.py API error_code: ABORTED
+
+>>> [CLI] lakeview get [DASHBOARD_ID]
+{}
+
+=== A fresh forced deployment records the new baseline
+
+>>> [CLI] bundle deploy --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated dashboards.file_reference
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== An incomplete saved snapshot is rejected even with --force
+
+>>> update_file.py dashboard.lvdash.json Updated Page Next Page
+
+>>> musterr [CLI] bundle deploy --plan LOG.missing-etag-plan.json --force
+Error: plan for resources.dashboards.file_reference is missing its remote etag
+  at resources.dashboards.file_reference
+  in databricks.yml:16:7
+
+Run 'bundle plan' again before deploying.
+
+
+>>> [CLI] bundle deploy --plan plan_raw.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated dashboards.file_reference
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

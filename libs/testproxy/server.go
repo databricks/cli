@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ type ProxyServer struct {
 	t testutil.TestingT
 
 	apiClient        *httpclient.ApiClient
+	faults           *testserver.FaultRules
 	RequestCallback  func(request *testserver.Request)
 	ResponseCallback func(request *testserver.Request, response *testserver.EncodedResponse)
 }
@@ -46,7 +48,8 @@ type ProxyServer struct {
 // environment; an explicit host and token point at a testserver instead.
 func New(t testutil.TestingT, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
-		t: t,
+		t:      t,
+		faults: testserver.NewFaultRules(),
 	}
 
 	// The proxies of all tests share the transport's connection pool, so a dead connection
@@ -91,6 +94,20 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	request := testserver.NewRequest(s.t, r, nil)
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
+	}
+	fault := s.faults.Check(request.Method, request.URL.Path, request.Token, request.Body)
+	if fault != nil && !fault.AfterHandler {
+		writeFault(s, w, &request, fault)
+		return
+	}
+	if request.Method == http.MethodPost && request.URL.Path == "/__testserver/fault" {
+		response := s.faults.HandleRegistration(s.t, request)
+		if fault != nil {
+			writeFault(s, w, &request, fault)
+		} else {
+			writeResponse(s, w, &request, &response)
+		}
+		return
 	}
 
 	headers := make(map[string]string)
@@ -139,6 +156,10 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	err := s.apiClient.Do(s.t.Context(), r.Method, r.URL.Path,
 		visitors...,
 	)
+	if fault != nil {
+		writeFault(s, w, &request, fault)
+		return
+	}
 
 	var encodedResponse *testserver.EncodedResponse
 
@@ -209,13 +230,25 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.WriteHeader(encodedResponse.StatusCode)
+	writeResponse(s, w, &request, encodedResponse)
+}
 
-	_, err = w.Write(encodedResponse.Body)
-	assert.NoError(s.t, err)
+func writeFault(proxy *ProxyServer, writer http.ResponseWriter, request *testserver.Request, fault *testserver.FaultRule) {
+	writeResponse(proxy, writer, request, &testserver.EncodedResponse{
+		StatusCode: fault.StatusCode,
+		Body:       []byte(fault.Body),
+		Headers:    http.Header{"Content-Type": {"application/json"}},
+	})
+}
 
-	if s.ResponseCallback != nil {
-		s.ResponseCallback(&request, encodedResponse)
+func writeResponse(proxy *ProxyServer, writer http.ResponseWriter, request *testserver.Request, response *testserver.EncodedResponse) {
+	maps.Copy(writer.Header(), response.Headers)
+	writer.WriteHeader(response.StatusCode)
+	_, err := writer.Write(response.Body)
+	assert.NoError(proxy.t, err)
+
+	if proxy.ResponseCallback != nil {
+		proxy.ResponseCallback(request, response)
 	}
 }
 

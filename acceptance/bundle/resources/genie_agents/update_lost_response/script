@@ -1,0 +1,55 @@
+unset MSYS_NO_PATHCONV
+
+cleanup() {
+    local original_status=$?
+    local cleanup_status=0
+    for STATUS in 504 503; do
+        if [ -f "LOG.sdk-$STATUS.json" ]; then
+            python3 "$TESTDIR/../../print_sdk_logs.py" < "LOG.sdk-$STATUS.json" > "LOG.http-$STATUS.json" || cleanup_status=$?
+        fi
+    done
+    trace $CLI bundle destroy --auto-approve || cleanup_status=$?
+    rm -f "$OUT_REQUESTS" || cleanup_status=$?
+    if [ "$original_status" -ne 0 ]; then
+        return "$original_status"
+    fi
+    return "$cleanup_status"
+}
+trap cleanup EXIT
+
+export AGENT_DISPLAY_NAME="etag recovery $UNIQUE_NAME"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+AGENT_ID=$(read_id.py agent1)
+AGENT="agents/$AGENT_ID"
+retry --until "$AGENT_DISPLAY_NAME" $CLI genie-agents get-genie-agent "$AGENT" > LOG.created.json
+print_requests.py //genie/agents > LOG.create-requests.json
+
+for STATUS in 504 503; do
+    title "Recover an applied Genie Agent PATCH after a $STATUS response"
+    trace update_file.py databricks.yml "$AGENT_DISPLAY_NAME" "etag recovery $UNIQUE_NAME $STATUS"
+    export AGENT_DISPLAY_NAME="etag recovery $UNIQUE_NAME $STATUS"
+    if [ "$STATUS" = 504 ]; then
+        trace update_file.py databricks.yml 'Report average trip distance.' 'Report average trip distance by month.'
+        trace update_file.py databricks.yml 'Test agent' 'Recovered after lost response'
+    else
+        trace update_file.py databricks.yml 'Report average trip distance by month.' 'Report average trip distance by year.'
+        trace update_file.py databricks.yml 'Recovered after lost response' 'Recovered after SDK retry'
+    fi
+    trace $CLI bundle plan -o json > "LOG.plan-$STATUS.json"
+    ERROR_CODE=DEADLINE_EXCEEDED
+    if [ "$STATUS" = 503 ]; then
+        ERROR_CODE=UNAVAILABLE
+    fi
+    fault.py --after-handler "PATCH /api/2.0/genie/agents/*" "$STATUS" 0 1 "$ERROR_CODE"
+    trace $CLI --log-level=debug --log-format=json --log-file="LOG.sdk-$STATUS.json" bundle deploy --plan "LOG.plan-$STATUS.json"
+    retry --until "$AGENT_DISPLAY_NAME" $CLI genie-agents get-genie-agent "$AGENT" > "LOG.remote-$STATUS.json"
+    print_state.py --no-dms > "LOG.state-$STATUS.json"
+    print_requests.py --method PATCH //genie/agents --oneline > "LOG.requests-$STATUS.json"
+    trace python3 assert_recovery.py "$STATUS"
+    trace agent_fields < "LOG.remote-$STATUS.json"
+    trace agent_definition < "LOG.remote-$STATUS.json"
+    trace $CLI bundle plan -o json > "LOG.next-plan-$STATUS.json"
+    trace verify_no_drift.py "LOG.next-plan-$STATUS.json"
+    echo "Fresh etag persisted; complete metadata and definition match; next plan is clean."
+done

@@ -1,0 +1,4 @@
+Cloud = true
+Proxy = true
+RecordRequests = true
+Env.DATABRICKS_DEBUG_TRUNCATE_BYTES = "65536"

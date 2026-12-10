@@ -35,7 +35,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
-  in databricks.yml:7:7
+  in databricks.yml:13:7
 
 This genie agent has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -53,7 +53,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
-  in databricks.yml:7:7
+  in databricks.yml:13:7
 
 This genie agent has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -71,7 +71,37 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> musterr [CLI] bundle deploy
 Error: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
-  in databricks.yml:7:7
+  in databricks.yml:13:7
+
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] bundle plan -o json
+Warning: genie agent "agent" has been modified remotely
+  at resources.genie_agents.agent
+  in databricks.yml:13:7
+
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --plan plan.json
+Error: genie agent "agent" has been modified remotely
+  at resources.genie_agents.agent
+  in databricks.yml:13:7
 
 This genie agent has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -85,10 +115,10 @@ The remote modifications will be lost.
 
 === Explicit overwrite restores the bundle definition
 
->>> [CLI] bundle deploy --force
+>>> [CLI] bundle deploy --plan plan.json --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-genie-agent-test-[UNIQUE_NAME]/default/files...
 Updated genie_agents.agent
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
@@ -163,6 +193,17 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
     ]
   }
 }
+
+=== A fresh forced deployment records the new baseline
+
+>>> [CLI] bundle deploy --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-genie-agent-test-[UNIQUE_NAME]/default/files...
+Updated genie_agents.agent
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

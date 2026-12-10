@@ -293,6 +293,53 @@ func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
 	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
 }
 
+func TestExportStateFromDataEtag(t *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		resourceType string
+		state        json.RawMessage
+		etag         string
+	}{
+		{
+			name:         "opted-in resource type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+			etag:         "v1",
+		},
+		{
+			name:         "opted-out resource type",
+			resourceType: "genie_spaces",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+		},
+		{
+			name:         "unknown resource type",
+			resourceType: "future_resource",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+		},
+		{
+			name:         "nested field is not a resource token",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"settings":{"etag":"nested"}}`),
+		},
+		{
+			name:         "invalid token type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":42}`),
+		},
+		{
+			name:         "empty state",
+			resourceType: "dashboards",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			data := NewDatabase("lineage", 1)
+			key := "resources." + testCase.resourceType + ".resource"
+			data.State[key] = ResourceEntry{ID: "id", State: testCase.state}
+			assert.Equal(t, testCase.etag, ExportStateFromData(data)[key].ETag)
+		})
+	}
+}
+
 func TestPanicOnDoubleOpen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 

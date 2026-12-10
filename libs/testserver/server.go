@@ -85,7 +85,7 @@ type Request struct {
 	Vars      map[string]string
 	Workspace *FakeWorkspace
 	Context   context.Context
-	Token     string
+	Token     string `json:"-"`
 }
 
 type Response struct {
@@ -113,6 +113,7 @@ func NewRequest(t testutil.TestingT, r *http.Request, fakeWorkspace *FakeWorkspa
 		Body:      body,
 		Workspace: fakeWorkspace,
 		Context:   r.Context(),
+		Token:     getToken(r),
 	}
 }
 
@@ -375,7 +376,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
-	request.Token = token
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)

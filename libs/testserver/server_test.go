@@ -1,12 +1,14 @@
 package testserver_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsLocalhostProbe(t *testing.T) {
@@ -32,4 +34,47 @@ func TestIsLocalhostProbe(t *testing.T) {
 			assert.Equal(t, tt.want, testserver.IsLocalhostProbe(r))
 		})
 	}
+}
+
+func TestNewRequestToken(testingT *testing.T) {
+	for _, testCase := range []struct {
+		name          string
+		authorization string
+		wantToken     string
+	}{
+		{
+			name:          "bearer",
+			authorization: "Bearer caller-token",
+			wantToken:     "caller-token",
+		},
+		{
+			name: "missing",
+		},
+		{
+			name:          "empty bearer",
+			authorization: "Bearer ",
+		},
+		{
+			name:          "lowercase prefix",
+			authorization: "bearer caller-token",
+		},
+		{
+			name:          "other scheme",
+			authorization: "Basic caller-token",
+		},
+	} {
+		testingT.Run(testCase.name, func(testingT *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", nil)
+			request.Header.Set("Authorization", testCase.authorization)
+			parsed := testserver.NewRequest(testingT, request, nil)
+			assert.Equal(testingT, testCase.wantToken, parsed.Token)
+		})
+	}
+}
+
+func TestRequestTokenNotSerialized(testingT *testing.T) {
+	encoded, err := json.Marshal(testserver.Request{Token: "private-caller-token"})
+	require.NoError(testingT, err)
+	assert.NotContains(testingT, string(encoded), "private-caller-token")
+	assert.NotContains(testingT, string(encoded), `"Token"`)
 }

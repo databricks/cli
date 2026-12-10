@@ -5,12 +5,8 @@ Ignore = [
     "plan_raw.json",
 ]
 
-# MSYS2 automatically converts absolute paths like /Users/$username/$UNIQUE_NAME to
-# C:/Program Files/Git/Users/$username/UNIQUE_NAME before passing it to the CLI
-# Setting this environment variable prevents that conversion on windows.
-Env.MSYS_NO_PATHCONV = "1"
 # This test makes an out-of-band update and then expects `bundle plan` to detect it.
-# Under eventual consistency the plan's own read (CheckDashboardsModifiedRemotely)
+# Under eventual consistency the plan's own read (CheckResourcesModifiedRemotely)
 # would observe the stale pre-update value and miss the change -- an engine-level read
 # that no test-level retry can fix -- so opt out of the simulation here.
 Env.INJECT_STALE_ON_DIRECT = "0"

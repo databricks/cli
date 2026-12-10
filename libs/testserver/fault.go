@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/databricks/cli/internal/testutil"
 )
 
 type faultRuleKey struct {
@@ -39,6 +41,11 @@ type FaultRules struct {
 // NewFaultRules returns an empty FaultRules.
 func NewFaultRules() *FaultRules {
 	return &FaultRules{rules: make(map[faultRuleKey]*FaultRule)}
+}
+
+// HandleRegistration shares the fake server's fault endpoint with the recording proxy.
+func (fr *FaultRules) HandleRegistration(testingT testutil.TestingT, request Request) EncodedResponse {
+	return normalizeResponse(testingT, faultEndpointHandler(fr)(request))
 }
 
 // Set registers or replaces a fault rule for the given token and pattern.

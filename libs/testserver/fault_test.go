@@ -3,6 +3,7 @@ package testserver_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -139,4 +140,43 @@ func TestServerFaultAfterHandlerKeepsTheHandlersEffect(t *testing.T) {
 	createResp.Body.Close()
 
 	assert.Equal(t, int32(1), calls.Load())
+}
+
+func TestFaultRulesHandleRegistration(testingT *testing.T) {
+	for _, afterHandler := range []bool{false, true} {
+		testingT.Run(fmt.Sprintf("after_handler=%t", afterHandler), func(testingT *testing.T) {
+			rules := testserver.NewFaultRules()
+			body, err := json.Marshal(map[string]any{
+				"pattern":       "PATCH /dashboards/*",
+				"status_code":   http.StatusServiceUnavailable,
+				"body":          `{"error_code":"INJECTED"}`,
+				"offset":        1,
+				"times":         1,
+				"after_handler": afterHandler,
+				"body_contains": "intended",
+			})
+			require.NoError(testingT, err)
+			response := rules.HandleRegistration(testingT, testserver.Request{Token: "caller", Body: body})
+			assert.Equal(testingT, http.StatusOK, response.StatusCode)
+			assert.Empty(testingT, response.Body)
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "other", []byte("intended")))
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("other")))
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended")))
+			fault := rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended"))
+			require.NotNil(testingT, fault)
+			assert.Equal(testingT, afterHandler, fault.AfterHandler)
+			assert.Equal(testingT, http.StatusServiceUnavailable, fault.StatusCode)
+			assert.Equal(testingT, `{"error_code":"INJECTED"}`, fault.Body)
+			assert.Nil(testingT, rules.Check(http.MethodPatch, "/dashboards/1", "caller", []byte("intended")))
+		})
+	}
+}
+
+func TestFaultRulesHandleRegistrationInvalidJSON(testingT *testing.T) {
+	rules := testserver.NewFaultRules()
+	response := rules.HandleRegistration(testingT, testserver.Request{Body: []byte("{")})
+	assert.Equal(testingT, http.StatusBadRequest, response.StatusCode)
+	assert.Equal(testingT, "application/json", response.Headers.Get("Content-Type"))
+	assert.JSONEq(testingT, `{"error":"unexpected end of JSON input"}`, string(response.Body))
+	assert.Nil(testingT, rules.Check(http.MethodGet, "/", "", nil))
 }

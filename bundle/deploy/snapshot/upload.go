@@ -240,7 +240,7 @@ func BuildCanManage(b *bundle.Bundle) []snapshot.ManagePrincipal {
 // The check has to happen here rather than in the resource's DoRead: it decides the snapshot's
 // path, and resources referencing ${...full_path} resolve it from the desired state computed
 // before any resource is read (see LookupReferencePreDeploy). Erroring unless --force also has no
-// equivalent in the resource layer. CheckDashboardsModifiedRemotely is the same shape: read state,
+// equivalent in the resource layer. CheckResourcesModifiedRemotely is the same shape: read state,
 // ask the API, refuse unless forced.
 func checkPrevSnapshot(ctx context.Context, b *bundle.Bundle, uploader *snapshot.SnapshotClient, remoteRoot string) (*dresources.SnapshotState, error) {
 	// The deploy/plan pipeline opens the state DB for read before this runs, but callers that

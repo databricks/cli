@@ -1,0 +1,1 @@
+* Require `--force` to deploy saved bundle plans that capture remote dashboard or Genie Agent edits, reject dashboard updates after conflicting post-plan edits even with `--force`, and recover updates whose successful response was lost. ([#8272](https://github.com/databricks/cli/pull/8272))
