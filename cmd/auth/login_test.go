@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,6 +153,15 @@ type fakeHostMetadata struct {
 func (f *fakeDiscoveryClient) HostAccountID(ctx context.Context, host string) (string, string, error) {
 	m := f.hostMetadata[host]
 	return m.accountID, m.discoveryURL, m.err
+}
+
+// setHostMetadataResolver makes resolve the registered host metadata resolver
+// for the rest of the test, as main.go registers the CLI's caching resolver.
+func setHostMetadataResolver(t *testing.T, resolve config.HostMetadataResolver) {
+	t.Helper()
+	original := config.DefaultHostMetadataResolverFactory
+	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver { return resolve }
+	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
 }
 
 // testAccessToken returns an unsigned JWT whose iss claim is issuer.
@@ -1438,6 +1449,88 @@ func TestDiscoveryLogin_AccountTokenSavesSPOGProfileFromPerAccountURL(t *testing
 	assert.NotContains(t, tokenStore.Tokens, "https://accounts.example.test")
 }
 
+// TestDiscoveryLogin_AccountTokenSPOGProfileRefreshes saves a SPOG profile
+// through a discovery login and then gets a token for it the way later
+// commands do (`databricks auth token`), with the saved access token expired.
+// The refresh must reach the SPOG host's account OIDC endpoints with the
+// refresh token from the login.
+func TestDiscoveryLogin_AccountTokenSPOGProfileRefreshes(t *testing.T) {
+	var refreshes atomic.Int32
+	mux := http.NewServeMux()
+	server := httptest.NewTLSServer(mux)
+	t.Cleanup(server.Close)
+	accountIssuer := server.URL + "/oidc/accounts/acc-1"
+	mux.HandleFunc("GET /oidc/accounts/acc-1/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"authorization_endpoint": accountIssuer + "/v1/authorize",
+			"token_endpoint":         accountIssuer + "/v1/token",
+		})
+	})
+	mux.HandleFunc("POST /oidc/accounts/acc-1/v1/token", func(w http.ResponseWriter, r *http.Request) {
+		refreshes.Add(1)
+		assert.NoError(t, r.ParseForm())
+		assert.Equal(t, "refresh_token", r.PostForm.Get("grant_type"))
+		assert.Equal(t, "login-refresh-token", r.PostForm.Get("refresh_token"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token":  "refreshed-access-token",
+			"refresh_token": "refreshed-refresh-token",
+			"token_type":    "Bearer",
+			"expires_in":    3600,
+		})
+	})
+
+	dc := &fakeDiscoveryClient{hostMetadata: map[string]fakeHostMetadata{
+		server.URL: {
+			accountID:    "acc-1",
+			discoveryURL: accountIssuer + "/.well-known/oauth-authorization-server",
+		},
+	}}
+	dc.persistentAuth = &fakeDiscoveryPersistentAuth{token: &oauth2.Token{
+		AccessToken:  testAccessToken("https://accounts.example.test/oidc/accounts/acc-1"),
+		RefreshToken: "login-refresh-token",
+		Expiry:       time.Now().Add(-time.Hour),
+	}}
+	tokenStore := &inMemoryStore{Tokens: map[string]*oauth2.Token{}}
+	_, err := startAccountTokenDiscoveryLogin(t, dc, server.URL, tokenStore)
+	require.NoError(t, err)
+
+	// Later commands read the saved host's metadata through the registered
+	// resolver (the SDK's own fetch can't be pointed at the test server's
+	// certificate). It serves what a SPOG host does: its account and an
+	// account OIDC endpoint. That metadata, not the profile's account_id, is
+	// what makes `auth token` treat the profile as SPOG, as for any SPOG host.
+	setHostMetadataResolver(t, func(_ context.Context, host string) (*config.HostMetadata, error) {
+		assert.Equal(t, server.URL, host)
+		return &config.HostMetadata{AccountID: "acc-1", OIDCEndpoint: accountIssuer}, nil
+	})
+
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+	tok, err := loadToken(ctx, loadTokenArgs{
+		authArguments: &auth.AuthArguments{},
+		profileName:   "DISCOVERY",
+		tokenTimeout:  time.Minute,
+		profiler:      profile.DefaultProfiler,
+		tokenStore:    tokenStore,
+		mode:          storage.StorageModePlaintext,
+		// Both the token refresh and the OIDC endpoint lookup must trust the
+		// test server's certificate, and u2m uses a separate client for each.
+		persistentAuthOpts: []u2m.PersistentAuthOption{
+			u2m.WithHttpClient(server.Client()),
+			u2m.WithOAuthEndpointSupplier(&u2m.BasicOAuthEndpointSupplier{
+				Client: httpclient.NewApiClient(httpclient.ClientConfig{Transport: server.Client().Transport}),
+			}),
+		},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "refreshed-access-token", tok.AccessToken)
+	assert.Equal(t, int32(1), refreshes.Load())
+	require.Contains(t, tokenStore.Tokens, "DISCOVERY")
+	assert.Equal(t, "refreshed-refresh-token", tokenStore.Tokens["DISCOVERY"].RefreshToken)
+}
+
 func TestDiscoveryLogin_AccountTokenSPOGProfileDoesNotDependOnIntrospection(t *testing.T) {
 	dc := spogHostClient()
 	dc.introspection = &auth.IntrospectionResult{AccountID: "acc-2"}
@@ -2049,11 +2142,7 @@ func TestDefaultDiscoveryClientHostAccountIDReportsTimeout(t *testing.T) {
 func TestDefaultDiscoveryClientHostAccountIDReportsMetadataTheResolverHid(t *testing.T) {
 	// The CLI's caching resolver returns no metadata and no error for a failed
 	// fetch.
-	original := config.DefaultHostMetadataResolverFactory
-	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
-		return func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
-	}
-	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
 
 	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
 
@@ -2061,16 +2150,12 @@ func TestDefaultDiscoveryClientHostAccountIDReportsMetadataTheResolverHid(t *tes
 }
 
 func TestDefaultDiscoveryClientHostAccountIDUsesRegisteredResolver(t *testing.T) {
-	original := config.DefaultHostMetadataResolverFactory
-	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
-		return func(context.Context, string) (*config.HostMetadata, error) {
-			return &config.HostMetadata{
-				AccountID:    "cached-account",
-				OIDCEndpoint: "https://spog.example.test/oidc/accounts/cached-account",
-			}, nil
-		}
-	}
-	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) {
+		return &config.HostMetadata{
+			AccountID:    "cached-account",
+			OIDCEndpoint: "https://spog.example.test/oidc/accounts/cached-account",
+		}, nil
+	})
 
 	accountID, discoveryURL, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
 
