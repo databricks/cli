@@ -14,11 +14,11 @@ paths:
 databricks bundle config-remote-sync --save -o json --select-ids <type>:<id>[,<type>:<id>...]
 ```
 
-to write that change back into the bundle's YAML. It batches every resource edited since the last run into one `--select-ids`. The user has no terminal and never sees the exit code or the text output. Stderr reaches them only as the details of a failure whose `error` is `AlreadyPrinted`. Everything else the UI tells them comes from the JSON payload and the files the command saved. Fixing the YAML by hand in the editor is a last resort, never the recovery path a change relies on.
+to write that change back into the bundle's YAML. It batches every resource edited since the last run into one `--select-ids`. The user has no terminal and never sees the exit code or the text output. Stderr reaches them only as the details of a failure: one whose `error` is `AlreadyPrinted`, or a non-zero exit. Everything else the UI tells them comes from the JSON payload and the files the command saved. Fixing the YAML by hand in the editor is a last resort, never the recovery path a change relies on.
 
 ## The JSON payload is the contract
 
-**RULE: In JSON mode the command exits 0 for every outcome; `status` carries it.** `WriteResult` in `bundle/configsync/output.go` builds the payload.
+**RULE: In JSON mode the command exits 0 for every outcome it reports; `status` carries it.** `WriteResult` in `bundle/configsync/output.go` builds the payload. Only a usage error, the Windows check and a payload that cannot be encoded exit non-zero.
 
 | `status` | Meaning | Saved |
 | --- | --- | --- |
@@ -29,9 +29,9 @@ to write that change back into the bundle's YAML. It batches every resource edit
 
 - `status` covers the whole run. With several selectors, a consumer reads each resource's outcome from `changes` and `skippedChanges` by resource key. A selector that matches nothing is skipped quietly while another one matches.
 - In a run that did not fail, `changes[<resource key>][<field path>]` lists every detected change with its `operation`: `add`, `remove`, `replace`, or `skip` with a `reason` saying why that field was left unapplied.
-- **RULE: A consumer reads `changes` as well as `status`.** A field can be `skip` in a `success` run when leaving it loses no remote edit, such as a library path a failed build left local.
+- **RULE: A consumer reads `changes` as well as `status`.** A field can be `skip` in a `success` run when leaving it loses no remote edit, such as a library path a failed build left local: it needs no warning.
 - **RULE: Never leave a remote change unwritten without saying so in the payload.** A field edit the sync found but cannot write is `skip` with a reason, and its resource goes in `skippedChanges` so the run is `partial`. When the sync cannot tell which fields changed, such as when it cannot read a cluster policy, the resource goes in `skippedChanges` alone. A message on stderr or in the log does not reach the user.
-- Reasons are an open set: the UI maps the ones it knows and shows a generic message for the rest. It also reads the `permissions_` prefix of a `skippedChanges` reason as a skip of the permissions alone, and any other reason there as the whole resource left unchanged, so a new reason has to fit that reading. Renaming or repurposing an existing `status`, `errorCode` or `reason` value, or `AlreadyPrinted`, breaks the UI.
+- Reasons are an open set: the UI maps the ones it knows and shows a generic message for the rest. It also reads the `permissions_` prefix of a `skippedChanges` reason as a skip of the permissions alone, and any other reason there, `unapplied_changes` and `config_only_fields` included, as the whole resource left unchanged, so its recovery covers the whole resource rather than the fields `changes` lists. Renaming or repurposing an existing `status`, `errorCode` or `reason` value, or `AlreadyPrinted`, breaks the UI.
 
 ## YAML edits
 
@@ -44,7 +44,7 @@ to write that change back into the bundle's YAML. It batches every resource edit
 
 ## Tests and reviews
 
-- Cover a change to the payload or to what gets saved with an acceptance test that runs the command as the UI does (`--save -o json --select-ids`), and assert both the payload and the saved YAML (`diff.py` of the file before and after). Extend the test that already covers the case: `variable_reference_parent` covers a `partial` run with fields left under variable references and its repeated sync, `multiline_flow_scalars` a `success` and a run with nothing to sync, `missing_cluster_policy` a resource left unchanged, `json_status_selectors` `skipped` and `failed` selectors, and `TestWriteResultReportsAFailedYAMLEditInThePayload` in `bundle/configsync/output_test.go` a `YAML_APPLY_FAILED` failure.
+- Cover a change to the payload or to what gets saved with an acceptance test that runs the command as the UI does (`--save -o json --select-ids`), and assert both the payload and the saved YAML (`diff.py` of the file before and after). Extend the test that already covers the case: `variable_reference_parent` covers a `partial` run with fields left under variable references and its repeated sync, `multiline_flow_scalars` a `success` and a run with nothing to sync, `missing_cluster_policy` a resource left unchanged, `json_status_selectors` `skipped` and `failed` selectors, and `TestWriteResultReportsAFailedYAMLEditInThePayload` in `bundle/configsync/output_test.go` the payload of a `YAML_APPLY_FAILED` failure.
 - **RULE: Before calling a behavior a regression, run the same case on the base and on the head.** A defect both show is pre-existing: report it apart from the change under review, and keep the case in a test so it is not reported again.
 - **RULE: When a change fixes the behavior a test's `Badness` describes, update or remove that `Badness` in the same PR.**
 - Before proposing a follow-up, look for an open PR or issue that already covers it.
