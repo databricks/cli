@@ -1048,6 +1048,23 @@ func runTest(t *testing.T,
 	replsPath := filepath.Join(t.TempDir(), ReplsEnvVar)
 	cmd.Env = append(cmd.Env, ReplsEnvVar+"="+replsPath)
 
+	// ptytest writes its replay of a terminal run here, for a person to watch (not compared).
+	// The replay files directly in it are cleared before the test, so they are this run's.
+	// Nested tests have their own directories below this one, so only files are removed.
+	// Variants get their own directory, the same way their coverage does.
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	replayDir := filepath.Join(getBuildDirRoot(cwd), "ptytest", dir)
+	if variant != 0 {
+		replayDir += strconv.Itoa(variant)
+	}
+	stale, err := filepath.Glob(filepath.Join(replayDir, "*replay.svg"))
+	require.NoError(t, err)
+	for _, name := range stale {
+		require.NoError(t, os.Remove(name))
+	}
+	cmd.Env = append(cmd.Env, "ACC_REPLAY_DIR="+replayDir)
+
 	// populate CLOUD_ENV_BASE
 	envBase := getCloudEnvBase(cloudEnv)
 	cmd.Env = append(cmd.Env, "CLOUD_ENV_BASE="+envBase)
