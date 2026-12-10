@@ -151,6 +151,7 @@ func newFaultClient(t *testing.T) (*databricks.WorkspaceClient, *faultTransport)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{
 		Host:               server.URL,
 		Token:              "testtoken",
+		AccountID:          "test-account",
 		RateLimitPerSecond: math.MaxInt,
 		HTTPTransport:      transport,
 	})

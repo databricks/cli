@@ -12,3 +12,8 @@ resources.service_principals.*.lifecycle.depends_on[*].resource	string	INPUT
 resources.service_principals.*.lifecycle.prevent_destroy	bool	INPUT
 resources.service_principals.*.modified_status	string	INPUT
 resources.service_principals.*.url	string	INPUT
+resources.service_principals.*.permissions.application_id	string	ALL
+resources.service_principals.*.permissions[*]	dresources.ServicePrincipalGrant	ALL
+resources.service_principals.*.permissions[*].can_manage	bool	ALL
+resources.service_principals.*.permissions[*].can_use	bool	ALL
+resources.service_principals.*.permissions[*].principal	string	ALL

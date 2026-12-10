@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -1065,4 +1066,58 @@ func TestAddParentMoves(t *testing.T) {
 			assert.Equal(t, tt.wantDependsOn, plan.Plan[volumeKey].DependsOn)
 		})
 	}
+}
+
+func TestServicePrincipalPermissionsDependencies(t *testing.T) {
+	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
+resources:
+  service_principals:
+    sp1:
+      display_name: sp1
+      permissions:
+        - level: CAN_USE
+          user_name: user@example.test
+    sp2:
+      display_name: sp2
+      permissions:
+        - level: CAN_USE
+          service_principal_name: ${resources.service_principals.sp1.application_id}
+    sp3:
+      display_name: sp3
+  jobs:
+    job1:
+      name: job1
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+    job2:
+      name: job2
+      tags:
+        principal: ${resources.service_principals.sp3.application_id}
+    job3:
+      name: job3
+      id: ${resources.service_principals.sp1.application_id}
+`))
+	require.NoError(t, err)
+	var cfg config.Root
+	require.NoError(t, cfg.Mutate(func(dyn.Value) (dyn.Value, error) { return root, nil }))
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := &DeploymentBundle{Adapters: adapters}
+	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{})
+	require.NoError(t, err)
+	grant := deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel}
+	assert.Contains(t, plan.Plan["resources.jobs.job1"].DependsOn, grant)
+	assert.Contains(t, plan.Plan["resources.jobs.job3"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.service_principals.sp2.permissions"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.jobs.job2"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp3.permissions", Label: servicePrincipalPermissionsDependencyLabel})
+	graph, err := makeGraph(plan)
+	require.NoError(t, err)
+	require.NoError(t, graph.DetectCycle())
+	for _, entry := range plan.Plan {
+		entry.Action = deployplan.Create
+	}
+	require.NoError(t, plan.FilterToSelected(t.Context(), []string{"jobs.job1"}))
+	assert.Contains(t, plan.Plan, "resources.service_principals.sp1")
+	assert.Contains(t, plan.Plan, "resources.service_principals.sp1.permissions")
+	assert.NotContains(t, plan.Plan, "resources.service_principals.sp2")
 }

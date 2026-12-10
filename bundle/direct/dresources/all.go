@@ -66,6 +66,7 @@ var SupportedResources = map[string]any{
 	"models.permissions":                  (*ResourcePermissions)(nil),
 	"sql_warehouses.permissions":          (*ResourcePermissions)(nil),
 	"secret_scopes.permissions":           (*ResourceSecretScopeAcls)(nil),
+	"service_principals.permissions":      (*ResourceServicePrincipalPermissions)(nil),
 	"model_serving_endpoints.permissions": (*ResourcePermissions)(nil),
 	"dashboards.permissions":              (*ResourcePermissions)(nil),
 	"genie_spaces.permissions":            (*ResourcePermissions)(nil),
