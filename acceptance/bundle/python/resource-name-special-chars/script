@@ -1,14 +1,13 @@
 # Python code writes resource names with characters that the path syntax quotes. Each
-# job gets a duplicate-key warning, located by its resource name. Warnings are sorted:
-# their order is not fixed.
+# job's location is read back from the Python output by its resource name.
 title "Names that are read back"
-RESOURCE_NAMES="daily job|a'b|a\"b|x]|a,b" uv run $UV_ARGS -q $CLI bundle validate --output json 2> LOG.validate | jq -c '.resources.jobs | keys'
-grep -E '^  (at|in) ' LOG.validate | sort_lines.py
+RESOURCE_NAMES="daily job|a'b|a\"b|x]|a,b" uv run $UV_ARGS -q $CLI bundle validate --output json --include-locations > tmp.json
+jq -c '.__locations.locations | to_entries[] | select(.key | test("^resources\\.jobs\\.[^.]*$")) | [.key, .value]' tmp.json
 
 # The locations of a name with a "[" that does not start an index cannot be read back.
 title "reports["
-RESOURCE_NAMES="reports[" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > /dev/null
+RESOURCE_NAMES="reports[" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.open_bracket
 title "foo[bar]"
-RESOURCE_NAMES="foo[bar]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > /dev/null
+RESOURCE_NAMES="foo[bar]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.brackets
 
-rm -fr .databricks __pycache__ LOG.validate
+rm -fr .databricks __pycache__ tmp.json
