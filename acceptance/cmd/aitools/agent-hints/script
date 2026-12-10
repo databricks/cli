@@ -42,3 +42,14 @@ trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CURSOR_AGENT=1 $CLI 
 # the point is that `skills list` prints no hint.
 title "With skill hints on, skills commands print no hint"
 trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-5 $CLI skills list
+
+# With skill hints on, the hint prints once the command has ended, after its
+# output or its error.
+title "With skill hints on, the hint prints after the command's output"
+trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-6 $CLI jobs list -o json
+
+title "With skill hints on, a failed command prints the hint after its error"
+musterr trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 $CLI jobs get 123
+
+title "With skill hints off, the install hint still prints before the command's output"
+trace CODEX_CI=1 CODEX_THREAD_ID=thread-8 $CLI jobs list -o json

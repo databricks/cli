@@ -103,12 +103,22 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		deferred := agents.MaybeHint(ctx, cmd, func(ctx context.Context, agentName string) bool {
-			return installer.PluginRecorded(ctx, installer.ScopeGlobal, agentName)
-		})
+		slot, hasSlot := ctx.Value(deferredHintKey{}).(*func())
+		// With skill hints on, the whole hint is decided and printed once the
+		// command has ended, failed or not: an agent reads the end of a
+		// command's output, and a line above a long output is easy to miss.
+		if hasSlot && skills.HintsEnabled(ctx) {
+			*slot = func() {
+				if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
+					deferred()
+				}
+			}
+			return nil
+		}
+		deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
 		// A hint withheld for auto-install prints once the command has ended.
 		// Commands run without execute have no slot, and then it is dropped.
-		if slot, ok := ctx.Value(deferredHintKey{}).(*func()); ok {
+		if hasSlot {
 			*slot = deferred
 		}
 		return nil
@@ -147,12 +157,19 @@ func setJsonFlagStdin(cmd *cobra.Command) {
 	})
 }
 
+// globalPluginRecorded reports whether the global CLI install state records a
+// Databricks plugin install for agentName.
+func globalPluginRecorded(ctx context.Context, agentName string) bool {
+	return installer.PluginRecorded(ctx, installer.ScopeGlobal, agentName)
+}
+
 // caughtSignalKey is the context key of the *os.Signal that execute puts in
 // the context. It holds the signal that stopped auto-install, if one did.
 type caughtSignalKey struct{}
 
 // deferredHintKey is the context key of the *func() that execute puts in the
-// context. It holds the agent hint withheld for auto-install, if one was (see
+// context. It holds the agent hint that prints once the command has ended: with
+// skill hints on every hint, else one withheld for auto-install (see
 // agents.MaybeHint).
 type deferredHintKey struct{}
 
