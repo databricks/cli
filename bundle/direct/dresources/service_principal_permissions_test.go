@@ -85,23 +85,44 @@ func TestServicePrincipalPermissionsPreserveUnknownRoles(t *testing.T) {
 
 func TestServicePrincipalPermissionsConflict(t *testing.T) {
 	const name = "accounts/account/servicePrincipals/app/ruleSets/default"
-	for _, alreadyApplied := range []bool{false, true} {
-		t.Run(map[bool]string{false: "different", true: "already applied"}[alreadyApplied], func(t *testing.T) {
+	tests := []struct {
+		name           string
+		alreadyApplied bool
+		unknownChanged bool
+	}{
+		{
+			name: "different rules",
+		},
+		{
+			name:           "already applied",
+			alreadyApplied: true,
+		},
+		{
+			name:           "unknown role changed",
+			alreadyApplied: true,
+			unknownChanged: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			m := mocks.NewMockWorkspaceClient(t)
 			api := m.GetMockAccountAccessControlProxyAPI()
 			initial := &iam.RuleSetResponse{Name: name, Etag: "old", GrantRules: []iam.GrantRule{{Role: "roles/other", Principals: []string{"groups/team"}}}}
 			desired := []ServicePrincipalGrant{{Principal: "users/user@example.test", CanUse: true}}
 			wantRules := servicePrincipalRules(desired, initial.GrantRules)
 			latest := &iam.RuleSetResponse{Name: name, Etag: "new", GrantRules: initial.GrantRules}
-			if alreadyApplied {
-				latest.GrantRules = wantRules
+			if tc.alreadyApplied {
+				latest.GrantRules = append([]iam.GrantRule{}, wantRules...)
+			}
+			if tc.unknownChanged {
+				latest.GrantRules[len(latest.GrantRules)-1] = iam.GrantRule{Role: "roles/other", Principals: []string{"groups/another"}}
 			}
 			api.EXPECT().GetRuleSet(mock.Anything, iam.GetRuleSetRequest{Name: name}).Return(initial, nil).Once()
 			api.EXPECT().UpdateRuleSet(mock.Anything, iam.UpdateRuleSetRequest{Name: name, RuleSet: iam.RuleSetUpdateRequest{Name: name, Etag: "old", GrantRules: wantRules}}).
 				Return(nil, &apierr.APIError{StatusCode: http.StatusConflict, Message: "conflict"}).Once()
 			api.EXPECT().GetRuleSet(mock.Anything, iam.GetRuleSetRequest{Name: name}).Return(latest, nil).Once()
 			err := (&ResourceServicePrincipalPermissions{client: m.WorkspaceClient}).setRules(t.Context(), name, &ServicePrincipalPermissionsState{EmbeddedSlice: desired})
-			if alreadyApplied {
+			if tc.alreadyApplied && !tc.unknownChanged {
 				require.NoError(t, err)
 			} else {
 				require.ErrorContains(t, err, "conflict")

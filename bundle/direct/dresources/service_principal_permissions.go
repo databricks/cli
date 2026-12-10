@@ -221,7 +221,7 @@ func (r *ResourceServicePrincipalPermissions) setRules(ctx context.Context, id s
 	if err != nil {
 		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr != nil && apiErr.StatusCode == http.StatusConflict {
 			latest, readErr := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
-			if readErr == nil && equivalentRuleSets(latest.GrantRules, servicePrincipalRules(state.EmbeddedSlice, latest.GrantRules)) {
+			if readErr == nil && equivalentRuleSets(latest.GrantRules, rules) {
 				return nil
 			}
 		}
