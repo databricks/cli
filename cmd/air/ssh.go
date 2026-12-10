@@ -466,7 +466,7 @@ const experimentalWarning = "Warning: air ssh is experimental and may change or 
 
 // sshNotEnabledMessage replaces the server's answer when interactive sessions are off for the
 // workspace: that answer tells an air run user to remove `interactive`, which air ssh sets itself.
-const sshNotEnabledMessage = "air ssh is not enabled for this workspace. It is an experimental feature; ask your Databricks account team about access."
+const sshNotEnabledMessage = "air ssh is not enabled for this workspace. It is an experimental feature; ask your Databricks account team about access"
 
 // sshSubmitError explains a submit error for an air ssh user. Which workspaces have interactive
 // sessions is the server's decision; only its answer is matched here. Any other field errors in
