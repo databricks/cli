@@ -1,0 +1,12 @@
+
+=== Deploy without the triggers, as v1.30.0 sends TableTrigger() and ExternalTrigger()
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"feature_name":"main.default.external_trigger_feature","external_trigger":null,"table_trigger":null}
+{"feature_name":"main.default.table_trigger_feature","external_trigger":null,"table_trigger":null}
+
+=== The same sets with the triggers: plan
+{"key":"resources.materialization_sets.external_trigger","action":"skip","triggers":{"materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].external_trigger":{"action":"skip","reason":"empty"}}}
+{"key":"resources.materialization_sets.table_trigger","action":"skip","triggers":{"materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].table_trigger":{"action":"skip","reason":"empty"}}}
+
+=== The same sets with the triggers: deploy
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged

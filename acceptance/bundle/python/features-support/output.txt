@@ -56,6 +56,82 @@
             "full_name": "main.default.my_source_2"
           }
         }
+      },
+      "python_lifetime_rolling": {
+        "description": "Lifetime rolling (updated)",
+        "full_name": "main.default.python_lifetime_rolling",
+        "function": {
+          "aggregation_function": {
+            "last": {
+              "input": "value"
+            },
+            "time_window": {
+              "rolling": {}
+            }
+          }
+        },
+        "source": {
+          "delta_table_source": {
+            "full_name": "main.default.my_source_2"
+          }
+        }
+      },
+      "python_lifetime_sawtooth": {
+        "description": "Lifetime sawtooth (updated)",
+        "full_name": "main.default.python_lifetime_sawtooth",
+        "function": {
+          "aggregation_function": {
+            "sum": {
+              "input": "value"
+            },
+            "time_window": {
+              "sawtooth": {}
+            }
+          }
+        },
+        "source": {
+          "stream_source": {
+            "full_name": "main.default.my_stream"
+          }
+        }
+      },
+      "yaml_lifetime_rolling": {
+        "description": "Lifetime rolling (updated)",
+        "full_name": "main.default.yaml_lifetime_rolling",
+        "function": {
+          "aggregation_function": {
+            "last": {
+              "input": "value"
+            },
+            "time_window": {
+              "rolling": {}
+            }
+          }
+        },
+        "source": {
+          "delta_table_source": {
+            "full_name": "main.default.my_source_1"
+          }
+        }
+      },
+      "yaml_lifetime_sawtooth": {
+        "description": "Lifetime sawtooth (updated)",
+        "full_name": "main.default.yaml_lifetime_sawtooth",
+        "function": {
+          "aggregation_function": {
+            "sum": {
+              "input": "value"
+            },
+            "time_window": {
+              "sawtooth": {}
+            }
+          }
+        },
+        "source": {
+          "stream_source": {
+            "full_name": "main.default.my_stream"
+          }
+        }
       }
     }
   }
