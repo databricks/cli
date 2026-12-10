@@ -64,7 +64,7 @@ func (u *upload) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	for _, source := range sources {
 		relPath, err := filepath.Rel(b.SyncRootPath, source)
 		if err != nil {
-			relPath = source
+			relPath = filepath.ToSlash(source)
 		} else {
 			relPath = filepath.ToSlash(relPath)
 		}

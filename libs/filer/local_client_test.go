@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,5 +22,5 @@ func TestLocalClientErrorsPrintForwardSlashes(t *testing.T) {
 	f := newLocalTestClient(t)
 	_, err := f.Read(t.Context(), "a/b.txt")
 	require.ErrorContains(t, err, "a/b.txt")
-	require.NotContains(t, err.Error(), `\`, "error has a backslash: %s", err)
+	assert.NotContains(t, err.Error(), `\`, "error has a backslash: %s", err)
 }
