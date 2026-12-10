@@ -371,7 +371,9 @@ func isTransientStatus(status int) bool {
 // it anyway; a read answered with 404 is dropped with the failed attempt. When the read finds the
 // resource, no repeat follows: the failed attempt stands for the create, and the read, plus the
 // reads that wait for the resource (or a project's default branch) to leave INIT, stand for the
-// create operation's polls, so they are dropped too. Only the proxy uses this: the testserver
+// create operation's polls, so they are dropped too. The proxy calls this after it sent the
+// response, so state noted here is in place for the next request's response a round trip later,
+// which is where it is used. Only the proxy uses this: the testserver
 // answers with an error only when a test injects one, and its goldens show that.
 func (r *requestRecorder) noteResponse(request *testserver.Request, response *testserver.EncodedResponse) {
 	r.mu.Lock()
