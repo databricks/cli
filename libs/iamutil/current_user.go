@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -168,7 +169,7 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, retry bo
 // attributes. The request carries the workspace routing header, as on identity/me, and is
 // tagged so it is told apart from the SCIM calls that stay on SCIM by design.
 func scimMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
-	c, err := databricksclient.New(w.Config)
+	c, err := newSDKClient(w, false)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +179,7 @@ func scimMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attr
 // scimGroupsRead reads the groups from SCIM /Me in a single attempt, for the advisory groups
 // read of a workspace without the parent-groups endpoint.
 func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-	c, err := newSingleAttemptSDKClient(w)
+	c, err := newSDKClient(w, true)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +253,7 @@ type identityClient struct {
 }
 
 func newIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
-	c, err := databricksclient.New(w.Config)
+	c, err := newSDKClient(w, false)
 	if err != nil {
 		return nil, err
 	}
@@ -263,24 +264,27 @@ func newIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
 // per request. The SDK would otherwise retry 429, 503 and some transport errors until the
 // groups timeout, holding the command for that long.
 func newSingleAttemptIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
-	c, err := newSingleAttemptSDKClient(w)
+	c, err := newSDKClient(w, true)
 	if err != nil {
 		return nil, err
 	}
 	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
 }
 
-// newSingleAttemptSDKClient returns an SDK client that makes one attempt per request. The SDK
-// retries some connection errors whatever ErrorRetriable says, so a minimal retry window is set
-// as well, as libs/telemetry does.
-func newSingleAttemptSDKClient(w *databricks.WorkspaceClient) (*databricksclient.DatabricksClient, error) {
+// newSDKClient removes the CLI transport's read retrier so this package owns HTTP 500 retries.
+// For advisory groups reads it also disables the SDK retry layer.
+func newSDKClient(w *databricks.WorkspaceClient, singleAttempt bool) (*databricksclient.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
 		return nil, err
 	}
-	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
-	clientCfg.TransientErrors = nil
-	clientCfg.RetryTimeout = time.Nanosecond
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	if singleAttempt {
+		// The SDK retries some connection errors regardless of ErrorRetriable.
+		clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
+		clientCfg.TransientErrors = nil
+		clientCfg.RetryTimeout = time.Nanosecond
+	}
 	return databricksclient.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 

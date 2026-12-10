@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -372,6 +374,91 @@ func TestGetCurrentUserOnceDoesNotRetryOn500(t *testing.T) {
 	_, err := GetCurrentUserOnce(t.Context(), w)
 	require.Error(t, err)
 	assert.Equal(t, int32(1), calls.Load())
+}
+
+// Each SDK request is numbered before it reaches the transport. Repeating a request inside
+// RetryReads retains its number, while retryOn500 creates a new numbered SDK request.
+func TestGetCurrentUserDoesNotMultiplyRetries(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		name := "identity"
+		if fallback {
+			name = "scim fallback"
+		}
+		t.Run(name, func(t *testing.T) {
+			IsolateNotEnabledMemo(t)
+			var calls, attempts atomic.Int32
+			path := identityMePath
+			if fallback {
+				path = scimMePath
+			}
+			respond := func(req testserver.Request) any {
+				calls.Add(1)
+				if req.Headers.Get("X-Test-Attempt") != "3" {
+					return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+				}
+				if fallback {
+					return scimUserBody
+				}
+				return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}
+			}
+			w := newWorkspaceWithSCIM(t,
+				func(req testserver.Request) any {
+					if fallback {
+						return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+					}
+					return respond(req)
+				},
+				func(testserver.Request) any { return map[string]any{} },
+				respond,
+			)
+			w.Config.Headers = func(r *http.Request) error {
+				if r.URL.Path == path {
+					r.Header.Set("X-Test-Attempt", strconv.Itoa(int(attempts.Add(1))))
+				}
+				return nil
+			}
+			httptransport.RetryReads(w.Config)
+
+			user, err := GetCurrentUser(t.Context(), w)
+			require.NoError(t, err)
+			assert.NotEmpty(t, user.UserName)
+			assert.Equal(t, int32(3), attempts.Load())
+			assert.Equal(t, int32(3), calls.Load())
+		})
+	}
+}
+
+func TestSingleAttemptReadsWithRetryReadsTransport(t *testing.T) {
+	for _, read := range []string{"identity", "user principal", "scim", "parent groups", "scim groups"} {
+		t.Run(read, func(t *testing.T) {
+			IsolateNotEnabledMemo(t)
+			var calls atomic.Int32
+			fail := func(testserver.Request) any {
+				calls.Add(1)
+				return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+			}
+			me := fail
+			if read == "scim" {
+				me = func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") }
+			}
+			w := newWorkspaceWithSCIM(t, me, fail, fail)
+			httptransport.RetryReads(w.Config)
+
+			var err error
+			switch read {
+			case "identity", "scim":
+				_, err = GetCurrentUserOnce(t.Context(), w)
+			case "user principal":
+				_, err = GetUserPrincipalOnce(t.Context(), w)
+			case "parent groups":
+				_, err = currentUserGroups(t.Context(), w)
+			case "scim groups":
+				_, err = scimGroupsRead(t.Context(), w)
+			}
+			require.Error(t, err)
+			assert.Equal(t, int32(1), calls.Load())
+		})
+	}
 }
 
 // groupPairs returns "value display" per group, so tests compare what the fallback passes on
