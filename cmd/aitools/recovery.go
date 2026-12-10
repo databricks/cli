@@ -194,7 +194,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	// classifyInstallError reports RATE_LIMITED and SKILLS_FETCH_FAILED only for
 	// a FetchError, and STATE_INVALID only for a StateError.
 	ferr, _ := errors.AsType[*installer.FetchError](err)
-	switch classifyInstallError(err) {
+	switch category := classifyInstallError(err); category {
 	case protos.AitoolsErrorCategoryCommandInterrupted:
 		// The user stopped the command; nothing failed that needs a fix.
 		return ""
@@ -244,9 +244,15 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	case protos.AitoolsErrorCategoryExperimentalSkill:
 		// The message already names --experimental.
 		return ""
-	case protos.AitoolsErrorCategoryPermissionDenied:
-		return permissionRecovery(inv, err)
-	case protos.AitoolsErrorCategoryFilesystem:
+	case protos.AitoolsErrorCategoryPermissionDenied, protos.AitoolsErrorCategoryFilesystem:
+		// A skill that could not be moved into place reports the category of
+		// the rename error it wraps, but gets its own step.
+		if _, ok := errors.AsType[*installer.MoveIntoPlaceError](err); ok {
+			return moveRecovery(runtime.GOOS, inv, err)
+		}
+		if category == protos.AitoolsErrorCategoryPermissionDenied {
+			return permissionRecovery(inv, err)
+		}
 		return filesystemRecovery(inv, err)
 	default:
 		// A refusal is UNCATEGORIZED and its message names the fix. Checked
@@ -396,6 +402,23 @@ func filesystemRecovery(inv installInvocation, err error) string {
 	return fmt.Sprintf("Check that %s is on a writable filesystem with free space, then re-run %s.", path, rerun)
 }
 
+// moveRecovery is the step for a skill that could not be moved into place. On
+// Windows the usual cause is another program, such as antivirus or search
+// indexing, holding the new files open past the retries.
+func moveRecovery(goos string, inv installInvocation, err error) string {
+	if goos == "windows" {
+		rerun := rerunPhrase(goos, inv)
+		if path := failedPath(err); path != "" {
+			return fmt.Sprintf("Another program, such as antivirus or search indexing, may have had files in %s open. Wait a few seconds, then re-run %s.", path, rerun)
+		}
+		return "Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run " + rerun + "."
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return permissionRecovery(inv, err)
+	}
+	return filesystemRecovery(inv, err)
+}
+
 // agentCommandText renders the command that repeats this run for one agent,
 // followed by extra flags. The scope is always spelled out: without it a
 // non-interactive run defaults to global, which is not what a project-scoped
@@ -502,17 +525,17 @@ func skipRecovery(inv installInvocation, it agentPlanItem) string {
 // managed settings, which neither CLI can change, so an administrator has to
 // remove it. An agent without a manifest reader (Codex, Copilot) has each
 // databricks plugin its own config records (see configPluginMarketplaces) and
-// the one the record names (see pluginAlreadyInstalled). A plugin of the
-// config that the record does not cover gets the agent's own command; the
-// record's plugin, or the record alone, has to be removed through 'databricks
-// aitools uninstall', which also clears the record. Both need the agent's CLI
-// on PATH.
+// the one the record names. A plugin of the config that the record does not
+// cover gets the agent's own command; the record's plugin, or the record alone,
+// has to be removed through 'databricks aitools uninstall', which also clears
+// the record. Both need the agent's CLI on PATH.
 func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
 	uninstall := fmt.Sprintf("databricks aitools uninstall --scope=%s --agents=%s", scope, a.Name)
 	if !a.HasPluginManifestReader() {
 		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
 		var own []string
-		for _, marketplace := range configPluginMarketplaces(ctx, a, scope) {
+		marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+		for _, marketplace := range marketplaces {
 			if recorded && marketplace == rec.Marketplace {
 				continue
 			}

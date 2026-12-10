@@ -87,7 +87,7 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 		}
 		db.StateDB.DeploymentID = deploymentID
 	} else if mask := metadata.StaleFields(current); mask != "" {
-		_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Deployment, error) {
+		_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Deployment, error) {
 			return w.BundleDeployments.UpdateDeployment(ctx, bundledeployments.UpdateDeploymentRequest{
 				Name:       dms.DeploymentName(deploymentID),
 				Deployment: dms.DeploymentUpdate(metadata, mask),
@@ -210,7 +210,7 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 // have created it, so a failed create looks the deployment up before giving up.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
-	dep.InitialParentPath = b.Config.Workspace.StatePath
+	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
 	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
 	if err != nil {
 		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {

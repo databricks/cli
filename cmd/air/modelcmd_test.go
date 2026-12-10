@@ -10,6 +10,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestStoppedWaiting(t *testing.T) {
@@ -25,6 +27,18 @@ func TestStoppedWaiting(t *testing.T) {
 	defer cancelExpired()
 	assert.ErrorIs(t, stoppedWaiting(expired, context.DeadlineExceeded), errTimedOut)
 	assert.ErrorIs(t, stoppedWaiting(t.Context(), &retries.ErrTimedOut{}), errTimedOut)
+
+	// The SDK's rate limiter fails a request past the deadline before the
+	// context's timer marks it done.
+	passed := deadlinePassedContext{t.Context()}
+	assert.ErrorIs(t, stoppedWaiting(passed, errors.New("failed in rate limiter: rate: Wait(n=1) would exceed context deadline")), errTimedOut)
+}
+
+// deadlinePassedContext has a deadline that has passed but isn't done yet.
+type deadlinePassedContext struct{ context.Context }
+
+func (deadlinePassedContext) Deadline() (time.Time, bool) {
+	return time.Now().Add(-time.Millisecond), true
 }
 
 func TestModelErrorCode(t *testing.T) {
@@ -108,12 +122,28 @@ func TestModelErrorCode(t *testing.T) {
 		},
 		{
 			name: "endpoint not ready",
-			err:  withCode(codeEndpointNotReady, false, errors.New("endpoint isn't ready")),
+			err:  withCode(codeEndpointNotReady, false, errEndpointNotReady),
 			code: "ENDPOINT_NOT_READY",
 		},
 	} {
 		code, retryable := modelErrorCode(tt.err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
+}
+
+func TestWholeNumber(t *testing.T) {
+	var n wholeNumber
+	require.NoError(t, yaml.Unmarshal([]byte("4"), &n))
+	assert.Equal(t, wholeNumber(4), n)
+	for _, text := range []string{"0.5", "two", "[1]", `"3"`} {
+		assert.ErrorContains(t, yaml.Unmarshal([]byte(text), &n), "is not a whole number", text)
+	}
+}
+
+func TestValidateUCModelName(t *testing.T) {
+	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model"))
+	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
+		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
 	}
 }

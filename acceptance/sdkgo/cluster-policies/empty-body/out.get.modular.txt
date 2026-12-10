@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies get a-policy -o json
+Error: unexpected end of JSON input

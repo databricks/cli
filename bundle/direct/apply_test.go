@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -79,6 +80,74 @@ func TestCreateFailsOnEmptyID(t *testing.T) {
 
 	_, ok := db.GetResourceEntry(d.ResourceKey)
 	assert.False(t, ok)
+}
+
+// slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
+// deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
+type slowWaitResource struct{}
+
+func (*slowWaitResource) New(client *databricks.WorkspaceClient) any {
+	return &slowWaitResource{}
+}
+
+func (*slowWaitResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (*slowWaitResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
+	return &emptyIDState{}, nil
+}
+
+func (*slowWaitResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	return "new-id", nil, nil
+}
+
+func (*slowWaitResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
+	return nil, nil
+}
+
+func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *emptyIDState) (*emptyIDState, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, nil
+	}
+	_, err := waitForCtx(ctx)
+	return nil, err
+}
+
+func TestCreateRecordsWhetherItWaited(t *testing.T) {
+	tests := []struct {
+		name          string
+		maxWait       time.Duration
+		wantNotWaited bool
+	}{
+		{
+			name:    "no max wait",
+			maxWait: maxWaitUnset,
+		},
+		{
+			name:          "max wait skips the wait",
+			maxWait:       0,
+			wantNotWaited: true,
+		},
+		{
+			name:          "max wait cuts the wait short",
+			maxWait:       time.Millisecond,
+			wantNotWaited: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter, err := dresources.NewAdapter((*slowWaitResource)(nil), "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: tc.maxWait}
+
+			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+			assert.Equal(t, tc.wantNotWaited, d.createNotWaited)
+		})
+	}
 }
 
 func TestUpdateWithIDFailsOnEmptyID(t *testing.T) {
@@ -202,6 +271,25 @@ func TestRecordStateStateOnlyUpdate(t *testing.T) {
 		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
 		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
 		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: remote}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "s3://root/src", got.StorageRoot)
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+	})
+
+	t.Run("depends_on only keeps the saved id after replacement", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "schema-id-1")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		replaced := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-2"}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: replaced}))
 
 		entry := finalizedStateEntry(t, db, path, key)
 		assert.Equal(t, edges, entry.DependsOn)

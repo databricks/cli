@@ -41,6 +41,7 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		log.Infof(ctx, "Unable to open remote deployment state file: %s", err)
 		return diag.FromErr(err)
 	}
+	b.HasRemoteDeploymentState = remote != nil
 	if remote == nil {
 		log.Infof(ctx, "Remote deployment state file does not exist")
 		return nil

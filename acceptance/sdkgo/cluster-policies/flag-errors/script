@@ -1,0 +1,5 @@
+title "a flag value that is not an integer"
+trace musterr $CLI cluster-policies create --max-clusters-per-user abc
+
+title "a flag value that is not in the enum"
+trace musterr $CLI cluster-policies list --sort-column bad

@@ -43,6 +43,7 @@
 }
 
 >>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "python-pipeline-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/python-pipeline-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/python-pipeline-grants-[UNIQUE_NAME]/default/files...
 Created catalogs.pipeline_catalog
 Created catalogs.pipeline_catalog.grants

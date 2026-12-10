@@ -100,7 +100,6 @@ func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 	for _, prior := range []autoinstall.State{{}, {Installing: true}} {
 		tools, err := planTools(t.Context(), prior, true)
 		require.NoError(t, err)
-		assert.False(t, tools.plugins)
 		assert.Empty(t, tools.pluginAgents)
 		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 		assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
@@ -121,7 +120,6 @@ func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T)
 	tools, err = planTools(t.Context(), autoinstall.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
 	require.NoError(t, err)
 	assert.True(t, tools.fresh())
-	assert.False(t, tools.plugins)
 	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents, "kept for a later run that finishes the install")
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
 	assert.Equal(t, []delivery{deliverySkills}, planDeliveries(tools.plan))
@@ -129,7 +127,6 @@ func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T)
 	// Claude Code was not set up when the install stopped.
 	tools, err = planTools(t.Context(), autoinstall.State{Installing: true}, false)
 	require.NoError(t, err)
-	assert.False(t, tools.plugins)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
 

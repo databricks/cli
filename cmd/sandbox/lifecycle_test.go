@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +101,7 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(env.WithUserHomeDir(t.Context(), t.TempDir()), time.Second)
 			defer cancel()
-			got, err := createAndWait(ctx, api, "", nil)
+			got, err := createAndWait(ctx, api, "", sdk.ComputeSpec{}, nil, nil)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				assert.ErrorContains(t, err, "sandbox test-id was created but is not ready")
@@ -124,7 +125,7 @@ func TestPublicSandboxCreateFailureIncludesGeneratedID(t *testing.T) {
 		w.WriteHeader(http.StatusConflict)
 		_, _ = io.WriteString(w, `{"error_code":"RESOURCE_ALREADY_EXISTS","message":"already exists"}`)
 	})
-	_, err := createAndWait(t.Context(), api, "project", nil)
+	_, err := createAndWait(t.Context(), api, "project", sdk.ComputeSpec{}, nil, nil)
 	require.Error(t, err)
 	assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, id)
 	assert.ErrorContains(t, err, id)
@@ -134,7 +135,7 @@ func TestPublicSandboxCreateFailureIncludesGeneratedID(t *testing.T) {
 	assert.Equal(t, 1, calls, "a collision must remain an actionable error without creating another sandbox")
 }
 
-func TestPublicSandboxCancelledCreateIncludesRequestedID(t *testing.T) {
+func TestPublicSandboxCanceledCreateIncludesRequestedID(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	release := make(chan struct{})
@@ -145,7 +146,7 @@ func TestPublicSandboxCancelledCreateIncludesRequestedID(t *testing.T) {
 		cancel()
 		<-release
 	})
-	_, err := api.create(ctx, "project")
+	_, err := api.create(ctx, "project", sdk.ComputeSpec{}, nil)
 	require.Error(t, err)
 	assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, id)
 	assert.ErrorContains(t, err, id)
@@ -172,7 +173,7 @@ func TestCreatePreservesIDLabelAndPersistencePolicy(t *testing.T) {
 			require.NoError(t, err)
 			api, err := newSandboxAPI(w)
 			require.NoError(t, err)
-			sb, err := api.create(t.Context(), label)
+			sb, err := api.create(t.Context(), label, sdk.ComputeSpec{}, nil)
 			require.NoError(t, err)
 			assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, requestedID)
 			assert.Equal(t, "sandboxes/"+requestedID, sb.Name)
@@ -211,7 +212,7 @@ func TestCreateRetryKeepsUncertainIDWithoutAdoptingCollision(t *testing.T) {
 		}
 	})
 	ctx, _ := stateCtx(t)
-	result, err := createAndWait(ctx, api, "my-project", nil)
+	result, err := createAndWait(ctx, api, "my-project", sdk.ComputeSpec{}, nil, nil)
 	require.ErrorContains(t, err, "may have succeeded")
 	assert.ErrorContains(t, err, "sandbox status "+id)
 	assert.Nil(t, result)

@@ -84,9 +84,17 @@ func fromServiceListRef(l *clijson.ServiceListRefJSON) *ServiceListRefJSON {
 	}
 	return &ServiceListRefJSON{
 		NamedIdMap:           fromNamedIdMap(l.NamedIdMap),
+		NamedIDFields:        fromNamedIDFields(l.NamedIDFields),
 		IsLegacyEmptyRequest: l.IsLegacyEmptyRequest,
 		Request:              fromPascalRef(l.Request),
 	}
+}
+
+func fromNamedIDFields(f *clijson.NamedIDFieldsJSON) *NamedIDFieldsJSON {
+	if f == nil {
+		return nil
+	}
+	return &NamedIDFieldsJSON{NamePath: f.NamePath, IDPath: f.IDPath}
 }
 
 func fromService(s *clijson.ServiceJSON) *ServiceJSON {
@@ -123,6 +131,7 @@ func fromMethod(m *clijson.MethodJSON) *MethodJSON {
 		Name:                           m.Name,
 		Description:                    m.Description,
 		Summary:                        m.Summary,
+		Verb:                           m.Verb,
 		Path:                           m.Path,
 		IsLegacyEmptyRequest:           m.IsLegacyEmptyRequest,
 		CanUseJson:                     m.CanUseJson,

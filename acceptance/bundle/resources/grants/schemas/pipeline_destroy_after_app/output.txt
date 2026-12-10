@@ -2,6 +2,7 @@
 === Deploy the pipeline and the grants on its schema
 
 >>> [CLI] bundle deploy
+Bundle "pipeline-destroy-after-app" path: /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default/files...
 Created pipelines.load
 Created schemas.src

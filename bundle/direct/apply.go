@@ -76,7 +76,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	var newID string
 	var remoteState any
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
-	_, err := retry.With(ctx, dresources.IsRetrySafe, func() (struct{}, error) {
+	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
 		return struct{}{}, e
@@ -98,23 +98,43 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+	// Recorded before the wait so the new resource stays tracked if the wait fails, without
+	// what only the wait does (see StateBeforeWait).
+	stateBeforeWait, err := d.Adapter.StateBeforeWait(newState)
+	if err != nil {
+		return err
+	}
+	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
 
+	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
+	// WaitAfterCreate itself succeeded.
+	waited := false
 	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		return retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
 		})
+		waited = err == nil
+		return remoteState, err
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
+	d.createNotWaited = !waited
 
 	err = d.SetRemoteState(waitRemoteState)
 	if err != nil {
 		return err
+	}
+
+	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
+	if waited && stateBeforeWait != newState {
+		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+		if err != nil {
+			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
+		}
 	}
 
 	return nil
@@ -129,8 +149,8 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// Note, unlike Delete(), we hard error on 403 here intentionally.
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
-	// place, matching the Terraform provider's recreate behaviour.
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	// place, matching the Terraform provider's recreate behavior.
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
@@ -170,7 +190,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func() (any, error) {
+	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
@@ -202,7 +222,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		}
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
 	})
 	if err != nil {
@@ -226,7 +246,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
 		return struct{}{}, e
@@ -255,7 +275,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
 	})
 	if err != nil {
@@ -346,9 +366,8 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
 // (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
-//   - The saved state lacks the internal ID the remote state has, as a state recorded by an older
-//     CLI or by bind does. newState, the config-derived state, is saved and the ID is recorded from
-//     the remote state.
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState,
+//     the config-derived state, is saved and the ID is recorded from the remote state.
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
@@ -358,22 +377,25 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 
 	state := persisted
-	missing := false
+	stale := false
 	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
 		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
 		if err != nil {
 			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
 		}
-		missing, err = missingInternalID(d.Adapter, persisted, remote)
+		stale, err = staleInternalID(d.Adapter, persisted, remote)
 		if err != nil {
 			return fmt.Errorf("checking internal id id=%s: %w", id, err)
 		}
 	}
-	if missing {
+	// An edge-only update must keep the saved ID used to find moved resources.
+	var planRemote any
+	if stale {
 		state = newState
+		planRemote = planEntry.RemoteState
 	}
 
-	err = d.saveState(ctx, db, id, state, d.DependsOn, planEntry.RemoteState)
+	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
@@ -388,7 +410,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
-	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
@@ -440,7 +462,7 @@ func logDeletedDespiteError(ctx context.Context, resourceKey, id string, err err
 
 // deleteConfirmedGone reports whether a failed DoDelete can be treated as
 // complete: the backend already removed the resource, or it is in a transient
-// terminal-teardown state (e.g. an app in DELETING) that IsGone recognises and a
+// terminal-teardown state (e.g. an app in DELETING) that IsGone recognizes and a
 // retried delete would keep rejecting. This closes the plan/apply gap for saved
 // plans: IsGone is consulted at plan time, but with `deploy --plan` the resource
 // may enter that state only after the plan is saved. We re-read rather than match
@@ -458,7 +480,7 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 }
 
 func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState, id string, newState any, entry *deployplan.PlanEntry) error {
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoResize(ctx, id, newState, entry)
 	})
 	if err != nil {
@@ -504,7 +526,7 @@ func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {
 	destPtr := reflect.New(destType).Interface()
 	err := json.Unmarshal(raw, destPtr)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling into %s: %w", destType, err)
+		return nil, fmt.Errorf("unmarshaling into %s: %w", destType, err)
 	}
 
 	return reflect.ValueOf(destPtr).Elem().Interface(), nil
@@ -531,7 +553,7 @@ func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, id string) erro
 	if d.RemoteState != nil {
 		return nil
 	}
-	remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return d.Adapter.DoRead(ctx, id)
 	})
 	if err != nil {

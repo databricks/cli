@@ -558,17 +558,20 @@ func TestFilterClusterPolicyValuesDropsPolicyAdditionBesideAuthoredField(t *test
 	b.SetWorkpaceClient(client.WorkspaceClient)
 	client.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, "policy").
 		Return(&compute.Policy{Definition: `{"autoscale.min_workers":{"type":"fixed","value":1}}`}, nil).Once()
-	remote := &compute.AutoScale{MinWorkers: 1, MaxWorkers: 8}
 	entry := &deployplan.PlanEntry{
-		RemoteState: &dresources.ClusterRemote{PolicyId: "policy", Autoscale: remote},
-		Changes:     deployplan.Changes{"autoscale": {Action: deployplan.Update, New: &compute.AutoScale{MaxWorkers: 4}, Remote: remote}},
+		RemoteState: &dresources.ClusterRemote{PolicyId: "policy", Autoscale: &compute.AutoScale{MinWorkers: 1, MaxWorkers: 8}},
+		Changes: deployplan.Changes{
+			"autoscale.max_workers": {Action: deployplan.Update, Old: 4, New: 4, Remote: 8},
+			"autoscale.min_workers": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: 1},
+		},
 	}
 	changes, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.clusters.test": entry}})
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
 	require.Contains(t, changes, "resources.clusters.test")
-	require.Contains(t, changes["resources.clusters.test"], "autoscale")
-	assert.Equal(t, map[string]any{"max_workers": int64(8)}, changes["resources.clusters.test"]["autoscale"].Value)
+	assert.Equal(t, configsync.ResourceChanges{
+		"autoscale.max_workers": {Operation: configsync.OperationReplace, Value: int64(8)},
+	}, changes["resources.clusters.test"])
 }
 
 func TestFilterClusterPolicyValuesDropsReplacementLeftWithAuthoredValue(t *testing.T) {

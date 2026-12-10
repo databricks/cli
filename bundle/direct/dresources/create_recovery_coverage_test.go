@@ -163,7 +163,7 @@ func doCreateLikeApply(ctx context.Context, adapter *Adapter, state any) (id str
 		safe := IsRetrySafe(ctx, err)
 		repeated = repeated || safe
 		return safe
-	}, func() (string, error) {
+	}, func(ctx context.Context) (string, error) {
 		id, _, err := adapter.DoCreate(ctx, state)
 		return id, err
 	})
@@ -177,6 +177,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 	for resourceType, resource := range SupportedResources {
 		t.Run(resourceType, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 
 			// Find the create request: the first mutating request a successful DoCreate sends. DoCreate
 			// may send it more than once on its way to success (a dashboard's is repeated after

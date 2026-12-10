@@ -88,13 +88,22 @@ config
 
 For details on a field, run "databricks air run -h config.<field>".
 
-Set on every node (use in command and training code):
+Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
-  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
+                                mlflow.start_run() removes it from the environment, so read it
+                                first or use mlflow.active_run().info.run_id afterwards
   NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
   HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+
+Use the node variables to configure torchrun. It assigns each worker a global RANK
+and a LOCAL_RANK within its node. To avoid the PyTorch error
+"Default process group has not been initialized", call torch.distributed.init_process_group()
+in each participating worker before a default-group collective such as
+torch.distributed.barrier(), unless your framework has already initialized the group.
+Single-process inference that uses no distributed operations needs no process group.
 
 Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   databricks aitools install --skills-only --skills databricks-ai-runtime
@@ -119,7 +128,7 @@ config.compute
 
   GPU Pools (optional):
     accelerator_pool_id  GPU Pool to run on, by ID.
-    priority_class       Scheduling priority within the GPU Pool: NORMAL.
+    priority_class       Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE.
 
 For details on a field, run "databricks air run -h config.compute.<field>".
 
@@ -141,7 +150,7 @@ config.compute.accelerator_pool_id
 
 >>> [CLI] air run -h config.compute.priority_class
 config.compute.priority_class
-  Scheduling priority within the GPU Pool: NORMAL. Requires accelerator_pool_id.
+  Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id.
 
   Type:     string
   Required: no
@@ -150,16 +159,24 @@ config.compute.priority_class
 config.environment.dependencies
   Inline list of packages to install. Not allowed alongside unity_catalog_image.
 
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment
+
   Type:     list of strings
   Required: no
 
 >>> [CLI] air run -h config.environment.version
 config.environment.version
-  Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists.
+  Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and release notes.
+
+  Preinstalled packages (version 6; for another version, change 6 in the URL):
+    Databricks AI: https://docs.databricks.com/aws/en/documents/requirements-ai-gpu-6.txt
+    Standard:      https://docs.databricks.com/aws/en/documents/requirements-env-gpu-6.txt
 
   Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown
 
   Type:     string or int
   Required: no
@@ -190,8 +207,8 @@ config.compute.num_accelerators
     GPU_1xRTX6000 - see Docs below
 
   Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
 
   Type:     int
   Required: yes
@@ -241,8 +258,8 @@ config.compute.num_accelerators
     GPU_1xRTX6000 - see Docs below
 
   Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
 
   Type:     int
   Required: yes

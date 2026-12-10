@@ -126,8 +126,9 @@ func TestExecuteJsonFlagReadsTheTreeInput(t *testing.T) {
 		Build: func(ctx context.Context, cmd *cobra.Command) {
 			cmd.Flags().Var(&payload, "json", "")
 			cmd.RunE = func(*cobra.Command, []string) error {
-				got = payload.Raw()
-				return nil
+				var err error
+				got, err = payload.Raw()
+				return err
 			}
 		},
 	})

@@ -24,13 +24,19 @@ import (
 )
 
 // AppState is the state type for App resources. source_code_path and git_source come from
-// apps.App; config, lifecycle and thumbnail are DABs-only additions persisted in state.
+// apps.App; config, lifecycle, thumbnail and source_code_digest are DABs-only additions
+// persisted in state.
 // thumbnail is the base64-encoded image; state keeps only its hash (hashed_fields in apps.yml).
+// source_code_digest is the digest of the local files behind source_code_path as of the last
+// app deployment the bundle made, set while lifecycle.started is true or a reference to another
+// resource's field (see ResolveAppSourceCodeDigests). A change to it is what plans an update,
+// and with it a new app deployment, when only the source files changed.
 type AppState struct {
 	apps.App
-	Config    *resources.AppConfig `json:"config,omitempty"`
-	Lifecycle *StateLifecycle      `json:"lifecycle,omitempty"`
-	Thumbnail string               `json:"thumbnail,omitempty"`
+	Config           *resources.AppConfig `json:"config,omitempty"`
+	Lifecycle        *StateLifecycle      `json:"lifecycle,omitempty"`
+	Thumbnail        string               `json:"thumbnail,omitempty"`
+	SourceCodeDigest string               `json:"source_code_digest,omitempty"`
 }
 
 // AppRemote extends apps.App with the same DABs-only fields as AppState so they
@@ -69,10 +75,11 @@ func (*ResourceApp) New(client *databricks.WorkspaceClient) *ResourceApp {
 
 func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 	s := &AppState{
-		App:       input.App,
-		Config:    input.Config,
-		Lifecycle: nil,
-		Thumbnail: input.ThumbnailContent,
+		App:              input.App,
+		Config:           input.Config,
+		Lifecycle:        nil,
+		Thumbnail:        input.ThumbnailContent,
+		SourceCodeDigest: input.SourceCodeDigest,
 	}
 	if input.Lifecycle != nil && input.Lifecycle.Started != nil {
 		s.Lifecycle = &StateLifecycle{Started: input.Lifecycle.Started}
@@ -86,10 +93,11 @@ func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 // Started is derived from compute status so the planner can detect start/stop changes.
 func (*ResourceApp) RemapState(remote *AppRemote) *AppState {
 	return &AppState{
-		App:       remote.App,
-		Config:    remote.Config,
-		Lifecycle: remote.Lifecycle,
-		Thumbnail: "",
+		App:              remote.App,
+		Config:           remote.Config,
+		Lifecycle:        remote.Lifecycle,
+		Thumbnail:        "",
+		SourceCodeDigest: "",
 	}
 }
 
@@ -214,17 +222,23 @@ var UpdateMaskFields = []string{
 	"telemetry_export_destinations",
 }
 
+// appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
+var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
-func appUpdateMask(app *apps.App) string {
-	fields := UpdateMaskFields
-	if app.ComputeSize == "" {
-		fields = slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-			return f == "compute_size"
-		})
-	}
+//
+// user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
+// outside this API and naming the field with no value in the body clears them. The one
+// exception is a bundle that removed its scopes: the plan then has a change for the field,
+// and the mask is what clears it.
+func appUpdateMask(app *apps.App, entry *PlanEntry) string {
+	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
+	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
+		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+	})
 	return strings.Join(fields, ",")
 }
 
@@ -242,7 +256,7 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 		request := apps.AsyncUpdateAppRequest{
 			App:        &app,
 			AppName:    id,
-			UpdateMask: appUpdateMask(&app),
+			UpdateMask: appUpdateMask(&app, entry),
 		}
 		var updateWaiter *apps.WaitGetUpdateAppSucceeded[apps.AppUpdate]
 		settled, err := r.retryWhileComputeSettles(ctx, id, func() error {
@@ -342,8 +356,10 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 // hasAppChanges reports whether the plan entry contains any Update changes to fields that
 // belong to the App Update API. source_code_path and config (command/env) are deploy-only
 // on update and applied via manageLifecycle; lifecycle drives compute start/stop.
+// source_code_digest is not an API field: its change only asks manageLifecycle for a new
+// deployment of the changed source files.
 func hasAppChanges(entry *PlanEntry) bool {
-	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started", "thumbnail")
+	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started", "thumbnail", "source_code_digest")
 }
 
 // OverrideChangeDesc skips drift on config (command/env) while the app has no active
@@ -353,7 +369,9 @@ func hasAppChanges(entry *PlanEntry) bool {
 func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
 	if path.Prefix(1).String() == "config" {
-		if remote.ActiveDeployment == nil {
+		// remote is nil when the app was deleted out of band. The planner creates it
+		// then, so there is no drift to skip.
+		if remote != nil && remote.ActiveDeployment == nil {
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
@@ -460,7 +478,7 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 		log.Warnf(ctx, "%s", computeUpdatingRetryMessage(name))
 		settled, waitErr = r.waitForComputeToSettle(ctx, name)
 		return waitErr == nil
-	}, func() (struct{}, error) {
+	}, func(context.Context) (struct{}, error) {
 		return struct{}{}, fn()
 	})
 	if err != nil && waitErr != nil {
@@ -536,6 +554,18 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 		return nil, err
 	}
 	return remote, nil
+}
+
+// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
+// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
+// fails or is cut short, the next deploy with the same files deploys the app again.
+func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
+	if state.SourceCodeDigest == "" {
+		return state
+	}
+	s := *state
+	s.SourceCodeDigest = ""
+	return &s
 }
 
 // waitForApp waits for the app to reach the target state. The target state is either ACTIVE or STOPPED.

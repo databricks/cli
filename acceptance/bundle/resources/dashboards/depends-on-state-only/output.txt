@@ -2,6 +2,7 @@
 === Deploy the dashboard and the job
 
 >>> [CLI] bundle deploy
+Bundle "dashboard-depends-on-state-only" path: /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default/files...
 Created dashboards.dash1
 Created jobs.job1

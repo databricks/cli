@@ -4,6 +4,32 @@ trace $CLI experimental open --url jobs 123
 title "print URL for a notebook"
 trace $CLI experimental open --url notebooks 12345
 
+DIR="/Users/$CURRENT_USER_NAME/modern-workspace-urls-$UNIQUE_NAME"
+NOTEBOOK_PATH="$DIR/notebook with spaces"
+
+cleanup() {
+    MSYS_NO_PATHCONV=1 $CLI workspace delete --recursive "$DIR" >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$DIR"
+MSYS_NO_PATHCONV=1 $CLI workspace import "$NOTEBOOK_PATH" --file notebook.py --format SOURCE --language PYTHON
+NOTEBOOK_ID=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$NOTEBOOK_PATH" | jq -r .object_id)
+add_repl "$NOTEBOOK_ID" NOTEBOOK_ID
+
+title "print URL for a notebook by path"
+trace MSYS_NO_PATHCONV=1 $CLI experimental open --url notebooks "$NOTEBOOK_PATH"
+
+title "print browser URL for a notebook by path"
+trace MSYS_NO_PATHCONV=1 BROWSER=none $CLI experimental open notebooks "$NOTEBOOK_PATH"
+
+title "reject a directory as a notebook"
+musterr trace MSYS_NO_PATHCONV=1 $CLI experimental open --url notebooks "$DIR"
+
+title "report notebook lookup failures without printing a URL"
+trace MSYS_NO_PATHCONV=1 musterr $CLI experimental open --url notebooks "$DIR/missing" > LOG.missing-notebook 2>&1
+contains.py "cannot open notebook" "!/editor/notebooks/" < LOG.missing-notebook > LOG.missing-notebook-assertion
+
 title "unknown resource type"
 musterr trace $CLI experimental open --url unknown 123
 

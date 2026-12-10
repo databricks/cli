@@ -15,7 +15,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -452,7 +452,7 @@ func findMissingBindingValues(resources []manifest.Resource, values, authModes m
 // promptForBindingValue asks for a value of a binding field and stores it in values.
 func promptForBindingValue(ctx context.Context, mv missingBindingValue, values map[string]string) error {
 	var value string
-	err := huh.NewInput().
+	err := cmdio.RunHuhField(ctx, huh.NewInput().
 		Title(fmt.Sprintf("%s %s", mv.resource.Alias, mv.field)).
 		Description(fmt.Sprintf("Needed by the %s binding in databricks.yml", mv.yamlKey)).
 		Value(&value).
@@ -462,8 +462,7 @@ func promptForBindingValue(ctx context.Context, mv missingBindingValue, values m
 			}
 			return nil
 		}).
-		WithTheme(prompt.AppkitTheme()).
-		Run()
+		WithTheme(prompt.AppkitTheme()))
 	if err != nil {
 		return err
 	}
@@ -584,14 +583,13 @@ func promptForPluginsAndDeps(ctx context.Context, m *manifest.Manifest, preSelec
 		}
 
 		var selected []string
-		err := huh.NewMultiSelect[string]().
+		err := cmdio.RunHuhField(ctx, huh.NewMultiSelect[string]().
 			Title("Select features").
 			Description("space to toggle, enter to confirm").
 			Options(options...).
 			Value(&selected).
 			Height(8).
-			WithTheme(theme).
-			Run()
+			WithTheme(theme))
 		if err != nil {
 			return nil, err
 		}
@@ -652,12 +650,11 @@ func promptForPluginsAndDeps(ctx context.Context, m *manifest.Manifest, preSelec
 
 	// Step 4: Description
 	config.Description = prompt.DefaultAppDescription
-	err := huh.NewInput().
+	err := cmdio.RunHuhField(ctx, huh.NewInput().
 		Title("Description").
 		Placeholder(prompt.DefaultAppDescription).
 		Value(&config.Description).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return nil, err
 	}
@@ -681,7 +678,7 @@ func promptForPluginsAndDeps(ctx context.Context, m *manifest.Manifest, preSelec
 // asks per resource that can be accessed on behalf of the user.
 // Resources that cannot are listed as info and resolve to sp.
 // Returns a map of resource key to auth mode, or nil if nothing needs to be asked.
-func promptForAuthModes(ctx context.Context, resources []manifest.Resource, theme *huh.Theme) (map[string]string, error) {
+func promptForAuthModes(ctx context.Context, resources []manifest.Resource, theme prompt.Theme) (map[string]string, error) {
 	var capable []manifest.Resource
 	for _, r := range resources {
 		if r.Scope != "" && !r.AppOnly {
@@ -694,7 +691,7 @@ func promptForAuthModes(ctx context.Context, resources []manifest.Resource, them
 
 	const mixed = "mixed"
 	appMode := generator.AuthModeSP
-	err := huh.NewSelect[string]().
+	err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 		Title("How should the app access resources?").
 		Options(
 			huh.NewOption("Service principal", generator.AuthModeSP),
@@ -702,8 +699,7 @@ func promptForAuthModes(ctx context.Context, resources []manifest.Resource, them
 			huh.NewOption("Mixed (choose per resource)", mixed),
 		).
 		Value(&appMode).
-		WithTheme(theme).
-		Run()
+		WithTheme(theme))
 	if err != nil {
 		return nil, err
 	}
@@ -713,7 +709,7 @@ func promptForAuthModes(ctx context.Context, resources []manifest.Resource, them
 		mode := appMode
 		if appMode == mixed {
 			mode = generator.AuthModeSP
-			err := huh.NewSelect[string]().
+			err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
 				Title(fmt.Sprintf("How should the app access %s?", r.Alias)).
 				Options(
 					huh.NewOption("On behalf of user", generator.AuthModeOBO),
@@ -721,8 +717,7 @@ func promptForAuthModes(ctx context.Context, resources []manifest.Resource, them
 					huh.NewOption("Both", generator.AuthModeBoth),
 				).
 				Value(&mode).
-				WithTheme(theme).
-				Run()
+				WithTheme(theme))
 			if err != nil {
 				return nil, err
 			}
@@ -753,16 +748,15 @@ func authModeLabel(mode string) string {
 // promptForResource prompts the user for a resource value.
 // Returns a map of value keys to values. For single-field resources the key is "resource_key.field".
 // For multi-field resources, keys use "resource_key.field_name".
-func promptForResource(ctx context.Context, r manifest.Resource, theme *huh.Theme, required bool) (map[string]string, error) {
+func promptForResource(ctx context.Context, r manifest.Resource, theme prompt.Theme, required bool) (map[string]string, error) {
 	if fn, ok := prompt.GetPromptFunc(r.Type); ok {
 		if !required {
 			var configure bool
-			err := huh.NewConfirm().
+			err := cmdio.RunHuhField(ctx, huh.NewConfirm().
 				Title(fmt.Sprintf("Configure %s?", r.Alias)).
-				Description(r.Description + " (optional)").
+				Description(r.Description+" (optional)").
 				Value(&configure).
-				WithTheme(theme).
-				Run()
+				WithTheme(theme))
 			if err != nil {
 				return nil, err
 			}
@@ -795,7 +789,7 @@ func promptForResource(ctx context.Context, r manifest.Resource, theme *huh.Them
 		})
 	}
 
-	if err := input.WithTheme(theme).Run(); err != nil {
+	if err := cmdio.RunHuhField(ctx, input.WithTheme(theme)); err != nil {
 		return nil, err
 	}
 
@@ -1486,10 +1480,12 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 	if isNode {
 		if !opts.packageManagerChanged {
-			selectedManager, err = pkgmanager.Detect(srcProjectDir)
+			// Init installs with a frozen lockfile, so the template's lockfile outranks its declaration.
+			detected, err := pkgmanager.Detect(ctx, srcProjectDir, selectedManager, true)
 			if err != nil {
 				return err
 			}
+			selectedManager = detected.Manager
 		}
 		// Apply version-based package manager constraints: pnpm is only supported
 		// from a specific AppKit version onwards. If the resolved version is below the
@@ -1542,8 +1538,8 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}()
 
 	// Start install in the background so it runs while the user answers prompts.
-	// This is a Node.js-only optimisation — non-Node templates skip this.
-	// Honour --skip-install by not kicking off the background install at all.
+	// This is a Node.js-only optimization — non-Node templates skip this.
+	// Honor --skip-install by not kicking off the background install at all.
 	if isNode && !opts.skipInstall {
 		projectStarted = true
 		installCh = startBackgroundInstall(installCtx, srcProjectDir, destDir, opts.name, selectedManager)
@@ -1661,7 +1657,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 
 	// Warn when --features adds plugins that the pre-rendered template
-	// cannot inject (its server.ts and app.yaml are already finalised).
+	// cannot inject (its server.ts and app.yaml are already finalized).
 	if skipPluginSelection && opts.pluginsChanged {
 		mandatoryNames := m.GetMandatoryPluginNames()
 		mandatory := make(map[string]bool, len(mandatoryNames))

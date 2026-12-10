@@ -3,16 +3,22 @@ package aircmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sync"
+	"time"
+	"unicode/utf16"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
-// This file holds what `air models register` and `air serve` share: their JSON error
-// codes and how they report a wait they stopped.
+// This file holds what `air models register` and `air serve` share: their JSON
+// error codes, how they report a wait they stopped, and the names and numbers
+// both files take.
 
 // Errors a model command wraps when it stops waiting, as "air models register was
 // interrupted". The server keeps working, and the error says how to continue.
@@ -66,6 +72,12 @@ func stoppedWaiting(ctx context.Context, err error) error {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return errTimedOut
 	}
+	// The context is marked done by a timer that can fire after its deadline. A
+	// request sent in between fails in the SDK's rate limiter, which checks the
+	// deadline itself, while ctx.Err() is still nil.
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return errTimedOut
+	}
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
 		return errTimedOut
 	}
@@ -102,5 +114,90 @@ func modelErrorCode(err error) (code string, retryable bool) {
 	return codeInternalError, true
 }
 
+// serveCommandPath is the command air models register's output points to for serving
+// a version, and whose -h documents serveConfig.
+const serveCommandPath = "databricks air serve"
+
+// Flags the model commands share.
+const (
+	ucModelFlag      = "uc-model"
+	endpointNameFlag = "endpoint-name"
+	modelVersionFlag = "model-version"
+	modelSourceFlag  = "model-source"
+)
+
+// changedFlags reports which of names were passed on the command line.
+func changedFlags(cmd *cobra.Command, names ...string) map[string]bool {
+	changed := map[string]bool{}
+	for _, name := range names {
+		changed[name] = cmd.Flags().Changed(name)
+	}
+	return changed
+}
+
+// renderModelError renders a model command's failure, if any, with its JSON error
+// code and whether retrying can help.
+func renderModelError(cmd *cobra.Command, err error) error {
+	if err == nil {
+		return nil
+	}
+	code, retryable := modelErrorCode(err)
+	kind := "PERMANENT"
+	if retryable {
+		kind = "TRANSIENT"
+	}
+	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
+}
+
+// registeredModelRe matches <catalog>.<schema>.<model> with the characters the
+// server accepts in each part.
+var registeredModelRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("^[^\\s./`]+\\.[^\\s./`]+\\.[^\\s./`]+$") })
+
 // modelVersionRe matches a Unity Catalog model version number.
 var modelVersionRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[1-9][0-9]*$`) })
+
+// Audio tasks: their requests are multipart uploads of a recording, sent to the
+// endpoint's audio route rather than to invocations.
+const (
+	taskAudioTranscriptions = "llm/v1/audio/transcriptions"
+	taskAudioTranslations   = "llm/v1/audio/translations"
+)
+
+// endpointNameRe matches a serving endpoint name: letters, digits, '-' and '_'.
+// The name is part of the API's URL paths, so nothing else may reach a request.
+var endpointNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
+
+// validateUCModelName checks a Unity Catalog model name from source, the YAML field
+// or a flag.
+func validateUCModelName(name, source string) error {
+	if !registeredModelRe().MatchString(name) {
+		return fmt.Errorf("%s must be a Unity Catalog model name as <catalog>.<schema>.<model>, got %q", source, name)
+	}
+	return nil
+}
+
+// serverLength is the length of s as the server's limits count it, in UTF-16
+// code units.
+func serverLength(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+// wholeNumber is a count in the YAML. The decoder would truncate 0.5 into an int,
+// which makes half a replica a scale to zero, so only integers are taken.
+type wholeNumber int
+
+func (n *wholeNumber) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" {
+		return fmt.Errorf("line %d: %q is not a whole number", node.Line, node.Value)
+	}
+	var v int
+	if err := node.Decode(&v); err != nil {
+		return err
+	}
+	*n = wholeNumber(v)
+	return nil
+}

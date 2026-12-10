@@ -83,7 +83,8 @@ type updateFlags struct {
 	// agents that have, or could get, the plugin, and refuses a downgrade
 	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
 	// recorded plugins are not updated: the run has to fit installTimeout,
-	// and one plugin update alone can take longer.
+	// and one plugin update alone can take longer. The login question says
+	// so, and points to `databricks aitools update` (see consentCard).
 	keepModified bool
 }
 
@@ -173,7 +174,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		}
 
 		if f.check && refErr == nil && state != nil && len(state.Plugins) > 0 {
-			printPluginCheckResults(ctx, state, installer.DisplaySkillsVersion(ref))
+			printPluginCheckResults(ctx, scope, state, installer.DisplaySkillsVersion(ref))
 			updatedAnything = true
 		}
 
@@ -299,7 +300,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				updatedAnything = true
 			}
 			// A check that could not fetch the manifest has nothing to report.
-			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0) {
+			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0 || len(result.SkippedHandPlaced) > 0) {
 				text := installer.FormatUpdateResult(result, f.check)
 				if text != "No changes." || len(migrationCandidates) == 0 {
 					cmdio.LogString(ctx, text)
@@ -399,20 +400,66 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 	return true, nil
 }
 
-func printPluginCheckResults(ctx context.Context, state *installer.InstallState, latest string) {
+// printPluginCheckResults prints each recorded plugin's version and how it
+// compares with the latest skills release. For an agent with a manifest
+// reader, the version is the one the agent's own manifest records for scope
+// (see manifestPluginVersion). A shared marketplace we do not own decides which
+// version the agent installs, and 'aitools update' cannot get past it, so a
+// version other than latest from it is not reported as an update.
+func printPluginCheckResults(ctx context.Context, scope string, state *installer.InstallState, latest string) {
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
-		status := "up to date"
-		switch {
-		case rec.Version == "":
-			status = "update may be available"
-		case latest == "":
-			status = "latest release unknown"
-		case rec.Version != latest:
-			status = "update available"
+		if a := agents.ByName(name); a != nil && a.HasPluginManifestReader() {
+			cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", a.DisplayName, manifestPluginCheckResult(ctx, a, scope, rec, latest)))
+			continue
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), status))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
 	}
+}
+
+// pluginUpdateStatus is how a plugin version compares with the latest skills
+// release, for a marketplace that 'aitools update' can move to it.
+func pluginUpdateStatus(version, latest string) string {
+	switch {
+	case version == "":
+		return "update may be available"
+	case latest == "":
+		return "latest release unknown"
+	case version != latest:
+		return "update available"
+	}
+	return "up to date"
+}
+
+// manifestPluginCheckResult is the check result for a plugin of an agent with a
+// manifest reader: the version the agent's manifest records and its status
+// against the latest skills release. The status says the marketplace decides
+// the version only for the agent's shared marketplace (see
+// agents.PluginSpec.Shared), which 'aitools update' cannot move; a record from
+// our own marketplace gets the status of any other plugin.
+func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord, latest string) string {
+	version, found, err := manifestPluginVersion(ctx, a, scope, rec)
+	switch {
+	case err != nil:
+		log.Debugf(ctx, "could not read the %s plugin manifest: %v", a.DisplayName, err)
+		version = ""
+	case !found:
+		return notInAgentText(a)
+	}
+	marketplace := installer.RecordedMarketplace(a, rec)
+	if !a.Plugin.Shared || marketplace != a.Plugin.Marketplace {
+		return fmt.Sprintf("%s (%s)", versionToken(version), pluginUpdateStatus(version, latest))
+	}
+	var status string
+	switch {
+	case latest == "":
+		status = "latest release unknown"
+	case version != "" && version == latest:
+		status = "up to date"
+	default:
+		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), marketplace, a.DisplayName)
+	}
+	return fmt.Sprintf("%s (%s)", versionToken(version), status)
 }
 
 // projectUpdateAgents returns the agents a project-scope update reconciles skill

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -353,8 +355,8 @@ func validateSecretRefs(secrets map[string]string) error {
 // environmentConfig is the `environment` block: dependencies and runtime image
 // settings.
 type environmentConfig struct {
-	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image."`
-	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
+	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
+	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and release notes.\n\n  Preinstalled packages (version 6; for another version, change 6 in the URL):\n    Databricks AI: https://docs.databricks.com/aws/en/documents/requirements-ai-gpu-6.txt\n    Standard:      https://docs.databricks.com/aws/en/documents/requirements-env-gpu-6.txt" docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
 
@@ -401,7 +403,7 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#reference). A direct file reference is not supported")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See: databricks air run -h config.environment.dependencies")
 	}
 	d.set = true
 	return node.Decode(&d.list)
@@ -609,13 +611,16 @@ func (p *permission) validate() error {
 // or bare `compute`).
 const configHelpRoot = "config"
 
+// runCommandPath is the command whose -h documents runConfig.
+const runCommandPath = "databricks air run"
+
 // writeConfigFieldHelp resolves a dotted config path and writes its docs.
 func writeConfigFieldHelp(w io.Writer, path string) error {
 	field, err := resolveConfigField(path)
 	if err != nil {
 		return err
 	}
-	renderConfigField(w, field, nil, true)
+	renderConfigField(w, runCommandPath, field, nil, true)
 	return nil
 }
 
@@ -676,8 +681,46 @@ func configSchema() configField {
 // resolveConfigField resolves a dotted YAML path against the run config schema.
 // The leading "config." is optional; an empty path describes the whole schema.
 func resolveConfigField(path string) (configField, error) {
+	return resolveSchemaField(configSchema(), path)
+}
+
+// schemaHelp is the help of a command whose YAML schema documents a field given as
+// a positional argument to -h, as in `-h config.compute`. cobra passes -h's
+// positional args to the help func before Args/required-flag validation, so a
+// field is documented without needing -f. agentSkill adds the agent skill note to
+// `air run -h config`, and computeOptions, when set, loads the workspace's compute
+// options a field's help lists. The help ends with the skill hint, as a command's
+// own help does.
+func schemaHelp(schema func() configField, commandPath string, agentSkill bool, computeOptions func(c *cobra.Command, args []string, field configField) []computeOption) func(*cobra.Command, []string) {
+	return func(c *cobra.Command, args []string) {
+		fields := c.Flags().Args()
+		if len(fields) == 0 {
+			// Parent() is nil for a detached command (unit tests).
+			if parent := c.Parent(); parent != nil {
+				parent.HelpFunc()(c, args)
+				return
+			}
+			_ = c.Usage()
+			return
+		}
+		field, err := resolveSchemaField(schema(), fields[0])
+		if err != nil {
+			c.PrintErrln("Error:", err)
+			return
+		}
+		var options []computeOption
+		if computeOptions != nil {
+			options = computeOptions(c, args, field)
+		}
+		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
+		root.WriteSkillsHint(c)
+	}
+}
+
+// resolveSchemaField resolves a dotted YAML path against a config schema rooted
+// at root, as resolveConfigField does for the run config.
+func resolveSchemaField(root configField, path string) (configField, error) {
 	trimmed := strings.TrimPrefix(strings.TrimPrefix(path, configHelpRoot), ".")
-	root := configSchema()
 	if trimmed == "" {
 		return root, nil
 	}
@@ -835,11 +878,11 @@ func describeStruct(t reflect.Type, prefix string) []configField {
 
 // configTypeName renders a field's YAML-facing type.
 func configTypeName(t reflect.Type) string {
-	if name, ok := configTypeNames[t]; ok {
-		return name
-	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	if name, ok := configTypeNames[t]; ok {
+		return name
 	}
 	switch t.Kind() {
 	case reflect.String:
@@ -865,11 +908,11 @@ func configTypeName(t reflect.Type) string {
 // type a field decodes into, or nil if it is not a struct. The polymorphic unions
 // are excluded: they are structs, but their YAML shape is scalar or list.
 func underlyingConfigStruct(t reflect.Type) reflect.Type {
-	if _, ok := configTypeNames[t]; ok {
-		return nil
-	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
 		t = t.Elem()
+	}
+	if _, ok := configTypeNames[t]; ok {
+		return nil
 	}
 	if t.Kind() == reflect.Struct {
 		return t
@@ -883,7 +926,9 @@ func fieldUsesComputeOptions(path string) bool {
 
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
-func renderConfigField(w io.Writer, f configField, computeOptions []computeOption, agentSkill bool) {
+// command is the command whose -h documents the schema; agentSkill adds the agent
+// skill note to `air run -h config`.
+func renderConfigField(w io.Writer, command string, f configField, computeOptions []computeOption, agentSkill bool) {
 	fmt.Fprintf(w, "%s\n", f.path)
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
@@ -911,9 +956,13 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	}
 
 	if showDocs && f.docs != "" {
+		page, fragment, hasFragment := strings.Cut(f.docs, "#")
+		if hasFragment {
+			fragment = "#" + fragment
+		}
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
-			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
+			fmt.Fprintf(w, "    %-6s %s%s%s%s\n", d.cloud+":", d.base, page, d.markdownSuffix, fragment)
 		}
 	}
 
@@ -944,8 +993,9 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 			fmt.Fprintf(w, "    %-*s  %s\n", width, configLeafName(c.path), configFieldSummary(c))
 		}
 	}
-	fmt.Fprintf(w, "\nFor details on a field, run \"databricks air run -h %s.<field>\".\n", f.path)
-	if f.path == configHelpRoot {
+	fmt.Fprintf(w, "\nFor details on a field, run \"%s -h %s.<field>\".\n", command, f.path)
+	// The runtime and skill notes are about run YAML, so only `air run -h config` shows them.
+	if f.path == configHelpRoot && command == runCommandPath {
 		fmt.Fprint(w, runtimeEnvHelp)
 		if agentSkill {
 			fmt.Fprint(w, agentSkillHelp)
@@ -961,13 +1011,22 @@ const skillInstallCommand = "databricks aitools install --skills-only --skills d
 // variables (MLFLOW_RUN_ID especially, since the runtime has already created the
 // MLflow run), and the YAML schema is where people and agents look for them.
 const runtimeEnvHelp = `
-Set on every node (use in command and training code):
+Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
-  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
+                                mlflow.start_run() removes it from the environment, so read it
+                                first or use mlflow.active_run().info.run_id afterwards
   NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
   HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+
+Use the node variables to configure torchrun. It assigns each worker a global RANK
+and a LOCAL_RANK within its node. To avoid the PyTorch error
+"Default process group has not been initialized", call torch.distributed.init_process_group()
+in each participating worker before a default-group collective such as
+torch.distributed.barrier(), unless your framework has already initialized the group.
+Single-process inference that uses no distributed operations needs no process group.
 `
 
 // agentSkillHelp closes `-h config`: users look up the schema while writing
@@ -979,11 +1038,11 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
 `
 
-// configDocsBases are the per-cloud docs roots; AI Runtime pages share their
-// path below these. GCP has no separate AI Runtime docs, so AWS covers it.
-var configDocsBases = []struct{ cloud, base string }{
-	{"AWS", "https://docs.databricks.com/aws/en"},
-	{"Azure", "https://learn.microsoft.com/azure/databricks"},
+// configDocsBases are the per-cloud docs roots and Markdown selectors. GCP has
+// no separate AI Runtime docs, so AWS covers it.
+var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
+	{"AWS", "https://docs.databricks.com/aws/en", ".md"},
+	{"Azure", "https://learn.microsoft.com/azure/databricks", "?accept=text/markdown"},
 }
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.

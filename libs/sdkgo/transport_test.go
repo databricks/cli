@@ -10,10 +10,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
@@ -25,16 +28,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const createPath = "/api/2.0/dbfs/create"
+const (
+	createPath   = "/api/2.0/dbfs/create"
+	downloadPath = "/api/2.0/fs/files" + downloadFile
+	downloadFile = "/Volumes/c/s/v/f"
+)
 
-// recordedRequest is a request the test server received at createPath.
+// recordedRequest is a request the test server received at createPath or downloadPath.
 type recordedRequest struct {
 	header http.Header
 	body   []byte
 }
 
-// testServer answers the n-th request at createPath with the n-th of its handlers, and every
-// later one with the last handler.
+// testServer answers the n-th request at createPath or downloadPath with the n-th of its
+// handlers, and every later one with the last handler.
 type testServer struct {
 	*httptest.Server
 
@@ -52,7 +59,7 @@ func newTestServer(t *testing.T) *testServer {
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case createPath:
+	case createPath, downloadPath:
 	case "/.well-known/databricks-config":
 		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
@@ -132,6 +139,28 @@ func createModular(ctx context.Context, c *files.Client) error {
 	return err
 }
 
+// createHandle returns the handle in the response to a create.
+func createHandle(ctx context.Context, c *files.Client) (string, error) {
+	path, overwrite := "/a", true
+	resp, err := c.Create(ctx, files.CreateRequest{Path: &path, Overwrite: &overwrite})
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(*resp.Handle, 10), nil
+}
+
+// downloadContents returns the contents of downloadFile.
+func downloadContents(ctx context.Context, c *files.Client) (string, error) {
+	path := downloadFile
+	resp, err := c.DownloadFile(ctx, files.DownloadFileRequest{FilePath: &path})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Contents.Close()
+	contents, err := io.ReadAll(resp.Contents)
+	return string(contents), err
+}
+
 // segmentsWithoutSDK returns the segments of userAgent other than those that name an SDK.
 func segmentsWithoutSDK(userAgent string) []string {
 	var segments []string
@@ -190,8 +219,10 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		// retryTimeoutSeconds is the classic retry window.
 		retryTimeoutSeconds int
 		handlers            []http.HandlerFunc
-		wantAttempts        int
-		wantStatus          int
+		// resetsConnection reports whether handlers reset the connection.
+		resetsConnection bool
+		wantAttempts     int
+		wantStatus       int
 	}{
 		{
 			name:         "429 with Retry-After",
@@ -204,9 +235,10 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts: 2,
 		},
 		{
-			name:         "connection reset",
-			handlers:     []http.HandlerFunc{resetConnection, created},
-			wantAttempts: 2,
+			name:             "connection reset",
+			handlers:         []http.HandlerFunc{resetConnection, created},
+			resetsConnection: true,
+			wantAttempts:     2,
 		},
 		{
 			// The first retry waits at least 1s, past the end of a 1s retry window.
@@ -230,7 +262,7 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			assert.Len(t, modular, len(classic))
 			// Go on Windows reports a reset as "forcibly closed", which the classic client
 			// doesn't retry.
-			if tc.name != "connection reset" || runtime.GOOS != "windows" {
+			if !tc.resetsConnection || runtime.GOOS != "windows" {
 				assert.Len(t, classic, tc.wantAttempts)
 			}
 			assert.Equal(t, classicErr == nil, modularErr == nil)
@@ -334,6 +366,53 @@ func TestOptionsSendBodyOfGet(t *testing.T) {
 	assert.Equal(t, "Bearer test-token", requests[0].header.Get("Authorization"))
 }
 
+func TestOptionsReturnResponseBody(t *testing.T) {
+	testCases := []struct {
+		name    string
+		handler http.HandlerFunc
+		call    func(context.Context, *files.Client) (string, error)
+		// wantAccept is the Accept header of the request. The classic client reads a response
+		// in full when the request asks for JSON, and streams a response that isn't JSON to a
+		// request that doesn't.
+		wantAccept string
+		want       string
+	}{
+		{
+			name:       "JSON response",
+			handler:    created,
+			call:       createHandle,
+			wantAccept: "application/json",
+			want:       "7",
+		},
+		{
+			name: "streamed download",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("file contents"))
+			},
+			call:       downloadContents,
+			wantAccept: "application/octet-stream",
+			want:       "file contents",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			_, c := clients(t, server, &databricks.Config{})
+
+			var got string
+			var err error
+			requests := server.record(func() { got, err = tc.call(t.Context(), c) }, tc.handler)
+
+			require.NoError(t, err)
+			require.Len(t, requests, 1)
+			assert.Equal(t, tc.wantAccept, requests[0].header.Get("Accept"))
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 // deadlineTransport records whether the context of each request at createPath has a deadline.
 type deadlineTransport struct {
 	mu        sync.Mutex
@@ -396,4 +475,61 @@ func TestOptionsTimeOutOtherHosts(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false })})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	// Bounds the test if the header timeout is missing.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL+"/presigned", nil)
+	require.NoError(t, err)
+	resp, err := httpClient.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+func TestOptionsSendJSONBodyWithSortedKeys(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	requests := server.record(func() {
+		body := `{"path":"/a","overwrite":true,"handle":18000000000000000123,` +
+			`"meta":{"z":1.5,"a":"<b>"}}`
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			server.URL+createPath, strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}, created)
+	require.Len(t, requests, 1)
+	want := `{"handle":18000000000000000123,"meta":{"a":"\u003cb\u003e","z":1.5},` +
+		`"overwrite":true,"path":"/a"}`
+	assert.Equal(t, want, string(requests[0].body))
+
+	classic := server.record(func() {
+		require.NoError(t, createClassic(t.Context(), w))
+	}, created)
+	modular := server.record(func() {
+		require.NoError(t, createModular(t.Context(), c))
+	}, created)
+	require.Len(t, classic, 1)
+	require.Len(t, modular, 1)
+	assert.Equal(t, string(classic[0].body), string(modular[0].body))
 }
