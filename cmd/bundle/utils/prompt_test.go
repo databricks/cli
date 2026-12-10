@@ -36,7 +36,7 @@ func TestPromptResourceSelectsEachOfSameNamedJobs(t *testing.T) {
 		tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 			return PromptResource(ctx, b, "Pick one", extra)
 		})
-		tm.WaitFor("Script: my_script")
+		tm.WaitForScreen("Script: my_script")
 		for range i {
 			tm.Type(termemu.KeyDown)
 		}
@@ -52,7 +52,7 @@ func TestPromptResourceDisambiguatesOnlyCollidingTitles(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return PromptResource(ctx, b, "Pick one", nil)
 	})
-	tm.WaitFor("Job: zzz")
+	tm.WaitForScreen("Job: zzz")
 	screen := tm.Snapshot().Text()
 	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
@@ -72,7 +72,7 @@ func TestPromptResourceSearchFindsSameNamedJobByKey(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return PromptResource(ctx, b, "Pick one", nil)
 	})
-	tm.WaitFor("Job: zzz")
+	tm.WaitForScreen("Job: zzz")
 	tm.Type("job_b")
 	tm.Type(termemu.KeyEnter)
 	got, err := tm.Result()

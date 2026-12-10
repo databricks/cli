@@ -147,7 +147,7 @@ func TestProfileHostCompatibleViaCobra(t *testing.T) {
 
 func TestPromptForHostRejectsEmptyHost(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, promptForHost)
-	tm.WaitFor("Databricks host")
+	tm.WaitForScreen("Databricks host")
 	tm.Type(termemu.KeyEnter)
 	tm.Golden("01-empty")
 	tm.Type("  " + termemu.KeyEnter)
@@ -160,7 +160,7 @@ func TestPromptForHostRejectsEmptyHost(t *testing.T) {
 
 func TestPromptForHostRejectsHostEmptyAfterNormalization(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, promptForHost)
-	tm.WaitFor("Databricks host")
+	tm.WaitForScreen("Databricks host")
 	tm.Type("?o=123" + termemu.KeyEnter)
 	tm.Golden("01-query-params")
 	tm.Type(strings.Repeat(termemu.KeyBackspace, len("?o=123")) + "https://workspace.test/?o=123" + termemu.KeyEnter)

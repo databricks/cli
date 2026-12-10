@@ -30,7 +30,7 @@ func TestPromptRunArgumentSameNameJobs(t *testing.T) {
 			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return promptRunArgument(ctx, b)
 			})
-			tm.WaitFor("Script: my_script")
+			tm.WaitForScreen("Script: my_script")
 			screen := tm.Snapshot().Text()
 			tm.Type(termemu.KeyCtrlC)
 			_, err := tm.Result()

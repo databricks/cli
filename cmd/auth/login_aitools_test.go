@@ -80,9 +80,9 @@ func TestLoginAsksAboutAIToolsAfterSavingTheProfile(t *testing.T) {
 	calls := stubAskAtLogin(t)
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
-	tm.WaitFor("Databricks profile name")
+	tm.WaitForScreen("Databricks profile name")
 	tm.Type("newprof" + termemu.KeyEnter)
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -116,11 +116,11 @@ func TestLoginAsksAboutAIToolsAfterTheDiscoveryLogin(t *testing.T) {
 		cmd.SetErr(io.Discard)
 		return struct{}{}, cmd.Execute()
 	})
-	tm.WaitFor(profilePickerCreateNewLabel)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
 	tm.Type(termemu.KeyEnter)
-	tm.WaitFor("Databricks profile name")
+	tm.WaitForScreen("Databricks profile name")
 	tm.Type("newprof" + termemu.KeyEnter)
-	output := tm.WaitFor("opening this link in your browser:")
+	output := tm.WaitForRaw("opening this link in your browser:")
 	completeDiscoveryLogin(t, tm, output, server.URL+"/oidc")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -138,7 +138,7 @@ func completeDiscoveryLogin(t *testing.T, tm *cmdiotest.Program[struct{}], outpu
 		_, after, _ := strings.Cut(output, "opening this link in your browser:")
 		loginURL = link.FindString(after)
 		if loginURL == "" {
-			output = tm.WaitFor("destination_url")
+			output = tm.WaitForRaw("destination_url")
 		}
 	}
 	u, err := url.Parse(loginURL)
@@ -203,14 +203,14 @@ func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 				return struct{}{}, runDeviceCodeLogin(ctx, tc.args...)
 			})
 			if tc.picks {
-				tm.WaitFor("Select a profile")
+				tm.WaitForScreen("Select a profile")
 				tm.Type(termemu.KeyEnter)
 			}
 			if tc.promptsForName {
-				tm.WaitFor("Databricks profile name")
+				tm.WaitForScreen("Databricks profile name")
 				tm.Type("newprof" + termemu.KeyEnter)
 			}
-			tm.WaitFor("Confirmation code")
+			tm.WaitForScreen("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
 			_, err := tm.Result()
 			require.NoError(t, err)
@@ -257,9 +257,9 @@ func TestLoginWithoutAskAtLogin(t *testing.T) {
 	autoinstall.AskAtLogin = nil
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
-	tm.WaitFor("Databricks profile name")
+	tm.WaitForScreen("Databricks profile name")
 	tm.Type("newprof" + termemu.KeyEnter)
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -294,9 +294,9 @@ func TestLoginSavesAProfileTheUploadAuthenticatesWith(t *testing.T) {
 				host = server.URL + "?a=spog-acct-123"
 			}
 			tm := startDeviceCodeLogin(t, "", append([]string{"--host", host}, tc.args...)...)
-			tm.WaitFor("Databricks profile name")
+			tm.WaitForScreen("Databricks profile name")
 			tm.Type("newprof" + termemu.KeyEnter)
-			tm.WaitFor("Confirmation code")
+			tm.WaitForScreen("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
 			_, err := tm.Result()
 			require.NoError(t, err)

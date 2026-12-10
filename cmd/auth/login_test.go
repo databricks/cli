@@ -1940,7 +1940,7 @@ func TestLoginProfileNamePromptSuggestsNameFromHost(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tm := startLogin(t, "", "--host", tt.host)
-			tm.WaitFor("Databricks profile name " + tt.want)
+			tm.WaitForScreen("Databricks profile name " + tt.want)
 			tm.Type(termemu.KeyCtrlC)
 			_, err := tm.Result()
 			assert.EqualError(t, err, "^C")
@@ -1952,7 +1952,7 @@ func TestPromptForProfileRejectsTakenName(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"DEFAULT", "taken"})
 	})
-	screen := tm.WaitFor("Databricks profile name")
+	screen := tm.WaitForRaw("Databricks profile name")
 	assert.NotContains(t, screen, "[DEFAULT]")
 	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> profile name is required")
@@ -1974,7 +1974,7 @@ func TestPromptForProfileSuggestsFreeDefault(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"taken"})
 	})
-	tm.WaitFor("Databricks profile name [DEFAULT]")
+	tm.WaitForScreen("Databricks profile name [DEFAULT]")
 	tm.Type(termemu.KeyEnter)
 	name, err := tm.Result()
 	require.NoError(t, err)
@@ -1985,7 +1985,7 @@ func TestPromptForProfileTrimsPastedName(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"DEFAULT", "taken"})
 	})
-	tm.WaitFor("Databricks profile name")
+	tm.WaitForScreen("Databricks profile name")
 	// A bracketed paste arrives as a single input event, so the trailing
 	// newline lands in the buffer instead of submitting the prompt.
 	tm.Type("\x1b[200~taken\n\x1b[201~" + termemu.KeyEnter)
@@ -2002,7 +2002,7 @@ func TestPromptForProfileRejectsMultilinePaste(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", nil)
 	})
-	tm.WaitFor("Databricks profile name [DEFAULT]")
+	tm.WaitForScreen("Databricks profile name [DEFAULT]")
 	tm.Type("\x1b[200~foo\nbar\x1b[201~" + termemu.KeyEnter)
 	tm.WaitForScreen(`>> profile name "foo\nbar" must not contain line breaks`)
 	tm.Type(strings.Repeat(termemu.KeyBackspace, len("foo\nbar")) + "[foo]" + termemu.KeyEnter)
@@ -2019,9 +2019,9 @@ func TestLoginCreateNewProfileRejectsTakenName(t *testing.T) {
 	tm := startLogin(t, `[DEFAULT]
 host = https://default.cloud.databricks.test
 `)
-	tm.WaitFor(profilePickerCreateNewLabel)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
 	tm.Type(termemu.KeyDown + termemu.KeyEnter)
-	screen := tm.WaitFor("Databricks profile name")
+	screen := tm.WaitForRaw("Databricks profile name")
 	assert.NotContains(t, screen, "[DEFAULT]")
 	tm.Type("DEFAULT" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile DEFAULT already exists")
