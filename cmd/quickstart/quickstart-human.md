@@ -61,7 +61,7 @@ databricks apps run-local     # develop locally (or dev-remote)
 - **Explore your data** — browse catalogs, schemas, and tables, or query them from the workspace UI.
 - **More to build** — Lakeflow Jobs (orchestration), Lakeflow Pipelines (ETL), AI/BI Dashboards, and Model Serving.
 <!--aitools-->
-- **Want a coding agent?** Try Genie Code CLI, a local coding agent specialized for data and AI work. Use it to edit local files, build resources like apps and pipelines, and answer natural language questions about your data. Install it with `<genie-install-command>`, then run `genie` in your project folder.
+- **Want a coding agent?** Try Genie Code CLI, a local coding agent specialized for data and AI work, with access to your business context. Use it to edit local files, build resources like apps and pipelines, and answer natural language questions about your data. Install it with `<genie-install-command>`, then run `genie` in your project folder.
 - **Using an AI coding assistant?** Install the Databricks skills so it knows these patterns: `databricks aitools install`.
 <!--end-->
 

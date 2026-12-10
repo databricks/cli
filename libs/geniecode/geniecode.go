@@ -24,7 +24,7 @@ const (
 	DocsURL = "https://docs.databricks.com/aws/en/genie-code/genie-code-cli"
 
 	// Pitch is the one-sentence description shared with the workspace UI.
-	Pitch = "Try Genie Code CLI, a local coding agent specialized for data and AI work. Use it to edit local files, build resources like apps and pipelines, and answer natural language questions about your data."
+	Pitch = "Try Genie Code CLI, a local coding agent specialized for data and AI work, with access to your business context. Use it to edit local files, build resources like apps and pipelines, and answer natural language questions about your data."
 )
 
 // InstallCommand returns the install command for the OS the CLI runs on.

@@ -19,9 +19,10 @@ import (
 )
 
 var genieCodeTip = `
-Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
-Use it to edit local files, build resources like apps and pipelines, and answer
-natural language questions about your data.
+Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work,
+with access to your business context. Use it to edit local files, build
+resources like apps and pipelines, and answer natural language questions about
+your data.
 Install Genie Code CLI with the command for your operating system.
 macOS or Linux: ` + geniecode.InstallCommandUnix + `
 Windows: ` + geniecode.InstallCommandWindows + `
