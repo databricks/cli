@@ -31,27 +31,42 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "has a message",
-			err:  sdkgoapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 403,
+				Body:       []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`),
+			}),
 			want: "no access",
 		},
 		{
 			name: "empty message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR"}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 500,
+				Body:       []byte(`{"error_code": "INTERNAL_ERROR"}`),
+			}),
 			want: "API request failed with 500 Internal Server Error (INTERNAL_ERROR)",
 		},
 		{
 			name: "legacy integer error code",
-			err:  sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 400,
+				Body:       []byte(`{"error_code": 400}`),
+			}),
 			want: "API request failed with 400 Bad Request (400)",
 		},
 		{
 			name: "no error code",
-			err:  sdkgoapierr.FromHTTPError(499, nil, []byte(`{}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 499,
+				Body:       []byte(`{}`),
+			}),
 			want: "API request failed with 499",
 		},
 		{
 			name: "whitespace message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 500,
+				Body:       []byte(`{"message": "\n"}`),
+			}),
 			want: "API request failed with 500 Internal Server Error",
 		},
 		{
@@ -61,13 +76,16 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "body isn't JSON",
-			err:  sdkgoapierr.FromHTTPError(502, nil, []byte(`<html></html>`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: 502,
+				Body:       []byte(`<html></html>`),
+			}),
 			want: "API request failed with 502 Bad Gateway",
 		},
 		{
 			name: "wrapped with own text",
-			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTPError(500, nil, nil)),
-			want: "creating thing: " + sdkgoapierr.FromHTTPError(500, nil, nil).Error(),
+			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500})),
+			want: "creating thing: " + sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500}).Error(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -113,25 +131,37 @@ func TestNewCommandFormatsModularErrors(t *testing.T) {
 		{
 			name: "modular 400 with message",
 			sdk:  "modular",
-			err:  sdkgoapierr.FromHTTPError(http.StatusBadRequest, nil, []byte(`{"message": "Invalid policy."}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusBadRequest,
+				Body:       []byte(`{"message": "Invalid policy."}`),
+			}),
 			want: "Invalid policy.",
 		},
 		{
 			name: "modular 401 with message",
 			sdk:  "modular",
-			err:  sdkgoapierr.FromHTTPError(http.StatusUnauthorized, nil, []byte(`{"message": "Invalid token."}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusUnauthorized,
+				Body:       []byte(`{"message": "Invalid token."}`),
+			}),
 			want: "Invalid token.\n" + unauthGuidance,
 		},
 		{
 			name: "modular 403 without message",
 			sdk:  "modular",
-			err:  sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"error_code": "PERMISSION_DENIED"}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusForbidden,
+				Body:       []byte(`{"error_code": "PERMISSION_DENIED"}`),
+			}),
 			want: "API request failed with 403 Forbidden (PERMISSION_DENIED)\n" + forbidGuidance,
 		},
 		{
 			name: "modular wrapped 403 keeps wrapper text and adds guidance",
 			sdk:  "modular",
-			err:  fmt.Errorf("loading names: %w", sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"message": "Denied."}`))),
+			err: fmt.Errorf("loading names: %w", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusForbidden,
+				Body:       []byte(`{"message": "Denied."}`),
+			})),
 			want: "loading names: databricks-api error: Denied.\n" + forbidGuidance,
 		},
 		{
@@ -156,7 +186,10 @@ func TestNewCommandFormatsModularErrors(t *testing.T) {
 		{
 			name: "legacy command does not rewrite sdk-go error",
 			sdk:  "legacy",
-			err:  sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"message": "Denied."}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusForbidden,
+				Body:       []byte(`{"message": "Denied."}`),
+			}),
 			want: "databricks-api error: Denied.",
 		},
 	} {

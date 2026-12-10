@@ -85,9 +85,11 @@ var EnumFields = map[string][]string{
 
 	"resources.external_locations.*.encryption_details.sse_encryption_details.algorithm": {"AWS_SSE_KMS", "AWS_SSE_S3"},
 
-	"resources.features.*.function.function_type":                                {"APPROX_COUNT_DISTINCT", "APPROX_PERCENTILE", "AVG", "COUNT", "FIRST", "FUNCTION_TYPE_UNSPECIFIED", "LAST", "MAX", "MIN", "STDDEV_POP", "STDDEV_SAMP", "SUM", "VAR_POP", "VAR_SAMP"},
-	"resources.features.*.source.request_source.flat_schema.fields[*].data_type": {"BINARY", "BOOLEAN", "DATE", "DECIMAL", "DOUBLE", "FLOAT", "INTEGER", "LONG", "SHORT", "STRING", "TIMESTAMP"},
-	"resources.features.*.source.sdp_source.pipeline_state":                      {"ERROR", "PENDING", "RESOLVED"},
+	"resources.features.*.function.aggregation_function.time_window.sawtooth.step_policy": {"AUTO"},
+	"resources.features.*.function.function_type":                                         {"APPROX_COUNT_DISTINCT", "APPROX_PERCENTILE", "AVG", "COUNT", "FIRST", "FUNCTION_TYPE_UNSPECIFIED", "LAST", "MAX", "MIN", "STDDEV_POP", "STDDEV_SAMP", "SUM", "VAR_POP", "VAR_SAMP"},
+	"resources.features.*.source.request_source.flat_schema.fields[*].data_type":          {"BINARY", "BOOLEAN", "DATE", "DECIMAL", "DOUBLE", "FLOAT", "INTEGER", "LONG", "SHORT", "STRING", "TIMESTAMP"},
+	"resources.features.*.source.sdp_source.pipeline_state":                               {"ERROR", "PENDING", "RESOLVED"},
+	"resources.features.*.time_window.sawtooth.step_policy":                               {"AUTO"},
 
 	"resources.genie_agents.*.definition.benchmarks.questions[*].answer[*].format":     {"GENIE_AGENT_BENCHMARK_ANSWER_FORMAT_SQL"},
 	"resources.genie_agents.*.definition.instructions.join_specs[*].relationship_type": {"GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_MANY", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_ONE", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_MANY", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_ONE"},

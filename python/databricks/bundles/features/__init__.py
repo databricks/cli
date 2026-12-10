@@ -115,6 +115,8 @@ __all__ = [
     "SawtoothWindow",
     "SawtoothWindowDict",
     "SawtoothWindowParam",
+    "SawtoothWindowStepPolicy",
+    "SawtoothWindowStepPolicyParam",
     "ScalarDataType",
     "ScalarDataTypeParam",
     "SdpSource",
@@ -344,6 +346,10 @@ from databricks.bundles.features._models.sawtooth_window import (
     SawtoothWindow,
     SawtoothWindowDict,
     SawtoothWindowParam,
+)
+from databricks.bundles.features._models.sawtooth_window_step_policy import (
+    SawtoothWindowStepPolicy,
+    SawtoothWindowStepPolicyParam,
 )
 from databricks.bundles.features._models.scalar_data_type import (
     ScalarDataType,

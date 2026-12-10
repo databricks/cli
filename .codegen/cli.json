@@ -16867,7 +16867,7 @@
           "launch_stage": "GA"
         },
         "update_mask": {
-          "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent.",
+          "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent for metadata-only\nupdates. When destination credential re-entry enforcement is enabled, changing\nthe destination while retaining an owned bearer Connection requires explicitly\nre-entering the credential in the provider configuration. Re-entering the same\ncredential is allowed.",
           "launch_stage": "GA"
         }
       }
@@ -36256,7 +36256,7 @@
         "trigger_details": {
           "description": "Per-trigger runtime information for the multi-trigger surface. Same length\nand order as `JobSettings.triggers`; `trigger_details[i]` corresponds to\n`triggers[i]`. Sub-fields (`state`, `history`) are populated independently\nbased on the `GetJob.include_trigger_state` / `include_trigger_history` flags.",
           "items_ref": "jobs.TriggerDetails",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -36790,7 +36790,7 @@
         "task_retry_mode": {
           "description": "Whether the continuous job applies task-level retries. Defaults to NEVER.",
           "ref": "jobs.TaskRetryMode",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -36798,15 +36798,15 @@
       "fields": {
         "consecutive_failures": {
           "description": "The number of consecutive unsuccessful runs. Resets to `0` after a healthy run and determines the exponential backoff before the next run.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "is_backing_off": {
           "description": "Whether the trigger is delaying the next run with exponential backoff after repeated failures.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "next_attempt_ms": {
           "description": "The time at which the trigger next attempts to start a run, in epoch milliseconds.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -36944,9 +36944,9 @@
           "launch_stage": "GA"
         },
         "triggers": {
-          "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the \"Multiple Triggers\" feature preview.",
+          "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields.",
           "items_ref": "jobs.TriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -36998,11 +36998,11 @@
       "fields": {
         "quartz_cron_expression": {
           "description": "A Cron expression using Quartz syntax that describes the schedule for this trigger. See\n[Cron Trigger](http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html) for details.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "timezone_id": {
           "description": "A Java timezone ID. The schedule is resolved with respect to this timezone. See\n[Java TimeZone](https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html) for details.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -37720,7 +37720,7 @@
         "trigger_details": {
           "description": "Per-trigger runtime information for the multi-trigger surface. Same length\nand order as `JobSettings.triggers`; `trigger_details[i]` corresponds to\n`triggers[i]`. Sub-fields (`state`, `history`) are populated independently\nbased on the `GetJob.include_trigger_state` / `include_trigger_history` flags.",
           "items_ref": "jobs.TriggerDetails",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -38339,9 +38339,9 @@
           "launch_stage": "GA"
         },
         "triggers": {
-          "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the \"Multiple Triggers\" feature preview.",
+          "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields.",
           "items_ref": "jobs.TriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -38723,12 +38723,12 @@
         "continuous": {
           "description": "State of the continuous trigger.",
           "ref": "jobs.ContinuousTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "file_arrival": {
           "description": "State of the file arrival trigger.",
           "ref": "jobs.FileArrivalTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "job_completion": {
           "description": "State of the job completion trigger.",
@@ -38741,22 +38741,22 @@
         "model": {
           "description": "State of the model trigger.",
           "ref": "jobs.ModelTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "pause_status": {
           "description": "Whether this trigger is paused or not. Mirrors the configured pause_status.",
           "ref": "jobs.PauseStatus",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "periodic": {
           "description": "State of the periodic trigger.",
           "ref": "jobs.PeriodicTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "schedule": {
           "description": "State of the cron schedule trigger.",
           "ref": "jobs.ScheduleTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "sql_condition": {
           "description": "State for SQL condition evaluation, can coexist with other trigger states.",
@@ -38766,7 +38766,7 @@
         "table_update": {
           "description": "State of the table update trigger.",
           "ref": "jobs.TableTriggerState",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -38812,7 +38812,7 @@
       "fields": {
         "next_run_time": {
           "description": "The time of the next scheduled run, in epoch milliseconds. Only set while the trigger is not paused.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -38938,7 +38938,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "tables": {
-          "description": "The tables to be exported to Power BI",
+          "description": "The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.",
           "items_ref": "jobs.PowerBiTable",
           "launch_stage": "PUBLIC_PREVIEW"
         },
@@ -41744,7 +41744,7 @@
         "continuous": {
           "description": "Continuous trigger configuration.",
           "ref": "jobs.ContinuousTriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41752,7 +41752,7 @@
         "file_arrival": {
           "description": "File arrival trigger configuration.",
           "ref": "jobs.FileArrivalTriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41776,7 +41776,7 @@
         "pause_status": {
           "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
           "ref": "jobs.PauseStatus",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41784,7 +41784,7 @@
         "periodic": {
           "description": "Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler\nPeriodic trigger configuration.",
           "ref": "jobs.PeriodicTriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41792,7 +41792,7 @@
         "schedule": {
           "description": "Cron schedule trigger configuration.",
           "ref": "jobs.CronTriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41808,7 +41808,7 @@
         "table_update": {
           "description": "Table update trigger configuration.",
           "ref": "jobs.TableUpdateTriggerConfiguration",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -41821,7 +41821,7 @@
         "history": {
           "description": "Recent evaluation history. Populated when `GetJob.include_trigger_history` is set.",
           "ref": "jobs.TriggerHistory",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -41829,7 +41829,7 @@
         "state": {
           "description": "Current runtime state. Populated when `GetJob.include_trigger_state` is set.",
           "ref": "jobs.PerTriggerState",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -41840,15 +41840,15 @@
       "fields": {
         "description": {
           "description": "Human-readable description of the trigger evaluation result. Explains why the trigger evaluation triggered or did not trigger a run, or failed.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "run_id": {
           "description": "The ID of the run that was triggered by the trigger evaluation. Only returned if a run was triggered.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "timestamp": {
           "description": "Timestamp at which the trigger was evaluated.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -41857,17 +41857,17 @@
         "last_failed": {
           "description": "The last time the trigger failed to evaluate.",
           "ref": "jobs.TriggerEvaluation",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "last_not_triggered": {
           "description": "The last time the trigger was evaluated but did not trigger a run.",
           "ref": "jobs.TriggerEvaluation",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "last_triggered": {
           "description": "The last time the run was triggered due to a file arrival.",
           "ref": "jobs.TriggerEvaluation",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -42797,7 +42797,7 @@
           ]
         },
         "queue_url": {
-          "description": "URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it\nto discover new files through the queue. If unset, new files are discovered through the\nfile events of the source's Unity Catalog external location when it has them configured,\nand by directory listing otherwise. Cannot be changed after creation.",
+          "description": "URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it\nto discover new files through the queue. If unset, new files are discovered through the\nfile events of the source's Unity Catalog external location when it has them configured,\nand by directory listing otherwise. A datasource that reads content appended to files it\nhas already ingested uses directory listing when this field is unset, since appends raise\nno file events; a set queue is still used.\nCannot be changed after creation.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -43442,6 +43442,22 @@
         },
         "workspace_id": {
           "description": "Deprecated and ignored: exports always egress through the request's own\nworkspace. Kept so configs stored by older builds still round-trip.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "lakewatch.FileArrivalSchedule": {
+      "description": "Timing for a datasource schedule that runs when new files arrive at the datasource's location.",
+      "fields": {
+        "min_time_between_triggers": {
+          "description": "Minimum time since the trigger last fired before it starts another run, as a duration string\n(e.g. `10m`). Must be at least `1m`.",
+          "launch_stage": "PUBLIC_BETA"
+        },
+        "wait_after_last_change": {
+          "description": "How long no new files must arrive before a run starts, as a duration string (e.g. `5m`).\nEach new file restarts the wait. Must be at least `1m` when set; unset means no wait.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -44700,6 +44716,14 @@
         },
         "enabled": {
           "description": "Whether the job is scheduled to run. Defaults to true.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "file_arrival": {
+          "description": "Run when new files arrive at the datasource's location. Only datasource schedules accept\nthis timing.",
+          "ref": "lakewatch.FileArrivalSchedule",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -52759,6 +52783,28 @@
             "OPTIONAL"
           ]
         },
+        "effective_step_duration": {
+          "description": "The step in use, resolved when the feature was created. Always populated on read. Features\ncreated before this field existed report their step_duration, or 24 hours when that is unset.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "step_duration": {
+          "description": "How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,\n6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "step_policy": {
+          "description": "How the step is chosen. The value is returned exactly as it was sent at creation.",
+          "ref": "ml.SawtoothWindowStepPolicy",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "window_duration": {
           "description": "The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
           "launch_stage": "PRIVATE_PREVIEW",
@@ -52766,6 +52812,15 @@
             "OPTIONAL"
           ]
         }
+      }
+    },
+    "ml.SawtoothWindowStepPolicy": {
+      "description": "Controls how the sawtooth window's refresh step is selected.",
+      "enum": [
+        "AUTO"
+      ],
+      "enum_launch_stages": {
+        "AUTO": "PRIVATE_PREVIEW"
       }
     },
     "ml.ScalarDataType": {
@@ -55517,10 +55572,11 @@
     "oauth2.ListServicePrincipalSecretsRequest": {
       "fields": {
         "page_size": {
+          "description": "The maximum number of secrets to return in one page of an account-wide (`-`) listing. Omitted or\nzero selects the default of 100, and values above 1000 are reduced to 1000. A negative value is\nrejected with INVALID_PARAMETER_VALUE. A page may hold fewer secrets than this, even none, while\nmore pages remain. A single service principal's listing ignores it.",
           "launch_stage": "GA"
         },
         "page_token": {
-          "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.",
+          "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.\nPagination applies only when `service_principal` is `-`. A request for a single service principal rejects a page token.",
           "launch_stage": "GA"
         }
       }
@@ -66426,7 +66482,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "max_provisioned_concurrency": {
-          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
           "launch_stage": "GA"
         },
         "max_provisioned_throughput": {
@@ -66435,10 +66491,10 @@
         },
         "max_replicas": {
           "description": "The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "GA"
         },
         "min_provisioned_concurrency": {
-          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
           "launch_stage": "GA"
         },
         "min_provisioned_throughput": {
@@ -66447,7 +66503,7 @@
         },
         "min_replicas": {
           "description": "The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "GA"
         },
         "name": {
           "description": "The name of a served entity. It must be unique across an endpoint. A served entity name can consist of alphanumeric characters, dashes, and underscores. If not specified for an external model, this field defaults to external_model.name, with '.' and ':' replaced with '-', and if not specified for other entities, it defaults to entity_name-entity_version.",
@@ -66458,11 +66514,11 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "scale_to_zero_enabled": {
-          "description": "Whether the compute resources for the served entity should scale down to zero.",
+          "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
           "launch_stage": "GA"
         },
         "workload_size": {
-          "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+          "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
           "launch_stage": "GA"
         },
         "workload_type": {
@@ -66516,7 +66572,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "max_provisioned_concurrency": {
-          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
           "launch_stage": "GA"
         },
         "max_provisioned_throughput": {
@@ -66525,10 +66581,10 @@
         },
         "max_replicas": {
           "description": "The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "GA"
         },
         "min_provisioned_concurrency": {
-          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
           "launch_stage": "GA"
         },
         "min_provisioned_throughput": {
@@ -66537,7 +66593,7 @@
         },
         "min_replicas": {
           "description": "The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "GA"
         },
         "name": {
           "description": "The name of a served entity. It must be unique across an endpoint. A served entity name can consist of alphanumeric characters, dashes, and underscores. If not specified for an external model, this field defaults to external_model.name, with '.' and ':' replaced with '-', and if not specified for other entities, it defaults to entity_name-entity_version.",
@@ -66548,7 +66604,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "scale_to_zero_enabled": {
-          "description": "Whether the compute resources for the served entity should scale down to zero.",
+          "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
           "launch_stage": "GA"
         },
         "state": {
@@ -66557,7 +66613,7 @@
           "launch_stage": "GA"
         },
         "workload_size": {
-          "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+          "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
           "launch_stage": "GA"
         },
         "workload_type": {
@@ -66611,7 +66667,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "max_provisioned_concurrency": {
-          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
           "launch_stage": "GA"
         },
         "max_provisioned_throughput": {
@@ -66619,7 +66675,7 @@
           "launch_stage": "GA"
         },
         "min_provisioned_concurrency": {
-          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
           "launch_stage": "GA"
         },
         "min_provisioned_throughput": {
@@ -66643,11 +66699,11 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "scale_to_zero_enabled": {
-          "description": "Whether the compute resources for the served entity should scale down to zero.",
+          "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
           "launch_stage": "GA"
         },
         "workload_size": {
-          "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+          "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
           "launch_stage": "GA"
         },
         "workload_type": {
@@ -66708,11 +66764,11 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "max_provisioned_concurrency": {
-          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+          "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
           "launch_stage": "GA"
         },
         "min_provisioned_concurrency": {
-          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+          "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
           "launch_stage": "GA"
         },
         "model_name": {
@@ -66732,7 +66788,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "scale_to_zero_enabled": {
-          "description": "Whether the compute resources for the served entity should scale down to zero.",
+          "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
           "launch_stage": "GA"
         },
         "state": {
@@ -66741,7 +66797,7 @@
           "launch_stage": "GA"
         },
         "workload_size": {
-          "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+          "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
           "launch_stage": "GA"
         },
         "workload_type": {
@@ -83223,6 +83279,136 @@
           "launch_stage": "GA"
         }
       }
+    },
+    "workspacefilesv2.ListObjectsRequest": {
+      "fields": {
+        "page_size": {
+          "description": "Maximum number of objects to return. If unset or 0, defaults to 100. Values above 1000 are\nlowered to 1000, and negative values return `INVALID_PARAMETER_VALUE`. The service may return\nfewer objects than this value, even when more pages remain.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "page_token": {
+          "description": "Page token from a previous ListObjects call. Provide this to retrieve the next page.\n`parent` must match the call that returned the token.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "parent": {
+          "description": "Absolute path of the directory to list, for example `/Users/user@example.com/project`. A file\nor notebook returns `INVALID_PARAMETER_VALUE`.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        }
+      }
+    },
+    "workspacefilesv2.ListObjectsResponse": {
+      "description": "One page of the objects in a workspace directory, and a token for the next page.",
+      "fields": {
+        "next_page_token": {
+          "description": "Token for the next page. Empty when there are no more objects.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "objects": {
+          "description": "Objects in the directory that the caller can read, ordered by `object_id`.",
+          "items_ref": "workspacefilesv2.ObjectInfo",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        }
+      }
+    },
+    "workspacefilesv2.ObjectInfo": {
+      "description": "An object in a workspace directory, as returned by ListObjects.",
+      "fields": {
+        "create_time": {
+          "description": "Time the object was created.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "directory_info": {
+          "description": "Additional metadata about the directory. Only set for objects of type `DIRECTORY`.",
+          "ref": "workspacefilesv2.ObjectInfoDirectoryInfo",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "object_id": {
+          "description": "Unique identifier of the object.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "object_type": {
+          "description": "The type of the object.",
+          "ref": "workspacefilesv2.ObjectType",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "path": {
+          "description": "Absolute path of the object, for example `/Users/user@example.com/project/notebook`. Starts\nwith `/Workspace` when `parent` does.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "update_time": {
+          "description": "Time the object was last changed, including a content change, rename, or move.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        }
+      }
+    },
+    "workspacefilesv2.ObjectInfoDirectoryInfo": {
+      "description": "Additional metadata about a directory.",
+      "fields": {
+        "is_git_folder": {
+          "description": "Whether the directory is a Git folder, whose contents are version-controlled by a remote Git\nrepository.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        }
+      }
+    },
+    "workspacefilesv2.ObjectType": {
+      "description": "The type of a workspace object.",
+      "enum": [
+        "TYPE_UNSPECIFIED",
+        "NOTEBOOK",
+        "DIRECTORY",
+        "LIBRARY",
+        "FILE",
+        "MLFLOW_EXPERIMENT",
+        "DASHBOARD",
+        "SYMLINK",
+        "ALERT",
+        "DESIGNER_FILE",
+        "COMMUNITY_CONNECTOR",
+        "BUNDLE_DEPLOYMENT",
+        "CDP_PROFILE_AGENTS"
+      ],
+      "enum_launch_stages": {
+        "ALERT": "PRIVATE_PREVIEW",
+        "BUNDLE_DEPLOYMENT": "PRIVATE_PREVIEW",
+        "CDP_PROFILE_AGENTS": "PRIVATE_PREVIEW",
+        "COMMUNITY_CONNECTOR": "PRIVATE_PREVIEW",
+        "DASHBOARD": "PRIVATE_PREVIEW",
+        "DESIGNER_FILE": "PRIVATE_PREVIEW",
+        "DIRECTORY": "PRIVATE_PREVIEW",
+        "FILE": "PRIVATE_PREVIEW",
+        "LIBRARY": "PRIVATE_PREVIEW",
+        "MLFLOW_EXPERIMENT": "PRIVATE_PREVIEW",
+        "NOTEBOOK": "PRIVATE_PREVIEW",
+        "SYMLINK": "PRIVATE_PREVIEW",
+        "TYPE_UNSPECIFIED": "PRIVATE_PREVIEW"
+      }
     }
   },
   "commands": {
@@ -92944,7 +93130,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent.",
+                  "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent for metadata-only\nupdates. When destination credential re-entry enforcement is enabled, changing\nthe destination while retaining an owned bearer Connection requires explicitly\nre-entering the credential in the provider configuration. Re-entering the same\ncredential is allowed.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -92964,7 +93150,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent.",
+                  "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent for metadata-only\nupdates. When destination credential re-entry enforcement is enabled, changing\nthe destination while retaining an owned bearer Connection requires explicitly\nre-entering the credential in the provider configuration. Re-entering the same\ncredential is allowed.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -93029,7 +93215,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent.",
+                "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent for metadata-only\nupdates. When destination credential re-entry enforcement is enabled, changing\nthe destination while retaining an owned bearer Connection requires explicitly\nre-entering the credential in the provider configuration. Re-entering the same\ncredential is allowed.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -93140,7 +93326,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent.",
+                "description": "Fields to update. Use `config` to replace the configuration's supported\nfields. The replacement must include every required field. Omitted optional\nfields in the published schema are cleared, except for the authentication\nbinding behavior described below. To preserve sibling fields, use granular paths:\n`comment`; `config.provider` to replace the active provider-specific value\n(for example, `config.openai`; the mask path remains `config.provider`);\n`config.allow_all_targets`, `config.targets`, `config.forward_headers`,\n`config.forward_query_parameters`, `config.forward_unmanaged_paths`,\n`config.rate_limits`, `config.pricing.default_discount_basis_points`, or\n`config.inference_table`. For a pricing update, an explicitly empty `pricing`\nobject clears the discount but retains the object; omitting `pricing` clears\nit. `config.pricing` is not a supported mask path. The provider type is\nimmutable. A `config` or `config.provider` replacement that carries no\nauthentication material preserves the existing authentication binding;\ninput-only plaintext does not need to be read back and re-sent for metadata-only\nupdates. When destination credential re-entry enforcement is enabled, changing\nthe destination while retaining an owned bearer Connection requires explicitly\nre-entering the credential in the provider configuration. Re-entering the same\ncredential is allowed.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -101713,7 +101899,7 @@
           },
           {
             "name": "Update",
-            "description": "Updates the app with the supplied name. This is a full replacement: fields omitted from the request are cleared, so send the complete app.",
+            "description": "Updates the app with the supplied name. Omitted `description`, `resources`, `user_api_scopes`,\n`telemetry_export_destinations`, and `git_repository` are cleared. Include their current values to\npreserve them. Clearing `git_repository` also resets the default git source and source code path, and\nthe request is rejected when git-backed apps are enforced for the workspace.\nOmission behavior for other fields is field-specific. For partial updates, use the\nCreate an app update API (`POST /api/2.0/apps/{app_name}/update`) with an explicit `update_mask`.",
             "summary": "Update an app.",
             "verb": "PATCH",
             "path": "/api/2.0/apps/{name}",
@@ -179114,7 +179300,7 @@
               },
               {
                 "name": "triggers",
-                "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the \"Multiple Triggers\" feature preview.",
+                "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields.",
                 "is_request_body_field": true,
                 "entity": {
                   "pascal_name": "TriggerConfigurationList",
@@ -239238,7 +239424,7 @@
           },
           {
             "name": "List",
-            "description": "List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values.",
+            "description": "List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). The workspace endpoint does not support `-`.",
             "summary": "List service principal secrets.",
             "verb": "GET",
             "path": "/api/2.0/accounts/{account_id}/servicePrincipals/{service_principal_id}/credentials/secrets",
@@ -239251,7 +239437,7 @@
               "required_fields": [
                 {
                   "name": "service_principal_id",
-                  "description": "The service principal ID.",
+                  "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -239262,7 +239448,7 @@
               "required_in_url_fields": [
                 {
                   "name": "service_principal_id",
-                  "description": "The service principal ID.",
+                  "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -239278,6 +239464,7 @@
             "all_fields": [
               {
                 "name": "page_size",
+                "description": "The maximum number of secrets to return in one page of an account-wide (`-`) listing. Omitted or\nzero selects the default of 100, and values above 1000 are reduced to 1000. A negative value is\nrejected with INVALID_PARAMETER_VALUE. A page may hold fewer secrets than this, even none, while\nmore pages remain. A single service principal's listing ignores it.",
                 "is_query": true,
                 "entity": {
                   "is_int": true
@@ -239285,7 +239472,7 @@
               },
               {
                 "name": "page_token",
-                "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.",
+                "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.\nPagination applies only when `service_principal` is `-`. A request for a single service principal rejects a page token.",
                 "is_query": true,
                 "entity": {
                   "is_string": true
@@ -239293,7 +239480,7 @@
               },
               {
                 "name": "service_principal_id",
-                "description": "The service principal ID.",
+                "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -239304,7 +239491,7 @@
             "required_positional_arguments": [
               {
                 "name": "service_principal_id",
-                "description": "The service principal ID.",
+                "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -239316,7 +239503,7 @@
               "token": {
                 "poll_field": {
                   "name": "page_token",
-                  "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.",
+                  "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.\nPagination applies only when `service_principal` is `-`. A request for a single service principal rejects a page token.",
                   "is_query": true,
                   "entity": {
                     "is_string": true
@@ -239525,7 +239712,7 @@
           },
           {
             "name": "List",
-            "description": "List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values.",
+            "description": "List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). The workspace endpoint does not support `-`.",
             "summary": "List service principal secrets.",
             "verb": "GET",
             "path": "/api/2.0/accounts/servicePrincipals/{service_principal_id}/credentials/secrets",
@@ -239538,7 +239725,7 @@
               "required_fields": [
                 {
                   "name": "service_principal_id",
-                  "description": "The service principal ID.",
+                  "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -239549,7 +239736,7 @@
               "required_in_url_fields": [
                 {
                   "name": "service_principal_id",
-                  "description": "The service principal ID.",
+                  "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -239565,6 +239752,7 @@
             "all_fields": [
               {
                 "name": "page_size",
+                "description": "The maximum number of secrets to return in one page of an account-wide (`-`) listing. Omitted or\nzero selects the default of 100, and values above 1000 are reduced to 1000. A negative value is\nrejected with INVALID_PARAMETER_VALUE. A page may hold fewer secrets than this, even none, while\nmore pages remain. A single service principal's listing ignores it.",
                 "is_query": true,
                 "entity": {
                   "is_int": true
@@ -239572,7 +239760,7 @@
               },
               {
                 "name": "page_token",
-                "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.",
+                "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.\nPagination applies only when `service_principal` is `-`. A request for a single service principal rejects a page token.",
                 "is_query": true,
                 "entity": {
                   "is_string": true
@@ -239580,7 +239768,7 @@
               },
               {
                 "name": "service_principal_id",
-                "description": "The service principal ID.",
+                "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -239591,7 +239779,7 @@
             "required_positional_arguments": [
               {
                 "name": "service_principal_id",
-                "description": "The service principal ID.",
+                "description": "The service principal ID. On the account endpoint, `-` lists the secrets of every service\nprincipal in the account; that form is account-admin only and returns each secret with\nservice_principal_id set to its owner. The workspace endpoint does not support `-`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -239603,7 +239791,7 @@
               "token": {
                 "poll_field": {
                   "name": "page_token",
-                  "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.",
+                  "description": "An opaque page token which was the `next_page_token` in the response of the previous request to list the secrets for this service principal. Provide this token to retrieve the next page of secret entries.\nWhen providing a `page_token`, all other parameters provided to the request must match the previous request.\nTo list all of the secrets for a service principal, it is necessary to continue requesting pages of entries until the response contains no `next_page_token`. Note that the number of entries returned must not be used to determine when the listing is complete.\nPagination applies only when `service_principal` is `-`. A request for a single service principal rejects a page token.",
                   "is_query": true,
                   "entity": {
                     "is_string": true
@@ -264478,6 +264666,116 @@
                 }
               }
             ]
+          }
+        ]
+      },
+      {
+        "id": "workspacefilesv2.WorkspaceFilesV2",
+        "name": "WorkspaceFilesV2",
+        "description": "Lists the objects in a workspace directory, one page at a time.",
+        "package": {
+          "name": "workspacefilesv2"
+        },
+        "is_hidden_cli": true,
+        "docs_group": "workspace",
+        "launch_stage": "PRIVATE_PREVIEW",
+        "cli_launch_stage_display": "Private Preview",
+        "list": {
+          "request": {
+            "pascal_name": "ListObjectsRequest"
+          }
+        },
+        "methods": [
+          {
+            "name": "ListObjects",
+            "description": "Lists the objects in a directory, one page at a time. Objects of all types are returned,\nincluding dashboards, Genie spaces, and other assets stored in the workspace.",
+            "summary": ".",
+            "verb": "GET",
+            "path": "/api/3.0/workspace/list",
+            "is_hidden_cli": true,
+            "has_required_positional_arguments": true,
+            "launch_stage": "PRIVATE_PREVIEW",
+            "cli_launch_stage_display": "Private Preview",
+            "request": {
+              "pascal_name": "ListObjectsRequest",
+              "is_object": true,
+              "required_fields": [
+                {
+                  "name": "parent",
+                  "description": "Absolute path of the directory to list, for example `/Users/user@example.com/project`. A file\nor notebook returns `INVALID_PARAMETER_VALUE`.",
+                  "required": true,
+                  "is_query": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              ],
+              "required_in_url_fields": [
+                {
+                  "name": "parent",
+                  "description": "Absolute path of the directory to list, for example `/Users/user@example.com/project`. A file\nor notebook returns `INVALID_PARAMETER_VALUE`.",
+                  "required": true,
+                  "is_query": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              ]
+            },
+            "response": {
+              "pascal_name": "ListObjectsResponse",
+              "is_object": true
+            },
+            "all_fields": [
+              {
+                "name": "page_size",
+                "description": "Maximum number of objects to return. If unset or 0, defaults to 100. Values above 1000 are\nlowered to 1000, and negative values return `INVALID_PARAMETER_VALUE`. The service may return\nfewer objects than this value, even when more pages remain.",
+                "is_query": true,
+                "entity": {
+                  "is_int": true
+                }
+              },
+              {
+                "name": "page_token",
+                "description": "Page token from a previous ListObjects call. Provide this to retrieve the next page.\n`parent` must match the call that returned the token.",
+                "is_query": true,
+                "entity": {
+                  "is_string": true
+                }
+              },
+              {
+                "name": "parent",
+                "description": "Absolute path of the directory to list, for example `/Users/user@example.com/project`. A file\nor notebook returns `INVALID_PARAMETER_VALUE`.",
+                "required": true,
+                "is_query": true,
+                "entity": {
+                  "is_string": true
+                }
+              }
+            ],
+            "required_positional_arguments": [
+              {
+                "name": "parent",
+                "description": "Absolute path of the directory to list, for example `/Users/user@example.com/project`. A file\nor notebook returns `INVALID_PARAMETER_VALUE`.",
+                "required": true,
+                "is_query": true,
+                "entity": {
+                  "is_string": true
+                }
+              }
+            ],
+            "pagination": {
+              "token": {
+                "poll_field": {
+                  "name": "page_token",
+                  "description": "Page token from a previous ListObjects call. Provide this to retrieve the next page.\n`parent` must match the call that returned the token.",
+                  "is_query": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              }
+            }
           }
         ]
       },

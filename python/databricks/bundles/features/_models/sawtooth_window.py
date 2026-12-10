@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrOptional
+from databricks.bundles.features._models.sawtooth_window_step_policy import (
+    SawtoothWindowStepPolicy,
+    SawtoothWindowStepPolicyParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -28,6 +32,22 @@ class SawtoothWindow:
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Delay is not currently supported for Sawtooth windows.
+    """
+
+    step_duration: VariableOrOptional[str] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] How often the batch-computed part of the window refreshes. The served window covers between
+    window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,
+    6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
+    """
+
+    step_policy: VariableOrOptional[SawtoothWindowStepPolicy] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] How the step is chosen. The value is returned exactly as it was sent at creation.
     """
 
     window_duration: VariableOrOptional[str] = None
@@ -57,6 +77,22 @@ class SawtoothWindowDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Delay is not currently supported for Sawtooth windows.
+    """
+
+    step_duration: VariableOrOptional[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] How often the batch-computed part of the window refreshes. The served window covers between
+    window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,
+    6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
+    """
+
+    step_policy: VariableOrOptional[SawtoothWindowStepPolicyParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] How the step is chosen. The value is returned exactly as it was sent at creation.
     """
 
     window_duration: VariableOrOptional[str]
