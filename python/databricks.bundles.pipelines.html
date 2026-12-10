@@ -629,6 +629,14 @@ See: <a class="reference external" href="https://cloud.google.com/confidential-c
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.ConnectorOptions.google_ads_options">
+<span class="sig-name descname"><span class="pre">google_ads_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.GoogleAdsOptions" title="databricks.bundles.pipelines._models.google_ads_options.GoogleAdsOptions"><span class="pre">GoogleAdsOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.ConnectorOptions.google_ads_options" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Google Ads specific options for ingestion (object-level).
+When set, these values override the corresponding fields in GoogleAdsConfig
+(source_configurations).</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.ConnectorOptions.smartsheet_options">
 <span class="sig-name descname"><span class="pre">smartsheet_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.SmartsheetOptions" title="databricks.bundles.pipelines._models.smartsheet_options.SmartsheetOptions"><span class="pre">SmartsheetOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.ConnectorOptions.smartsheet_options" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] Smartsheet specific options for ingestion</p>
@@ -1171,7 +1179,17 @@ VMs, on-demand VMs, or preemptible VMs with a fallback to on-demand VMs if the f
 <dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsConfig">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">GoogleAdsConfig</span></span><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsConfig" title="Link to this definition">¶</a></dt>
-<dd><dl class="py method">
+<dd><dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsConfig.manager_account_id">
+<span class="sig-name descname"><span class="pre">manager_account_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsConfig.manager_account_id" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access
+customer accounts under this manager account. This is required for fetching the list
+of customer accounts during source selection.
+If the same field is also set in the object-level GoogleAdsOptions (connector_options),
+the object-level value takes precedence over this top-level config.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsConfig.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
 
@@ -1206,6 +1224,40 @@ the parent GoogleAdsOptions.custom_report_options stage; per-field stage
 annotations are intentionally omitted.
 Only supported on table-type objects: a custom report requires a
 destination table, so it cannot be specified at the schema/source level.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource">
+<span class="sig-name descname"><span class="pre">resource</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Required) Google Ads resource to query (e.g. “ad_group_ad”,
+“keyword_view”, “search_term_view”). Must be a resource that has
+metrics. Values are validated against Google Ads’ field-service
+catalog at pipeline plan time.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsCustomReportOptions.metrics">
+<span class="sig-name descname"><span class="pre">metrics</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.metrics" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Metric fields to select (e.g. “metrics.clicks”,
+“metrics.cost_micros”). Multiple values are joined into the GAQL
+SELECT clause.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource_fields">
+<span class="sig-name descname"><span class="pre">resource_fields</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource_fields" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Resource fields to select, in fully-qualified GAQL form
+(e.g. “ad_group_ad.ad.id”, “ad_group_ad.status”). Multiple values are
+joined into the GAQL SELECT clause.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsCustomReportOptions.segments">
+<span class="sig-name descname"><span class="pre">segments</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.segments" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Segment fields to select (e.g. “segments.date”,
+“segments.device”). Must include at least one of segments.date,
+segments.week, or segments.month — that segment is used as the
+incremental cursor for the table.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsCustomReportOptions.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -1236,6 +1288,38 @@ destination table, so it cannot be specified at the schema/source level.</p>
 <dd><p>Google Ads specific options for ingestion (object-level).
 When set, these values override the corresponding fields in GoogleAdsConfig
 (source_configurations).</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsOptions.manager_account_id">
+<span class="sig-name descname"><span class="pre">manager_account_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsOptions.manager_account_id" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional at this level) Manager Account ID (also called MCC Account ID) used to list
+and access customer accounts under this manager account.
+Overrides GoogleAdsConfig.manager_account_id from source_configurations when set.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsOptions.custom_report_options">
+<span class="sig-name descname"><span class="pre">custom_report_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.GoogleAdsCustomReportOptions" title="databricks.bundles.pipelines._models.google_ads_custom_report_options.GoogleAdsCustomReportOptions"><span class="pre">GoogleAdsCustomReportOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsOptions.custom_report_options" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Custom report definition. When set, the table is treated as a
+user-defined Google Ads custom report: the connector synthesizes a GAQL
+query from the resource, fields, segments, and metrics specified here.
+When unset, the table must match one of the connector’s prebuilt sources.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsOptions.lookback_window_days">
+<span class="sig-name descname"><span class="pre">lookback_window_days</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsOptions.lookback_window_days" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Number of days to look back for report tables to capture late-arriving data.
+If not specified, defaults to 30 days.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsOptions.sync_start_date">
+<span class="sig-name descname"><span class="pre">sync_start_date</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GoogleAdsOptions.sync_start_date" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Start date for the initial sync of report tables in YYYY-MM-DD format.
+This determines the earliest date from which to sync historical data.
+If not specified, defaults to 2 years of historical data.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.GoogleAdsOptions.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -1959,6 +2043,76 @@ If not specified, UTC will be used.</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookAttachmentMode">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">OutlookAttachmentMode</span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookAttachmentMode" title="Link to this definition">¶</a></dt>
+<dd><p>Attachment behavior mode for Outlook ingestion</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookAttachmentMode.ALL">
+<span class="sig-name descname"><span class="pre">ALL</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'ALL'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookAttachmentMode.ALL" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookAttachmentMode.NON_INLINE_ONLY">
+<span class="sig-name descname"><span class="pre">NON_INLINE_ONLY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'NON_INLINE_ONLY'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookAttachmentMode.NON_INLINE_ONLY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookAttachmentMode.INLINE_ONLY">
+<span class="sig-name descname"><span class="pre">INLINE_ONLY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'INLINE_ONLY'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookAttachmentMode.INLINE_ONLY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookAttachmentMode.NONE">
+<span class="sig-name descname"><span class="pre">NONE</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'NONE'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookAttachmentMode.NONE" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookBodyFormat">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">OutlookBodyFormat</span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookBodyFormat" title="Link to this definition">¶</a></dt>
+<dd><p>Body format for Outlook email content</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookBodyFormat.TEXT_HTML">
+<span class="sig-name descname"><span class="pre">TEXT_HTML</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'TEXT_HTML'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookBodyFormat.TEXT_HTML" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookBodyFormat.TEXT_PLAIN">
+<span class="sig-name descname"><span class="pre">TEXT_PLAIN</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'TEXT_PLAIN'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookBodyFormat.TEXT_PLAIN" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">OutlookOptions</span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions" title="Link to this definition">¶</a></dt>
+<dd><p>Outlook specific options for ingestion</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.ParseMode">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ParseMode</span></span><a class="headerlink" href="#databricks.bundles.pipelines.ParseMode" title="Link to this definition">¶</a></dt>
 <dd><p>Determines how errors encountered while deserializing records are handled.</p>
@@ -2594,6 +2748,95 @@ This field cannot be used together with <cite>notebook</cite> or <cite>file</cit
 <span class="sig-name descname"><span class="pre">CAN_VIEW</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'CAN_VIEW'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.PipelinePermissionLevel.CAN_VIEW" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelinePermissionLevel.CAN_EDIT">
+<span class="sig-name descname"><span class="pre">CAN_EDIT</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'CAN_EDIT'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.PipelinePermissionLevel.CAN_EDIT" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestEnvironment">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PipelineTestEnvironment</span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestEnvironment" title="Link to this definition">¶</a></dt>
+<dd><p>The packages that a pipeline’s tests need in addition to the pipeline’s environment.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestEnvironment.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestEnvironment.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestEnvironment.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestEnvironment.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestSource">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PipelineTestSource</span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestSource" title="Link to this definition">¶</a></dt>
+<dd><p>A workspace location that holds pipeline tests.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestSource.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestSource.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTestSource.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTestSource.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTesting">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PipelineTesting</span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTesting" title="Link to this definition">¶</a></dt>
+<dd><p>Test configuration for a pipeline.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTesting.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTesting.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelineTesting.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelineTesting.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -3134,6 +3377,12 @@ If not specified, defaults to true.</p>
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.SourceConfig.catalog">
 <span class="sig-name descname"><span class="pre">catalog</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.SourceCatalogConfig" title="databricks.bundles.pipelines._models.source_catalog_config.SourceCatalogConfig"><span class="pre">SourceCatalogConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.SourceConfig.catalog" title="Link to this definition">¶</a></dt>
 <dd><p>[Public Preview] Catalog-level source configuration parameters</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.SourceConfig.google_ads_config">
+<span class="sig-name descname"><span class="pre">google_ads_config</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.GoogleAdsConfig" title="databricks.bundles.pipelines._models.google_ads_config.GoogleAdsConfig"><span class="pre">GoogleAdsConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.SourceConfig.google_ads_config" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview]</p>
 </dd></dl>
 
 <dl class="py method">

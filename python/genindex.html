@@ -322,6 +322,8 @@
 </li>
       <li><a href="databricks.bundles.registered_models.html#databricks.bundles.registered_models.RegisteredModel.aliases">aliases (RegisteredModel attribute)</a>
 </li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookAttachmentMode.ALL">ALL (OutlookAttachmentMode attribute)</a>
+</li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.RunIf.ALL_DONE">ALL_DONE (RunIf attribute)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.RunIf.ALL_FAILED">ALL_FAILED (RunIf attribute)</a>
@@ -671,6 +673,8 @@
 </li>
         <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.DbfsStorageInfo.as_dict">(DbfsStorageInfo method)</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbfsStorageInfo.as_dict">[1]</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.DbfsStorageInfo.as_dict">[2]</a>
 </li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtPlatformTask.as_dict">(DbtPlatformTask method)</a>
+</li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtTask.as_dict">(DbtTask method)</a>
 </li>
         <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DeltaSyncVectorIndexSpecRequest.as_dict">(DeltaSyncVectorIndexSpecRequest method)</a>
@@ -981,6 +985,8 @@
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OperationTimeWindow.as_dict">(OperationTimeWindow method)</a>
 </li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookOptions.as_dict">(OutlookOptions method)</a>
+</li>
         <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.PaLmConfig.as_dict">(PaLmConfig method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PathPattern.as_dict">(PathPattern method)</a>
@@ -1004,6 +1010,12 @@
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelinesEnvironment.as_dict">(PipelinesEnvironment method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PipelineTask.as_dict">(PipelineTask method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestEnvironment.as_dict">(PipelineTestEnvironment method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTesting.as_dict">(PipelineTesting method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestSource.as_dict">(PipelineTestSource method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PostgresCatalogConfig.as_dict">(PostgresCatalogConfig method)</a>
 </li>
@@ -1059,6 +1071,8 @@
 </li>
         <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.Schema.as_dict">(Schema method)</a>
 </li>
+        <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorage.as_dict">(SchemaInfoSchemaSecretStorage method)</a>
+</li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaRegistryConfig.as_dict">(SchemaRegistryConfig method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaSpec.as_dict">(SchemaSpec method)</a>
@@ -1092,6 +1106,8 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SparseCheckout.as_dict">(SparseCheckout method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionConfiguration.as_dict">(SqlConditionConfiguration method)</a>
+</li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionFile.as_dict">(SqlConditionFile method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlTask.as_dict">(SqlTask method)</a>
 </li>
@@ -1523,7 +1539,11 @@
 </li>
         <li><a href="databricks.bundles.experiments.html#databricks.bundles.experiments.ExperimentPermissionLevel.CAN_EDIT">(ExperimentPermissionLevel attribute)</a>
 </li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.JobPermissionLevel.CAN_EDIT">(JobPermissionLevel attribute)</a>
+</li>
         <li><a href="databricks.bundles.alerts.html#databricks.bundles.alerts.PermissionLevel.CAN_EDIT">(PermissionLevel attribute)</a>, <a href="databricks.bundles.dashboards.html#databricks.bundles.dashboards.PermissionLevel.CAN_EDIT">[1]</a>, <a href="databricks.bundles.database_instances.html#databricks.bundles.database_instances.PermissionLevel.CAN_EDIT">[2]</a>, <a href="databricks.bundles.genie_agents.html#databricks.bundles.genie_agents.PermissionLevel.CAN_EDIT">[3]</a>, <a href="databricks.bundles.genie_spaces.html#databricks.bundles.genie_spaces.PermissionLevel.CAN_EDIT">[4]</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelinePermissionLevel.CAN_EDIT">(PipelinePermissionLevel attribute)</a>
 </li>
         <li><a href="databricks.bundles.models.html#databricks.bundles.models.RegisteredModelPermissionLevel.CAN_EDIT">(RegisteredModelPermissionLevel attribute)</a>
 </li>
@@ -1932,8 +1952,12 @@
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.IngestionPipelineDefinition.connection_name">(IngestionPipelineDefinition attribute)</a>
 </li>
       </ul></li>
-      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PowerBiTask.connection_resource_name">connection_resource_name (PowerBiTask attribute)</a>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtPlatformTask.connection_resource_name">connection_resource_name (DbtPlatformTask attribute)</a>
+
+      <ul>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PowerBiTask.connection_resource_name">(PowerBiTask attribute)</a>
 </li>
+      </ul></li>
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaSpec.connector_options">connector_options (SchemaSpec attribute)</a>
 
       <ul>
@@ -2099,6 +2123,8 @@
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.ExternalModel.custom_provider_config">custom_provider_config (ExternalModel attribute)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.CustomProviderConfig.custom_provider_url">custom_provider_url (CustomProviderConfig attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsOptions.custom_report_options">custom_report_options (GoogleAdsOptions attribute)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlTaskDashboard.custom_subject">custom_subject (SqlTaskDashboard attribute)</a>
 
@@ -2517,7 +2543,13 @@
       </ul></li>
       <li><a href="databricks.bundles.sql_warehouses.html#databricks.bundles.sql_warehouses.Channel.dbsql_version">dbsql_version (Channel attribute)</a>
 </li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtPlatformTask.dbt_platform_job_id">dbt_platform_job_id (DbtPlatformTask attribute)</a>
+</li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.dbt_platform_task">dbt_platform_task (Task attribute)</a>
+</li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.dbt_task">dbt_task (Task attribute)</a>
+</li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtPlatformTask">DbtPlatformTask (class in databricks.bundles.jobs)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtTask">DbtTask (class in databricks.bundles.jobs)</a>
 </li>
@@ -2543,12 +2575,12 @@
 </li>
       <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.VectorSearchIndex.delta_sync_index_spec">delta_sync_index_spec (VectorSearchIndex attribute)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.DataSource.delta_table_source">delta_table_source (DataSource attribute)</a>
 </li>
       <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DeltaSyncVectorIndexSpecRequest">DeltaSyncVectorIndexSpecRequest (class in databricks.bundles.vector_search_indexes)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.DeltaTableSource">DeltaTableSource (class in databricks.bundles.features)</a>
 
       <ul>
@@ -3482,6 +3514,8 @@
 </li>
         <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.DbfsStorageInfo.from_dict">(DbfsStorageInfo class method)</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbfsStorageInfo.from_dict">[1]</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.DbfsStorageInfo.from_dict">[2]</a>
 </li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtPlatformTask.from_dict">(DbtPlatformTask class method)</a>
+</li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DbtTask.from_dict">(DbtTask class method)</a>
 </li>
         <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DeltaSyncVectorIndexSpecRequest.from_dict">(DeltaSyncVectorIndexSpecRequest class method)</a>
@@ -3788,6 +3822,8 @@
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OperationTimeWindow.from_dict">(OperationTimeWindow class method)</a>
 </li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookOptions.from_dict">(OutlookOptions class method)</a>
+</li>
         <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.PaLmConfig.from_dict">(PaLmConfig class method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PathPattern.from_dict">(PathPattern class method)</a>
@@ -3811,6 +3847,12 @@
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelinesEnvironment.from_dict">(PipelinesEnvironment class method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PipelineTask.from_dict">(PipelineTask class method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestEnvironment.from_dict">(PipelineTestEnvironment class method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTesting.from_dict">(PipelineTesting class method)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestSource.from_dict">(PipelineTestSource class method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PostgresCatalogConfig.from_dict">(PostgresCatalogConfig class method)</a>
 </li>
@@ -3866,6 +3908,8 @@
 </li>
         <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.Schema.from_dict">(Schema class method)</a>
 </li>
+        <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorage.from_dict">(SchemaInfoSchemaSecretStorage class method)</a>
+</li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaRegistryConfig.from_dict">(SchemaRegistryConfig class method)</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaSpec.from_dict">(SchemaSpec class method)</a>
@@ -3899,6 +3943,8 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SparseCheckout.from_dict">(SparseCheckout class method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionConfiguration.from_dict">(SqlConditionConfiguration class method)</a>
+</li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionFile.from_dict">(SqlConditionFile class method)</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlTask.from_dict">(SqlTask class method)</a>
 </li>
@@ -4160,6 +4206,10 @@
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineLibrary.glob">glob (PipelineLibrary attribute)</a>
 </li>
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptionsTikTokReportType.GMV_MAX">GMV_MAX (TikTokAdsOptionsTikTokReportType attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SourceConfig.google_ads_config">google_ads_config (SourceConfig attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.ConnectorOptions.google_ads_options">google_ads_options (ConnectorOptions attribute)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.ExternalModelProvider.GOOGLE_CLOUD_VERTEX_AI">GOOGLE_CLOUD_VERTEX_AI (ExternalModelProvider attribute)</a>
 </li>
@@ -4445,6 +4495,8 @@
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.InitScriptInfo">(class in databricks.bundles.pipelines)</a>
 </li>
       </ul></li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookAttachmentMode.INLINE_ONLY">INLINE_ONLY (OutlookAttachmentMode attribute)</a>
+</li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.AiGatewayGuardrails.input">input (AiGatewayGuardrails attribute)</a>
 
       <ul>
@@ -4993,8 +5045,12 @@
       </ul></li>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.ScalarDataType.LONG">LONG (ScalarDataType attribute)</a>
 </li>
-      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.lookback_window_days">lookback_window_days (TikTokAdsOptions attribute)</a>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsOptions.lookback_window_days">lookback_window_days (GoogleAdsOptions attribute)</a>
+
+      <ul>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.lookback_window_days">(TikTokAdsOptions attribute)</a>
 </li>
+      </ul></li>
       <li><a href="databricks.bundles.database_instances.html#databricks.bundles.database_instances.DatabaseInstanceRef.lsn">lsn (DatabaseInstanceRef attribute)</a>
 </li>
   </ul></td>
@@ -5029,6 +5085,12 @@
 </li>
       <li><a href="databricks.bundles.external_locations.html#databricks.bundles.external_locations.FileEventQueue.managed_sqs">managed_sqs (FileEventQueue attribute)</a>
 </li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsConfig.manager_account_id">manager_account_id (GoogleAdsConfig attribute)</a>
+
+      <ul>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsOptions.manager_account_id">(GoogleAdsOptions attribute)</a>
+</li>
+      </ul></li>
       <li><a href="databricks.bundles.alerts.html#databricks.bundles.alerts.CustomTemplateFormat.MARKDOWN">MARKDOWN (CustomTemplateFormat attribute)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.AiGatewayGuardrailPiiBehaviorBehavior.MASK">MASK (AiGatewayGuardrailPiiBehaviorBehavior attribute)</a>
@@ -5099,8 +5161,12 @@
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.JobsHealthRule.metric">metric (JobsHealthRule attribute)</a>
 </li>
-      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.metrics">metrics (TikTokAdsOptions attribute)</a>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.metrics">metrics (GoogleAdsCustomReportOptions attribute)</a>
+
+      <ul>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.metrics">(TikTokAdsOptions attribute)</a>
 </li>
+      </ul></li>
       <li><a href="databricks.bundles.apps.html#databricks.bundles.apps.UnityCatalog.metrics_table">metrics_table (UnityCatalog attribute)</a>
 
       <ul>
@@ -5207,12 +5273,12 @@
 </li>
       <li><a href="databricks.bundles.model_services.html#databricks.bundles.model_services.ModelService.model_service_id">model_service_id (ModelService attribute)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.model_services.html#databricks.bundles.model_services.ModelServiceConfigProvisionedThroughputConfig.model_serving_endpoint">model_serving_endpoint (ModelServiceConfigProvisionedThroughputConfig attribute)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.ServedModelInput.model_version">model_version (ServedModelInput attribute)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.ModelProviderService">ModelProviderService (class in databricks.bundles.model_provider_services)</a>
 </li>
       <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.ModelProviderServiceConfig">ModelProviderServiceConfig (class in databricks.bundles.model_provider_services)</a>
@@ -5510,10 +5576,10 @@
 </li>
       <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.ModelProviderServiceConfigModelTargetConfig.native_api_types">native_api_types (ModelProviderServiceConfigModelTargetConfig attribute)</a>, <a href="databricks.bundles.model_services.html#databricks.bundles.model_services.ModelProviderServiceConfigModelTargetConfig.native_api_types">[1]</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.TaskRetryMode.NEVER">NEVER (TaskRetryMode attribute)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.JobCluster.new_cluster">new_cluster (JobCluster attribute)</a>
 
       <ul>
@@ -5562,12 +5628,16 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.NodeTypeFlexibility">(class in databricks.bundles.jobs)</a>
 </li>
       </ul></li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookAttachmentMode.NON_INLINE_ONLY">NON_INLINE_ONLY (OutlookAttachmentMode attribute)</a>
+</li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.AiGatewayGuardrailPiiBehaviorBehavior.NONE">NONE (AiGatewayGuardrailPiiBehaviorBehavior attribute)</a>
 
       <ul>
         <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.DataSecurityMode.NONE">(DataSecurityMode attribute)</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DataSecurityMode.NONE">[1]</a>
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.FileIngestionOptionsSchemaEvolutionMode.NONE">(FileIngestionOptionsSchemaEvolutionMode attribute)</a>
+</li>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookAttachmentMode.NONE">(OutlookAttachmentMode attribute)</a>
 </li>
       </ul></li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.RunIf.NONE_FAILED">NONE_FAILED (RunIf attribute)</a>
@@ -5718,8 +5788,6 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.WebhookNotifications.on_streaming_backlog_exceeded">(WebhookNotifications attribute)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.JobEmailNotifications.on_success">on_success (JobEmailNotifications attribute)</a>
 
       <ul>
@@ -5728,6 +5796,8 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.WebhookNotifications.on_success">(WebhookNotifications attribute)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.data_quality_monitors.html#databricks.bundles.data_quality_monitors.NotificationSettings.on_unhealthy_table">on_unhealthy_table (NotificationSettings attribute)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.EmailNotifications.on_update_failure">on_update_failure (EmailNotifications attribute)</a>
@@ -5775,6 +5845,12 @@
       <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.ModelProviderServiceConfigOpenAiProviderDirectConfig.organization">organization (ModelProviderServiceConfigOpenAiProviderDirectConfig attribute)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.TaskDependency.outcome">outcome (TaskDependency attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookAttachmentMode">OutlookAttachmentMode (class in databricks.bundles.pipelines)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookBodyFormat">OutlookBodyFormat (class in databricks.bundles.pipelines)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookOptions">OutlookOptions (class in databricks.bundles.pipelines)</a>
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.AiGatewayGuardrails.output">output (AiGatewayGuardrails attribute)</a>
 </li>
@@ -6044,10 +6120,10 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.RunJobTask.pipeline_params">(RunJobTask attribute)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.pipeline_task">pipeline_task (Task attribute)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DeltaSyncVectorIndexSpecRequest.pipeline_type">pipeline_type (DeltaSyncVectorIndexSpecRequest attribute)</a>
 </li>
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineCluster">PipelineCluster (class in databricks.bundles.pipelines)</a>
@@ -6071,6 +6147,12 @@
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelinesEnvironment">PipelinesEnvironment (class in databricks.bundles.pipelines)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PipelineTask">PipelineTask (class in databricks.bundles.jobs)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestEnvironment">PipelineTestEnvironment (class in databricks.bundles.pipelines)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTesting">PipelineTesting (class in databricks.bundles.pipelines)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.PipelineTestSource">PipelineTestSource (class in databricks.bundles.pipelines)</a>
 </li>
       <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.PipelineType">PipelineType (class in databricks.bundles.vector_search_indexes)</a>
 </li>
@@ -6523,6 +6605,12 @@
       <li><a href="databricks.bundles.core.html#databricks.bundles.core.Resource">Resource (class in databricks.bundles.core)</a>
 </li>
       <li><a href="databricks.bundles.alerts.html#databricks.bundles.alerts.DependsOn.resource">resource (DependsOn attribute)</a>, <a href="databricks.bundles.apps.html#databricks.bundles.apps.DependsOn.resource">[1]</a>, <a href="databricks.bundles.catalogs.html#databricks.bundles.catalogs.DependsOn.resource">[2]</a>, <a href="databricks.bundles.cluster_policies.html#databricks.bundles.cluster_policies.DependsOn.resource">[3]</a>, <a href="databricks.bundles.clusters.html#databricks.bundles.clusters.DependsOn.resource">[4]</a>, <a href="databricks.bundles.dashboards.html#databricks.bundles.dashboards.DependsOn.resource">[5]</a>, <a href="databricks.bundles.data_quality_monitors.html#databricks.bundles.data_quality_monitors.DependsOn.resource">[6]</a>, <a href="databricks.bundles.database_catalogs.html#databricks.bundles.database_catalogs.DependsOn.resource">[7]</a>, <a href="databricks.bundles.database_instances.html#databricks.bundles.database_instances.DependsOn.resource">[8]</a>, <a href="databricks.bundles.experiments.html#databricks.bundles.experiments.DependsOn.resource">[9]</a>, <a href="databricks.bundles.external_locations.html#databricks.bundles.external_locations.DependsOn.resource">[10]</a>, <a href="databricks.bundles.feature_specs.html#databricks.bundles.feature_specs.DependsOn.resource">[11]</a>, <a href="databricks.bundles.features.html#databricks.bundles.features.DependsOn.resource">[12]</a>, <a href="databricks.bundles.genie_agents.html#databricks.bundles.genie_agents.DependsOn.resource">[13]</a>, <a href="databricks.bundles.genie_spaces.html#databricks.bundles.genie_spaces.DependsOn.resource">[14]</a>, <a href="databricks.bundles.instance_pools.html#databricks.bundles.instance_pools.DependsOn.resource">[15]</a>, <a href="databricks.bundles.job_runs.html#databricks.bundles.job_runs.DependsOn.resource">[16]</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DependsOn.resource">[17]</a>, <a href="databricks.bundles.materialization_sets.html#databricks.bundles.materialization_sets.DependsOn.resource">[18]</a>, <a href="databricks.bundles.mcp_services.html#databricks.bundles.mcp_services.DependsOn.resource">[19]</a>, <a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.DependsOn.resource">[20]</a>, <a href="databricks.bundles.model_services.html#databricks.bundles.model_services.DependsOn.resource">[21]</a>, <a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.DependsOn.resource">[22]</a>, <a href="databricks.bundles.models.html#databricks.bundles.models.DependsOn.resource">[23]</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.DependsOn.resource">[24]</a>, <a href="databricks.bundles.quality_monitors.html#databricks.bundles.quality_monitors.DependsOn.resource">[25]</a>, <a href="databricks.bundles.registered_models.html#databricks.bundles.registered_models.DependsOn.resource">[26]</a>, <a href="databricks.bundles.schemas.html#databricks.bundles.schemas.DependsOn.resource">[27]</a>, <a href="databricks.bundles.secret_scopes.html#databricks.bundles.secret_scopes.DependsOn.resource">[28]</a>, <a href="databricks.bundles.secrets.html#databricks.bundles.secrets.DependsOn.resource">[29]</a>, <a href="databricks.bundles.sql_warehouses.html#databricks.bundles.sql_warehouses.DependsOn.resource">[30]</a>, <a href="databricks.bundles.synced_database_tables.html#databricks.bundles.synced_database_tables.DependsOn.resource">[31]</a>, <a href="databricks.bundles.vector_search_endpoints.html#databricks.bundles.vector_search_endpoints.DependsOn.resource">[32]</a>, <a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DependsOn.resource">[33]</a>, <a href="databricks.bundles.volumes.html#databricks.bundles.volumes.DependsOn.resource">[34]</a>
+
+      <ul>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource">(GoogleAdsCustomReportOptions attribute)</a>
+</li>
+      </ul></li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.resource_fields">resource_fields (GoogleAdsCustomReportOptions attribute)</a>
 </li>
       <li><a href="databricks.bundles.external_locations.html#databricks.bundles.external_locations.AzureQueueStorage.resource_group">resource_group (AzureQueueStorage attribute)</a>
 </li>
@@ -6692,6 +6780,10 @@
 </li>
       <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaGrantPrivilege">SchemaGrantPrivilege (in module databricks.bundles.schemas)</a>
 </li>
+      <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorage">SchemaInfoSchemaSecretStorage (class in databricks.bundles.schemas)</a>
+</li>
+      <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorageStorageType">SchemaInfoSchemaSecretStorageStorageType (class in databricks.bundles.schemas)</a>
+</li>
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaRegistryConfig">SchemaRegistryConfig (class in databricks.bundles.pipelines)</a>
 </li>
       <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.SchemaSpec">SchemaSpec (class in databricks.bundles.pipelines)</a>
@@ -6717,6 +6809,8 @@
       <li><a href="databricks.bundles.apps.html#databricks.bundles.apps.AppResourceUcSecurable.securable_full_name">securable_full_name (AppResourceUcSecurable attribute)</a>
 </li>
       <li><a href="databricks.bundles.apps.html#databricks.bundles.apps.AppResourceUcSecurable.securable_type">securable_type (AppResourceUcSecurable attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsCustomReportOptions.segments">segments (GoogleAdsCustomReportOptions attribute)</a>
 </li>
       <li><a href="databricks.bundles.apps.html#databricks.bundles.apps.AppResourceUcSecurableUcSecurablePermission.SELECT">SELECT (AppResourceUcSecurableUcSecurablePermission attribute)</a>
 
@@ -6996,6 +7090,8 @@
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionConfiguration">SqlConditionConfiguration (class in databricks.bundles.jobs)</a>
 </li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionFile">SqlConditionFile (class in databricks.bundles.jobs)</a>
+</li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlConditionTriggerMode">SqlConditionTriggerMode (class in databricks.bundles.jobs)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SqlTask">SqlTask (class in databricks.bundles.jobs)</a>
@@ -7088,6 +7184,10 @@
       </ul></li>
       <li><a href="databricks.bundles.synced_database_tables.html#databricks.bundles.synced_database_tables.NewPipelineSpec.storage_schema">storage_schema (NewPipelineSpec attribute)</a>
 </li>
+      <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorageStorageType.STORAGE_TYPE_EXTERNAL">STORAGE_TYPE_EXTERNAL (SchemaInfoSchemaSecretStorageStorageType attribute)</a>
+</li>
+      <li><a href="databricks.bundles.schemas.html#databricks.bundles.schemas.SchemaInfoSchemaSecretStorageStorageType.STORAGE_TYPE_MANAGED">STORAGE_TYPE_MANAGED (SchemaInfoSchemaSecretStorageStorageType attribute)</a>
+</li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.StorageMode">StorageMode (class in databricks.bundles.jobs)</a>
 </li>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.DataSource.stream_source">stream_source (DataSource attribute)</a>
@@ -7158,8 +7258,12 @@
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.DayOfWeek.SUNDAY">SUNDAY (DayOfWeek attribute)</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.DayOfWeek.SUNDAY">[1]</a>
 </li>
-      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.sync_start_date">sync_start_date (TikTokAdsOptions attribute)</a>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GoogleAdsOptions.sync_start_date">sync_start_date (GoogleAdsOptions attribute)</a>
+
+      <ul>
+        <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.TikTokAdsOptions.sync_start_date">(TikTokAdsOptions attribute)</a>
 </li>
+      </ul></li>
       <li><a href="databricks.bundles.synced_database_tables.html#databricks.bundles.synced_database_tables.SyncedDatabaseTable">SyncedDatabaseTable (class in databricks.bundles.synced_database_tables)</a>
 </li>
       <li><a href="databricks.bundles.synced_database_tables.html#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy">SyncedTableSchedulingPolicy (class in databricks.bundles.synced_database_tables)</a>
@@ -7293,6 +7397,10 @@
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.TelemetryInferenceTableConfig">TelemetryInferenceTableConfig (class in databricks.bundles.model_serving_endpoints)</a>
 </li>
       <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.ModelProviderServiceConfigEntraServicePrincipal.tenant_id">tenant_id (ModelProviderServiceConfigEntraServicePrincipal attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookBodyFormat.TEXT_HTML">TEXT_HTML (OutlookBodyFormat attribute)</a>
+</li>
+      <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.OutlookBodyFormat.TEXT_PLAIN">TEXT_PLAIN (OutlookBodyFormat attribute)</a>
 </li>
       <li><a href="databricks.bundles.alerts.html#databricks.bundles.alerts.AlertV2Evaluation.threshold">threshold (AlertV2Evaluation attribute)</a>
 </li>
