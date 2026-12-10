@@ -211,7 +211,11 @@ func TestServicePrincipalUpdateChecksDisplayName(t *testing.T) {
 			testserver.AddDefaultHandlers(server)
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 			require.NoError(t, err)
-			remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", &resources.ServicePrincipalConfig{DisplayName: "new"}, nil)
+			entry := &PlanEntry{
+				Changes:     deployplan.Changes{"display_name": {Action: deployplan.Update}},
+				RemoteState: &resources.ServicePrincipalConfig{DisplayName: "old"},
+			}
+			remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", &resources.ServicePrincipalConfig{DisplayName: "new"}, entry)
 			if applied {
 				require.NoError(t, err)
 				require.Equal(t, "new", remote.DisplayName)
@@ -219,6 +223,73 @@ func TestServicePrincipalUpdateChecksDisplayName(t *testing.T) {
 				require.EqualError(t, err, `the workspace did not apply the requested display name "new": identity-federated workspaces manage service principal display names at the account level; set display_name back to "old" or rename the principal at the account level`)
 				require.Nil(t, remote)
 			}
+		})
+	}
+}
+
+func TestServicePrincipalUpdateWithoutDisplayNameChange(t *testing.T) {
+	active, inactive := true, false
+	oldEntitlements := []resources.ServicePrincipalEntitlement{{Value: "workspace-access"}}
+	tests := []struct {
+		name    string
+		config  *resources.ServicePrincipalConfig
+		changes deployplan.Changes
+		want    *resources.ServicePrincipalConfig
+	}{
+		{
+			name: "active only preserves entitlements",
+			config: &resources.ServicePrincipalConfig{
+				DisplayName: "sp",
+				Active:      &inactive,
+			},
+			changes: deployplan.Changes{"active": {Action: deployplan.Update}},
+			want: &resources.ServicePrincipalConfig{
+				DisplayName:   "sp",
+				ApplicationId: "app-id",
+				Active:        &inactive,
+				Entitlements:  oldEntitlements,
+			},
+		},
+		{
+			name: "empty entitlements preserve active",
+			config: &resources.ServicePrincipalConfig{
+				DisplayName:  "sp",
+				Entitlements: []resources.ServicePrincipalEntitlement{},
+			},
+			changes: deployplan.Changes{"entitlements": {Action: deployplan.Update}},
+			want: &resources.ServicePrincipalConfig{
+				DisplayName:   "sp",
+				ApplicationId: "app-id",
+				Active:        &active,
+				Entitlements:  []resources.ServicePrincipalEntitlement{},
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("PATCH", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+				return testserver.Response{}
+			})
+			server.Handle("GET", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+				return testserver.Response{StatusCode: 400}
+			})
+			testserver.AddDefaultHandlers(server)
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+			require.NoError(t, err)
+			prior := &resources.ServicePrincipalConfig{
+				DisplayName:   "sp",
+				ApplicationId: "app-id",
+				Active:        &active,
+				Entitlements:  oldEntitlements,
+			}
+			entry := &PlanEntry{Changes: tc.changes, RemoteState: prior}
+			remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", tc.config, entry)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, remote)
+			assert.Equal(t, "app-id", tc.config.ApplicationId)
+			assert.Equal(t, oldEntitlements, prior.Entitlements)
+			assert.True(t, *prior.Active)
 		})
 	}
 }
@@ -234,6 +305,7 @@ func TestServicePrincipalEmptyEntitlements(t *testing.T) {
 	remote, err := r.DoRead(ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, []resources.ServicePrincipalEntitlement{{Value: "workspace-access"}}, remote.Entitlements)
+	withoutRemote := remote
 
 	empty := &resources.ServicePrincipalConfig{DisplayName: "empty", Entitlements: []resources.ServicePrincipalEntitlement{}}
 	emptyID, _, err := r.DoCreate(ctx, empty)
@@ -243,7 +315,11 @@ func TestServicePrincipalEmptyEntitlements(t *testing.T) {
 	require.Empty(t, remote.Entitlements)
 
 	without.Entitlements = []resources.ServicePrincipalEntitlement{}
-	_, err = r.DoUpdate(ctx, id, without, nil)
+	entry := &PlanEntry{
+		Changes:     deployplan.Changes{"entitlements": {Action: deployplan.Update}},
+		RemoteState: withoutRemote,
+	}
+	_, err = r.DoUpdate(ctx, id, without, entry)
 	require.NoError(t, err)
 	remote, err = r.DoRead(ctx, id)
 	require.NoError(t, err)

@@ -129,7 +129,7 @@ func (r *ResourceServicePrincipal) DoCreate(ctx context.Context, config *resourc
 // alternative, PUT, replaces the whole record, so it would clear the groups and roles that
 // are managed outside the bundle; carrying them over would need a read here or a stale
 // copy from plan time. applicationId is not in the list: changing it recreates the principal.
-func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, config *resources.ServicePrincipalConfig, _ *PlanEntry) (*resources.ServicePrincipalConfig, error) {
+func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, config *resources.ServicePrincipalConfig, entry *PlanEntry) (*resources.ServicePrincipalConfig, error) {
 	err := r.client.ServicePrincipalsV2.Patch(ctx, iam.PatchServicePrincipalRequest{
 		Id:         id,
 		Operations: servicePrincipalUpdateOperations(config),
@@ -139,15 +139,27 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 		return nil, err
 	}
 
-	// The workspace endpoint can accept a rename without applying it when identity
-	// federation manages names at the account level. Verify here: WaitAfterUpdate runs
-	// after state is saved and would persist an unapplied name.
-	remote, err := r.DoRead(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if remote.DisplayName != config.DisplayName {
-		return nil, fmt.Errorf("the workspace did not apply the requested display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", config.DisplayName, remote.DisplayName)
+	var remote *resources.ServicePrincipalConfig
+	if entry.Changes.HasChange(structpath.NewStringKey(nil, "display_name")) {
+		// The workspace endpoint can accept a rename without applying it when identity
+		// federation manages names at the account level. Verify here: WaitAfterUpdate runs
+		// after state is saved and would persist an unapplied name.
+		remote, err = r.DoRead(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if remote.DisplayName != config.DisplayName {
+			return nil, fmt.Errorf("the workspace did not apply the requested display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", config.DisplayName, remote.DisplayName)
+		}
+	} else {
+		state := *entry.RemoteState.(*resources.ServicePrincipalConfig)
+		if config.Active != nil {
+			state.Active = config.Active
+		}
+		if config.Entitlements != nil {
+			state.Entitlements = config.Entitlements
+		}
+		remote = &state
 	}
 	// Persist the generated application ID for later bundle references.
 	config.ApplicationId = remote.ApplicationId

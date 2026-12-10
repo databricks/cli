@@ -21,7 +21,11 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The update is one PATCH of the managed attributes, with no delete or create
 
->>> print_requests.py //scim/v2/ServicePrincipals
+>>> print_requests.py //scim/v2/ServicePrincipals --get
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID]"
+}
 {
   "method": "PATCH",
   "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID]",

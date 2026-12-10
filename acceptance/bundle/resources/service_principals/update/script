@@ -19,7 +19,7 @@ trace update_file.py databricks.yml "      display_name: test-sp-$UNIQUE_NAME" "
 trace $CLI bundle deploy
 
 title "The update is one PATCH of the managed attributes, with no delete or create"
-trace print_requests.py //scim/v2/ServicePrincipals
+trace print_requests.py //scim/v2/ServicePrincipals --get
 
 trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), entitlements}'
 
