@@ -1,0 +1,1 @@
+Badness = "Python resource names with a [ that does not start an index fail bundle validate: their locations cannot be read back."

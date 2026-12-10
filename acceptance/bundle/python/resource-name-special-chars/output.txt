@@ -1,16 +1,10 @@
 
 === Names that are read back
-["a\"b","a'b","a,b","daily job","x]"]
-  at resources.jobs['a"b'].tags.1
-  at resources.jobs['a''b'].tags.1
-  at resources.jobs['a,b'].tags.1
-  at resources.jobs['daily job'].tags.1
-  at resources.jobs['x]'].tags.1
-  in resources.py:11:1
-  in resources.py:11:1
-  in resources.py:11:1
-  in resources.py:11:1
-  in resources.py:11:1
+["resources.jobs.a\"b",[[2,15,1]]]
+["resources.jobs.a'b",[[2,13,1]]]
+["resources.jobs.a,b",[[2,19,1]]]
+["resources.jobs.daily job",[[2,11,1]]]
+["resources.jobs.x]",[[2,17,1]]]
 
 === reports[
 Error: failed to load locations: failed to parse python location: invalid path: resources.jobs.reports[
