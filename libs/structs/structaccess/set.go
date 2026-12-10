@@ -332,7 +332,8 @@ func isNumericKind(k reflect.Kind) bool {
 // even when it rounds: float fields hold values such as prices and fractions, which are
 // rounded to the nearest float when the YAML is parsed anyway, and the result is within one
 // unit in the last place, unlike an integer truncated by up to one unit.
-// libs/dyn/convert's normalizeInt and normalizeFloat warn about the same cases instead.
+// libs/dyn/convert's normalizeInt warns about the non-integer case instead; its normalizeFloat
+// also warns about lossy int to float conversions, which are allowed here.
 func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Value, error) {
 	dstKind := targetType.Kind()
 	zero := reflect.New(targetType).Elem()
