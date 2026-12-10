@@ -41,3 +41,8 @@ Coding agents: run `databricks skills list` to find skills for the commands you 
 
 Coding agents: read the skills for this command group before you use it.
   databricks skills read demo-skill
+
+>>> CLAUDECODE=1 closed_stdout.py [CLI] air --help
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill
