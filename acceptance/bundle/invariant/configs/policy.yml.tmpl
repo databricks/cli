@@ -1,0 +1,23 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  policies:
+    foo:
+      name: test_policy_$UNIQUE_NAME
+      on_securable_type: SCHEMA
+      on_securable_fullname: main.default
+      for_securable_type: MODEL_SERVICE
+      policy_type: POLICY_TYPE_SERVICE
+      to_principals:
+        - account users
+      comment: test policy # CAN_REMOVE
+      service:
+        mode: LOG
+        phases:
+          - PRE_CALL
+        builtin:
+          sensitive_data:
+            action: BLOCK
+            classifiers:
+              - classifier_name: classifiers/system.data_classification.us_ssn

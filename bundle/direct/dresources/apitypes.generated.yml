@@ -52,6 +52,8 @@ models: ml.CreateModelRequest
 
 pipelines: pipelines.CreatePipeline
 
+policies: catalog.PolicyInfo
+
 postgres_branches: postgres.BranchSpec
 
 postgres_catalogs: postgres.CatalogCatalogSpec

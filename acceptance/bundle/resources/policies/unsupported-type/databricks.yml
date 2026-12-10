@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle
+
+resources:
+  policies:
+    row_filter:
+      name: my_row_filter
+      on_securable_type: SCHEMA
+      on_securable_fullname: main.myschema
+      for_securable_type: TABLE
+      policy_type: POLICY_TYPE_ROW_FILTER
+      to_principals:
+        - account users
+      row_filter:
+        function_name: main.myschema.my_filter

@@ -82,6 +82,7 @@ EnvMatrix.INPUT_CONFIG = [
     "volume_path_job_ref.yml.tmpl",
     "volume_uppercase_name.yml.tmpl",
     "model_service.yml.tmpl",
+    "policy.yml.tmpl",
 ]
 
 EnvMatrixExclude.no_alert_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=alert.yml.tmpl"]
@@ -130,6 +131,10 @@ EnvMatrixExclude.no_feature_spec_dms = ["DMS=true", "INPUT_CONFIG=feature_spec.y
 EnvMatrixExclude.no_postgres_data_api_dms = ["DMS=true", "INPUT_CONFIG=postgres_data_api.yml.tmpl"]
 # Same for the "genie_agents." prefix.
 EnvMatrixExclude.no_genie_agent_dms = ["DMS=true", "INPUT_CONFIG=genie_agent.yml.tmpl"]
+# Same for the "policies." prefix.
+EnvMatrixExclude.no_policy_dms = ["DMS=true", "INPUT_CONFIG=policy.yml.tmpl"]
+# Cloud coverage for policies comes from resources/policies/lifecycle; the invariant matrix runs locally.
+EnvMatrixExclude.no_policy_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=policy.yml.tmpl"]
 
 [[Server]]
 Pattern = "DELETE /api/2.1/unity-catalog/tables/{full_name}"

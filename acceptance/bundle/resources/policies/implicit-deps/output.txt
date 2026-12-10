@@ -1,0 +1,35 @@
+
+=== The policy depends on the schema it is defined on
+
+>>> [CLI] bundle validate -o json
+main.${resources.schemas.s1.name}
+
+=== The schema is created before the policy and deleted after it
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created policies.p1
+Created schemas.s1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity
+POST /api/2.1/unity-catalog/schemas
+POST /api/2.1/unity-catalog/policies
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.policies.p1
+  delete resources.schemas.s1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted
+
+>>> print_requests.py //unity
+DELETE /api/2.1/unity-catalog/policies/SCHEMA/main.myschema/my_policy
+DELETE /api/2.1/unity-catalog/schemas/main.myschema

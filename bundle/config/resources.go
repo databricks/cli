@@ -57,6 +57,7 @@ type Resources struct {
 	InstancePools             map[string]*resources.InstancePool             `json:"instance_pools,omitempty"`
 	Secrets                   map[string]*resources.Secret                   `json:"secrets,omitempty"`
 	ClusterPolicies           map[string]*resources.ClusterPolicy            `json:"cluster_policies,omitempty"`
+	Policies                  map[string]*resources.Policy                   `json:"policies,omitempty"`
 
 	// Internal resources
 	Snapshots map[string]*resources.Snapshot `json:"internal_immutable_snapshots,omitempty" bundle:"internal"`
@@ -160,6 +161,7 @@ func (r *Resources) AllResources() []ResourceGroup {
 		collectResourceMap(descriptions["internal_immutable_snapshots"], r.Snapshots),
 		collectResourceMap(descriptions["secrets"], r.Secrets),
 		collectResourceMap(descriptions["cluster_policies"], r.ClusterPolicies),
+		collectResourceMap(descriptions["policies"], r.Policies),
 	}
 }
 
@@ -271,5 +273,6 @@ func SupportedResources() map[string]resources.ResourceDescription {
 		"internal_immutable_snapshots": (&resources.Snapshot{}).ResourceDescription(),
 		"secrets":                      (&resources.Secret{}).ResourceDescription(),
 		"cluster_policies":             (&resources.ClusterPolicy{}).ResourceDescription(),
+		"policies":                     (&resources.Policy{}).ResourceDescription(),
 	}
 }

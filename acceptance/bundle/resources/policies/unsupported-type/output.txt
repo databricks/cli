@@ -1,0 +1,15 @@
+
+=== Only service policies are supported for now
+
+>>> musterr [CLI] bundle validate
+Error: policies.row_filter: policy_type POLICY_TYPE_ROW_FILTER is not supported; bundles support only service policies (POLICY_TYPE_SERVICE) for now
+  at resources.policies.row_filter.policy_type
+  in databricks.yml:11:20
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error

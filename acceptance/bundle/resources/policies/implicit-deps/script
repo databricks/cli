@@ -1,0 +1,8 @@
+title "The policy depends on the schema it is defined on"
+trace $CLI bundle validate -o json | jq -r .resources.policies.p1.on_securable_fullname
+
+title "The schema is created before the policy and deleted after it"
+trace $CLI bundle deploy
+trace print_requests.py //unity | jq -r '.method + " " + .path'
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity | jq -r '.method + " " + .path'

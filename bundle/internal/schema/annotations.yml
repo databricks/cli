@@ -1514,6 +1514,13 @@ resources:
             "manual":
               "description": |-
                 PLACEHOLDER
+    "policies":
+      "description": |-
+        The Unity Catalog ABAC policy definitions for the bundle, where each key is the name of the policy. Only service policies (`policy_type: POLICY_TYPE_SERVICE`) are supported for now.
+      "$fields":
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
     "postgres_branches":
       "description": |-
         The Postgres branch definitions for the bundle, where each key is the name of the branch. Each entry defines a branch of a Lakebase Autoscaling project, holding its own copy of the project's databases and roles.

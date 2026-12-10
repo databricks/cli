@@ -278,6 +278,8 @@ type FakeWorkspace struct {
 	// caller.
 	McpUserCredentials    map[string]catalog.McpServiceUserMappedCredential
 	ModelProviderServices map[string]catalog.ModelProviderService
+	// Policies holds the Unity Catalog ABAC policies, keyed by policyKey.
+	Policies map[string]catalog.PolicyInfo
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -580,6 +582,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		McpServices:           map[string]catalog.McpService{},
 		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
 		ModelProviderServices: map[string]catalog.ModelProviderService{},
+		Policies:              map[string]catalog.PolicyInfo{},
 		Features:              map[string]ml.Feature{},
 		MaterializationSets:   map[string]ml.MaterializationSet{},
 		Operations:            map[string]ml.Operation{},

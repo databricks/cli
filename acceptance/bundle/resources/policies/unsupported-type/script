@@ -1,0 +1,2 @@
+title "Only service policies are supported for now"
+trace musterr $CLI bundle validate

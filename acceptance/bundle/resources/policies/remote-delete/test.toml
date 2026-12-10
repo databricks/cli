@@ -1,0 +1,7 @@
+# Local only: simulates an out-of-band delete with a fixed securable that is
+# not valid on a real workspace.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+]

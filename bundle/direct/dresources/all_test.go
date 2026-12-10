@@ -102,6 +102,26 @@ var testConfig map[string]any = map[string]any{
 		Comment:      "Test mcp service",
 	},
 
+	"policies": &resources.Policy{
+		Name:                "my_policy",
+		OnSecurableType:     catalog.SecurableTypeSchema,
+		OnSecurableFullname: "main.myschema",
+		ForSecurableType:    catalog.SecurableTypeModelService,
+		PolicyType:          catalog.PolicyTypePolicyTypeService,
+		ToPrincipals:        []string{"account users"},
+		Comment:             "Test policy",
+		Service: &catalog.ServiceOptions{
+			Mode:   catalog.ServiceOptionsModeEnforce,
+			Phases: []catalog.ServiceOptionsExecutionPhase{catalog.ServiceOptionsExecutionPhasePreCall},
+			Builtin: &catalog.ServiceOptionsBuiltin{
+				SensitiveData: &catalog.ServiceOptionsBuiltinSensitiveData{
+					Action:      catalog.ServiceOptionsActionBlock,
+					Classifiers: []catalog.ServiceOptionsBuiltinSensitiveDataClassifier{{ClassifierName: "classifiers/system.data_classification.us_ssn"}},
+				},
+			},
+		},
+	},
+
 	"model_provider_services": &resources.ModelProviderService{
 		Parent:                 "schemas/main.default",
 		ModelProviderServiceId: "my_model_provider_service",

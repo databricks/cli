@@ -1,0 +1,29 @@
+# Generated, do not edit.
+
+ignore_remote_changes:
+  - field: created_at
+    reason: spec:output_only
+  - field: created_by
+    reason: spec:output_only
+  - field: governed_tags
+    reason: spec:output_only
+  - field: governed_tags[*].tag_key
+    reason: spec:output_only
+  - field: governed_tags[*].tag_value
+    reason: spec:output_only
+  - field: id
+    reason: spec:output_only
+  - field: service.builtin.llm_judge.is_deleted
+    reason: spec:output_only
+  - field: service.custom.llm_judge.is_deleted
+    reason: spec:output_only
+  - field: service.custom.python_function.is_deleted
+    reason: spec:output_only
+  - field: service.custom.sql_function.is_deleted
+    reason: spec:output_only
+  - field: service.external.is_deleted
+    reason: spec:output_only
+  - field: updated_at
+    reason: spec:output_only
+  - field: updated_by
+    reason: spec:output_only

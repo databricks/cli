@@ -1,0 +1,27 @@
+bundle:
+  name: deploy-policy-test-$UNIQUE_NAME
+
+resources:
+  schemas:
+    s:
+      catalog_name: main
+      name: test_policy_schema_$UNIQUE_NAME
+  policies:
+    p:
+      name: test_policy_$UNIQUE_NAME
+      on_securable_type: SCHEMA
+      on_securable_fullname: main.${resources.schemas.s.name}
+      for_securable_type: MODEL_SERVICE
+      policy_type: POLICY_TYPE_SERVICE
+      to_principals:
+        - account users
+      comment: "Logs requests that contain a US social security number"
+      service:
+        mode: LOG
+        phases:
+          - PRE_CALL
+        builtin:
+          sensitive_data:
+            action: BLOCK
+            classifiers:
+              - classifier_name: classifiers/system.data_classification.us_ssn

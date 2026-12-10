@@ -225,6 +225,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
 
+		// Reads (dynamic): resources.policies.*
+		// Rejects policy types other than service policies and policies missing a field of their ID.
+		validate.Policies(),
+
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
 

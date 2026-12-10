@@ -1,0 +1,5 @@
+# Project a policy read to the fields the test asserts. Output-only fields
+# (id, created/updated at/by, governed_tags) differ between runs.
+policy_fields() {
+    jq '{name, on_securable_type, on_securable_fullname, for_securable_type, policy_type, comment, to_principals, service} | with_entries(select(.value != null))'
+}

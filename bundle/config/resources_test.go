@@ -135,6 +135,8 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		// A materialization set has no standalone workspace page; its members
 		// surface under their own features.
 		"materialization_sets": true,
+		// A policy has no standalone workspace page; it is shown on the securable it is defined on.
+		"policies": true,
 		// A job run does have a workspace URL, but it's addressed by two IDs
 		// (job + run) so it can't be expressed as a single-ID pattern here; it's
 		// built in JobRun.InitializeURL via workspaceurls.JobRunURL instead.
@@ -219,6 +221,9 @@ func TestResourcesBindSupport(t *testing.T) {
 		},
 		ClusterPolicies: map[string]*resources.ClusterPolicy{
 			"my_cluster_policy": {},
+		},
+		Policies: map[string]*resources.Policy{
+			"my_policy": {},
 		},
 		Dashboards: map[string]*resources.Dashboard{
 			"my_dashboard": {},
@@ -447,6 +452,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	m.GetMockClustersAPI().EXPECT().GetByClusterId(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockInstancePoolsAPI().EXPECT().GetByInstancePoolId(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, mock.Anything).Return(nil, nil)
+	m.GetMockPoliciesAPI().EXPECT().GetPolicy(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockLakeviewAPI().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockGenieAPI().EXPECT().GetSpace(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockGenieAgentsAPI().EXPECT().GetGenieAgent(mock.Anything, mock.Anything).Return(nil, nil)
@@ -483,6 +489,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	// Resources whose ID has a structure that "0" does not satisfy.
 	bindIDs := map[string]string{
 		"data_quality_monitor": "table,0",
+		"policy":               "SCHEMA,main.default,0",
 	}
 
 	allResources := supportedResources.AllResources()
