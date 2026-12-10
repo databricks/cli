@@ -346,7 +346,7 @@ func TestServeAMissingModelSaysHowToRegisterOne(t *testing.T) {
 	// The server's code and text are kept: they say what is missing.
 	assert.Equal(t, "RESOURCE_DOES_NOT_EXIST", got.Error.Code)
 	assert.False(t, got.Error.Retryable)
-	assert.Equal(t, "listing the versions of main.models.qwen: Routine or Model 'main.models.qwen' does not exist.\nIf the model doesn't exist yet, register a version of it with databricks air models register", got.Error.Message)
+	assert.Equal(t, "listing the versions of main.models.qwen: Routine or Model 'main.models.qwen' does not exist.\nCheck the model name. If the model doesn't exist yet, register a version of it with databricks air models register", got.Error.Message)
 	assert.Empty(t, endpoints.writes)
 }
 

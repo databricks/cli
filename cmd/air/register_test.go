@@ -179,7 +179,7 @@ func TestRegisterFailedStagingSaysHowToRetry(t *testing.T) {
 	// A retry that fails too says to check the files before the next one.
 	err = runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "into version 3 of main.models.qwen failed again. Check that you can read every file in /Volumes/main/models/weights/qwen3_8b, then run:\n  databricks air models register ")
+	assert.Contains(t, err.Error(), "into version 3 of main.models.qwen failed. Check that you can read every file in /Volumes/main/models/weights/qwen3_8b, then run:\n  databricks air models register ")
 	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
 	assert.NotContains(t, err.Error(), "If that fails too")
 }

@@ -300,7 +300,7 @@ func resolveModelVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg
 	versions, err := w.ModelVersions.ListAll(ctx, catalog.ListModelVersionsRequest{FullName: cfg.UCModel})
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
 		// The server's text says what is missing: the model, or its schema or catalog.
-		return "", fmt.Errorf("listing the versions of %s: %w\nIf the model doesn't exist yet, register a version of it with %s", cfg.UCModel, err, registerCommandPath)
+		return "", fmt.Errorf("listing the versions of %s: %w\nCheck the model name. If the model doesn't exist yet, register a version of it with %s", cfg.UCModel, err, registerCommandPath)
 	}
 	if err != nil {
 		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, err)
