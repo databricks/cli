@@ -17,11 +17,11 @@ trace jq '{serial, job_1: .state["resources.jobs.job_1"] | {__id__, depends_on, 
 trace ls .databricks/bundle/default
 
 title "Deploy creates the new upstream and updates the bound job"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 read_id.py deployed > /dev/null
 read_id.py new_upstream > /dev/null
 trace $CLI jobs get $job_id | jq -r .settings.description
 
 title "Nothing is left to deploy"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

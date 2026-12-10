@@ -39,7 +39,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === Deploy recreates the upstream job and updates the bound job
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.job_1
 create jobs.upstream
 
@@ -57,5 +57,5 @@ runs after [UPSTREAM_ID_2]
 
 === Nothing is left to deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
