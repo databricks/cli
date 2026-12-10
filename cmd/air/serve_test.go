@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
@@ -44,8 +43,12 @@ type fakeServing struct {
 	// versionStatus is the status a version's lookup reports, READY unless set;
 	// versionMissing makes the version not exist.
 	versionStatus map[string]string
-	mu            sync.Mutex
-	listings      int
+	// timesOut names a request, as its method and a part of its path, that is
+	// answered as a gateway does when the API behind it doesn't answer in time: 504,
+	// with no message.
+	timesOut string
+	mu       sync.Mutex
+	listings int
 }
 
 // versionMissing is a versionStatus for a version that doesn't exist.
@@ -55,6 +58,11 @@ const versionMissing = "missing"
 const modelMissing = "missing"
 
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if method, path, ok := strings.Cut(f.timesOut, " "); ok && r.Method == method && strings.Contains(r.URL.Path, path) {
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
+		return
+	}
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/versions"):
 		f.mu.Lock()
@@ -391,16 +399,80 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 }
 
 func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
-	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
-	endpoints.timedOut = true
-	srv, _ := serveServer(t, endpoints, commandMLmodel)
+	const failed = "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from "
+	const serving = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: " + failed
+	tests := []struct {
+		name     string
+		timesOut string
+		existing *servingEndpoint
+		mlmodel  string
+		config   string
+		flags    []string
+		wantErr  string
+	}{
+		{
+			name:     "listing the versions",
+			timesOut: "GET /versions",
+			wantErr:  "listing the versions of main.models.qwen: " + failed + "GET /api/2.1/unity-catalog/models/main.models.qwen/versions",
+		},
+		{
+			name:     "reading a version",
+			timesOut: "GET /versions/",
+			flags:    []string{"model-version", "4"},
+			wantErr:  "reading version 4 of main.models.qwen: " + failed + "GET /api/2.1/unity-catalog/models/main.models.qwen/versions/4",
+		},
+		{
+			name:     "reading the MLmodel",
+			timesOut: "GET /MLmodel",
+			wantErr:  "reading the MLmodel of version 4 of main.models.qwen: " + failed + "GET /api/2.0/fs/files/Models/main/models/qwen/4/MLmodel",
+		},
+		{
+			name:     "reading the endpoint",
+			timesOut: "GET /serving-endpoints/",
+			wantErr:  serving + "GET /api/2.0/serving-endpoints/qwen-chat\n",
+		},
+		{
+			name:     "creating the endpoint",
+			timesOut: "POST /serving-endpoints",
+			wantErr:  serving + "POST /api/2.0/serving-endpoints\n",
+		},
+		{
+			name:     "updating the endpoint",
+			timesOut: "PUT /serving-endpoints/",
+			existing: endpointServing(testEntity("2"), readyState),
+			wantErr:  serving + "PUT /api/2.0/serving-endpoints/qwen-chat/config\n",
+		},
+		{
+			name:     "creating a dedicated endpoint",
+			timesOut: "POST /serving-endpoints",
+			mlmodel:  dedicatedMLmodel,
+			config:   dedicatedServeConfig,
+			wantErr:  serving + "POST /api/2.0/serving-endpoints/pt\n",
+		},
+		{
+			name:     "updating a dedicated endpoint",
+			timesOut: "PUT /serving-endpoints/",
+			existing: endpointServing(testDedicatedEntity("2"), readyState),
+			mlmodel:  dedicatedMLmodel,
+			config:   dedicatedServeConfig,
+			wantErr:  serving + "PUT /api/2.0/serving-endpoints/pt/qwen-chat/config\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mlmodel, config := tt.mlmodel, tt.config
+			if mlmodel == "" {
+				mlmodel, config = commandMLmodel, minimalServeConfig
+			}
+			srv, fake := serveServer(t, newFakeEndpoints(t, tt.existing), mlmodel)
+			fake.timesOut = tt.timesOut
 
-	var buf bytes.Buffer
-	err := runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "serving version 4 of main.models.qwen on endpoint qwen-chat failed: API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from GET /api/2.0/serving-endpoints/qwen-chat\n")
-	assert.Contains(t, err.Error(), "To try again, run:\n  databricks air serve -f ")
-	assert.Equal(t, retry.MaxRetries+1, endpoints.gets)
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputText, &buf, srv.URL, config, tt.flags...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
 }
 
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {

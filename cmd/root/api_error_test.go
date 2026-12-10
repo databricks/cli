@@ -23,6 +23,8 @@ func newAPIError(message, code string) *apierr.APIError {
 }
 
 func TestDescribeEmptyAPIError(t *testing.T) {
+	assert.NoError(t, DescribeEmptyAPIError(nil))
+
 	for _, tc := range []struct {
 		name string
 		err  error

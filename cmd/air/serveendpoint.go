@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -156,11 +157,12 @@ func newEndpointAPI(w *databricks.WorkspaceClient) (*endpointAPI, error) {
 // read returns the endpoint named name, and the error the API gives when it doesn't
 // exist. A transient failure is repeated.
 func (e *endpointAPI) read(ctx context.Context, name string) (*servingEndpoint, error) {
-	return retry.With(ctx, transientModelRequest, func(ctx context.Context) (*servingEndpoint, error) {
+	endpoint, err := retry.With(ctx, transientModelRequest, func(ctx context.Context) (*servingEndpoint, error) {
 		endpoint := &servingEndpoint{}
 		err := e.api.Do(ctx, http.MethodGet, servingEndpointsPath+"/"+name, e.headers, nil, nil, endpoint)
-		return endpoint, describeAPIError(err)
+		return endpoint, err
 	})
+	return endpoint, root.DescribeEmptyAPIError(err)
 }
 
 // get returns the endpoint named name, or nil if it doesn't exist.
@@ -180,13 +182,13 @@ func (e *endpointAPI) create(ctx context.Context, name string, entity servedEnti
 			Name:   name,
 			Config: dedicatedEndpointConfig{ServedEntities: []dedicatedServedEntity{entity.dedicatedJSON()}},
 		}
-		return describeAPIError(e.api.Do(ctx, http.MethodPost, dedicatedEndpointsPath, e.headers, nil, request, nil))
+		return root.DescribeEmptyAPIError(e.api.Do(ctx, http.MethodPost, dedicatedEndpointsPath, e.headers, nil, request, nil))
 	}
 	_, err := e.w.ServingEndpoints.Create(ctx, serving.CreateServingEndpoint{
 		Name:   name,
 		Config: &serving.EndpointCoreConfigInput{ServedEntities: []serving.ServedEntityInput{entity.servingInput()}},
 	})
-	return describeAPIError(err)
+	return root.DescribeEmptyAPIError(err)
 }
 
 // update replaces the endpoint named name's served entity with entity. It returns once
@@ -194,13 +196,13 @@ func (e *endpointAPI) create(ctx context.Context, name string, entity servedEnti
 func (e *endpointAPI) update(ctx context.Context, name string, entity servedEntity) error {
 	if entity.Dedicated != nil {
 		update := dedicatedEndpointUpdate{Config: dedicatedEndpointConfig{ServedEntities: []dedicatedServedEntity{entity.dedicatedJSON()}}}
-		return describeAPIError(e.api.Do(ctx, http.MethodPut, dedicatedEndpointsPath+"/"+name+"/config", e.headers, nil, update, nil))
+		return root.DescribeEmptyAPIError(e.api.Do(ctx, http.MethodPut, dedicatedEndpointsPath+"/"+name+"/config", e.headers, nil, update, nil))
 	}
 	_, err := e.w.ServingEndpoints.UpdateConfig(ctx, serving.EndpointCoreConfigInput{
 		Name:           name,
 		ServedEntities: []serving.ServedEntityInput{entity.servingInput()},
 	})
-	return describeAPIError(err)
+	return root.DescribeEmptyAPIError(err)
 }
 
 // checkKind fails when the endpoint serves on dedicated compute and dedicated is

@@ -23,9 +23,10 @@ func (e *describedError) Unwrap() error { return e.err }
 //
 // Only an error that would print as nothing at all is described; wrappers that add
 // their own text already say something about the failure. A command that wraps API
-// errors in text ending in ": %w" calls this on the error before it wraps it.
+// errors in text ending in ": %w" calls this on the error before it wraps it. A nil
+// error stays nil.
 func DescribeEmptyAPIError(err error) error {
-	if strings.TrimSpace(err.Error()) != "" {
+	if err == nil || strings.TrimSpace(err.Error()) != "" {
 		return err
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
