@@ -18,10 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var _ driver.Terminal = (*pipeterm.Terminal)(nil)
-
 // preview is the screen as a commit would show it, read without changing it.
-func preview(term *pipeterm.Terminal) *termemu.Snapshot {
+func preview(term *pipeterm.Session) *termemu.Snapshot {
 	snap, _ := term.Screen().Preview(false)
 	return snap
 }
@@ -33,7 +31,7 @@ func newDriver(t *testing.T, term driver.Terminal, opts driver.Options) *driver.
 	return d
 }
 
-func newTerminal(t *testing.T) *pipeterm.Terminal {
+func newSession(t *testing.T) *pipeterm.Session {
 	t.Helper()
 	term, err := pipeterm.New(40, 5, termemu.WithLFMapping())
 	require.NoError(t, err)
@@ -43,7 +41,7 @@ func newTerminal(t *testing.T) *pipeterm.Terminal {
 
 // Output is on the screen when the write returns, not when a reader gets to it.
 func TestOutputIsOnScreenWhenWriteReturns(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	written := make(chan struct{})
 	release := make(chan struct{})
 	term.Run(func() error {
@@ -63,7 +61,7 @@ func TestOutputIsOnScreenWhenWriteReturns(t *testing.T) {
 // keeps the grapheme whole. The first write ends inside a UTF-8 sequence, so its run
 // is held rather than committed as a frame.
 func TestPreviewDoesNotCommitHeldRun(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	first := make(chan struct{})
 	release := make(chan struct{})
 	term.Run(func() error {
@@ -98,7 +96,7 @@ func TestCloseReleasesInputWhenRunNeverStarted(t *testing.T) {
 // Run after Close would start a program on a screen that takes no output, so it is
 // refused.
 func TestRunAfterCloseIsRejected(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	require.NoError(t, term.Close())
 	assert.PanicsWithValue(t, "pipeterm: Run called after Close", func() {
 		term.Run(func() error { return nil })
@@ -136,7 +134,7 @@ func TestHistoryWaitMatchesScrolledLineOfRunningProgram(t *testing.T) {
 // Typed input reaches the program's stdin, and what the program writes back is
 // on the screen.
 func TestInputReachesProgram(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	term.Run(func() error {
 		line, err := bufio.NewReader(term.Stdin()).ReadString('\n')
 		if err != nil {
@@ -153,13 +151,13 @@ func TestInputReachesProgram(t *testing.T) {
 }
 
 func TestExitStatusFromProgramResult(t *testing.T) {
-	ok := newTerminal(t)
+	ok := newSession(t)
 	ok.Run(func() error { return nil })
 	st, err := ok.Wait(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, termemu.ExitStatus{}, st)
 
-	failed := newTerminal(t)
+	failed := newSession(t)
 	failed.Run(func() error { return errors.New("boom") })
 	st, err = failed.Wait(t.Context())
 	require.NoError(t, err)
@@ -167,7 +165,7 @@ func TestExitStatusFromProgramResult(t *testing.T) {
 }
 
 func TestWaitAndExitedBeforeReturn(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	release := make(chan struct{})
 	term.Run(func() error {
 		<-release
@@ -190,7 +188,7 @@ func TestWaitAndExitedBeforeReturn(t *testing.T) {
 }
 
 func TestSignalAndKillAreUnsupported(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	assert.ErrorIs(t, term.Signal(os.Interrupt), pipeterm.ErrUnsupported)
 	assert.ErrorIs(t, term.Kill(), pipeterm.ErrUnsupported)
 }
@@ -198,7 +196,7 @@ func TestSignalAndKillAreUnsupported(t *testing.T) {
 // A write after the program returned still reaches the raw log, but the screen
 // is final once Drain has returned.
 func TestOutputAfterReturnStaysOffScreen(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	term.Run(func() error { return nil })
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
@@ -214,7 +212,7 @@ func TestOutputAfterReturnStaysOffScreen(t *testing.T) {
 // Bytes written after the program returns reach the raw log but not the screen,
 // so a read of a held run must not replay them either.
 func TestHeldRunReadAfterReturnIgnoresLateBytes(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "a")
 		return err
@@ -230,7 +228,7 @@ func TestHeldRunReadAfterReturnIgnoresLateBytes(t *testing.T) {
 }
 
 func TestRawKeepsEveryByte(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "a\x1b[1mb")
 		return err
@@ -241,7 +239,7 @@ func TestRawKeepsEveryByte(t *testing.T) {
 }
 
 func TestResizeChangesScreen(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	require.NoError(t, term.Resize(12, 3))
 	snap := preview(term)
 	assert.Equal(t, 12, snap.Cols)
@@ -254,7 +252,7 @@ func TestWriteContextGivesUpOnFullPipe(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("an anonymous pipe has no write deadline on Windows")
 	}
-	term := newTerminal(t)
+	term := newSession(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 	payload := make([]byte, 1<<20)
@@ -280,7 +278,7 @@ func TestWriteContextGivesUpOnFullPipe(t *testing.T) {
 // it as soon as the write returns. FrameGap is an hour: a frame that waited for a
 // gap could not match within the test.
 func TestWaitMatchesPromptAtWriteEnd(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	release := make(chan struct{})
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "prompt> ")
@@ -300,7 +298,7 @@ func TestWaitMatchesPromptAtWriteEnd(t *testing.T) {
 // completes the rune and may extend the text before it. A wait sees only the frame
 // that the completing write leaves.
 func TestWriteEndingMidRuneIsNotAFrame(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	release := make(chan struct{})
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "caf\xc3")
@@ -338,7 +336,7 @@ func TestWriteEndingMidRuneIsNotAFrame(t *testing.T) {
 // A program that returns inside a UTF-8 sequence leaves its complete text
 // committed, since no later write can extend it.
 func TestReturnCommitsTextBeforePartialRune(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "e\xcc")
 		return err
@@ -350,7 +348,7 @@ func TestReturnCommitsTextBeforePartialRune(t *testing.T) {
 // A frame that ends in a base is judged with the base shown, but the base stays
 // held on the screen, so the variation selector in the next write still joins it.
 func TestBoundaryFrameKeepsBaseOpenForItsMark(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	release := make(chan struct{})
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "✔")
@@ -376,7 +374,7 @@ func TestBoundaryFrameKeepsBaseOpenForItsMark(t *testing.T) {
 // A frame after a resize wraps at the new width, since the held run is drawn on the
 // screen's current size.
 func TestBoundaryFrameWrapsAtTheCurrentWidth(t *testing.T) {
-	term := newTerminal(t)
+	term := newSession(t)
 	require.NoError(t, term.Resize(4, 5))
 	// The program stays running, so the run is held. The frame is judged while it is
 	// held, so it shows the wrap at the width the screen has now.

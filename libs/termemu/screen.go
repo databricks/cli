@@ -898,7 +898,7 @@ func (s *Screen) Generation() uint64 {
 // Boundary returns the generation at the last frame boundary: the state after the
 // last change that left the stream outside every escape sequence, control string and
 // UTF-8 sequence. A boundary can hold text that is not committed, so a reader that
-// shows a boundary commits it on a copy (see pipeterm.Terminal.BoundaryFrame). The
+// shows a boundary commits it on a copy (see pipeterm.Session.BoundaryFrame). The
 // screen is at a boundary now when Generation equals Boundary.
 func (s *Screen) Boundary() uint64 {
 	s.mu.Lock()

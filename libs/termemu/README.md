@@ -17,7 +17,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 - `ptyterm` imports `termemu` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`, `driver` or `testing`.
 - `pipeterm` imports `termemu` only. It does not import `testing`.
 - `driver` imports `termemu` and the standard library. It knows no tapes, no Sinks and no testing: a failure is returned as an error, with the screen and the raw tail in a `View` for the caller to show.
-- `tape` imports `driver`, `termemu` and the standard library. It never starts a process: it reaches the program through `driver.Terminal`, which `ptyterm.Session` and `pipeterm.Terminal` implement.
+- `tape` imports `driver`, `termemu` and the standard library. It never starts a process: it reaches the program through `driver.Terminal`, which `ptyterm.Session` and `pipeterm.Session` implement.
 - `termtest` imports `driver` and `termemu`, and `testing`. It is for Go tests and does not import `tape`.
 - `internal/termfake` is a `driver.Terminal` for the tests of `driver` and `tape`.
 

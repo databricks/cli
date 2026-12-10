@@ -41,10 +41,10 @@ func (unsupportedError) Error() string {
 
 func (unsupportedError) Is(target error) bool { return target == errors.ErrUnsupported }
 
-// Terminal is a program running in the test process. It is safe for concurrent
+// Session is a program running in the test process. It is safe for concurrent
 // use: the program writes its output from its own goroutines while the test
 // reads the screen.
-type Terminal struct {
+type Session struct {
 	// stdinR and stdinW are the program's input and the test's end of it.
 	stdinR, stdinW *os.File
 	// writeSem lets one writer at a time use stdinW. WriteContext sets a write
@@ -72,12 +72,12 @@ type Terminal struct {
 
 // New returns a terminal whose screen is cols by rows, built with opts. Run
 // starts the program.
-func New(cols, rows int, opts ...termemu.ScreenOption) (*Terminal, error) {
+func New(cols, rows int, opts ...termemu.ScreenOption) (*Session, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	return &Terminal{
+	return &Session{
 		stdinR:   r,
 		stdinW:   w,
 		writeSem: make(chan struct{}, 1),
@@ -88,26 +88,26 @@ func New(cols, rows int, opts ...termemu.ScreenOption) (*Terminal, error) {
 
 // Stdin returns the program's input. It is an *os.File because bubbletea can
 // stop a blocked read on an *os.File, and not on other readers.
-func (t *Terminal) Stdin() *os.File {
-	return t.stdinR
+func (s *Session) Stdin() *os.File {
+	return s.stdinR
 }
 
 // Output returns the writer the program writes its output to. The writes reach
 // the Screen until the program returns or the terminal is closed. Later writes
 // still land in the raw log, so a failure can show what came after.
-func (t *Terminal) Output() io.Writer {
-	return (*output)(t)
+func (s *Session) Output() io.Writer {
+	return (*output)(s)
 }
 
-type output Terminal
+type output Session
 
 func (o *output) Write(p []byte) (int, error) {
-	t := (*Terminal)(o)
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.raw.Write(p)
-	if !t.returned && !t.closed {
-		_, _ = t.screen.Write(p)
+	s := (*Session)(o)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.raw.Write(p)
+	if !s.returned && !s.closed {
+		_, _ = s.screen.Write(p)
 	}
 	return len(p), nil
 }
@@ -121,90 +121,90 @@ func (o *output) Write(p []byte) (int, error) {
 // termemu.Screen.Preview), so the run stays held and a mark in the program's next
 // write still joins its base. Its Generation is the live screen's, so a reader can
 // tell whether the frame is still current.
-func (t *Terminal) BoundaryFrame(withScrollback bool) (*termemu.Snapshot, bool) {
-	return t.screen.Preview(withScrollback)
+func (s *Session) BoundaryFrame(withScrollback bool) (*termemu.Snapshot, bool) {
+	return s.screen.Preview(withScrollback)
 }
 
 // Run starts fn in a goroutine. A non-nil error from fn ends the program with
 // exit code 1. Run may be called once, and not after Close.
-func (t *Terminal) Run(fn func() error) {
-	t.mu.Lock()
-	if t.closed {
-		t.mu.Unlock()
+func (s *Session) Run(fn func() error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
 		panic("pipeterm: Run called after Close")
 	}
-	if t.started {
-		t.mu.Unlock()
+	if s.started {
+		s.mu.Unlock()
 		panic("pipeterm: Run called twice")
 	}
-	t.started = true
-	t.mu.Unlock()
+	s.started = true
+	s.mu.Unlock()
 	go func() {
 		err := fn()
-		t.mu.Lock()
-		t.returned = true
+		s.mu.Lock()
+		s.returned = true
 		// The output has ended, so the run is final. The screen commits what it still
 		// holds, as a PTY's end of output does.
-		t.screen.Flush()
-		t.mu.Unlock()
+		s.screen.Flush()
+		s.mu.Unlock()
 		if err != nil {
-			t.status.Code = 1
+			s.status.Code = 1
 		}
 		// Completion is published before the read end closes. Closing a pipe's read
 		// end can block on Windows until the write end is closed too, and a waiter
 		// for the program must not be held up by that.
-		close(t.done)
+		close(s.done)
 		// The read end closes only once fn has returned, so the program never reads
 		// from a closed pipe.
-		_ = t.stdinR.Close()
+		_ = s.stdinR.Close()
 	}()
 }
 
 // CloseInput ends the program's input: once it has read what is buffered, its
 // reads return io.EOF.
-func (t *Terminal) CloseInput() error {
-	return t.stdinW.Close()
+func (s *Session) CloseInput() error {
+	return s.stdinW.Close()
 }
 
 // Close stops the screen taking output and closes it. It does not wait for the
 // program: a caller that needs the program's last output waits with Wait first.
 // The Screen stays readable after Close. A terminal whose Run never started
 // closes its input's read end here, since no goroutine will.
-func (t *Terminal) Close() error {
-	_ = t.stdinW.Close()
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.closed {
+func (s *Session) Close() error {
+	_ = s.stdinW.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
 		return nil
 	}
-	t.closed = true
-	if !t.started {
-		_ = t.stdinR.Close()
+	s.closed = true
+	if !s.started {
+		_ = s.stdinR.Close()
 	}
-	return t.screen.Close()
+	return s.screen.Close()
 }
 
 // Screen returns the screen the program's output is fed to. The screen does not
 // change once Drain has returned, so a snapshot read after Drain has all the
 // output.
-func (t *Terminal) Screen() *termemu.Screen {
-	return t.screen
+func (s *Session) Screen() *termemu.Screen {
+	return s.screen
 }
 
 // Raw returns every byte the program wrote, including bytes written after the
 // screen stopped taking output.
-func (t *Terminal) Raw() []byte {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return bytes.Clone(t.raw.Bytes())
+func (s *Session) Raw() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bytes.Clone(s.raw.Bytes())
 }
 
 // Write sends p to the program as typed input. It waits as long as the
 // program's input stays full.
-func (t *Terminal) Write(p []byte) (int, error) {
-	t.writeSem <- struct{}{}
-	defer func() { <-t.writeSem }()
-	return t.stdinW.Write(p)
+func (s *Session) Write(p []byte) (int, error) {
+	s.writeSem <- struct{}{}
+	defer func() { <-s.writeSem }()
+	return s.stdinW.Write(p)
 }
 
 // WriteContext sends p to the program as typed input. If the program does not
@@ -212,27 +212,27 @@ func (t *Terminal) Write(p []byte) (int, error) {
 // The wait is ended by a write deadline, which an anonymous pipe has only on
 // Unix. On Windows a full pipe blocks until the program reads it, and ctx is not
 // checked while it does (see the package documentation).
-func (t *Terminal) WriteContext(ctx context.Context, p []byte) (int, error) {
+func (s *Session) WriteContext(ctx context.Context, p []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	select {
-	case t.writeSem <- struct{}{}:
+	case s.writeSem <- struct{}{}:
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-	defer func() { <-t.writeSem }()
+	defer func() { <-s.writeSem }()
 	// AfterFunc runs in its own goroutine, so fired lets us wait for the deadline
 	// to be set before it is cleared.
 	fired := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		defer close(fired)
-		_ = t.stdinW.SetWriteDeadline(time.Now())
+		_ = s.stdinW.SetWriteDeadline(time.Now())
 	})
-	n, err := t.stdinW.Write(p)
+	n, err := s.stdinW.Write(p)
 	if !stop() {
 		<-fired
-		_ = t.stdinW.SetWriteDeadline(time.Time{})
+		_ = s.stdinW.SetWriteDeadline(time.Time{})
 	}
 	if err != nil && ctx.Err() != nil && errors.Is(err, os.ErrDeadlineExceeded) {
 		return n, ctx.Err()
@@ -242,35 +242,35 @@ func (t *Terminal) WriteContext(ctx context.Context, p []byte) (int, error) {
 
 // Resize changes the size of the screen. Nothing is signaled: a program in the
 // test process learns its size from its caller, not from the terminal.
-func (t *Terminal) Resize(cols, rows int) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.screen.Resize(cols, rows)
+func (s *Session) Resize(cols, rows int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.screen.Resize(cols, rows)
 	return nil
 }
 
 // Signal is not supported; see ErrUnsupported.
-func (t *Terminal) Signal(os.Signal) error {
+func (s *Session) Signal(os.Signal) error {
 	return ErrUnsupported
 }
 
 // Kill is not supported; see ErrUnsupported.
-func (t *Terminal) Kill() error {
+func (s *Session) Kill() error {
 	return ErrUnsupported
 }
 
 // Wait blocks until the program has returned, or until ctx ends. It does not
 // wait for the terminal to be closed.
-func (t *Terminal) Wait(ctx context.Context) (termemu.ExitStatus, error) {
+func (s *Session) Wait(ctx context.Context) (termemu.ExitStatus, error) {
 	select {
-	case <-t.done:
-		return t.status, nil
+	case <-s.done:
+		return s.status, nil
 	case <-ctx.Done():
 		// Both cases can be ready once ctx has ended. A program that returned in
 		// time must not lose that pick to ctx's error.
 		select {
-		case <-t.done:
-			return t.status, nil
+		case <-s.done:
+			return s.status, nil
 		default:
 			return termemu.ExitStatus{}, ctx.Err()
 		}
@@ -278,10 +278,10 @@ func (t *Terminal) Wait(ctx context.Context) (termemu.ExitStatus, error) {
 }
 
 // Exited reports the status once the program has returned. It does not block.
-func (t *Terminal) Exited() (status termemu.ExitStatus, ok bool, err error) {
+func (s *Session) Exited() (status termemu.ExitStatus, ok bool, err error) {
 	select {
-	case <-t.done:
-		return t.status, true, nil
+	case <-s.done:
+		return s.status, true, nil
 	default:
 		return termemu.ExitStatus{}, false, nil
 	}
@@ -289,9 +289,9 @@ func (t *Terminal) Exited() (status termemu.ExitStatus, ok bool, err error) {
 
 // Drain waits for the program to return. The screen takes no output after
 // that, so once Drain returns the screen is final.
-func (t *Terminal) Drain(ctx context.Context) error {
+func (s *Session) Drain(ctx context.Context) error {
 	select {
-	case <-t.done:
+	case <-s.done:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
