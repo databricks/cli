@@ -20,8 +20,8 @@ type ServicePrincipalConfig struct {
 
 	// Application ID of an Entra ID principal on Azure. Omit it to let the backend generate
 	// one. Changing it recreates the service principal. To run jobs as this principal in the
-	// same deploy, declare CAN_USE for the deploying identity under permissions. Without that
-	// grant, the identity needs the User role before deploying the job.
+	// same deploy, declare CAN_USE for the deploying identity under permissions. Without the
+	// block, job deployment can fail with 403 until the identity has the User role.
 	ApplicationId string `json:"application_id,omitempty"`
 
 	// Omit it to keep the backend default (active), which is the same as not managing it.
@@ -60,8 +60,9 @@ type ServicePrincipal struct {
 	// Permissions grant account principals use or management access to this service principal.
 	// CAN_MANAGE includes CAN_USE, and the deploying identity keeps CAN_MANAGE. Account ID must
 	// be set through workspace.account_id or DATABRICKS_ACCOUNT_ID. The deploying identity must
-	// already have the Manager role to update permissions; only account groups are supported.
-	// The User role may take a moment to propagate.
+	// already have the Manager role to update permissions. Grant it before binding a principal
+	// or switching deployers to avoid 403 errors. Only account groups are supported, and the User
+	// role may take a moment to propagate.
 	Permissions []ServicePrincipalPermission `json:"permissions,omitempty"`
 
 	ServicePrincipalConfig

@@ -44,7 +44,7 @@ class ServicePrincipal(Resource):
 
     application_id: VariableOrOptional[str] = None
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, the deploying identity needs the User role before deploying the job.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, job deployment can fail with 403 until the deploying identity has the User role.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlement] = field(
@@ -63,7 +63,7 @@ class ServicePrincipal(Resource):
         default_factory=list
     )
     """
-    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions; for an existing principal, grant it before deploying. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions. When binding an existing principal or switching deployers, grant that role before deploying to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
     @classmethod
@@ -89,7 +89,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     application_id: VariableOrOptional[str]
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, the deploying identity needs the User role before deploying the job.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, job deployment can fail with 403 until the deploying identity has the User role.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
@@ -104,7 +104,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     permissions: VariableOrList[ServicePrincipalPermissionParam]
     """
-    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions; for an existing principal, grant it before deploying. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions. When binding an existing principal or switching deployers, grant that role before deploying to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
 
