@@ -122,7 +122,7 @@ func TestServicePrincipalPermissionsConflict(t *testing.T) {
 				Return(nil, &apierr.APIError{StatusCode: http.StatusConflict, Message: "conflict"}).Once()
 			api.EXPECT().GetRuleSet(mock.Anything, iam.GetRuleSetRequest{Name: name}).Return(latest, nil).Once()
 			err := (&ResourceServicePrincipalPermissions{client: m.WorkspaceClient}).setRules(t.Context(), name, &ServicePrincipalPermissionsState{EmbeddedSlice: desired})
-			if tc.alreadyApplied && !tc.unknownChanged {
+			if tc.alreadyApplied {
 				require.NoError(t, err)
 			} else {
 				require.ErrorContains(t, err, "conflict")

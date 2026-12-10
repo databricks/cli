@@ -189,21 +189,6 @@ func servicePrincipalRules(grants []ServicePrincipalGrant, current []iam.GrantRu
 	return rules
 }
 
-func equivalentRuleSets(a, b []iam.GrantRule) bool {
-	normalize := func(rules []iam.GrantRule) map[string][]string {
-		roles := make(map[string][]string)
-		for _, rule := range rules {
-			roles[rule.Role] = append(roles[rule.Role], rule.Principals...)
-		}
-		for role := range roles {
-			slices.Sort(roles[role])
-			roles[role] = slices.Compact(roles[role])
-		}
-		return roles
-	}
-	return reflect.DeepEqual(normalize(a), normalize(b))
-}
-
 func (r *ResourceServicePrincipalPermissions) setRules(ctx context.Context, id string, state *ServicePrincipalPermissionsState) error {
 	current, err := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
 	if err != nil {
@@ -221,7 +206,7 @@ func (r *ResourceServicePrincipalPermissions) setRules(ctx context.Context, id s
 	if err != nil {
 		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr != nil && apiErr.StatusCode == http.StatusConflict {
 			latest, readErr := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
-			if readErr == nil && equivalentRuleSets(latest.GrantRules, rules) {
+			if readErr == nil && reflect.DeepEqual(servicePrincipalPermissionsFromRules("", latest.GrantRules), servicePrincipalPermissionsFromRules("", rules)) {
 				return nil
 			}
 		}
