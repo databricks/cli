@@ -1,6 +1,6 @@
 ---
 name: pr-checklist
-description: Checklist to run before submitting a PR
+description: Checklist to run before submitting a PR, and the rules for writing or editing its description
 ---
 
 Before submitting a PR, run these commands to match what CI checks. CI uses the full variants (not the `-q` diff-only wrappers), so `./task lint-q` alone is insufficient.
@@ -47,7 +47,22 @@ After the commands above pass, scrub the diff before pushing. The quick version:
 
 Follow `.github/PULL_REQUEST_TEMPLATE.md` exactly. Use its section headings (`## Changes`, `## Why`, `## Tests`) in the same order, and fill each one in. Do not invent new sections (`## Summary`, `## Test plan`, etc.), do not drop sections, and do not leave the HTML comment placeholders in the final body — replace them with real content. If a section genuinely does not apply (e.g. a docs-only change has no test steps), say so explicitly under that heading rather than removing it.
 
-**RULE: Be concise in the PR summary.** Overly verbose descriptions tend to be ignored by reviewers. Let the diff speak for itself and only describe at a high level what you have implemented/what components were touched.
+**RULE: Be concise in the PR summary.** Overly verbose descriptions tend to be ignored by reviewers. Let the diff speak for itself and describe the change at a high level, as it affects users.
+
+Aim for under 1,500 characters; over 3,000 is too long for a change one reviewer reads in one sitting. What each section holds:
+
+- **Changes**: the user-visible behavior changes (commands, flags, config fields, output), a few bullets. Internal changes get one line, not a file-by-file walk.
+- **Why**: the reason or the linked issue, in one or two sentences. Add one line for each decision a reviewer must agree with, or limit a user must know, that the code doesn't show.
+- **Tests**: which tests cover the change and the one fact that shows it works. Don't list every test, command or CI job: CI and the Regression test report show that.
+
+A description is too long when it:
+
+- restates the diff or walks through case-by-case logic (that belongs in code comments or tests);
+- lists every test, fixture or command that was run;
+- grew a paragraph per review round;
+- carries self-review logs, review findings, coverage tables or "not covered" inventories (post them as a PR comment if a reviewer needs them).
+
+A description is wrong when a claim no longer matches the code (a removed helper, a gap that was fixed, an approach a later commit changed) or the diff has a user-visible change it doesn't mention. After every review round or fix commit, rewrite the description as a whole so it describes the PR as it is now. Never append.
 
 When using `gh pr create`, read `.github/PULL_REQUEST_TEMPLATE.md` first and base `--body` on it.
 
@@ -72,11 +87,12 @@ Add a changelog fragment under `.nextchanges/` when your change is user-visible.
 **How to add:**
 - Create `.nextchanges/<section>/<name>.md`, picking the section folder that fits: `cli`, `air`, `bundles`, `dependency-updates`, `notable-changes`, or `api-changes`. `<name>` is arbitrary (a feature name or your PR number) — just keep it unique.
 - Write a single line in user-facing language, no Jira links: start it with a `* ` bullet marker and end it with a period.
-- **Voice and tense: imperative mood, active voice.** Lead with a verb that names the change — `Add`, `Fix`, `Bump`, `Remove`, `Deprecate`, `Support`, `Reject`, `Warn` — and describe the user-facing effect, not the implementation. Never use past tense (`Added`/`Fixed`) or first person (`we`/`I`/`our`). When a change reads better as a resulting behavior than as a verb, lead with the affected command, flag, or field in the present tense with "now".
+- **Voice and tense: imperative mood, active voice.** Lead with a verb that names the change — `Add`, `Fix`, `Bump`, `Remove`, `Deprecate`, `Support`, `Reject`, `Warn` — and describe the user-facing effect, not the implementation. Never use past tense (`Added`/`Fixed`) or first person (`we`/`I`/`our`). When a change reads better as a resulting behavior than as a verb, lead with the affected command, flag, or field in the present tense with "now". Don't name the deployment engine anywhere in the entry, neither as a prefix (`Direct engine:`, `direct:`) nor as a suffix (`, in the direct deployment engine.`, `(direct engine)`): the direct engine is the only one since v1.20.0. Name it only when the entry is about the engine itself, such as migrating Terraform state to it.
   - GOOD: Add support for the `cluster_policies` resource type.
   - GOOD: Fix `--force-lock` being ignored when set in `databricks.yml`.
   - GOOD: `bundle plan` now ignores the output-only `securable_kind` field during drift detection.
   - BAD: Added support for cluster policies. — past tense; write "Add".
   - BAD: We now reject secret scopes that name no principal. — first person; write "Reject secret scopes that name no principal."
+  - BAD: Direct engine: do not recreate a job run whose reference resolves to the deployed value. — engine prefix; write "`bundle deploy` no longer recreates a job run whose reference resolves to the deployed value."
 - A trailing PR link is required whenever the change is associated with a PR, and the introducing PR must be among the linked ones (the checker infers it and fails if it's missing) — enforced in CI (every PR and `main`) and locally once your branch has an open PR. Write the full markdown link at the very end, after the period: `([#NNNN](https://github.com/databricks/cli/pull/NNNN))` (your PR number). For an entry spanning several PRs, list them comma-separated: `([#NNNN](…), [#MMMM](…))`. Every `#NNNN` reference must be a full markdown link — a bare or paren-wrapped `#NNNN` is rejected.
 - See `.nextchanges/README.md` for details.

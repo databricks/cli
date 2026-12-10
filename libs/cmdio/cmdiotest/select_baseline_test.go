@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSelectBaseline_DownEnter pins Select's rendering end-to-end: the
-// termtest emulator captures the rendered screen and we assert on the chosen
+// TestSelectBaseline_DownEnter pins Select's rendering end-to-end: termtest
+// renders the screen through termemu and we assert on the chosen
 // item plus a snapshot of the prompt and visible options.
 func TestSelectBaseline_DownEnter(t *testing.T) {
 	t.Parallel()
