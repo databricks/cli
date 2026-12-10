@@ -2,7 +2,7 @@
 // wires a [cmdio.NewTestIOWith] up to an OS pipe for input and
 // in-memory buffers for output, calls the public entry points
 // ([cmdio.RunPrompt], [cmdio.Secret], [cmdio.SelectOrdered], …) in a
-// goroutine, and exposes the rendered screen via an in-process VT emulator.
+// goroutine, and exposes the rendered screen via a termemu.Screen.
 //
 // Tests neither construct the underlying tea.Model nor reach into cmdio's
 // internals — they hand opts in and read (value, err) out, the same way a
@@ -21,8 +21,8 @@
 // # Golden files
 //
 // Golden(step) compares the rendered screen against
-// testdata/<TestName>/<step>.golden. The screen comes from the emulator —
-// what the user would see — not the raw escape-sequence stream, so the
+// testdata/<TestName>/<step>.golden. The screen comes from termemu, which
+// shows what the user would see, not the raw escape-sequence stream, so the
 // goldens are stable across changes to escape sequences as long as the
 // visible UI matches. The styled, modes and queries goldens record those
 // sequences on purpose. To create or refresh goldens, pass -update to `go test`
@@ -36,56 +36,58 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/require"
 )
 
-// Key constants — raw byte sequences as they'd arrive on a terminal's stdin.
-// Bubbletea's input parser converts them into the same KeyMsg values a real
-// keypress would produce. Pass them straight to (*Term).Type — the bytes go
-// down the same pipe as ordinary typed text.
+// Key constants are termemu's, so the cmdio harness and the ptytest tapes name
+// the same bytes. Bubbletea's input parser converts them into the same KeyMsg
+// values a real keypress would produce. Pass them straight to (*Term).Type — the
+// bytes go down the same pipe as ordinary typed text.
 const (
-	KeyEnter     = "\r"
-	KeyTab       = "\t"
-	KeyBackspace = "\x7f"
-	KeyEsc       = "\x1b"
-	KeyCtrlC     = "\x03"
-	KeyCtrlD     = "\x04"
-	KeyUp        = "\x1b[A"
-	KeyDown      = "\x1b[B"
-	KeyRight     = "\x1b[C"
-	KeyLeft      = "\x1b[D"
-	KeyHome      = "\x1b[H"
-	KeyEnd       = "\x1b[F"
-	KeyDelete    = "\x1b[3~"
-	KeyCtrlA     = "\x01"
-	KeyCtrlB     = "\x02"
-	KeyCtrlE     = "\x05"
-	KeyCtrlF     = "\x06"
-	KeyCtrlH     = "\x08"
-	KeyCtrlJ     = "\x0a"
-	KeyCtrlN     = "\x0e"
-	KeyCtrlP     = "\x10"
-	KeyCtrlU     = "\x15"
-	KeyCtrlW     = "\x17"
+	KeyEnter     = termemu.KeyEnter
+	KeyTab       = termemu.KeyTab
+	KeyBackspace = termemu.KeyBackspace
+	KeyEsc       = termemu.KeyEsc
+	KeyCtrlC     = termemu.KeyCtrlC
+	KeyCtrlD     = termemu.KeyCtrlD
+	KeyUp        = termemu.KeyUp
+	KeyDown      = termemu.KeyDown
+	KeyRight     = termemu.KeyRight
+	KeyLeft      = termemu.KeyLeft
+	KeyHome      = termemu.KeyHome
+	KeyEnd       = termemu.KeyEnd
+	KeyDelete    = termemu.KeyDelete
+	KeyCtrlA     = termemu.KeyCtrlA
+	KeyCtrlB     = termemu.KeyCtrlB
+	KeyCtrlE     = termemu.KeyCtrlE
+	KeyCtrlF     = termemu.KeyCtrlF
+	KeyCtrlH     = termemu.KeyCtrlH
+	KeyCtrlJ     = termemu.KeyCtrlJ
+	KeyCtrlN     = termemu.KeyCtrlN
+	KeyCtrlP     = termemu.KeyCtrlP
+	KeyCtrlU     = termemu.KeyCtrlU
+	KeyCtrlW     = termemu.KeyCtrlW
 
-	// Modified keys in the encodings terminals send for them. Legacy
-	// terminals prefix Alt combinations with Esc; terminals with the kitty
-	// keyboard protocol or xterm's modifyOtherKeys enabled send CSI forms.
-	KeyAltEnter                 = "\x1b\r"
-	KeyAltLeft                  = "\x1b[1;3D"
-	KeyAltF                     = "\x1bf"
-	KeyShiftEnterKitty          = "\x1b[13;2u"
-	KeyShiftEnterModifyOtherKey = "\x1b[27;2;13~"
-	KeyEscKitty                 = "\x1b[27u"
+	// Modified keys in the encodings terminals send for them. Legacy terminals
+	// prefix Alt combinations with Esc; terminals with the kitty keyboard protocol or
+	// xterm's modifyOtherKeys enabled send CSI forms.
+	KeyAltEnter                 = termemu.KeyAltEnter
+	KeyAltLeft                  = termemu.KeyAltLeft
+	KeyAltF                     = termemu.KeyAltF
+	KeyShiftEnterKitty          = termemu.KeyShiftEnterKitty
+	KeyShiftEnterModifyOtherKey = termemu.KeyShiftEnterModifyOtherKey
+	KeyEscKitty                 = termemu.KeyEscKitty
 )
 
 // Paste wraps text in bracketed-paste markers, the way a terminal delivers a
@@ -108,26 +110,6 @@ const (
 	// enough — if the result looks mid-frame the author re-runs.
 	updateSettleWait = 200 * time.Millisecond
 
-	// escDisambiguationDelay is how long [Term.Type] waits after writing a
-	// lone Esc. The kernel pipe doesn't preserve write boundaries, so a
-	// follow-up Type can land in the same bubbletea Read and the buffer
-	// "\x1ba" gets parsed as Alt+a (bubbletea key.go: any "\x1b" with a
-	// trailing byte is an Alt-modifier; only a buffer of exactly "\x1b"
-	// becomes KeyEscape). KeyAltEnter and KeyAltF are Esc-prefixed too, but
-	// they are written in one Type call, so the Esc is never alone in a read.
-	// Other Key* constants are single non-Esc bytes or complete "\x1b[..."
-	// CSI sequences, whose terminator commits the parse before any follow-up
-	// byte matters.
-	// bubbletea v2 additionally holds a lone Esc until ultraviolet's
-	// EscTimeout expires, and that timer starts when the reader receives the
-	// byte, not when Type writes it. bubbletea leaves the timeout at
-	// ultraviolet's DefaultEscTimeout of 50 ms and doesn't expose it
-	// (charm.land/bubbletea/v2 v2.1.1 tty.go:75; ultraviolet
-	// terminal_reader.go:27,49). 100 ms, twice that, leaves room for a
-	// reader running late under CI load. v1 has no such timeout, so there it
-	// only needs to beat the next write.
-	escDisambiguationDelay = 100 * time.Millisecond
-
 	// settleQuiet is how long [Term.Settle] waits for output to stop. A
 	// keystroke's redraw lands well within it.
 	settleQuiet = 50 * time.Millisecond
@@ -145,7 +127,7 @@ type resultMsg[T any] struct {
 // OS-level pipe we write to (bubbletea's cancelreader only knows how to
 // unblock os.File-backed inputs cleanly on Quit; io.Pipe would leak the
 // input goroutine); cmdio's stderr (where the TUI renders) is a
-// synchronized buffer we drain into the VT emulator on demand.
+// synchronized buffer we drain into the termemu.Screen on demand.
 type Term[T any] struct {
 	t    *testing.T
 	opts Options
@@ -159,11 +141,22 @@ type Term[T any] struct {
 	returned chan struct{}
 	finished chan struct{}
 
-	mu      sync.Mutex
-	out     bytes.Buffer
-	term    *emulator
-	raw     bytes.Buffer
-	pending []byte
+	mu   sync.Mutex
+	out  bytes.Buffer
+	term *termemu.Screen
+	obs  *observer
+	// raw is the screen's raw log: every byte the program wrote, including
+	// the ones written after Close.
+	raw bytes.Buffer
+	// screenOpts are the options every screen of this harness is built with, see
+	// newScreen. replay is the screen read from the first replayAt bytes of raw,
+	// see replayLocked.
+	screenOpts []termemu.ScreenOption
+	replay     *termemu.Snapshot
+	replayAt   int
+	// closed is set by Close. The live screen is then final, and the raw log
+	// holds bytes it never took, so reads stop replaying the log.
+	closed bool
 
 	// Query responder state; see [Responder].
 	answered  int
@@ -196,10 +189,10 @@ type Options struct {
 	StdoutNotTTY bool
 	StderrNotTTY bool
 
-	// CaptureStdout feeds cmdio's stdout into the emulator as well, for
+	// CaptureStdout feeds cmdio's stdout into the screen as well, for
 	// programs that render there through cmdio (the pager). Both streams then
 	// share one screen, as on a real terminal. Streams gives a program that
-	// takes its streams as arguments (tableview) the emulator directly.
+	// takes its streams as arguments (tableview) the screen directly.
 	CaptureStdout bool
 
 	// HeaderTemplate and Template are the command's text templates;
@@ -214,9 +207,9 @@ type Options struct {
 	// returns; see [Term.Leftover]. Unsupported on Windows.
 	CaptureLeftover bool
 
-	// MapNewline makes the emulator treat LF as CR LF, the way a terminal in
+	// MapNewline makes the screen treat LF as CR LF, the way a terminal in
 	// cooked mode shows plain lines written to it (cmdio.LogString output).
-	// Off Windows the emulator already does, so it only has an effect on
+	// Off Windows the harness already does, so it only has an effect on
 	// Windows.
 	MapNewline bool
 
@@ -225,7 +218,7 @@ type Options struct {
 	// before quitting. Input still comes from the pipe.
 	StdinTTY bool
 
-	// ScreenRows, when positive, replaces the emulator's height of
+	// ScreenRows, when positive, replaces the screen's height of
 	// [cmdio.TestTerminalHeight] rows. LF on the last row scrolls the top
 	// line off the screen, so programs that print more lines than that (the
 	// pager draining several pages) need a taller screen to keep every line.
@@ -284,7 +277,7 @@ type streams struct {
 
 // Streams returns the input and output the harness wired into ctx, for
 // programs that take their streams as arguments instead of reading them from
-// cmdio (e.g. libs/tableview). Output goes to the emulator.
+// cmdio (e.g. libs/tableview). Output goes to the screen.
 func Streams(ctx context.Context) (io.Reader, io.Writer) {
 	s := ctx.Value(streamsKey{}).(streams)
 	return s.in, s.out
@@ -344,13 +337,19 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 		done:     make(chan resultMsg[T], 1),
 		returned: make(chan struct{}),
 		finished: make(chan struct{}),
-		term:     newEmulator(cmdio.TestTerminalWidth, screenRows(opts.ScreenRows)),
+		obs:      newObserver(),
 	}
-	// MapNewline only turns LF mapping on: newEmulator already maps LF to CR LF
-	// off Windows, which bubbletea v2 relies on when its input is a pipe.
-	if opts.MapNewline {
-		tt.term.mapNewline = true
+	// Off Windows the screen maps LF to CR LF, as bubbletea v2 assumes when its
+	// input is a pipe: charm.land/bubbletea/v2 v2.1.1, tea.go, (*Program).Run,
+	// sets mapNl := runtime.GOOS != "windows" && p.ttyInput == nil. The
+	// ultraviolet renderer relies on the same mapping, so it moves to column 0
+	// with a line feed, see github.com/charmbracelet/ultraviolet
+	// terminal_renderer.go, relativeCursorMove, the tMapNewline branch. The
+	// mapping is the screen's, so a program's CSI 20 l or ESC c does not undo it.
+	if runtime.GOOS != "windows" || opts.MapNewline {
+		tt.screenOpts = append(tt.screenOpts, termemu.WithLFMapping())
 	}
+	tt.term = tt.newScreen(termemu.WithRawLog(&tt.raw))
 	ctx := t.Context()
 	// Bubble Tea decides its terminal queries from these, and its environment
 	// is the process's. Clear them so the goldens don't depend on the terminal
@@ -405,7 +404,7 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 	return tt
 }
 
-// screenRows returns the emulator height for ScreenRows: the default unless
+// screenRows returns the screen height for ScreenRows: the default unless
 // the value is positive, so a negative value cannot size a grid.
 func screenRows(n int) int {
 	if n > 0 {
@@ -459,13 +458,13 @@ func (tt *Term[T]) write(s string) {
 // Type writes a string into the program's stdin. The string can be ordinary
 // text or one of the Key* constants — they're all just bytes the user would
 // have typed on a real terminal. After a lone Esc the call sleeps for
-// [escDisambiguationDelay] so a follow-up Type lands in a separate bubbletea
-// Read; see the constant's comment for why that matters.
+// [termemu.EscDisambiguationDelay] so a follow-up Type lands in a separate
+// bubbletea Read; see the constant's comment for why that matters.
 func (tt *Term[T]) Type(s string) {
 	tt.t.Helper()
 	tt.write(s)
 	if s == KeyEsc {
-		time.Sleep(escDisambiguationDelay)
+		time.Sleep(termemu.EscDisambiguationDelay)
 	}
 }
 
@@ -531,11 +530,13 @@ func (tt *Term[T]) WaitForReplies() {
 // the default timeout elapses. Unlike [Term.WaitFor], which matches anything
 // ever written, it only matches what is on screen now, e.g. a spinner that
 // replaced a prompt.
+//
+// The poll reads the screen without committing the trailing run, see observe.
 func (tt *Term[T]) WaitForScreen(substr string) {
 	tt.t.Helper()
 	deadline := time.Now().Add(defaultTimeout)
 	for {
-		got := tt.Snapshot()
+		got := tt.observeText()
 		if strings.Contains(got, substr) {
 			return
 		}
@@ -579,7 +580,7 @@ func (tt *Term[T]) WaitFor(substr string) string {
 	deadline := time.Now().Add(defaultTimeout)
 	for {
 		got := tt.Raw()
-		if strings.Contains(got, substr) || strings.Contains(tt.Snapshot(), substr) {
+		if strings.Contains(got, substr) || strings.Contains(tt.observeText(), substr) {
 			return got
 		}
 		if time.Now().After(deadline) {
@@ -589,20 +590,73 @@ func (tt *Term[T]) WaitFor(substr string) string {
 	}
 }
 
-// Snapshot returns the current emulator screen contents with trailing
+// Snapshot returns the current screen contents as text, with trailing
 // whitespace trimmed from each line and trailing empty lines dropped.
 func (tt *Term[T]) Snapshot() string {
+	return tt.normalize(tt.screenSnapshot().Text())
+}
+
+// screenSnapshot is the screen as a capture shows it: the trailing run
+// committed. It is read through the same replay as a poll (see replayLocked),
+// so a capture and a poll agree on every prefix of the output.
+func (tt *Term[T]) screenSnapshot() *termemu.Snapshot {
 	tt.drainPending()
 	tt.mu.Lock()
 	defer tt.mu.Unlock()
-	lines := strings.Split(tt.term.String(), "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " \t")
+	if tt.closed {
+		return tt.term.Snapshot()
 	}
-	for len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
+	return tt.replayLocked()
+}
+
+// observe returns the screen as a poll sees it. The live screen is never
+// committed, because a commit between the writes of one grapheme starts a new
+// cell for the mark that follows, such as a variation selector: a capture that
+// committed it would then show a different screen than a later poll. A held run
+// is therefore read from a replay (replayLocked), which commits it only in the
+// replay's copy.
+func (tt *Term[T]) observe() *termemu.Snapshot {
+	tt.mu.Lock()
+	defer tt.mu.Unlock()
+	tt.drainLocked()
+	snap, pending := tt.term.Observe()
+	if !pending {
+		return snap
 	}
-	return tt.normalize(strings.Join(lines, "\n"))
+	return tt.replayLocked()
+}
+
+// observeText is the text of observe, normalized as Snapshot's is.
+func (tt *Term[T]) observeText() string {
+	return tt.normalize(tt.observe().Text())
+}
+
+// observeStyled is observe rendered as SnapshotStyled renders it.
+func (tt *Term[T]) observeStyled() string {
+	return tt.normalize(styledString(tt.observe()))
+}
+
+// replayLocked returns the screen with its trailing run committed, built by
+// replaying the raw log into a second screen. The screen gives the same snapshot
+// for any split of its bytes, so the replay is the screen as it is after the
+// program's output so far, and a later write still joins a held base. It is
+// reused until more output arrives. The caller holds tt.mu.
+func (tt *Term[T]) replayLocked() *termemu.Snapshot {
+	if tt.replay != nil && tt.replayAt == tt.raw.Len() {
+		return tt.replay
+	}
+	s := tt.newScreen()
+	defer func() { _ = s.Close() }()
+	_, _ = s.Write(tt.raw.Bytes())
+	s.Flush()
+	tt.replay, tt.replayAt = s.Snapshot(), tt.raw.Len()
+	return tt.replay
+}
+
+// newScreen returns a blank screen of the size the program is told about, with
+// the harness's options and extra.
+func (tt *Term[T]) newScreen(extra ...termemu.ScreenOption) *termemu.Screen {
+	return termemu.NewScreen(cmdio.TestTerminalWidth, screenRows(tt.opts.ScreenRows), slices.Concat(tt.screenOpts, extra)...)
 }
 
 // SnapshotStyled returns the screen like [Term.Snapshot], with the cell
@@ -610,15 +664,12 @@ func (tt *Term[T]) Snapshot() string {
 // span and `{/}` returns to the default style; a change between two styles
 // emits just the new opening marker. Spans never cross a newline, and a
 // literal `{` is written as `{{`. Attributes come in a fixed order (fg, bg,
-// bold, faint, italic, underline, blink, reverse, strikethrough, overline),
+// bold, faint, italic, underline, blink, reverse, strikethrough),
 // and colors keep the form the program sent: `4` (16-color index, bright
 // colors as 8-15), `@208` (256-color) or `#8fb3dc` (truecolor). A screen
 // without styles renders the same as Snapshot.
 func (tt *Term[T]) SnapshotStyled() string {
-	tt.drainPending()
-	tt.mu.Lock()
-	defer tt.mu.Unlock()
-	return tt.normalize(tt.term.styledString())
+	return tt.normalize(styledString(tt.screenSnapshot()))
 }
 
 // SnapshotModes returns the terminal mode changes the program has written so
@@ -629,7 +680,7 @@ func (tt *Term[T]) SnapshotModes() string {
 	tt.drainPending()
 	tt.mu.Lock()
 	defer tt.mu.Unlock()
-	return strings.TrimSuffix(tt.term.modesString(), "\n")
+	return strings.TrimSuffix(tt.obs.modesString(), "\n")
 }
 
 // SnapshotQueries returns the terminal queries the program has written, one
@@ -639,7 +690,7 @@ func (tt *Term[T]) SnapshotQueries() string {
 	tt.drainPending()
 	tt.mu.Lock()
 	defer tt.mu.Unlock()
-	return strings.TrimSuffix(tt.term.queriesString(), "\n")
+	return strings.TrimSuffix(tt.obs.queriesString(), "\n")
 }
 
 func (tt *Term[T]) normalize(s string) string {
@@ -677,38 +728,41 @@ func (tt *Term[T]) LogRawOnFailure() {
 // in checkpoint order.
 func (tt *Term[T]) Golden(step string) {
 	tt.t.Helper()
-	tt.golden(step+".golden", tt.Snapshot)
+	tt.golden(step+".golden", tt.observeText, tt.Snapshot)
 }
 
 // GoldenStyled is [Term.Golden] for [Term.SnapshotStyled], stored as
 // <step>.styled.golden.
 func (tt *Term[T]) GoldenStyled(step string) {
 	tt.t.Helper()
-	tt.golden(step+".styled.golden", tt.SnapshotStyled)
+	tt.golden(step+".styled.golden", tt.observeStyled, tt.SnapshotStyled)
 }
 
 // GoldenModes is [Term.Golden] for [Term.SnapshotModes], stored as
 // <step>.modes.golden.
 func (tt *Term[T]) GoldenModes(step string) {
 	tt.t.Helper()
-	tt.golden(step+".modes.golden", tt.SnapshotModes)
+	tt.golden(step+".modes.golden", tt.SnapshotModes, tt.SnapshotModes)
 }
 
 // GoldenQueries is [Term.Golden] for [Term.SnapshotQueries], stored as
 // <step>.queries.golden.
 func (tt *Term[T]) GoldenQueries(step string) {
 	tt.t.Helper()
-	tt.golden(step+".queries.golden", tt.SnapshotQueries)
+	tt.golden(step+".queries.golden", tt.SnapshotQueries, tt.SnapshotQueries)
 }
 
-func (tt *Term[T]) golden(file string, snapshot func() string) {
+// golden compares the screen with testdata/<TestName>/<file>, the file holding
+// the screen followed by a newline. poll reads it without committing and
+// capture takes the final screen. With -update it writes the file.
+func (tt *Term[T]) golden(file string, poll, capture func() string) {
 	tt.t.Helper()
 	safeName := strings.ReplaceAll(tt.t.Name(), "/", "_")
 	path := filepath.Join("testdata", safeName, file)
 
 	if testdiff.OverwriteMode {
 		time.Sleep(updateSettleWait)
-		got := snapshot() + "\n"
+		got := capture() + "\n"
 		require.NoError(tt.t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(tt.t, os.WriteFile(path, []byte(got), 0o644))
 		return
@@ -716,10 +770,10 @@ func (tt *Term[T]) golden(file string, snapshot func() string) {
 
 	wantBytes, err := os.ReadFile(path)
 	if err != nil {
-		tt.t.Fatalf("read golden %s: %v\nrun with -update to create it\n--- current screen ---\n%s", path, err, snapshot())
+		tt.t.Fatalf("read golden %s: %v\nrun with -update to create it\n--- current screen ---\n%s", path, err, capture())
 	}
 	want := string(wantBytes)
-	got := tt.waitForMatch(want, snapshot) + "\n"
+	got := tt.waitForMatch(want, poll, capture) + "\n"
 	testdiff.AssertEqualTexts(tt.t, path, "actual", want, got)
 }
 
@@ -745,20 +799,22 @@ func GoldenText(t *testing.T, step, text string) {
 	testdiff.AssertEqualTexts(t, path, "actual", string(want), text)
 }
 
-// waitForMatch polls snapshot until it (with a trailing newline appended,
-// matching how goldens are stored on disk) equals want, then returns. If
-// defaultTimeout elapses without a match, returns the last snapshot seen so
-// the caller can produce a diff against it.
-func (tt *Term[T]) waitForMatch(want string, snapshot func() string) string {
+// waitForMatch polls until the polled screen (with a trailing newline appended,
+// matching how goldens are stored on disk) equals want, then returns the capture
+// that equals it. The match is confirmed by a capture, the one call that commits
+// the trailing run. At the deadline it returns the capture whether or not it
+// matches, so the caller can produce a diff against it.
+func (tt *Term[T]) waitForMatch(want string, poll, capture func() string) string {
 	tt.t.Helper()
 	deadline := time.Now().Add(defaultTimeout)
 	for {
-		got := snapshot()
-		if got+"\n" == want {
-			return got
+		if poll()+"\n" == want {
+			if got := capture(); got+"\n" == want {
+				return got
+			}
 		}
 		if time.Now().After(deadline) {
-			return got
+			return capture()
 		}
 		time.Sleep(pollInterval)
 	}
@@ -817,8 +873,8 @@ func (tt *Term[T]) scheduleReplies() {
 	tt.replyMu.Lock()
 	defer tt.replyMu.Unlock()
 	tt.mu.Lock()
-	queries := tt.term.queries[tt.answered:]
-	tt.answered = len(tt.term.queries)
+	queries := tt.obs.queries[tt.answered:]
+	tt.answered = len(tt.obs.queries)
 	tt.mu.Unlock()
 	var batch strings.Builder
 	for _, q := range queries {
@@ -858,6 +914,15 @@ func (tt *Term[T]) Close() {
 	case <-time.After(defaultTimeout):
 		tt.t.Logf("Close: cmdio call did not finish in %s; raw output:\n%s", defaultTimeout, tt.Raw())
 	}
+	// Output written just before the command returned has not been fed to the
+	// screen yet, and the screen cannot take it once closed. The drain, the
+	// bytes of an incomplete rune and the close share one lock, so a write
+	// that lands after a timeout cannot slip in between.
+	tt.mu.Lock()
+	defer tt.mu.Unlock()
+	tt.drainLocked()
+	_ = tt.term.Close()
+	tt.closed = true
 }
 
 // Result waits for the goroutine running the cmdio entry point to finish and
@@ -876,46 +941,26 @@ func (tt *Term[T]) Result() (T, error) {
 }
 
 // drainPending moves whatever bytes the program has written since the last
-// drain into the raw buffer and the VT emulator. The emulator's parser is
-// fed in UTF-8 boundary-aligned chunks because a multi-byte rune split
-// across two writes would otherwise be reported invalid and skip cells.
+// drain into the screen, which logs them to raw, and into the observer.
 func (tt *Term[T]) drainPending() {
 	tt.mu.Lock()
 	defer tt.mu.Unlock()
-	if tt.out.Len() == 0 {
-		return
-	}
-	b := make([]byte, tt.out.Len())
-	_, _ = tt.out.Read(b)
-	tt.raw.Write(b)
-	input := b
-	if len(tt.pending) > 0 {
-		input = append(tt.pending, input...)
-		tt.pending = tt.pending[:0]
-	}
-	consumed := completeUTF8End(input)
-	_, _ = tt.term.Write(input[:consumed])
-	if consumed < len(input) {
-		tt.pending = append(tt.pending, input[consumed:]...)
-	}
+	tt.drainLocked()
 }
 
-// completeUTF8End returns the offset such that p[:offset] contains only
-// complete UTF-8 sequences and p[offset:] is the start of an incomplete rune
-// that needs more bytes. If p ends on a complete rune, the offset is len(p).
-func completeUTF8End(p []byte) int {
-	n := len(p)
-	// A UTF-8 rune is at most 4 bytes, so the partial start can only be in
-	// the last 3 positions. Walk backwards looking for a rune-start byte.
-	for i := 1; i <= 3 && i <= n; i++ {
-		if utf8.RuneStart(p[n-i]) {
-			if !utf8.FullRune(p[n-i:]) {
-				return n - i
-			}
-			return n
-		}
+// drainLocked is drainPending with tt.mu held.
+func (tt *Term[T]) drainLocked() {
+	if tt.out.Len() > 0 {
+		b := make([]byte, tt.out.Len())
+		_, _ = tt.out.Read(b)
+		tt.obs.Write(b)
+		// A write after Close fails, but the screen still logs the bytes to raw.
+		// The screen holds an incomplete rune until its next write.
+		_, _ = tt.term.Write(b)
 	}
-	return n
+	// The live screen keeps its trailing run held until Close: no read commits
+	// it, see observe. A commit between the writes of one grapheme would start a
+	// new cell for the mark that follows, such as a variation selector.
 }
 
 // colorEnviron returns the environment cmdio decides color from: nil keeps the

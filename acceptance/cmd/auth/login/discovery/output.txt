@@ -12,3 +12,7 @@ discovery-test (Default)  [DATABRICKS_URL]  YES
   "method": "GET",
   "path": "/api/2.0/tokens/introspect"
 }
+
+>>> [CLI] auth login --profile discovery-env --client-id discovery-client-id
+Opening login.databricks.com in your browser...
+Profile discovery-env was successfully saved

@@ -83,25 +83,26 @@ type serveConfig struct {
 	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Every field defaults from what the version was registered for."`
 }
 
-// serveComputeConfig is the `compute` block.
+// serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
+// the same names.
 type serveComputeConfig struct {
-	Mode       *string                `yaml:"mode" help:"For a checkpoint registered without engine, which is served with dedicated inference: latency_sensitive (the default) selects a compute profile tuned for time to first token, and throughput_optimized one tuned for throughput. Case-insensitive. Replicas have no mode yet, so it can't be set with gpu."`
-	GPU        *serveGPUConfig        `yaml:"gpu" help:"Replicas to serve on. Not for a checkpoint registered without engine."`
-	ModelUnits *serveModelUnitsConfig `yaml:"model_units" help:"Dedicated compute for a checkpoint registered without engine."`
+	Mode       *string                `yaml:"mode" json:"mode,omitempty" help:"For a checkpoint registered without engine, which is served with dedicated inference: latency_sensitive (the default) selects a compute profile tuned for time to first token, and throughput_optimized one tuned for throughput. Case-insensitive. Replicas have no mode yet, so it can't be set with gpu."`
+	GPU        *serveGPUConfig        `yaml:"gpu" json:"gpu,omitempty" help:"Replicas to serve on. Not for a checkpoint registered without engine."`
+	ModelUnits *serveModelUnitsConfig `yaml:"model_units" json:"model_units,omitempty" help:"Dedicated compute for a checkpoint registered without engine."`
 }
 
 // serveGPUConfig is the `compute.gpu` block.
 type serveGPUConfig struct {
-	AcceleratorType *string      `yaml:"accelerator_type" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
-	MinReplicas     *wholeNumber `yaml:"min_replicas" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; 0 is accepted only where Model Serving lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
-	MaxReplicas     *wholeNumber `yaml:"max_replicas" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised."`
+	AcceleratorType *string      `yaml:"accelerator_type" json:"accelerator_type,omitempty" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
+	MinReplicas     *wholeNumber `yaml:"min_replicas" json:"min_replicas,omitempty" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; 0 is accepted only where Model Serving lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
+	MaxReplicas     *wholeNumber `yaml:"max_replicas" json:"max_replicas,omitempty" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised."`
 }
 
 // serveModelUnitsConfig is the `compute.model_units` block.
 type serveModelUnitsConfig struct {
-	MinUnits        *wholeNumber `yaml:"min_units" help:"Model units to provision, above 0 (default: 600). Dedicated endpoints don't scale yet, so min_units and max_units must be equal when both are set."`
-	MaxUnits        *wholeNumber `yaml:"max_units" help:"Model units to scale up to. Dedicated endpoints don't scale yet, so it must equal min_units when both are set."`
-	ReservationTerm *string      `yaml:"reservation_term" help:"Commitment term of the provisioned units, such as ONE_MONTH. Not supported yet: dedicated endpoints don't accept a commitment term, so a file that sets it is refused before anything changes."`
+	MinUnits        *wholeNumber `yaml:"min_units" json:"min_units,omitempty" help:"Model units to provision, above 0 (default: 600). Dedicated endpoints don't scale yet, so min_units and max_units must be equal when both are set."`
+	MaxUnits        *wholeNumber `yaml:"max_units" json:"max_units,omitempty" help:"Model units to scale up to. Dedicated endpoints don't scale yet, so it must equal min_units when both are set."`
+	ReservationTerm *string      `yaml:"reservation_term" json:"reservation_term,omitempty" help:"Commitment term of the provisioned units, such as ONE_MONTH. Not supported yet: dedicated endpoints don't accept a commitment term, so a file that sets it is refused before anything changes."`
 }
 
 // validate checks the whole config without the version, returning the first

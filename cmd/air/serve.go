@@ -44,13 +44,17 @@ type serveResult struct {
 }
 
 // servePlan is what a dry run reports. A dry run makes no request, so the version
-// isn't read, and the compute it gets isn't known yet.
+// isn't read: the plan has the compute the file asks for, which serving checks
+// against the version.
 type servePlan struct {
 	UCModel  string `json:"uc_model"`
 	Endpoint string `json:"endpoint_name"`
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
+	// Compute is the file's compute block as written, before serving fills in its
+	// defaults; nil when the file has none.
+	Compute *serveComputeConfig `json:"compute,omitempty"`
 }
 
 // serveOptions are the `air serve` flags.
@@ -269,7 +273,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -298,6 +302,10 @@ func resolveModelVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg
 		return *cfg.ModelVersion, checkVersionReady(ctx, w, cfg.UCModel, *cfg.ModelVersion)
 	}
 	versions, err := w.ModelVersions.ListAll(ctx, catalog.ListModelVersionsRequest{FullName: cfg.UCModel})
+	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
+		// The server's text says what is missing: the model, or its schema or catalog.
+		return "", fmt.Errorf("listing the versions of %s: %w\nCheck the model name. If the model doesn't exist yet, register a version of it with %s", cfg.UCModel, err, registerCommandPath)
+	}
 	if err != nil {
 		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, err)
 	}
