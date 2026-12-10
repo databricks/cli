@@ -1,9 +1,10 @@
-// Package ptytermtest gives tests a t-aware way to drive a ptyterm.Session:
-// Start stops the child when the test ends, WaitFor blocks until text shows on
-// the screen, and Golden compares a screen with a file under testdata.
-//
-// It is the only non-test package under libs/termemu that imports testing.
-package ptytermtest
+//go:build unix
+
+package ptyterm_test
+
+// Helpers for the session tests: startSession stops the child when the test ends,
+// waitForText blocks until text shows on the screen, and checkGolden compares a
+// screen with a file under testdata.
 
 import (
 	"context"
@@ -19,14 +20,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// waitTimeout bounds WaitFor. A passing wait returns as soon as the text
+// waitTimeout bounds waitForText. A passing wait returns as soon as the text
 // appears, so the bound only matters for a failing test.
 const waitTimeout = 10 * time.Second
 
-// Start runs argv with ptyterm.Start and closes the session in t.Cleanup.
+// startSession runs argv with ptyterm.Start and closes the session in t.Cleanup.
 // The child is not tied to t.Context: that context ends before cleanups run,
 // which would kill the child without the TERM grace period Close allows.
-func Start(t testing.TB, argv []string, opts ptyterm.Options) *ptyterm.Session {
+func startSession(t testing.TB, argv []string, opts ptyterm.Options) *ptyterm.Session {
 	t.Helper()
 	s, err := ptyterm.Start(context.WithoutCancel(t.Context()), argv, opts)
 	require.NoError(t, err)
@@ -34,10 +35,10 @@ func Start(t testing.TB, argv []string, opts ptyterm.Options) *ptyterm.Session {
 	return s
 }
 
-// WaitFor blocks until the screen shows substr. It wakes on screen changes
+// waitForText blocks until the screen shows substr. It wakes on screen changes
 // rather than polling, and fails the test with the screen contents if the
 // text does not appear within the timeout.
-func WaitFor(t testing.TB, s *ptyterm.Session, substr string) *termemu.Snapshot {
+func waitForText(t testing.TB, s *ptyterm.Session, substr string) *termemu.Snapshot {
 	t.Helper()
 	changed := make(chan struct{}, 1)
 	cancel := s.Screen().Subscribe(func() {
@@ -62,11 +63,11 @@ func WaitFor(t testing.TB, s *ptyterm.Session, substr string) *termemu.Snapshot 
 	}
 }
 
-// Golden compares the snapshot's text with testdata/<TestName>/<step>.golden.
+// checkGolden compares the snapshot's text with testdata/<TestName>/<step>.golden.
 // With the testdiff -update flag it writes the file instead. The text is
 // stored with a trailing newline, as the other golden files in the repo are.
 // Newlines are normalized on both sides, since Windows checkouts use CRLF.
-func Golden(t testing.TB, step string, snap *termemu.Snapshot) {
+func checkGolden(t testing.TB, step string, snap *termemu.Snapshot) {
 	t.Helper()
 	safeName := strings.ReplaceAll(t.Name(), "/", "_")
 	path := filepath.Join("testdata", safeName, step+".golden")
@@ -83,4 +84,11 @@ func Golden(t testing.TB, step string, snap *termemu.Snapshot) {
 		t.Fatalf("read golden %s: %v\nrun with -update to create it\n--- current screen ---\n%s", path, err, got)
 	}
 	testdiff.AssertEqualTexts(t, path, "actual", testdiff.NormalizeNewlines(string(want)), testdiff.NormalizeNewlines(got))
+}
+
+func TestGoldenMatchesScreen(t *testing.T) {
+	s := startSession(t, []string{"/bin/sh", "-c", "echo first; echo second"}, ptyterm.Options{})
+	snap := waitForText(t, s, "second")
+
+	checkGolden(t, "screen", snap)
 }
