@@ -35,3 +35,30 @@ acceptance TestAccept/bundle/generate/alert/DMS=
 acceptance TestAccept/bundle/resources/alerts/basic/DMS=
 acceptance TestAccept/bundle/resources/alerts/basic/DMS=true
 acceptance TestAccept/bundle/resources/vector_search_endpoints/drift/recreated_same_name/DMS=true  # go/cli/dashboard/error/102, backend bug, added 2026-11-24
+
+# go/cli/dashboard/error/4531 go/cli/dashboard/error/4532 go/cli/dashboard/error/4533: AWS test account at its 10000 users+service principals cap, app creates fail RESOURCE_EXHAUSTED; waiting for an account-side fix, added 2026-12-10
+acceptance TestAccept/bundle/apps/compute_size/DMS=
+acceptance TestAccept/bundle/apps/compute_size/DMS=true
+acceptance TestAccept/bundle/apps/job_permissions/DMS=
+acceptance TestAccept/bundle/apps/job_permissions/DMS=true
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=app.yml.tmpl
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl
+acceptance TestAccept/bundle/invariant/delete_idempotent/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/delete_idempotent/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/delete_idempotent/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/delete_idempotent/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/destroy_idempotent/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/destroy_idempotent/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/destroy_idempotent/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/destroy_idempotent/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/no_drift/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/no_drift/DMS=/INPUT_CONFIG=app.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/no_drift/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/no_drift/DMS=/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/no_drift/DMS=true/INPUT_CONFIG=app.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/no_drift/DMS=true/INPUT_CONFIG=app.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/invariant/no_drift/DMS=true/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=
+acceptance TestAccept/bundle/invariant/no_drift/DMS=true/INPUT_CONFIG=app_thumbnail.yml.tmpl/READPLAN=1
+acceptance TestAccept/bundle/resources/apps/inline_config/DMS=true
+acceptance TestAccept/bundle/resources/apps/update-source-code-path-cloud/DMS=
+acceptance TestAccept/bundle/resources/apps/update-source-code-path-cloud/DMS=true
