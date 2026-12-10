@@ -23,3 +23,9 @@ trace $CLI jobs get $reader_id | jq -r .settings.description
 title "Deploy again: nothing changes"
 trace $CLI bundle plan
 trace $CLI bundle deploy
+
+title "Empty the new tag: the experiment still has no such tag, so the reader gets the configured empty value"
+update_file.py databricks.yml 'value: "${resources.jobs.new_job.id}"' 'value: ""'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description

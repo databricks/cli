@@ -290,7 +290,7 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 	if _, isUnresolved := sv.Refs[fieldPathS]; isUnresolved {
 		return nil, fmt.Errorf("%s: %s is not in the remote state and its configured value is still a reference", targetResourceKey, fieldPathS)
 	}
-	return structaccess.Get(sv.Value, fieldPath)
+	return configuredFieldValue(sv.Value, fieldPath)
 }
 
 // resolveSkippedReferences resolves the references a skipped node still holds, now that the resources they

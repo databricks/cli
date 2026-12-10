@@ -1411,10 +1411,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	_, isUnresolved := sv.Refs[fieldPathS]
 	// A whole list or object (such as all of an experiment's tags) keeps the configured value: its remote
 	// form also holds what the backend adds (system tags), which the configuration never had.
-	isIgnored := ignoresLocalChanges(adapter, fieldPath) && !isComposite(sv.Value, fieldPath)
+	composite := isComposite(sv.Value, fieldPath)
+	isIgnored := ignoresLocalChanges(adapter, fieldPath) && !composite
 	keptByUpdate := isIgnored && !updateChangesIgnoredField(adapter, fieldPath)
 	switch {
-	case (targetAction == deployplan.Skip && (isUnresolved || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
+	case (targetAction == deployplan.Skip && ((isUnresolved && !composite) || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
 		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
 		// still a reference, or one whose local changes the resource ignores (its configured value may be
 		// a reference that now resolves, or point at another skipped resource, and never reaches it). An
@@ -1491,7 +1492,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 
 	// Field is present in both: try local, fallback to remote (if skip) then delayed.
 
-	value, err := structaccess.Get(localConfig, fieldPath)
+	value, err := configuredFieldValue(localConfig, fieldPath)
 
 	if err == nil && value != nil {
 		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetAction.KeepsID() {
@@ -1499,6 +1500,12 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			// it knows the value.
 			return nil, errDelayed
 		}
+		return value, nil
+	}
+
+	if composite && ignoresLocalChanges(adapter, fieldPath) && err == nil {
+		// An empty list or object whose changes the resource ignores (no tags configured): the remote one also
+		// holds what the backend adds, so the configured, empty value applies.
 		return value, nil
 	}
 
@@ -1563,27 +1570,52 @@ func remoteFieldValue(remoteState any, remotePath *structpath.PathNode) (any, bo
 	if value != nil {
 		return value, true
 	}
-	element := remotePath.Parent()
-	if _, _, isKeyed := element.KeyValue(); !isKeyed {
+	return zeroInHeldElement(remoteState, remotePath, func() (int, bool) {
+		_, _, isKeyed := remotePath.Parent().KeyValue()
+		return 0, isKeyed
+	})
+}
+
+// configuredFieldValue reads the field at path of a configuration. A field omitted because it is zero, in a
+// list element the configuration holds (a tag with an empty value), is that zero value.
+func configuredFieldValue(localConfig any, path *structpath.PathNode) (any, error) {
+	value, err := structaccess.Get(localConfig, path)
+	if err != nil || value != nil {
+		return value, err
+	}
+	if zero, ok := zeroInHeldElement(localConfig, path, path.Parent().Index); ok {
+		return zero, nil
+	}
+	return nil, nil
+}
+
+// zeroInHeldElement returns the zero value of the field at path when its list element, selected by an index
+// or key (isElement), is in v.
+func zeroInHeldElement(v any, path *structpath.PathNode, isElement func() (int, bool)) (any, bool) {
+	if _, ok := isElement(); !ok {
 		return nil, false
 	}
-	if held, err := structaccess.Get(remoteState, element); err != nil || held == nil {
+	held, err := structaccess.Get(v, path.Parent())
+	if err != nil || held == nil {
 		return nil, false
 	}
-	fieldType, err := structaccess.TypeAt(reflect.TypeOf(remoteState), remotePath)
+	fieldType, err := structaccess.TypeAt(reflect.TypeOf(v), path)
 	if err != nil {
 		return nil, false
 	}
 	return reflect.Zero(fieldType).Interface(), true
 }
 
-// isComposite reports whether the configured value at path is a list, map or struct rather than a scalar.
+// isComposite reports whether the field at path of a configuration is a list, map or struct rather than a scalar.
 func isComposite(localConfig any, path *structpath.PathNode) bool {
-	value, err := structaccess.Get(localConfig, path)
-	if err != nil || value == nil {
+	fieldType, err := structaccess.TypeAt(reflect.TypeOf(localConfig), path)
+	if err != nil {
 		return false
 	}
-	switch reflect.Indirect(reflect.ValueOf(value)).Kind() {
+	for fieldType.Kind() == reflect.Pointer {
+		fieldType = fieldType.Elem()
+	}
+	switch fieldType.Kind() {
 	case reflect.Slice, reflect.Array, reflect.Map, reflect.Struct:
 		return true
 	default:

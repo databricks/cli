@@ -54,3 +54,19 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+=== Empty the new tag: the experiment still has no such tag, so the reader gets the configured empty value
+
+>>> [CLI] bundle plan
+update jobs.reader
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
+Updated jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is 
