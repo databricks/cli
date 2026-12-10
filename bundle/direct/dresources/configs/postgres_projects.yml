@@ -6,3 +6,5 @@ stable_output_fields:
   # name ("projects/{project_id}") is backend-assigned at creation and immutable;
   # see the stable_output_fields doc in config.go and ES-2202624.
   - field: name
+# Assigned by the backend; the project's page in the workspace UI takes it (see InternalIDField).
+internal_id_field: uid

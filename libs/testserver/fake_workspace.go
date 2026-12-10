@@ -1588,7 +1588,18 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 		return resp
 	}
 
-	if !overwrite {
+	var language workspace.Language
+	isNotebook := false
+	if detect != nil {
+		language, isNotebook = detect(filePath, body)
+	}
+	// Notebooks are stripped of their extension by the workspace import API.
+	notebookPath := strings.TrimSuffix(filePath, path.Ext(filePath))
+
+	// A notebook upload onto a file at its exact source name (x.py for a Python
+	// notebook x) gets the storeNotebook name-taken answer, as the real API gives,
+	// with or without overwrite. Any other occupied path is a 409.
+	if !overwrite && (!isNotebook || filePath != notebookSourceName(notebookPath, language)) {
 		if _, exists := s.files[filePath]; exists {
 			return Response{
 				StatusCode: 409,
@@ -1597,16 +1608,12 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 		}
 	}
 
-	if detect != nil {
-		if language, isNotebook := detect(filePath, body); isNotebook {
-			// Notebooks are stripped of their extension by the workspace import API.
-			notebookPath := strings.TrimSuffix(filePath, path.Ext(filePath))
-			format := workspace.ExportFormatSource
-			if strings.EqualFold(path.Ext(filePath), notebook.ExtensionJupyter) {
-				format = workspace.ExportFormatJupyter
-			}
-			return s.storeNotebook(filePath, notebookPath, body, language, format, overwrite, conflicts)
+	if isNotebook {
+		format := workspace.ExportFormatSource
+		if strings.EqualFold(path.Ext(filePath), notebook.ExtensionJupyter) {
+			format = workspace.ExportFormatJupyter
 		}
+		return s.storeNotebook(filePath, notebookPath, body, language, format, overwrite, conflicts)
 	}
 
 	if s.isNotebookSourceName(filePath) {

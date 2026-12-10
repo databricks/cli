@@ -113,9 +113,12 @@ func TestColorPin_Spinner(t *testing.T) {
 			stopOnce := sync.OnceFunc(func() { close(stop) })
 			t.Cleanup(stopOnce)
 			tm := termtest.RunWith(t, termtest.Options{Env: ce.env, ColorFromEnv: true, MapNewline: true, Normalize: blankSpinnerFrames}, func(ctx context.Context) (struct{}, error) {
+				// The line comes before the spinner starts. A spinner frame drawn
+				// first leaves the line on the frame's row, and the spinner never
+				// redraws that row, so the golden could not converge.
+				cmdio.LogString(ctx, "spinner started")
 				sp := cmdio.NewSpinner(ctx)
 				sp.Update("Working")
-				cmdio.LogString(ctx, "spinner started")
 				<-stop
 				sp.Close()
 				return struct{}{}, nil

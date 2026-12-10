@@ -1,0 +1,99 @@
+package keys
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go"
+	"golang.org/x/crypto/ssh"
+)
+
+// We use different client keys for each session as a good practice for better isolation and control.
+// sessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
+func GetLocalSSHKeyPath(ctx context.Context, sessionID, keysDir string) (string, error) {
+	if keysDir == "" {
+		homeDir, err := env.UserHomeDir(ctx)
+		if err != nil {
+			return "", fmt.Errorf("failed to get home directory: %w", err)
+		}
+		keysDir = filepath.Join(homeDir, ".databricks", "ssh-tunnel-keys")
+	}
+	return filepath.Join(keysDir, sessionID), nil
+}
+
+func generateSSHKeyPair() ([]byte, []byte, error) {
+	privateKey, err := rsa.GenerateKey(rand.Reader, 4096)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to generate private key: %w", err)
+	}
+
+	privateKeyPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(privateKey),
+	})
+
+	publicKey, err := ssh.NewPublicKey(&privateKey.PublicKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to generate public key: %w", err)
+	}
+
+	publicKeyBytes := ssh.MarshalAuthorizedKey(publicKey)
+
+	return privateKeyPEM, publicKeyBytes, nil
+}
+
+func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) error {
+	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
+		return fmt.Errorf("failed to create directory for key: %w", err)
+	}
+	if err := os.WriteFile(keyPath, privateKeyBytes, 0o600); err != nil {
+		return fmt.Errorf("failed to write private key to file: %w", err)
+	}
+	if err := os.WriteFile(keyPath+".pub", publicKeyBytes, 0o644); err != nil {
+		return fmt.Errorf("failed to write public key to file: %w", err)
+	}
+	return nil
+}
+
+func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
+	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
+	// Only a key the workspace reports missing is generated: on any other failure, such as a
+	// read that never reached the workspace, the scope may hold a pair that a new one would
+	// replace, or leave mismatched if only one of the writes succeeds.
+	if err != nil && !errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
+	}
+	if err != nil {
+		privateKeyBytes, publicKeyBytes, err := generateSSHKeyPair()
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to generate SSH key pair: %w", err)
+		}
+
+		err = putSecret(ctx, client, secretScopeName, privateKeyName, string(privateKeyBytes))
+		if err != nil {
+			return nil, nil, err
+		}
+
+		err = putSecret(ctx, client, secretScopeName, publicKeyName, string(publicKeyBytes))
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return privateKeyBytes, publicKeyBytes, nil
+	} else {
+		publicKeyBytes, err := GetSecret(ctx, client, secretScopeName, publicKeyName)
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to get public key from secrets scope: %w", err)
+		}
+
+		return privateKeyBytes, publicKeyBytes, nil
+	}
+}

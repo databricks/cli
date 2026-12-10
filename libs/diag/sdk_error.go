@@ -46,9 +46,14 @@ func FormatAPIErrorDetails(e error) string {
 
 // FormatAPIErrorStatus returns the HTTP status of an API error, e.g. "500 Internal Server Error".
 func FormatAPIErrorStatus(apiErr *apierr.APIError) string {
-	status := strconv.Itoa(apiErr.StatusCode)
+	return FormatHTTPStatus(apiErr.StatusCode)
+}
+
+// FormatHTTPStatus returns an HTTP status code with its status text, e.g. "500 Internal Server Error".
+func FormatHTTPStatus(statusCode int) string {
+	status := strconv.Itoa(statusCode)
 	// Non-standard codes such as 499 have no status text.
-	if text := http.StatusText(apiErr.StatusCode); text != "" {
+	if text := http.StatusText(statusCode); text != "" {
 		status += " " + text
 	}
 	return status

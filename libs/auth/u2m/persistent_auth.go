@@ -78,6 +78,10 @@ type PersistentAuth struct {
 	// client is the HTTP client to use for OAuth2 requests.
 	client *http.Client
 
+	// transport is the HTTP transport of the default client and endpoint
+	// supplier. Nil means the SDK's default transport.
+	transport http.RoundTripper
+
 	// endpointSupplier is the HTTP endpointSupplier to use for OAuth2 requests.
 	endpointSupplier OAuthEndpointSupplier
 
@@ -161,6 +165,16 @@ func WithTokenStore(s storage.Store) PersistentAuthOption {
 func WithHttpClient(c *http.Client) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.client = c
+	}
+}
+
+// WithHTTPTransport sets the HTTP transport that the PersistentAuth's default
+// HTTP client and OAuth endpoint supplier send their requests with. It has no
+// effect on a client set with [WithHttpClient] or a supplier set with
+// [WithOAuthEndpointSupplier].
+func WithHTTPTransport(t http.RoundTripper) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.transport = t
 	}
 }
 
@@ -251,9 +265,9 @@ func WithoutRefresh() PersistentAuthOption {
 // of directly to a workspace OIDC endpoint.
 //
 // This option is only valid with [DiscoveryOAuthArgument], which is a
-// bootstrap-only argument type for discovery login. Once the workspace host
-// has been discovered, callers should construct the usual host-based
-// OAuthArgument for future PersistentAuth instances.
+// bootstrap-only argument type for discovery login. Once the host has been
+// discovered, callers should construct the usual host-based OAuthArgument for
+// future PersistentAuth instances (see [DiscoveryOAuthArgument]).
 func WithDiscoveryLogin() PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.discoveryMode = true
@@ -299,7 +313,7 @@ func NewPersistentAuth(ctx context.Context, opts ...PersistentAuthOption) (*Pers
 	// this same client to fetch the OAuth endpoints. If the HTTP client is
 	// provided but the endpointSupplier is not, we construct a default
 	// ApiClient for use with BasicOAuthClient.
-	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{})
+	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{Transport: p.transport})
 	if p.client == nil {
 		p.client = &http.Client{
 			Transport: apiClient,
@@ -611,7 +625,7 @@ func (a *PersistentAuth) validateArg() error {
 		return fmt.Errorf("unsupported OAuthArgument type: %T, must implement WorkspaceOAuthArgument, AccountOAuthArgument, UnifiedOAuthArgument, or DiscoveryOAuthArgument", a.oAuthArgument)
 	}
 	if isDiscoveryArg && !a.discoveryMode {
-		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	}
 	if a.discoveryMode && !isDiscoveryArg {
 		return fmt.Errorf("discovery login requires DiscoveryOAuthArgument, got %T", a.oAuthArgument)
@@ -649,7 +663,7 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	case UnifiedOAuthArgument:
 		endpoints, err = a.endpointSupplier.GetUnifiedOAuthEndpoints(ctx, argg.GetHost(), argg.GetAccountId())
 	case DiscoveryOAuthArgument:
-		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	default:
 		return nil, fmt.Errorf("unsupported OAuthArgument type: %T, must implement either WorkspaceOAuthArgument, AccountOAuthArgument or UnifiedOAuthArgument interface", a.oAuthArgument)
 	}

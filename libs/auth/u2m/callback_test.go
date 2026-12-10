@@ -23,7 +23,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func TestCallbackServer_HandlerWithIssuerBindsIssuerToResult(t *testing.T) {
+func TestCallbackServer_AwaitResultBindsIssuerToResult(t *testing.T) {
 	browserOpened := make(chan string, 1)
 	cb := &callbackServer{
 		ctx: t.Context(),
@@ -63,10 +63,11 @@ func TestCallbackServer_HandlerWithIssuerBindsIssuerToResult(t *testing.T) {
 	serveCallback(legitimate.code, legitimate.state, legitimate.issuer)
 	serveCallback("second-code", "second-state", "https://other.example/oidc")
 
-	code, state, issuer, err := cb.handlerWithIssuer(authCodeURL)
+	res, err := cb.awaitResult(authCodeURL)
 	if err != nil {
-		t.Fatalf("handlerWithIssuer(): %v", err)
+		t.Fatalf("awaitResult(): %v", err)
 	}
+	code, state, issuer := res.Code, res.State, res.Issuer
 	if code != legitimate.code {
 		t.Errorf("code = %q, want %q", code, legitimate.code)
 	}

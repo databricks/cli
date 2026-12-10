@@ -1,0 +1,25 @@
+{
+  "action": "update",
+  "state_only": true,
+  "new_state": {
+    "value": {
+      "display_name": "Test Postgres Project",
+      "pg_version": 16,
+      "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    }
+  },
+  "changes": {
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    },
+    "uid": {
+      "action": "skip",
+      "reason": "internal_id",
+      "old": "[OLD_UID]",
+      "remote": "[NEW_UID]"
+    }
+  }
+}

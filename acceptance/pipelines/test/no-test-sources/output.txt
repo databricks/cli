@@ -1,5 +1,6 @@
 
 >>> [CLI] pipelines deploy
+Bundle "test-pipeline-test-no-test-sources" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-no-test-sources/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-no-test-sources/default/files...
 Created pipelines.my_pipeline
 Files: 3 uploaded, 0 deleted
@@ -13,5 +14,5 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Error: [PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.
+Error: The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.
 The bundle sets testing for my_pipeline, but the deployed pipeline has none. Run 'databricks pipelines deploy' first

@@ -52,6 +52,7 @@ const (
 	// The Remote SSH extension was missing or too old, an install was attempted, and the IDE
 	// rejected it. Points at the marketplace or a policy that forbids the install rather than
 	// at anything the user chose: an install the user interrupted lands in USER_ABORTED.
+	// SshTunnelEvent.SshExtensionInstallFailure says why the install command failed.
 	SshTunnelErrorCategoryIDESSHExtensionInstallFailed SshTunnelErrorCategory = "IDE_SSH_EXTENSION_INSTALL_FAILED"
 
 	// The user was asked to install the Remote SSH extension and declined. Unreachable with
@@ -121,6 +122,41 @@ const (
 	SshTunnelErrorCategoryUnknown SshTunnelErrorCategory = "UNKNOWN"
 )
 
+// SshTunnelExtensionInstallFailure is why the command installing the Remote SSH extension failed:
+// it could not be started, or the IDE exited non-zero, classified from the IDE CLI's output. Only the reason is recorded: the output itself names
+// paths, proxies and hosts. Set only on IDE_SSH_EXTENSION_INSTALL_FAILED events.
+type SshTunnelExtensionInstallFailure string
+
+const (
+	// The marketplace returned no extension with this ID ("Extension '<id>' not found."). Either
+	// the IDE's marketplace doesn't carry it (a fork on Open VSX) or the query came back empty.
+	SshTunnelExtensionInstallFailureNotFound SshTunnelExtensionInstallFailure = "EXTENSION_NOT_FOUND"
+
+	// The IDE has no marketplace configured ("Marketplace is not enabled").
+	SshTunnelExtensionInstallFailureMarketplaceDisabled SshTunnelExtensionInstallFailure = "MARKETPLACE_DISABLED"
+
+	// An allowed-extensions setting or policy forbids it ("This extension cannot be installed because ...").
+	SshTunnelExtensionInstallFailureNotAllowed SshTunnelExtensionInstallFailure = "NOT_ALLOWED"
+
+	// No version of the extension supports this IDE version or platform.
+	SshTunnelExtensionInstallFailureIncompatible SshTunnelExtensionInstallFailure = "INCOMPATIBLE"
+
+	// TLS verification failed, typically a TLS-inspecting corporate proxy.
+	SshTunnelExtensionInstallFailureTLSCertificate SshTunnelExtensionInstallFailure = "TLS_CERTIFICATE"
+
+	// The marketplace could not be reached (DNS, refused, reset, timeout).
+	SshTunnelExtensionInstallFailureNetwork SshTunnelExtensionInstallFailure = "NETWORK"
+
+	// The IDE could not write its extensions directory (EACCES/EPERM).
+	SshTunnelExtensionInstallFailurePermissionDenied SshTunnelExtensionInstallFailure = "PERMISSION_DENIED"
+
+	// The install command could not be started at all (not an exit status from the IDE).
+	SshTunnelExtensionInstallFailureNotStarted SshTunnelExtensionInstallFailure = "NOT_STARTED"
+
+	// The IDE exited non-zero with output matching none of the above.
+	SshTunnelExtensionInstallFailureOther SshTunnelExtensionInstallFailure = "OTHER"
+)
+
 // SshTunnelEvent is emitted when a user establishes an SSH tunnel connection
 // via the Databricks CLI.
 //
@@ -184,4 +220,13 @@ type SshTunnelEvent struct {
 	// attribute, since the ssh client and the user's own remote command also exit non-zero
 	// here and neither is a tunnel failure.
 	ErrorCategory SshTunnelErrorCategory `json:"error_category"`
+
+	// Why the command installing the Remote SSH extension failed. Set only when ErrorCategory is
+	// IDE_SSH_EXTENSION_INSTALL_FAILED, so omitempty: an absent value means "not an install
+	// failure". Every such event sets a value, falling back to OTHER.
+	SshExtensionInstallFailure SshTunnelExtensionInstallFailure `json:"ssh_extension_install_failure,omitempty"`
+
+	// The local ssh client on PATH, probed when the event is logged. Omitted when nothing
+	// could be learned about it.
+	LocalSshClient *SshLocalClient `json:"local_ssh_client,omitempty"`
 }

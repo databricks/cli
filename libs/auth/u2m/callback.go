@@ -22,7 +22,11 @@ type oauthResult struct {
 	State            string
 	Code             string
 	Issuer           string
-	Host             string
+	// TargetWorkspaceID and PerAccountURL are only set when the server returned
+	// an account-level code for a login that picked a workspace on a SPOG host.
+	TargetWorkspaceID string
+	PerAccountURL     string
+	Host              string
 
 	// GenieCode is nil when the page doesn't suggest Genie Code CLI.
 	GenieCode *genieCodeCard
@@ -138,12 +142,14 @@ func (cb *callbackServer) Close() error {
 // ServeHTTP renders the page.html template.
 func (cb *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	res := oauthResult{
-		Error:            r.FormValue("error"),
-		ErrorDescription: r.FormValue("error_description"),
-		Code:             r.FormValue("code"),
-		State:            r.FormValue("state"),
-		Issuer:           r.FormValue("iss"),
-		Host:             cb.getHost(),
+		Error:             r.FormValue("error"),
+		ErrorDescription:  r.FormValue("error_description"),
+		Code:              r.FormValue("code"),
+		State:             r.FormValue("state"),
+		Issuer:            r.FormValue("iss"),
+		TargetWorkspaceID: r.FormValue("target_workspace_id"),
+		PerAccountURL:     r.FormValue("per_account_url"),
+		Host:              cb.getHost(),
 	}
 	if res.Error != "" {
 		w.WriteHeader(http.StatusBadRequest)
@@ -196,12 +202,4 @@ func (cb *callbackServer) Handler(authCodeURL string) (string, string, error) {
 		return "", "", err
 	}
 	return res.Code, res.State, nil
-}
-
-func (cb *callbackServer) handlerWithIssuer(authCodeURL string) (code, state, issuer string, err error) {
-	res, err := cb.awaitResult(authCodeURL)
-	if err != nil {
-		return "", "", "", err
-	}
-	return res.Code, res.State, res.Issuer, nil
 }

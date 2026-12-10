@@ -1,0 +1,11 @@
+# The test server's request log decodes the query, so the case reads the encoded query from
+# the text of a connection error, which names the URL: the test server speaks plain HTTP, so
+# a request over HTTPS fails without a response, and the SDKs don't retry the error, except
+# as ../plain-http.databrickscfg explains.
+export DATABRICKS_HOST="${DATABRICKS_HOST/http:/https:}"
+export DATABRICKS_CONFIG_FILE="$TESTDIR/../plain-http.databrickscfg" DATABRICKS_CONFIG_PROFILE=DEFAULT
+
+# KD-16: the query encoding of a policy ID that is the invalid UTF-8 byte 0xFF. The command
+# isn't traced, since the trace would write the raw byte to the output.
+title "get of a policy ID with invalid UTF-8"
+musterr $CLI cluster-policies get $'\xff' &> out.get.$DATABRICKS_CLI_GO_SDK.txt

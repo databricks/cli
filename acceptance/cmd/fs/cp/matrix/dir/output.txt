@@ -54,3 +54,10 @@ hello, world
 
 >>> [CLI] fs cat [DST]/my_target
 existing content
+
+=== -o json reports copied and skipped files
+
+>>> [CLI] fs cp -r -o json [SRC] [DST]/json
+{"source_path":"[SRC]/a/b/c/hello.txt","target_path":"[DST]/json/a/b/c/hello.txt","type":"FILE_SKIPPED"}
+{"source_path":"[SRC]/pyNb.py","target_path":"[DST]/json/pyNb.py","type":"FILE_COPIED"}
+{"source_path":"[SRC]/query.sql","target_path":"[DST]/json/query.sql","type":"FILE_COPIED"}
