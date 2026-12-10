@@ -416,6 +416,19 @@ func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 	assert.Equal(t, "cluster-123", clusterID)
 }
 
+// A lookup still offline when the retries end fails the startup instead of reading as "no
+// server running". Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestEnsureSSHServerIsRunningFailsOnOfflineLookupAfterDeadline(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, offlineDialError()).Once()
+
+	// The deadline has passed, so the failed lookup is not retried.
+	opts := ClientOptions{ClusterID: "cluster-123", StartupDeadline: time.Now()}
+	_, _, _, err := ensureSSHServerIsRunning(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, "1.0.0", "scope", opts)
+	var dnsErr *net.DNSError
+	assert.ErrorAs(t, err, &dnsErr)
+}
+
 // newConnectProxy starts an HTTP proxy that answers its first CONNECTs with statuses, in order,
 // and tunnels every CONNECT after them to the requested host. It returns the proxy's URL and a
 // count of the CONNECTs it got.

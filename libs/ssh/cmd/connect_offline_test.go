@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,6 +20,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// TestMain clears the proxy settings of the environment, so that the requests of these tests
+// are not sent through a proxy: [offlineTokenEndpoint] must fail its lookup. net/http reads the
+// settings once per process, so a test cannot clear them for itself.
+func TestMain(m *testing.M) {
+	for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"} {
+		os.Unsetenv(name)
+	}
+	m.Run()
+}
 
 // offlineTokenEndpoint is where the token refresh goes while the test's network is down. Its
 // lookup fails, so the request never leaves the machine, as when the laptop has no network.
@@ -130,29 +139,28 @@ func TestConnectProxyModeRetriesU2MTokenRefreshWhileOffline(t *testing.T) {
 	assert.Equal(t, "Bearer refreshed", req.Header.Get("Authorization"))
 }
 
-// A retry that hangs, e.g. on a token refresh the network drops in the middle of, must end at
-// the startup deadline: the IDE kills a ProxyCommand that is still starting after its own
-// handshake timeout, and the process should exit with its own error before that. The refresh
-// itself must end too, and not only the wait for it: a refresh still in flight when the process
-// exits can make the server rotate the single-use refresh token without the CLI storing the new
-// one.
+// A retry that hangs, e.g. on an endpoint discovery the network drops in the middle of, must end
+// at the startup deadline: the IDE kills a ProxyCommand that is still starting after its own
+// handshake timeout, and the process should exit with its own error before that. The request
+// itself must end too, and not only the wait for it.
 func TestConnectProxyModeRetryEndsAtStartupDeadline(t *testing.T) {
-	// release lets a refresh still in flight get its token. It is closed after PreRunE returns.
-	release := make(chan struct{})
-	refreshCanceled := make(chan struct{})
-	ws := newU2MWorkspace(t, 1, func(w http.ResponseWriter, r *http.Request) {
-		// The server notices that the client ended the request only once the body is read.
-		_, _ = io.Copy(io.Discard, r.Body)
-		select {
-		case <-release:
-			refreshedToken(w, r)
-		case <-r.Context().Done():
-			close(refreshCanceled)
+	var discoveries atomic.Int32
+	discoveryCanceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oidc/.well-known/oauth-authorization-server":
+			if discoveries.Add(1) > 1 {
+				<-r.Context().Done()
+				close(discoveryCanceled)
+				return
+			}
+			fmt.Fprintf(w, `{"authorization_endpoint":"http://%s/oidc/v1/authorize","token_endpoint":%q}`, r.Host, offlineTokenEndpoint)
+		default:
+			w.WriteHeader(http.StatusNotFound)
 		}
-	})
-	closeRelease := sync.OnceFunc(func() { close(release) })
-	// Registered after the server's Close, so it runs first and the handler returns.
-	t.Cleanup(closeRelease)
+	}))
+	t.Cleanup(server.Close)
+	writeU2MProfile(t, server.URL, "")
 	// Longer than the first backoff, so the retry starts before the deadline.
 	const budget = 2 * time.Second
 	shortenProxyStartupRetryBudget(t, budget)
@@ -171,22 +179,39 @@ func TestConnectProxyModeRetryEndsAtStartupDeadline(t *testing.T) {
 	case <-time.After(budget + 10*time.Second):
 		t.Fatal("the retried MustWorkspaceClient outlived the startup deadline")
 	}
-	assert.Equal(t, int32(2), ws.discoveries.Load())
-	assert.Equal(t, int32(1), ws.tokenRequests.Load())
+	assert.Equal(t, int32(2), discoveries.Load())
 
 	// The server sees the client end the request shortly after it does.
 	select {
-	case <-refreshCanceled:
+	case <-discoveryCanceled:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the token refresh is still in flight after PreRunE returned")
+		t.Fatal("the endpoint discovery is still in flight after PreRunE returned")
 	}
-	// Nothing is left to complete the refresh once the token endpoint would answer it.
-	closeRelease()
-	time.Sleep(100 * time.Millisecond)
+}
+
+// A token refresh that a retry sent before the startup deadline is not ended at the deadline:
+// the server may already have rotated the single-use refresh token, and the CLI must store the
+// new one, or the user has to log in again.
+func TestConnectProxyModeRetryKeepsRefreshSentBeforeStartupDeadline(t *testing.T) {
+	// Longer than the first backoff, so the retry starts before the deadline.
+	const budget = 2 * time.Second
+	shortenProxyStartupRetryBudget(t, budget)
+	ws := newU2MWorkspace(t, 1, func(w http.ResponseWriter, r *http.Request) {
+		// The retry sends the refresh about a second in, so this answers it after the deadline.
+		time.Sleep(budget)
+		refreshedToken(w, r)
+	})
+
+	cmd := newProxyConnectCommand(t)
+	start := time.Now()
+	require.NoError(t, cmd.PreRunE(cmd, nil))
+	assert.Greater(t, time.Since(start), budget, "the refresh must be answered after the deadline")
+	assert.Equal(t, int32(2), ws.discoveries.Load())
 	assert.Equal(t, int32(1), ws.tokenRequests.Load())
+
 	cache, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".databricks", "token-cache.json"))
 	require.NoError(t, err)
-	assert.Contains(t, string(cache), `"refresh_token":"rt"`)
+	assert.Contains(t, string(cache), `"refresh_token": "rt2"`)
 }
 
 // behindProxyChildEnv marks the test binary that runs the body of

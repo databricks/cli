@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -91,6 +93,69 @@ func TestStartupTransportAbortWaitsForRequestsInFlight(t *testing.T) {
 
 	assertGetFails(t, transport, srv.URL, context.Canceled)
 	assert.Equal(t, int32(1), requests.Load())
+}
+
+// A POST sent in full, such as a token refresh the server may already have acted on, runs to
+// completion after the attempt ends, and Abort waits for its answer.
+func TestStartupTransportKeepsSentPost(t *testing.T) {
+	received := make(chan struct{})
+	answer := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(received)
+		<-answer
+		_, _ = io.WriteString(w, "token")
+	}))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	transport := NewStartupTransport(ctx, &http.Transport{})
+
+	// The transport's own trace hook runs before this one, so sent means the transport has seen
+	// the request sent.
+	sent := make(chan struct{})
+	reqCtx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { close(sent) },
+	})
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, srv.URL, strings.NewReader("refresh_token=rt"))
+	require.NoError(t, err)
+	type result struct {
+		body string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		resp, err := transport.RoundTrip(req)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		done <- result{body: string(body), err: err}
+	}()
+	<-received
+	<-sent
+	cancel()
+
+	aborted := make(chan struct{})
+	go func() {
+		transport.Abort()
+		close(aborted)
+	}()
+	select {
+	case <-aborted:
+		t.Fatal("Abort returned while the sent request was in flight")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(answer)
+	res := <-done
+	require.NoError(t, res.err)
+	assert.Equal(t, "token", res.body)
+	select {
+	case <-aborted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Abort did not return after the request ended")
+	}
 }
 
 // A response read in full is no longer in flight, even before its body is closed.

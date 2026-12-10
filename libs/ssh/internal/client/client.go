@@ -1767,8 +1767,10 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		meta, err = getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		return err
 	})
-	// This includes errDriverProxyForbidden: a new server would be refused the same way.
-	if err != nil && !errors.Is(err, errServerMetadata) {
+	// This includes errDriverProxyForbidden: a new server would be refused the same way. A lookup
+	// that is still offline once the retries end, or that a retry ended at the deadline, says
+	// nothing about the server either, so it does not submit one.
+	if err != nil && (!errors.Is(err, errServerMetadata) || isOffline(err) || errors.Is(err, context.DeadlineExceeded)) {
 		return "", 0, "", err
 	}
 

@@ -136,9 +136,11 @@ Open a specific folder in the IDE and the shell:
 		startupDeadline = time.Now().Add(proxyStartupRetryBudget)
 		base := cmd.Context()
 		return client.RetryWhileOffline(base, startupDeadline, func(ctx context.Context) error {
-			// The attempt's requests, the token refresh of U2M auth included, end when ctx does,
-			// which for a retry is at the deadline. They are bound through the transport because
-			// U2M auth sends them on a context of its own.
+			// The attempt's requests, those of U2M auth included, end when ctx does, which for a
+			// retry is at the deadline. They are bound through the transport because U2M auth
+			// sends them on a context of its own. A token refresh that has been sent is not
+			// ended: the server may already have rotated the refresh token, and the refresh must
+			// get to store the new one.
 			var transport *client.StartupTransport
 			// MustWorkspaceClient runs on base and not on ctx: the token cache would stop waiting
 			// for a refresh when ctx ends, while the refresh may still store the token the server
