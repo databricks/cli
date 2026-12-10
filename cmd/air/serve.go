@@ -333,24 +333,40 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 
 // serveVersion serves entity on the endpoint, waiting until it's ready when watch
 // is set, and showing the endpoint's state on a spinner when show is true. It
-// warns before an update replaces the endpoint's configuration. It reports whether
-// the endpoint serves entity and is ready.
+// says when it waits behind another update, and warns before an update replaces
+// the endpoint's configuration. It reports whether the endpoint serves entity and
+// is ready.
 func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool) (bool, error) {
 	// Printed to stderr in every output mode, before the update is sent.
 	beforeUpdate := func(endpoint *servingEndpoint) {
 		cmdio.LogString(ctx, replaceWarning(name, entity, endpoint))
 	}
+	// Printed to stderr in every output mode: the wait lasts as long as the other
+	// update does, and the spinner shows only on a terminal.
+	behindUpdate := func(endpoint *servingEndpoint) {
+		cmdio.LogString(ctx, waitingNotice(name, entity, endpoint))
+	}
 	if !show {
-		return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, nil)
+		return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, nil)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
 	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	defer sp.Close()
-	return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, func(endpoint *servingEndpoint) {
+	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint) {
 		if endpoint.State != nil {
 			sp.Update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, endpoint.State.Ready, endpoint.State.ConfigUpdate))
 		}
 	})
+}
+
+// waitingNotice says that the endpoint, as current reports it, has another update
+// in progress, which air serve waits out before it sends its own.
+func waitingNotice(name string, entity servedEntity, current *servingEndpoint) string {
+	other := "has another update in progress"
+	if pending := pendingEntities(current); len(pending) > 0 {
+		other = "is being updated to serve " + describeEntities(pending)
+	}
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it serves version %s of %s. Nothing is changed until then.", stripControl(name), other, entity.EntityVersion, entity.EntityName)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,

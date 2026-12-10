@@ -239,7 +239,7 @@ func TestServeOnEndpointCreatesAMissingEndpoint(t *testing.T) {
 	fake := newFakeEndpoints(t, nil)
 	srv := fake.start()
 
-	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.True(t, ready)
 	assert.Equal(t, []string{"create"}, fake.writes)
@@ -267,7 +267,7 @@ func TestServeOnEndpointWithoutWatchReturnsOnceAccepted(t *testing.T) {
 			fake := newFakeEndpoints(t, tt.existing)
 			srv := fake.start()
 			polls := 0
-			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, func(*servingEndpoint) { polls++ })
+			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint) { polls++ })
 			require.NoError(t, err)
 			assert.False(t, ready)
 			assert.Equal(t, tt.wantWrites, fake.writes)
@@ -282,7 +282,7 @@ func TestServeOnEndpointWithoutWatchDoesntWaitForItsOwnPendingUpdate(t *testing.
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil)
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, nil)
 	require.NoError(t, err)
 	assert.False(t, ready)
 	assert.Empty(t, fake.writes)
@@ -292,7 +292,7 @@ func TestServeOnEndpointWithoutWatchReportsAServedVersion(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testEntity("3"), readyState))
 	srv := fake.start()
 
-	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil)
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, nil)
 	require.NoError(t, err)
 	assert.True(t, ready)
 	assert.Empty(t, fake.writes)
@@ -307,7 +307,7 @@ func TestServeOnEndpointRefusesAnotherModelBeforeWaitingBehindItsUpdate(t *testi
 	srv := fake.start()
 
 	polls := 0
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, func(*servingEndpoint) { polls++ })
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint) { polls++ })
 	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 5 of main.models.llama")
 	assert.Zero(t, polls)
 	assert.Empty(t, fake.writes)
@@ -319,7 +319,7 @@ func TestServeOnEndpointUpdatesOnceAnotherUpdateFails(t *testing.T) {
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint) {
 		// The other update fails after the first poll, which frees the endpoint.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -336,7 +336,7 @@ func TestServeOnEndpointUpdatesAnotherVersion(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"update"}, fake.writes)
 }
@@ -373,7 +373,7 @@ func TestServeOnEndpointCallsBeforeUpdateOnlyBeforeAnUpdate(t *testing.T) {
 					seen = append(seen, served.EntityVersion)
 				}
 			}
-			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, beforeUpdate, nil)
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, beforeUpdate, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantVersion, seen)
 		})
@@ -398,7 +398,7 @@ func TestServeOnEndpointUpdatesChangedCompute(t *testing.T) {
 	entity := testEntity("3")
 	entity.Serving.MaxConcurrency = 16
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"update"}, fake.writes)
 }
@@ -410,7 +410,7 @@ func TestServeOnEndpointLeavesAServedVersion(t *testing.T) {
 	entity := testEntity("3")
 	entity.EntityName = "Main.Models.Qwen"
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, fake.writes)
 }
@@ -419,7 +419,7 @@ func TestServeOnEndpointCreatesADedicatedEndpoint(t *testing.T) {
 	fake := newFakeEndpoints(t, nil)
 	srv := fake.start()
 
-	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil)
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.True(t, ready)
 	assert.Equal(t, []string{"create dedicated"}, fake.writes)
@@ -458,7 +458,7 @@ func TestServeOnEndpointUpdatesADedicatedEndpointWhenItsCapacityChanges(t *testi
 			fake := newFakeEndpoints(t, endpointServing(testDedicatedEntity("3"), readyState))
 			srv := fake.start()
 
-			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", tt.entity, true, nil, nil)
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", tt.entity, true, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"update dedicated"}, fake.writes)
 			require.Len(t, fake.rawWrites, 1)
@@ -471,7 +471,7 @@ func TestServeOnEndpointLeavesADedicatedVersion(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testDedicatedEntity("3"), readyState))
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, fake.writes)
 }
@@ -501,7 +501,7 @@ func TestServeOnEndpointRefusesToChangeAnEndpointsKind(t *testing.T) {
 			fake := newFakeEndpoints(t, endpointServing(tt.existing, readyState))
 			srv := fake.start()
 
-			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", tt.entity, true, nil, nil)
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", tt.entity, true, nil, nil, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Empty(t, fake.writes)
 		})
@@ -515,7 +515,10 @@ func TestServeOnEndpointWaitsForItsOwnPendingUpdate(t *testing.T) {
 	srv := fake.start()
 
 	polls := 0
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, func(*servingEndpoint) {
+	behindUpdate := func(*servingEndpoint) {
+		assert.Fail(t, "the update in progress is to this version, not another")
+	}
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint) {
 		// The pending update finishes after the first poll.
 		polls++
 		fake.mu.Lock()
@@ -533,7 +536,13 @@ func TestServeOnEndpointWaitsForAnotherUpdateBeforeUpdating(t *testing.T) {
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, func(endpoint *servingEndpoint) {
+	var behind []string
+	behindUpdate := func(endpoint *servingEndpoint) {
+		// Called before the wait, with the update the endpoint is making.
+		assert.Empty(t, fake.writes)
+		behind = append(behind, describeEntities(pendingEntities(endpoint)))
+	}
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint) {
 		// The other update finishes after the first poll.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -542,6 +551,7 @@ func TestServeOnEndpointWaitsForAnotherUpdateBeforeUpdating(t *testing.T) {
 		}
 	})
 	require.NoError(t, err)
+	assert.Equal(t, []string{"version 2 of main.models.qwen"}, behind)
 	assert.Equal(t, []string{"update"}, fake.writes)
 	assert.Equal(t, "3", fake.endpoint.Config.ServedEntities[0].EntityVersion)
 }
@@ -572,7 +582,7 @@ func TestServeOnEndpointRefusesToReplaceOtherEntities(t *testing.T) {
 			fake := newFakeEndpoints(t, tt.existing)
 			w := newTestWorkspaceClient(t, fake.start().URL)
 
-			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil)
+			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Empty(t, fake.writes)
 		})
@@ -588,7 +598,7 @@ func TestServeOnEndpointWaitsThroughTransientFailures(t *testing.T) {
 	fake.readyAfterGets = 6
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"create"}, fake.writes)
 	assert.Equal(t, 6, fake.gets)
@@ -599,7 +609,7 @@ func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {
 	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	assert.ErrorContains(t, err, "UPDATE_FAILED")
 }
 
@@ -607,7 +617,7 @@ func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testEntity("3"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating}))
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 3 of main.models.qwen but isn't ready")
 }
 

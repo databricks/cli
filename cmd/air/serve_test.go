@@ -363,6 +363,18 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	assert.Contains(t, err.Error(), " --model-version 4 --watch")
 }
 
+func TestWaitingNotice(t *testing.T) {
+	updating := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	updating.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	assert.Equal(t,
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it serves version 3 of main.models.qwen. Nothing is changed until then.",
+		waitingNotice("qwen-chat", testEntity("3"), updating))
+
+	// An update in progress that reports no pending config.
+	updating.PendingConfig = nil
+	assert.Contains(t, waitingNotice("qwen-chat", testEntity("3"), updating), "Endpoint qwen-chat has another update in progress. ")
+}
+
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {
 	other := testEntity("5")
 	other.EntityName = "main.models.llama"
