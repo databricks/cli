@@ -20,19 +20,19 @@ import (
 // "git diff baseRef...headRef" is equivalent to
 // "git diff $(git merge-base baseRef headRef) headRef".
 // See the <commit>...<commit> form at https://git-scm.com/docs/git-diff.
+//
+// A moved file is listed under both its old and its new path (--no-renames): what depends
+// on the directory it left is affected as much as what depends on the one it arrived in.
+// Names are returned as they are (-z); otherwise git quotes a name with unusual characters,
+// and the quoted form no longer starts with the directory the file is in.
 func GetChangedFiles(headRef, baseRef string) ([]string, error) {
-	cmd := exec.Command("git", "diff", "--name-only", baseRef+"..."+headRef)
+	cmd := exec.Command("git", "diff", "--name-only", "--no-renames", "-z", baseRef+"..."+headRef)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get diff between %s and %s: %w", baseRef, headRef, err)
 	}
 
-	lines := strings.Split(string(output), "\n")
-
-	// Drop the last line (always empty)
-	if len(lines) > 0 {
-		lines = lines[:len(lines)-1]
-	}
-
-	return lines, nil
+	// Every name ends with a NUL, so the last element is always empty.
+	names := strings.Split(string(output), "\x00")
+	return names[:len(names)-1], nil
 }
