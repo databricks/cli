@@ -100,6 +100,16 @@ func TestNewValue(t *testing.T) {
 			wantText: `{"": "y", "a:b": "z", "cost center": "x", spark.executor.memory: "4g"}`,
 		},
 		{
+			name:     "a credential inside a block is not shown",
+			in:       map[string]any{"name": "chat", "external_model": map[string]any{"openai_config": map[string]any{"openai_api_key_plaintext": "sk-secret", "openai_api_base": "https://example.test"}}},
+			wantText: `{external_model: {openai_config: {openai_api_base: "https://example.test", openai_api_key_plaintext: (value not shown)}}, name: "chat"}`,
+		},
+		{
+			name:     "a credential inside a list is not shown",
+			in:       []any{map[string]any{"token_plaintext": "t"}},
+			wantText: `[{token_plaintext: (value not shown)}]`,
+		},
+		{
 			name:     "empty object and list are values",
 			in:       map[string]any{"a": map[string]any{}, "b": []any{}},
 			wantText: "{a: {}, b: []}",

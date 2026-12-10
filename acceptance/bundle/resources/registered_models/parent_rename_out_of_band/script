@@ -21,7 +21,7 @@ print_requests.py //unity-catalog &> LOG.rename_requests
 
 title "With the config renamed to match, the plan finds the schema by its schema_id. A model has no such id, so the plan creates it again"
 trace update_file.py databricks.yml test-schema- test-schema-renamed-
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 
 title "The create fails: the model is already there"
 trace musterr $CLI bundle deploy

@@ -18,7 +18,7 @@ resources:
         autoscaling_limit_max_cu: 4
         suspend_timeout_duration: "300s"
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 create postgres_projects.my_project
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

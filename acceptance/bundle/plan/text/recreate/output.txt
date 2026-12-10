@@ -2,16 +2,23 @@
 >>> [CLI] bundle deploy
 Bundle "plan-text-recreate" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-recreate/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-recreate/default/files...
+Created jobs.report
 Created pipelines.events
 Created schemas.staging
+Created schemas.staging.grants
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change a field that cannot be updated in place, next to one that can
 
 === Move a schema to another catalog: catalog_name is part of its ID
 
+=== The job and the grants refer to the recreated schema, whose new ID is known only during deploy
+
 >>> [CLI] bundle plan
+update jobs.report
+  description: "Reads main.staging" → "Reads ${resources.schemas.staging.id}"
+
 recreate pipelines.events
   channel: "CURRENT" → "PREVIEW"
   storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
@@ -20,4 +27,7 @@ recreate schemas.staging
   catalog_name: "main" → "sandbox"    forces recreate
   comment: "Staging tables" → "Staging tables of the sandbox"
 
-Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
+update schemas.staging.grants
+  full_name: "main.staging" → "${resources.schemas.staging.id}"    changes ID
+
+Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged

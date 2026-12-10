@@ -16,3 +16,12 @@ resources:
       catalog_name: main
       name: staging
       comment: Staging tables
+      grants:
+        - principal: account users
+          privileges:
+            - USE_SCHEMA
+
+  jobs:
+    report:
+      name: report
+      description: Reads ${resources.schemas.staging.id}

@@ -16,7 +16,7 @@ update_file.py databricks.yml "run_as:
         user_name: deco-test-user@databricks.com" ''
 
 title "Remove run_as and redeploy"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py --nostamp //jobs | contains.py "!GET" "POST"
 trace $CLI jobs get $JOB_ID | jq -r '.settings.run_as'

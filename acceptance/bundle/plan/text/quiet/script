@@ -1,0 +1,13 @@
+$CLI bundle deploy > LOG.deploy 2>&1
+update_file.py databricks.yml "description: first" "description: second"
+
+title "Warnings are shown at every level"
+trace $CLI bundle plan
+trace $CLI bundle plan -q
+trace $CLI bundle plan -qq
+trace $CLI bundle plan -qqq
+
+title "Errors are shown at every level"
+update_file.py databricks.yml '#ADD#' ''
+musterr trace $CLI bundle plan -qq
+musterr trace $CLI bundle plan -qqq

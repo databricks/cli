@@ -89,6 +89,12 @@ func writeFlow(w *strings.Builder, v any) {
 				w.WriteString(quote(key))
 			}
 			w.WriteString(": ")
+			if isHidden(key) {
+				// A block holding a credential, such as a newly added served
+				// entity, would print it in full.
+				w.WriteString(hiddenText)
+				continue
+			}
 			writeFlow(w, v[key])
 		}
 		w.WriteString("}")

@@ -14,5 +14,5 @@ trace $CLI bundle deploy
 # parent — unchanged, not recreated.
 title "In-place project update must not recreate the branch or role"
 trace update_file.py databricks.yml "Original Name" "Updated Name"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
