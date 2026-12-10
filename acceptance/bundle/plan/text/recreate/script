@@ -12,3 +12,6 @@ update_file.py databricks.yml "comment: Staging tables" "comment: Staging tables
 
 title "The job and the grants refer to the recreated schema, whose new ID is known only during deploy"
 trace $CLI bundle plan
+
+title "-v adds why each field forces a recreate, and the changes the plan skips"
+trace $CLI bundle plan -v

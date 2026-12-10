@@ -94,6 +94,9 @@ const (
 	Fields Detail = iota
 	// Resources shows one line per resource that changes in the workspace.
 	Resources
+	// SkippedFields is Fields plus the changes the plan skips, with their
+	// reason, also under resources that do not change.
+	SkippedFields
 )
 
 // Render writes the resources of the plan that change to w, with their changed
@@ -162,9 +165,9 @@ func planLines(plan *deployplan.Plan, detail Detail, width int) ([]line, error) 
 			continue
 		}
 		var fields []line
-		if detail == Fields && showsFields(entry.Action) {
+		if detail != Resources && (showsFields(entry.Action) || entry.Action == deployplan.Skip) {
 			var err error
-			fields, err = entryFieldLines(entry, width)
+			fields, err = entryFieldLines(entry, width, detail == SkippedFields)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 			}
@@ -186,17 +189,18 @@ func planLines(plan *deployplan.Plan, detail Detail, width int) ([]line, error) 
 // its config, and without it the plan would seem to ignore that change.
 func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
-		return false
+		return detail == SkippedFields && len(entry.Changes) > 0
 	}
 	if entry.IsStateOnly() {
-		return detail == Fields && isRekey(entry)
+		return detail != Resources && isRekey(entry)
 	}
 	return true
 }
 
 // entryFieldLines renders the changed fields of an entry, below its header.
-func entryFieldLines(entry *deployplan.PlanEntry, width int) ([]line, error) {
-	tree, err := buildTree(entry.Changes)
+// verbose adds the skipped changes and the planner's reasons.
+func entryFieldLines(entry *deployplan.PlanEntry, width int, verbose bool) ([]line, error) {
+	tree, err := buildTree(entry.Changes, verbose)
 	if err != nil {
 		return nil, err
 	}
@@ -206,12 +210,12 @@ func entryFieldLines(entry *deployplan.PlanEntry, width int) ([]line, error) {
 	}
 	var lines []line
 	if tree.change != nil {
-		lines, err = fieldLines("  ", "", tree.change, fieldOptions{ref: refs[tree.path], hasFieldsBelow: len(tree.children) > 0, width: width})
+		lines, err = fieldLines("  ", "", tree.change, fieldOptions{ref: refs[tree.path], hasFieldsBelow: len(tree.children) > 0, width: width, verbose: verbose})
 		if err != nil {
 			return nil, err
 		}
 	}
-	below, err := nodeLines(tree, 1, refs, width)
+	below, err := nodeLines(tree, 1, refs, width, verbose)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +256,8 @@ func verbStyle(action deployplan.ActionType) style {
 		return styleRed
 	case deployplan.Recreate:
 		return styleBoldRed
+	case deployplan.Skip:
+		return styleFaint
 	default:
 		return styleNone
 	}
@@ -259,20 +265,20 @@ func verbStyle(action deployplan.ActionType) style {
 
 // nodeLines renders the nodes below n. refs holds, by change path, the
 // references in the new value that are resolved only during deploy.
-func nodeLines(n *node, depth int, refs map[string]string, width int) ([]line, error) {
+func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bool) ([]line, error) {
 	var lines []line
 	indent := strings.Repeat("  ", depth)
 	for _, c := range n.children {
 		if c.change == nil {
 			lines = append(lines, line{{indent + c.label + ":", styleFaint}})
 		} else {
-			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0, width: width})
+			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0, width: width, verbose: verbose})
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.label, err)
 			}
 			lines = append(lines, field...)
 		}
-		below, err := nodeLines(c, depth+1, refs, width)
+		below, err := nodeLines(c, depth+1, refs, width, verbose)
 		if err != nil {
 			return nil, err
 		}
@@ -336,6 +342,21 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		remoteSpans, configSpans = remoteSpans.restyled(styleDim), configSpans.restyled(styleNone)
 	}
 
+	// When the config and the workspace both changed the value since the last
+	// deploy, and it is long enough to be cut, the three values are cut at the
+	// same places.
+	var threeOld, threeNew line
+	three := false
+	if !hasFieldsBelow && opts.ref == "" && was.present && now.present && remoteVal.present &&
+		was.text != now.text && remoteVal.text != now.text && remoteVal.text != was.text &&
+		max(len([]rune(was.text)), len([]rune(now.text)), len([]rune(remoteVal.text))) > elideOver {
+		var threeRemote line
+		threeOld, threeNew, threeRemote, three = diffThree(was, now, remoteVal)
+		if three {
+			remoteSpans = threeRemote
+		}
+	}
+
 	var oldSpans, newSpans line
 	unchanged := was.text == now.text
 	switch {
@@ -346,6 +367,8 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	case was.present && now.present && opts.ref != "":
 		// The value is known only after deploy: there is no edit to point at.
 		oldSpans, newSpans = wholeValues(was, now)
+	case three:
+		oldSpans, newSpans = threeOld, threeNew
 	case was.present && now.present:
 		oldSpans, newSpans = diffValues(was, now)
 	case now.present:
@@ -370,6 +393,18 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		notes = append(notes, note)
 	}
 
+	switch {
+	case change.Action == deployplan.Skip:
+		skipped := "skipped"
+		if change.Reason != "" {
+			skipped += ": " + change.Reason
+		}
+		notes = append(notes, line{{skipped, styleDim}})
+	case opts.verbose && change.Reason != "" && change.Reason != deployplan.ReasonParentRenamed:
+		// Why the planner chose the action, such as why a field forces a
+		// recreate (immutable, id_field, parent). A renamed parent is noted already.
+		notes = append(notes, line{{"reason: " + change.Reason, styleDim}})
+	}
 	// tail is what follows the values: the notes, then the label.
 	var tail line
 	for i, note := range notes {
@@ -402,6 +437,10 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 	if hidden {
 		oldSpans, newSpans = nil, line{{hiddenText, styleDim}}
+	}
+	if change.Action == deployplan.Skip {
+		// Deploy leaves the field as it is: the whole line is shown faint.
+		head, oldSpans, newSpans, tail = head.restyled(styleFaint), oldSpans.restyled(styleFaint), newSpans.restyled(styleFaint), tail.restyled(styleDim)
 	}
 	if len(oldSpans) == 0 || len(newSpans) == 0 {
 		// Added, removed, or set only in the remote: one value or none.
@@ -461,6 +500,8 @@ type fieldOptions struct {
 	hasFieldsBelow bool
 	// width is the width above which the values go on lines of their own.
 	width int
+	// verbose adds the planner's reason for the action of a change.
+	verbose bool
 }
 
 // isHidden reports whether the field holds a credential given in plain text,

@@ -20,16 +20,17 @@ type node struct {
 	children []*node
 }
 
-// buildTree arranges the changes that deploy acts on by their path, so that the
-// path they share (a task, a cluster) is printed once instead of on every line.
-func buildTree(changes deployplan.Changes) (*node, error) {
+// buildTree arranges the changes that deploy acts on, and with withSkipped also
+// the ones it skips, by their path, so that the path they share (a task, a
+// cluster) is printed once instead of on every line.
+func buildTree(changes deployplan.Changes, withSkipped bool) (*node, error) {
 	type field struct {
 		path     string
 		segments []string
 	}
 	var fields []field
 	for path, change := range changes {
-		if change.Action == deployplan.Skip {
+		if change.Action == deployplan.Skip && !withSkipped {
 			continue
 		}
 		segments, err := pathSegments(path)

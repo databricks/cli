@@ -11,3 +11,6 @@ title "Errors are shown at every level"
 update_file.py databricks.yml '#ADD#' ''
 musterr trace $CLI bundle plan -qq
 musterr trace $CLI bundle plan -qqq
+
+title "-v and -q together are rejected"
+musterr trace $CLI bundle plan -v -q

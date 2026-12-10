@@ -28,8 +28,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan
 update jobs.etl
   description:
-    "… table every night at 02:00 UTC. Owned by the data …" →
-    "… table every hour. Owned by the data …"
+    "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …" →
+    "… deduplicates them by order_id, joins them with … table every hour. Owned by the data …"
     (remote: "… deduplicates them by customer_id, joins them with … table every night at 02:00 UTC. Owned by the data …")
   max_concurrent_runs: 1 → 2 (remote: 5)
   tags['added_in_workspace']: (remote: "yes")

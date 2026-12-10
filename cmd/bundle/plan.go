@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,9 +33,11 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 
 	var force bool
 	var quiet int
+	var verbose bool
 	var clusterId string
 	var selectResources []string
 	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation.")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Also print the changes the plan skips, and why the plan takes each action.")
 	cmd.Flags().CountVarP(&quiet, "quiet", "q", "Reduce output: -q prints one line per resource, -qq prints only the summary, -qqq prints nothing on success.")
 	cmd.Flags().StringVar(&clusterId, "compute-id", "", "Override cluster in the deployment with the given compute ID.")
 	cmd.Flags().StringVarP(&clusterId, "cluster-id", "c", "", "Override cluster in the deployment with the given cluster ID.")
@@ -42,6 +45,9 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 	cmd.Flags().StringSliceVar(&selectResources, "select", nil, "Plan only the specified resource (e.g. 'my_job' or 'jobs.my_job') or the resources matching a pattern (e.g. 'jobs.*' or 'etl_*'). Can be repeated or comma-separated.")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if verbose && quiet > 0 {
+			return errors.New("--verbose and --quiet cannot be used together")
+		}
 		opts := utils.ProcessOptions{
 			AlwaysPull:      true,
 			FastValidate:    true,
@@ -88,8 +94,11 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 			// (-qq), then the summary line (-qqq).
 			if quiet < 2 {
 				opts := plantext.Options{Detail: plantext.Fields, Width: terminalWidth(out)}
-				if quiet == 1 {
+				switch {
+				case quiet == 1:
 					opts.Detail = plantext.Resources
+				case verbose:
+					opts.Detail = plantext.SkippedFields
 				}
 				shown, err := plantext.Render(ctx, out, plan, opts)
 				if err != nil {

@@ -11,4 +11,15 @@ Created jobs.refresh_usage_logs
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -v
+skip jobs.refresh_usage_logs
+  email_notifications.on_failure: [] (added, skipped: empty)
+  tasks[task_key='usage_logs_grants']:
+    email_notifications: (remote: {}, skipped: empty)
+    notebook_task.source: (remote: "WORKSPACE", skipped: backend_default)
+    run_if: (remote: "ALL_SUCCESS", skipped: backend_default)
+    timeout_seconds: (remote: 0, skipped: empty)
+  timeout_seconds: (remote: 0, skipped: empty)
+  webhook_notifications: (remote: {}, skipped: empty)
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

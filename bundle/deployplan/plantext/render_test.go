@@ -1047,3 +1047,137 @@ func TestRenderMinWidth(t *testing.T) {
 		assert.Equal(t, one, out.String(), "width %d", width)
 	}
 }
+
+// With -v, the plan also shows the changes it skips and the reason for each
+// action, including resources that do not change.
+func TestPlanLinesSkippedFields(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.etl": {
+			Action: deployplan.Update,
+			Changes: deployplan.Changes{
+				"description":         {Action: deployplan.Update, Old: "a", New: "b"},
+				"email_notifications": {Action: deployplan.Skip, Reason: "empty", Remote: map[string]any{}},
+				"timeout_seconds":     {Action: deployplan.Skip, Reason: "backend_default", Remote: 0},
+				"name":                {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAlreadySet, Old: "old", New: "new", Remote: "new"},
+			},
+		},
+		"resources.jobs.same": {
+			Action: deployplan.Skip,
+			Changes: deployplan.Changes{
+				"tags": {Action: deployplan.Skip, Reason: "empty", Remote: map[string]any{}},
+			},
+		},
+		"resources.jobs.untouched": {
+			Action: deployplan.Skip,
+		},
+		"resources.pipelines.events": {
+			Action: deployplan.Recreate,
+			Changes: deployplan.Changes{
+				"storage": {Action: deployplan.Recreate, Reason: "immutable", Old: "dbfs:/a/events", New: "dbfs:/b/events"},
+			},
+		},
+		"resources.volumes.v": {
+			Action: deployplan.UpdateWithID,
+			Changes: deployplan.Changes{
+				"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
+			},
+		},
+	}}
+
+	lines, err := planLines(plan, SkippedFields, DefaultWidth)
+
+	require.NoError(t, err)
+	assert.Equal(t, `<yellow>update</> <bold>jobs.etl</>
+<faint>  description:</> <red>"a"</><faint> → </><green>"b"</>
+<faint>  email_notifications:</> <gray>(remote: {}, skipped: empty)</>
+<faint>  name:</> <faint>"old" → "new"</> <gray>(remote: "new", skipped: remote_already_set)</>
+<faint>  timeout_seconds:</> <gray>(remote: 0, skipped: backend_default)</>
+
+<faint>skip</> <bold>jobs.same</>
+<faint>  tags:</> <gray>(remote: {}, skipped: empty)</>
+
+<bold-red>recreate</> <bold>pipelines.events</>
+<bold-red>  storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(reason: immutable)</>    <bold-red>forces recreate</>
+
+<yellow>update</> <bold>volumes.v</>
+<faint>  catalog_name:</> <red>"dev"</><faint> → </><green>"prod"</> <gray>(parent renamed)</>
+`, markup(lines))
+
+	// Without -v, none of it is shown.
+	lines, err = planLines(plan, Fields, DefaultWidth)
+	require.NoError(t, err)
+	assert.NotContains(t, markup(lines), "skip")
+	assert.NotContains(t, markup(lines), "reason")
+}
+
+// When the config and the workspace both changed a long value since the last
+// deploy, the old, the new and the remote value are cut at the same places:
+// the old value shows what the config changes, the remote one what deploy
+// overwrites in the workspace.
+func TestFieldLinesConfigAndRemoteChanged(t *testing.T) {
+	base := "Loads raw order events from the landing volume, deduplicates them by order_id, joins them with the customer dimension and writes the result to the sales.orders table every night at 02:00 UTC."
+	hourly := strings.Replace(base, "every night at 02:00 UTC", "every hour", 1)
+	cases := []struct {
+		name   string
+		old    any
+		new    any
+		remote any
+		want   string
+	}{
+		{
+			name:   "edits in different places",
+			old:    base,
+			new:    hourly,
+			remote: strings.Replace(base, "order_id", "customer_id", 1),
+			want: `<faint>  f:</>
+    "<gray>…</> deduplicates them by order_id, joins them with <gray>…</> table every <bold-red>night at 02:00 UTC.</>"<faint> →</>
+    "<gray>…</> deduplicates them by order_id, joins them with <gray>…</> table every <bold-green>hour.</>"
+    <gray>(remote: "… deduplicates them by customer_id, joins them with … table every night at 02:00 UTC.")</>
+`,
+		},
+		{
+			name:   "edits in the same place",
+			old:    base,
+			new:    hourly,
+			remote: strings.Replace(base, "every night at 02:00 UTC", "every day", 1),
+			want: `<faint>  f:</> "<gray>…</> table every <bold-red>night at 02:00 UTC.</>"<faint> → </>"<gray>…</> table every <bold-green>hour.</>" <gray>(remote: "… table every day.")</>
+`,
+		},
+		{
+			name:   "a remote value unlike the config is shown whole",
+			old:    base,
+			new:    strings.Replace(base, "every night", "every day", 1),
+			remote: "Managed in the workspace, do not edit.",
+			want: `<faint>  f:</>
+    "<gray>…</> table every <bold-red>night</> at 02:00 UTC."<faint> →</>
+    "<gray>…</> table every <bold-green>day</> at 02:00 UTC." <gray>(remote: "Managed in the workspace, do not edit.")</>
+`,
+		},
+		{
+			name:   "short values are shown whole",
+			old:    "Nightly ETL",
+			new:    "Hourly ETL",
+			remote: "Daily ETL",
+			want: `<faint>  f:</> "<bold-red>Night</>ly ETL"<faint> → </>"<bold-green>Hour</>ly ETL" <gray>(remote: "Daily ETL")</>
+`,
+		},
+		{
+			name:   "objects are cut like strings",
+			old:    map[string]any{"description": base, "env": "prod"},
+			new:    map[string]any{"description": hourly, "env": "prod"},
+			remote: map[string]any{"description": base, "env": "staging"},
+			want: `<faint>  f:</>
+    <gray>…</> table every <bold-red>night at 02:00 UTC</>.", env: "prod"}<faint> →</>
+    <gray>…</> table every <bold-green>hour</>.", env: "prod"} <gray>(remote: … table every night at 02:00 UTC.", env: "staging"})</>
+`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			change := &deployplan.ChangeDesc{Action: deployplan.Update, Old: c.old, New: c.new, Remote: c.remote}
+			lines, err := fieldLines("  ", "f", change, fieldOptions{width: DefaultWidth})
+			require.NoError(t, err)
+			assert.Equal(t, c.want, markup(lines))
+		})
+	}
+}
