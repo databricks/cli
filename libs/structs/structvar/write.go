@@ -354,6 +354,12 @@ func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
 		case reflect.String, reflect.Interface:
 			isText = true
 		case reflect.Pointer:
+			if k := dst.Type().Elem().Kind(); k == reflect.String || k == reflect.Interface {
+				// A pointer to a string or interface holds the reference string itself,
+				// as when it is decoded; a view does not look below it in Refs.
+				isText = true
+				return nil
+			}
 			// The reference is recorded on an allocated zero value, so it is present.
 			dst.Set(reflect.New(dst.Type().Elem()))
 		default:
