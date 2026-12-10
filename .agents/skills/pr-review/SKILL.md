@@ -219,15 +219,18 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      the fix is already released. Revert the fix locally and run the test only
      when the report cannot tell: a unit test, a test it did not select, a
      released fix, a fix with several parts (the main column reverts them all
-     at once), or a fix in the harness, which is anything the CLI binary is
-     not built from, or a package that a harness helper also links:
-     `acceptance/` code and scripts (`internal/`, `bin/`, `script.prepare`),
-     `python/` (the databricks-bundles wheel), `libs/testdiff`,
-     `libs/testserver`, `libs/testproxy`, and `libs/aitools/mcp/agentconfig`,
-     which `internal/fakeagent` links. The report swaps only the CLI binary,
-     so for a harness fix restore only the fix's hunks from `BASE` and keep
-     the tests: some `acceptance/bin` helpers carry their doctests
-     (`task doctest`) in the same file. When the fix has several parts, revert
+     at once), or, for a test under `coverage=`, a fix in code that the test
+     runs from the branch outside the CLI binary: `acceptance/` code and
+     scripts (`internal/`, `bin/`, `script.prepare`), `python/` (the
+     databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
+     `libs/testproxy`, and the CLI packages a harness helper calls during the
+     test, such as `libs/aitools/mcp/agentconfig` (used by
+     `acceptance/internal/fakeagent`) or `libs/notebook` (used by
+     `libs/testserver`). The report swaps only the CLI binary, so for such a
+     fix restore only the fix's hunks from `BASE` and keep the tests: some
+     `acceptance/bin` helpers carry their doctests (`task doctest`) in the
+     same file. For a generator fix, also revert the generated files it
+     produces. When the fix has several parts, revert
      only the part the test targets. A variant that still passes does not
      assert the claim. A test that records a bug ahead of its fix (a `Badness`
      note) has nothing to revert: when the description links the fix PR, apply
@@ -241,11 +244,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
-     directory. The Coverage comment's changed lines that no test ran say
-     where to look first: break each of them too, and ask for a test only
-     when that mutation stays green. Its line numbers are those of GitHub's
-     merge of its PR commit into main, so they can be off when that commit
-     is not the head under review or main changed the file above the hunk.
+     directory. When the PR has a Coverage comment (posted only when the head
+     commit message has `with-coverage`) and its `PR:` commit is the head under
+     review, its changed lines that no test ran say where to look first: break
+     each of them too, and ask for a test only when that mutation stays green.
+     Its line numbers are those of GitHub's merge of that commit into main, so
+     they can be off when main changed the file above the hunk. Most PRs have
+     no such comment, and an older one stays after a push without
+     `with-coverage`, so skip the list otherwise.
      For a branch that only Windows or macOS runs, check that a test in
      that OS's cell reaches it and that its output shows the effect,
      instead of mutating it on Linux, which never runs the branch, so the
