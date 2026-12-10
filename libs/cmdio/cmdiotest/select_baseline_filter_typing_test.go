@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,15 +15,15 @@ import (
 // immediately narrows the visible options.
 func TestSelectBaseline_FilterTyping(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "alpha", Id: "a"},
 		{Name: "beta", Id: "b"},
 		{Name: "gamma", Id: "g"},
 		{Name: "delta", Id: "d"},
 		{Name: "epsilon", Id: "e"},
 	}, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial")
 
 	tm.Type("a")
@@ -35,9 +35,9 @@ func TestSelectBaseline_FilterTyping(t *testing.T) {
 	tm.Type("p")
 	tm.Golden("04-after-alp")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "a", id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "a", id, "snapshot:\n%s", tm.Snapshot().Text())
 }

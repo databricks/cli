@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 )
 
 // pagerPrompt is the text the pager shows between pages.
@@ -90,7 +91,7 @@ func (it *pinIterator) Next(ctx context.Context) (pinRow, error) {
 // iterator past its next hold, so every page lands after the spinner has
 // been painted. Whether it was painted decides which characters a printed
 // row leaves behind, so this keeps the screens deterministic.
-func loadPage(tm *termtest.Term[struct{}], it *pinIterator) {
+func loadPage(tm *cmdiotest.Program[struct{}], it *pinIterator) {
 	tm.WaitForScreen("loading...")
 	it.release()
 }
@@ -98,18 +99,17 @@ func loadPage(tm *termtest.Term[struct{}], it *pinIterator) {
 // runPinPager renders it through cmdio.RenderIterator with a row template,
 // so the production pager gate pages it. Screens keep only the printed rows
 // on their lines; see onlyPagerRows.
-func runPinPager(t *testing.T, it *pinIterator) *termtest.Term[struct{}] {
+func runPinPager(t *testing.T, it *pinIterator) *cmdiotest.Program[struct{}] {
 	t.Helper()
-	tm := termtest.RunWith(t, termtest.Options{
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{
 		CaptureStdout:  true,
 		HeaderTemplate: "NAME\tSTATE",
 		Template:       "{{range .}}{{.Name}}\t{{.State}}\n{{end}}",
 		ScreenRows:     200,
-		Normalize:      onlyPagerRows,
 	}, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, cmdio.RenderIterator(ctx, it)
 	})
-	tm.LogRawOnFailure()
+	logRawOnFailure(t, tm)
 	return tm
 }
 
@@ -126,17 +126,24 @@ func onlyPagerRows(s string) string {
 	return pagerRowLine.ReplaceAllString(s, "$1")
 }
 
-func pinPagerResult(t *testing.T, tm *termtest.Term[struct{}], step string) {
+// pagerGolden is a golden of the pager's screen with the spinner and prompt
+// leftovers that onlyPagerRows drops.
+func pagerGolden(t *testing.T, tm *cmdiotest.Program[struct{}], step string) {
+	t.Helper()
+	golden(t, tm, step+".golden", func() string { return onlyPagerRows(tm.Snapshot().Text()) })
+}
+
+func pinPagerResult(t *testing.T, tm *cmdiotest.Program[struct{}], step string) {
 	t.Helper()
 	_, err := tm.Result()
-	termtest.GoldenText(t, step, fmt.Sprintf("err: %v", err))
+	goldenText(t, step, fmt.Sprintf("err: %v", err))
 }
 
 // observeSpinnerFrames waits up to d for want distinct spinner frames and
 // describes what it saw. Falling short is not a test failure: the count is
 // the behavior being pinned, so a spinner that stops animating shows up as a
 // golden diff. The wait is bounded by d.
-func observeSpinnerFrames(tm *termtest.Term[struct{}], want int, d time.Duration) string {
+func observeSpinnerFrames(tm *cmdiotest.Program[struct{}], want int, d time.Duration) string {
 	deadline := time.Now().Add(d)
 	for {
 		n := countSpinnerFrames(tm.Raw())
@@ -156,10 +163,10 @@ func TestPagerPin_SpinnerDuringFirstPage(t *testing.T) {
 	t.Parallel()
 	it := newPinIterator(120, -1, 0)
 	tm := runPinPager(t, it)
-	termtest.GoldenText(t, "01-first-page-loading", observeSpinnerFrames(tm, 3, 3*time.Second))
+	goldenText(t, "01-first-page-loading", observeSpinnerFrames(tm, 3, 3*time.Second))
 	loadPage(tm, it)
 	tm.WaitForScreen(pagerPrompt)
-	tm.Golden("02-first-page")
+	pagerGolden(t, tm, "02-first-page")
 	tm.Type("q")
 	pinPagerResult(t, tm, "03-result")
 }
@@ -173,11 +180,11 @@ func TestPagerPin_EnterDrainsRemainingPages(t *testing.T) {
 	t.Parallel()
 	it := newPinIterator(120, -1, 0)
 	tm := runPinPager(t, it)
-	termtest.GoldenText(t, "01-first-page-loading", observeSpinnerFrames(tm, 2, 3*time.Second))
-	tm.Type(termtest.KeyEnter)
+	goldenText(t, "01-first-page-loading", observeSpinnerFrames(tm, 2, 3*time.Second))
+	tm.Type(termemu.KeyEnter)
 	loadPage(tm, it)
 	pinPagerResult(t, tm, "02-result")
-	tm.Golden("03-final")
+	pagerGolden(t, tm, "03-final")
 }
 
 // TestPagerPin_SpaceLoadsNextPage pins one more page on space.
@@ -195,7 +202,7 @@ func TestPagerPin_SpaceLoadsNextPage(t *testing.T) {
 	loadPage(tm, it)
 	tm.WaitForScreen("item-100")
 	tm.WaitForScreen(pagerPrompt)
-	tm.Golden("01-second-page")
+	pagerGolden(t, tm, "01-second-page")
 	tm.Type("q")
 	pinPagerResult(t, tm, "02-result")
 }
@@ -207,7 +214,7 @@ func TestPagerPin_ErrorOnFirstPage(t *testing.T) {
 	tm := runPinPager(t, it)
 	loadPage(tm, it)
 	pinPagerResult(t, tm, "01-result")
-	tm.Golden("02-final")
+	pagerGolden(t, tm, "02-final")
 }
 
 // TestPagerPin_ErrorOnLaterPage pins an iterator error on the second page.
@@ -221,7 +228,7 @@ func TestPagerPin_ErrorOnLaterPage(t *testing.T) {
 	tm.Type(" ")
 	loadPage(tm, it)
 	pinPagerResult(t, tm, "01-result")
-	tm.Golden("02-final")
+	pagerGolden(t, tm, "02-final")
 }
 
 // TestPagerPin_EmptyResult pins a list with no rows.
@@ -231,7 +238,7 @@ func TestPagerPin_EmptyResult(t *testing.T) {
 	tm := runPinPager(t, it)
 	loadPage(tm, it)
 	pinPagerResult(t, tm, "01-result")
-	tm.Golden("02-final")
+	pagerGolden(t, tm, "02-final")
 }
 
 // TestPagerPin_FitsOnePage pins a list shorter than a page.
@@ -241,5 +248,5 @@ func TestPagerPin_FitsOnePage(t *testing.T) {
 	tm := runPinPager(t, it)
 	loadPage(tm, it)
 	pinPagerResult(t, tm, "01-result")
-	tm.Golden("02-final")
+	pagerGolden(t, tm, "02-final")
 }

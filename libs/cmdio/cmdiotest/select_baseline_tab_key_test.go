@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,26 +15,26 @@ import (
 // after the filter has no matches.
 func TestSelectBaseline_TabKey(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "alpha", Id: "a"},
 		{Name: "beta", Id: "b"},
 		{Name: "gamma", Id: "g"},
 	}, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyTab)
+	tm.Type(termemu.KeyTab)
 	tm.Golden("02-after-tab")
 
-	tm.Type(termtest.KeyTab)
+	tm.Type(termemu.KeyTab)
 	tm.Golden("03-after-second-tab")
 
 	// Enter does not terminate the prompt: in search mode with no matching
 	// items (the two Tab keystrokes typed two tab characters into the
 	// filter), the model treats Enter as inert. Ctrl+C cancels cleanly.
-	tm.Type(termtest.KeyEnter)
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyEnter)
+	tm.Type(termemu.KeyCtrlC)
 
 	id, err := tm.Result()
 	require.Error(t, err)
