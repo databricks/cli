@@ -47,6 +47,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/termemu"
+	"github.com/databricks/cli/libs/termemu/driver"
 	"github.com/databricks/cli/libs/termemu/ptyterm"
 	"github.com/databricks/cli/libs/termemu/tape"
 )
@@ -191,7 +192,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	r := &tape.Runner{
 		Term: sess,
 		Sink: tape.MultiSink(sinks...),
-		Opts: tape.Options{
+		Opts: driver.Options{
 			WaitTimeout:  *waitTimeout,
 			SettleWindow: *settle,
 			ExitTimeout:  *waitTimeout,

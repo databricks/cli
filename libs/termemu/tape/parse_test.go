@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,9 +75,9 @@ func TestParseWordSplitting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tape := parseString(t, tc.line+"\n")
 			require.Len(t, tape.ops, 1)
-			w, ok := tape.ops[0].(*writeOp)
+			w, ok := tape.ops[0].(*typeOp)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, string(w.data))
+			assert.Equal(t, tc.want, w.text)
 		})
 	}
 }
@@ -85,21 +86,21 @@ func TestParseFlagsAnywhere(t *testing.T) {
 	tape := parseString(t, `wait --timeout 2s "ready" --history`+"\n")
 	require.Len(t, tape.ops, 1)
 	w := tape.ops[0].(*waitOp)
-	assert.Equal(t, "ready", w.m.text)
-	assert.True(t, w.m.history)
+	assert.Equal(t, "ready", w.text)
+	assert.True(t, w.history)
 	assert.Equal(t, 2*time.Second, w.timeout)
 }
 
 func TestParseQuotedFlagIsArgument(t *testing.T) {
 	tape := parseString(t, `wait "--history"`+"\n")
 	w := tape.ops[0].(*waitOp)
-	assert.Equal(t, "--history", w.m.text)
-	assert.False(t, w.m.history)
+	assert.Equal(t, "--history", w.text)
+	assert.False(t, w.history)
 }
 
 func TestParseBareDoubleDashIsArgument(t *testing.T) {
 	tape := parseString(t, "wait --\n")
-	assert.Equal(t, "--", tape.ops[0].(*waitOp).m.text)
+	assert.Equal(t, "--", tape.ops[0].(*waitOp).text)
 }
 
 func TestParseBlankAndCommentLines(t *testing.T) {
@@ -172,9 +173,10 @@ func TestParseKeys(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tape := parseString(t, tc.tape+"\n")
 			require.Len(t, tape.ops, 1)
-			w, ok := tape.ops[0].(*writeOp)
+			w, ok := tape.ops[0].(*keyOp)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, string(w.data))
+			data, _ := termemu.Key(w.name)
+			assert.Equal(t, tc.want, string(data))
 			assert.Equal(t, tc.repeat, w.repeat)
 		})
 	}
@@ -383,11 +385,11 @@ func TestParseNeedleTrailingSpacesTrimmed(t *testing.T) {
 			require.Len(t, tape.ops, 1)
 			w, ok := tape.ops[0].(*waitOp)
 			require.True(t, ok)
-			if w.m.re != nil {
-				assert.Equal(t, tc.want, w.m.re.String())
+			if w.re != nil {
+				assert.Equal(t, tc.want, w.re.String())
 				return
 			}
-			assert.Equal(t, tc.want, w.m.text)
+			assert.Equal(t, tc.want, w.text)
 		})
 	}
 }
