@@ -29,7 +29,17 @@ import (
 
 // ErrUnsupported is returned for what a goroutine cannot do: it cannot be
 // signaled or killed. A program that must stop does so through its own context.
-var ErrUnsupported = errors.New("pipeterm: a program in the test process cannot be signaled or killed")
+var ErrUnsupported error = unsupportedError{}
+
+// unsupportedError matches errors.ErrUnsupported too, so a caller that knows only
+// the Terminal interface can tell a kill that cannot happen from one that failed.
+type unsupportedError struct{}
+
+func (unsupportedError) Error() string {
+	return "pipeterm: a program in the test process cannot be signaled or killed"
+}
+
+func (unsupportedError) Is(target error) bool { return target == errors.ErrUnsupported }
 
 // Terminal is a program running in the test process. It is safe for concurrent
 // use: the program writes its output from its own goroutines while the test

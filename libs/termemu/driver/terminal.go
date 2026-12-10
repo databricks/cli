@@ -17,6 +17,8 @@ type Terminal interface {
 	Signal(sig os.Signal) error
 	// Kill stops the program as a teardown does. The status it leaves is marked
 	// Killed, which Signal(os.Kill) does not do, since that is the caller's signal.
+	// A Terminal that cannot kill its program returns an error that matches
+	// errors.ErrUnsupported.
 	Kill() error
 	// Screen returns the screen the program's output is fed to.
 	Screen() *termemu.Screen

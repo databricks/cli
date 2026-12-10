@@ -111,6 +111,10 @@ func (s *Session) Key(name string, n int) {
 // that point. It matches the bytes the program wrote, escape sequences included, not
 // the screen: text the program draws and then replaces still matches. Use WaitForScreen
 // to wait for what a user sees.
+//
+// The raw output is checked when the call starts and then at each frame the driver
+// accepts, so text whose write ends inside an escape or UTF-8 sequence, with nothing
+// written after it, is found only if it was there when the call started.
 func (s *Session) WaitForRaw(text string) string {
 	s.t.Helper()
 	// Text the program has already written is there, so it needs no frame to show it.
@@ -154,7 +158,7 @@ func (s *Session) WaitRegex(re *regexp.Regexp) *termemu.Snapshot {
 	s.t.Helper()
 	snap, err := s.drv.WaitRegex(s.t.Context(), re, driver.WaitOptions{})
 	if err != nil {
-		s.fail("WaitRegex("+strconv.Quote(re.String())+")", err)
+		s.fail("WaitRegex("+strconv.Quote(patternOf(re))+")", err)
 	}
 	return snap
 }
@@ -209,8 +213,18 @@ func (s *Session) Golden(step string) {
 		return testdiff.NormalizeNewlines(snap.Text()+"\n") == want
 	}, driver.WaitOptions{})
 	if err != nil {
+		testdiff.AssertEqualTexts(s.t, path, "screen", want, testdiff.NormalizeNewlines(s.drv.View().Screen.Text()+"\n"))
 		s.fail("Golden("+strconv.Quote(step)+") against "+path, err)
 	}
+}
+
+// patternOf names re in a failure. The driver refuses a nil pattern, and the
+// failure must report that rather than panic.
+func patternOf(re *regexp.Regexp) string {
+	if re == nil {
+		return "<nil>"
+	}
+	return re.String()
 }
 
 // Close ends the program with the closeFn New was given, or with the terminal's own

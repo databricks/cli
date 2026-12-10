@@ -334,7 +334,7 @@ func TestParseErrors(t *testing.T) {
 		{
 			name: "settle window above max",
 			tape: `settle 1s --max 500ms`,
-			want: `line 1: settle 1s --max 500ms: settle window 1s leaves no time before --max 500ms; the screen cannot stay unchanged for the whole window before its maximum wait ends`,
+			want: `line 1: settle 1s --max 500ms: settle window 1s leaves no time before the maximum 500ms; the screen cannot stay unchanged for the whole window before its maximum wait ends`,
 		},
 		{
 			name: "snapshot name with a path separator",
@@ -474,5 +474,5 @@ func TestParseNamesUseOnlyTheGoldenSet(t *testing.T) {
 func TestParseSettleWindowEqualToMaxIsRefused(t *testing.T) {
 	_, err := Parse(strings.NewReader("settle 1s --max 1s\n"))
 	require.Error(t, err)
-	assert.Equal(t, "line 1: settle 1s --max 1s: settle window 1s leaves no time before --max 1s; the screen cannot stay unchanged for the whole window before its maximum wait ends", err.Error())
+	assert.Equal(t, "line 1: settle 1s --max 1s: settle window 1s leaves no time before the maximum 1s; the screen cannot stay unchanged for the whole window before its maximum wait ends", err.Error())
 }

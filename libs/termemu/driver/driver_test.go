@@ -165,7 +165,7 @@ func TestDriverSettleReturnsTheQuietFrame(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, snap.Text(), "ready")
 		_, err = d.Settle(t.Context(), time.Second, time.Second)
-		assert.ErrorContains(t, err, "leaves no time before --max")
+		assert.ErrorContains(t, err, "leaves no time before the maximum")
 	})
 }
 
@@ -313,6 +313,23 @@ func TestDriverBoundaryNoFrameWhenWritesNeverCompleteAFrame(t *testing.T) {
 		_, err := d.Wait(t.Context(), "never", WaitOptions{Timeout: 10 * time.Second})
 		require.ErrorIs(t, err, ErrNoFrame)
 		<-writerDone
+	})
+}
+
+// A program that stopped inside a sequence before the wait subscribed sends no
+// further change, so no notification starts the no-frame clock. The wait's first
+// read finds no boundary and starts it, so the wait fails at NoFrameTimeout rather
+// than at its own timeout.
+func TestDriverBoundaryNoFrameWhenProgramStoppedInsideASequence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := termfake.New(t, 20, 5)
+		term.Emit("\x1b]0;")
+		d := mustDriver(t, boundaryTerm{term}, Options{NoFrameTimeout: time.Second})
+
+		start := time.Now()
+		_, err := d.Wait(t.Context(), "never", WaitOptions{Timeout: 10 * time.Second})
+		require.ErrorIs(t, err, ErrNoFrame)
+		assert.Equal(t, time.Second, time.Since(start))
 	})
 }
 

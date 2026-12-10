@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	// closeTimeout bounds how long the command may take to return once its input
-	// is closed and its context canceled, and resultTimeout how long Result waits
-	// for it. Neither bound is a deadline on the command's own work.
+	// closeTimeout bounds each of cleanup's two waits for the command to return:
+	// after its input is closed, and after its context is canceled. resultTimeout
+	// bounds how long Result waits for it. Neither bound is a deadline on the
+	// command's own work.
 	closeTimeout  = 5 * time.Second
 	resultTimeout = 10 * time.Second
 )
@@ -42,9 +43,9 @@ type Program[T any] struct {
 // discarded. The variables that bubbletea reads for its terminal queries are cleared,
 // since the process's values would change the goldens.
 //
-// The command's context is canceled at cleanup. Cleanup then closes the input and
-// fails the test if the command has not returned within closeTimeout, so a command
-// that ignores its context or its input cannot pass silently.
+// Cleanup closes the input and waits closeTimeout. If the command is still running,
+// it cancels the command's context and waits closeTimeout more before failing the
+// test, so a command that ignores its context or its input cannot pass silently.
 func StartOnPipeterm[T any](t *testing.T, fn func(ctx context.Context) (T, error)) *Program[T] {
 	t.Helper()
 	// Off Windows the screen maps a line feed to CR LF, as a terminal does in cooked
@@ -57,7 +58,10 @@ func StartOnPipeterm[T any](t *testing.T, fn func(ctx context.Context) (T, error
 	require.NoError(t, err, "open input pipe")
 
 	p := &Program[T]{t: t, pt: pt}
-	ctx, cancel := context.WithCancel(t.Context())
+	// The test's context is canceled before cleanup runs, so the command's context
+	// does not derive its cancellation from it: cleanup cancels it, after the input
+	// has closed.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	for _, k := range []string{"SSH_TTY", "WT_SESSION", "TERM_PROGRAM"} {
 		ctx = env.Set(ctx, k, "") //nolint:fatcontext // one value per variable, set once before the run
 	}
@@ -98,9 +102,7 @@ func (p *Program[T]) Result() (T, error) {
 	ctx, stop := context.WithTimeout(p.t.Context(), resultTimeout)
 	defer stop()
 	if _, err := p.pt.Wait(ctx); err != nil {
-		p.t.Fatalf("command did not return in %s\n--- screen ---\n%s", resultTimeout, p.Snapshot().Text())
-		var zero T
-		return zero, err
+		p.t.Fatalf("command did not return in %s: %v\n--- screen ---\n%s\n--- raw output ---\n%q", resultTimeout, err, p.Snapshot().Text(), p.Raw())
 	}
 	return p.value, p.err
 }
