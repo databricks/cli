@@ -1,6 +1,6 @@
 # ptytest
 
-ptytest runs a program on a pseudo-terminal, drives it with a tape (keys, waits and snapshots), and records the rendered screen. The text report goes to stdout, which the acceptance runner keeps as `output.txt`.
+ptytest runs a program on a pseudo-terminal, drives it with a tape (keys, waits and snapshots), and records the rendered screen. The text report goes to stdout, which the acceptance runner keeps as `output.txt`. With `--svg` each snapshot is also written as an image, and the acceptance runner keeps those as goldens too (see [SVG images and the replay](#svg-images-and-the-replay)).
 
 This README covers the design, how to write and change a test, and the flags. The tape grammar is in [libs/termemu/tape/doc.go](../../../libs/termemu/tape/doc.go), and the screen model and PTY session are in [libs/termemu/README.md](../../../libs/termemu/README.md).
 
@@ -100,16 +100,37 @@ Defaults come from `main.go`. The last column names the tests that run each flag
 | `--raw FILE` | off | Every byte the PTY delivered, escapes included | selftest, `main_unix_test.go` |
 | `--tape FILE` | stdin | Read the tape from FILE | selftest |
 | `--env K=V` | none | Added last to the child environment; repeatable | selftest |
+| `--svg` | off | Write each snapshot as `out.NAME.svg` in the current directory, one screen per file | selftest (`styles`, `background-dark`, `background-light`, `tmpdir`, `picker`) |
 
 `FrameGap`, `NoFrameTimeout` and the drain constants are not flags. Change a flag only in a test that needs it, with a comment.
+
+## SVG images and the replay
+
+`--svg` writes each snapshot as `out.NAME.svg` in the current directory, and the acceptance runs there, so the file is the test's own output and the harness compares it with its golden. A snapshot without a name is numbered as in the text report. Each file shows one screen: no tape steps, no title, and only the visible rows for `snapshot --all`, whose scrollback stays in the text report. The colors follow `--background`. The cursor is not drawn, so the goldens do not show it. A name is unique within a test directory: a second ptytest run that writes an `out.NAME.svg` already written fails, since its image would replace the one the golden compares.
+
+The images are for reviewing what the text cannot show: colors, bold and other styles, background bars and wide glyphs. The text report stays the assertion of what the screen says.
+
+**Replacements.** The harness replaces the SVG file the way it replaces `output.txt`, so a value that the screen shows as a placeholder in the text also shows as one in the image. The file has one line per screen row. Text in the default style is written bare, and each other run of one style is one `<span>`, so a value the program drew in one style is one piece of the file, and the harness replaces it. The limits are the same as for `output.txt`, with one more:
+
+- A value that crosses a row break is not replaced (Known quirks).
+- A value that crosses a style change is not replaced either. A path that begins in a highlight and ends outside it is split. Keep a value inside one style, or check the golden for the raw value.
+- A wide glyph is its own span two cells wide, so the text after it stays where it was, and a value that holds one is not replaced.
+- A value that holds `&`, `<` or `>` is not replaced, since the file holds its escape (`&amp;`, `&lt;`, `&gt;`).
+- Numbers in the markup carry a unit (`12px`), so a numeric replacement, which matches a whole number, cannot reach them. The bare numbers are the `viewBox`, the years in the namespace URLs (`2000` and `1999`), and an all-digit color such as `#808080`. A numeric replacement equal to one of them rewrites it, and a rewritten namespace makes the image render blank.
+- Text is escaped with `&amp;`, `&lt;` and `&gt;`. A replacement whose value is a part of one of those names, such as `lt` or `t`, rewrites the escape in the file, although it would have rewritten the same letters in ordinary text too.
+
+**Replay.** When the harness runs a test, it sets `ACC_REPLAY_DIR` to `acceptance/build/ptytest/<test dir>` (with the variant number appended for a variant, as the coverage directory is). Each ptytest run writes its whole run there as an animated SVG. The run is recorded beside the tape (`driver.Record`), so output between steps, such as a `sleep` or an exit wait, is in the replay. The recording keeps each screen the wait rules would accept as a frame, shown for the time it was on screen, with its snapshot name and time; a screen that changes without a 20 ms pause has no frame until it pauses, and output after the exit is kept up to the drain's end. The replay is as wide as its widest screen, so a `--size` wider than 170 columns still gets one. The first run of a test is `replay.svg`, the next ones `2.replay.svg`, `3.replay.svg`, and so on. The harness clears the replay files (`*replay.svg`) directly in the directory before the test, so the files are that run's, and the directories of nested tests are left alone. The path is printed as a `TESTLOG:` line on stderr, which the harness logs under `go test -v` and keeps out of `output.txt`. A replay that cannot be written is a `TESTLOG:` note, and the run keeps its result.
+
+The replay shows the program's run raw: no replacement is applied, so a machine-specific value appears as the program drew it, and the cursor is drawn at its cell. It is for local inspection only. It is not compared, it is not committed (`acceptance/build` is ignored), and nothing should copy it into a golden.
 
 ## Layout
 
 ```
-acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical environment, text output
+acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical environment, text output, SVG images, replay
 libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Color, Key, text renderer
-libs/termemu/driver            the Terminal interface, the Driver and its frame, settle and exit rules
-libs/termemu/tape              tape parser, Runner, Sink interface, text sink
+libs/termemu/driver            the Terminal interface, the Driver and its frame, settle and exit rules, the Recording
+libs/termemu/svg               SVG images of a snapshot and an animated replay of a recording
+libs/termemu/tape              tape parser, Runner, Sink interface, text sink, SVG sink
 libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain, ScrubEnv
 acceptance/selftest/ptytest    acceptance test: every tape command and every ptytest flag
 ```
@@ -117,6 +138,7 @@ acceptance/selftest/ptytest    acceptance test: every tape command and every pty
 ## Known quirks
 
 - A machine-specific value that crosses a row break is not replaced, because the harness matches the text of one row and the break splits the value. Give the terminal enough columns with `--size` so the value stays on one row, and say in a comment why the size is what it is.
+- A machine-specific value that crosses a style change is not replaced in an SVG golden, since the image puts each style in its own span (SVG images and the replay).
 - A variation selector that arrives after a flush of its base joins it only when the base's width is unchanged. Test the exact bytes.
 - The profile name derived from a loopback host is `http://127`, which the harness does not replace, so a test that shows it adds a `[[Repls]]` entry.
 

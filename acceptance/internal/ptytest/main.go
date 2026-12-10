@@ -29,6 +29,11 @@
 // passes prints its notes on stderr too, such as the note that output was cut off
 // after the exit, since a passing run has no block.
 //
+// --svg writes each snapshot as out.NAME.svg in the current directory, one screen
+// per file. When the harness sets replayDirEnv, the whole run is also written as
+// an animated replay there, and its path is printed on stderr as a TESTLOG line,
+// which the harness logs under -v instead of recording it in output.txt.
+//
 // Platforms without a PTY implementation fail at start, so tests that use it
 // set GOOS.windows = false in their test.toml.
 package main
@@ -40,17 +45,26 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/termemu/driver"
 	"github.com/databricks/cli/libs/termemu/ptyterm"
+	"github.com/databricks/cli/libs/termemu/svg"
 	"github.com/databricks/cli/libs/termemu/tape"
 )
+
+// replayDirEnv names the directory the harness gives a test for its replay. The
+// harness sets it in runTest (acceptance/acceptance_test.go) and clears the
+// directory first, so the replays in it are this run's.
+const replayDirEnv = "ACC_REPLAY_DIR"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -91,6 +105,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	stdoutFile := fs.String("stdout", "", "write the program's stdout to FILE instead of the terminal")
 	rawFile := fs.String("raw", "", "write every byte the program prints to FILE")
 	tapeFile := fs.String("tape", "", "read the tape from FILE instead of stdin")
+	svgOut := fs.Bool("svg", false, "write each snapshot as out.NAME.svg in the current directory, one screen per file")
 	var extraEnv envFlags
 	fs.Var(&extraEnv, "env", "K=V added to the program's environment, repeatable")
 	if err := fs.Parse(args); err != nil {
@@ -115,6 +130,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
+	theme := backgroundTheme(*background)
 	argv := fs.Args()
 	if len(argv) == 0 {
 		return fail(stderr, errors.New("no command: put it after --, as in ptytest -- CMD ARGS"))
@@ -123,6 +139,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	sinks := []tape.Sink{tape.NewTextSink(stdout, stderr)}
 	notes := &noteSink{}
 	sinks = append(sinks, notes)
+	if *svgOut {
+		sinks = append(sinks, tape.NewSVGSink(".", theme))
+	}
+	replayDir := env.Get(context.Background(), replayDirEnv)
 	// The files the run writes. The normal path closes them through closeOutputs to
 	// see their errors, since a file system can report a failed write only when it
 	// is closed. The deferred call covers the early returns, and closeOutputs closes
@@ -189,6 +209,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	defer sess.Close()
 
+	// The recording runs beside the tape, so the replay holds the whole run, including
+	// output that arrives while the tape sleeps or waits for the exit.
+	var rec *driver.Recorder
+	if replayDir != "" {
+		rec = driver.Record(ctx, sess)
+	}
+
 	r := &tape.Runner{
 		Term: sess,
 		Sink: tape.MultiSink(sinks...),
@@ -197,17 +224,27 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			SettleWindow: *settle,
 			ExitTimeout:  *waitTimeout,
 			RawTail:      sess.RawTail,
+			Recorder:     rec,
 		},
 	}
 	runErr := r.Run(ctx, t)
 	// The pump writes the stdout and raw files, so the session is closed before
 	// they are. Its own close error is not a failure of the output, as before.
 	_ = sess.Close()
+	// The recording is stopped after the close, since the close is what ends the output
+	// of a program that was still running.
+	var recording *driver.Recording
+	if rec != nil {
+		recording = rec.Stop()
+	}
 	// A file that does not close may be incomplete, so the run fails even when the
 	// tape passed. Its error has its own label, since it is not a report error.
 	closeErr := closeOutputs()
 	if closeErr != nil {
 		fmt.Fprintf(stderr, "ptytest: closing output file: %v\n", closeErr)
+	}
+	if recording != nil {
+		writeReplay(replayDir, recording, theme, failureOf(runErr), stderr)
 	}
 	if runErr != nil {
 		// A *tape.LineError is already in the failure block on stderr. Any other
@@ -331,4 +368,67 @@ func parseSize(s string) (int, int, error) {
 func fail(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "ptytest: %v\n", err)
 	return 1
+}
+
+// failureOf returns the message of the failure a run ended with, or "" when the run
+// did not fail in a tape command. A Sink failure is not a failure of the program, so
+// the replay does not show it.
+func failureOf(runErr error) string {
+	if lineErr, ok := errors.AsType[*tape.LineError](runErr); ok {
+		return lineErr.Error()
+	}
+	return ""
+}
+
+// writeReplay writes the replay of a run into dir. It never fails the run: a replay
+// is for a person to watch, so a failure to write it is a note on stderr, marked as
+// a TESTLOG line so the harness logs it instead of recording it in output.txt.
+func writeReplay(dir string, rec *driver.Recording, theme svg.Theme, failure string, stderr io.Writer) {
+	doc, err := svg.Replay(rec, theme, failure)
+	if err != nil {
+		fmt.Fprintf(stderr, "TESTLOG: ptytest: replay not written: %v\n", err)
+		return
+	}
+	path, err := createReplay(dir, doc)
+	if err != nil {
+		fmt.Fprintf(stderr, "TESTLOG: ptytest: replay not written: %v\n", err)
+		return
+	}
+	fmt.Fprintf(stderr, "TESTLOG: ptytest replay: %s\n", filepath.ToSlash(path))
+}
+
+// createReplay writes doc to a new file in dir: replay.svg for the first ptytest run
+// of a test, and N.replay.svg for the Nth. The harness clears the replays before the
+// test, so the names do not collide with an earlier run, and a name that exists is
+// skipped rather than overwritten, so two runs in one directory keep both. The file
+// is 0600, since it holds the program's output unsanitized.
+func createReplay(dir, doc string) (string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	for n := 1; ; n++ {
+		name := "replay.svg"
+		if n > 1 {
+			name = strconv.Itoa(n) + ".replay.svg"
+		}
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.WriteString(doc)
+		return path, errors.Join(err, f.Close())
+	}
+}
+
+// backgroundTheme returns the theme --background draws the image in. The mode has
+// been checked by backgroundColors.
+func backgroundTheme(mode string) svg.Theme {
+	if mode == "light" {
+		return svg.ThemeLight
+	}
+	return svg.ThemeDark
 }
