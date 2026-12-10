@@ -34,6 +34,9 @@ type fakeEndpoints struct {
 	gets           int
 	failOnGets     map[int]bool
 	readyAfterGets int
+	// failure, when set, is why every create and config update fails: what it was
+	// deploying stays in the pending config, with this reason in its state.
+	failure string
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -127,6 +130,15 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		_, _ = w.Write([]byte(`{}`))
 		return
+	}
+	if f.failure != "" && f.endpoint != nil && f.endpoint.Config != nil {
+		for i := range f.endpoint.Config.ServedEntities {
+			f.endpoint.Config.ServedEntities[i].State = &serving.ServedModelState{
+				Deployment:             serving.ServedModelStateDeploymentDeploymentFailed,
+				DeploymentStateMessage: f.failure,
+			}
+		}
+		f.endpoint.PendingConfig, f.endpoint.Config = f.endpoint.Config, nil
 	}
 	assert.NoError(f.t, json.NewEncoder(w).Encode(f.endpoint))
 }
@@ -600,7 +612,25 @@ func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
-	assert.ErrorContains(t, err, "UPDATE_FAILED")
+	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED; check its events and logs in the Serving UI")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+	assert.False(t, retryable)
+}
+
+func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.failure = "Model server crashed before it became ready (exit code 3).\x1b[31m"
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	require.Error(t, err)
+	// The reason is the server's text, so control characters are removed.
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).[31m", err.Error())
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+	assert.False(t, retryable)
 }
 
 func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {

@@ -36,7 +36,11 @@ const (
 	// codeEndpointNotReady: the endpoint serves the version but isn't ready, which
 	// running air serve again doesn't change.
 	codeEndpointNotReady = "ENDPOINT_NOT_READY"
-	codeInternalError    = "INTERNAL_ERROR"
+	// codeEndpointUpdateFailed: Model Serving gave up on the endpoint's update, for
+	// example because the model server crashed. The same update would end the same
+	// way, so it isn't retryable.
+	codeEndpointUpdateFailed = "ENDPOINT_UPDATE_FAILED"
+	codeInternalError        = "INTERNAL_ERROR"
 	// codeUnauthenticated: the server rejected the credential, as the other air
 	// commands report it.
 	codeUnauthenticated = "UNAUTHENTICATED"
@@ -86,8 +90,7 @@ func stoppedWaiting(ctx context.Context, err error) error {
 
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
-// connection or a failed endpoint update, are worth retrying with the printed
-// command.
+// connection, are worth retrying with the printed command.
 func modelErrorCode(err error) (code string, retryable bool) {
 	switch {
 	case errors.Is(err, errInterrupted):

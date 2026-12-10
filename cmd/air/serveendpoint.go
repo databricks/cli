@@ -125,16 +125,18 @@ type endpointConfig struct {
 
 // observedEntity is a served entity as the endpoint reports it: a dedicated one by
 // its units and profile, and any other by its workload type and concurrency range.
+// State is how its deployment is going, with the server's reason when it failed.
 type observedEntity struct {
-	EntityName                string            `json:"entity_name"`
-	EntityVersion             string            `json:"entity_version"`
-	WorkloadType              string            `json:"workload_type"`
-	MinProvisionedConcurrency int               `json:"min_provisioned_concurrency"`
-	MaxProvisionedConcurrency int               `json:"max_provisioned_concurrency"`
-	ScaleToZeroEnabled        bool              `json:"scale_to_zero_enabled"`
-	EnvironmentVars           map[string]string `json:"environment_vars"`
-	ProvisionedModelUnits     int64             `json:"provisioned_model_units"`
-	ComputeProfile            string            `json:"compute_profile"`
+	EntityName                string                    `json:"entity_name"`
+	EntityVersion             string                    `json:"entity_version"`
+	WorkloadType              string                    `json:"workload_type"`
+	MinProvisionedConcurrency int                       `json:"min_provisioned_concurrency"`
+	MaxProvisionedConcurrency int                       `json:"max_provisioned_concurrency"`
+	ScaleToZeroEnabled        bool                      `json:"scale_to_zero_enabled"`
+	EnvironmentVars           map[string]string         `json:"environment_vars"`
+	ProvisionedModelUnits     int64                     `json:"provisioned_model_units"`
+	ComputeProfile            string                    `json:"compute_profile"`
+	State                     *serving.ServedModelState `json:"state"`
 }
 
 // endpointAPI calls the serving endpoints API for air serve. Endpoints are read as
@@ -333,11 +335,24 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 			if !own {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state))
+			return nil, retries.Halt(updateFailure(endpoint, state))
 		default:
 			return nil, retries.Continues(string(state))
 		}
 	})
+}
+
+// updateFailure is the error for air serve's own update of endpoint ending in
+// state, with the server's reason when it gives one. A failed update keeps the
+// entity it was deploying in the pending config, and the reason in that entity's
+// state.
+func updateFailure(endpoint *servingEndpoint, state serving.EndpointStateConfigUpdate) error {
+	for _, served := range pendingEntities(endpoint) {
+		if served.State != nil && served.State.DeploymentStateMessage != "" {
+			return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("the endpoint's update ended in %s: %s", state, stripControl(served.State.DeploymentStateMessage)))
+		}
+	}
+	return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state))
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it
