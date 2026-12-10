@@ -624,7 +624,7 @@ func TestServeOnEndpointWaitsThroughACutOffResponse(t *testing.T) {
 	fake.cutOffOnGets = map[int]bool{1: true}
 	srv := fake.start()
 
-	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.NoError(t, err)
 	assert.True(t, ready)
 	assert.Equal(t, 2, fake.gets)
