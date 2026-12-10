@@ -271,6 +271,8 @@ type FakeWorkspace struct {
 	ClusterPolicies       map[string]compute.Policy
 	ServicePrincipals     map[string]iam.ServicePrincipal
 	deletedPrincipalApps  map[string]bool
+	spCreators            map[string]string
+	ruleSets              map[string]iam.RuleSetResponse
 	Catalogs              map[string]catalog.CatalogInfo
 	ExternalLocations     map[string]catalog.ExternalLocationInfo
 	RegisteredModels      map[string]catalog.RegisteredModelInfo
@@ -648,6 +650,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		InstancePools:        map[string]compute.GetInstancePool{},
 		ServicePrincipals:    map[string]iam.ServicePrincipal{},
 		deletedPrincipalApps: map[string]bool{},
+		spCreators:           map[string]string{},
+		ruleSets:             map[string]iam.RuleSetResponse{},
 		ClusterLibraries:     map[string][]compute.Library{},
 		ClusterPolicies: map[string]compute.Policy{
 			// Seeded so the stateful list keeps backing the variable-lookup tests

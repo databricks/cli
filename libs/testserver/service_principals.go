@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -54,6 +55,17 @@ func (s *FakeWorkspace) ServicePrincipalsCreate(req Request) any {
 		sp.Entitlements = []iam.ComplexValue{{Value: servicePrincipalDefaultEntitlement}}
 	}
 	s.ServicePrincipals[sp.Id] = sp
+	for name := range s.ruleSets {
+		if ruleSetPrincipalID(name) == sp.ApplicationId {
+			delete(s.ruleSets, name)
+		}
+	}
+	user, principal := iamutil.NormalizePrincipal(userForToken(req.Token).UserName, "")
+	if principal != "" {
+		s.spCreators[sp.ApplicationId] = "servicePrincipals/" + principal
+	} else {
+		s.spCreators[sp.ApplicationId] = "users/" + user
+	}
 	delete(s.deletedPrincipalApps, sp.ApplicationId)
 
 	return Response{Body: sp}
