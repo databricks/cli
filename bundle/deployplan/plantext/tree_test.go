@@ -64,7 +64,7 @@ func TestPathSegmentsError(t *testing.T) {
 	_, err := pathSegments("not a [path")
 	assert.ErrorContains(t, err, `parsing change path "not a [path"`)
 
-	_, err = buildTree(deployplan.Changes{"not a [path": {Action: deployplan.Update}})
+	_, err = buildTree(deployplan.Changes{"not a [path": {Action: deployplan.Update}}, false)
 	assert.ErrorContains(t, err, `parsing change path "not a [path"`)
 }
 
@@ -188,7 +188,7 @@ tasks[task_key='b'].timeout_seconds *
 			for _, p := range c.skip {
 				changes[p] = &deployplan.ChangeDesc{Action: deployplan.Skip}
 			}
-			tree, err := buildTree(changes)
+			tree, err := buildTree(changes, false)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, outline(tree, 0))
 		})
@@ -204,11 +204,11 @@ func TestBuildTreeIsDeterministic(t *testing.T) {
 	for _, p := range []string{"task1", "task01", "x[1]", "x[01]"} {
 		changes[p] = &deployplan.ChangeDesc{Action: deployplan.Update}
 	}
-	tree, err := buildTree(changes)
+	tree, err := buildTree(changes, false)
 	require.NoError(t, err)
 	first := outline(tree, 0)
 	for range 50 {
-		tree, err := buildTree(changes)
+		tree, err := buildTree(changes, false)
 		require.NoError(t, err)
 		assert.Equal(t, first, outline(tree, 0))
 	}

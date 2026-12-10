@@ -50,3 +50,8 @@ Warning: unknown field: unknown_field_for_a_warning
 
 Error: reference does not exist: ${var.does_not_exist}
 
+
+=== -v and -q together are rejected
+
+>>> [CLI] bundle plan -v -q
+Error: --verbose and --quiet cannot be used together

@@ -23,8 +23,7 @@ trace update_file.py databricks.yml "ttl: 604800s" "ttl: 259200s"
 # There is no read-back assertion: the API derives expire_time from
 # creation_time + ttl and never echoes ttl, which the testserver does not model.
 # The update_mask each engine sends is what this test is about.
-trace $CLI bundle plan -q
-trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_branches.dev_branch" | {action, changes}' > out.plan.json
+trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace print_requests.py --del-body project_id,branch_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json

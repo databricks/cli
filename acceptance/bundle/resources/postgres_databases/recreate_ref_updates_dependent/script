@@ -14,9 +14,8 @@ title "Recreate the role with the same name"
 trace update_file.py databricks.yml "postgres_role: app_role" "postgres_role: new_role"
 
 title "Plan"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 # old is the saved name, new is the reference that is unknown while the role is recreated.
-trace $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database | jq '.changes.role' > out.database_role.json
 
 # Deploy stdout goes to LOG.deploy: parallel completion order is nondeterministic.
 title "Deploy and record the requests (see out.requests.txt): my_database is updated"
