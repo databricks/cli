@@ -18,6 +18,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 === Deploy creates the permissions
 
 >>> [CLI] bundle deploy
+Bundle "bind-job-permissions" path: /Workspace/Users/[USERNAME]/.bundle/bind-job-permissions/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-job-permissions/default/files...
 Created jobs.foo.permissions
 Created jobs.foo_reader

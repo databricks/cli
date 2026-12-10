@@ -60,6 +60,8 @@ type BindResult struct {
 	BindPlan *deployplan.Plan
 	// recordsHistory is whether the state keeps the deployment history marker.
 	recordsHistory bool
+	// currentUser is the binding principal's user name, which Apply takes like it does for deploy.
+	currentUser string
 	// TempStatePath is the path to the temporary state file BindPlan was applied to
 	TempStatePath string
 	// StatePath is the path to the final state file
@@ -130,7 +132,8 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		}
 	}
 
-	if err := b.applyBindPlan(ctx, client, tmpStatePath, bindPlan, recordsHistory); err != nil {
+	currentUser := configRoot.Workspace.CurrentUser.UserName
+	if err := b.applyBindPlan(ctx, client, tmpStatePath, bindPlan, recordsHistory, currentUser); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
@@ -168,6 +171,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		Plan:           plan,
 		BindPlan:       bindPlan,
 		recordsHistory: recordsHistory,
+		currentUser:    currentUser,
 		TempStatePath:  tmpStatePath,
 		StatePath:      statePath,
 	}
@@ -268,7 +272,7 @@ func (b *DeploymentBundle) setNewStateField(entry *deployplan.PlanEntry, resourc
 }
 
 // applyBindPlan applies the bind plan to the state at statePath with the regular deploy apply.
-func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks.WorkspaceClient, statePath string, bindPlan *deployplan.Plan, recordsHistory bool) error {
+func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks.WorkspaceClient, statePath string, bindPlan *deployplan.Plan, recordsHistory bool, currentUser string) error {
 	err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{})
 	if err != nil {
 		return err
@@ -298,7 +302,7 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 
 	err = b.InitForApply(ctx, client, bindPlan)
 	if err == nil {
-		b.Apply(ctx, client, bindPlan, false)
+		b.Apply(ctx, client, bindPlan, currentUser, false)
 	}
 
 	// Finalize even if Apply failed, so the state stays consistent with what was applied.
@@ -315,7 +319,7 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 // FinalizeBind completes the bind operation by applying the bind plan to the state.
 func (b *DeploymentBundle) FinalizeBind(ctx context.Context, client *databricks.WorkspaceClient, result *BindResult) error {
 	defer result.Cancel()
-	return b.applyBindPlan(ctx, client, result.StatePath, result.BindPlan, result.recordsHistory)
+	return b.applyBindPlan(ctx, client, result.StatePath, result.BindPlan, result.recordsHistory, result.currentUser)
 }
 
 // Cancel cleans up temp state without committing changes.
