@@ -22,6 +22,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 === Deploy creates both dependencies and updates the bound job
 
 >>> [CLI] bundle deploy
+Bundle "bind-undeployed-chain" path: /Workspace/Users/[USERNAME]/.bundle/bind-undeployed-chain/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-undeployed-chain/default/files...
 Created jobs.leaf
 Created jobs.middle

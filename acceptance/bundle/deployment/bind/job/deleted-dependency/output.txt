@@ -2,6 +2,7 @@
 === Deploy the upstream job, then delete it outside of the bundle
 
 >>> [CLI] bundle deploy
+Bundle "bind-deleted-dependency" path: /Workspace/Users/[USERNAME]/.bundle/bind-deleted-dependency/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-deleted-dependency/default/files...
 Created jobs.upstream
 Files: 1 uploaded, 0 deleted

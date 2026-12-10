@@ -2,6 +2,7 @@
 === Deploy an experiment and a job that reads its tag
 
 >>> [CLI] bundle deploy
+Bundle "skipped-tag-reference" path: /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/files...
 Created experiments.e
 Created jobs.reader
