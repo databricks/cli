@@ -320,7 +320,18 @@ func (w *WorkspaceFilesClient) Read(ctx context.Context, name string) (io.ReadCl
 
 	// Export file contents. Note the /workspace/export API has a limit of 10MBs
 	// for the file size
-	return w.workspaceClient.Workspace.Download(ctx, absPath)
+	return downloadWorkspaceObject(ctx, w.workspaceClient, absPath)
+}
+
+// downloadWorkspaceObject exports a file or notebook. A path deleted after the stat that
+// precedes it is reported as fs.ErrNotExist, like a stat of a missing path and like the
+// Files client.
+func downloadWorkspaceObject(ctx context.Context, client *databricks.WorkspaceClient, absPath string, opts ...workspace.DownloadOption) (io.ReadCloser, error) {
+	r, err := client.Workspace.Download(ctx, absPath, opts...)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return nil, fileDoesNotExistError{absPath}
+	}
+	return r, err
 }
 
 func (w *WorkspaceFilesClient) Delete(ctx context.Context, name string, mode ...DeleteMode) error {

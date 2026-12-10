@@ -135,9 +135,7 @@ func (e lockNotHeldError) Unwrap() error { return e.err }
 // holder details if locker does not hold the lock
 func (locker *Locker) assertLockHeld(ctx context.Context) error {
 	activeLockState, err := locker.GetActiveLockState(ctx)
-	// The workspace filer stats the lock file before downloading it, so a lock deleted in between
-	// surfaces as the SDK's not-found error from the download rather than as fs.ErrNotExist.
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, apierr.ErrNotFound) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return lockNotHeldError{fmt.Errorf("no active lock on target dir: %w", err)}
 	}
 	if err != nil {
@@ -261,7 +259,7 @@ func (locker *Locker) Unlock(ctx context.Context, opts ...UnlockOption) error {
 		return fmt.Errorf("unlock called when lock is not held: %w", err)
 	}
 	if err != nil {
-		return fmt.Errorf("failed to check the deploy lock before releasing it: %w", err)
+		return fmt.Errorf("deploy lock not released: failed to check that this deployment still holds it: %w", err)
 	}
 	err = locker.filer.Delete(ctx, LockFileName)
 	if err != nil {

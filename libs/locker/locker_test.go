@@ -20,7 +20,6 @@ import (
 	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -472,18 +471,37 @@ func TestUnlockReportsReadFailureAsCheckFailure(t *testing.T) {
 	}
 	err := l.Unlock(t.Context())
 	assert.ErrorIs(t, err, readErr)
-	assert.ErrorContains(t, err, "failed to check the deploy lock before releasing it")
+	assert.ErrorContains(t, err, "deploy lock not released: failed to check that this deployment still holds it")
 	assert.NotContains(t, err.Error(), "not held")
 }
 
-func TestUnlockReportsLockDeletedBeforeDownloadAsNotHeld(t *testing.T) {
-	// The workspace filer's stat succeeded, then the export found nothing.
-	downloadErr := &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "Path does not exist"}
-	l := &Locker{
-		filer:  failingReadFiler{Filer: filer.NewFakeFiler(map[string]fakefs.FileInfo{LockFileName: {}}), err: downloadErr},
-		Active: true,
-		State:  &LockState{ID: uuid.New()},
+func TestUnlockReportsLockHeldByAnotherDeployerAsNotHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		isForced bool
+		message  string
+	}{
+		{"normal", false, "unlock called when lock is not held: deploy lock acquired by other@example.com"},
+		{"forced", true, "unlock called when lock is not held: deploy lock force-acquired by other@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			local, err := filer.NewLocalClient(t.TempDir())
+			require.NoError(t, err)
+			ours := newTestLocker(t, local)
+			require.NoError(t, ours.Lock(t.Context(), false))
+
+			// Another deployer replaces our lock with theirs.
+			other := LockState{ID: uuid.New(), User: "other@example.com", IsForced: tc.isForced}
+			body, err := json.Marshal(other)
+			require.NoError(t, err)
+			require.NoError(t, local.Write(t.Context(), LockFileName, bytes.NewReader(body), filer.OverwriteIfExists))
+
+			err = ours.Unlock(t.Context())
+			assert.ErrorContains(t, err, tc.message)
+			// Their lock is left in place.
+			state, err := ours.GetActiveLockState(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, other.ID, state.ID)
+		})
 	}
-	err := l.Unlock(t.Context())
-	assert.ErrorContains(t, err, "unlock called when lock is not held: no active lock on target dir")
 }
