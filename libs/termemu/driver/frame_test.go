@@ -284,7 +284,7 @@ func TestFrameObserverNoFrameClockStartsAtFirstReadChange(t *testing.T) {
 		}()
 
 		got, err := obs.next(t.Context(), nil)
-		require.ErrorIs(t, err, errNoFrame, "got frame %v", got)
+		require.ErrorIs(t, err, ErrNoFrame, "got frame %v", got)
 		assert.Less(t, time.Since(start), 2100*time.Millisecond)
 	})
 }
@@ -292,7 +292,7 @@ func TestFrameObserverNoFrameClockStartsAtFirstReadChange(t *testing.T) {
 // The no-frame clock is checked when a gap read finds a change, not only when a
 // notification arrives. The program changes every 20ms and no notification is
 // sent, so every change is found by a gap read. The first such read starts the
-// clock, and after 2s next must fail with errNoFrame. A check that runs only on
+// clock, and after 2s next must fail with ErrNoFrame. A check that runs only on
 // notifications would never fire here and would wait for the caller's own bound.
 func TestFrameObserverNoFrameClockCheckedOnGapReads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestFrameObserverNoFrameClockCheckedOnGapReads(t *testing.T) {
 		}()
 
 		got, err := obs.next(t.Context(), nil)
-		require.ErrorIs(t, err, errNoFrame, "got frame %v", got)
+		require.ErrorIs(t, err, ErrNoFrame, "got frame %v", got)
 	})
 }
 
@@ -355,7 +355,7 @@ func TestFrameObserverRedundantNotificationDoesNotDelayBoundary(t *testing.T) {
 // is held from 0ms, and its flush at 25ms is notified only at 2.5s. Without a
 // running gap the observer would wait for that notification, and the no-frame
 // clock, which started at the first notification, would fail the wait with
-// errNoFrame on a frame that has been stable since 40ms. Here the gap read at 40ms
+// ErrNoFrame on a frame that has been stable since 40ms. Here the gap read at 40ms
 // finds the flush and the frame is accepted at 60ms, before the late notification.
 func TestFrameObserverHeldRunFlushFoundWithoutNotification(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -422,7 +422,7 @@ func TestAwaitQuietDoesNotAcceptFrameReadAfterMax(t *testing.T) {
 		}
 		w := withProgress(frameWatch{observe: observe, changed: changed, gap: 20 * time.Millisecond})
 		got, err := awaitQuiet(t.Context(), w, 20*time.Millisecond, time.Now().Add(40*time.Millisecond))
-		require.ErrorIs(t, err, errStillChanging)
+		require.ErrorIs(t, err, ErrStillChanging)
 		assert.Nil(t, got)
 	})
 }
@@ -446,7 +446,7 @@ func TestAwaitQuietReturnsTheFrameItAccepted(t *testing.T) {
 // is written at 19ms, and the gap at 20ms reads it as a change it has not been
 // told about, so the observer must take that read as the baseline and judge the
 // frame a gap later, at 40ms. The notification comes at 2.1s, past the no-frame
-// timeout, so without the baseline the wait would fail with errNoFrame or return
+// timeout, so without the baseline the wait would fail with ErrNoFrame or return
 // only when that late notification arrives.
 func TestFrameObserverAcceptsStableFrameWhoseNotificationIsLate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -493,7 +493,7 @@ func TestDriverWaitDoesNotPassWhenMatchEndsAfterDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("READY")
-		d := NewDriver(term, Options{})
+		d := mustDriver(t, term, Options{})
 		slowMatch := func(*termemu.Snapshot) bool {
 			time.Sleep(30 * time.Millisecond)
 			return true
@@ -513,7 +513,7 @@ func TestDriverWaitTimeoutCountsTimeBeforeSubscribe(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("READY")
 		term.OnScreen = func() { time.Sleep(50 * time.Millisecond) }
-		d := NewDriver(term, Options{})
+		d := mustDriver(t, term, Options{})
 
 		_, err := d.untilFrame(t.Context(), 40*time.Millisecond, false, false, func(s *termemu.Snapshot) bool {
 			return s.Contains("READY")
@@ -530,7 +530,7 @@ func TestDriverSettleMaxCountsTimeBeforeSubscribe(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("READY")
 		term.OnScreen = func() { time.Sleep(50 * time.Millisecond) }
-		d := NewDriver(term, Options{})
+		d := mustDriver(t, term, Options{})
 
 		_, err := d.settle(t.Context(), 20*time.Millisecond, 40*time.Millisecond, false)
 		require.ErrorContains(t, err, "kept changing for 40ms")

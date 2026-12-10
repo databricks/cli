@@ -51,11 +51,15 @@ type Term struct {
 	writes  []TimedWrite
 	resizes [][2]int
 	signals []os.Signal
+	// killed is set by Kill, so an exit caused by it is marked Killed, as the
+	// ptyterm session marks an exit after a harness kill.
+	killed bool
 
 	done   chan struct{}
 	exited bool // guarded by mu; done is closed by the first exit
 	status termemu.ExitStatus
-	// waitErr, when set before exit, makes the exit a reap without a status.
+	// WaitErr, when set before exit, makes the exit a reap without a status: Wait
+	// and Exited both return it, as the ptyterm session does when its reap fails.
 	WaitErr error
 }
 
@@ -89,13 +93,20 @@ func (f *Term) WriteContext(ctx context.Context, p []byte) (int, error) {
 
 func (f *Term) Resize(cols, rows int) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.resizes = append(f.resizes, [2]int{cols, rows})
+	f.mu.Unlock()
+	f.screen.Resize(cols, rows)
 	return nil
 }
 
-// Kill records the SIGKILL that a teardown sends, the same as a caller's Signal.
-func (f *Term) Kill() error { return f.Signal(os.Kill) }
+// Kill records the SIGKILL that a teardown sends, as Signal(os.Kill) does, and
+// marks the program's exit Killed, since the status is the harness's doing.
+func (f *Term) Kill() error {
+	f.mu.Lock()
+	f.killed = true
+	f.mu.Unlock()
+	return f.Signal(os.Kill)
+}
 
 func (f *Term) Signal(sig os.Signal) error {
 	f.mu.Lock()
@@ -117,9 +128,16 @@ func (f *Term) Screen() *termemu.Screen {
 	return f.screen
 }
 
+// Wait returns the status once exit has been called, or WaitErr when the exit was
+// a reap without a status, as the ptyterm session's Wait does.
 func (f *Term) Wait(ctx context.Context) (termemu.ExitStatus, error) {
 	select {
 	case <-f.done:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.WaitErr != nil {
+			return termemu.ExitStatus{}, f.WaitErr
+		}
 		return f.status, nil
 	case <-ctx.Done():
 		return termemu.ExitStatus{}, ctx.Err()
@@ -127,7 +145,7 @@ func (f *Term) Wait(ctx context.Context) (termemu.ExitStatus, error) {
 }
 
 // Exited returns the status without blocking, once exit has been called. A
-// fake with waitErr set reaped without a status, as a failed wait does.
+// fake with WaitErr set reaped without a status, as a failed wait does.
 func (f *Term) Exited() (termemu.ExitStatus, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -181,6 +199,9 @@ func (f *Term) Exit(status termemu.ExitStatus) {
 		return
 	}
 	f.exited = true
+	if f.killed && status.Signal == os.Kill {
+		status.Killed = true
+	}
 	f.status = status
 	close(f.done)
 }
@@ -203,5 +224,3 @@ func (f *Term) Written() []TimedWrite {
 	defer f.mu.Unlock()
 	return append([]TimedWrite(nil), f.writes...)
 }
-
-// captureSink records every call in order, so tests can check both what was

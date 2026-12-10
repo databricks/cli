@@ -50,7 +50,10 @@
 //
 // The timing of each command (what counts as a frame, how long a wait or settle
 // may run, and what a drain after an exit does) is the driver's, and the runner
-// does not add to it. Its tests are in package driver.
+// does not add to it. Its tests are in package driver. The runner owns what a
+// failure reports: the screen taken at the failure, the note for a truncated drain,
+// and the kill of a program whose exit wait timed out or whose run's context ended.
+// Those are in package tape's runner tests.
 //
 // Type writes its text at once. Some CLI prompts discard input that arrives in a
 // short window after the question is printed: the auto-install question does so

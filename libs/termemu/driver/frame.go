@@ -27,21 +27,26 @@ func (d *Driver) untilFrame(ctx context.Context, timeout time.Duration, history,
 	changed, cancel := subscribeChanges(screen)
 	defer cancel()
 	wctx, stop := context.WithDeadline(ctx, deadline)
-	defer stop()
 	fctx, endFrames := context.WithCancel(wctx)
 	defer endFrames()
-	exited := d.watchExit(wctx, endFrames)
+	exited, watcherDone := d.watchExit(wctx, endFrames)
 	obs := newFrameObserver(d.watch(screen, changed, history))
 	defer obs.stop()
+	// The watcher is joined before the wait returns, so it cannot drain the program
+	// after the caller has moved on. stop ends its Wait and Drain.
+	defer func() {
+		stop()
+		<-watcherDone
+	}()
 	for {
 		frame, err := obs.next(fctx, nil)
 		if err != nil {
-			if errors.Is(err, errNoFrame) {
+			if errors.Is(err, ErrNoFrame) {
 				return nil, err
 			}
 			select {
-			case status := <-exited:
-				return finalFrameWait(screen, history, status, negate, pred)
+			case res := <-exited:
+				return finalFrameWait(wctx, ctx, timeout, screen, history, res, negate, pred)
 			default:
 			}
 			return nil, waitEnded(ctx, timeout)
@@ -57,42 +62,74 @@ func (d *Driver) untilFrame(ctx context.Context, timeout time.Duration, history,
 	}
 }
 
-// watchExit reports the program's status on the returned channel once it has
-// exited and its output has been drained, then calls endFrames. Only the exit
-// stops the frames this way. A wait that ends first, or a drain that the deadline
-// cuts short, sends nothing.
-func (d *Driver) watchExit(ctx context.Context, endFrames context.CancelFunc) <-chan termemu.ExitStatus {
-	exited := make(chan termemu.ExitStatus, 1)
+// exitResult is what the exit watcher learned. A reap error means there is no
+// status. A drain error is kept with the status, since the output is what the final
+// frame shows; it is neither a timeout nor a match.
+type exitResult struct {
+	status termemu.ExitStatus
+	reap   error
+	drain  error
+}
+
+// watchExit reports the program's exit on the returned channel once it has exited
+// and its output has been drained, then calls endFrames. A reap that failed, or a
+// drain that failed for another reason than the wait's end, is reported as the
+// result's error, so the wait can fail with it. The done channel is closed when the
+// watcher has returned, so the caller can wait for it.
+//
+// Only the exit stops the frames this way. A wait that ends first, or a drain that
+// the deadline cuts short, reports nothing, and the wait's own error is the outcome.
+func (d *Driver) watchExit(ctx context.Context, endFrames context.CancelFunc) (<-chan exitResult, <-chan struct{}) {
+	exited := make(chan exitResult, 1)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		status, err := d.term.Wait(ctx)
-		if err != nil || status.Killed {
+		if err != nil {
+			if ctx.Err() == nil {
+				exited <- exitResult{reap: fmt.Errorf("waiting for the program to exit: %w", err)}
+				endFrames()
+			}
 			return
 		}
-		if d.term.Drain(ctx) != nil && ctx.Err() != nil {
+		if status.Killed {
 			return
 		}
-		exited <- status
+		_, drainErr := splitDrain(d.term.Drain(ctx))
+		if ctx.Err() != nil {
+			return
+		}
+		exited <- exitResult{status: status, drain: drainErr}
 		endFrames()
 	}()
-	return exited
+	return exited, done
 }
 
 // finalFrameWait judges the screen after the program exited and its output was
 // drained. The screen does not change from here on, so a frame that pred rejects
 // is the last one, and the wait fails with the exit status instead of its timeout.
-func finalFrameWait(screen *termemu.Screen, history bool, status termemu.ExitStatus, negate bool, pred func(*termemu.Snapshot) bool) (*termemu.Snapshot, error) {
-	observe := screen.Observe
-	if history {
-		observe = screen.ObserveWithScrollback
+// The judgment is checked against the deadline like any match, so a predicate that
+// runs past the deadline does not pass. wctx carries the deadline, ctx the caller's
+// cancellation.
+func finalFrameWait(wctx, ctx context.Context, timeout time.Duration, screen *termemu.Screen, history bool, res exitResult, negate bool, pred func(*termemu.Snapshot) bool) (*termemu.Snapshot, error) {
+	if res.reap != nil {
+		return nil, res.reap
 	}
-	snap, _ := observe()
-	if pred(snap) {
-		return snap, nil
+	snap, _ := screen.Preview(history)
+	if !pred(snap) {
+		exited := ProgramExitedError{Status: res.status, Negated: negate}
+		if res.drain != nil {
+			return nil, errors.Join(exited, res.drain)
+		}
+		return nil, exited
 	}
-	if negate {
-		return nil, fmt.Errorf("the program exited (%s) with the text still on the screen", status)
+	if res.drain != nil {
+		return nil, res.drain
 	}
-	return nil, fmt.Errorf("the program exited (%s) before the text appeared", status)
+	if deadlineErr(wctx) != nil {
+		return nil, waitEnded(ctx, timeout)
+	}
+	return snap, nil
 }
 
 // deadlineErr returns why ctx is done: its error once it has been canceled, and
@@ -115,7 +152,31 @@ func waitEnded(ctx context.Context, timeout time.Duration) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return fmt.Errorf("timed out after %v", timeout)
+	return WaitTimeoutError{Timeout: timeout}
+}
+
+// WaitTimeoutError is a wait that ran out of time before a frame matched.
+type WaitTimeoutError struct {
+	Timeout time.Duration
+}
+
+func (e WaitTimeoutError) Error() string {
+	return fmt.Sprintf("timed out after %v", e.Timeout)
+}
+
+// ProgramExitedError is a wait that the program's exit ended, since no frame after
+// it can match. Negated is set for the wait-not form, where the text was still on
+// the screen when the program exited.
+type ProgramExitedError struct {
+	Status  termemu.ExitStatus
+	Negated bool
+}
+
+func (e ProgramExitedError) Error() string {
+	if e.Negated {
+		return fmt.Sprintf("the program exited (%s) with the text still on the screen", e.Status)
+	}
+	return fmt.Sprintf("the program exited (%s) before the text appeared", e.Status)
 }
 
 // settle returns the boundary frame it accepted, once the boundary frames have
@@ -132,21 +193,22 @@ func (d *Driver) settle(ctx context.Context, window, max time.Duration, history 
 	changed, cancel := subscribeChanges(screen)
 	defer cancel()
 	snap, err := awaitQuiet(ctx, d.watch(screen, changed, history), window, deadline)
-	if errors.Is(err, errStillChanging) {
-		return nil, fmt.Errorf("screen kept changing for %v, so it never stayed unchanged for the %v window; "+
-			"a spinner or progress line may be drawing. Wait for the text you expect, or use snapshot --now", max, window)
+	if errors.Is(err, ErrStillChanging) {
+		return nil, fmt.Errorf("%w for %v, so it never stayed unchanged for the %v window; "+
+			"a spinner or progress line may be drawing. Wait for the text you expect, or use snapshot --now",
+			ErrStillChanging, max, window)
 	}
 	return snap, err
 }
 
-// errStillChanging means awaitQuiet ran out of time before the screen was quiet.
-var errStillChanging = errors.New("screen still changing")
+// ErrStillChanging means a settle ran out of time before the screen was quiet.
+var ErrStillChanging = errors.New("screen kept changing")
 
-// errNoFrame means no frame boundary was observed within the no-frame timeout.
+// ErrNoFrame means no frame boundary was observed within the no-frame timeout.
 // A boundary is what waits and settles judge, so the run cannot finish; see
 // frameObserver. The message names possible causes, since the observer does not
 // measure the program's writes.
-var errNoFrame = errors.New("no frame boundary")
+var ErrNoFrame = errors.New("no frame boundary")
 
 // frameWatch is the screen as the frame observer reads it. Taking it as values
 // lets tests drive the loop without a Screen.
@@ -165,11 +227,24 @@ type frameWatch struct {
 	// gap is FrameGap: how long the screen must stay unchanged before a frame is a
 	// boundary. Zero when boundary is set.
 	gap time.Duration
-	// boundary is BoundaryFrame for a terminal that reports its boundaries, and nil
-	// for a gapped one.
+	// boundary is BoundaryFrame for a terminal that reports its boundaries, with the
+	// scrollback choice of the wait bound in, and nil for a gapped one.
 	boundary func() (*termemu.Snapshot, bool)
 	// noFrame is NoFrameTimeout. Zero disables the check.
 	noFrame time.Duration
+}
+
+// baseline is the frame a settle compares its first boundary with. A boundary
+// terminal's frames include the held run, so the baseline does too, or the first
+// frame would differ from the baseline by the run alone.
+func (w frameWatch) baseline() *termemu.Snapshot {
+	if w.boundary != nil {
+		if cur, ok := w.boundary(); ok {
+			return cur
+		}
+	}
+	cur, _ := w.observe()
+	return cur
 }
 
 func (d *Driver) watch(screen *termemu.Screen, changed <-chan struct{}, history bool) frameWatch {
@@ -185,7 +260,7 @@ func (d *Driver) watch(screen *termemu.Screen, changed <-chan struct{}, history 
 		noFrame:  d.opts.NoFrameTimeout,
 	}
 	if br, ok := d.term.(BoundaryReporter); ok {
-		w.boundary = br.BoundaryFrame
+		w.boundary = func() (*termemu.Snapshot, bool) { return br.BoundaryFrame(history) }
 		w.gap = 0
 	}
 	return w
@@ -208,20 +283,20 @@ func awaitQuiet(ctx context.Context, w frameWatch, window time.Duration, deadlin
 	defer cancel()
 	obs := newFrameObserver(w)
 	defer obs.stop()
-	last, _ := w.observe()
+	last := w.baseline()
 	start := time.Now()
 	quiet := time.NewTimer(window)
 	defer quiet.Stop()
 	for {
 		cur, err := obs.next(mctx, quiet.C)
 		if err != nil {
-			if errors.Is(err, errNoFrame) {
+			if errors.Is(err, ErrNoFrame) {
 				return nil, err
 			}
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, errStillChanging
+			return nil, ErrStillChanging
 		}
 		now := time.Now()
 		if !sameFrame(last, cur) {
@@ -237,7 +312,7 @@ func awaitQuiet(ctx context.Context, w frameWatch, window time.Duration, deadlin
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
-				return nil, errStillChanging
+				return nil, ErrStillChanging
 			}
 			return cur, nil
 		}
@@ -264,7 +339,7 @@ func awaitQuiet(ctx context.Context, w frameWatch, window time.Duration, deadlin
 // A program that writes less than FrameGap apart has no boundary. A run held back
 // stays so until the hold gap after its last write, so after a write that ends in
 // printable text the first boundary comes FrameGap plus the hold gap later. After
-// NoFrameTimeout without a boundary, next fails with errNoFrame, and only
+// NoFrameTimeout without a boundary, next fails with ErrNoFrame, and only
 // snapshot --now captures such a screen.
 type frameObserver struct {
 	w   frameWatch
@@ -302,21 +377,30 @@ func (o *frameObserver) stop() {
 // passes, fires once the window has ended. ctx ends the wait.
 func (o *frameObserver) next(ctx context.Context, quiet <-chan time.Time) (*termemu.Snapshot, error) {
 	for {
+		// The no-frame clock is armed while a change is unanswered by a boundary, so
+		// a program that stops inside a sequence fails at the timeout, not whenever
+		// its next write arrives. Each pass arms its own timer, stopped after the
+		// select, so no pass leaves one running.
+		var noFrame <-chan time.Time
+		var noFrameTimer *time.Timer
+		if o.w.noFrame > 0 && !o.noFrameAt.IsZero() {
+			noFrameTimer = time.NewTimer(time.Until(o.noFrameAt.Add(o.w.noFrame)))
+			noFrame = noFrameTimer.C
+		}
 		select {
 		case <-o.w.changed:
 			gen, pending := o.w.progress()
 			// A notification for a change that a read has already found changes
 			// nothing, so it must not restart the gap that the read started.
-			if gen == o.gen && pending == o.pending {
-				continue
+			if gen != o.gen || pending != o.pending {
+				o.observe(gen, pending, time.Now())
 			}
-			o.observe(gen, pending, time.Now())
 		case <-o.gap.C:
 			// The gap is measured from the read, so a timer that fires early must
 			// wait out the rest of it rather than judge the frame.
 			if rest := o.w.gap - time.Since(o.observedAt); rest > 0 {
 				o.gap.Reset(rest)
-				continue
+				break
 			}
 			o.armed = false
 			if cur, ok := o.judge(); ok {
@@ -326,14 +410,20 @@ func (o *frameObserver) next(ctx context.Context, quiet <-chan time.Time) (*term
 			// A running gap judges the frame when it fires, so the window's end waits
 			// for it. Its boundary is then at least a window after the last change,
 			// which is the check awaitQuiet makes.
-			if o.armed {
-				continue
+			if !o.armed {
+				if cur, ok := o.judge(); ok {
+					return o.accepted(ctx, cur)
+				}
 			}
-			if cur, ok := o.judge(); ok {
-				return o.accepted(ctx, cur)
-			}
+		case <-noFrame:
 		case <-ctx.Done():
+			if noFrameTimer != nil {
+				noFrameTimer.Stop()
+			}
 			return nil, ctx.Err()
+		}
+		if noFrameTimer != nil {
+			noFrameTimer.Stop()
 		}
 		// Every read that finds a change can start the clock, whichever path made it,
 		// so the clock is checked after each of them, not only on a notification.
@@ -343,7 +433,7 @@ func (o *frameObserver) next(ctx context.Context, quiet <-chan time.Time) (*term
 	}
 }
 
-// noFrameErr returns errNoFrame once the no-frame clock has run for NoFrameTimeout.
+// noFrameErr returns ErrNoFrame once the no-frame clock has run for NoFrameTimeout.
 // The clock starts at the first change read after the last boundary, so it is
 // unset until a read finds one.
 func (o *frameObserver) noFrameErr(now time.Time) error {
@@ -354,13 +444,13 @@ func (o *frameObserver) noFrameErr(now time.Time) error {
 		// A write that completes a frame is a boundary at once, so only writes that
 		// end inside a sequence keep the clock running.
 		return fmt.Errorf("%w was observed within %v: the program's writes end inside an escape "+
-			"or UTF-8 sequence; use snapshot --now to capture continuous output", errNoFrame, o.w.noFrame)
+			"or UTF-8 sequence; use snapshot --now to capture continuous output", ErrNoFrame, o.w.noFrame)
 	}
 	// A flush is a change too, so the clock runs on every change the observer reads,
 	// and the message names what the observer checks, not the write cadence.
 	return fmt.Errorf("%w was observed within %v: the program may write without a %v pause, "+
 		"or its changes may arrive faster than that gap; use snapshot --now to capture continuous output",
-		errNoFrame, o.w.noFrame, o.w.gap)
+		ErrNoFrame, o.w.noFrame, o.w.gap)
 }
 
 // observe records snap as the observation the gap runs from, and starts the gap.

@@ -20,10 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// teardownWait is the bound a killed program is drained under, as driver tears down
-// a run. The tests below check that the run ends within it.
-const teardownWait = 2 * time.Second
-
 // captureSink records every call in order, so tests can check both what was
 // reported and the order it was reported in.
 type captureSink struct {
