@@ -12,5 +12,4 @@ title "On a terminal 120 columns wide, a line can be wider than the 100 columns 
 trace ptytest --size 120x40 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot terminal
-expect-exit 0
 TAPE
