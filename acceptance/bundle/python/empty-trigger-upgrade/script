@@ -6,10 +6,11 @@ trap cleanup EXIT
 title "Deploy without the triggers, as v1.30.0 sends TableTrigger() and ExternalTrigger()"
 uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'
 # The two sets are created concurrently, in no fixed order.
-print_requests.py //feature-engineering | jq -c 'select(.method == "POST") | .body.materialized_features[0] | {feature_name, external_trigger, table_trigger}' | sort
+print_requests.py //feature-engineering | jq -c '.body.materialized_features[0] | {feature_name, external_trigger, table_trigger}' | sort
 
 title "The same sets with the triggers: plan"
-WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle plan -o json | jq -c '.plan | to_entries[] | {key, action: .value.action, triggers: (.value.changes | with_entries(select(.key | test("\\.(external|table)_trigger$"))) | map_values({action, reason}))}'
+# An empty trigger counts as unset in the plan, as it does for YAML {}.
+WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py
 
 title "The same sets with the triggers: deploy"
 WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'

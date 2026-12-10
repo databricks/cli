@@ -5,8 +5,92 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {"feature_name":"main.default.table_trigger_feature","external_trigger":null,"table_trigger":null}
 
 === The same sets with the triggers: plan
-{"key":"resources.materialization_sets.external_trigger","action":"skip","triggers":{"materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].external_trigger":{"action":"skip","reason":"empty"}}}
-{"key":"resources.materialization_sets.table_trigger","action":"skip","triggers":{"materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].table_trigger":{"action":"skip","reason":"empty"}}}
+{
+  "plan_version": [PLAN_VERSION],
+  "cli_version": "[CLI_VERSION]",
+  "lineage": "[UUID][0]",
+  "serial": 1,
+  "plan": {
+    "resources.materialization_sets.external_trigger": {
+      "action": "skip",
+      "changes": {
+        "materialization_set_id": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "[UUID][1]"
+        },
+        "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].external_trigger": {
+          "action": "skip",
+          "reason": "empty",
+          "new": {}
+        },
+        "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].materialization_set_id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[UUID][1]"
+        },
+        "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].materialized_feature_id": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "[UUID][2]"
+        },
+        "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].offline_store_config": {
+          "action": "skip",
+          "reason": "input_only_not_returned",
+          "new": {
+            "catalog_name": "main",
+            "schema_name": "default",
+            "table_name_prefix": "external_trigger_off"
+          }
+        },
+        "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].pipeline_schedule_state": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "ACTIVE"
+        }
+      }
+    },
+    "resources.materialization_sets.table_trigger": {
+      "action": "skip",
+      "changes": {
+        "materialization_set_id": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "[UUID][3]"
+        },
+        "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].materialization_set_id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[UUID][3]"
+        },
+        "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].materialized_feature_id": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "[UUID][4]"
+        },
+        "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].offline_store_config": {
+          "action": "skip",
+          "reason": "input_only_not_returned",
+          "new": {
+            "catalog_name": "main",
+            "schema_name": "default",
+            "table_name_prefix": "table_trigger_off"
+          }
+        },
+        "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].pipeline_schedule_state": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "ACTIVE"
+        },
+        "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].table_trigger": {
+          "action": "skip",
+          "reason": "empty",
+          "new": {}
+        }
+      }
+    }
+  }
+}
 
 === The same sets with the triggers: deploy
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
