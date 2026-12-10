@@ -357,9 +357,10 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 // DATABRICKS_CONFIG_PROFILE is for another host or account than the one the
 // command names. Without it, the env profile's token would be returned for a
 // target it was not minted for. The --profile flag gets a stricter host check
-// in PreRunE (validateProfileHostConflict). The error starts with the
-// "not configured" text, so older SDKs that inherited the env var go on to
-// their next auth method, as they did when the env profile had no token.
+// in PreRunE (validateProfileHostConflict) and no account ID check. The error
+// starts with the "not configured" text, so older SDKs that inherited the env
+// var go on to their next auth method, as they did when the env profile had no
+// token.
 func envProfileTargetConflict(profileName string, p *profile.Profile, authArgs *auth.AuthArguments) error {
 	if authArgs.Host != "" && profileHostConflicts(p, authArgs.Host) {
 		return fmt.Errorf("%s: DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",

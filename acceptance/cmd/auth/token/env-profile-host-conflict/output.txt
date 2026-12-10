@@ -49,6 +49,9 @@ one-token
 
 === DATABRICKS_CONFIG_PROFILE that is not in the config file
 
+>>> musterr [CLI] auth token --profile missing --host https://one.test -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
 >>> musterr env DATABRICKS_CONFIG_PROFILE=missing [CLI] auth token --host https://one.test -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
