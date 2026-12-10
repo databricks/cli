@@ -119,23 +119,33 @@ func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...
 	return u2m.NewPersistentAuth(ctx, opts...)
 }
 
+// spogMetadataFetchTimeout bounds the SPOG host metadata fetch, retries included.
+const spogMetadataFetchTimeout = 15 * time.Second
+
 // HostAccountID returns the account ID and discovery URL from the host's own
 // metadata. No account ID is passed in: the SDK would fill it into templated
 // discovery URLs, so they would match any account.
 //
 // The SDK only logs a failed metadata fetch, and the CLI's caching resolver
 // hides it, so this fetches uncached and reports the error: a timeout or 5xx
-// isn't evidence that the host isn't a SPOG host. The fetch uses the login's
-// ctx so the login timeout applies.
+// isn't evidence that the host isn't a SPOG host. The fetch runs after the
+// browser step, so it gets its own short budget and one retry rather than
+// whatever the login timeout has left.
 func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
 	cfg := &config.Config{
 		Host:               host,
 		HTTPTimeoutSeconds: 5,
 		Loaders:            discoveryLoginHostLoaders,
 	}
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spogMetadataFetchTimeout)
+	defer cancel()
 	var metadataErr error
 	cfg.HostMetadataResolver = func(_ context.Context, host string) (*config.HostMetadata, error) {
-		meta, err := cfg.DefaultHostMetadataResolver()(ctx, host)
+		fetch := cfg.DefaultHostMetadataResolver()
+		meta, err := fetch(fetchCtx, host)
+		if err != nil && fetchCtx.Err() == nil {
+			meta, err = fetch(fetchCtx, host)
+		}
 		metadataErr = err
 		return meta, err
 	}

@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1958,14 +1960,26 @@ func TestDefaultDiscoveryClientHostAccountIDIgnoresRoutingEnv(t *testing.T) {
 }
 
 func TestDefaultDiscoveryClientHostAccountIDReturnsLookupError(t *testing.T) {
+	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	t.Cleanup(server.Close)
+	// The CLI's caching resolver hides fetch errors, so HostAccountID must not use it.
+	original := config.DefaultHostMetadataResolverFactory
+	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
+		return func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
+	}
+	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
+	// An expired login deadline mustn't cut the fetch short.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
 
-	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(ctx, server.URL)
 
-	assert.Error(t, err)
+	assert.ErrorContains(t, err, "fetching host metadata")
+	assert.Equal(t, int32(2), requests.Load(), "a failed fetch is retried once")
 }
 
 func TestValidatePerAccountURL(t *testing.T) {
