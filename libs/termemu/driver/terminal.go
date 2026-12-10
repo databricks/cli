@@ -8,7 +8,7 @@ import (
 )
 
 // Terminal is the program under test, as the driver sees it. ptyterm.Session and
-// pipeterm.Terminal implement it structurally; tests use a fake.
+// pipeterm.Session implement it structurally; tests use a fake.
 type Terminal interface {
 	// WriteContext sends typed input. It returns early with ctx's error if the
 	// program does not take the input before ctx ends.

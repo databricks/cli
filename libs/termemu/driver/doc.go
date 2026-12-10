@@ -4,7 +4,7 @@
 // tape and a Go test see the same program the same way.
 //
 // Layering: driver imports only termemu and the standard library. It defines the
-// Terminal interface that ptyterm.Session and pipeterm.Terminal satisfy, and the
+// Terminal interface that ptyterm.Session and pipeterm.Session satisfy, and the
 // optional BoundaryReporter extension. It does not import the tape parser, a
 // testing package or a Sink. The tape runner calls one Driver method per command
 // and reports what it returns (see package tape); termtest wraps a Driver for Go

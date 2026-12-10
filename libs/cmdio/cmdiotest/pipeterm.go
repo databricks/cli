@@ -30,7 +30,7 @@ const (
 type Program[T any] struct {
 	*termtest.Session
 	t  *testing.T
-	pt *pipeterm.Terminal
+	pt *pipeterm.Session
 	// value and err are written by the command before it returns, so they are
 	// read only after the terminal reports completion, which follows the return.
 	value T
@@ -89,7 +89,7 @@ func StartOnPipeterm[T any](t *testing.T, fn func(ctx context.Context) (T, error
 // waitReturned reports whether the program returns within d. The bound is taken
 // from the test's values, not its cancellation, since the test's context is done
 // when cleanup runs.
-func waitReturned(t *testing.T, pt *pipeterm.Terminal, d time.Duration) bool {
+func waitReturned(t *testing.T, pt *pipeterm.Session, d time.Duration) bool {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(t.Context()), d)
 	defer stop()
 	_, err := pt.Wait(ctx)
