@@ -161,7 +161,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    map[string]any{"package": "requests", "repo": "https://pypi.org/simple"},
 				New:    map[string]any{"package": "requests", "repo": "https://example.test/simple"},
 			},
-			want: "<faint>  f:</>\n      {package: \"requests\", repo: \"https://<bold-red>pypi.org</>/simple\"}\n    <faint>→ </>{package: \"requests\", repo: \"https://<bold-green>example.test</>/simple\"}\n",
+			want: "<faint>  f:</>\n    {package: \"requests\", repo: \"https://<bold-red>pypi.org</>/simple\"}<faint> →</>\n    {package: \"requests\", repo: \"https://<bold-green>example.test</>/simple\"}\n",
 		},
 		{
 			name: "list to object",
@@ -350,7 +350,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "./notebook.py",
 				New:    "/Workspace/Users/someone@example.test/.bundle/task-source/default/files/notebook",
 			},
-			want: "<faint>  f:</>\n      \"<bold-red>.</>/notebook<bold-red>.py</>\"\n    <faint>→ </>\"<bold-green>/Workspace/Users/someone@example.test/.bundle/task-source/default/files</>/notebook\"\n",
+			want: "<faint>  f:</>\n    \"<bold-red>.</>/notebook<bold-red>.py</>\"<faint> →</>\n    \"<bold-green>/Workspace/Users/someone@example.test/.bundle/task-source/default/files</>/notebook\"\n",
 		},
 		{
 			name: "long text keeps what is around each difference",
@@ -359,7 +359,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    longOld,
 				New:    longNew,
 			},
-			want: "<faint>  f:</>\n      \"<gray>…</> deduplicates them by <bold-red>order</>_id, joins them with <gray>…</> table every <bold-red>night at 02:00 UTC</>. Owned by the data <gray>…</>\"\n    <faint>→ </>\"<gray>…</> deduplicates them by <bold-green>event</>_id, joins them with <gray>…</> table every <bold-green>hour</>. Owned by the data <gray>…</>\"\n",
+			want: "<faint>  f:</>\n    \"<gray>…</> deduplicates them by <bold-red>order</>_id, joins them with <gray>…</> table every <bold-red>night at 02:00 UTC</>. Owned by the data <gray>…</>\"<faint> →</>\n    \"<gray>…</> deduplicates them by <bold-green>event</>_id, joins them with <gray>…</> table every <bold-green>hour</>. Owned by the data <gray>…</>\"\n",
 		},
 		{
 			name: "long text changed only in the remote keeps what is around the difference",
@@ -369,7 +369,7 @@ func TestFieldLines(t *testing.T) {
 				New:    longNew,
 				Remote: longOld,
 			},
-			want: "<faint>  f:</>\n      \"<gray>…</> deduplicates them by event_id, joins them with <gray>…</> table every hour. Owned by the data <gray>…</>\"\n    <faint>→ </>\"<gray>…</> deduplicates them by event_id, joins them with <gray>…</> table every hour. Owned by the data <gray>…</>\"\n      <gray>(remote: \"… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …\")</>\n",
+			want: "<faint>  f:</>\n    \"<gray>…</> deduplicates them by event_id, joins them with <gray>…</> table every hour. Owned by the data <gray>…</>\"<faint> →</>\n    \"<gray>…</> deduplicates them by event_id, joins them with <gray>…</> table every hour. Owned by the data <gray>…</>\"\n    <gray>(remote: \"… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …\")</>\n",
 		},
 		{
 			name: "a long value shown whole is cut",
@@ -386,7 +386,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    strings.Repeat("The quick brown fox jumps over the lazy dog. ", 5) + strings.Repeat("a", 200) + ". The end.",
 				New:    strings.Repeat("The quick brown fox jumps over the lazy dog. ", 5) + strings.Repeat("b", 200) + ". The end.",
 			},
-			want: "<faint>  f:</>\n      \"<gray>…</> over the lazy dog. <bold-red>" + strings.Repeat("a", 159) + "…</>. The end.\"\n    <faint>→ </>\"<gray>…</> over the lazy dog. <bold-green>" + strings.Repeat("b", 159) + "…</>. The end.\"\n",
+			want: "<faint>  f:</>\n    \"<gray>…</> over the lazy dog. <bold-red>" + strings.Repeat("a", 159) + "…</>. The end.\"<faint> →</>\n    \"<gray>…</> over the lazy dog. <bold-green>" + strings.Repeat("b", 159) + "…</>. The end.\"\n",
 		},
 		{
 			// Too large to search whole: only the start and the end that the
@@ -397,7 +397,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "SELECT a FROM t WHERE " + strings.Repeat("x = 1 AND ", 60) + "y = 2 AND " + strings.Repeat("x = 1 AND ", 60) + "z = 3",
 				New:    "SELECT b FROM t WHERE " + strings.Repeat("x = 1 AND ", 60) + "y = 9 AND " + strings.Repeat("x = 1 AND ", 60) + "z = 3",
 			},
-			want: "<faint>  f:</>\n      \"SELECT <bold-red>a FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"\n    <faint>→ </>\"SELECT <bold-green>b FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"\n",
+			want: "<faint>  f:</>\n    \"SELECT <bold-red>a FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"<faint> →</>\n    \"SELECT <bold-green>b FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"\n",
 		},
 		{
 			name: "a reference resolved during deploy is shown instead of its placeholder",
@@ -479,7 +479,7 @@ func TestFieldLines(t *testing.T) {
 				New:    []any{map[string]any{"principal": "a", "privileges": []any{"SELECT", "MODIFY"}}},
 				Remote: []any{},
 			},
-			want: "    [{principal: \"a\", privileges: [\"SELECT\"]}]\n  <faint>→ </>[{principal: \"a\", privileges: [\"SELECT\"<bold-green>, \"MODIFY\"</>]}] <gray>(remote: [])</>\n",
+			want: "  [{principal: \"a\", privileges: [\"SELECT\"]}]<faint> →</>\n  [{principal: \"a\", privileges: [\"SELECT\"<bold-green>, \"MODIFY\"</>]}] <gray>(remote: [])</>\n",
 		},
 		{
 			name: "a block that changed as a whole shows only its notes",
@@ -513,7 +513,7 @@ func TestFieldLines(t *testing.T) {
 			case "-":
 				name = ""
 			}
-			lines, err := fieldLines("  ", name, &c.change, fieldOptions{ref: c.ref, hasFieldsBelow: c.hasFieldsBelow})
+			lines, err := fieldLines("  ", name, &c.change, fieldOptions{ref: c.ref, hasFieldsBelow: c.hasFieldsBelow, width: DefaultWidth})
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -523,20 +523,20 @@ func TestFieldLines(t *testing.T) {
 func TestFieldLinesWidth(t *testing.T) {
 	change := &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 2}
 	// "name: 1 → 2" is the name and 7 more characters.
-	fits := strings.Repeat("n", maxLineWidth-7)
+	fits := strings.Repeat("n", DefaultWidth-7)
 
-	lines, err := fieldLines("", fits, change, fieldOptions{})
+	lines, err := fieldLines("", fits, change, fieldOptions{width: DefaultWidth})
 	require.NoError(t, err)
 	require.Len(t, lines, 1)
-	assert.Equal(t, maxLineWidth, lines[0].width())
+	assert.Equal(t, DefaultWidth, lines[0].width())
 
-	lines, err = fieldLines("", fits+"n", change, fieldOptions{})
+	lines, err = fieldLines("", fits+"n", change, fieldOptions{width: DefaultWidth})
 	require.NoError(t, err)
 	assert.Len(t, lines, 3)
 }
 
 func TestFieldLinesError(t *testing.T) {
-	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, fieldOptions{})
+	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, fieldOptions{width: DefaultWidth})
 	assert.Error(t, err)
 }
 
@@ -659,8 +659,8 @@ func TestPlanLines(t *testing.T) {
 <faint>        spark_conf['spark.executor.memory']:</> <red>"4g"</><faint> → </><green>"8g"</>
 <faint>    timeout_seconds:</> 3600<faint> → </>3600 <gray>(remote: 0)</>
 <faint>  tasks[task_key='transform'].libraries[0].whl:</>
-      "dist/etl-0.<bold-red>1</>.0-py3-none-any.whl"
-    <faint>→ </>"dist/etl-0.<bold-green>2</>.0-py3-none-any.whl"
+    "dist/etl-0.<bold-red>1</>.0-py3-none-any.whl"<faint> →</>
+    "dist/etl-0.<bold-green>2</>.0-py3-none-any.whl"
 `,
 		},
 		{
@@ -819,7 +819,7 @@ func TestPlanLines(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			lines, err := planLines(&deployplan.Plan{Plan: c.plan}, Fields)
+			lines, err := planLines(&deployplan.Plan{Plan: c.plan}, Fields, DefaultWidth)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -834,7 +834,7 @@ func TestPlanLinesError(t *testing.T) {
 		},
 	}}
 
-	_, err := planLines(plan, Fields)
+	_, err := planLines(plan, Fields, DefaultWidth)
 
 	assert.ErrorContains(t, err, "resources.jobs.a: tasks[task_key='t'].x: ")
 }
@@ -889,7 +889,7 @@ func TestRenderWithoutColor(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
 	var out bytes.Buffer
 
-	shown, err := Render(ctx, &out, examplePlan(), Fields)
+	shown, err := Render(ctx, &out, examplePlan(), Options{Detail: Fields})
 
 	require.NoError(t, err)
 	assert.True(t, shown)
@@ -918,11 +918,11 @@ func ansiToTags(t *testing.T, output string) string {
 func TestRenderWithColor(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	require.NotEqual(t, "x", cmdio.Red(ctx, "x"))
-	lines, err := planLines(examplePlan(), Fields)
+	lines, err := planLines(examplePlan(), Fields, DefaultWidth)
 	require.NoError(t, err)
 	var out bytes.Buffer
 
-	shown, err := Render(ctx, &out, examplePlan(), Fields)
+	shown, err := Render(ctx, &out, examplePlan(), Options{Detail: Fields})
 
 	require.NoError(t, err)
 	assert.True(t, shown)
@@ -936,7 +936,7 @@ func TestRenderNothing(t *testing.T) {
 
 	shown, err := Render(ctx, &out, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.a": {Action: deployplan.Skip},
-	}}, Fields)
+	}}, Options{Detail: Fields})
 
 	require.NoError(t, err)
 	assert.False(t, shown)
@@ -972,7 +972,7 @@ func TestRenderResources(t *testing.T) {
 	}
 	var out bytes.Buffer
 
-	shown, err := Render(ctx, &out, plan, Resources)
+	shown, err := Render(ctx, &out, plan, Options{Detail: Resources})
 
 	require.NoError(t, err)
 	assert.True(t, shown)
@@ -982,4 +982,38 @@ recreate pipelines.events
 delete schemas.old
 update volumes.landing
 `, out.String())
+}
+
+// On a terminal, the plan is laid out for its width.
+func TestRenderWidth(t *testing.T) {
+	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.a": {
+			Action: deployplan.Update,
+			Changes: deployplan.Changes{
+				"description": {Action: deployplan.Update, Old: strings.Repeat("a", 40), New: strings.Repeat("b", 40)},
+			},
+		},
+	}}
+	one := "update jobs.a\n  description: \"" + strings.Repeat("a", 40) + "\" → \"" + strings.Repeat("b", 40) + "\"\n"
+	stacked := "update jobs.a\n  description:\n    \"" + strings.Repeat("a", 40) + "\" →\n    \"" + strings.Repeat("b", 40) + "\"\n"
+
+	cases := []struct {
+		width int
+		want  string
+	}{
+		// The line is 102 characters wide.
+		{width: 0, want: stacked},
+		{width: 120, want: one},
+		{width: 102, want: one},
+		{width: 101, want: stacked},
+		// A narrower terminal is laid out as one of MinWidth.
+		{width: 10, want: stacked},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: c.width})
+		require.NoError(t, err)
+		assert.Equal(t, c.want, out.String(), "width %d", c.width)
+	}
 }

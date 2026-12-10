@@ -7,3 +7,9 @@ title "A long key and a long value of a job"
 update_file.py databricks.yml ": finance" ": finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
 update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
 trace $CLI bundle plan
+
+title "On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output"
+export NO_COLOR=1
+trace pty_run.py -- $CLI bundle plan
+tr -d '\r' < pty.log
+mv pty.log LOG.terminal
