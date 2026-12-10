@@ -1,12 +1,11 @@
-Badness = "pipelines test runs against a real backend only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview, so CloudEnvs.aws and CloudEnvs.azure are off. Turn them back on once those workspaces have the preview."
+Badness = "The cloud run is enabled only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview. Turn CloudEnvs.aws and CloudEnvs.azure back on once they have it."
 Cloud = true
 CloudSlow = true
 RecordRequests = true
 Ignore = ["report.xml"]
 
-# Creating a pipeline with testing sources needs the pipeline testing preview. The AWS and Azure
-# test workspaces don't have it: deploy fails with "Pipeline testing is not enabled for this
-# pipeline. Contact your Databricks account team to join the preview." (INVALID_PARAMETER_VALUE).
+# On AWS and Azure, deploy fails with "Pipeline testing is not enabled for this pipeline.
+# Contact your Databricks account team to join the preview." (INVALID_PARAMETER_VALUE).
 CloudEnvs.aws = false
 CloudEnvs.azure = false
 
