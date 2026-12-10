@@ -1,0 +1,19 @@
+bundle:
+  name: test-service-principal-roles
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-principal-roles
+      permissions:
+        - level: CAN_USE
+          user_name: ${workspace.current_user.userName}
+  jobs:
+    job1:
+      name: test-principal-roles-job
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook

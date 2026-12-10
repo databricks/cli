@@ -1,11 +1,14 @@
 package resourcemutator
 
 import (
+	"bytes"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,4 +99,36 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestServicePrincipalEmptyPermissionsKeepDeployerManager(t *testing.T) {
+	permissions, err := ensureCurrentUserMgmtPermissions(dyn.V([]dyn.Value{}), "user@example.test", "service_principals")
+	require.NoError(t, err)
+	entries := permissions.MustSequence()
+	require.Len(t, entries, 1)
+	assert.Equal(t, "user@example.test", entries[0].Get("user_name").MustString())
+	assert.Equal(t, "CAN_MANAGE", entries[0].Get("level").MustString())
+}
+
+func TestServicePrincipalEmptyPermissionsInConfig(t *testing.T) {
+	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
+workspace:
+  current_user:
+    userName: user@example.test
+resources:
+  service_principals:
+    empty:
+      display_name: empty
+      permissions: []
+    absent:
+      display_name: absent
+`))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return root, nil }))
+	diags := FixPermissions().Apply(t.Context(), b)
+	require.NoError(t, diags.Error())
+	require.Len(t, b.Config.Resources.ServicePrincipals["empty"].Permissions, 1)
+	assert.Equal(t, resources.ServicePrincipalPermissionCanManage, b.Config.Resources.ServicePrincipals["empty"].Permissions[0].Level)
+	assert.Empty(t, b.Config.Resources.ServicePrincipals["absent"].Permissions)
 }
