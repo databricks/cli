@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/termemu"
+	"github.com/databricks/cli/libs/termemu/driver"
 	"github.com/databricks/cli/libs/termemu/pipeterm"
 	"github.com/databricks/cli/libs/termemu/termtest"
 	"github.com/stretchr/testify/assert"
@@ -30,7 +31,7 @@ func startProgram(t *testing.T, fn func(in *bufio.Reader, out io.Writer) (string
 	s := termtest.New(t, pt, pt.Raw, func() {
 		_ = pt.CloseInput()
 		_ = pt.Close()
-	})
+	}, driver.Options{})
 	return s, result
 }
 
@@ -42,22 +43,23 @@ func TestSessionDrivesAPromptAndTheProgramsReply(t *testing.T) {
 		line, err := in.ReadString('\r')
 		return line, err
 	})
-	assert.Contains(t, s.WaitFor("Name:"), "Name:")
-	s.WaitForScreen("Name:")
+	assert.Contains(t, s.WaitForRaw("Name:"), "Name:")
+	assert.Contains(t, s.WaitForScreen("Name:").Text(), "Name:")
 	s.Type("bob\r")
 	assert.Equal(t, "bob\r", <-result)
 }
 
-// Typing into a program that has already returned is dropped, not a failure: the
-// keys would be lost on a real terminal too.
-func TestTypeAfterTheProgramReturnsIsNotAFailure(t *testing.T) {
+// Typing into a program that has already returned is an error the driver returns, and
+// the session's Type reports it as a failure. A test that expects the keys to be dropped
+// calls the driver directly.
+func TestTypeAfterTheProgramReturnsIsAnError(t *testing.T) {
 	s, result := startProgram(t, func(_ *bufio.Reader, out io.Writer) (string, error) {
 		_, _ = io.WriteString(out, "bye")
 		return "", nil
 	})
 	<-result
 	s.WaitForScreen("bye")
-	s.Type("ignored\r")
+	assert.Error(t, s.Driver().Type(t.Context(), "ignored\r"))
 	assert.Equal(t, "bye", s.Snapshot().Text())
 }
 
@@ -69,9 +71,35 @@ func TestDriverSettlesTheSameScreen(t *testing.T) {
 		return "", nil
 	})
 	<-result
-	snap, err := s.Driver().Snapshot(t.Context(), false)
+	snap, err := s.Driver().SettleSnapshot(t.Context(), false)
 	require.NoError(t, err)
 	assert.Equal(t, "ready", snap.Text())
+}
+
+// A wait for text that ends in a space matches the row the way a tape's wait does,
+// since the screen's rows have no trailing spaces; the matched frame is returned.
+func TestWaitForScreenMatchesTrailingSpaceAndReturnsFrame(t *testing.T) {
+	s, result := startProgram(t, func(in *bufio.Reader, out io.Writer) (string, error) {
+		_, _ = io.WriteString(out, "Name: ")
+		line, err := in.ReadString('\r')
+		return line, err
+	})
+	snap := s.WaitForScreen("Name: ")
+	assert.Contains(t, snap.Text(), "Name:")
+	s.Type("x\r")
+	<-result
+}
+
+// New closes the terminal when no closer is given, so the program's input is released at
+// cleanup rather than leaked.
+func TestNewClosesTerminalWithoutCloser(t *testing.T) {
+	pt, err := pipeterm.New(40, 5)
+	require.NoError(t, err)
+	t.Run("session", func(t *testing.T) {
+		termtest.New(t, pt, nil, nil, driver.Options{})
+	})
+	_, err = pt.Write([]byte("x"))
+	assert.Error(t, err, "the terminal is closed once its session's cleanup has run")
 }
 
 // The verbs a test calls directly reach the program the same way a tape's commands
