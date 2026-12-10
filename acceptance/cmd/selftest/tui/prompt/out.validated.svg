@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="66px" viewBox="0 0 12140 660" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="660px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="300px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">Enter a value:</span> https://example.com</div>
+<div style="height:150px;white-space:pre">Entered: https://example.com</div>
+</div></foreignObject>
+</svg>

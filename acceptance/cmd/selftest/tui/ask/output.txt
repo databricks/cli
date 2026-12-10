@@ -1,0 +1,20 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui ask --default fallback
+--- snapshot: question (80x24) ---
+Enter a value [fallback]:
+--- end snapshot ---
+--- snapshot: typed (80x24) ---
+Enter a value [fallback]: hello
+--- end snapshot ---
+--- snapshot: answered (80x24) ---
+Enter a value [fallback]: hello
+Entered: hello
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui ask --default fallback
+--- snapshot: default (80x24) ---
+Enter a value [fallback]:
+Entered: fallback
+--- end snapshot ---
+exit code: 0

@@ -1,0 +1,33 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui select-ordered
+--- snapshot: initial (80x24) ---
+Search: █
+? Pick an item:
+  unity-catalog (id-01)
+  delta-lake
+  delta-sharing
+  photon
+  mlflow
+--- end snapshot ---
+--- snapshot: down-3 (80x24) ---
+Search: █
+? Pick an item:
+  unity-catalog
+  delta-lake
+  delta-sharing
+  photon (id-04)
+  mlflow
+--- end snapshot ---
+--- snapshot: up-2 (80x24) ---
+Search: █
+? Pick an item:
+  unity-catalog
+  delta-lake (id-02)
+  delta-sharing
+  photon
+  mlflow
+--- end snapshot ---
+--- snapshot: selected (80x24) ---
+Selected: id-02
+--- end snapshot ---
+exit code: 0

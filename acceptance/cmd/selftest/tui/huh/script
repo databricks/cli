@@ -1,0 +1,49 @@
+# Each huh field runs once with the appkit theme. Every redraw settles before the snapshot.
+trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field input <<'TAPE'
+wait "Enter a value"
+snapshot input
+type "hello"
+wait "hello"
+snapshot input-typed
+key Enter
+wait "answer: hello"
+snapshot input-answer
+expect-exit 0
+TAPE
+
+trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field select <<'TAPE'
+wait "Pick an item"
+snapshot select
+key Down 2
+snapshot select-down-2
+key Up
+snapshot select-up-1
+key Enter
+wait "answer: delta-lake"
+snapshot select-answer
+expect-exit 0
+TAPE
+
+trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field confirm <<'TAPE'
+wait "Continue?"
+snapshot confirm
+key Left
+snapshot confirm-yes
+key Enter
+wait "answer: true"
+snapshot confirm-answer
+expect-exit 0
+TAPE
+
+trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field multiselect <<'TAPE'
+wait "Pick items"
+snapshot multiselect
+key Space
+key Down 2
+key Space
+snapshot multiselect-picked
+key Enter
+wait "answer: [unity-catalog delta-sharing]"
+snapshot multiselect-answer
+expect-exit 0
+TAPE
