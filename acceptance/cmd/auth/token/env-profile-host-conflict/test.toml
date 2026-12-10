@@ -1,1 +1,1 @@
-Badness = "auth token --host https://one.test with DATABRICKS_CONFIG_PROFILE=two returns the token of profile two, minted for https://two.test; expected the same host conflict error as --profile two"
+Badness = "With DATABRICKS_CONFIG_PROFILE=two, auth token --host https://one.test (or the positional host https://one.test) returns the token of profile two, minted for https://two.test, and with DATABRICKS_CONFIG_PROFILE=acct-a, --account-id bbbb returns the token of account aaaa; expected a conflict error, as --profile two gives for the host"

@@ -1,16 +1,61 @@
 
 === --profile whose host differs from --host is rejected
 
->>> musterr [CLI] auth token --profile two --host https://one.test
+>>> musterr [CLI] auth token --profile two --host https://one.test -o text
 Error: --profile "two" has host "https://two.test", which conflicts with --host "https://one.test". Use --profile only to select a profile
 
 === DATABRICKS_CONFIG_PROFILE whose host differs from --host
 
->>> DATABRICKS_CONFIG_PROFILE=two [CLI] auth token --host https://one.test
+>>> DATABRICKS_CONFIG_PROFILE=two [CLI] auth token --host https://one.test -o text
 Warn: [hostmetadata] failed to fetch host metadata for https://one.test, will skip for 1m0s
 two-token
 
+=== DATABRICKS_CONFIG_PROFILE whose host differs from a positional host
+
+>>> DATABRICKS_CONFIG_PROFILE=two [CLI] auth token https://one.test -o text
+two-token
+
+=== DATABRICKS_CONFIG_PROFILE whose host differs from --host, M2M profile
+
+>>> musterr env DATABRICKS_CONFIG_PROFILE=two-m2m [CLI] auth token --host https://one.test -o text
+Error: profile "two-m2m" uses M2M authentication (client_id/client_secret). `databricks auth token` only supports U2M (user-to-machine) authentication tokens. To authenticate as a service principal, use the Databricks SDK directly
+
 === DATABRICKS_CONFIG_PROFILE whose host matches --host
 
->>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test -o text
 one-token
+
+=== DATABRICKS_CONFIG_PROFILE whose host matches --host except for the default port
+
+>>> DATABRICKS_CONFIG_PROFILE=one-port [CLI] auth token --host https://one.test -o text
+one-port-token
+
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test:443 -o text
+Warn: [hostmetadata] failed to fetch host metadata for https://one.test:443, will skip for 1m0s
+one-token
+
+=== DATABRICKS_CONFIG_PROFILE whose host matches --host except for letter case
+
+>>> DATABRICKS_CONFIG_PROFILE=one-upper [CLI] auth token --host https://one.test -o text
+one-upper-token
+
+=== DATABRICKS_CONFIG_PROFILE whose host matches --host with a workspace ID in the URL
+
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test/?o=123 -o text
+one-token
+
+=== DATABRICKS_CONFIG_PROFILE that is not in the config file
+
+>>> musterr env DATABRICKS_CONFIG_PROFILE=missing [CLI] auth token --host https://one.test -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== DATABRICKS_CONFIG_PROFILE whose account_id differs from --account-id
+
+>>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id bbbb -o text
+Warn: [hostmetadata] failed to fetch host metadata for https://accounts.test, will skip for 1m0s
+acct-a-token
+
+=== DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id
+
+>>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id aaaa -o text
+acct-a-token

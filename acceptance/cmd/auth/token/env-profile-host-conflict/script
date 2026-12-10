@@ -3,40 +3,41 @@ unset DATABRICKS_HOST
 unset DATABRICKS_TOKEN
 unset DATABRICKS_CONFIG_PROFILE
 
-cat > "./home/.databrickscfg" <<'ENDCFG'
-[one]
-host = https://one.test
-auth_type = databricks-cli
-
-[two]
-host = https://two.test
-auth_type = databricks-cli
-ENDCFG
-
+# Tokens are cached under profile names only, as in secure storage.
+cp databrickscfg "./home/.databrickscfg"
 mkdir -p "./home/.databricks"
-cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
-{
-  "version": 1,
-  "tokens": {
-    "one": {
-      "access_token": "one-token",
-      "token_type": "Bearer",
-      "expiry": "2099-01-01T00:00:00Z"
-    },
-    "two": {
-      "access_token": "two-token",
-      "token_type": "Bearer",
-      "expiry": "2099-01-01T00:00:00Z"
-    }
-  }
-}
-ENDCACHE
+cp token-cache.json "./home/.databricks/token-cache.json"
 
 title "--profile whose host differs from --host is rejected"
-trace musterr $CLI auth token --profile two --host https://one.test
+trace musterr $CLI auth token --profile two --host https://one.test -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose host differs from --host"
-trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test | jq -r .access_token
+trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from a positional host"
+trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from --host, M2M profile"
+trace musterr env DATABRICKS_CONFIG_PROFILE=two-m2m $CLI auth token --host https://one.test -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose host matches --host"
-trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test | jq -r .access_token
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host except for the default port"
+trace DATABRICKS_CONFIG_PROFILE=one-port $CLI auth token --host https://one.test -o text
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test:443 -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host except for letter case"
+trace DATABRICKS_CONFIG_PROFILE=one-upper $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host with a workspace ID in the URL"
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host "https://one.test/?o=123" -o text
+
+title "DATABRICKS_CONFIG_PROFILE that is not in the config file"
+trace musterr env DATABRICKS_CONFIG_PROFILE=missing $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose account_id differs from --account-id"
+trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id bbbb -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id"
+trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id aaaa -o text
