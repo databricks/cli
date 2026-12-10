@@ -446,7 +446,7 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 func TestLoadServeConfigOverride(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig, "compute.gpu.max_replicas=4")
 	require.NoError(t, err)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, 16, entity.Serving.MaxConcurrency)
 
