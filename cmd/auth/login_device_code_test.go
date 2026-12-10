@@ -21,9 +21,10 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -218,9 +219,9 @@ func runLogin(ctx context.Context, args ...string) error {
 
 // startLogin runs "auth login" with args in a terminal emulator, using config
 // as the contents of .databrickscfg.
-func startLogin(t *testing.T, config string, args ...string) *termtest.Term[struct{}] {
+func startLogin(t *testing.T, config string, args ...string) *cmdiotest.Program[struct{}] {
 	setUpLogin(t, config)
-	return termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	return cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runLogin(ctx, args...)
 	})
 }
@@ -232,9 +233,9 @@ func runDeviceCodeLogin(ctx context.Context, args ...string) error {
 
 // startDeviceCodeLogin runs "auth login --use-device-code" with args in a
 // terminal emulator, using config as the contents of .databrickscfg.
-func startDeviceCodeLogin(t *testing.T, config string, args ...string) *termtest.Term[struct{}] {
+func startDeviceCodeLogin(t *testing.T, config string, args ...string) *cmdiotest.Program[struct{}] {
 	setUpLogin(t, config)
-	return termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	return cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, args...)
 	})
 }
@@ -242,15 +243,15 @@ func startDeviceCodeLogin(t *testing.T, config string, args ...string) *termtest
 func TestLoginDeviceCodeNewProfilePromptsForHost(t *testing.T) {
 	tm := startDeviceCodeLogin(t, "", "--profile", "newprof")
 	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> host is required")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
 
 func TestLoginDeviceCodePickerEmptyHost(t *testing.T) {
-	// termtest feeds stdin through a pipe. On Windows, bubbletea cannot
+	// The program reads stdin from a pipe. On Windows, bubbletea cannot
 	// cancel its read on a pipe, so the picker's reader is still blocked
 	// after it exits and takes the Enter meant for the host prompt.
 	if runtime.GOOS == "windows" {
@@ -258,11 +259,11 @@ func TestLoginDeviceCodePickerEmptyHost(t *testing.T) {
 	}
 	tm := startDeviceCodeLogin(t, "")
 	tm.WaitFor(profilePickerEnterHostLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
 	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> host is required")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -278,15 +279,15 @@ auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 `)
 	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitFor("Databricks profile name")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> profile name is required")
-	tm.Type("DEFAULT" + termtest.KeyEnter)
+	tm.Type("DEFAULT" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile DEFAULT already exists")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("DEFAULT")) + "newprof" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("DEFAULT")) + "newprof" + termemu.KeyEnter)
 	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -350,11 +351,11 @@ auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 `)
 	tm.WaitFor(profilePickerEnterHostLabel)
-	screen := tm.Snapshot()
+	screen := tm.Snapshot().Text()
 	assert.Contains(t, screen, "workspace-prof")
 	assert.Contains(t, screen, "account-prof")
 	assert.NotContains(t, screen, "scoped-prof")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -491,7 +492,7 @@ func TestLoginDeviceCodeCompletesInTerminal(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	require.NoError(t, runDeviceCodeLogin(ctx, "--host", server.URL))
 
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", server.URL, "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
 	_, err := tm.Result()
@@ -526,7 +527,7 @@ func TestLoginDeviceCodeCompletionInTerminalSkipsWorkspacePicker(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	require.NoError(t, runDeviceCodeLogin(ctx, "--host", host, "--profile", "account"))
 
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", host, "--profile", "account", "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
 	tm.WaitFor("set workspace_id in your profile")

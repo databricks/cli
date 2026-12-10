@@ -10,31 +10,32 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func runInitInTerminal(t *testing.T, args []string, flags map[string]string) *termtest.Term[struct{}] {
+func runInitInTerminal(t *testing.T, args []string, flags map[string]string) *cmdiotest.Program[struct{}] {
 	cmd := newInitCommand()
 	for name, value := range flags {
 		require.NoError(t, cmd.Flags().Set(name, value))
 	}
-	return termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	return cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		cmd.SetContext(ctx)
 		return struct{}{}, cmd.RunE(cmd, args)
 	})
 }
 
-func pickTemplate(tm *termtest.Term[struct{}], filter, item string) {
+func pickTemplate(tm *cmdiotest.Program[struct{}], filter, item string) {
 	tm.WaitFor("Template to use")
 	tm.Type(filter)
 	tm.WaitFor(item)
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 }
 
 // An empty argument (e.g. an unset variable in `bundle init "$TEMPLATE"`) gets

@@ -16,7 +16,8 @@ import (
 	authcmd "github.com/databricks/cli/cmd/auth"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -136,11 +137,11 @@ func TestPromptForWorkspaceSelection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args, requests := newWorkspaceListServer(t, http.StatusOK, tc.workspaces)
-			tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 			})
 			tm.WaitFor(workspacePickerLabel)
-			tm.Type(tc.input + termtest.KeyEnter)
+			tm.Type(tc.input + termemu.KeyEnter)
 			id, err := tm.Result()
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, id)
@@ -157,7 +158,7 @@ func TestPromptForWorkspaceSelectionNoResults(t *testing.T) {
 		{WorkspaceId: 222, WorkspaceName: "Beta"},
 		{WorkspaceId: 333},
 	})
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 	})
 	tm.WaitFor(workspacePickerLabel)
@@ -165,12 +166,12 @@ func TestPromptForWorkspaceSelectionNoResults(t *testing.T) {
 
 	tm.Type("999999")
 	tm.WaitFor("No results")
-	tm.Type(termtest.KeyEnter)
-	tm.Type(strings.Repeat(termtest.KeyBackspace, 6))
+	tm.Type(termemu.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, 6))
 	require.Eventually(t, func() bool {
-		return strings.Contains(tm.Snapshot(), workspaceSkipLabel) && !strings.Contains(tm.Snapshot(), "No results")
+		return strings.Contains(tm.Snapshot().Text(), workspaceSkipLabel) && !strings.Contains(tm.Snapshot().Text(), "No results")
 	}, 5*time.Second, 5*time.Millisecond)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
 	id, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "222", id)
@@ -221,11 +222,11 @@ func TestPromptForWorkspaceSelectionListError(t *testing.T) {
 	for _, input := range []string{" 123456 ", ""} {
 		t.Run(input, func(t *testing.T) {
 			args, requests := newWorkspaceListServer(t, http.StatusForbidden, nil)
-			tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 			})
 			tm.WaitFor(workspaceIDPrompt)
-			tm.Type(input + termtest.KeyEnter)
+			tm.Type(input + termemu.KeyEnter)
 			id, err := tm.Result()
 			require.NoError(t, err)
 			assert.Equal(t, strings.TrimSpace(input), id)
@@ -239,13 +240,13 @@ func TestPromptForWorkspaceSelectionGivesUpQuicklyOnUnavailable(t *testing.T) {
 	t.Cleanup(authcmd.SetWorkspaceListTimeoutSeconds(1))
 	args, requests := newWorkspaceListServer(t, http.StatusServiceUnavailable, nil)
 	start := time.Now()
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 	})
 	tm.WaitFor(workspaceIDPrompt)
 	// The SDK's default retry budget is 5 minutes; the lookup must fall back well before that.
 	assert.Less(t, time.Since(start), 30*time.Second)
-	tm.Type("123456" + termtest.KeyEnter)
+	tm.Type("123456" + termemu.KeyEnter)
 	id, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "123456", id)

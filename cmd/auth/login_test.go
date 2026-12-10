@@ -22,10 +22,11 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/spf13/cobra"
@@ -1940,7 +1941,7 @@ func TestLoginProfileNamePromptSuggestsNameFromHost(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tm := startLogin(t, "", "--host", tt.host)
 			tm.WaitFor("Databricks profile name " + tt.want)
-			tm.Type(termtest.KeyCtrlC)
+			tm.Type(termemu.KeyCtrlC)
 			_, err := tm.Result()
 			assert.EqualError(t, err, "^C")
 		})
@@ -1948,63 +1949,63 @@ func TestLoginProfileNamePromptSuggestsNameFromHost(t *testing.T) {
 }
 
 func TestPromptForProfileRejectsTakenName(t *testing.T) {
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"DEFAULT", "taken"})
 	})
 	screen := tm.WaitFor("Databricks profile name")
 	assert.NotContains(t, screen, "[DEFAULT]")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> profile name is required")
-	tm.Type("taken" + termtest.KeyEnter)
+	tm.Type("taken" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile taken already exists. Choose a different name, or rerun with --profile taken to use it")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("taken")) + "__settings__" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("taken")) + "__settings__" + termemu.KeyEnter)
 	tm.WaitForScreen(`>> profile name "__settings__" is reserved for internal use`)
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("__settings__")) + "take#device-code" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("__settings__")) + "take#device-code" + termemu.KeyEnter)
 	tm.WaitForScreen(`>> profile name "take#device-code" must not end with #device-code, which marks pending device code logins`)
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("#device-code")) + "#access-token-0" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("#device-code")) + "#access-token-0" + termemu.KeyEnter)
 	tm.WaitForScreen(`>> profile name "take#access-token-0" must not contain #access-token-, which marks the parts of large access tokens`)
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("#access-token-0")) + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("#access-token-0")) + termemu.KeyEnter)
 	name, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "take", name)
 }
 
 func TestPromptForProfileSuggestsFreeDefault(t *testing.T) {
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"taken"})
 	})
 	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	name, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "DEFAULT", name)
 }
 
 func TestPromptForProfileTrimsPastedName(t *testing.T) {
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", []string{"DEFAULT", "taken"})
 	})
 	tm.WaitFor("Databricks profile name")
 	// A bracketed paste arrives as a single input event, so the trailing
 	// newline lands in the buffer instead of submitting the prompt.
-	tm.Type("\x1b[200~taken\n\x1b[201~" + termtest.KeyEnter)
+	tm.Type("\x1b[200~taken\n\x1b[201~" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile taken already exists")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("taken\n")) + "   " + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("taken\n")) + "   " + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile name is required")
-	tm.Type(" new " + termtest.KeyEnter)
+	tm.Type(" new " + termemu.KeyEnter)
 	name, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "new", name)
 }
 
 func TestPromptForProfileRejectsMultilinePaste(t *testing.T) {
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return promptForProfile(ctx, "DEFAULT", nil)
 	})
 	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type("\x1b[200~foo\nbar\x1b[201~" + termtest.KeyEnter)
+	tm.Type("\x1b[200~foo\nbar\x1b[201~" + termemu.KeyEnter)
 	tm.WaitForScreen(`>> profile name "foo\nbar" must not contain line breaks`)
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("foo\nbar")) + "[foo]" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("foo\nbar")) + "[foo]" + termemu.KeyEnter)
 	name, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "[foo]", name)
@@ -2019,12 +2020,12 @@ func TestLoginCreateNewProfileRejectsTakenName(t *testing.T) {
 host = https://default.cloud.databricks.test
 `)
 	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
 	screen := tm.WaitFor("Databricks profile name")
 	assert.NotContains(t, screen, "[DEFAULT]")
-	tm.Type("DEFAULT" + termtest.KeyEnter)
+	tm.Type("DEFAULT" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile DEFAULT already exists")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
