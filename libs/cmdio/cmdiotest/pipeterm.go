@@ -220,9 +220,9 @@ func StartOnPipetermWith[T any](t *testing.T, opts Options, fn func(ctx context.
 		// command that has finished with its prompts expects. Cancellation is only for
 		// a command that does not return on its input.
 		_ = pt.CloseInput()
-		if !waitReturned(t, pt, closeTimeout) {
+		if !waitDone(t, pt, closeTimeout) {
 			cancel()
-			if !waitReturned(t, pt, closeTimeout) {
+			if !waitDone(t, pt, closeTimeout) {
 				t.Errorf("command did not return within %s of its input closing and its context being canceled; raw output:\n%s", 2*closeTimeout, pt.Raw())
 			}
 		}
@@ -243,10 +243,10 @@ func captureLeftover(pt *pipeterm.Session, resp *responder) ([]byte, error) {
 	return io.ReadAll(pt.Stdin())
 }
 
-// waitReturned reports whether the program returns within d. The bound is taken
+// waitDone reports whether the program returns within d. The bound is taken
 // from the test's values, not its cancellation, since the test's context is done
 // when cleanup runs.
-func waitReturned(t *testing.T, pt *pipeterm.Session, d time.Duration) bool {
+func waitDone(t *testing.T, pt *pipeterm.Session, d time.Duration) bool {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(t.Context()), d)
 	defer stop()
 	_, err := pt.Wait(ctx)
