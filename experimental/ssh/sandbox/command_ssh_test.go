@@ -309,7 +309,7 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		{
 			name:           "legacy identity",
 			identityPrefix: "sandbox-",
-			wantError:      "Your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile.",
+			wantError:      "your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile",
 		},
 		{
 			name:             "changed workspace",
