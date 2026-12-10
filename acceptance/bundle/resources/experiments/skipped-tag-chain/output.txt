@@ -2,6 +2,7 @@
 === Deploy two experiments and a job that reads e2's tag
 
 >>> [CLI] bundle deploy
+Bundle "skipped-tag-chain" path: /Workspace/Users/[USERNAME]/.bundle/skipped-tag-chain/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-chain/default/files...
 Created experiments.e1
 Created experiments.e2

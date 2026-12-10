@@ -2,6 +2,7 @@
 === Deploy an experiment and a model named after its tag
 
 >>> [CLI] bundle deploy
+Bundle "updated-tag-reference" path: /Workspace/Users/[USERNAME]/.bundle/updated-tag-reference/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/updated-tag-reference/default/files...
 Created experiments.e
 Created models.m

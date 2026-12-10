@@ -2,6 +2,7 @@
 === Deploy two models without tags
 
 >>> [CLI] bundle deploy
+Bundle "skipped-model-tag-reference" path: /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default/files...
 Created models.m1
 Created models.m2

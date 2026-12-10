@@ -2,6 +2,7 @@
 === Deploy an experiment with two tags and a job that reads the second
 
 >>> [CLI] bundle deploy
+Bundle "skipped-tag-remote-only" path: /Workspace/Users/[USERNAME]/.bundle/skipped-tag-remote-only/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-remote-only/default/files...
 Created experiments.e
 Created jobs.reader
