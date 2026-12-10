@@ -101,7 +101,8 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		return coded.code, coded.retryable
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
-		// The statuses transientModelRequest repeats, plus 429, which the SDK repeats.
+		// Worth running the command again: a 429, a 408 and a 5xx other than 501,
+		// which the server sends where it doesn't implement the API.
 		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout ||
 			(apiErr.StatusCode >= http.StatusInternalServerError && apiErr.StatusCode != http.StatusNotImplemented)
 		// A 403 keeps the server's code: for these commands it's usually a missing
