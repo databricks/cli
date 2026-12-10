@@ -44,16 +44,39 @@ func TestDeploymentIDFromName(t *testing.T) {
 }
 
 func TestCleanPath(t *testing.T) {
-	for in, want := range map[string]string{
-		"":              "",
-		"/":             "/",
-		"//":            "/",
-		"/a/b":          "/a/b",
-		"/a//b":         "/a/b",
-		"/a/b/":         "/a/b",
-		"//a///b//c///": "/a/b/c",
+	for _, tt := range []struct {
+		in   string
+		want string
+	}{
+		{
+			in: "",
+		},
+		{
+			in:   "/",
+			want: "/",
+		},
+		{
+			in:   "//",
+			want: "/",
+		},
+		{
+			in:   "/a/b",
+			want: "/a/b",
+		},
+		{
+			in:   "/a//b",
+			want: "/a/b",
+		},
+		{
+			in:   "/a/b/",
+			want: "/a/b",
+		},
+		{
+			in:   "//a///b//c///",
+			want: "/a/b/c",
+		},
 	} {
-		assert.Equal(t, want, CleanPath(in), "input %q", in)
+		assert.Equal(t, tt.want, CleanPath(tt.in), "input %q", tt.in)
 	}
 }
 
@@ -75,13 +98,14 @@ func TestDeploymentCleansWorkspacePaths(t *testing.T) {
 	assert.Nil(t, Metadata{}.Deployment().WorkspaceInfo)
 }
 
-func TestStaleFieldsComparesCleanedPaths(t *testing.T) {
+func TestStaleFieldsComparesCleanedConfigToStored(t *testing.T) {
 	m := Metadata{DisplayName: "n", Workspace: &bundledeployments.WorkspaceInfo{RootPath: "/a//b/", FilePath: "/a/b//files"}}
 	stored := &bundledeployments.Deployment{DisplayName: "n", WorkspaceInfo: &bundledeployments.WorkspaceInfo{RootPath: "/a/b", FilePath: "/a/b/files"}}
 	assert.Empty(t, m.StaleFields(stored))
 
-	rawStored := &bundledeployments.Deployment{DisplayName: "n", WorkspaceInfo: &bundledeployments.WorkspaceInfo{RootPath: "/a//b/", FilePath: "/a/b/files"}}
-	assert.Empty(t, m.StaleFields(rawStored))
+	// An unclean stored record is fixed by an update.
+	stored.WorkspaceInfo.RootPath = "/a//b/"
+	assert.Equal(t, "workspace_info", m.StaleFields(stored))
 
 	stored.WorkspaceInfo.RootPath = "/a/c"
 	assert.Equal(t, "workspace_info", m.StaleFields(stored))

@@ -85,7 +85,7 @@ func (m Metadata) StaleFields(current *bundledeployments.Deployment) string {
 	if want.DeploymentMode != current.DeploymentMode {
 		stale = append(stale, "deployment_mode")
 	}
-	if !structdiff.IsEqual(want.WorkspaceInfo, cleanWorkspaceInfo(current.WorkspaceInfo)) {
+	if !structdiff.IsEqual(want.WorkspaceInfo, current.WorkspaceInfo) {
 		stale = append(stale, "workspace_info")
 	}
 	return strings.Join(stale, ",")
