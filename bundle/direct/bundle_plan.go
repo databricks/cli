@@ -422,11 +422,19 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 			if missing {
-				// The state was recorded without the internal ID (by a CLI from before it was, or by
-				// bind): applying only records it, from the remote state.
+				// The state was written without the internal ID (by an older CLI, on deploy or bind):
+				// applying only records it, from the remote state.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
+		}
+		if resourceKey == b.bindResourceKey {
+			// The resource being bound: applying records the config as its state at the bound ID,
+			// which the state the plan is applied to does not have yet. The changes a deploy would
+			// make are planned afterwards, against the state the bind leaves.
+			action = deployplan.Update
+			entry.StateOnly = true
+			entry.ID = dbentry.ID
 		}
 
 		// Note, this unconditionally stores remoteState. However, it may updated post-deploy, so whether
@@ -1472,9 +1480,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// ${resources.X.name} resolve during an in-place update instead of delaying,
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
-	// update_id, whose remote state predates its parent's rename).
+	// update_id, whose remote state predates its parent's rename). The resource being
+	// bound is not one: bind sets that action on it after planning it as usual, and its
+	// dependents, which the bind plan drops, are planned as for that usual action.
 	canReadRemoteCache := targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly) ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && targetResourceKey != b.bindResourceKey) ||
 		(targetAction.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
 
 	if configValidErr != nil && remoteValidErr == nil {

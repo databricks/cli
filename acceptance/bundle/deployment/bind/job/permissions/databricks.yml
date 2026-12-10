@@ -1,0 +1,23 @@
+bundle:
+  name: bind-job-permissions
+
+# Top-level permissions give every job a permissions node.
+permissions:
+  - level: CAN_MANAGE
+    user_name: ${workspace.current_user.userName}
+  - level: CAN_VIEW
+    user_name: viewer@example.test
+
+resources:
+  jobs:
+    foo:
+      name: bound job
+      # The permissions node of the bound job reaches foo_reader, which reads the bound job's ID.
+      permissions:
+        - level: CAN_MANAGE
+          user_name: ${workspace.current_user.userName}
+        - level: CAN_VIEW
+          user_name: ${resources.jobs.foo_reader.permissions[1].user_name}
+    foo_reader:
+      name: reads the bound job
+      description: "after ${resources.jobs.foo.id}"
