@@ -94,7 +94,7 @@ func TestSnapshotShowsTextWithoutNewline(t *testing.T) {
 		<-release
 		return "", nil
 	})
-	tm.WaitForRaw("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	assert.Equal(t, "Workspace name", tm.Snapshot().Text())
 }
 

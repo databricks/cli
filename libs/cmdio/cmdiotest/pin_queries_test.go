@@ -7,12 +7,13 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 )
 
 // slowTerminal answers every query, but only after the program has had
 // time to quit, the way a terminal over a slow link does.
-var slowTerminal = &termtest.Responder{Delay: 300 * time.Millisecond}
+var slowTerminal = &cmdiotest.Responder{Delay: 300 * time.Millisecond}
 
 func skipLeftoverOnWindows(t *testing.T) {
 	t.Helper()
@@ -29,19 +30,19 @@ func skipLeftoverOnWindows(t *testing.T) {
 func TestQueriesPin_PromptQuitBeforeReplies(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := termtest.RunWith(t, termtest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
 		return cmdio.RunPrompt(ctx, cmdio.PromptOptions{Label: "Value"})
 	})
-	tm.WaitFor("Value")
+	tm.WaitForScreen("Value")
 	typeKeys(tm, "ab")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "01-result")
-	tm.GoldenQueries("02-queries")
+	goldenQueries(t, tm, "02-queries")
 	leftover, err := tm.Leftover()
 	if err != nil {
 		t.Fatal(err)
 	}
-	termtest.GoldenText(t, "03-leftover", quoted(leftover))
+	goldenText(t, "03-leftover", quoted(leftover))
 }
 
 // TestQueriesPin_PromptQuitBeforeRepliesTTY is TestQueriesPin_PromptQuitBeforeReplies
@@ -51,19 +52,19 @@ func TestQueriesPin_PromptQuitBeforeReplies(t *testing.T) {
 func TestQueriesPin_PromptQuitBeforeRepliesTTY(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := termtest.RunWith(t, termtest.Options{Responder: slowTerminal, CaptureLeftover: true, StdinTTY: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true, StdinTTY: true}, func(ctx context.Context) (string, error) {
 		return cmdio.RunPrompt(ctx, cmdio.PromptOptions{Label: "Value"})
 	})
-	tm.WaitFor("Value")
+	tm.WaitForScreen("Value")
 	typeKeys(tm, "ab")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "01-result")
-	tm.GoldenQueries("02-queries")
+	goldenQueries(t, tm, "02-queries")
 	leftover, err := tm.Leftover()
 	if err != nil {
 		t.Fatal(err)
 	}
-	termtest.GoldenText(t, "03-leftover", quoted(leftover))
+	goldenText(t, "03-leftover", quoted(leftover))
 }
 
 // TestQueriesPin_SelectQuitBeforeReplies is the select counterpart of
@@ -71,18 +72,18 @@ func TestQueriesPin_PromptQuitBeforeRepliesTTY(t *testing.T) {
 func TestQueriesPin_SelectQuitBeforeReplies(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := termtest.RunWith(t, termtest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
 		return cmdio.SelectOrdered(ctx, pinItems(), "Pick one")
 	})
-	tm.WaitFor("gamma")
-	tm.Type(termtest.KeyEnter)
+	tm.WaitForScreen("gamma")
+	tm.Type(termemu.KeyEnter)
 	_, _ = tm.Result()
-	tm.GoldenQueries("01-queries")
+	goldenQueries(t, tm, "01-queries")
 	leftover, err := tm.Leftover()
 	if err != nil {
 		t.Fatal(err)
 	}
-	termtest.GoldenText(t, "02-leftover", quoted(leftover))
+	goldenText(t, "02-leftover", quoted(leftover))
 }
 
 // TestQueriesPin_PromptTerminalAnswersAtOnce pins the queries and leftover
@@ -91,24 +92,24 @@ func TestQueriesPin_SelectQuitBeforeReplies(t *testing.T) {
 func TestQueriesPin_PromptTerminalAnswersAtOnce(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := termtest.RunWith(t, termtest.Options{Responder: &termtest.Responder{}, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: &cmdiotest.Responder{}, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
 		return cmdio.RunPrompt(ctx, cmdio.PromptOptions{Label: "Value"})
 	})
-	tm.WaitFor("Value")
+	tm.WaitForScreen("Value")
 	// Replies are written on a poll, so without this they could land between
 	// the typed keys. The golden is the same either way, but the wait keeps
 	// the reply and the key from racing.
 	tm.WaitForReplies()
 	typeKeys(tm, "ab")
 	tm.Golden("01-typed")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
-	tm.GoldenQueries("03-queries")
+	goldenQueries(t, tm, "03-queries")
 	leftover, err := tm.Leftover()
 	if err != nil {
 		t.Fatal(err)
 	}
-	termtest.GoldenText(t, "04-leftover", quoted(leftover))
+	goldenText(t, "04-leftover", quoted(leftover))
 }
 
 // TestQueriesPin_PromptUnsolicitedBackgroundReply pins what a prompt does
@@ -118,8 +119,8 @@ func TestQueriesPin_PromptTerminalAnswersAtOnce(t *testing.T) {
 func TestQueriesPin_PromptUnsolicitedBackgroundReply(t *testing.T) {
 	t.Parallel()
 	tm := newPinPrompt(t)
-	typeKeys(tm, "ab", termtest.DefaultReply("OSC 11"))
+	typeKeys(tm, "ab", "\x1b]11;rgb:0000/0000/0000\x1b\\")
 	tm.Golden("01-after-reply")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	pinPromptResult(t, tm, "02-result")
 }
