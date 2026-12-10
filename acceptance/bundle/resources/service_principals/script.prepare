@@ -3,3 +3,7 @@
 sp_fields() {
     jq '{displayName, active, entitlements} | with_entries(select(.value != null))'
 }
+
+folder_acls() {
+    print_requests.py //permissions/directories | jq -c '.body.access_control_list'
+}

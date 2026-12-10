@@ -3,10 +3,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-folder_acls() {
-    print_requests.py //permissions/directories | jq -c '.body.access_control_list'
-}
-
 title "Deploy a principal with folder access"
 trace $CLI bundle deploy
 SP_ID=$(read_id.py sp1)

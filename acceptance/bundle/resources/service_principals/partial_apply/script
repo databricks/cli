@@ -4,11 +4,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-folder_acls() {
-    jq -c 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .body.access_control_list' "$OUT_REQUESTS"
-    rm -f "$OUT_REQUESTS"
-}
-
 title "A selected resource leaves an undeployed principal out of the folder ACL"
 $CLI bundle deploy --select cluster_policies.selected > LOG.select 2>&1
 cat LOG.select | contains.py "Created cluster_policies.selected" >/dev/null

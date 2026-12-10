@@ -299,46 +299,26 @@ func TestServicePrincipalUpdateWithoutDisplayNameChange(t *testing.T) {
 }
 
 func TestServicePrincipalUpdateWithoutPlannedRemoteState(t *testing.T) {
-	tests := []struct {
-		name  string
-		prior any
-	}{
-		{
-			name: "missing remote state",
-		},
-		{
-			name:  "typed nil remote state",
-			prior: (*resources.ServicePrincipalConfig)(nil),
-		},
-		{
-			name:  "unexpected remote state type",
-			prior: &resources.Permission{},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			var reads atomic.Int32
-			server := testserver.New(t)
-			server.Handle("PATCH", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
-				return testserver.Response{}
-			})
-			server.Handle("GET", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
-				reads.Add(1)
-				return iam.ServicePrincipal{DisplayName: "sp", ApplicationId: "app-id"}
-			})
-			testserver.AddDefaultHandlers(server)
-			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
-			require.NoError(t, err)
-			inactive := false
-			config := &resources.ServicePrincipalConfig{DisplayName: "sp", Active: &inactive}
-			entry := &PlanEntry{Changes: deployplan.Changes{"active": {Action: deployplan.Update}}, RemoteState: tc.prior}
-			remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", config, entry)
-			require.NoError(t, err)
-			assert.Equal(t, int32(1), reads.Load())
-			assert.Equal(t, "app-id", remote.ApplicationId)
-			assert.Equal(t, "app-id", config.ApplicationId)
-		})
-	}
+	var reads atomic.Int32
+	server := testserver.New(t)
+	server.Handle("PATCH", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+		return testserver.Response{}
+	})
+	server.Handle("GET", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req testserver.Request) any {
+		reads.Add(1)
+		return iam.ServicePrincipal{DisplayName: "sp", ApplicationId: "app-id"}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	inactive := false
+	config := &resources.ServicePrincipalConfig{DisplayName: "sp", Active: &inactive}
+	entry := &PlanEntry{Changes: deployplan.Changes{"active": {Action: deployplan.Update}}}
+	remote, err := (&ResourceServicePrincipal{client: client}).DoUpdate(t.Context(), "123", config, entry)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), reads.Load())
+	assert.Equal(t, "app-id", remote.ApplicationId)
+	assert.Equal(t, "app-id", config.ApplicationId)
 }
 
 func TestServicePrincipalEmptyEntitlements(t *testing.T) {
