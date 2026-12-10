@@ -197,14 +197,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, err
 	}
 
-	// The --profile flag gets the same check in PreRunE. Without it, the token
-	// of a profile for another host would be returned for --host.
-	if profileFromEnv && existingProfile != nil && existingProfile.Host != "" && args.authArguments.Host != "" {
-		profileHost := (&config.Config{Host: existingProfile.Host}).CanonicalHostName()
-		flagHost := (&config.Config{Host: args.authArguments.Host}).CanonicalHostName()
-		if profileHost != flagHost {
-			return nil, fmt.Errorf("DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with --host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
-				args.profileName, existingProfile.Host, args.authArguments.Host)
+	if profileFromEnv {
+		if err := envProfileTargetConflict(args.profileName, existingProfile, args.authArguments); err != nil {
+			return nil, err
 		}
 	}
 
@@ -352,6 +347,38 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, fmt.Errorf("%w. %s", err, helpMsg)
 	}
 	return t, nil
+}
+
+// envProfileTargetConflict reports an error when the profile named by
+// DATABRICKS_CONFIG_PROFILE is for another host or account than the one the
+// command names. Without it, the env profile's token would be returned for a
+// target it was not minted for. The --profile flag gets a stricter host check
+// in PreRunE (validateProfileHostConflict).
+func envProfileTargetConflict(profileName string, p *profile.Profile, authArgs *auth.AuthArguments) error {
+	if authArgs.Host != "" && profileHostConflicts(p, authArgs.Host) {
+		return fmt.Errorf("DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			profileName, p.Host, authArgs.Host)
+	}
+	if p != nil && p.AccountID != "" && authArgs.AccountID != "" && p.AccountID != authArgs.AccountID {
+		return fmt.Errorf("DATABRICKS_CONFIG_PROFILE %q has account_id %q, which conflicts with --account-id %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			profileName, p.AccountID, authArgs.AccountID)
+	}
+	return nil
+}
+
+// profileHostConflicts reports whether p is a profile for a host other than
+// host. Hosts compare as the profile matchers compare them
+// (profile.CanonicalHost), and surrounding spaces (login trims them) and letter
+// case (host names are case-insensitive) are ignored. The --profile check is
+// stricter because login shares it and must not save another spelling of the
+// profile's host; auth token saves nothing, so an equivalent spelling is not a
+// conflict. A missing profile or one without a host does not conflict.
+func profileHostConflicts(p *profile.Profile, host string) bool {
+	if p == nil || p.Host == "" {
+		return false
+	}
+	profileHost := profile.CanonicalHost(strings.TrimSpace(p.Host))
+	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked

@@ -1,1 +1,1 @@
-* `databricks auth token --host` now reports an error when `DATABRICKS_CONFIG_PROFILE` names a profile for a different host, as it does for `--profile`, instead of returning that profile's token. ([#8640](https://github.com/databricks/cli/pull/8640))
+* `databricks auth token --host` and `--account-id` now report an error when `DATABRICKS_CONFIG_PROFILE` names a profile for a different host or account, instead of returning that profile's token. ([#8640](https://github.com/databricks/cli/pull/8640))
