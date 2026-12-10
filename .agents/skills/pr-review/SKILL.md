@@ -60,9 +60,10 @@ change calls, or the change can delete one that main now calls, and neither
 shows as a conflict. So when main has commits since `$BASE`, check the merged
 tree, whatever files those commits touch. Grep each symbol the PR deletes or
 renames, and each existing symbol it newly calls, on the base:
-`git grep <symbol> origin/<baseRefName>`. A match for a deleted symbol, or
-none for a called one, is a break. Name the new caller or the removed symbol
-in the review body, so the author knows what to fix on rebase. To test the
+`git grep <symbol> origin/<baseRefName>`. A caller of a deleted symbol in a
+file the PR leaves alone, or no definition for a called one, is a break.
+Name that caller or the removed symbol in the review body, so the author
+knows what to fix on rebase. To test the
 merged result, check out `TARGET` detached in a throwaway worktree
 (`git worktree add --detach <dir> "$TARGET"`), run
 `git merge --no-commit --no-ff origin/<baseRefName>` there, then run
