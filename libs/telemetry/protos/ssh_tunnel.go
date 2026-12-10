@@ -225,4 +225,8 @@ type SshTunnelEvent struct {
 	// IDE_SSH_EXTENSION_INSTALL_FAILED, so omitempty: an absent value means "not an install
 	// failure". Every such event sets a value, falling back to OTHER.
 	SshExtensionInstallFailure SshTunnelExtensionInstallFailure `json:"ssh_extension_install_failure,omitempty"`
+
+	// The local ssh client on PATH, probed when the event is logged. Omitted when nothing
+	// could be learned about it.
+	LocalSshClient *SshLocalClient `json:"local_ssh_client,omitempty"`
 }

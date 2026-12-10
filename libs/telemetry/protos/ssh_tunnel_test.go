@@ -48,12 +48,32 @@ func TestSshTunnelTeardownEventEncodesFalseExplicitly(t *testing.T) {
 	}
 }
 
+// Whatever the local ssh client probe could not observe is left out of the payload, so an
+// unavailable value never arrives as an empty string that looks like a reported one.
+func TestSshLocalClientOmitsUnavailableData(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.NotContains(t, got, "local_ssh_client")
+
+	b, err = json.Marshal(SshSetupEvent{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(b))
+
+	b, err = json.Marshal(SshLocalClient{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(b))
+}
+
 // Guards fields added later: a bool that can legitimately be false must not
 // carry omitempty, or its false case arrives as NULL and cannot be counted.
 func TestSshTunnelEventBoolFieldsOmitOmitempty(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[SshTunnelEvent](),
 		reflect.TypeFor[SshTunnelTeardownEvent](),
+		reflect.TypeFor[SshSetupEvent](),
+		reflect.TypeFor[SshLocalClient](),
 	} {
 		for field := range typ.Fields() {
 			if field.Type.Kind() != reflect.Bool {

@@ -20,6 +20,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
@@ -776,6 +777,20 @@ func TestBuildSshTunnelEvent(t *testing.T) {
 			assert.Equal(t, &tt.want, got)
 		})
 	}
+}
+
+func TestBuildSshTunnelEventReportsLocalSSHClient(t *testing.T) {
+	outcome := connectOutcome{localClient: openssh.Client{Version: "9.6p1", Kex: []string{openssh.KexSNTRUP761X25519}}}
+	got := buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, outcome)
+	assert.Equal(t, &protos.SshLocalClient{
+		OpensshVersion:           "9.6p1",
+		KexMlkem768x25519Sha256:  protos.SshKexSupportUnsupported,
+		KexSntrup761x25519Sha512: protos.SshKexSupportSupported,
+	}, got.LocalSshClient)
+
+	// A probe that observed nothing sends no local_ssh_client at all.
+	got = buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, connectOutcome{})
+	assert.Nil(t, got.LocalSshClient)
 }
 
 func TestConnectOutcomeCategory(t *testing.T) {

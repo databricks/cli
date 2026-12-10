@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/tailwriter"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
@@ -408,6 +409,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// most worth measuring. Each failing step sets outcome.errorCategory; the returned error is
 	// picked up here via the named return.
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
+	collectLocalSSHClient := startLocalSSHClientProbe(ctx)
 	defer func() {
 		outcome.err = retErr
 		// A canceled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
@@ -416,6 +418,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		// after `defer cancel()` and so runs before it (LIFO), which means ctx is canceled
 		// here only by the signal handler or the caller, never by Run's own cleanup.
 		outcome.ctxErr = ctx.Err()
+		outcome.localClient = collectLocalSSHClient()
 		logSshTunnelEvent(ctx, opts, outcome)
 	}()
 
@@ -1803,6 +1806,18 @@ type connectOutcome struct {
 	// trace of the cancellation. Only a cancellation counts as the user giving up: a deadline
 	// would be a timeout, so category() matches the cause rather than testing for non-nil.
 	ctxErr error
+	// localClient is what the local ssh client on PATH reported about itself.
+	localClient openssh.Client
+}
+
+// startLocalSSHClientProbe probes the local ssh client in the background and returns a function
+// that collects the result. Starting early means the probe has usually finished by the time the
+// command ends; collecting waits for the rest only briefly, so a hanging ssh does not hold up a
+// connect that fails at once, and the telemetry leaves out what the probe had not read. The
+// probe runs under ctx, so a Ctrl-C stops it too. It is a package-level var so tests can stub
+// the probe.
+var startLocalSSHClientProbe = func(ctx context.Context) func() openssh.Client {
+	return openssh.Start(ctx).Collect
 }
 
 // ideCommandErrorCategory tells a broken IDE command override apart from a command missing on
@@ -1931,5 +1946,6 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		KeepDetachedRequested:      opts.KeepDetachedProcesses,
 		ErrorCategory:              category,
 		SshExtensionInstallFailure: installFailure,
+		LocalSshClient:             outcome.localClient.Telemetry(),
 	}
 }
