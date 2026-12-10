@@ -63,6 +63,21 @@ func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) erro
 	return nil
 }
 
+// GetSSHKeyPairFromSecrets returns the key pair the scope holds under the two names. Unlike
+// CheckAndGenerateSSHKeyPairFromSecrets it never writes to the scope: a missing key is an
+// error that wraps databricks.ErrResourceDoesNotExist.
+func GetSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
+	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
+	}
+	publicKeyBytes, err := GetSecret(ctx, client, secretScopeName, publicKeyName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get public key from secrets scope: %w", err)
+	}
+	return privateKeyBytes, publicKeyBytes, nil
+}
+
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
 	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
 	// Only a key the workspace reports missing is generated: on any other failure, such as a

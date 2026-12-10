@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,14 +29,10 @@ func sshTunnelRemoteUser() string {
 	return ""
 }
 
-// sshClientPublicKeySecretKey is the secret the CLI stores its authorized public key
-// under (mirrors clientPublicKeyName in libs/ssh); sshd authorizes it below.
-const sshClientPublicKeySecretKey = "client-public-key"
-
-// sshServerPublicKeySecretKey is the secret the tunnel server publishes its host key
-// under (mirrors serverPublicKeyName in libs/ssh); the client reads it to pin
-// the host key before connecting.
-const sshServerPublicKeySecretKey = "server-public-key"
+// sshClientPublicKeySecretPrefix starts the name of every secret the CLI stores an authorized
+// public key under: the session's key follows it (see keys.SessionSecretNames), and scopes of
+// CLI versions before the per-user scope use it as the whole name. sshd authorizes them below.
+const sshClientPublicKeySecretPrefix = "client-public-key"
 
 var sshTunnelUpgrader = websocket.Upgrader{}
 
@@ -56,22 +53,27 @@ func findSSHD() string {
 	return ""
 }
 
-// sshClientAuthorizedKey returns the public key the CLI uploaded via secrets/put, or nil.
-// Scans all scopes since the scope name embeds the session and current user.
-func (s *FakeWorkspace) sshClientAuthorizedKey() []byte {
+// sshClientAuthorizedKeys returns the public keys the CLI uploaded via secrets/put as the
+// lines of an authorized_keys file, or nil if there are none. The /ssh route does not say
+// which session it is for, so the one sshd behind it authorizes the client key of every
+// session, in every scope.
+func (s *FakeWorkspace) sshClientAuthorizedKeys() []byte {
 	defer s.LockUnlock()()
+	var authorizedKeys []byte
 	for _, scope := range s.Secrets {
-		if v, ok := scope[sshClientPublicKeySecretKey]; ok {
-			return []byte(v)
+		for name, value := range scope {
+			if strings.HasPrefix(name, sshClientPublicKeySecretPrefix) {
+				authorizedKeys = append(authorizedKeys, strings.TrimSuffix(value, "\n")+"\n"...)
+			}
 		}
 	}
-	return nil
+	return authorizedKeys
 }
 
 // sshTunnelHostKey returns the host key in PEM form that every sshd of this workspace
 // serves, generating it on first use. The real tunnel server generates its host key once,
-// stores it in the session's secret scope and reuses it for every sshd it launches, so one
-// key per workspace is what a client sees across connections.
+// stores it in the user's keys scope and reuses it for every sshd it launches. This fake has
+// one sshd for all sessions, so one key per workspace is what a client sees across connections.
 func (s *FakeWorkspace) sshTunnelHostKey() ([]byte, error) {
 	defer s.LockUnlock()()
 	return s.ensureSSHTunnelHostKey()
@@ -121,9 +123,9 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 	// The ws dial carries the CLI's bearer token, so this token-scoped workspace is the
 	// one that stored the uploaded public key.
 	ws := s.getWorkspaceForToken(getToken(r))
-	authorizedKey := ws.sshClientAuthorizedKey()
-	if authorizedKey == nil {
-		s.t.Logf("ssh tunnel: client public key secret %q not found", sshClientPublicKeySecretKey)
+	authorizedKeys := ws.sshClientAuthorizedKeys()
+	if authorizedKeys == nil {
+		s.t.Logf("ssh tunnel: no client public key secret %q* found", sshClientPublicKeySecretPrefix)
 		return
 	}
 
@@ -140,7 +142,7 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.RemoveAll(dir)
 
-	configPath, err := writeSSHDFiles(dir, authorizedKey, hostKey)
+	configPath, err := writeSSHDFiles(dir, authorizedKeys, hostKey)
 	if err != nil {
 		s.t.Logf("ssh tunnel: write sshd files: %s", err)
 		return
@@ -215,14 +217,14 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 // writeSSHDFiles writes the host key, authorized_keys, and a minimal sshd_config,
 // returning the config path. StrictModes/UsePAM are off so sshd accepts the temp-dir keys
 // and doesn't try to switch users when run non-root in inetd mode (-i).
-func writeSSHDFiles(dir string, authorizedKey, hostKeyPEM []byte) (string, error) {
+func writeSSHDFiles(dir string, authorizedKeys, hostKeyPEM []byte) (string, error) {
 	hostKeyPath := filepath.Join(dir, "host_key")
 	if err := os.WriteFile(hostKeyPath, hostKeyPEM, 0o600); err != nil {
 		return "", err
 	}
 
 	authKeysPath := filepath.Join(dir, "authorized_keys")
-	if err := os.WriteFile(authKeysPath, authorizedKey, 0o600); err != nil {
+	if err := os.WriteFile(authKeysPath, authorizedKeys, 0o600); err != nil {
 		return "", err
 	}
 

@@ -57,12 +57,9 @@ type ServerOptions struct {
 	Accelerator        string
 	// The directory to store sshd configuration
 	ConfigDir string
-	// The name of the secrets scope to use for client and server keys
+	// The name of the secrets scope to use for client and server keys. The server keeps its
+	// host key there under the names keys.SessionSecretNames gives for SessionID and Serverless.
 	SecretScopeName string
-	// The name of a secret containing the server's private key value
-	ServerPrivateKeyName string
-	// The name of a secret containing the server's public key value
-	ServerPublicKeyName string
 	// The name of a secret containing the client's public key (authorized key)
 	AuthorizedKeySecretName string
 	// The default port to listen on (for /ssh and /metadata requests from the clients)

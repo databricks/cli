@@ -1,0 +1,71 @@
+package keys
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+)
+
+// maxSecretNameLength is the longest secret name the Secrets API accepts.
+// https://docs.databricks.com/api/workspace/secrets/putsecret
+const maxSecretNameLength = 128
+
+const (
+	clientPrivateKeyName = "client-private-key"
+	clientPublicKeyName  = "client-public-key"
+	serverPrivateKeyName = "server-private-key"
+	serverPublicKeyName  = "server-public-key"
+)
+
+// SecretNames are the names of the secrets that hold the keys of one session in a keys scope.
+type SecretNames struct {
+	ClientPrivateKey string
+	ClientPublicKey  string
+	ServerPrivateKey string
+	ServerPublicKey  string
+}
+
+// SessionSecretNames returns the names of the secrets that hold the keys of a session in the
+// user's keys scope. sessionID is the cluster ID for dedicated clusters and the connection name
+// for serverless. The client and the server each derive the names with this function, so both
+// must run the same CLI version, which holds because the client uploads the server's binary.
+func SessionSecretNames(sessionID string, serverless bool) SecretNames {
+	key := sessionKey(sessionID, serverless)
+	return SecretNames{
+		ClientPrivateKey: clientPrivateKeyName + "-" + key,
+		ClientPublicKey:  clientPublicKeyName + "-" + key,
+		ServerPrivateKey: serverPrivateKeyName + "-" + key,
+		ServerPublicKey:  serverPublicKeyName + "-" + key,
+	}
+}
+
+// sessionKey returns the part of a secret name that identifies the session. The "conn-" and
+// "cluster-" prefixes keep a serverless connection apart from a dedicated cluster, because
+// --name accepts strings shaped like cluster IDs.
+//
+// A key the Secrets API would not accept in a name has its other characters replaced and is cut
+// to fit the longest of the four names. It then ends in a hash of the original, so two sessions
+// never get the same key.
+func sessionKey(sessionID string, serverless bool) string {
+	key := "cluster-" + sessionID
+	if serverless {
+		key = "conn-" + sessionID
+	}
+	maxLength := maxSecretNameLength - len(clientPrivateKeyName+"-")
+	safe := strings.Map(secretNameRune, key)
+	if safe == key && len(key) <= maxLength {
+		return key
+	}
+	sum := sha256.Sum256([]byte(key))
+	suffix := "-" + hex.EncodeToString(sum[:4])
+	return safe[:min(len(safe), maxLength-len(suffix))] + suffix
+}
+
+// secretNameRune returns r if a secret name may contain it, and "_" otherwise.
+func secretNameRune(r rune) rune {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		return r
+	}
+	return '_'
+}
