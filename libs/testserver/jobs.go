@@ -754,7 +754,8 @@ const (
 
 // writeSSHTunnelMetadata publishes the metadata.json a real tunnel server would
 // write next to the bootstrap notebook, and the host key it would publish to the
-// user's keys scope. Callers must hold the workspace lock.
+// user's keys scope. It also reads the client key the server would authorize.
+// Callers must hold the workspace lock.
 func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 	for _, t := range request.Tasks {
 		if t.NotebookTask == nil {
@@ -787,6 +788,14 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 		s.files[metadataPath] = FileEntry{
 			Info: workspace.ObjectInfo{ObjectType: "FILE", Path: metadataPath},
 			Data: metadata,
+		}
+		// The real server reads the client key it authorizes once, when it starts. A restart
+		// of the session's server has the same notebook path and replaces the key.
+		if key, ok := s.Secrets[params["secretScopeName"]][params["authorizedKeySecretName"]]; ok {
+			if s.sshTunnelAuthorizedKeys == nil {
+				s.sshTunnelAuthorizedKeys = make(map[string]string)
+			}
+			s.sshTunnelAuthorizedKeys[t.NotebookTask.NotebookPath] = key
 		}
 		// The real server derives the secret's name from the same two parameters.
 		secretNames := keys.SessionSecretNames(params["sessionId"], params["serverless"] == "true")

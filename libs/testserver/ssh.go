@@ -29,11 +29,6 @@ func sshTunnelRemoteUser() string {
 	return ""
 }
 
-// sshClientPublicKeySecretPrefix starts the name of every secret the CLI stores an authorized
-// public key under: the session's key follows it (see keys.SessionSecretNames), and scopes of
-// CLI versions before the per-user scope use it as the whole name. sshd authorizes them below.
-const sshClientPublicKeySecretPrefix = "client-public-key"
-
 var sshTunnelUpgrader = websocket.Upgrader{}
 
 // sshdTerminationTimeout caps how long Cmd.Wait blocks on a stuck sshd once the tunnel closes.
@@ -53,19 +48,17 @@ func findSSHD() string {
 	return ""
 }
 
-// sshClientAuthorizedKeys returns the public keys the CLI uploaded via secrets/put as the
-// lines of an authorized_keys file, or nil if there are none. The /ssh route does not say
-// which session it is for, so the one sshd behind it authorizes the client key of every
-// session, in every scope.
+// sshClientAuthorizedKeys returns the client public keys the tunnel servers of this workspace
+// authorize, as the lines of an authorized_keys file, or nil if no server has started. Like
+// the real server, each read its key from the keys scope when it started (see
+// writeSSHTunnelMetadata), so a key the CLI stores or replaces afterwards is not authorized.
+// The /ssh route does not say which server it is for, so the one sshd behind it authorizes
+// the key of every server.
 func (s *FakeWorkspace) sshClientAuthorizedKeys() []byte {
 	defer s.LockUnlock()()
 	var authorizedKeys []byte
-	for _, scope := range s.Secrets {
-		for name, value := range scope {
-			if strings.HasPrefix(name, sshClientPublicKeySecretPrefix) {
-				authorizedKeys = append(authorizedKeys, strings.TrimSuffix(value, "\n")+"\n"...)
-			}
-		}
+	for _, key := range s.sshTunnelAuthorizedKeys {
+		authorizedKeys = append(authorizedKeys, strings.TrimSuffix(key, "\n")+"\n"...)
 	}
 	return authorizedKeys
 }
@@ -125,7 +118,7 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 	ws := s.getWorkspaceForToken(getToken(r))
 	authorizedKeys := ws.sshClientAuthorizedKeys()
 	if authorizedKeys == nil {
-		s.t.Logf("ssh tunnel: no client public key secret %q* found", sshClientPublicKeySecretPrefix)
+		s.t.Logf("ssh tunnel: no tunnel server has read a client public key")
 		return
 	}
 

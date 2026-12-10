@@ -47,7 +47,7 @@ func SessionSecretNames(sessionID string, serverless bool) SecretNames {
 // The Secrets API accepts only letters, digits, ".", "_" and "-" in a secret name, and at most
 // maxSecretNameLength characters. A key with other characters has them replaced, and one that
 // is too long for the longest of the four names is cut. Either then ends in a hash of the
-// original key, so two sessions never get the same key.
+// original key, so keys that differ only in what was replaced or cut stay different.
 func sessionKey(sessionID string, serverless bool) string {
 	key := "cluster-" + sessionID
 	if serverless {

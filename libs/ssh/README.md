@@ -50,7 +50,8 @@ the previous server has shut down (`--shutdown-delay` after its last client disc
 
 Both cases verify the server's host key. The server generates the key on first use, keeps it in
 the user's keys secret scope in the workspace, under the name of its session, and reuses it for
-every `sshd` it launches, so the workspace is the authority on the key. The client reads it from there and pins it in
+every `sshd` it launches, so the workspace is the authority on the key. The client reads it
+from there and pins it in
 `~/.databricks/ssh-tunnel-known-hosts/<name>` before each connection, and points ssh at that
 file with `StrictHostKeyChecking yes`. Tunnel host keys therefore never land in
 `~/.ssh/known_hosts`, where a name - unique only within one workspace - would collide with an
@@ -69,9 +70,9 @@ in the scope: `client-private-key-<session>`, `client-public-key-<session>`,
 `cluster-<cluster ID>` or `conn-<name>`. The prefix keeps a connection name that looks like a
 cluster ID apart from that cluster. A secret name allows only letters, digits, `.`, `_` and
 `-`, and at most 128 characters. A session name with other characters has them replaced by
-`_`, and one that is too long is cut. Either then ends in a hash of the original name, so two
-sessions never share secrets. The client and the server derive the names the same way, and
-they always run the same CLI version, because the client uploads the server's binary.
+`_`, and one that is too long is cut. Either then ends in a hash of the original name, so
+names that differ only in what was replaced or cut keep secrets of their own. The client and
+the server derive the names the same way.
 
 The CLI creates the scope if it is missing. It reuses an existing scope only if the scope is
 Databricks-backed and its ACL is exactly one entry, MANAGE for the current user, which is what
