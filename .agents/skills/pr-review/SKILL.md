@@ -80,8 +80,9 @@ For every new type, function, flag, env var, config field, or code path:
   the comment lists, and check that the parity test has an input that
   exercises the change.
 - When the change deletes or renames something comments refer to by name
-  (a `Badness` entry in `test.toml`, a `Cloud = false` line or an
-  `EnvMatrixExclude` entry that disables a test, a TODO, an issue link),
+  (a `Badness` entry in `test.toml`, a `Cloud = false` or
+  `CloudEnvs.<cloud> = false` line or an `EnvMatrixExclude` entry that
+  disables a test, a TODO, an issue link),
   grep for the comments that point at it ("see the test's Badness note").
   Pointers often name the test instead ("tracked by
   bundle/dms/empty-grants"), so also grep the test's directory path
@@ -201,15 +202,17 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    When a comment or `Badness` note says something is disabled until a bug
    is fixed ("Re-enable once", "known issue, see #N"), check that the bug
    still exists. Find the commit that added the disabling line with
-   `git blame -s -L '/^Cloud = false/,+1' "$TARGET" -- <file>` (or `-L`
-   on the commented-out step). Blame follows renames and the anchored
-   pattern skips comments that mention the setting; `git log -S` can
-   return a later rewording or a rename instead. Blame returns the line's
-   last edit: if that commit only changed a trailing comment on the line,
-   blame again at `<commit>^`. A commit in `$BASE..$TARGET` means the
-   change adds the disable, so there is no fix to look for. Otherwise
-   search `<that commit>..origin/main` with `git log -S '<name>'` (no
-   pathspec) for each API or helper the note names,
+   `git blame -s -L '/^Cloud.* = false/,+1' "$TARGET" -- <file>` (or `-L`
+   on the commented-out step). That finds the first `Cloud = false` or
+   `CloudEnvs.<cloud> = false` line; when several clouds are off, put the
+   note's cloud in the pattern (`/^CloudEnvs.gcp = false/`). Blame follows
+   renames and the anchored pattern skips comments that mention the
+   setting; `git log -S` can return a later rewording or a rename instead.
+   Blame returns the line's last edit: if that commit only changed a
+   trailing comment on the line, blame again at `<commit>^`. A commit in
+   `$BASE..$TARGET` means the change adds the disable, so there is no fix
+   to look for. Otherwise search `<that commit>..origin/main` with
+   `git log -S '<name>'` (no pathspec) for each API or helper the note names,
    `git log -L :<func>:<file>` for a fix inside its body,
    `git log -- <file the note names>`, and a separate
    `git log -E --grep '(#|/)N\b'` (combined with `-S`, git ANDs the
@@ -218,10 +221,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    run passes either way, whatever `Cloud` says. Read the recorded requests
    in the golden and the code the note names; if they don't settle it, say
    a cloud run is needed rather than calling the bug fixed or still open.
-   That run needs the disable lifted in a scratch commit: `Cloud = true`
-   in the test's `test.toml`, and no `EnvMatrixExclude` entry for the
-   variant, since a named test still skips without `Cloud = true`. Check
-   that the log shows the variant ran, not "Disabled via Cloud setting".
+   That run needs every disable lifted in a scratch commit: `Cloud = true`
+   in the test's `test.toml`, no `CloudEnvs.<cloud> = false` for the cloud
+   you run on, and no `EnvMatrixExclude` entry for the variant, since
+   naming the test lifts none of them. Check that the log shows the
+   variant ran, not a "Disabled via ..." skip.
    If the note is not workspace-only, run the disabled steps in a scratch
    copy.
    Table: `line | what the comment claims | what the code does | precise
