@@ -213,6 +213,10 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		`{"error_code": "TOO_MANY_REQUESTS", "message": "slow down"}`)
 	unavailable := respond(http.StatusServiceUnavailable, nil,
 		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	slowUnavailable := func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(500 * time.Millisecond)
+		unavailable(w, r)
+	}
 
 	testCases := []struct {
 		name string
@@ -241,10 +245,15 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts:     2,
 		},
 		{
-			// The first retry waits at least 1s, past the end of a 1s retry window.
+			// The first retry waits at least 1.05s after the 503, which is answered after
+			// 500ms, so it would start past the end of a 1s retry window by 550ms or more.
+			// Without the delay that margin can be as small as 50ms: when the runtime wakes
+			// up late, past both the retry window and the backoff (seen on Windows CI), the
+			// classic retrier can see its backoff timer fire before the window's context is
+			// canceled, and retry once more.
 			name:                "503 past the retry window",
 			retryTimeoutSeconds: 1,
-			handlers:            []http.HandlerFunc{unavailable},
+			handlers:            []http.HandlerFunc{slowUnavailable},
 			wantAttempts:        1,
 			wantStatus:          http.StatusServiceUnavailable,
 		},
