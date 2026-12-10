@@ -240,8 +240,11 @@ type requestRecorder struct {
 	// CLI makes them to check whether the failed request created the resource before it repeats
 	// the request, so they go together with the failed attempt.
 	lookups map[string][]recordedLookup
-	// waits holds the paths whose reads stand in for the create operation of a resource a failed
-	// create did create: the CLI reads them until the resource leaves INIT.
+	// waits holds the branch paths whose reads stand in for the create operation of a resource a
+	// failed create did create: the CLI reads a recovered branch, or a recovered project's default
+	// branch, until it leaves INIT. The CLI can also stop early (timeout, failed reads), so a wait
+	// also ends at the next request that is not a GET; the recovering deploy sends one once it
+	// moves on, e.g. to save state.
 	waits map[string]bool
 	// operations maps the name of a long-running operation a request started to that request's
 	// entry, and pollFailed the operations whose last poll was answered with a transient error.
@@ -286,6 +289,10 @@ func (r *requestRecorder) record(request *testserver.Request) {
 	reqJson, err := json.MarshalIndent(req, "", "  ")
 	assert.NoErrorf(r.t, err, "Failed to json-encode: %#v", req)
 	entry := string(reqJson) + "\n"
+
+	if request.Method != http.MethodGet {
+		clear(r.waits)
+	}
 
 	if r.failed[entry] > 0 {
 		r.failed[entry]--
@@ -370,8 +377,9 @@ func isTransientStatus(status int) bool {
 // Before it repeats a failed create, the CLI reads the resource to see whether the request created
 // it anyway; a read answered with 404 is dropped with the failed attempt. When the read finds the
 // resource, no repeat follows: the failed attempt stands for the create, and the read, plus the
-// reads that wait for the resource (or a project's default branch) to leave INIT, stand for the
-// create operation's polls, so they are dropped too. The proxy calls this after it sent the
+// reads that wait for a recovered branch (or a project's default branch) to leave INIT, stand for
+// the create operation's polls, so they are dropped too. Other reads the recovery makes, such as
+// a recovered endpoint's reconcile reads, stay recorded. The proxy calls this after it sent the
 // response, so state noted here is in place for the next request's response a round trip later,
 // which is where it is used. Only the proxy uses this: the testserver
 // answers with an error only when a test injects one, and its goldens show that.
@@ -442,7 +450,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 		return
 	}
 	r.dropRead(entry, "a lookup that found the resource of a failed create", path)
-	if body.Status.CurrentState == "INIT" {
+	if isBranchPath(path) && body.Status.CurrentState == "INIT" {
 		r.waits[path] = true
 	}
 	// A project's resource name is the end of its path, e.g. projects/p in
@@ -450,6 +458,12 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	if prefix, ok := strings.CutSuffix(path, body.Name); ok && body.Name != "" && body.Status.DefaultBranch != "" {
 		r.waits[prefix+body.Status.DefaultBranch] = true
 	}
+}
+
+// isBranchPath reports whether path names a branch, e.g. /api/2.0/postgres/projects/p/branches/b.
+func isBranchPath(path string) bool {
+	segments := strings.Split(path, "/")
+	return len(segments) >= 2 && segments[len(segments)-2] == "branches"
 }
 
 // recordedResource holds the response fields the recorder looks at: a resource's name and status,
