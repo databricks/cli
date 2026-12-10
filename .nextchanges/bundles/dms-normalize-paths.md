@@ -1,1 +1,1 @@
-* Normalize repeated and trailing slashes in `workspace.root_path` and `workspace.state_path` before sending them to the deployment history service, so history is recorded for such paths.
+* Normalize repeated and trailing slashes in `workspace.root_path` and `workspace.state_path` before sending them to the deployment history service, so history is recorded for such paths. ([#8653](https://github.com/databricks/cli/pull/8653))
