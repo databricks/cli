@@ -65,6 +65,8 @@
 /acceptance/cmd/fs/                     @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
 /cmd/sync/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/filer/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
+/libs/filer/files_*                     @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
+/libs/filer/dbfs_*                      @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
 /libs/sync/                             @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/testserver/filesapi/              @databricks/eng-deco-cli @databricks/osp
 /libs/testserver/filesapi_*             @databricks/eng-deco-cli @databricks/osp
