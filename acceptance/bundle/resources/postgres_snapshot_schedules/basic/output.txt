@@ -22,6 +22,26 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   ]
 }
 
+>>> [CLI] bundle summary
+Name: deploy-pg-ss-basic-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/deploy-pg-ss-basic-[UNIQUE_NAME]/default
+Resources:
+  Postgres projects:
+    my_project:
+      Name: Test Project for Snapshot Schedules
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+  Postgres snapshot schedules:
+    main_schedule:
+      Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/snapshot-schedule
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore
+
+>>> [CLI] bundle open main_schedule
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore
+
 === Update the schedule cadence
 
 >>> [CLI] bundle deploy --auto-approve

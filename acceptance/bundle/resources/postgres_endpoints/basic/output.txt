@@ -18,12 +18,15 @@ Resources:
   Postgres branches:
     main:
       Name: 
+      URL:  (not deployed)
   Postgres endpoints:
     custom:
       Name: 
+      URL:  (not deployed)
   Postgres projects:
     my_project:
       Name: Test Project for Endpoint
+      URL:  (not deployed)
 
 >>> [CLI] bundle deploy
 Bundle "deploy-postgres-endpoint-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-endpoint-[UNIQUE_NAME]/default
@@ -59,12 +62,19 @@ Resources:
   Postgres branches:
     main:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
   Postgres endpoints:
     custom:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/custom
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
   Postgres projects:
     my_project:
       Name: Test Project for Endpoint
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+
+>>> [CLI] bundle open custom
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

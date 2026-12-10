@@ -1,0 +1,63 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "undeployed resource has no URL and needs no UID lookup"
+trace $CLI bundle summary
+musterr trace $CLI bundle open project
+
+title "undeployed JSON summary has no deployment ID or URL"
+trace $CLI bundle summary -o json | gron.py | grep -F 'json.resources.postgres_projects.project.' | contains.py '!resources.postgres_projects.project.id =' '!resources.postgres_projects.project.url ='
+
+title "pipelines deploy skips unavailable URLs but keeps other hints"
+trace $CLI pipelines deploy 2>&1 | contains.py "View your job job here: $DATABRICKS_HOST/jobs/" "!View your postgres_project project here:"
+read_id.py job > LOG.read_id
+
+retry $CLI postgres get-project "projects/project-slug" > LOG.project
+retry $CLI postgres get-branch "projects/project-slug/branches/main" > LOG.branch
+retry $CLI postgres get-project "projects/second-project-slug" > LOG.second-project
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
+add_repl.py "$(jq -r .uid LOG.second-project)" SECOND_PROJECT_UID
+
+export BROWSER=echo_browser.py
+title "opening an unrelated job skips Postgres metadata"
+fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle open jobs.job
+
+title "summary still sees the unused metadata-read fault"
+trace $CLI bundle summary
+
+title "missing UID metadata does not fail summary"
+fault.py "GET /api/2.0/postgres/projects/project-slug" 200 0 1
+trace $CLI bundle summary
+
+title "JSON summary keeps the deployment ID when URL lookup fails"
+fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle summary -o json | gron.py | grep -F 'json.resources.postgres_projects.project.' | contains.py 'resources.postgres_projects.project.id = "projects/project-slug";' '!resources.postgres_projects.project.url ='
+
+title "one cached branch failure marks all branch resources"
+fault.py "GET /api/2.0/postgres/projects/project-slug/branches/main" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle summary
+
+title "selected endpoint reports its branch failure"
+fault.py "GET /api/2.0/postgres/projects/project-slug/branches/main" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI bundle open endpoint
+
+title "unavailable metadata does not open a guessed URL"
+fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI bundle open project
+
+title "a later command retries the metadata lookup"
+trace $CLI bundle summary
+trace $CLI bundle open project
+
+print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt
+
+title "summary bounds retryable metadata failures across projects"
+fault.py "GET /api/2.0/postgres/projects/*" 503 0 100000 TEMPORARILY_UNAVAILABLE
+trace $CLI bundle summary
+fault.py "GET /api/2.0/postgres/projects/*" 503 0 0 TEMPORARILY_UNAVAILABLE
+print_requests.py --unique --sort --get '//api/2.0/postgres' > out.requests.timeout.txt

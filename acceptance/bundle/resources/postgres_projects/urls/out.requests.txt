@@ -1,0 +1,156 @@
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints/readonly"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints/readonly/operations/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/operations/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/operations/[UUID][2]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/second-project-slug/operations/[UUID][3]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "project-slug"
+  },
+  "body": {
+    "spec": {
+      "display_name": "Workspace URL test",
+      "pg_version": 16
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "second-project-slug"
+  },
+  "body": {
+    "spec": {
+      "display_name": "Second workspace URL test",
+      "pg_version": 16
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/project-slug/branches",
+  "q": {
+    "branch_id": "main"
+  },
+  "body": {
+    "spec": {
+      "no_expiry": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main/endpoints",
+  "q": {
+    "endpoint_id": "readonly"
+  },
+  "body": {
+    "spec": {
+      "autoscaling_limit_max_cu": 2,
+      "autoscaling_limit_min_cu": 0.5,
+      "endpoint_type": "ENDPOINT_TYPE_READ_ONLY"
+    }
+  }
+}

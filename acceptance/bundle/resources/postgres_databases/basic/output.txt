@@ -18,15 +18,19 @@ Resources:
   Postgres branches:
     main:
       Name: 
+      URL:  (not deployed)
   Postgres databases:
     my_database:
       Name: 
+      URL:  (not deployed)
   Postgres projects:
     my_project:
       Name: Test Project for Database
+      URL:  (not deployed)
   Postgres roles:
     owner:
       Name: 
+      URL:  (not deployed)
 
 >>> [CLI] bundle deploy
 Bundle "deploy-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-[UNIQUE_NAME]/default
@@ -60,15 +64,23 @@ Resources:
   Postgres branches:
     main:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
   Postgres databases:
     my_database:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-database
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
   Postgres projects:
     my_project:
       Name: Test Project for Database
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] bundle open my_database
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

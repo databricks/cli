@@ -1,0 +1,37 @@
+bundle:
+  name: postgres-project-urls
+  engine: direct
+
+sync:
+  paths: []
+
+experimental:
+  scripts:
+    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED'
+
+resources:
+  jobs:
+    job:
+      name: URL lookup scope test
+  postgres_projects:
+    project:
+      project_id: project-slug
+      display_name: Workspace URL test
+      pg_version: 16
+      url: https://configured-url.test/not-a-postgres-url
+    second_project:
+      project_id: second-project-slug
+      display_name: Second workspace URL test
+      pg_version: 16
+  postgres_branches:
+    branch:
+      parent: ${resources.postgres_projects.project.id}
+      branch_id: main
+      no_expiry: true
+  postgres_endpoints:
+    endpoint:
+      parent: ${resources.postgres_branches.branch.id}
+      endpoint_id: readonly
+      endpoint_type: ENDPOINT_TYPE_READ_ONLY
+      autoscaling_limit_min_cu: 0.5
+      autoscaling_limit_max_cu: 2

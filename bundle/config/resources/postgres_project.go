@@ -70,11 +70,6 @@ func (p *PostgresProject) GetName() string {
 	return p.DisplayName
 }
 
-func (p *PostgresProject) GetURL() (string, bool) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
-	return "", false
-}
-
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (p *PostgresProject) InitializeURL(_ url.URL) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
 }

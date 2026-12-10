@@ -67,7 +67,7 @@ type ProcessOptions struct {
 	AlwaysPull bool
 
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
-	// ${resources.*} references for display (ResolveResourceReferencesForDisplay) and calls InitializeURLs()
+	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
 	InitIDs bool
 
@@ -480,9 +480,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			mutators := []bundle.Mutator{
 				statemgmt.Load(state, modes...),
 			}
-			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
-				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay(), mutator.InitializeURLs())
+				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay())
 			}
 			bundle.ApplySeqContext(ctx, b, mutators...)
 			if logdiag.HasError(ctx) {

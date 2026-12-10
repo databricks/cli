@@ -73,11 +73,6 @@ func (b *PostgresSnapshotSchedule) GetName() string {
 	return b.ID
 }
 
-func (b *PostgresSnapshotSchedule) GetURL() (string, bool) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
-	return "", false
-}
-
+// UID-backed URLs are set by the InitializeURLs mutator.
 func (b *PostgresSnapshotSchedule) InitializeURL(_ url.URL) {
-	// The IDs in the API do not (yet) map to IDs in the web UI.
 }

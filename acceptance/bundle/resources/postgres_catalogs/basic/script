@@ -17,6 +17,9 @@ trace $CLI bundle deploy
 catalog_name="catalogs/lakebase_test_${UNIQUE_NAME}"
 trace retry $CLI postgres get-catalog "${catalog_name}" | catalog_fields
 
+retry $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" > LOG.project
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+
 trace $CLI bundle summary
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling).

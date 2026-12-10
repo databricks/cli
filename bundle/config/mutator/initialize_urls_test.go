@@ -1,20 +1,29 @@
 package mutator
 
 import (
+	"context"
+	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,8 +130,8 @@ func TestInitializeURLs(t *testing.T) {
 		"dashboard1":         "https://mycompany.databricks.com/dashboardsv3/01ef8d56871e1d50ae30ce7375e42478/published?w=123456",
 	}
 
-	err := initializeForWorkspace(b, "123456", "https://mycompany.databricks.com/")
-	require.NoError(t, err)
+	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://mycompany.databricks.com/", "")
+	require.Empty(t, diags)
 
 	for _, group := range b.Config.Resources.AllResources() {
 		for key, r := range group.Resources {
@@ -146,10 +155,120 @@ func TestInitializeURLsWithoutOrgId(t *testing.T) {
 		},
 	}
 
-	err := initializeForWorkspace(b, "123456", "https://adb-123456.azuredatabricks.net/")
-	require.NoError(t, err)
+	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://adb-123456.azuredatabricks.net/", "")
+	require.Empty(t, diags)
 
 	require.Equal(t, "https://adb-123456.azuredatabricks.net/jobs/1", b.Config.Resources.Jobs["job1"].URL)
+}
+
+func TestResolverBackedURLTargets(t *testing.T) {
+	baseURL := url.URL{Scheme: "https", Host: "workspace.test"}
+	for field := range reflect.TypeFor[config.Resources]().Fields() {
+		resource := reflect.New(field.Type.Elem().Elem()).Interface().(config.ConfigResource)
+		name := resource.ResourceDescription().PluralName
+		t.Run(name, func(t *testing.T) {
+			needsLookup := workspaceurls.SupportsResourceType(name) && workspaceurls.ResourceURL(baseURL, name, "id") == ""
+			_, target := postgresURLTarget(resource)
+			assert.Equal(t, needsLookup, target != nil, "resolver-backed resources must expose their ID and URL target")
+		})
+	}
+}
+
+func TestInitializeURLsPostgresExternalParents(t *testing.T) {
+	client := mocks.NewMockWorkspaceClient(t)
+	api := client.GetMockPostgresAPI()
+	api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/external-project"}).Return(&postgres.Project{Uid: "project-uid"}, nil).Once()
+	api.EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/external-project/branches/production"}).Return(&postgres.Branch{Uid: "branch-uid"}, nil).Once()
+	bundle := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				PostgresEndpoints: map[string]*resources.PostgresEndpoint{
+					"endpoint": {
+						ID: "projects/external-project/branches/production/endpoints/endpoint",
+						PostgresEndpointConfig: resources.PostgresEndpointConfig{
+							Parent: "${resources.postgres_branches.not_loaded.id}",
+						},
+					},
+				},
+				PostgresRoles: map[string]*resources.PostgresRole{
+					"role": {ID: "projects/external-project/branches/production/roles/role"},
+				},
+				PostgresDatabases: map[string]*resources.PostgresDatabase{
+					"database": {ID: "projects/external-project/branches/production/databases/database"},
+				},
+				PostgresSnapshotSchedules: map[string]*resources.PostgresSnapshotSchedule{
+					"schedule": {ID: "projects/external-project/branches/production/snapshot-schedule"},
+				},
+			},
+		},
+	}
+	diags := initializeForWorkspace(t.Context(), bundle, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
+	require.Empty(t, diags)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/computes?w=42", bundle.Config.Resources.PostgresEndpoints["endpoint"].URL)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases?w=42", bundle.Config.Resources.PostgresRoles["role"].URL)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases?w=42", bundle.Config.Resources.PostgresDatabases["database"].URL)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/restore?w=42", bundle.Config.Resources.PostgresSnapshotSchedules["schedule"].URL)
+}
+
+func TestInitializeURLsPostgresCanceledContext(t *testing.T) {
+	client := mocks.NewMockWorkspaceClient(t)
+	api := client.GetMockPostgresAPI()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	bundleConfig := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"job": {ID: "1"},
+				},
+				PostgresProjects: map[string]*resources.PostgresProject{
+					"project":        {ID: "projects/project-slug", URL: "https://stale.test"},
+					"second_project": {ID: "projects/second-project-slug"},
+					"undeployed":     {URL: "https://stale.test"},
+				},
+				PostgresBranches: map[string]*resources.PostgresBranch{
+					"branch": {ID: "projects/project-slug/branches/main"},
+				},
+			},
+		},
+	}
+
+	diags := initializeForWorkspace(ctx, bundleConfig, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
+	assert.Equal(t, diag.Warningf("Cannot determine remaining Lakebase workspace URLs: context canceled"), diags)
+	assert.Equal(t, map[string]bool{
+		"postgres_projects.project":        true,
+		"postgres_projects.second_project": true,
+		"postgres_branches.branch":         true,
+	}, bundleConfig.ResourceURLUnavailable)
+	assert.Equal(t, "https://workspace.test/jobs/1?w=42", bundleConfig.Config.Resources.Jobs["job"].URL)
+	for _, project := range bundleConfig.Config.Resources.PostgresProjects {
+		assert.Empty(t, project.URL)
+	}
+	assert.Empty(t, bundleConfig.Config.Resources.PostgresBranches["branch"].URL)
+	api.AssertNumberOfCalls(t, "GetProject", 0)
+	api.AssertNumberOfCalls(t, "GetBranch", 0)
+}
+
+func TestInitializeResourceURLPostgresCanceledContext(t *testing.T) {
+	client := mocks.NewMockWorkspaceClient(t)
+	api := client.GetMockPostgresAPI()
+	api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/project-slug"}).Return(nil, context.Canceled).Once()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	bundleConfig := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				PostgresProjects: map[string]*resources.PostgresProject{
+					"project": {ID: "projects/project-slug", URL: "https://stale.test"},
+				},
+			},
+		},
+	}
+
+	diags := initializeForWorkspace(ctx, bundleConfig, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "postgres_projects.project")
+	assert.Equal(t, diag.Errorf("Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for %q: context canceled", "projects/project-slug"), diags)
+	assert.Equal(t, map[string]bool{"postgres_projects.project": true}, bundleConfig.ResourceURLUnavailable)
+	assert.Empty(t, bundleConfig.Config.Resources.PostgresProjects["project"].URL)
 }
 
 // TestInitializeURLsApplyNonNumericConfigPassedThrough verifies that a
