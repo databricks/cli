@@ -114,7 +114,8 @@ type ResourceLifecycleConfig struct {
 	// state on every save and skips its changes in the plan. When the resource is missing from its
 	// recorded ID, the plan looks for it at the ID IDFromState gives it and takes what it finds only
 	// if this field matches. That lookup needs IDFromState and DoUpdateWithID; a resource whose ID
-	// never changes (a postgres project's uid) has neither and only records the field.
+	// never changes (a postgres project) has neither: the field is only recorded, and refreshed when
+	// the remote one differs (see staleInternalID).
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.

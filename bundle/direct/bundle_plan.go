@@ -422,9 +422,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 			if stale {
-				// The state was recorded without the internal ID (by a CLI from before it was, or by
-				// bind), or with one of an object since replaced at the same ID outside the bundle:
-				// applying only records it, from the remote state.
+				// The state was recorded without the internal ID (by an older CLI, or by a migration
+				// that could not read the resource), or with one of an object since replaced at the
+				// same ID outside the bundle: applying only records it, from the remote state.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
