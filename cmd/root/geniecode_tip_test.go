@@ -22,8 +22,7 @@ var genieCodeTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  Install:
-    ` + geniecode.InstallCommand() + `
+  ` + geniecode.InstallCommand() + `
   Then run genie in your project folder.
   Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `
@@ -75,7 +74,7 @@ func TestExecuteShowsTheGenieCodeTipAfterTheOutput(t *testing.T) {
 	assert.Equal(t, "Said hello.\n", out)
 }
 
-func TestExecuteShowsNoGenieCodeTipAfterAnError(t *testing.T) {
+func TestExecuteGenieCodeTipSkipsAFailedCommand(t *testing.T) {
 	testutil.SetAgentEnv(t)
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
@@ -83,14 +82,12 @@ func TestExecuteShowsNoGenieCodeTipAfterAnError(t *testing.T) {
 		_, err := runAtTerminal(t, ctx, "hello")
 		require.NoError(t, err)
 	}
+	// No tip after an error, and the error doesn't end the streak.
 	out, err := runAtTerminal(t, ctx, "fail")
 	require.Error(t, err)
 	assert.Equal(t, "Error: boom\n", out)
 
-	// The failure started a new streak.
-	for range 2 {
-		out, err = runAtTerminal(t, ctx, "hello")
-		require.NoError(t, err)
-		assert.Equal(t, "Said hello.\n", out)
-	}
+	out, err = runAtTerminal(t, ctx, "hello")
+	require.NoError(t, err)
+	assert.Equal(t, "Said hello.\n"+genieCodeTip, out)
 }

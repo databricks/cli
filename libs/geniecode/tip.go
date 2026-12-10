@@ -104,11 +104,12 @@ func MaybeShowTip(ctx context.Context, cmd *cobra.Command, runErr error, in TipI
 // switch (see Disabled) turns it off silently, with the other agent nudges.
 // The install command is longer than tipWidth and cannot be broken without
 // breaking a copy and paste of it, so it gets a line of its own, which the
-// terminal wraps.
+// terminal wraps. Every line after the pitch is indented by two spaces, as in
+// the Homebrew and install script notes, so the macOS and Linux command fits
+// in 100 columns.
 func tipText(ctx context.Context) string {
 	return ansi.Wordwrap(cmdio.Bold(ctx, "Tip:")+" "+Pitch, tipWidth, "") + "\n" +
-		"  Install:\n" +
-		"    " + cmdio.Cyan(ctx, InstallCommand()) + "\n" +
+		"  " + cmdio.Cyan(ctx, InstallCommand()) + "\n" +
 		"  Then run " + cmdio.Cyan(ctx, Binary) + " in your project folder.\n" +
 		"  Learn more: " + DocsURL
 }
@@ -117,8 +118,9 @@ func tipText(ctx context.Context) string {
 type runKind int
 
 const (
-	// ignoredRun leaves the count alone: the command says nothing either way,
-	// the tip is off, or the tip must not write its state.
+	// ignoredRun leaves the count alone: the command says nothing either way
+	// (help, or a person's command that failed), the tip is off, or the tip
+	// must not write its state.
 	ignoredRun runKind = iota
 
 	// humanRun adds to the count.
@@ -139,9 +141,11 @@ type runFacts struct {
 	// cannotWrite: Databricks Runtime, whose home does not outlive the
 	// cluster, or root in another user's home.
 	cannotWrite bool
-	failed      bool
-	agent       bool
-	ci          bool
+	// failed: a typo or an expired login says nothing about who ran the
+	// command, so it neither adds to nor resets the count.
+	failed bool
+	agent  bool
+	ci     bool
 	// notTerminal: stdin, stdout or stderr is not a terminal, the check the AI
 	// tools question at login uses to tell that a person is watching.
 	notTerminal bool
@@ -153,8 +157,10 @@ func classify(f runFacts) runKind {
 	switch {
 	case f.ignoredCommand, f.off, f.cannotWrite:
 		return ignoredRun
-	case f.failed, f.agent, f.ci, f.notTerminal, f.jsonOutput:
+	case f.agent, f.ci, f.notTerminal, f.jsonOutput:
 		return otherRun
+	case f.failed:
+		return ignoredRun
 	}
 	return humanRun
 }

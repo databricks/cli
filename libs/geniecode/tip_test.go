@@ -29,8 +29,7 @@ var wantTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  Install:
-    ` + InstallCommand() + `
+  ` + InstallCommand() + `
   Then run genie in your project folder.
   Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `
@@ -42,7 +41,8 @@ func TestClassify(t *testing.T) {
 		want  runKind
 	}{
 		{name: "a person at a terminal", facts: runFacts{}, want: humanRun},
-		{name: "failed", facts: runFacts{failed: true}, want: otherRun},
+		{name: "failed", facts: runFacts{failed: true}, want: ignoredRun},
+		{name: "failed, run by an agent", facts: runFacts{failed: true, agent: true}, want: otherRun},
 		{name: "coding agent", facts: runFacts{agent: true}, want: otherRun},
 		{name: "CI", facts: runFacts{ci: true}, want: otherRun},
 		{name: "not a terminal", facts: runFacts{notTerminal: true}, want: otherRun},
@@ -138,7 +138,9 @@ func TestTipTextFitsEightyColumns(t *testing.T) {
 	text := tipText(ctx)
 	assert.Equal(t, strings.TrimPrefix(strings.TrimSuffix(wantTip, "\n"), "\n"), ansi.Strip(text))
 	assert.Contains(t, text, cmdio.Bold(ctx, "Tip:"))
-	assert.Contains(t, text, "\n    "+cmdio.Cyan(ctx, InstallCommand())+"\n")
+	assert.Contains(t, text, "\n  "+cmdio.Cyan(ctx, InstallCommand())+"\n")
+	// The macOS and Linux command, indented, fits a 100-column terminal.
+	assert.LessOrEqual(t, ansi.StringWidth("  "+InstallCommandUnix), 100)
 	// Every line but the install command's, which the terminal wraps.
 	for line := range strings.SplitSeq(ansi.Strip(text), "\n") {
 		if strings.TrimSpace(line) == InstallCommand() {
@@ -236,7 +238,8 @@ func TestMaybeShowTipResets(t *testing.T) {
 		// run makes a run that is not a person's, or not one that succeeded.
 		run func(t *testing.T, ctx context.Context, root, leaf *cobra.Command, in TipInputs)
 	}{
-		{name: "failed command", run: func(t *testing.T, ctx context.Context, root, leaf *cobra.Command, in TipInputs) {
+		{name: "failed command run by an agent", run: func(t *testing.T, ctx context.Context, root, leaf *cobra.Command, in TipInputs) {
+			testutil.SetAgentEnv(t, "CLAUDECODE", "1")
 			MaybeShowTip(ctx, leaf, errors.New("boom"), in)
 		}},
 		{name: "coding agent", run: func(t *testing.T, ctx context.Context, root, leaf *cobra.Command, in TipInputs) {
@@ -290,6 +293,10 @@ func TestMaybeShowTipIgnores(t *testing.T) {
 		// run makes a run that leaves the count alone.
 		run func(t *testing.T, ctx context.Context, in TipInputs)
 	}{
+		{name: "failed command", run: func(t *testing.T, ctx context.Context, in TipInputs) {
+			_, leaf := newCommands()
+			MaybeShowTip(ctx, leaf, errors.New("boom"), in)
+		}},
 		{name: "help flag", run: func(t *testing.T, ctx context.Context, in TipInputs) {
 			_, leaf := newCommands()
 			leaf.InitDefaultHelpFlag()
