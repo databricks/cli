@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sync"
 	"time"
@@ -121,14 +122,20 @@ func modelErrorCode(err error) (code string, retryable bool) {
 // transientModelRequest reports whether a request that is safe to repeat failed in
 // a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
 // isn't repeated: the server sends it where it doesn't implement the API. A
-// response whose connection or HTTP/2 stream closes before all of it arrives is:
+// response whose connection or HTTP/2 stream closes while its body is read is:
 // the SDK reads the body after the round trip, so the error isn't the *url.Error
 // that predicate looks for.
 func transientModelRequest(ctx context.Context, err error) bool {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
 		return false
 	}
-	return retry.IsTransientRead(ctx, err) || httptransport.IsClosedConnection(err)
+	if retry.IsTransientRead(ctx, err) {
+		return true
+	}
+	// A failed round trip is a *url.Error. The SDK has already repeated the ones it
+	// recognizes for its whole retry timeout, so those are left to IsTransientRead.
+	_, roundTrip := errors.AsType[*url.Error](err)
+	return !roundTrip && httptransport.IsClosedConnection(err)
 }
 
 // serveCommandPath is the command air models register's output points to for serving
