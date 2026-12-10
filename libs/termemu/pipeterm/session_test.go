@@ -209,6 +209,31 @@ func TestOutputAfterReturnStaysOffScreen(t *testing.T) {
 	assert.Empty(t, preview(term).Text())
 }
 
+// A program still running when the terminal closes may keep writing. Its writes
+// must not fail, since a write error would fail the program for the harness's
+// close, and they reach the raw log but not the screen.
+func TestOutputAfterCloseStaysOffScreen(t *testing.T) {
+	term := newSession(t)
+	wrote, closed := make(chan struct{}), make(chan struct{})
+	var lateErr error
+	term.Run(func() error {
+		_, err := io.WriteString(term.Output(), "before")
+		close(wrote)
+		<-closed
+		_, lateErr = io.WriteString(term.Output(), " late")
+		return err
+	})
+	<-wrote
+	require.NoError(t, term.Close())
+	close(closed)
+	_, err := term.Wait(t.Context())
+	require.NoError(t, err)
+
+	require.NoError(t, lateErr)
+	assert.Equal(t, "before late", string(term.Raw()))
+	assert.Equal(t, "before", preview(term).Text())
+}
+
 // Bytes written after the program returns reach the raw log but not the screen,
 // so a read of a held run must not replay them either.
 func TestHeldRunReadAfterReturnIgnoresLateBytes(t *testing.T) {
