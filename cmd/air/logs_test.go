@@ -538,14 +538,51 @@ func TestLogsNodeScope(t *testing.T) {
 		pastRetry        bool
 		want             string
 	}{
-		{name: "multinode", acceleratorCount: 16, args: []string{"--follow"}, want: "Streaming logs from node 0 of 2...\n"},
-		{name: "explicit node", acceleratorCount: 16, args: []string{"--follow", "--node", "1"}, want: "Streaming logs from node 1 of 2...\n"},
-		{name: "single node", acceleratorCount: 8, args: []string{"--follow"}},
-		{name: "unresolved node count", args: []string{"--follow"}},
-		{name: "snapshot", acceleratorCount: 16, want: "Showing logs from node 0 of 2...\n"},
-		{name: "json", acceleratorCount: 16, args: []string{"--follow", "--output", "json"}},
-		{name: "completed", acceleratorCount: 16, args: []string{"--follow"}, terminal: true, want: "Showing logs from node 0 of 2...\n"},
-		{name: "past retry", acceleratorCount: 16, args: []string{"--follow", "--retry", "0"}, pastRetry: true, want: "Showing logs from node 0 of 2...\n"},
+		{
+			name:             "multinode",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			want:             "Streaming logs from node 0 of 2...\n",
+		},
+		{
+			name:             "explicit node",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--node", "1"},
+			want:             "Streaming logs from node 1 of 2...\n",
+		},
+		{
+			name:             "single node",
+			acceleratorCount: 8,
+			args:             []string{"--follow"},
+		},
+		{
+			name: "unresolved node count",
+			args: []string{"--follow"},
+		},
+		{
+			name:             "snapshot",
+			acceleratorCount: 16,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+		{
+			name:             "json",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--output", "json"},
+		},
+		{
+			name:             "completed",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			terminal:         true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+		{
+			name:             "past retry",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--retry", "0"},
+			pastRetry:        true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
 	}
 
 	for _, tt := range tests {
@@ -579,7 +616,7 @@ func TestLogsNodeScope(t *testing.T) {
 			if slices.Contains(tt.args, "json") {
 				output = flags.OutputJSON
 			}
-			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), output, nil, &stdout, &stderr, "", ""))
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 			ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
 			cmd := withOutput(newLogsCommand(), output)
 			cmd.SetContext(ctx)
