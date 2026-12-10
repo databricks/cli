@@ -18,7 +18,7 @@ Response.Body = '''
     "run_id": 456,
     "attempt_number": 0,
     "ai_runtime_task": {
-      "deployments": [{"compute": {"accelerator_type": "GPU_1xA10", "accelerator_count": 2}}]
+      "deployments": [{"compute": {"accelerator_type": "GPU_1xA10", "accelerator_count": 1}}]
     }
   }]
 }

@@ -560,11 +560,6 @@ func TestLogsNodeScope(t *testing.T) {
 			args: []string{"--follow"},
 		},
 		{
-			name:             "snapshot",
-			acceleratorCount: 16,
-			want:             "Showing logs from node 0 of 2...\n",
-		},
-		{
 			name:             "json",
 			acceleratorCount: 16,
 			args:             []string{"--follow", "--output", "json"},
@@ -624,8 +619,12 @@ func TestLogsNodeScope(t *testing.T) {
 			require.NoError(t, cmd.ParseFlags(tt.args))
 			require.NoError(t, cmd.RunE(cmd, []string{"1"}))
 
-			assert.Equal(t, tt.want, stderr.String())
-			assert.NotContains(t, stdout.String(), " logs from node ")
+			assert.Empty(t, stderr.String())
+			if tt.want == "" {
+				assert.NotContains(t, stdout.String(), " logs from node ")
+			} else {
+				assert.True(t, strings.HasPrefix(stdout.String(), tt.want), stdout.String())
+			}
 			assert.Contains(t, stdout.String(), "training log")
 		})
 	}

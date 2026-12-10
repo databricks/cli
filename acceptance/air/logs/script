@@ -29,4 +29,4 @@ title "negative node"
 musterr trace $CLI air logs 123 --node -1
 
 title "out-of-range node"
-musterr trace $CLI air logs 123 --node 2
+musterr trace $CLI air logs 123 --node 1
