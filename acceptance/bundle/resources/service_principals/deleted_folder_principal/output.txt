@@ -1,0 +1,122 @@
+
+=== Deploy a principal with folder access
+
+>>> [CLI] bundle deploy
+Bundle "test-deleted-folder-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-deleted-folder-principal/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deleted-folder-principal/default/files...
+Created service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[OLD_APP_ID]"
+      }
+    ]
+  }
+}
+
+=== Delete the principal outside the bundle
+
+>>> [CLI] service-principals-v2 delete [SP1_ID]
+
+=== Recreate the principal and restore folder access
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deleted-folder-principal/default/files...
+Created service_principals.sp1
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[OLD_APP_ID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[NEW_APP_ID]"
+      }
+    ]
+  }
+}
+
+=== Redeploy without changes
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deleted-folder-principal/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[NEW_APP_ID]"
+      }
+    ]
+  }
+}

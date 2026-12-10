@@ -1,0 +1,30 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy a principal with folder access"
+trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+OLD_APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$OLD_APP_ID" OLD_APP_ID
+DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$DIR_ID" DIR_ID
+trace print_requests.py //permissions/directories
+
+title "Delete the principal outside the bundle"
+trace $CLI service-principals-v2 delete "$SP_ID"
+rm -f "$OUT_REQUESTS"
+
+title "Recreate the principal and restore folder access"
+trace $CLI bundle deploy
+NEW_SP_ID=$(read_id.py sp1)
+NEW_APP_ID=$($CLI service-principals-v2 get "$NEW_SP_ID" | jq -r .applicationId)
+add_repl "$NEW_APP_ID" NEW_APP_ID
+test "$OLD_APP_ID" != "$NEW_APP_ID"
+trace print_requests.py //permissions/directories
+
+title "Redeploy without changes"
+trace $CLI bundle deploy
+trace print_requests.py //permissions/directories

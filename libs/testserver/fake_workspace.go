@@ -270,6 +270,7 @@ type FakeWorkspace struct {
 	InstancePools         map[string]compute.GetInstancePool
 	ClusterPolicies       map[string]compute.Policy
 	ServicePrincipals     map[string]iam.ServicePrincipal
+	deletedPrincipalApps  map[string]bool
 	Catalogs              map[string]catalog.CatalogInfo
 	ExternalLocations     map[string]catalog.ExternalLocationInfo
 	RegisteredModels      map[string]catalog.RegisteredModelInfo
@@ -644,9 +645,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				SingleUserName:   TestUser.UserName,
 			},
 		},
-		InstancePools:     map[string]compute.GetInstancePool{},
-		ServicePrincipals: map[string]iam.ServicePrincipal{},
-		ClusterLibraries:  map[string][]compute.Library{},
+		InstancePools:        map[string]compute.GetInstancePool{},
+		ServicePrincipals:    map[string]iam.ServicePrincipal{},
+		deletedPrincipalApps: map[string]bool{},
+		ClusterLibraries:     map[string][]compute.Library{},
 		ClusterPolicies: map[string]compute.Policy{
 			// Seeded so the stateful list keeps backing the variable-lookup tests
 			// (e.g. acceptance/bundle/variables/env_overrides resolves these by name).

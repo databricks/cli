@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 
 type workspaceRootPermissions struct {
 	declared []resources.Permission
+	fallback []resources.Permission
+	applied  *[]resources.Permission
 	provided bool
 }
 
@@ -26,9 +29,9 @@ func ApplyWorkspaceRootPermissions() bundle.Mutator {
 	return &workspaceRootPermissions{}
 }
 
-// ApplyWorkspaceRootPermissionsWith applies the supplied resolved permissions.
-func ApplyWorkspaceRootPermissionsWith(declared []resources.Permission) bundle.Mutator {
-	return &workspaceRootPermissions{declared: declared, provided: true}
+// ApplyWorkspaceRootPermissionsWithFallback applies resolved permissions and records a successful fallback.
+func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, fallback []resources.Permission) bundle.Mutator {
+	return &workspaceRootPermissions{declared: *applied, fallback: fallback, applied: applied, provided: true}
 }
 
 func (*workspaceRootPermissions) Name() string {
@@ -53,6 +56,17 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 		declared = m.declared
 	}
 	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
+	if err != nil && m.applied != nil && len(m.fallback) < len(declared) {
+		// A principal from state may have been deleted; defer its grant until after apply.
+		firstErr := err
+		stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, m.fallback)
+		if err != nil {
+			err = errors.Join(firstErr, fmt.Errorf("retrying folder permissions without bundle principals: %w", err))
+		} else {
+			declared = m.fallback
+			*m.applied = m.fallback
+		}
+	}
 	if err != nil {
 		return diag.FromErr(err)
 	}

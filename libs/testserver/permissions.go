@@ -241,6 +241,17 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 		}
 	}
 
+	// A deleted service principal can no longer be granted permissions.
+	for _, acl := range updateRequest.AccessControlList {
+		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+		if s.deletedPrincipalApps[principal] {
+			return Response{StatusCode: 400, Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    fmt.Sprintf("service principal %q does not exist", principal),
+			}}
+		}
+	}
+
 	// Cluster policies only support CAN_USE; the real API rejects other levels
 	// with this exact message. Model it so deploys fail the same way on cloud.
 	if requestObjectType == "cluster-policies" {

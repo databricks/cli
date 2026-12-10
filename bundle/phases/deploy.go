@@ -235,11 +235,15 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}()
 
 	applied, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+	fallback := slices.DeleteFunc(slices.Clone(b.Config.Permissions), func(p resources.Permission) bool {
+		_, isBundlePrincipal := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+		return isBundlePrincipal
+	})
 	bundle.ApplySeqContext(
 		ctx, b,
 		deploy.StateUpdate(),
 		deploy.StatePush(),
-		permissions.ApplyWorkspaceRootPermissionsWith(applied),
+		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied, fallback),
 		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)

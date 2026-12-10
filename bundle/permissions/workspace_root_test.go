@@ -1,6 +1,8 @@
 package permissions
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -267,4 +269,60 @@ func TestServicePrincipalDeployerPermissionMetrics(t *testing.T) {
 	require.True(t, sp)
 	require.False(t, permissionMatchesIdentity(resources.Permission{GroupName: deployer}, deployer))
 	require.False(t, permissionMatchesIdentity(resources.Permission{}, ""))
+}
+
+func TestWorkspaceRootPermissionsFallback(t *testing.T) {
+	for _, fallbackFails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fallback_fails=%t", fallbackFails), func(t *testing.T) {
+			fallback := []resources.Permission{{Level: CAN_MANAGE, UserName: "user@example.test"}}
+			applied := append(append([]resources.Permission{}, fallback...), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal"})
+			b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{RootPath: "/Workspace/team"}}}
+			m := mocks.NewMockWorkspaceClient(t)
+			b.SetWorkpaceClient(m.WorkspaceClient)
+			api := m.GetMockWorkspaceAPI()
+			api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Twice()
+			api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
+				WorkspaceObjectId:   "1",
+				WorkspaceObjectType: "directories",
+				AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
+					{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
+					{ServicePrincipalName: "principal", PermissionLevel: "CAN_READ"},
+				},
+			}).Return(nil, errors.New("initial grant failed")).Once()
+			var fallbackErr error
+			if fallbackFails {
+				fallbackErr = errors.New("fallback grant failed")
+			}
+			api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
+				WorkspaceObjectId:   "1",
+				WorkspaceObjectType: "directories",
+				AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
+					{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
+				},
+			}).Return(&workspace.WorkspaceObjectPermissions{}, fallbackErr).Once()
+
+			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, fallback))
+			if fallbackFails {
+				require.ErrorContains(t, diags.Error(), "initial grant failed")
+				require.ErrorContains(t, diags.Error(), "fallback grant failed")
+				require.Len(t, applied, 2)
+			} else {
+				require.NoError(t, diags.Error())
+				require.Equal(t, fallback, applied)
+			}
+		})
+	}
+}
+
+func TestWorkspaceRootPermissionsWithoutBundlePrincipalsDoesNotRetry(t *testing.T) {
+	applied := []resources.Permission{{Level: CAN_MANAGE, UserName: "user@example.test"}}
+	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{RootPath: "/Workspace/team"}}}
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+	api := m.GetMockWorkspaceAPI()
+	api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Once()
+	api.EXPECT().SetPermissions(mock.Anything, mock.Anything).Return(nil, errors.New("grant failed")).Once()
+
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, applied))
+	require.ErrorContains(t, diags.Error(), "grant failed")
 }

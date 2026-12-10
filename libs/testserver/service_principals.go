@@ -54,6 +54,7 @@ func (s *FakeWorkspace) ServicePrincipalsCreate(req Request) any {
 		sp.Entitlements = []iam.ComplexValue{{Value: servicePrincipalDefaultEntitlement}}
 	}
 	s.ServicePrincipals[sp.Id] = sp
+	delete(s.deletedPrincipalApps, sp.ApplicationId)
 
 	return Response{Body: sp}
 }
@@ -111,9 +112,11 @@ func (s *FakeWorkspace) ServicePrincipalsPatch(req Request, id string) any {
 func (s *FakeWorkspace) ServicePrincipalsDelete(req Request, id string) any {
 	defer s.LockUnlock()()
 
-	if _, ok := s.ServicePrincipals[id]; !ok {
+	sp, ok := s.ServicePrincipals[id]
+	if !ok {
 		return Response{StatusCode: 404}
 	}
+	s.deletedPrincipalApps[sp.ApplicationId] = true
 	delete(s.ServicePrincipals, id)
 
 	return Response{}
