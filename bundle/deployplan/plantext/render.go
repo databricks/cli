@@ -75,10 +75,20 @@ func (l line) width() int {
 	return n
 }
 
-// Render writes the resources of the plan that change, with their changed
-// fields, to w. It reports whether it wrote anything.
-func Render(ctx context.Context, w io.Writer, plan *deployplan.Plan) (bool, error) {
-	lines, err := planLines(plan)
+// Detail is how much of each changing resource Render shows.
+type Detail int
+
+const (
+	// Fields shows each resource with the fields that change.
+	Fields Detail = iota
+	// Resources shows one line per resource that changes in the workspace.
+	Resources
+)
+
+// Render writes the resources of the plan that change to w, with their changed
+// fields when detail is Fields. It reports whether it wrote anything.
+func Render(ctx context.Context, w io.Writer, plan *deployplan.Plan, detail Detail) (bool, error) {
+	lines, err := planLines(plan, detail)
 	if err != nil {
 		return false, err
 	}
@@ -128,18 +138,18 @@ func paint(ctx context.Context, s span) string {
 	}
 }
 
-func planLines(plan *deployplan.Plan) ([]line, error) {
+func planLines(plan *deployplan.Plan, detail Detail) ([]line, error) {
 	var lines []line
 	previousHadFields := false
 	for _, action := range plan.GetActions() {
 		entry := plan.Plan[action.ResourceKey]
-		if !isShown(entry) {
+		if !isShown(entry, detail) {
 			continue
 		}
 		var fields []line
-		if showsFields(entry.Action) {
+		if detail == Fields && showsFields(entry.Action) {
 			var err error
-			fields, err = nodeLines(buildTree(entry.Changes), 1)
+			fields, err = entryFieldLines(entry)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 			}
@@ -156,17 +166,41 @@ func planLines(plan *deployplan.Plan) ([]line, error) {
 }
 
 // isShown reports whether the entry is part of the text plan. An entry that
-// changes nothing in the workspace is left out, except for a resource that moves
-// to a new ID with its renamed parent: the user did change its config, and
-// without it the plan would seem to ignore that change.
-func isShown(entry *deployplan.PlanEntry) bool {
+// changes nothing in the workspace is left out, except, with the fields, for a
+// resource that moves to a new ID with its renamed parent: the user did change
+// its config, and without it the plan would seem to ignore that change.
+func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
 		return false
 	}
 	if entry.IsStateOnly() {
-		return isRekey(entry)
+		return detail == Fields && isRekey(entry)
 	}
 	return true
+}
+
+// entryFieldLines renders the changed fields of an entry, below its header.
+func entryFieldLines(entry *deployplan.PlanEntry) ([]line, error) {
+	tree, err := buildTree(entry.Changes)
+	if err != nil {
+		return nil, err
+	}
+	var refs map[string]string
+	if entry.NewState != nil {
+		refs = entry.NewState.Refs
+	}
+	var lines []line
+	if tree.change != nil {
+		lines, err = fieldLines("  ", "", tree.change, fieldOptions{ref: refs[tree.path], hasFieldsBelow: len(tree.children) > 0})
+		if err != nil {
+			return nil, err
+		}
+	}
+	below, err := nodeLines(tree, 1, refs)
+	if err != nil {
+		return nil, err
+	}
+	return append(lines, below...), nil
 }
 
 func isRekey(entry *deployplan.PlanEntry) bool {
@@ -208,20 +242,22 @@ func verbStyle(action deployplan.ActionType) style {
 	}
 }
 
-func nodeLines(n *node, depth int) ([]line, error) {
+// nodeLines renders the nodes below n. refs holds, by change path, the
+// references in the new value that are resolved only during deploy.
+func nodeLines(n *node, depth int, refs map[string]string) ([]line, error) {
 	var lines []line
 	indent := strings.Repeat("  ", depth)
 	for _, c := range n.children {
 		if c.change == nil {
 			lines = append(lines, line{{indent + c.label + ":", styleFaint}})
 		} else {
-			field, err := fieldLines(indent, c.label, c.change, len(c.children) > 0)
+			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0})
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.label, err)
 			}
 			lines = append(lines, field...)
 		}
-		below, err := nodeLines(c, depth+1)
+		below, err := nodeLines(c, depth+1, refs)
 		if err != nil {
 			return nil, err
 		}
@@ -235,11 +271,8 @@ func nodeLines(n *node, depth int) ([]line, error) {
 // The arrow goes from the value of the last deploy to the value in the config;
 // the remote value is a note, shown when it differs from the last deploy.
 //
-// A change can cover a whole block while other changes cover fields inside it:
-// the remote side lacks the block, or has one the config does not. With
-// hasFieldsBelow, the block's own values are left to those fields and only its
-// notes and label are shown.
-func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBelow bool) ([]line, error) {
+// An empty name is the whole value of the resource, shown without a name.
+func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOptions) ([]line, error) {
 	was, err := newValue(change.Old)
 	if err != nil {
 		return nil, err
@@ -248,10 +281,23 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	if err != nil {
 		return nil, err
 	}
+	if opts.ref != "" {
+		// The plan holds a placeholder for a value that deploy resolves; the
+		// reference says what it will be.
+		now = value{raw: opts.ref, present: true, text: quote(opts.ref)}
+	}
 	remoteVal, err := newValue(change.Remote)
 	if err != nil {
 		return nil, err
 	}
+	if isContentHash(remoteVal.raw) && !isContentHash(was.raw) {
+		// The remote reports a digest of the content (hashed_fields) while the
+		// state holds the content: they always differ, and the plan does not act
+		// on the remote value.
+		remoteVal = was
+	}
+	hasFieldsBelow := opts.hasFieldsBelow
+	hidden := isHidden(name) || isRedacted(was.raw) || isRedacted(now.raw) || isRedacted(remoteVal.raw)
 
 	nameStyle, label := styleFaint, ""
 	var notes []line
@@ -282,6 +328,9 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	case was.present && now.present && unchanged:
 		// Only the remote value differs: both sides show the config value.
 		oldSpans, newSpans = configSpans, configSpans
+	case was.present && now.present && opts.ref != "":
+		// The value is known only after deploy: there is no edit to point at.
+		oldSpans, newSpans = wholeValues(was, now)
 	case was.present && now.present:
 		oldSpans, newSpans = diffValues(was, now)
 	case now.present:
@@ -296,7 +345,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	// on any side, which is not a difference. When the config did not change,
 	// though, the plan acts only because of the remote value, so its absence is
 	// then the difference to show.
-	if remoteVal.text != was.text && (remoteVal.present || unchanged || hasFieldsBelow) {
+	if !hidden && remoteVal.text != was.text && (remoteVal.present || unchanged || hasFieldsBelow) {
 		note := line{{"remote: ", styleDim}}
 		if remoteVal.present {
 			note = append(note, remoteSpans...)
@@ -332,6 +381,13 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	}
 
 	head := line{{indent + name + ":", nameStyle}}
+	if name == "" {
+		// The space that follows a name is the last one of the indent.
+		head = line{{strings.TrimSuffix(indent, " "), styleNone}}
+	}
+	if hidden {
+		oldSpans, newSpans = nil, line{{"(value not shown)", styleDim}}
+	}
 	if len(oldSpans) == 0 || len(newSpans) == 0 {
 		// Added, removed, or set only in the remote: one value or none.
 		result := head
@@ -360,17 +416,68 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, hasFieldsBel
 	// Too wide: the values go below the name, aligned with one another, and
 	// what follows them goes below when it does not fit either.
 	valueIndent := span{indent + "    ", styleNone}
+	arrowIndent := span{indent + "  ", styleNone}
+	if name == "" {
+		valueIndent, arrowIndent = span{indent + "  ", styleNone}, span{indent, styleNone}
+	}
 	before := append(line{valueIndent}, oldSpans...)
-	after := append(line{{indent + "  ", styleNone}, {arrow + " ", styleFaint}}, newSpans...)
+	after := append(line{arrowIndent, {arrow + " ", styleFaint}}, newSpans...)
 	lines := []line{head, before, after}
+	if name == "" {
+		lines = lines[1:]
+	}
 	switch {
 	case len(tail) == 0:
 	case after.width()+tailGap.width()+tail.width() <= maxLineWidth:
-		lines[2] = append(append(after, tailGap), tail...)
+		lines[len(lines)-1] = append(append(after, tailGap), tail...)
 	default:
 		lines = append(lines, append(line{valueIndent}, tail...))
 	}
 	return lines, nil
+}
+
+// fieldOptions is what fieldLines needs to know about a change besides its values.
+type fieldOptions struct {
+	// ref is the reference that deploy resolves into the new value, if any.
+	ref string
+	// hasFieldsBelow is set for a change that covers a whole block while other
+	// changes cover fields inside it: the remote side lacks the block, or has one
+	// the config does not. The block's own values are then left to those fields
+	// and only its notes and label are shown.
+	hasFieldsBelow bool
+}
+
+// isHidden reports whether the field holds a credential given in plain text,
+// such as the API key of an external model of a serving endpoint
+// (openai_api_key_plaintext), which the planner does not redact.
+func isHidden(name string) bool {
+	return strings.HasSuffix(name, "_plaintext")
+}
+
+// isRedacted reports whether the planner replaced the value of a field the
+// resource declares as sensitive. The state stores such a field as an empty
+// string, so the old value says nothing either.
+func isRedacted(raw any) bool {
+	return raw == redactedValue
+}
+
+// redactedValue is what the planner (bundle/direct/redact.go) puts in place of
+// a sensitive value.
+const redactedValue = "[redacted]"
+
+// isContentHash reports whether raw is a digest as hashed_fields store it.
+func isContentHash(raw any) bool {
+	s, ok := raw.(string)
+	digest, found := strings.CutPrefix(s, "sha256:")
+	if !ok || !found || len(digest) != 64 {
+		return false
+	}
+	for _, c := range digest {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // restyled returns the spans in one style, keeping the text and what was elided.

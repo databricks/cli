@@ -31,7 +31,7 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 	var clusterId string
 	var selectResources []string
 	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation.")
-	cmd.Flags().CountVarP(&quiet, "quiet", "q", "Reduce output: -q prints only the summary, -qq prints nothing on success.")
+	cmd.Flags().CountVarP(&quiet, "quiet", "q", "Reduce output: -q prints one line per resource, -qq prints only the summary, -qqq prints nothing on success.")
 	cmd.Flags().StringVar(&clusterId, "compute-id", "", "Override cluster in the deployment with the given compute ID.")
 	cmd.Flags().StringVarP(&clusterId, "cluster-id", "c", "", "Override cluster in the deployment with the given cluster ID.")
 	cmd.Flags().MarkDeprecated("compute-id", "use --cluster-id instead")
@@ -80,9 +80,14 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 
 		switch root.OutputType(cmd) {
 		case flags.OutputText:
-			// Print the resources that change and the summary line to stdout
-			if bundle.QuietLevel(quiet) < bundle.QuietSummary {
-				shown, err := plantext.Render(ctx, out, plan)
+			// Each -q drops one more part: the fields (-q), the resource lines
+			// (-qq), then the summary line (-qqq).
+			if quiet < 2 {
+				detail := plantext.Fields
+				if quiet == 1 {
+					detail = plantext.Resources
+				}
+				shown, err := plantext.Render(ctx, out, plan, detail)
 				if err != nil {
 					return err
 				}
@@ -90,7 +95,7 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 					fmt.Fprintln(out)
 				}
 			}
-			if bundle.QuietLevel(quiet) >= bundle.QuietAll {
+			if quiet >= 3 {
 				break
 			}
 			// Note, this string should not be changed, "bundle deployment migrate" depends on this format:

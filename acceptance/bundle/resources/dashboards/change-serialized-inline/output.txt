@@ -11,7 +11,6 @@ update dashboards.inline_dash
   serialized_dashboard:
       "{\"pages\":[{\"displayName\":\"Page 1\",\"name\":\"page1\"}]}"
     → "{\"pages\":[{\"displayName\":\"Page One\",\"name\":\"page1\"}]}"
-      (remote: "sha256:[HASH]")
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

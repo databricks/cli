@@ -52,6 +52,8 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
+recreate pipelines.foo
+
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
 === Redeploy the bundle (should recreate the pipeline)

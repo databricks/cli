@@ -47,6 +47,8 @@ Error: Cluster [UUID] is in unexpected state Running.
 "TERMINATED"
 
 >>> [CLI] bundle plan -q
+update clusters.mycluster
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy fixes the drift: cluster restarted

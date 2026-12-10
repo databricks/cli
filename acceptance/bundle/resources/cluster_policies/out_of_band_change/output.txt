@@ -18,6 +18,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Plan detects the drift
 
 >>> [CLI] bundle plan -q
+update cluster_policies.test_cluster_policy
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Redeploy reconciles the policy back to the configured definition

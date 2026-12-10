@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,7 +57,9 @@ func TestFieldLines(t *testing.T) {
 
 	cases := []struct {
 		name           string
+		field          string
 		change         deployplan.ChangeDesc
+		ref            string
 		hasFieldsBelow bool
 		want           string
 	}{
@@ -397,6 +400,88 @@ func TestFieldLines(t *testing.T) {
 			want: "<faint>  f:</>\n      \"SELECT <bold-red>a FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"\n    <faint>→ </>\"SELECT <bold-green>b FROM t WHERE " + strings.Repeat("x = 1 AND ", 14) + "x = …</> AND x = 1 AND x = 1 <gray>…</>\"\n",
 		},
 		{
+			name: "a reference resolved during deploy is shown instead of its placeholder",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.UpdateWithID,
+				Reason: "id_changes",
+				Old:    "main.fspec.myspec",
+				New:    "",
+				Remote: "main.fspec.myspec",
+			},
+			ref:  "${resources.feature_specs.my_feature_spec.id}",
+			want: "<bold-yellow>  f:</> <red>\"main.fspec.myspec\"</><faint> → </><green>\"${resources.feature_specs.my_feature_spec.id}\"</>    <bold-yellow>changes ID</>\n",
+		},
+		{
+			name: "a reference inside a string",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    "refers to main.referent",
+				New:    "refers to ${resources.schemas.referent.id}",
+			},
+			ref:  "refers to ${resources.schemas.referent.id}",
+			want: "<faint>  f:</> <red>\"refers to main.referent\"</><faint> → </><green>\"refers to ${resources.schemas.referent.id}\"</>\n",
+		},
+		{
+			name: "a remote digest of the content is not a remote change",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    `{"pages":[{"displayName":"Page 1"}]}`,
+				New:    `{"pages":[{"displayName":"Page One"}]}`,
+				Remote: "sha256:" + strings.Repeat("0123456789abcdef", 4),
+			},
+			want: "<faint>  f:</> \"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-red>1</>\\\"}]}\"<faint> → </>\"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-green>One</>\\\"}]}\"\n",
+		},
+		{
+			name: "a value that only looks like a digest is still a remote change",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    "a",
+				New:    "b",
+				Remote: "sha256:xyz",
+			},
+			want: "<faint>  f:</> <red>\"a\"</><faint> → </><green>\"b\"</> <gray>(remote: \"sha256:xyz\")</>\n",
+		},
+		{
+			name:  "a credential given in plain text is not shown",
+			field: "openai_config.openai_api_key_plaintext",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    "sk-old",
+				New:    "sk-new",
+			},
+			want: "<faint>  openai_config.openai_api_key_plaintext:</> <gray>(value not shown)</>\n",
+		},
+		{
+			name:  "a credential given in plain text, added",
+			field: "openai_api_key_plaintext",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    "sk-new",
+			},
+			want: "<faint>  openai_api_key_plaintext:</> <gray>(value not shown)</> <gray>(added)</>\n",
+		},
+		{
+			name: "a sensitive field arrives redacted from the planner",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    "",
+				New:    "[redacted]",
+				Remote: "[redacted]",
+			},
+			want: "<faint>  f:</> <gray>(value not shown)</>\n",
+		},
+		{
+			name:  "the whole value of the resource has no name",
+			field: "-",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{map[string]any{"principal": "a", "privileges": []any{"SELECT"}}},
+				New:    []any{map[string]any{"principal": "a", "privileges": []any{"SELECT", "MODIFY"}}},
+				Remote: []any{},
+			},
+			want: "    [{principal: \"a\", privileges: [\"SELECT\"]}]\n  <faint>→ </>[{principal: \"a\", privileges: [\"SELECT\"<bold-green>, \"MODIFY\"</>]}] <gray>(remote: [])</>\n",
+		},
+		{
 			name: "a block that changed as a whole shows only its notes",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,
@@ -420,7 +505,15 @@ func TestFieldLines(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			lines, err := fieldLines("  ", "f", &c.change, c.hasFieldsBelow)
+			// The field is "f" unless the case names it; "-" is the unnamed root.
+			name := c.field
+			switch name {
+			case "":
+				name = "f"
+			case "-":
+				name = ""
+			}
+			lines, err := fieldLines("  ", name, &c.change, fieldOptions{ref: c.ref, hasFieldsBelow: c.hasFieldsBelow})
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -432,18 +525,18 @@ func TestFieldLinesWidth(t *testing.T) {
 	// "name: 1 → 2" is the name and 7 more characters.
 	fits := strings.Repeat("n", maxLineWidth-7)
 
-	lines, err := fieldLines("", fits, change, false)
+	lines, err := fieldLines("", fits, change, fieldOptions{})
 	require.NoError(t, err)
 	require.Len(t, lines, 1)
 	assert.Equal(t, maxLineWidth, lines[0].width())
 
-	lines, err = fieldLines("", fits+"n", change, false)
+	lines, err = fieldLines("", fits+"n", change, fieldOptions{})
 	require.NoError(t, err)
 	assert.Len(t, lines, 3)
 }
 
 func TestFieldLinesError(t *testing.T) {
-	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, false)
+	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, fieldOptions{})
 	assert.Error(t, err)
 }
 
@@ -694,10 +787,39 @@ func TestPlanLines(t *testing.T) {
 <faint>    timezone_id:</> <red>"UTC"</><faint> → </><green>"Europe/Paris"</>
 `,
 		},
+		{
+			name: "grants that changed as a whole list",
+			plan: map[string]*deployplan.PlanEntry{
+				"resources.schemas.s.grants": {
+					Action: deployplan.Update,
+					Changes: deployplan.Changes{
+						"": {Action: deployplan.Update, Old: []any{"a"}, New: []any{"a"}, Remote: []any{}},
+					},
+				},
+			},
+			want: `<yellow>update</> <bold>schemas.s.grants</>
+  ["a"]<faint> → </>["a"] <gray>(remote: [])</>
+`,
+		},
+		{
+			name: "a reference from new_state replaces the placeholder",
+			plan: map[string]*deployplan.PlanEntry{
+				"resources.feature_specs.f.grants": {
+					Action:   deployplan.UpdateWithID,
+					NewState: &structvar.StructVarJSON{Refs: map[string]string{"full_name": "${resources.feature_specs.f.id}"}},
+					Changes: deployplan.Changes{
+						"full_name": {Action: deployplan.UpdateWithID, Old: "main.s.f", New: ""},
+					},
+				},
+			},
+			want: `<yellow>update</> <bold>feature_specs.f.grants</>
+<bold-yellow>  full_name:</> <red>"main.s.f"</><faint> → </><green>"${resources.feature_specs.f.id}"</>    <bold-yellow>changes ID</>
+`,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			lines, err := planLines(&deployplan.Plan{Plan: c.plan})
+			lines, err := planLines(&deployplan.Plan{Plan: c.plan}, Fields)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -712,7 +834,7 @@ func TestPlanLinesError(t *testing.T) {
 		},
 	}}
 
-	_, err := planLines(plan)
+	_, err := planLines(plan, Fields)
 
 	assert.ErrorContains(t, err, "resources.jobs.a: tasks[task_key='t'].x: ")
 }
@@ -767,7 +889,7 @@ func TestRenderWithoutColor(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
 	var out bytes.Buffer
 
-	shown, err := Render(ctx, &out, examplePlan())
+	shown, err := Render(ctx, &out, examplePlan(), Fields)
 
 	require.NoError(t, err)
 	assert.True(t, shown)
@@ -796,11 +918,11 @@ func ansiToTags(t *testing.T, output string) string {
 func TestRenderWithColor(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	require.NotEqual(t, "x", cmdio.Red(ctx, "x"))
-	lines, err := planLines(examplePlan())
+	lines, err := planLines(examplePlan(), Fields)
 	require.NoError(t, err)
 	var out bytes.Buffer
 
-	shown, err := Render(ctx, &out, examplePlan())
+	shown, err := Render(ctx, &out, examplePlan(), Fields)
 
 	require.NoError(t, err)
 	assert.True(t, shown)
@@ -814,7 +936,7 @@ func TestRenderNothing(t *testing.T) {
 
 	shown, err := Render(ctx, &out, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.a": {Action: deployplan.Skip},
-	}})
+	}}, Fields)
 
 	require.NoError(t, err)
 	assert.False(t, shown)
@@ -834,4 +956,30 @@ func TestPaintStyles(t *testing.T) {
 	}
 	assert.Equal(t, "x", paint(ctx, span{"x", styleNone}))
 	assert.Len(t, styleNames, int(styleBoldRed))
+}
+
+// With -q, the plan shows one line per resource, as before the fields were
+// shown: entries that only change the state are left out.
+func TestRenderResources(t *testing.T) {
+	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
+	plan := examplePlan()
+	plan.Plan["resources.schemas.rekeyed"] = &deployplan.PlanEntry{
+		Action:    deployplan.UpdateWithID,
+		StateOnly: true,
+		Changes: deployplan.Changes{
+			"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "a", New: "b"},
+		},
+	}
+	var out bytes.Buffer
+
+	shown, err := Render(ctx, &out, plan, Resources)
+
+	require.NoError(t, err)
+	assert.True(t, shown)
+	assert.Equal(t, `update jobs.etl
+create jobs.new
+recreate pipelines.events
+delete schemas.old
+update volumes.landing
+`, out.String())
 }

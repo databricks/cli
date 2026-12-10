@@ -33,6 +33,8 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml postgres_databases.first.name postgres_databases.second.name
 
 >>> [CLI] bundle plan -q
+recreate postgres_data_apis.my_data_api
+
 Plan: 1 to add, 0 to change, 1 to delete, 5 unchanged
 
 >>> [CLI] bundle deploy

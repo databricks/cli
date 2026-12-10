@@ -31,6 +31,8 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml db_max_rows: 100 db_max_rows: 500
 
 >>> [CLI] bundle plan -q
+update postgres_data_apis.my_data_api
+
 Plan: 0 to add, 1 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle deploy

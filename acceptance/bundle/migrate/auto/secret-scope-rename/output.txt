@@ -8,6 +8,9 @@
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+recreate secret_scopes.foo
+update secret_scopes.foo.permissions
+
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 
 === Deploy on direct without --auto-approve

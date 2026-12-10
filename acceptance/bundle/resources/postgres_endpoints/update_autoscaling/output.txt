@@ -11,6 +11,10 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle plan -q
+create postgres_branches.main
+create postgres_endpoints.my_endpoint
+create postgres_projects.my_project
+
 Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -90,6 +94,8 @@ resources:
       suspend_timeout_duration: 300s
 
 >>> [CLI] bundle plan -q
+update postgres_endpoints.my_endpoint
+
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -122,6 +128,8 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 >>> update_file.py databricks.yml autoscaling_limit_max_cu: 4 autoscaling_limit_max_cu: 8
 
 >>> [CLI] bundle plan -q
+update postgres_endpoints.my_endpoint
+
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json

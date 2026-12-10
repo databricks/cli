@@ -48,6 +48,8 @@ null
 === The next deploy with the same files deploys the app and records the digest
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -115,6 +117,8 @@ null
 === The next deploy with the same files deploys the app
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

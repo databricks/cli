@@ -8,6 +8,8 @@
 >>> envsubst
 
 >>> [CLI] bundle plan -q
+create experiments.my_experiment
+
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
@@ -51,6 +53,8 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 >>> envsubst
 
 >>> [CLI] bundle plan -q
+update experiments.my_experiment
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
@@ -94,6 +98,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> envsubst
 
 >>> [CLI] bundle plan -q
+recreate experiments.my_experiment
+
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq

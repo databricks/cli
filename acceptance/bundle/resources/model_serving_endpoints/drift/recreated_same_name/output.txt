@@ -36,6 +36,8 @@ Remote recreated endpoint id: [REMOTE_RECREATED_ENDPOINT_ID]
 === Plan after out-of-band recreate
 
 >>> [CLI] bundle plan -q
+update model_serving_endpoints.my_endpoint.permissions
+
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

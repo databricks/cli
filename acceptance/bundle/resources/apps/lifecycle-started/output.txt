@@ -56,6 +56,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 "STOPPED"
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy fixes the drift: compute restarted

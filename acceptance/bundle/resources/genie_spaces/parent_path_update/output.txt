@@ -9,6 +9,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Plan after changing parent_path should show update
 
 >>> [CLI] bundle plan -q
+update genie_spaces.update_target
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

@@ -1,1 +1,1 @@
-* `bundle plan` now shows the fields that change in each resource with their old, new and remote values, and marks the field that forces a recreate. ([#8626](https://github.com/databricks/cli/pull/8626))
+* `bundle plan` now shows the fields that change in each resource with their old, new and remote values, and marks the field that forces a recreate. `-q` now prints one line per resource, `-qq` only the summary and `-qqq` nothing. ([#8626](https://github.com/databricks/cli/pull/8626))

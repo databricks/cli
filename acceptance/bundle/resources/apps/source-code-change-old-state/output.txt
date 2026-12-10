@@ -32,6 +32,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Whether the deployed source is current is unknown, so the app is deployed once and the digest recorded
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json

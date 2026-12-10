@@ -16,6 +16,10 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml test_app_ test_app_renamed_
 
 >>> [CLI] bundle plan -q
+update registered_models.model1
+update schemas.app
+recreate secrets.secret1
+
 Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

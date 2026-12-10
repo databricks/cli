@@ -10,6 +10,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] grants update schema main.schema_manage_oob_[UNIQUE_NAME] --json @update.resolved.json
 
 >>> [CLI] bundle plan -q
+update schemas.grants_schema.grants
+
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy -qq

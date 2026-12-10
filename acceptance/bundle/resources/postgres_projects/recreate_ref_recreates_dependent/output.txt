@@ -16,6 +16,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Plan
 
 >>> [CLI] bundle plan -q
+recreate postgres_catalogs.my_catalog
+recreate postgres_projects.my_project
+
 Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
 
 === Deploy and record the requests (see out.requests.txt): the catalog is recreated

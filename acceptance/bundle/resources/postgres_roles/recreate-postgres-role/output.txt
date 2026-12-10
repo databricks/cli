@@ -27,6 +27,10 @@ resources:
       postgres_role: app_role_v1
 
 >>> [CLI] bundle plan -q
+create postgres_branches.main
+create postgres_projects.my_project
+create postgres_roles.my_role
+
 Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -106,6 +110,8 @@ resources:
       postgres_role: app_role_v2
 
 >>> [CLI] bundle plan -q
+recreate postgres_roles.my_role
+
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

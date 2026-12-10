@@ -13,6 +13,10 @@ Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle plan -q
+create internal_immutable_snapshots.immutable
+update jobs.foo
+create schemas.schema1
+
 Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy the job, which deploys the snapshot it depends on:
@@ -34,6 +38,8 @@ Successfully bound schema with an id 'main.test-schema-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle plan -q
+update schemas.schema1
+
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === Unbind both and destroy the bundle:

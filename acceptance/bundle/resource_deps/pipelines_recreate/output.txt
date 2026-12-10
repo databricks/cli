@@ -1,5 +1,8 @@
 
 >>> [CLI] bundle plan -q
+create jobs.bar
+create pipelines.foo
+
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -20,6 +23,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 >>> update_file.py databricks.yml storage: dbfs:/my-storage storage: dbfs:/my-new-storage
 
 >>> [CLI] bundle plan -q
+update jobs.bar
+recreate pipelines.foo
+
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve
