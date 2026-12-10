@@ -36,9 +36,9 @@ const (
 	// codeEndpointNotReady: the endpoint serves the version but isn't ready, which
 	// running air serve again doesn't change.
 	codeEndpointNotReady = "ENDPOINT_NOT_READY"
-	// codeEndpointUpdateFailed: Model Serving gave up on the endpoint's update, for
-	// example because the model server crashed. The same update would end the same
-	// way, so it isn't retryable.
+	// codeEndpointUpdateFailed: Model Serving gave up on the endpoint's update.
+	// Whether sending it again helps depends on why, which the error says when the
+	// endpoint reports it, so it isn't marked retryable.
 	codeEndpointUpdateFailed = "ENDPOINT_UPDATE_FAILED"
 	codeInternalError        = "INTERNAL_ERROR"
 	// codeUnauthenticated: the server rejected the credential, as the other air

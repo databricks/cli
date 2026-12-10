@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
@@ -369,9 +370,12 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
-	// Every read of the endpoint fails while air serve waits for it.
+	// The first read of the endpoint fails, and so does every retry of it.
 	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
-	endpoints.failOnGets = map[int]bool{1: true, 2: true, 3: true}
+	endpoints.failOnGets = map[int]bool{}
+	for get := 1; get <= retry.MaxRetries+1; get++ {
+		endpoints.failOnGets[get] = true
+	}
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer

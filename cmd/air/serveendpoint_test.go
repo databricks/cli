@@ -35,7 +35,8 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	readyAfterGets int
 	// failure, when set, is why every create and config update fails: what it was
-	// deploying stays in the pending config, with this reason in its state.
+	// deploying goes to the pending config, with this reason in its state, and the
+	// current config stays as it was.
 	failure string
 }
 
@@ -69,14 +70,16 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.Config.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.endpoint = &servingEndpoint{Name: req.Name, Config: &endpointConfig{ServedEntities: entities}, State: &f.finalState}
+		f.endpoint = &servingEndpoint{Name: req.Name, State: &f.finalState}
+		f.deploy(entities)
 	case r.Method == http.MethodPost && r.URL.Path == dedicatedEndpointsPath:
 		var req dedicatedEndpointRequest
 		if !f.decode(w, r, &req) {
 			return
 		}
 		f.writes = append(f.writes, "create dedicated")
-		f.endpoint = &servingEndpoint{Name: req.Name, Config: &endpointConfig{ServedEntities: observeDedicated(req.Config.ServedEntities)}, State: &f.finalState}
+		f.endpoint = &servingEndpoint{Name: req.Name, State: &f.finalState}
+		f.deploy(observeDedicated(req.Config.ServedEntities))
 	case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, dedicatedEndpointsPath+"/"):
 		var req dedicatedEndpointUpdate
 		if !f.decode(w, r, &req) {
@@ -91,8 +94,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.writes = append(f.writes, "update dedicated")
-		f.endpoint.Config = &endpointConfig{ServedEntities: observeDedicated(req.Config.ServedEntities)}
-		f.endpoint.PendingConfig = nil
+		f.deploy(observeDedicated(req.Config.ServedEntities))
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/config"):
 		var req serving.EndpointCoreConfigInput
@@ -107,8 +109,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
-		f.endpoint.PendingConfig = nil
+		f.deploy(entities)
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
@@ -131,16 +132,24 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
 		return
 	}
-	if f.failure != "" && f.endpoint != nil && f.endpoint.Config != nil {
-		for i := range f.endpoint.Config.ServedEntities {
-			f.endpoint.Config.ServedEntities[i].State = &serving.ServedModelState{
-				Deployment:             serving.ServedModelStateDeploymentDeploymentFailed,
-				DeploymentStateMessage: f.failure,
-			}
-		}
-		f.endpoint.PendingConfig, f.endpoint.Config = f.endpoint.Config, nil
-	}
 	assert.NoError(f.t, json.NewEncoder(w).Encode(f.endpoint))
+}
+
+// deploy applies a create or config update of entities: they become the endpoint's
+// config, or, when failure is set, its pending config with the reason.
+func (f *fakeEndpoints) deploy(entities []observedEntity) {
+	if f.failure == "" {
+		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
+		f.endpoint.PendingConfig = nil
+		return
+	}
+	for i := range entities {
+		entities[i].State = &serving.ServedModelState{
+			Deployment:             serving.ServedModelStateDeploymentDeploymentFailed,
+			DeploymentStateMessage: f.failure,
+		}
+	}
+	f.endpoint.PendingConfig = &endpointConfig{ServedEntities: entities}
 }
 
 // updateConflicts answers a config update that arrives while the endpoint is updating.
@@ -621,16 +630,90 @@ func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {
 func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
 	fake := newFakeEndpoints(t, nil)
 	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
-	fake.failure = "Model server crashed before it became ready (exit code 3).\x1b[31m"
+	fake.failure = "Model server crashed before it became ready (exit code 3).\nPlease see service logs.\x1b[31m"
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
 	require.Error(t, err)
-	// The reason is the server's text, so control characters are removed.
-	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).[31m", err.Error())
+	// The reason is the server's text: it's put on one line, without terminal
+	// escape sequences.
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.", err.Error())
 	code, retryable := modelErrorCode(err)
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
 	assert.False(t, retryable)
+}
+
+func TestServeOnEndpointReportsWhyAnUpdateOfAnEndpointFailed(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).")
+	assert.Equal(t, []string{"update"}, fake.writes)
+	assert.Equal(t, "2", fake.endpoint.Config.ServedEntities[0].EntityVersion)
+}
+
+func TestUpdateFailure(t *testing.T) {
+	failed := func(version string, deployment serving.ServedModelStateDeployment) *servingEndpoint {
+		pending := observe(testEntity(version))
+		pending.State = &serving.ServedModelState{Deployment: deployment, DeploymentStateMessage: "Model server crashed."}
+		return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
+	}
+	const noReason = "; check its events and logs in the Serving UI"
+	for _, tt := range []struct {
+		name      string
+		endpoint  *servingEndpoint
+		state     serving.EndpointStateConfigUpdate
+		message   string
+		code      string
+		retryable bool
+	}{
+		{
+			name:     "the version's deployment failed",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentFailed),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the reason is for another version, left by an earlier update",
+			endpoint: failed("2", serving.ServedModelStateDeploymentDeploymentFailed),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the version's deployment didn't fail",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "no pending config",
+			endpoint: &servingEndpoint{Name: "qwen-chat"},
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// Someone canceled the update, so sending it again can work.
+			name:      "canceled",
+			endpoint:  failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			state:     serving.EndpointStateConfigUpdateUpdateCanceled,
+			message:   "the endpoint's update ended in UPDATE_CANCELED" + noReason,
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+	} {
+		err := updateFailure(tt.endpoint, testEntity("3"), tt.state)
+		assert.EqualError(t, err, tt.message, tt.name)
+		code, retryable := modelErrorCode(err)
+		assert.Equal(t, tt.code, code, tt.name)
+		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
 }
 
 func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {

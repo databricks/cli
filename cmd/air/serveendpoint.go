@@ -272,7 +272,7 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		// The endpoint takes no other update until this one finishes, so this waits
 		// even without watch. How that update ends doesn't matter: either way the
 		// endpoint then takes this one.
-		endpoint, err = waitNotUpdating(ctx, e, name, progress, false)
+		endpoint, err = waitNotUpdating(ctx, e, name, progress, nil)
 		if err != nil {
 			return false, err
 		}
@@ -310,12 +310,12 @@ func watchServes(ctx context.Context, e *endpointAPI, name string, entity served
 }
 
 // waitNotUpdating waits until the endpoint has no update in progress, calling
-// progress on every poll. When own is set, the update is air serve's and its failure
-// is an error; another update's failure only frees the endpoint. Each poll repeats a
+// progress on every poll. When own is set, the update is air serve's, to own, and
+// its failure is an error; another update's failure only frees the endpoint. Each poll repeats a
 // transient failure, which ends the SDK's own wait: an endpoint can take many minutes
 // to start. Creates and config updates aren't repeated this way, since a repeat after
 // an applied write would fail.
-func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own bool) (*servingEndpoint, error) {
+func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own *servedEntity) (*servingEndpoint, error) {
 	return retries.Poll(ctx, untilDeadline(ctx), func() (*servingEndpoint, *retries.Err) {
 		endpoint, err := e.read(ctx, name)
 		if err != nil {
@@ -332,33 +332,44 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 		case serving.EndpointStateConfigUpdateNotUpdating:
 			return endpoint, nil
 		case serving.EndpointStateConfigUpdateUpdateFailed, serving.EndpointStateConfigUpdateUpdateCanceled:
-			if !own {
+			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(updateFailure(endpoint, state))
+			return nil, retries.Halt(updateFailure(endpoint, *own, state))
 		default:
 			return nil, retries.Continues(string(state))
 		}
 	})
 }
 
-// updateFailure is the error for air serve's own update of endpoint ending in
-// state, with the server's reason when it gives one. A failed update keeps the
-// entity it was deploying in the pending config, and the reason in that entity's
-// state.
-func updateFailure(endpoint *servingEndpoint, state serving.EndpointStateConfigUpdate) error {
+// updateFailure is the error for air serve's update of endpoint to entity ending
+// in state. A canceled update is worth sending again. A failed one isn't marked
+// retryable: whether another try helps depends on why it failed, which the error
+// says when the endpoint reports it. A failed update keeps what it was deploying in
+// the pending config, with the reason in that entity's state; a reason there for
+// anything but entity is another update's.
+func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
+	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
+	if state != serving.EndpointStateConfigUpdateUpdateFailed {
+		return ended
+	}
 	for _, served := range pendingEntities(endpoint) {
-		if served.State != nil && served.State.DeploymentStateMessage != "" {
-			return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("the endpoint's update ended in %s: %s", state, stripControl(served.State.DeploymentStateMessage)))
+		failed := served.State != nil && served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
+		if !failed || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
+			continue
+		}
+		// The reason is the server's text, shown on one line.
+		if reason := stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " ")); reason != "" {
+			ended = fmt.Errorf("the endpoint's update ended in %s: %s", state, reason)
 		}
 	}
-	return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state))
+	return withCode(codeEndpointUpdateFailed, false, ended)
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it
 // serves entity.
 func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(*servingEndpoint)) (bool, error) {
-	endpoint, err := waitNotUpdating(ctx, e, name, progress, true)
+	endpoint, err := waitNotUpdating(ctx, e, name, progress, &entity)
 	if err != nil {
 		return false, err
 	}
