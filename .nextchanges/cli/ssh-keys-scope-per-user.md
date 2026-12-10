@@ -1,0 +1,1 @@
+* `databricks ssh connect` now keeps the SSH keys of all of a user's connections in one secret scope, `<user>-ssh-tunnel-keys`, instead of creating a secret scope for every cluster and connection name, which could use up the workspace's limit on secret scopes.

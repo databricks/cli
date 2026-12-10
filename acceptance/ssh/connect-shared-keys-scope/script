@@ -1,0 +1,31 @@
+# The keys of all of a user's sessions live in one secret scope, so connecting to another
+# cluster or under another name does not use up another of the workspace's scopes. The
+# secrets in it carry the session, which keeps a serverless connection and a dedicated
+# cluster apart.
+#
+# The test server backs the /ssh websocket with a real sshd, so each connect runs a full
+# handshake with the keys of its own session. Skip when sshd is absent (only task
+# test-exp-ssh provisions it).
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>/dev/null)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+CLI_RELEASES_DIR="$PWD/releases"
+
+# The remote command's output is the assertion (see out.connect-*.txt); the tunnel's own
+# progress and teardown messages go to stderr, where the order of the last few lines
+# depends on which side closes the websocket first.
+title "CLI ssh connect to a serverless connection, then to a dedicated cluster"
+$CLI ssh connect --name my-conn --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.connect-serverless.txt 2>LOG.connect-serverless
+$CLI ssh connect --cluster=$TEST_DEFAULT_CLUSTER_ID --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.connect-cluster.txt 2>LOG.connect-cluster
+
+title "Both sessions use the one keys scope of the user"
+trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+
+title "Each session has secrets of its own in it"
+trace $CLI secrets list-secrets "$CURRENT_USER_NAME-ssh-tunnel-keys" -o json | jq -r '.[].key'

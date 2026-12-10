@@ -1,0 +1,19 @@
+Cloud = false
+
+# Record requests so we can assert which scope the keys are read from, and that nothing is
+# written.
+RecordRequests = true
+
+# Local runs stage stand-in release archives here, and the CLI pins the server's host key
+# under known-hosts; neither is part of the golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+]
+
+# Linux-only: the local run drives a real sshd, reliable only there (and where
+# task test-exp-ssh provisions it). Absent GOOS keys default to enabled, so the
+# other OSes must be disabled explicitly.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false

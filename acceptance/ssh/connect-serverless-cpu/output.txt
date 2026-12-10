@@ -21,12 +21,12 @@
         "notebook_task": {
           "base_parameters": {
             "accelerator": "",
-            "authorizedKeySecretName": "client-public-key",
+            "authorizedKeySecretName": "client-public-key-conn-[CPU_CONN]",
             "baseEnvironment": "",
             "environmentVersion": "5",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
-            "secretScopeName": "[USERNAME]-[CPU_CONN]-ssh-tunnel-keys",
+            "secretScopeName": "[USERNAME]-ssh-tunnel-keys",
             "serverless": "true",
             "sessionId": "[CPU_CONN]",
             "shutdownDelay": "10m0s",

@@ -1,0 +1,17 @@
+
+=== CLI ssh connect to a serverless connection, then to a dedicated cluster
+
+=== Both sessions use the one keys scope of the user
+
+>>> [CLI] secrets list-scopes -o json
+[USERNAME]-ssh-tunnel-keys
+
+=== Each session has secrets of its own in it
+
+>>> [CLI] secrets list-secrets [USERNAME]-ssh-tunnel-keys -o json
+client-private-key-cluster-[TEST_DEFAULT_CLUSTER_ID]
+client-private-key-conn-my-conn
+client-public-key-cluster-[TEST_DEFAULT_CLUSTER_ID]
+client-public-key-conn-my-conn
+server-public-key-cluster-[TEST_DEFAULT_CLUSTER_ID]
+server-public-key-conn-my-conn

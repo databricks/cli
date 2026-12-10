@@ -22,12 +22,12 @@
         "notebook_task": {
           "base_parameters": {
             "accelerator": "GPU_1xA10",
-            "authorizedKeySecretName": "client-public-key",
+            "authorizedKeySecretName": "client-public-key-conn-serverless-gpu-test",
             "baseEnvironment": "",
             "environmentVersion": "4",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
-            "secretScopeName": "[USERNAME]-serverless-gpu-test-ssh-tunnel-keys",
+            "secretScopeName": "[USERNAME]-ssh-tunnel-keys",
             "serverless": "true",
             "sessionId": "serverless-gpu-test",
             "shutdownDelay": "10m0s",
