@@ -1,0 +1,8 @@
+
+=== a response
+
+=== --json
+
+>>> [CLI] cluster-policies create --json {"name": "libraries", "libraries": [{"maven": {"repo": "r"}}, {"pypi": {}}, {"cran": {}}]}
+
+=== Recorded requests

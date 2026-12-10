@@ -2522,10 +2522,9 @@
                         "deprecated": true
                       },
                       "testing": {
-                        "description": "[Private Preview] Test configuration for this pipeline. Used only by test-only updates.",
+                        "description": "[Beta] Test configuration for this pipeline. Used only by test-only updates.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTesting",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "trigger": {
                         "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -12776,7 +12775,15 @@
                     "CAN_MANAGE",
                     "IS_OWNER",
                     "CAN_MANAGE_RUN",
-                    "CAN_VIEW"
+                    "CAN_VIEW",
+                    "CAN_EDIT"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Private Preview]"
                   ]
                 },
                 {
@@ -16976,12 +16983,6 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
-                    "step": {
-                      "description": "[Private Preview] How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,\n12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
-                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
-                    },
                     "window_duration": {
                       "description": "[Private Preview] The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
@@ -17831,10 +17832,9 @@
                       "doNotSuggest": true
                     },
                     "outlook_options": {
-                      "description": "[Private Preview] Outlook specific options for ingestion",
+                      "description": "[Beta] Outlook specific options for ingestion",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookOptions",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "rabbitmq_options": {
                       "description": "[Beta] RabbitMQ specific options for ingestion.\nPerformance tuning options (consumers_per_task, max_messages_per_fetch, etc.)\nare intentionally not exposed in the public API. The managed connector uses\nsensible defaults internally. These can be added later if user demand arises.",
@@ -18711,7 +18711,7 @@
                     "[Public Preview]",
                     "[Public Preview]",
                     "[Public Preview]",
-                    "[Private Preview]",
+                    "[Beta]",
                     "[Public Preview]",
                     "[Beta]",
                     "[Private Preview]",
@@ -19274,10 +19274,10 @@
                     "NONE"
                   ],
                   "enumDescriptions": [
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]"
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]"
                   ]
                 },
                 {
@@ -19296,8 +19296,8 @@
                     "TEXT_PLAIN"
                   ],
                   "enumDescriptions": [
-                    "[Private Preview]",
-                    "[Private Preview]"
+                    "[Beta]",
+                    "[Beta]"
                   ]
                 },
                 {
@@ -19313,69 +19313,59 @@
                   "description": "Outlook specific options for ingestion",
                   "properties": {
                     "attachment_mode": {
-                      "description": "[Private Preview] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
+                      "description": "[Beta] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookAttachmentMode",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "body_format": {
-                      "description": "[Private Preview] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
+                      "description": "[Beta] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookBodyFormat",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "folder_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_folders instead.",
+                      "description": "[Beta] Deprecated. Use include_folders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     },
                     "include_folders": {
-                      "description": "[Private Preview] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
+                      "description": "[Beta] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_mailboxes": {
-                      "description": "[Private Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
+                      "description": "[Beta] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_senders": {
-                      "description": "[Private Preview] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
+                      "description": "[Beta] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_subjects": {
-                      "description": "[Private Preview] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
+                      "description": "[Beta] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "sender_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_senders instead.",
+                      "description": "[Beta] Deprecated. Use include_senders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     },
                     "start_date": {
-                      "description": "[Private Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
+                      "description": "[Beta] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "subject_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_subjects instead.",
+                      "description": "[Beta] Deprecated. Use include_subjects instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     }
                   },
@@ -19668,7 +19658,15 @@
                     "CAN_MANAGE",
                     "IS_OWNER",
                     "CAN_RUN",
-                    "CAN_VIEW"
+                    "CAN_VIEW",
+                    "CAN_EDIT"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Private Preview]"
                   ]
                 },
                 {
@@ -19684,10 +19682,9 @@
                   "description": "The packages that a pipeline's tests need in addition to the pipeline's environment.",
                   "properties": {
                     "dependencies": {
-                      "description": "[Private Preview] A list of files that declare the packages the tests need: a project folder, a requirements\nfile, or a wheel, in the workspace or a UC volume. A project folder can take `--editable` and\nan extra, for example `--editable /Workspace/Users/someone@example.com/orders[test]`. Package\nnames, such as `faker==33.0`, and URLs are rejected.",
+                      "description": "[Beta] A list of files that declare the packages the tests need, each an absolute path that starts\nwith `/Workspace/` or `/Volumes/`: a project folder, a wheel, or a requirements file after\n`-r`, for example `-r /Workspace/Users/someone@example.com/orders/requirements-test.txt`. A\nproject folder can take `--editable` and an extra, for example\n`--editable /Workspace/Users/someone@example.com/orders[test]`. Package names, such as\n`faker==33.0`, URLs, and other pip options are rejected.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -19705,10 +19702,9 @@
                   "description": "A workspace location that holds pipeline tests.",
                   "properties": {
                     "glob": {
-                      "description": "[Private Preview] An absolute workspace path to a test file, or to a folder followed by `/**`.",
+                      "description": "[Beta] An absolute workspace path to a `.py` test file, or to a folder followed by `/**`.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PathPattern",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -19726,16 +19722,14 @@
                   "description": "Test configuration for a pipeline.",
                   "properties": {
                     "environment": {
-                      "description": "[Private Preview] Packages that only the tests need. Test-only updates install them in addition to the\npipeline's `environment`. Other updates do not.",
+                      "description": "[Beta] Packages that only the tests need. Test-only updates install them in addition to the\npipeline's `environment`. Other updates do not.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTestEnvironment",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "sources": {
-                      "description": "[Private Preview] The workspace files and folders that hold the pipeline's tests. They must not overlap the\npipeline's `libraries`.",
+                      "description": "[Beta] The workspace files and folders that hold the pipeline's tests. They must not overlap the\npipeline's `libraries`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTestSource",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false

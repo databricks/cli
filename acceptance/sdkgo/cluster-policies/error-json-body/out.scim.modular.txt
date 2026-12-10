@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies edit a-policy --name x
+Error: Bad filter.

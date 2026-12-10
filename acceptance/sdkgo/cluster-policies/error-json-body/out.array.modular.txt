@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies delete a-policy
+Error: API request failed with 400 Bad Request
