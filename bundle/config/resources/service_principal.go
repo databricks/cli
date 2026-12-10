@@ -58,11 +58,11 @@ type ServicePrincipal struct {
 	ID string `json:"id,omitempty" bundle:"readonly"`
 
 	// Permissions grant account principals use or management access to this service principal.
-	// CAN_MANAGE includes CAN_USE, and the deploying identity keeps CAN_MANAGE. Account ID must
-	// be set through workspace.account_id or DATABRICKS_ACCOUNT_ID. The deploying identity must
-	// already have the Manager role to update permissions. Grant it before binding a principal
-	// or switching deployers to avoid 403 errors. Only account groups are supported, and the User
-	// role may take a moment to propagate.
+	// CAN_MANAGE includes CAN_USE, and the deploying identity keeps CAN_MANAGE. Writing a rule set
+	// needs the account ID (workspace.account_id, DATABRICKS_ACCOUNT_ID or the profile).
+	// The deploying identity must already have the Manager role to update permissions. Grant it
+	// before binding a principal or switching deployers to avoid 403 errors. Only account groups
+	// are supported, and the User role may take a moment to propagate.
 	Permissions []ServicePrincipalPermission `json:"permissions,omitempty"`
 
 	ServicePrincipalConfig

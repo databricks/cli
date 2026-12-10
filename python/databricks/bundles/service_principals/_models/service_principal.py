@@ -63,7 +63,7 @@ class ServicePrincipal(Resource):
         default_factory=list
     )
     """
-    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions. When binding an existing principal or switching deployers, grant that role before deploying to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Writing a rule set needs the account ID (`workspace.account_id`, `DATABRICKS_ACCOUNT_ID` or the profile). The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
     @classmethod
@@ -104,7 +104,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     permissions: VariableOrList[ServicePrincipalPermissionParam]
     """
-    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions. When binding an existing principal or switching deployers, grant that role before deploying to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
+    The account-level roles to grant on this service principal. Writing a rule set needs the account ID (`workspace.account_id`, `DATABRICKS_ACCOUNT_ID` or the profile). The deploying identity must already have the Manager role on a bound or existing principal. Grant it before binding a principal or switching deployers to avoid 403 errors. Only account groups are supported. The User role may take a moment to propagate.
     """
 
 
