@@ -43,7 +43,7 @@ to write that change back into the bundle's YAML. The user has no terminal: they
 
 ## Tests and reviews
 
-- Cover a change to the payload or to what gets saved with an acceptance test that runs the command as the UI does (`--save -o json --select-ids`), and assert both the payload (`jq '{status, changes, skippedChanges}'`) and the saved YAML (`diff.py` of the file before and after). `ui_contract` is the reference case for each status.
+- Cover a change to the payload or to what gets saved with an acceptance test that runs the command as the UI does (`--save -o json --select-ids`), and assert both the payload (`jq '{status, changes, skippedChanges}'`) and the saved YAML (`diff.py` of the file before and after). `ui_contract` covers `success`, `partial` and a repeated sync; `json_status_selectors` covers `skipped`, and `TestWriteResultJSONContract` in `bundle/configsync/output_test.go` a `YAML_APPLY_FAILED` failure.
 - **RULE: Before calling a behavior a regression, run the same case on the base and on the head.** A defect both show is pre-existing: report it apart from the change under review, and keep the case in a test so it is not reported again.
 - **RULE: When a change fixes the behavior a test's `Badness` describes, update or remove that `Badness` in the same PR.**
 - Before proposing a follow-up, look for an open PR or issue that already covers it.
