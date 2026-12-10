@@ -1,0 +1,36 @@
+
+=== Deploy a model, register a version of it and point an alias at it
+
+>>> [CLI] bundle deploy
+Bundle "alias-id-reference" path: /Workspace/Users/[USERNAME]/.bundle/alias-id-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/alias-id-reference/default/files...
+Created registered_models.model1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/alias-id-reference/default/files...
+Updated registered_models.model1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Add a job that reads the alias's ID, which the backend assigns: the model is unchanged, so the job gets the ID it holds
+
+>>> [CLI] bundle plan
+create jobs.reader
+
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/alias-id-reference/default/files...
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+alias id is [ALIAS_ID]
+
+=== Plan again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

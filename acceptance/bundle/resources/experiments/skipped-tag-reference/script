@@ -10,11 +10,29 @@ trace $CLI bundle plan
 trace $CLI bundle deploy
 read_id.py new_job > /dev/null
 
+title "A plan saved by an earlier CLI delays the reader's reference to after apply; apply resolves it from the experiment's remote state in the plan, without reading the experiment"
+ref='${resources.experiments.e.tags[0].value}'
+$CLI bundle plan -o json | jq --arg d "tag is $ref" '.plan["resources.jobs.reader"] |= (.action = "update" | .new_state = {value: ((.remote_state | {deployment, edit_mode, format, max_concurrent_runs, name, queue}) + {description: $d}), vars: {description: $d}})' > old_plan.json
+print_requests.py > /dev/null
+trace $CLI bundle deploy --plan old_plan.json
+trace print_requests.py --get //experiments
+rm old_plan.json
+
 title "The reader still has the tag the experiment holds"
 trace $CLI jobs get $reader_id | jq -r .settings.description
 
 title "Plan after the deploy"
 trace $CLI bundle plan
 
-title "The entry the second plan updates"
+title "The reader's entry in that plan: skipped, it keeps the tag the experiment holds"
 trace $CLI bundle plan -o json | plan_filter.py resources.jobs.reader
+
+title "Rename the experiment: it is updated, which does not send tags, so the reader still gets the tag the experiment holds"
+update_file.py databricks.yml "userName}/skipped-tag-reference" "userName}/skipped-tag-reference-renamed"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description
+trace $CLI experiments get-experiment $(read_id.py e) | jq -c ".experiment.tags"
+
+title "Deploy again: nothing changes"
+trace $CLI bundle plan

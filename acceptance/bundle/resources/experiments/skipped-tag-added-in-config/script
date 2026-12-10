@@ -1,0 +1,31 @@
+title "Deploy an experiment with one tag and a job that reads it"
+trace $CLI bundle deploy
+reader_id=$(read_id.py reader)
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Add a tag in front of it: experiment tag changes are ignored, so the experiment is skipped and has no such tag; tags[0] in the config is the new tag, not the remote owner tag"
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Plan after the deploy"
+trace $CLI bundle plan
+
+title "Point the new tag at a new job: the experiment has no such tag, so the reader gets the configured value once the new job exists, as for the literal value above"
+update_file.py databricks.yml "value: data" 'value: "${resources.jobs.new_job.id}"'
+update_file.py databricks.yml "#NEW_JOB:" ""
+trace $CLI bundle deploy
+new_job_id=$(read_id.py new_job)
+add_repl.py $new_job_id NEW_JOB_ID
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Deploy again: nothing changes"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "Empty the new tag: the experiment still has no such tag, so the reader gets the configured empty value"
+update_file.py databricks.yml 'value: "${resources.jobs.new_job.id}"' 'value: ""'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description
