@@ -50,6 +50,8 @@ type Screen struct {
 	// Write.
 	held   []byte
 	closed bool
+	// boundary is the generation at the last frame boundary, see markBoundary.
+	boundary uint64
 
 	// insert, autoWrap and wrapPending mirror the x/vt state that insert mode
 	// needs, see modeChanged and openCells.
@@ -211,10 +213,22 @@ func (s *Screen) Write(p []byte) (int, error) {
 	}
 	s.writeLocked(p)
 	s.gen++
+	s.markBoundary()
 	// Queued under the lock, so Close cannot close done between the change and
 	// its notification, which would drop the notification.
 	s.notify()
 	return len(p), nil
+}
+
+// markBoundary makes the current generation a frame boundary when the stream ends
+// outside every escape sequence, control string and UTF-8 sequence. A held run is
+// complete text there, so it is a whole frame. It stays held: committing it here
+// would split a grapheme that the program's next write completes. The caller holds
+// s.mu.
+func (s *Screen) markBoundary() {
+	if len(s.esc) == 0 && s.tok.state == ansi.NormalState && completeUTF8Len(s.held) == len(s.held) {
+		s.boundary = s.gen
+	}
 }
 
 // escState is the escape decoder's state between writes. ansi.DecodeSequence
@@ -534,6 +548,7 @@ func (s *Screen) flushLocked() bool {
 		return false
 	}
 	s.gen++
+	s.markBoundary()
 	return true
 }
 
@@ -855,6 +870,7 @@ func (s *Screen) Resize(cols, rows int) {
 	s.emu.Resize(cols, rows)
 	s.cols, s.rows = cols, rows
 	s.gen++
+	s.markBoundary()
 	s.notify()
 	s.mu.Unlock()
 }
@@ -873,6 +889,17 @@ func (s *Screen) Generation() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gen
+}
+
+// Boundary returns the generation at the last frame boundary: the state after the
+// last change that left the stream outside every escape sequence, control string and
+// UTF-8 sequence. A boundary can hold text that is not committed, so a reader that
+// shows a boundary commits it on a copy (see pipeterm.Terminal.BoundaryFrame). The
+// screen is at a boundary now when Generation equals Boundary.
+func (s *Screen) Boundary() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.boundary
 }
 
 // Progress returns the generation and the pending flag that Observe returns,
@@ -1018,6 +1045,7 @@ func (s *Screen) Close() error {
 		_, _ = s.emu.Write(s.held)
 		s.held = nil
 		s.gen++
+		s.markBoundary()
 		committed = true
 	}
 	// An escape sequence the program never finished changes nothing on the screen,
