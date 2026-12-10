@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -438,7 +441,7 @@ func TestAirSSHIsRegisteredHidden(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ssh", ssh.Name())
-	// Hidden until the backend that serves interactive runs is on.
+	// Hidden: air ssh is experimental, so it stays out of `air --help`; `air ssh --help` documents it.
 	assert.True(t, ssh.Hidden)
 }
 
@@ -496,4 +499,37 @@ func TestSSHUploadsSetupScriptAndEnvFiles(t *testing.T) {
 	assert.Contains(t, byName, envVarsName)
 	assert.Contains(t, string(byName[envVarsName]), sshSessionIDEnvVar)
 	assert.Contains(t, byName, secretEnvVarsName)
+}
+
+func TestSSHSubmitErrorExplainsInteractiveSessionsOff(t *testing.T) {
+	disabled := configFieldError{Path: "interactive", Message: "Interactive sessions are not enabled for this workspace. Remove `interactive` ...", Code: "UNSUPPORTED"}
+	other := configFieldError{Path: "compute.num_accelerators", Message: "must be at most 8", Code: "OUT_OF_RANGE"}
+
+	t.Run("alone", func(t *testing.T) {
+		err := sshSubmitError(fmt.Errorf("submit: %w", &configValidationError{fieldErrors: []configFieldError{disabled}}))
+		assert.EqualError(t, err, sshNotEnabledMessage)
+	})
+	t.Run("other field errors are kept", func(t *testing.T) {
+		err := sshSubmitError(&configValidationError{fieldErrors: []configFieldError{disabled, other}})
+		assert.EqualError(t, err, sshNotEnabledMessage+"\n\nconfig validation failed:\n  compute.num_accelerators: must be at most 8")
+	})
+	t.Run("other errors pass through", func(t *testing.T) {
+		limit := &configValidationError{fieldErrors: []configFieldError{{Path: "interactive.time_limit_minutes", Message: "must be at least 60", Code: "OUT_OF_RANGE"}}}
+		assert.Same(t, limit, sshSubmitError(limit))
+		plain := errors.New("boom")
+		assert.Same(t, plain, sshSubmitError(plain))
+		assert.NoError(t, sshSubmitError(nil))
+	})
+}
+
+func TestPreflightValidateReturnsTheServersFieldErrors(t *testing.T) {
+	srv := validateServer(t, http.StatusOK, `{"errors":[{"path":"interactive","message":"Interactive sessions are not enabled for this workspace.","code":"UNSUPPORTED"}]}`, nil)
+	_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), baseRunConfig(), "/Workspace/Users/me/cmd.sh", nil, "token")
+	assert.EqualError(t, sshSubmitError(err), sshNotEnabledMessage)
+}
+
+func TestSSHHelpIsMarkedExperimental(t *testing.T) {
+	cmd := newSSHCommand(SSHTunnel{})
+	assert.Contains(t, cmd.Short, "[Experimental]")
+	assert.True(t, strings.HasPrefix(cmd.Long, "EXPERIMENTAL:"))
 }

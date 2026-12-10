@@ -53,6 +53,13 @@ type configFieldError struct {
 	Code    string `json:"code"`
 }
 
+// configValidationError is the server's field errors for a config, kept so a caller can act on one.
+type configValidationError struct {
+	fieldErrors []configFieldError
+}
+
+func (e *configValidationError) Error() string { return formatConfigErrors(e.fieldErrors) }
+
 type validateConfigResponse struct {
 	Errors []configFieldError `json:"errors"`
 }
@@ -180,7 +187,7 @@ func validateConfigOnce(ctx context.Context, w *databricks.WorkspaceClient, cfg 
 	if len(result.Errors) == 0 {
 		return nil
 	}
-	return errors.New(formatConfigErrors(result.Errors))
+	return &configValidationError{fieldErrors: result.Errors}
 }
 
 func newDryRunValidationClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
@@ -231,7 +238,7 @@ func validateConfig(ctx context.Context, apiClient *client.DatabricksClient, cfg
 	if len(resp.Errors) == 0 {
 		return nil
 	}
-	return errors.New(formatConfigErrors(resp.Errors))
+	return &configValidationError{fieldErrors: resp.Errors}
 }
 
 // classifyValidationFailure separates service failures from caller errors and

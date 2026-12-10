@@ -133,11 +133,37 @@ func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "ssh -f FILE [-- SSH_ARGS...]",
-		Short: "Start an interactive run and open an SSH session to it",
-		Long: `Start an interactive run from a workload YAML config and connect to it over SSH.
+		Short: "[Experimental] Start an interactive run and open an SSH session to it",
+		Long: `EXPERIMENTAL: air ssh is an experimental command. Its behavior, flags and config
+fields may change or be removed without notice, and it is available only in
+workspaces where interactive sessions are enabled.
 
-The run's node stays up after its command finishes, until the time limit or until
-the run is canceled. Arguments after -- are passed to the ssh client.`,
+Start an interactive run from a workload YAML config and connect to it over SSH.
+
+The config uses air run's fields, and its compute, environment dependencies,
+env_variables and secrets reach the session's node. It takes no command, no
+timeout_minutes, no containers, no idempotency_token and no max_retries above 0:
+the session runs no command of its own, and its length is --time-limit (within
+the workspace's limits; the default is set by the server).
+
+The run's node stays up until the time limit or until the run is canceled, even
+after the ssh client exits. Arguments after -- are passed to the ssh client.
+
+Examples:
+  # Open a terminal on the session's node.
+  databricks air ssh -f session.yaml
+
+  # Run one command on the node and print its output.
+  databricks air ssh -f session.yaml -- nvidia-smi
+
+  # A two-hour session in VS Code.
+  databricks air ssh -f session.yaml --time-limit 2h --ide vscode
+
+  # Change a config field for this session only.
+  databricks air ssh -f session.yaml --override compute.num_accelerators=8
+
+The session ends at the time limit; cancel it sooner with:
+  databricks air cancel RUN_ID`,
 		Hidden:  true,
 		GroupID: runGroupID,
 	}
@@ -168,6 +194,7 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
+		cmdio.LogString(ctx, experimentalWarning)
 		// Only the IDE path has prompts for --auto-approve to answer.
 		if autoApprove && ide == "" {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--auto-approve can only be used with --ide"))
@@ -211,6 +238,7 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 			submit: func(ctx context.Context) (int64, string, error) {
 				cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
 				runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
+				err = sshSubmitError(err)
 				// Same as air run. Only here: a session's own exit status is not a CLI error.
 				return runID, dashboardURL, withDebugErrorTip(cmd, err)
 			},
@@ -431,4 +459,37 @@ func runEndedError(run *jobs.Run) error {
 		return fmt.Errorf("run %d ended (%s)", run.RunId, displayRunStatus(run))
 	}
 	return fmt.Errorf("run %d ended (%s): %s", run.RunId, displayRunStatus(run), run.State.StateMessage)
+}
+
+// experimentalWarning is printed on every air ssh run, before anything starts.
+const experimentalWarning = "Warning: air ssh is experimental and may change or be removed without notice."
+
+// sshNotEnabledMessage replaces the server's answer when interactive sessions are off for the
+// workspace: that answer tells an air run user to remove `interactive`, which air ssh sets itself.
+const sshNotEnabledMessage = "air ssh is not enabled for this workspace. It is an experimental feature; ask your Databricks account team about access."
+
+// sshSubmitError explains a submit error for an air ssh user. Which workspaces have interactive
+// sessions is the server's decision; only its answer is matched here. Any other field errors in
+// the same answer are kept.
+func sshSubmitError(err error) error {
+	validation, ok := errors.AsType[*configValidationError](err)
+	if !ok {
+		return err
+	}
+	disabled := false
+	var others []configFieldError
+	for _, fieldError := range validation.fieldErrors {
+		if fieldError.Path == "interactive" && fieldError.Code == "UNSUPPORTED" {
+			disabled = true
+		} else {
+			others = append(others, fieldError)
+		}
+	}
+	if !disabled {
+		return err
+	}
+	if len(others) == 0 {
+		return errors.New(sshNotEnabledMessage)
+	}
+	return errors.New(sshNotEnabledMessage + "\n\n" + formatConfigErrors(others))
 }

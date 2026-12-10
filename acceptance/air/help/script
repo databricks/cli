@@ -27,3 +27,6 @@ trace $CLI air cancel --help
 
 title "recap help"
 trace $CLI air recap2026 --help
+
+title "ssh help: hidden from air --help, documented and marked experimental here"
+trace $CLI air ssh --help
