@@ -214,14 +214,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      ```
 
      The report comes from a run of the changed acceptance tests against main
-     and the latest release, so a test under `regression=` or `unreleased=`
-     fails without the fix, and one under `coverage=` passes without it unless
-     the fix is already released. Revert the fix locally and run the test only
-     when the report cannot tell: a unit test, a test it did not select, a
-     released fix, a fix with several parts (the main column reverts them all
-     at once), or, for a test under `coverage=`, a fix in code that the test
-     runs from the branch outside the CLI binary: `acceptance/` code and
-     scripts (`internal/`, `bin/`, `script.prepare`), `python/` (the
+     and the latest release, so, for a fix in the CLI binary, a test under
+     `regression=` or `unreleased=` fails without the fix, and one under
+     `coverage=` passes without it unless the fix is already released. Revert
+     the fix locally and run the test only when the report cannot tell: a
+     unit test, a test it did not select, a released fix, a fix with several
+     parts (the main column reverts them all at once), or, for a test under
+     `coverage=` or `unreleased=` (both pass with main's CLI), a fix in code
+     that the test runs from the branch outside the CLI binary: `acceptance/`
+     code and scripts (`internal/`, `bin/`, `script.prepare`), `python/` (the
      databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
      `libs/testproxy`, and the CLI packages a harness helper calls during the
      test, such as `libs/aitools/mcp/agentconfig` (used by
