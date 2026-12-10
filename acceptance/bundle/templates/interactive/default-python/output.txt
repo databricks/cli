@@ -1,0 +1,159 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] bundle init default-python --output-dir output
+--- snapshot: project-name (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]:
+--- end snapshot ---
+--- snapshot: include-job (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: include-pipeline (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: include-pipeline-no (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline:
+    yes
+  ▸ no
+--- end snapshot ---
+--- snapshot: include-python (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline: no
+Include a sample Python package that builds into a wheel file:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: serverless (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline: no
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: default-catalog (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline: no
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+--- end snapshot ---
+--- snapshot: personal-schemas (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline: no
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'):
+  ▸ yes
+    no, I will customize the schema configuration later in databricks.yml
+--- end snapshot ---
+--- snapshot: created (80x24) ---
+Welcome to the default Python template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/
+dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_default_python
+Include a job that runs a notebook: yes
+Include an ETL pipeline: no
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): yes
+
+✨ Your new project has been created in the 'my_default_python' directory!
+
+To get started, refer to the project README.md file and the documentation at htt
+ps://docs.databricks.com/dev-tools/bundles/index.html.
+--- end snapshot ---
+exit code: 0

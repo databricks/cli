@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="411px" viewBox="0 0 12140 4110" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="4110px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="3750px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Welcome to the dbt template for Declarative Automation Bundles!</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">A workspace was selected based on your current profile. For information about ho</div>
+<div style="height:150px;white-space:pre">w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.</div>
+<div style="height:150px;white-space:pre">workspace_host: [DATABRICKS_URL]</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide a unique name for this project.</div>
+<div style="height:150px;white-space:pre">project_name [dbt_project]: my_dbt_sql</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Select a SQL warehouse to use during development (you can change this in databri</div>
+<div style="height:150px;white-space:pre">cks.yml later).</div>
+<div style="height:150px;white-space:pre">warehouse_id: deadbeef (Starter Warehouse)</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide an initial catalog.</div>
+<div style="height:150px;white-space:pre">default_catalog [hive_metastore]: main</div>
+<div style="height:150px;white-space:pre">Use a personal schema for each user working on this project</div>
+<div style="height:150px;white-space:pre">(this is recommended, your personal schema will be 'main.[USERNAME]'): yes</div>
+<div style="height:150px;white-space:pre">Use serverless compute: yes</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;display:inline-block;width:140px">📊</span> Your new project has been created in the 'my_dbt_sql' directory!</div>
+<div style="height:150px;white-space:pre">If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get st</div>
+<div style="height:150px;white-space:pre">arted.</div>
+<div style="height:150px;white-space:pre">Refer to the README.md file for full "getting started" guide and production setu</div>
+<div style="height:150px;white-space:pre">p instructions.</div>
+</div></foreignObject>
+</svg>

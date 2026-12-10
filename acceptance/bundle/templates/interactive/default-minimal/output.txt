@@ -1,0 +1,91 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] bundle init default-minimal --output-dir output
+--- snapshot: project-name (80x24) ---
+Welcome to the minimal Declarative Automation Bundle template!
+
+This template creates a minimal project structure without sample code, ideal for
+ advanced users.
+(For getting started with Python or SQL code, use the default-python or default-
+sql templates instead.)
+
+Your workspace at [DATABRICKS_URL] is used for initialization.
+(See https://docs.databricks.com/dev-tools/cli/profiles.html for how to change y
+our profile.)
+
+Unique name for this project [my_project]:
+--- end snapshot ---
+--- snapshot: default-catalog (80x24) ---
+Welcome to the minimal Declarative Automation Bundle template!
+
+This template creates a minimal project structure without sample code, ideal for
+ advanced users.
+(For getting started with Python or SQL code, use the default-python or default-
+sql templates instead.)
+
+Your workspace at [DATABRICKS_URL] is used for initialization.
+(See https://docs.databricks.com/dev-tools/cli/profiles.html for how to change y
+our profile.)
+
+Unique name for this project [my_project]: my_default_minimal
+Default catalog for any tables created by this project [hive_metastore]:
+--- end snapshot ---
+--- snapshot: language (80x24) ---
+Welcome to the minimal Declarative Automation Bundle template!
+
+This template creates a minimal project structure without sample code, ideal for
+ advanced users.
+(For getting started with Python or SQL code, use the default-python or default-
+sql templates instead.)
+
+Your workspace at [DATABRICKS_URL] is used for initialization.
+(See https://docs.databricks.com/dev-tools/cli/profiles.html for how to change y
+our profile.)
+
+Unique name for this project [my_project]: my_default_minimal
+Default catalog for any tables created by this project [hive_metastore]:
+Initial language for this project:
+  ▸ python
+    sql
+    skip
+--- end snapshot ---
+--- snapshot: language-sql (80x24) ---
+Welcome to the minimal Declarative Automation Bundle template!
+
+This template creates a minimal project structure without sample code, ideal for
+ advanced users.
+(For getting started with Python or SQL code, use the default-python or default-
+sql templates instead.)
+
+Your workspace at [DATABRICKS_URL] is used for initialization.
+(See https://docs.databricks.com/dev-tools/cli/profiles.html for how to change y
+our profile.)
+
+Unique name for this project [my_project]: my_default_minimal
+Default catalog for any tables created by this project [hive_metastore]:
+Initial language for this project:
+    python
+  ▸ sql
+    skip
+--- end snapshot ---
+--- snapshot: created (80x24) ---
+Welcome to the minimal Declarative Automation Bundle template!
+
+This template creates a minimal project structure without sample code, ideal for
+ advanced users.
+(For getting started with Python or SQL code, use the default-python or default-
+sql templates instead.)
+
+Your workspace at [DATABRICKS_URL] is used for initialization.
+(See https://docs.databricks.com/dev-tools/cli/profiles.html for how to change y
+our profile.)
+
+Unique name for this project [my_project]: my_default_minimal
+Default catalog for any tables created by this project [hive_metastore]:
+Initial language for this project: sql
+
+✨ Your new project has been created in the 'my_default_minimal' directory!
+
+To get started, refer to the project README.md file and the documentation at htt
+ps://docs.databricks.com/dev-tools/bundles/index.html.
+--- end snapshot ---
+exit code: 0

@@ -1,0 +1,10 @@
+trace ptytest --svg --size 80x24 -- $CLI bundle init <<'TAPE'
+wait "Template to use"
+snapshot picker
+key Down
+wait "default-sql (The default SQL template"
+snapshot picker-down
+key Ctrl-C
+wait "Error: ^C"
+expect-exit 1
+TAPE
