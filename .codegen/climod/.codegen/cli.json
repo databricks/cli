@@ -20594,6 +20594,21 @@
           "pointer": true,
           "type": "duration"
         },
+        "effective_step_duration": {
+          "go": "EffectiveStepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_duration": {
+          "go": "StepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_policy": {
+          "go": "StepPolicy",
+          "type": "string",
+          "enum": "features/v1.SawtoothWindow_StepPolicy"
+        },
         "window_duration": {
           "go": "WindowDuration",
           "pointer": true,
@@ -35285,6 +35300,20 @@
         }
       }
     },
+    "lakewatch/v1.FileArrivalSchedule": {
+      "fields": {
+        "min_time_between_triggers": {
+          "go": "MinTimeBetweenTriggers",
+          "pointer": true,
+          "type": "string"
+        },
+        "wait_after_last_change": {
+          "go": "WaitAfterLastChange",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "lakewatch/v1.GetAlertConfigRequest": {
       "fields": {
         "name": {
@@ -36333,6 +36362,12 @@
           "go": "Enabled",
           "pointer": true,
           "type": "boolean"
+        },
+        "file_arrival": {
+          "go": "Timing.FileArrival",
+          "oneof_variant": "Schedule_Timing_FileArrival",
+          "type": "object",
+          "ref": "lakewatch/v1.FileArrivalSchedule"
         }
       }
     },
@@ -75933,6 +75968,85 @@
         }
       }
     },
+    "workspacefiles/v2.ListObjectsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "parent": {
+          "go": "Parent",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "workspacefiles/v2.ListObjectsResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "objects": {
+          "go": "Objects",
+          "type": "array",
+          "items": "object",
+          "ref": "workspacefiles/v2.ObjectInfo"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo": {
+      "fields": {
+        "create_time": {
+          "go": "CreateTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "directory_info": {
+          "go": "DirectoryInfo",
+          "pointer": true,
+          "type": "object",
+          "ref": "workspacefiles/v2.ObjectInfo_DirectoryInfo"
+        },
+        "object_id": {
+          "go": "ObjectId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "object_type": {
+          "go": "ObjectType",
+          "type": "string",
+          "enum": "workspacefiles/v2.ObjectType"
+        },
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        },
+        "update_time": {
+          "go": "UpdateTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo_DirectoryInfo": {
+      "fields": {
+        "is_git_folder": {
+          "go": "IsGitFolder",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
     "workspaces/v1.AzureWorkspaceInfo": {
       "fields": {
         "resource_group": {
@@ -82060,6 +82174,15 @@
         {
           "wire": "NOT_APPLICABLE",
           "go": "PurgeFeatureEntitiesResult_State_NotApplicable"
+        }
+      ]
+    },
+    "features/v1.SawtoothWindow_StepPolicy": {
+      "go": "SawtoothWindow_StepPolicy",
+      "values": [
+        {
+          "wire": "AUTO",
+          "go": "SawtoothWindow_StepPolicy_Auto"
         }
       ]
     },
@@ -93624,6 +93747,59 @@
         {
           "wire": "DASHBOARD",
           "go": "ObjectType_Dashboard"
+        }
+      ]
+    },
+    "workspacefiles/v2.ObjectType": {
+      "go": "ObjectType",
+      "values": [
+        {
+          "wire": "NOTEBOOK",
+          "go": "ObjectType_Notebook"
+        },
+        {
+          "wire": "DIRECTORY",
+          "go": "ObjectType_Directory"
+        },
+        {
+          "wire": "LIBRARY",
+          "go": "ObjectType_Library"
+        },
+        {
+          "wire": "FILE",
+          "go": "ObjectType_File"
+        },
+        {
+          "wire": "MLFLOW_EXPERIMENT",
+          "go": "ObjectType_MlflowExperiment"
+        },
+        {
+          "wire": "DASHBOARD",
+          "go": "ObjectType_Dashboard"
+        },
+        {
+          "wire": "SYMLINK",
+          "go": "ObjectType_Symlink"
+        },
+        {
+          "wire": "ALERT",
+          "go": "ObjectType_Alert"
+        },
+        {
+          "wire": "DESIGNER_FILE",
+          "go": "ObjectType_DesignerFile"
+        },
+        {
+          "wire": "COMMUNITY_CONNECTOR",
+          "go": "ObjectType_CommunityConnector"
+        },
+        {
+          "wire": "BUNDLE_DEPLOYMENT",
+          "go": "ObjectType_BundleDeployment"
+        },
+        {
+          "wire": "CDP_PROFILE_AGENTS",
+          "go": "ObjectType_CdpProfileAgents"
         }
       ]
     },
@@ -116370,6 +116546,31 @@
       "response": "workspacefiles/v1.MkdirsResponse",
       "request_json": true,
       "response_json": true
+    },
+    "workspacefiles/v2.ListObjects": {
+      "verb": "GET",
+      "path": "/api/3.0/workspace/list",
+      "join_key": "GET /api/3.0/workspace/list",
+      "query_params": [
+        "parent",
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/workspacefiles",
+      "package": "github.com/databricks/sdk-go/workspacefiles/v2",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListObjects",
+      "request": "workspacefiles/v2.ListObjectsRequest",
+      "response": "workspacefiles/v2.ListObjectsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListObjectsIter",
+        "item": "workspacefiles/v2.ObjectInfo",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
     },
     "workspaces/v1.CreateWorkspacePublic": {
       "verb": "POST",

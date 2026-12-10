@@ -1373,6 +1373,7 @@ workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
 workspace-entity-tag-assignments update-tag-assignment: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
+workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
 workspace-iam-v2 create-service-principal-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/service-principals

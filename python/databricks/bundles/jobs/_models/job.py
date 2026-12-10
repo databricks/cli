@@ -247,10 +247,8 @@ class Job(Resource):
 
     triggers: VariableOrList[TriggerConfiguration] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-    the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+    List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
+    the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
     """
 
     usage_policy_id: VariableOrOptional[str] = None
@@ -445,10 +443,8 @@ class JobDict(TypedDict, total=False):
 
     triggers: VariableOrList[TriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-    the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+    List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
+    the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
     """
 
     usage_policy_id: VariableOrOptional[str]

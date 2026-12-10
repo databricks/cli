@@ -1630,9 +1630,9 @@
                         "x-databricks-launch-stage": "GA"
                       },
                       "triggers": {
-                        "description": "[Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the \"Multiple Triggers\" feature preview.",
+                        "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields.",
                         "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.TriggerConfiguration",
-                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                        "x-databricks-launch-stage": "GA"
                       },
                       "usage_policy_id": {
                         "description": "[Private Preview] The id of the user specified usage policy to use for this job.\nIf not specified, a default usage policy may be applied when creating or modifying the job.\nSee `effective_usage_policy_id` for the usage policy used by this workload.",
@@ -11832,9 +11832,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "task_retry_mode": {
-                      "description": "[Beta] Whether the continuous job applies task-level retries. Defaults to NEVER.",
+                      "description": "Whether the continuous job applies task-level retries. Defaults to NEVER.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TaskRetryMode",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -11890,14 +11890,14 @@
                   "description": "Cron schedule trigger. Stripped-down counterpart to `CronSchedule`: `pause_status` and `sql_condition` are owned\nby the enclosing `TriggerConfiguration` and intentionally omitted here.",
                   "properties": {
                     "quartz_cron_expression": {
-                      "description": "[Beta] A Cron expression using Quartz syntax that describes the schedule for this trigger. See\n[Cron Trigger](http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html) for details.",
+                      "description": "A Cron expression using Quartz syntax that describes the schedule for this trigger. See\n[Cron Trigger](http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html) for details.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "timezone_id": {
-                      "description": "[Beta] A Java timezone ID. The schedule is resolved with respect to this timezone. See\n[Java TimeZone](https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html) for details.",
+                      "description": "A Java timezone ID. The schedule is resolved with respect to this timezone. See\n[Java TimeZone](https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html) for details.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -13375,7 +13375,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "tables": {
-                      "description": "[Public Preview] The tables to be exported to Power BI",
+                      "description": "[Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.PowerBiTable",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
@@ -14679,14 +14679,14 @@
                   "description": "A single trigger attached to a job via `JobSettings.triggers`. Exactly one of the trigger-type fields\n(`periodic`, `schedule`, `continuous`, `file_arrival`, `table_update`, `model`, `job_completion`) must be set;\nmutual exclusivity is enforced in the API handler rather than via `oneof` so that codegen, validation, and JSON\nserialization across SDKs and Terraform behave consistently.",
                   "properties": {
                     "continuous": {
-                      "description": "[Beta] Continuous trigger configuration.",
+                      "description": "Continuous trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.ContinuousTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "file_arrival": {
-                      "description": "[Beta] File arrival trigger configuration.",
+                      "description": "File arrival trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.FileArrivalTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "job_completion": {
                       "description": "[Beta] Job completion trigger configuration.",
@@ -14700,19 +14700,19 @@
                       "doNotSuggest": true
                     },
                     "pause_status": {
-                      "description": "[Beta] Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
+                      "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PauseStatus",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "periodic": {
-                      "description": "[Beta] Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler\nPeriodic trigger configuration.",
+                      "description": "Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler\nPeriodic trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PeriodicTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "schedule": {
-                      "description": "[Beta] Cron schedule trigger configuration.",
+                      "description": "Cron schedule trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.CronTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql_condition": {
                       "description": "[Beta] Optional SQL condition that gates whether this trigger fires.",
@@ -14720,9 +14720,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "table_update": {
-                      "description": "[Beta] Table update trigger configuration.",
+                      "description": "Table update trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TableUpdateTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -16983,6 +16983,18 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "step_duration": {
+                      "description": "[Private Preview] How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,\n6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "step_policy": {
+                      "description": "[Private Preview] How the step is chosen. The value is returned exactly as it was sent at creation.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.SawtoothWindowStepPolicy",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "window_duration": {
                       "description": "[Private Preview] The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
@@ -16991,6 +17003,24 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "ml.SawtoothWindowStepPolicy": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Controls how the sawtooth window's refresh step is selected.",
+                  "enum": [
+                    "AUTO"
+                  ],
+                  "enumDescriptions": [
+                    "[Private Preview]"
+                  ]
                 },
                 {
                   "type": "string",
@@ -22320,7 +22350,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "max_provisioned_concurrency": {
-                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22330,13 +22360,12 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "max_replicas": {
-                      "description": "[Private Preview] The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "description": "The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "min_provisioned_concurrency": {
-                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22346,10 +22375,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "min_replicas": {
-                      "description": "[Private Preview] The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "description": "The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "name": {
                       "description": "The name of a served entity. It must be unique across an endpoint. A served entity name can consist of alphanumeric characters, dashes, and underscores. If not specified for an external model, this field defaults to external_model.name, with '.' and ':' replaced with '-', and if not specified for other entities, it defaults to entity_name-entity_version.",
@@ -22362,12 +22390,12 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "scale_to_zero_enabled": {
-                      "description": "Whether the compute resources for the served entity should scale down to zero.",
+                      "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
                       "$ref": "#/$defs/bool",
                       "x-databricks-launch-stage": "GA"
                     },
                     "workload_size": {
-                      "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+                      "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22406,7 +22434,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "max_provisioned_concurrency": {
-                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22416,7 +22444,7 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "min_provisioned_concurrency": {
-                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22446,12 +22474,12 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "scale_to_zero_enabled": {
-                      "description": "Whether the compute resources for the served entity should scale down to zero.",
+                      "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
                       "$ref": "#/$defs/bool",
                       "x-databricks-launch-stage": "GA"
                     },
                     "workload_size": {
-                      "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+                      "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
                     },
