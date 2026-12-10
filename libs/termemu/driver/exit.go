@@ -70,6 +70,7 @@ func (d *Driver) WaitExit(ctx context.Context, timeout time.Duration) (termemu.E
 		// the harness's kill, so the wait fails instead of passing it on.
 		return termemu.ExitStatus{}, ErrHarnessKilled
 	}
+	d.rec.exit(status)
 	return status, nil
 }
 

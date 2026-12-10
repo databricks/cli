@@ -247,6 +247,12 @@ func (w frameWatch) baseline() *termemu.Snapshot {
 }
 
 func (d *Driver) watch(screen *termemu.Screen, changed <-chan struct{}, history bool) frameWatch {
+	return newFrameWatch(d.term, screen, changed, history, d.opts.FrameGap, d.opts.NoFrameTimeout)
+}
+
+// newFrameWatch returns the screen of term as the frame observer reads it. A
+// terminal that reports its boundaries is judged at them, and any other after gap.
+func newFrameWatch(term Terminal, screen *termemu.Screen, changed <-chan struct{}, history bool, gap, noFrame time.Duration) frameWatch {
 	observe := screen.Observe
 	if history {
 		observe = screen.ObserveWithScrollback
@@ -255,10 +261,10 @@ func (d *Driver) watch(screen *termemu.Screen, changed <-chan struct{}, history 
 		observe:  observe,
 		progress: screen.Progress,
 		changed:  changed,
-		gap:      d.opts.FrameGap,
-		noFrame:  d.opts.NoFrameTimeout,
+		gap:      gap,
+		noFrame:  noFrame,
 	}
-	if br, ok := d.term.(BoundaryReporter); ok {
+	if br, ok := term.(BoundaryReporter); ok {
 		w.boundary = func() (*termemu.Snapshot, bool) { return br.BoundaryFrame(history) }
 		w.gap = 0
 	}
