@@ -37,7 +37,8 @@ const modelVersionsJSON = `{"model_versions": [
 type fakeServing struct {
 	endpoints *fakeEndpoints
 	mlmodel   string
-	// versions is the version listing, modelVersionsJSON unless a test sets one.
+	// versions is the version listing, modelVersionsJSON unless a test sets one;
+	// modelMissing makes the model not exist.
 	versions string
 	// versionStatus is the status a version's lookup reports, READY unless set;
 	// versionMissing makes the version not exist.
@@ -49,6 +50,9 @@ type fakeServing struct {
 // versionMissing is a versionStatus for a version that doesn't exist.
 const versionMissing = "missing"
 
+// modelMissing is a version listing for a model that doesn't exist.
+const modelMissing = "missing"
+
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/versions"):
@@ -56,7 +60,12 @@ func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.listings++
 		f.mu.Unlock()
 		versions := f.versions
-		if versions == "" {
+		switch versions {
+		case modelMissing:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Routine or Model 'main.models.qwen' does not exist."}`))
+			return
+		case "":
 			versions = modelVersionsJSON
 		}
 		_, _ = w.Write([]byte(versions))
@@ -322,6 +331,22 @@ func TestServeWithoutAReadyVersionFails(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
 	assert.Contains(t, got.Error.Message, "main.models.qwen has no READY version to serve; register one with databricks air models register, or set model_version")
+}
+
+func TestServeAMissingModelSaysHowToRegisterOne(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, fake := serveServer(t, endpoints, commandMLmodel)
+	fake.versions = modelMissing
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "main.models.qwen doesn't exist, or you can't see it; register a version of it with databricks air models register", got.Error.Message)
+	assert.Empty(t, endpoints.writes)
 }
 
 func TestServeAVersionWithoutAnMLmodelFails(t *testing.T) {

@@ -172,7 +172,9 @@ func TestRegisterFailedStagingSaysHowToRetry(t *testing.T) {
 	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed")
+	assert.Contains(t, err.Error(), "failed. To copy them again, run:\n  databricks air models register ")
 	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
+	assert.Contains(t, err.Error(), "\nIf that fails too, check that you can read every file in /Volumes/main/models/weights/qwen3_8b.")
 }
 
 func TestRegisterReportsRegistrationErrors(t *testing.T) {

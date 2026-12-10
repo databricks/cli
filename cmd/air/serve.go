@@ -298,6 +298,9 @@ func resolveModelVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg
 		return *cfg.ModelVersion, checkVersionReady(ctx, w, cfg.UCModel, *cfg.ModelVersion)
 	}
 	versions, err := w.ModelVersions.ListAll(ctx, catalog.ListModelVersionsRequest{FullName: cfg.UCModel})
+	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
+		return "", withCode(codeInvalidArgs, false, fmt.Errorf("%s doesn't exist, or you can't see it; register a version of it with %s", cfg.UCModel, registerCommandPath))
+	}
 	if err != nil {
 		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, err)
 	}
