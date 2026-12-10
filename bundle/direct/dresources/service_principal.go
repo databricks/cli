@@ -140,7 +140,8 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 	}
 
 	var remote *resources.ServicePrincipalConfig
-	if entry.Changes.HasChange(structpath.NewStringKey(nil, "display_name")) {
+	prior, ok := entry.RemoteState.(*resources.ServicePrincipalConfig)
+	if !ok || prior == nil || entry.Changes.HasChange(structpath.NewStringKey(nil, "display_name")) {
 		// The workspace endpoint can accept a rename without applying it when identity
 		// federation manages names at the account level. Verify here: WaitAfterUpdate runs
 		// after state is saved and would persist an unapplied name.
@@ -152,7 +153,8 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 			return nil, fmt.Errorf("the workspace did not apply the requested display name %q: identity-federated workspaces manage service principal display names at the account level; set display_name back to %q or rename the principal at the account level", config.DisplayName, remote.DisplayName)
 		}
 	} else {
-		state := *entry.RemoteState.(*resources.ServicePrincipalConfig)
+		// Overlay active and entitlements to avoid a re-read for dependents.
+		state := *prior
 		if config.Active != nil {
 			state.Active = config.Active
 		}
