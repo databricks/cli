@@ -278,8 +278,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      ```
 
      If that repo is not readable, ask the author for the error. If the
-     test is listed in `known_failures.txt`, the comment above its group
-     of lines names the error it was listed for.
+     test is listed in `known_failures.txt`, the comment at the end of its
+     line, or else the comment above its group of lines, names the error
+     it was listed for.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
