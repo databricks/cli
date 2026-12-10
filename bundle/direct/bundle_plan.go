@@ -1492,7 +1492,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 
 	// Field is present in both: try local, fallback to remote (if skip) then delayed.
 
-	value, err := configuredFieldValue(localConfig, fieldPath)
+	value, err := structaccess.Get(localConfig, fieldPath)
+	if isIgnored {
+		// The configured value applies to an ignored field, an empty one included (a tag with an empty value).
+		value, err = configuredFieldValue(localConfig, fieldPath)
+	}
 
 	if err == nil && value != nil {
 		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetAction.KeepsID() {
