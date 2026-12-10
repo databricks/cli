@@ -2,12 +2,15 @@ package permissions
 
 import (
 	"errors"
-	"fmt"
+	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -272,15 +275,84 @@ func TestServicePrincipalDeployerPermissionMetrics(t *testing.T) {
 }
 
 func TestWorkspaceRootPermissionsFallback(t *testing.T) {
-	for _, fallbackFails := range []bool{false, true} {
-		t.Run(fmt.Sprintf("fallback_fails=%t", fallbackFails), func(t *testing.T) {
+	tests := []struct {
+		name         string
+		initial      error
+		fallbackErr  error
+		wantRetry    bool
+		wantOriginal bool
+	}{
+		{
+			name:      "bad request retries",
+			initial:   &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "initial grant failed"},
+			wantRetry: true,
+		},
+		{
+			name:      "not found retries",
+			initial:   &apierr.APIError{StatusCode: http.StatusNotFound, Message: "initial grant failed"},
+			wantRetry: true,
+		},
+		{
+			name:      "bad request with unrelated error code retries",
+			initial:   &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "RESOURCE_EXHAUSTED", Message: "initial grant failed"},
+			wantRetry: true,
+		},
+		{
+			name:        "fallback error is reported",
+			initial:     &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
+			fallbackErr: errors.New("fallback grant failed"),
+			wantRetry:   true,
+		},
+		{
+			name:         "identical API messages are reported once",
+			initial:      &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"},
+			fallbackErr:  &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"},
+			wantRetry:    true,
+			wantOriginal: true,
+		},
+		{
+			name:         "unauthorized is not retried",
+			initial:      &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "not authenticated"},
+			wantOriginal: true,
+		},
+		{
+			name:         "forbidden with bad-request error code is not retried",
+			initial:      &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "forbidden"},
+			wantOriginal: true,
+		},
+		{
+			name:         "server error with bad-request error code is not retried",
+			initial:      &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "server error"},
+			wantOriginal: true,
+		},
+		{
+			name:         "rate limit is not retried",
+			initial:      &apierr.APIError{StatusCode: http.StatusTooManyRequests, Message: "rate limited"},
+			wantOriginal: true,
+		},
+		{
+			name:         "transport error is not retried",
+			initial:      errors.New("connection failed"),
+			wantOriginal: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			fallback := []resources.Permission{{Level: CAN_MANAGE, UserName: "user@example.test"}}
-			applied := append(append([]resources.Permission{}, fallback...), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal"})
-			b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{RootPath: "/Workspace/team"}}}
+			applied := append(slices.Clone(fallback), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal"})
+			declared := append(slices.Clone(fallback), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "${resources.service_principals.sp1.application_id}"})
+			b := &bundle.Bundle{Config: config.Root{
+				Workspace:   config.Workspace{RootPath: "/Workspace/team"},
+				Permissions: declared,
+			}}
 			m := mocks.NewMockWorkspaceClient(t)
 			b.SetWorkpaceClient(m.WorkspaceClient)
 			api := m.GetMockWorkspaceAPI()
-			api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Twice()
+			calls := 1
+			if tc.wantRetry {
+				calls++
+			}
+			api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Times(calls)
 			api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
 				WorkspaceObjectId:   "1",
 				WorkspaceObjectType: "directories",
@@ -288,23 +360,25 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 					{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
 					{ServicePrincipalName: "principal", PermissionLevel: "CAN_READ"},
 				},
-			}).Return(nil, errors.New("initial grant failed")).Once()
-			var fallbackErr error
-			if fallbackFails {
-				fallbackErr = errors.New("fallback grant failed")
+			}).Return(nil, tc.initial).Once()
+			if tc.wantRetry {
+				api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
+					WorkspaceObjectId:   "1",
+					WorkspaceObjectType: "directories",
+					AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
+						{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
+					},
+				}).Return(&workspace.WorkspaceObjectPermissions{}, tc.fallbackErr).Once()
 			}
-			api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
-				WorkspaceObjectId:   "1",
-				WorkspaceObjectType: "directories",
-				AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
-					{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
-				},
-			}).Return(&workspace.WorkspaceObjectPermissions{}, fallbackErr).Once()
 
-			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, fallback))
-			if fallbackFails {
-				require.ErrorContains(t, diags.Error(), "initial grant failed")
-				require.ErrorContains(t, diags.Error(), "fallback grant failed")
+			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
+			if tc.wantOriginal {
+				require.Equal(t, diag.FromErr(tc.initial), diags)
+				require.Len(t, applied, 2)
+			} else if tc.fallbackErr != nil {
+				require.Len(t, diags, 1)
+				require.Contains(t, diags[0].Summary, "initial grant failed")
+				require.Contains(t, diags[0].Summary, "fallback grant failed")
 				require.Len(t, applied, 2)
 			} else {
 				require.NoError(t, diags.Error())
@@ -316,13 +390,16 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 
 func TestWorkspaceRootPermissionsWithoutBundlePrincipalsDoesNotRetry(t *testing.T) {
 	applied := []resources.Permission{{Level: CAN_MANAGE, UserName: "user@example.test"}}
-	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{RootPath: "/Workspace/team"}}}
+	b := &bundle.Bundle{Config: config.Root{
+		Workspace:   config.Workspace{RootPath: "/Workspace/team"},
+		Permissions: applied,
+	}}
 	m := mocks.NewMockWorkspaceClient(t)
 	b.SetWorkpaceClient(m.WorkspaceClient)
 	api := m.GetMockWorkspaceAPI()
 	api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Once()
-	api.EXPECT().SetPermissions(mock.Anything, mock.Anything).Return(nil, errors.New("grant failed")).Once()
+	api.EXPECT().SetPermissions(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"}).Once()
 
-	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, applied))
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
 	require.ErrorContains(t, diags.Error(), "grant failed")
 }

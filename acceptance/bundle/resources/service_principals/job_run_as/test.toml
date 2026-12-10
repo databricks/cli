@@ -1,5 +1,3 @@
-Cloud = false
-
 Ignore = [
     "databricks.yml",
     "jobs.yml",

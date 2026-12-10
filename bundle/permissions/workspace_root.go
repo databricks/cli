@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,24 +15,23 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
 
 type workspaceRootPermissions struct {
-	declared []resources.Permission
-	fallback []resources.Permission
-	applied  *[]resources.Permission
-	provided bool
+	applied *[]resources.Permission
 }
 
 func ApplyWorkspaceRootPermissions() bundle.Mutator {
 	return &workspaceRootPermissions{}
 }
 
-// ApplyWorkspaceRootPermissionsWithFallback applies resolved permissions and records a successful fallback.
-func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, fallback []resources.Permission) bundle.Mutator {
-	return &workspaceRootPermissions{declared: *applied, fallback: fallback, applied: applied, provided: true}
+// ApplyWorkspaceRootPermissionsWithFallback retries a rejected grant with a shorter ACL
+// without bundle principals. On success it narrows applied so the caller grants the rest after deployment.
+func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission) bundle.Mutator {
+	return &workspaceRootPermissions{applied: applied}
 }
 
 func (*workspaceRootPermissions) Name() string {
@@ -52,19 +52,31 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 	}
 
 	declared := b.Config.Permissions
-	if m.provided {
-		declared = m.declared
+	if m.applied != nil {
+		declared = *m.applied
 	}
 	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
-	if err != nil && m.applied != nil && len(m.fallback) < len(declared) {
-		// A principal from state may have been deleted; defer its grant until after apply.
-		firstErr := err
-		stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, m.fallback)
-		if err != nil {
-			err = errors.Join(firstErr, fmt.Errorf("retrying folder permissions without bundle principals: %w", err))
-		} else {
-			declared = m.fallback
-			*m.applied = m.fallback
+	apiErr, isAPIError := errors.AsType[*apierr.APIError](err)
+	if err != nil && m.applied != nil && isAPIError && apiErr != nil && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound) {
+		fallback := slices.DeleteFunc(slices.Clone(b.Config.Permissions), func(p resources.Permission) bool {
+			_, isBundlePrincipal := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+			return isBundlePrincipal
+		})
+		if len(fallback) < len(declared) {
+			// A principal from state may have been deleted; defer its grant until after apply.
+			firstErr := err
+			stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, fallback)
+			if err != nil {
+				retryErr, isAPIError := errors.AsType[*apierr.APIError](err)
+				if isAPIError && retryErr != nil && retryErr.Message == apiErr.Message {
+					err = firstErr
+				} else {
+					err = errors.Join(firstErr, fmt.Errorf("retrying folder permissions without bundle principals: %w", err))
+				}
+			} else {
+				declared = fallback
+				*m.applied = fallback
+			}
 		}
 	}
 	if err != nil {
