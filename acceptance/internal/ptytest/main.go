@@ -291,7 +291,9 @@ func canonicalEnv(environ []string) []string {
 	out := make([]string, 0, len(environ))
 	for _, kv := range ptyterm.ScrubEnv(environ) {
 		key, _, _ := strings.Cut(kv, "=")
-		if !pinnedEnvVars[key] {
+		// The replay directory is the harness's instruction to this binary, not to
+		// the program; a ptytest the program runs would write into this run's replay.
+		if !pinnedEnvVars[key] && key != replayDirEnv {
 			out = append(out, kv)
 		}
 	}

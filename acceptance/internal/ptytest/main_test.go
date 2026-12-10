@@ -84,6 +84,10 @@ func TestChildEnvironmentAppliesEnvLast(t *testing.T) {
 
 // The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
 // termenv never reads it, and the harness removes it from its own environment.
+func TestCanonicalEnvDropsReplayDir(t *testing.T) {
+	assert.Equal(t, []string{"HOME=/home/u"}, canonicalEnv([]string{replayDirEnv + "=/tmp/replay", "HOME=/home/u"}))
+}
+
 func TestCanonicalEnvKeepsForceColor(t *testing.T) {
 	assert.Equal(t, []string{"FORCE_COLOR=1"}, canonicalEnv([]string{"FORCE_COLOR=1"}))
 }

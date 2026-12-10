@@ -234,6 +234,7 @@ func TestSVGFlagWritesOneFilePerSnapshot(t *testing.T) {
 		doc, err := os.ReadFile(filepath.Join(dir, name))
 		require.NoError(t, err, name)
 		assert.True(t, strings.HasPrefix(string(doc), "<svg "), name)
+		assert.Contains(t, string(doc), "ready", name)
 	}
 }
 

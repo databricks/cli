@@ -224,7 +224,10 @@ func formatSeconds(d time.Duration) string {
 // positions, and returns the y below its rows. Each row's text is one <text> whose x
 // list places every character on its cell, so a wide glyph takes two cells and the
 // text after it stays on the grid. Backgrounds are rectangles over their cells, and
-// the cursor is an outline over its cell or, for a wide glyph, over both.
+// the cursor is an outline over its cell or, for a wide glyph, over both. It is
+// separate from writeScreen because the cursor outline needs exact cell positions,
+// and the replay is never compared, so it does not need writeScreen's
+// replacement-friendly runs.
 func writeReplayScreen(b *strings.Builder, p *palette, snap *termemu.Snapshot) int {
 	// The cursor's row is kept even when it is blank, so the outline has a row to sit on.
 	end := len(snap.Cells)
