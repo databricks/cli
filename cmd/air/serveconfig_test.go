@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -464,19 +465,23 @@ func TestServeSchemaHelpExamplesLoad(t *testing.T) {
 // A dry run's JSON plan prints the compute block from the structs the YAML is read
 // into, so a field that isn't given its YAML name would be printed under its Go name.
 func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
-	var check func(block reflect.Type)
-	check = func(block reflect.Type) {
-		for i := range block.NumField() {
-			field := block.Field(i)
-			assert.NotEmpty(t, field.Tag.Get("yaml"), "%s.%s", block.Name(), field.Name)
-			assert.Equal(t, field.Tag.Get("yaml")+",omitempty", field.Tag.Get("json"), "%s.%s", block.Name(), field.Name)
-			nested := field.Type
-			if nested.Kind() == reflect.Pointer {
-				nested = nested.Elem()
+	var check func(typ reflect.Type)
+	check = func(typ reflect.Type) {
+		for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+			typ = typ.Elem()
+		}
+		if typ.Kind() != reflect.Struct {
+			return
+		}
+		for field := range typ.Fields() {
+			if !field.IsExported() {
+				continue
 			}
-			if nested.Kind() == reflect.Struct {
-				check(nested)
-			}
+			yamlName, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+			jsonName, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			assert.NotEmpty(t, yamlName, "%s.%s", typ.Name(), field.Name)
+			assert.Equal(t, yamlName, jsonName, "%s.%s", typ.Name(), field.Name)
+			check(field.Type)
 		}
 	}
 	check(reflect.TypeFor[serveComputeConfig]())
