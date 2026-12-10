@@ -1,1 +1,1 @@
-* Use `databricks sandbox create --cpu` and `--memory-mib` to request a custom size where the sizing preview is available, and `--persistence-enabled` to keep home directory files across stop and start. ([#8462](https://github.com/databricks/cli/pull/8462))
+* Use `databricks sandbox create --cpu` and `--memory-mib` to request a custom size where the sizing preview is available, and `--persistence-enabled` to keep home directory files across stop and start. ([#8462](https://github.com/databricks/cli/pull/8462), [#8649](https://github.com/databricks/cli/pull/8649))
