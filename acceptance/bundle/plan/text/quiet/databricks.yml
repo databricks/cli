@@ -3,9 +3,9 @@ bundle:
 
 resources:
   jobs:
+    #ADD#broken:
+    #ADD#  name: ${var.does_not_exist}
     etl:
       name: etl
       description: first
       unknown_field_for_a_warning: 1
-      #ADD#broken:
-      #ADD#  name: ${var.does_not_exist}
