@@ -1,0 +1,37 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  spark_conf:
+    type: complex
+    default:
+      spark.speculation: "true"
+
+targets:
+  default:
+    mode: development
+
+resources:
+  jobs:
+    # Every field edited in the UI is written back.
+    synced_job:
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster: &cluster
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+    # A field under a variable reference cannot be written back.
+    mixed_job:
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+          new_cluster:
+            <<: *cluster
+            spark_conf: ${var.spark_conf}

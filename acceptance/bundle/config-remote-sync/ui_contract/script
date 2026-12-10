@@ -1,0 +1,44 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+synced_job_id="$(read_id.py synced_job)"
+mixed_job_id="$(read_id.py mixed_job)"
+
+# The command as the workspace UI runs it after a user edits a deployed job. The UI shows the user only
+# what the payload and the saved YAML say: never stderr or the exit code.
+sync_as_ui() {
+  cp databricks.yml databricks.yml.backup
+  $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$1" | jq '{status, errorCode, changes, skippedChanges, files: [.files[]?.path]}'
+  trace diff.py databricks.yml.backup databricks.yml
+  rm databricks.yml.backup
+}
+
+edit_resource.py jobs $synced_job_id <<'PY'
+r["max_concurrent_runs"] = 3
+# Dev mode adds a "dev" tag; add to the map rather than replace it.
+r.setdefault("tags", {})["env"] = "test"
+PY
+
+title "Every change is written: success"
+sync_as_ui $synced_job_id
+
+edit_resource.py jobs $mixed_job_id <<'PY'
+r["max_concurrent_runs"] = 5
+r["tasks"][0]["new_cluster"]["spark_conf"]["spark.executor.memory"] = "4g"
+PY
+
+title "A change under a variable reference is left unapplied, the rest is written: partial"
+sync_as_ui $mixed_job_id
+
+title "Syncing again reports the same skip and writes nothing"
+sync_as_ui $mixed_job_id
+
+title "Syncing a job already in sync writes nothing"
+sync_as_ui $synced_job_id

@@ -1,0 +1,129 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.mixed_job
+Created jobs.synced_job
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Every change is written: success
+{
+  "status": "success",
+  "errorCode": null,
+  "changes": {
+    "resources.jobs.synced_job": {
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 3
+      },
+      "tags['env']": {
+        "operation": "add",
+        "value": "test"
+      }
+    }
+  },
+  "skippedChanges": null,
+  "files": [
+    "[TEST_TMP_DIR]/databricks.yml"
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -16,5 +16,5 @@
+     # Every field edited in the UI is written back.
+     synced_job:
+-      max_concurrent_runs: 1
++      max_concurrent_runs: 3
+       tasks:
+         - task_key: main
+@@ -26,4 +26,6 @@
+             num_workers: 1
+
++      tags:
++        env: test
+     # A field under a variable reference cannot be written back.
+     mixed_job:
+
+=== A change under a variable reference is left unapplied, the rest is written: partial
+{
+  "status": "partial",
+  "errorCode": null,
+  "changes": {
+    "resources.jobs.mixed_job": {
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 5
+      },
+      "tasks[task_key='main'].new_cluster.spark_conf['spark.executor.memory']": {
+        "operation": "skip",
+        "value": "4g",
+        "reason": "ancestor is a variable reference"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.mixed_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "files": [
+    "[TEST_TMP_DIR]/databricks.yml"
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -30,5 +30,5 @@
+     # A field under a variable reference cannot be written back.
+     mixed_job:
+-      max_concurrent_runs: 1
++      max_concurrent_runs: 5
+       tasks:
+         - task_key: main
+
+=== Syncing again reports the same skip and writes nothing
+{
+  "status": "partial",
+  "errorCode": null,
+  "changes": {
+    "resources.jobs.mixed_job": {
+      "tasks[task_key='main'].new_cluster.spark_conf['spark.executor.memory']": {
+        "operation": "skip",
+        "value": "4g",
+        "reason": "ancestor is a variable reference"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.mixed_job",
+      "reason": "unapplied_changes"
+    }
+  ],
+  "files": []
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Syncing a job already in sync writes nothing
+{
+  "status": "success",
+  "errorCode": null,
+  "changes": {},
+  "skippedChanges": null,
+  "files": []
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.mixed_job
+  delete resources.jobs.synced_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted
