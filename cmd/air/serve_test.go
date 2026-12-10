@@ -403,6 +403,12 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
 		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
 
+	// A zero is a value the file set, not a field it left out.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true", "override", "compute.gpu.min_replicas=0"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 0, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
+
 	// A file without compute has none in the plan.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))

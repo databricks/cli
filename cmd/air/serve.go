@@ -52,8 +52,8 @@ type servePlan struct {
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
-	// Compute is nil when the file sets none, and the version is served on the
-	// compute it was registered for.
+	// Compute is the file's compute block as written, before serving fills in its
+	// defaults; nil when the file has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
 }
 
