@@ -1,46 +1,44 @@
+//go:build linux || darwin
+
 package cmdio
 
 import (
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/termemu/ptyterm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 )
 
-// openPseudoTerminal returns the two ends of a new pseudo-terminal: what is
-// written to the controller is typed at the terminal.
-func openPseudoTerminal(t *testing.T) (controller, terminal *os.File) {
-	controller, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+// openTerminal returns the two ends of a new pseudo-terminal: what is written
+// to the controller is typed at the terminal.
+func openTerminal(t *testing.T) (controller, terminal *os.File) {
+	controller, terminal, err := ptyterm.Open(80, 24)
 	if err != nil {
 		t.Skipf("no pseudo-terminal: %v", err)
 	}
-	t.Cleanup(func() { _ = controller.Close() })
-	require.NoError(t, unix.IoctlSetPointerInt(int(controller.Fd()), unix.TIOCSPTLCK, 0))
-	n, err := unix.IoctlGetInt(int(controller.Fd()), unix.TIOCGPTN)
-	require.NoError(t, err)
-	terminal, err = os.OpenFile("/dev/pts/"+strconv.Itoa(n), os.O_RDWR|unix.O_NOCTTY, 0)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = terminal.Close() })
+	t.Cleanup(func() {
+		_ = controller.Close()
+		_ = terminal.Close()
+	})
 	return controller, terminal
 }
 
 // waitForInput waits until a line typed at the terminal can be read.
 func waitForInput(t *testing.T, terminal *os.File) {
-	fds := []unix.PollFd{{Fd: int32(terminal.Fd()), Events: unix.POLLIN}}
-	n, err := unix.Poll(fds, 5000)
-	require.NoError(t, err)
-	require.Equal(t, 1, n, "the typed line did not arrive")
+	require.Eventually(t, func() bool {
+		n, err := ptyterm.PendingInput(terminal)
+		return err == nil && n > 0
+	}, 5*time.Second, 10*time.Millisecond, "the typed line did not arrive")
 }
 
 func TestDiscardInput(t *testing.T) {
-	controller, terminal := openPseudoTerminal(t)
+	controller, terminal := openTerminal(t)
 	ctx := InContext(t.Context(), NewIO(t.Context(), flags.OutputText, terminal, io.Discard, io.Discard, "", ""))
 
 	_, err := controller.WriteString("typed ahead\n")
@@ -57,22 +55,50 @@ func TestDiscardInput(t *testing.T) {
 }
 
 // waitForEcho waits until the terminal echoed s, which it does once it took
-// what was typed, also a line not ended by Enter yet.
+// what was typed, also a line not ended by Enter yet. The master is read on a
+// goroutine: on darwin a master from ptyterm.Open is not pollable, so it has no
+// read deadline to bound the wait with.
 func waitForEcho(t *testing.T, controller *os.File, s string) {
-	require.NoError(t, controller.SetReadDeadline(time.Now().Add(5*time.Second)))
+	t.Helper()
+	chunks := make(chan []byte)
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	go func() {
+		defer close(chunks)
+		buf := make([]byte, 64)
+		for {
+			n, err := controller.Read(buf)
+			if n > 0 {
+				select {
+				case chunks <- append([]byte(nil), buf[:n]...):
+				case <-done:
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 	var echoed []byte
-	buf := make([]byte, 64)
+	timeout := time.After(5 * time.Second)
 	for !strings.Contains(string(echoed), s) {
-		n, err := controller.Read(buf)
-		require.NoError(t, err, "the terminal did not echo %q", s)
-		echoed = append(echoed, buf[:n]...)
+		select {
+		case chunk, ok := <-chunks:
+			if !ok {
+				t.Fatalf("the terminal closed before it echoed %q", s)
+			}
+			echoed = append(echoed, chunk...)
+		case <-timeout:
+			t.Fatalf("the terminal did not echo %q; it echoed %q", s, echoed)
+		}
 	}
 }
 
 // A line typed without Enter is discarded too, so the Enter that ends the
 // answer does not end it.
 func TestDiscardInputOfAPartialLine(t *testing.T) {
-	controller, terminal := openPseudoTerminal(t)
+	controller, terminal := openTerminal(t)
 	ctx := InContext(t.Context(), NewIO(t.Context(), flags.OutputText, terminal, io.Discard, io.Discard, "", ""))
 
 	_, err := controller.WriteString("typed ahead")
@@ -88,18 +114,10 @@ func TestDiscardInputOfAPartialLine(t *testing.T) {
 	assert.Equal(t, "answer", line)
 }
 
-// pendingInput returns the number of bytes typed at the terminal and not read
-// yet.
-func pendingInput(t *testing.T, terminal *os.File) int {
-	n, err := unix.IoctlGetInt(int(terminal.Fd()), unix.TIOCINQ)
-	require.NoError(t, err)
-	return n
-}
-
 // What was typed before the question was printed does not answer it, even
 // when nothing discarded it before the question.
 func TestAskCancelableAfterQuestion(t *testing.T) {
-	controller, terminal := openPseudoTerminal(t)
+	controller, terminal := openTerminal(t)
 	ctx := InContext(t.Context(), NewIO(t.Context(), flags.OutputText, terminal, io.Discard, io.Discard, "", ""))
 	_, err := controller.WriteString("typed ahead\n")
 	require.NoError(t, err)
@@ -115,7 +133,10 @@ func TestAskCancelableAfterQuestion(t *testing.T) {
 		answers <- answer{line, err}
 	}()
 	// The line typed ahead is discarded once the question is printed.
-	require.Eventually(t, func() bool { return pendingInput(t, terminal) == 0 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool {
+		n, err := ptyterm.PendingInput(terminal)
+		return err == nil && n == 0
+	}, 5*time.Second, time.Millisecond)
 	_, err = controller.WriteString("answer\n")
 	require.NoError(t, err)
 

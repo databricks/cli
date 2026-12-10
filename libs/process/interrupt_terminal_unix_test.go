@@ -1,9 +1,10 @@
+//go:build linux || darwin
+
 package process
 
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -12,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/termemu/ptyterm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 )
 
 // terminalHelperEnv makes TestBackgroundInGroupInterruptChildReadsTerminal
@@ -37,14 +38,18 @@ func runTerminalHelper(t *testing.T, pidFile string) {
 }
 
 // TestBackgroundInGroupInterruptChildReadsTerminal covers a child that reads
-// the terminal once it got SIGTERM, as Claude Code does. It is Linux only
-// because opening a pseudo-terminal takes platform-specific ioctls.
+// the terminal once it got SIGTERM, as Claude Code does.
 func TestBackgroundInGroupInterruptChildReadsTerminal(t *testing.T) {
 	if pidFile := os.Getenv(terminalHelperEnv); pidFile != "" {
 		runTerminalHelper(t, pidFile)
 		return
 	}
-	ptmx, tty := openPty(t)
+	// ptyterm.Open rather than a Session: the helper is started here with exec,
+	// and the behavior under test is the interrupt handling inside the helper,
+	// so the test needs only the raw terminal pair.
+	master, tty, err := ptyterm.Open(80, 24)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = master.Close() })
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 	helper := exec.Command(os.Args[0], "-test.run=^TestBackgroundInGroupInterruptChildReadsTerminal$")
 	helper.Env = append(os.Environ(), terminalHelperEnv+"="+pidFile)
@@ -60,7 +65,7 @@ func TestBackgroundInGroupInterruptChildReadsTerminal(t *testing.T) {
 	outDone := make(chan struct{})
 	go func() {
 		defer close(outDone)
-		_, _ = io.Copy(&out, ptmx)
+		_, _ = io.Copy(&out, master)
 	}()
 	output := func() string {
 		select {
@@ -109,17 +114,4 @@ func TestBackgroundInGroupInterruptChildReadsTerminal(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		return errors.Is(syscall.Kill(grandchildPid, 0), syscall.ESRCH)
 	}, 5*time.Second, 20*time.Millisecond, "grandchild %d outlived the interrupt", grandchildPid)
-}
-
-// openPty opens a pseudo-terminal and returns its master and slave ends.
-func openPty(t *testing.T) (ptmx, tty *os.File) {
-	ptmx, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ptmx.Close() })
-	require.NoError(t, unix.IoctlSetPointerInt(int(ptmx.Fd()), unix.TIOCSPTLCK, 0))
-	n, err := unix.IoctlGetUint32(int(ptmx.Fd()), unix.TIOCGPTN)
-	require.NoError(t, err)
-	tty, err = os.OpenFile(fmt.Sprintf("/dev/pts/%d", n), os.O_RDWR|syscall.O_NOCTTY, 0)
-	require.NoError(t, err)
-	return ptmx, tty
 }

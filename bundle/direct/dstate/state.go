@@ -1074,10 +1074,22 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 			}
 		}
 
+		// Persist a postgres project's uid so read-only commands can build its URL.
+		var uid string
+		if resourceType == "postgres_projects" && len(entry.State) > 0 {
+			var holder struct {
+				Uid string `json:"uid"`
+			}
+			if err := json.Unmarshal(entry.State, &holder); err == nil {
+				uid = holder.Uid
+			}
+		}
+
 		result[key] = resourcestate.ResourceState{
 			ID:             entry.ID,
 			ETag:           etag,
 			JobID:          jobID,
+			Uid:            uid,
 			StateSizeBytes: len(entry.State),
 		}
 	}

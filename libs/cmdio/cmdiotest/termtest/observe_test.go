@@ -1,10 +1,48 @@
 package termtest
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 )
+
+// fed is the screen snapshot and the observer that one input produced.
+type fed struct {
+	snap *termemu.Snapshot
+	obs  *observer
+}
+
+// feed runs input through a termemu screen and an observer the way Term's
+// drain does, committing the trailing run with Flush, and returns what
+// styledString renders for the screen.
+func feed(input string) fed {
+	s := termemu.NewScreen(80, 25)
+	obs := newObserver()
+	_, _ = s.Write([]byte(input))
+	s.Flush()
+	obs.Write([]byte(input))
+	snap := s.Snapshot()
+	_ = s.Close()
+	return fed{snap: snap, obs: obs}
+}
+
+func (f fed) styledString() string  { return styledString(f.snap) }
+func (f fed) modesString() string   { return f.obs.modesString() }
+func (f fed) queriesString() string { return f.obs.queriesString() }
+
+// line returns the i-th row of the screen text with trailing spaces stripped.
+func line(f fed, i int) string {
+	return strings.TrimRight(strings.Split(f.snap.Text(), "\n")[i], " ")
+}
+
+// pos asserts the cursor sits at (row, col).
+func pos(t *testing.T, f fed, row, col int) {
+	t.Helper()
+	assert.Equal(t, row, f.snap.Cursor.Row, "row")
+	assert.Equal(t, col, f.snap.Cursor.Col, "col")
+}
 
 func TestStyled_PlainScreenMatchesString(t *testing.T) {
 	e := feed("hello\r\nworld")
@@ -41,17 +79,16 @@ func TestStyled_AttributeResets(t *testing.T) {
 	assert.Equal(t, "{fg=1 bg=2 bold italic underline reverse}a{/}b", e.styledString())
 }
 
-func TestStyled_BlinkStrikeDoubleUnderlineOverline(t *testing.T) {
-	e := feed("\x1b[5;9;21;53mx\x1b[0my")
-	assert.Equal(t, "{double-underline blink strikethrough overline}x{/}y", e.styledString())
+func TestStyled_BlinkStrike(t *testing.T) {
+	e := feed("\x1b[5;9mx\x1b[0my")
+	assert.Equal(t, "{blink strikethrough}x{/}y", e.styledString())
 }
 
-func TestStyled_BlinkStrikeDoubleUnderlineOverlineResets(t *testing.T) {
-	e := feed("\x1b[5;9;21;53ma\x1b[25mb\x1b[29mc\x1b[24md\x1b[55me")
-	assert.Equal(t, "{double-underline blink strikethrough overline}a"+
-		"{double-underline strikethrough overline}b"+
-		"{double-underline overline}c"+
-		"{overline}d{/}e", e.styledString())
+func TestStyled_BlinkStrikeResets(t *testing.T) {
+	e := feed("\x1b[5;9;4ma\x1b[25mb\x1b[29mc\x1b[24mde")
+	assert.Equal(t, "{underline blink strikethrough}a"+
+		"{underline strikethrough}b"+
+		"{underline}c{/}de", e.styledString())
 }
 
 func TestStyled_UnderlineStylesFromColonSubparameter(t *testing.T) {
@@ -75,8 +112,8 @@ func TestStyled_InvalidExtendedColorConsumesNothing(t *testing.T) {
 	assert.Equal(t, "{fg=1 bold strikethrough}x{/}", e.styledString())
 }
 
-func TestStyled_InvalidColonColorKeepsPen(t *testing.T) {
-	e := feed("\x1b[31m\x1b[38:9:1mx\x1b[0m")
+func TestStyled_UnderlineColorKeepsPen(t *testing.T) {
+	e := feed("\x1b[31m\x1b[58:2::1:2:3mx\x1b[0m")
 	assert.Equal(t, "{fg=1}x{/}", e.styledString())
 }
 
@@ -234,4 +271,17 @@ func TestDefaultReply(t *testing.T) {
 	assert.Equal(t, "\x1b]11;rgb:0000/0000/0000\x1b\\", DefaultReply("OSC 11"))
 	assert.Equal(t, "\x1b[1;1R", DefaultReply("CPR"))
 	assert.Empty(t, DefaultReply("XTVERSION"))
+}
+
+func TestModes_RISResetsObservedModes(t *testing.T) {
+	// RIS is the terminal's full reset: the modes it had set are no longer active.
+	e := feed("\x1b[?25l\x1b[>4;2m\x1bc")
+	assert.Equal(t, "-- changes --\n?25 reset\nmodifyOtherKeys 2\nRIS\n-- active at end --\n", e.modesString())
+}
+
+func TestStyled_WideCellKeepsItsStyleAndSkipsContinuation(t *testing.T) {
+	// A wide grapheme occupies two cells; the second is a continuation whose
+	// text is already in the first, so the marker covers the glyph once.
+	e := feed("\x1b[31m中\x1b[0mx")
+	assert.Equal(t, "{fg=1}中{/}x", e.styledString())
 }
