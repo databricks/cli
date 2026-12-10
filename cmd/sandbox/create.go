@@ -29,6 +29,14 @@ func newCreateCommand() *cobra.Command {
 Creates a new personal development environment backed by a microVM.
 Blocks until the sandbox is running and prints the sandbox ID.
 
+Use --cpu and --memory-mib to request a custom size. These flags require the
+sandbox sizing preview.
+
+Use --persistence-enabled to keep files in the sandbox home directory across
+stop and start, or --persistence-enabled=false to disable persistence. If you
+omit the flag, the service defaults to no persistence where the new default
+has rolled out.
+
 Examples:
   databricks sandbox create
   databricks sandbox create --name my-project
