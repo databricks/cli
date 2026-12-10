@@ -1,0 +1,28 @@
+bundle:
+  name: plan-text-long
+
+variables:
+  customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2:
+    default: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  short:
+    default: s1
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      description: Loads raw order events from the landing volume, deduplicates them by order_id, joins them with the customer dimension and writes the result to the sales.orders table every night at 02:00 UTC. Owned by the data platform team.
+      tags:
+        cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot: finance
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    my_run:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          - on_value_change: ${var.customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2}
+          - on_value_change: ${var.short}
