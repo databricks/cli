@@ -78,6 +78,10 @@ type PersistentAuth struct {
 	// client is the HTTP client to use for OAuth2 requests.
 	client *http.Client
 
+	// transport is the HTTP transport of the default client and endpoint
+	// supplier. Nil means the SDK's default transport.
+	transport http.RoundTripper
+
 	// endpointSupplier is the HTTP endpointSupplier to use for OAuth2 requests.
 	endpointSupplier OAuthEndpointSupplier
 
@@ -158,6 +162,16 @@ func WithTokenStore(s storage.Store) PersistentAuthOption {
 func WithHttpClient(c *http.Client) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.client = c
+	}
+}
+
+// WithHTTPTransport sets the HTTP transport that the PersistentAuth's default
+// HTTP client and OAuth endpoint supplier send their requests with. It has no
+// effect on a client set with [WithHttpClient] or a supplier set with
+// [WithOAuthEndpointSupplier].
+func WithHTTPTransport(t http.RoundTripper) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.transport = t
 	}
 }
 
@@ -286,7 +300,7 @@ func NewPersistentAuth(ctx context.Context, opts ...PersistentAuthOption) (*Pers
 	// this same client to fetch the OAuth endpoints. If the HTTP client is
 	// provided but the endpointSupplier is not, we construct a default
 	// ApiClient for use with BasicOAuthClient.
-	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{})
+	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{Transport: p.transport})
 	if p.client == nil {
 		p.client = &http.Client{
 			Transport: apiClient,

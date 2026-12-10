@@ -210,7 +210,7 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 // have created it, so a failed create looks the deployment up before giving up.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
-	dep.InitialParentPath = b.Config.Workspace.StatePath
+	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
 	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
 	if err != nil {
 		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {

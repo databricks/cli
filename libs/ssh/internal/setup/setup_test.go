@@ -2,17 +2,24 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
 	"github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
@@ -349,6 +356,46 @@ func TestSetup_RejectsUnusableServerLifecycleFlags(t *testing.T) {
 			assert.ErrorIs(t, err, os.ErrNotExist)
 		})
 	}
+}
+
+// The setup event describes the machine, so it is logged even when setup rejects its flags.
+func TestSetup_LogsLocalSSHClientTelemetry(t *testing.T) {
+	orig := startLocalSSHClientProbe
+	t.Cleanup(func() { startLocalSSHClientProbe = orig })
+	startLocalSSHClientProbe = func(context.Context) func() openssh.Client {
+		return func() openssh.Client {
+			return openssh.Client{Version: "9.6p1", Kex: []string{"curve25519-sha256", openssh.KexSNTRUP761X25519}}
+		}
+	}
+
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+
+	var body telemetry.RequestBody
+	server.Handle("POST", "/telemetry-ext", func(req testserver.Request) any {
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		return telemetry.ResponseBody{NumProtoSuccess: 1}
+	})
+
+	ctx := cmdio.MockDiscard(t.Context())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = cmdctx.SetConfigUsed(ctx, &config.Config{Host: server.URL, Token: "token"})
+
+	m := mocks.NewMockWorkspaceClient(t)
+	err := Setup(ctx, m.WorkspaceClient, SetupOptions{HostName: "test-host", ClusterID: "cluster-123"})
+	require.EqualError(t, err, "--max-clients must be at least 1, got 0")
+	require.NoError(t, telemetry.Upload(ctx, protos.ExecutionContext{}))
+
+	require.Len(t, body.ProtoLogs, 1)
+	var logged protos.FrontendLog
+	require.NoError(t, json.Unmarshal([]byte(body.ProtoLogs[0]), &logged))
+	assert.Nil(t, logged.Entry.DatabricksCliLog.SshTunnelEvent)
+	require.NotNil(t, logged.Entry.DatabricksCliLog.SshSetupEvent)
+	assert.Equal(t, &protos.SshLocalClient{
+		OpensshVersion:           "9.6p1",
+		KexMlkem768x25519Sha256:  protos.SshKexSupportUnsupported,
+		KexSntrup761x25519Sha512: protos.SshKexSupportSupported,
+	}, logged.Entry.DatabricksCliLog.SshSetupEvent.LocalSshClient)
 }
 
 func TestSetup_PromptsForClusterWhenNotProvided(t *testing.T) {

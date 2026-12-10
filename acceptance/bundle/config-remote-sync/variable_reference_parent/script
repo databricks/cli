@@ -27,13 +27,19 @@ cluster["custom_tags"]["changed"] = "updated"
 del cluster["custom_tags"]["removed"]
 EOF
 
-title "Detect and save all changes"
-cp databricks.yml databricks.yml.backup
-$CLI bundle config-remote-sync --save
+# Run as the workspace UI runs it: the user sees only what the payload and the saved YAML say.
+sync_as_ui() {
+  cp databricks.yml databricks.yml.backup
+  trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
+  trace diff.py databricks.yml.backup databricks.yml
+  rm databricks.yml.backup
+}
 
-title "Configuration changes"
-trace diff.py databricks.yml.backup databricks.yml
-rm databricks.yml.backup
+title "Detect and save all changes"
+sync_as_ui
+
+title "Syncing again reports the same skips and writes nothing"
+sync_as_ui
 
 title "Telemetry"
 # The engine name is dropped because both EnvMatrix variants share this output.
