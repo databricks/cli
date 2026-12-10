@@ -46,7 +46,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 - The cursor is not drawn in a snapshot. A styled cell would split the text it sits in, and the goldens must not depend on the cursor's place.
 - `svg.Replay` draws every frame at the same top, as a group whose opacity a discrete SMIL animation switches during the frame's time. Each animation names only its frame's start and end, so the file grows linearly with the frames. A viewer without SMIL shows the first frame. The marks of the recording name the frame before them, and the names are the frame's captions. The replay draws the cursor, and it places each cell on its column with an x list; a cell of several code points is drawn in an element of its own, since an x list gives one position per character.
 
-The tape's `NewSVGSink` (`tape/sink_svg.go`) writes a snapshot through `svg.Snapshot`.
+`ptytest` writes each snapshot through `svg.Snapshot` and names it in the recording, so `tape` knows neither images nor recordings.
 
 ## Frames, settle and waits (package `driver`)
 

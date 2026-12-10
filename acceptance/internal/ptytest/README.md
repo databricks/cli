@@ -130,7 +130,7 @@ acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical 
 libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Color, Key, text renderer
 libs/termemu/driver            the Terminal interface, the Driver and its frame, settle and exit rules, the Recording
 libs/termemu/svg               SVG images of a snapshot and an animated replay of a recording
-libs/termemu/tape              tape parser, Runner, Sink interface, text sink, SVG sink
+libs/termemu/tape              tape parser, Runner, Sink interface, text sink
 libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain, ScrubEnv
 acceptance/selftest/ptytest    acceptance test: every tape command and every ptytest flag
 ```

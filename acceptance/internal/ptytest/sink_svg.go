@@ -1,4 +1,4 @@
-package tape
+package main
 
 import (
 	"errors"
@@ -9,17 +9,19 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/termemu"
+	"github.com/databricks/cli/libs/termemu/driver"
 	"github.com/databricks/cli/libs/termemu/svg"
+	"github.com/databricks/cli/libs/termemu/tape"
 )
 
-// NewSVGSink writes each capture as out.NAME.svg in dir, one screen per file. The
+// newSVGSink writes each capture as out.NAME.svg in dir, one screen per file. The
 // name is the snapshot's, so the harness compares the file with a golden of the
 // same name. A file is written when its snapshot is taken, so a run that fails
 // later keeps the images of the snapshots it reached.
 //
 // Only the visible screen is drawn. Scrollback stays in the text report, because
 // one file is one screen.
-func NewSVGSink(dir string, theme svg.Theme) Sink {
+func newSVGSink(dir string, theme svg.Theme) tape.Sink {
 	return &svgSink{dir: dir, theme: theme}
 }
 
@@ -28,7 +30,7 @@ type svgSink struct {
 	theme svg.Theme
 }
 
-func (s *svgSink) Snapshot(f Frame) error {
+func (s *svgSink) Snapshot(f tape.Frame) error {
 	if strings.ContainsAny(f.Name, `/\`) {
 		return errors.New("snapshot name " + f.Name + " has a path separator, so it cannot name an SVG file")
 	}
@@ -58,3 +60,19 @@ func (s *svgSink) Note(string) error { return nil }
 // The image shows the screen, and the failure's screen is in the replay when one
 // is written, so a failure adds nothing here.
 func (s *svgSink) Failure(error, *termemu.Snapshot, []byte, bool) error { return nil }
+
+// markSink names each capture in the recording, so the replay labels the frame the
+// snapshot showed. The recorder already holds that frame: it records what the
+// driver accepts, and a snapshot is taken from an accepted frame.
+type markSink struct{ rec *driver.Recorder }
+
+func (m markSink) Snapshot(f tape.Frame) error {
+	m.rec.Mark(f.Name)
+	return nil
+}
+
+func (markSink) Exit(termemu.ExitStatus) error { return nil }
+
+func (markSink) Note(string) error { return nil }
+
+func (markSink) Failure(error, *termemu.Snapshot, []byte, bool) error { return nil }

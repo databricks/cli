@@ -69,12 +69,7 @@
 // Replacements. The screen shows the program's output as the program drew it, so
 // a wait or snapshot sees the raw values. The acceptance harness replaces the text
 // of the golden after the run, so the golden shows placeholders. The runner does
-// nothing for this. The SVG sink (NewSVGSink) writes the same screens as images,
-// which the harness replaces the same way; a value that the image splits by a style
-// change is not replaced (see the ptytest README).
-//
-// Recording. A snapshot's name is also a mark in Options.Recorder, when one is set,
-// so a recording of the run labels each captured frame.
+// nothing for this.
 //
 // Ownership. The runner drives a Terminal but never closes it: whoever started the
 // program closes it. When the run gives up on the program, because an exit wait ran
