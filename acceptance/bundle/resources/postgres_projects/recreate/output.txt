@@ -19,6 +19,8 @@ resources:
         suspend_timeout_duration: "300s"
 
 >>> [CLI] bundle plan -q
+create postgres_projects.my_project
+
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

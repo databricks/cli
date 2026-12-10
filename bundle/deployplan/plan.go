@@ -144,7 +144,8 @@ type PlanEntry struct {
 	//     read that Gone detection needs.
 	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
 	//     the backend already moved the resource, so applying it records the state under the
-	//     ID IDFromState gives it. It is left out of the textual plan and counted as unchanged.
+	//     ID IDFromState gives it. The textual plan shows it marked "(state only)" (and leaves it
+	//     out with -q), and it is counted as unchanged.
 	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (written by
 	//     an older CLI, or by a migration that could not read the resource), or holds the one of an
 	//     object since replaced at the same ID outside the bundle (only for an internal ID the plan
@@ -159,7 +160,8 @@ type PlanEntry struct {
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
 // state: a delete of a resource already gone remotely (Gone) or without a delete operation, or a
-// re-key (StateOnly). Such entries are omitted from human output and need no approval.
+// re-key (StateOnly). Such entries need no approval, and human output omits them, except for a
+// re-key, which the textual plan shows marked "(state only)".
 func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }

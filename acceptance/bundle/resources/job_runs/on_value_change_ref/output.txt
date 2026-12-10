@@ -74,6 +74,8 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 === updating a referenced job in place does not re-fire the run
 
 >>> [CLI] bundle plan -q
+update jobs.other
+
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle deploy
@@ -89,6 +91,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 >>> [CLI] jobs delete [OTHER_ID]
 
 >>> [CLI] bundle plan -q
+recreate job_runs.my_run
+create jobs.other
+
 Plan: 2 to add, 0 to change, 1 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy

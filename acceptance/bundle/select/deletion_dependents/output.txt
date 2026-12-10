@@ -23,9 +23,15 @@ Files: 1 uploaded, 0 deleted
 >>> print_requests.py --sort //jobs/delete --keep
 
 >>> [CLI] bundle plan -q
+update jobs.consumer
+delete jobs.producer
+
 Plan: 0 to add, 1 to change, 1 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -q --select jobs.producer
+delete jobs.consumer
+delete jobs.producer
+
 Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged, 1 not selected
 
 === bundle deploy --select jobs.producer

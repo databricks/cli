@@ -21,6 +21,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Also reorder the lookup keys, which must follow the table's primary key: recreate
 
 >>> [CLI] bundle plan -q
+recreate feature_specs.spec1
+
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

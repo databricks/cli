@@ -34,10 +34,18 @@ Validation OK!
 
 >>> [CLI] bundle plan -q -t dev
 Building python_artifact...
+create jobs.sample_job
+create pipelines.my_default_python_etl
+
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -q -t prod
 Building python_artifact...
+create jobs.sample_job
+create jobs.sample_job.permissions
+create pipelines.my_default_python_etl
+create pipelines.my_default_python_etl.permissions
+
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 Building python_artifact...
 Building python_artifact...
@@ -52,6 +60,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -q -t dev
 Building python_artifact...
+update jobs.sample_job
+
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -t dev -o json

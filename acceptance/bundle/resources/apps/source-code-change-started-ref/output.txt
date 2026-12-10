@@ -55,6 +55,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py bar/app.py version one version two
 
 >>> [CLI] bundle plan -q
+update apps.bar
+
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === Deploy creates a new deployment of bar

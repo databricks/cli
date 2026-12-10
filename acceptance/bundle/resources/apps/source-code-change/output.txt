@@ -67,6 +67,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> update_file.py app/app.py version one version two
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json

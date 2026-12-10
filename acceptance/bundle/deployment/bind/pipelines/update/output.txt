@@ -9,6 +9,8 @@
 >>> [CLI] bundle summary -o json
 
 >>> [CLI] bundle plan -q
+update pipelines.foo
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy --auto-approve

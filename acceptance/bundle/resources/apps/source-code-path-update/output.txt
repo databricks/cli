@@ -27,6 +27,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml source_code_path: ./app source_code_path: ./app2
 
 >>> [CLI] bundle plan -q
+update apps.myapp
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Redeploy: UpdateApp rejects source_code_path, so no app request is sent; the next Deploy applies it

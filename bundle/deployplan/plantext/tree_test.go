@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPathSegments(t *testing.T) {
@@ -46,15 +47,25 @@ func TestPathSegments(t *testing.T) {
 			want: []string{"tags['it''s']"},
 		},
 		{
-			path: "not a [path",
-			want: []string{"not a [path"},
+			path: "",
+			want: nil,
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.path, func(t *testing.T) {
-			assert.Equal(t, c.want, pathSegments(c.path))
+			got, err := pathSegments(c.path)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
 		})
 	}
+}
+
+func TestPathSegmentsError(t *testing.T) {
+	_, err := pathSegments("not a [path")
+	assert.ErrorContains(t, err, `parsing change path "not a [path"`)
+
+	_, err = buildTree(deployplan.Changes{"not a [path": {Action: deployplan.Update}})
+	assert.ErrorContains(t, err, `parsing change path "not a [path"`)
 }
 
 func TestCompareNatural(t *testing.T) {
@@ -64,6 +75,8 @@ func TestCompareNatural(t *testing.T) {
 		"libraries[10]",
 		"libraries[10].whl",
 		"libraries[010]x",
+		"task01",
+		"task1",
 		"task1b",
 		"task2a",
 		"task10",
@@ -175,7 +188,9 @@ tasks[task_key='b'].timeout_seconds *
 			for _, p := range c.skip {
 				changes[p] = &deployplan.ChangeDesc{Action: deployplan.Skip}
 			}
-			assert.Equal(t, c.want, outline(buildTree(changes), 0))
+			tree, err := buildTree(changes)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, outline(tree, 0))
 		})
 	}
 }
@@ -186,8 +201,15 @@ func TestBuildTreeIsDeterministic(t *testing.T) {
 	for _, p := range []string{"b", "a.x", "a.y", "c[2]", "c[10]", "d.e.f"} {
 		changes[p] = &deployplan.ChangeDesc{Action: deployplan.Update}
 	}
-	first := outline(buildTree(changes), 0)
-	for range 20 {
-		assert.Equal(t, first, outline(buildTree(changes), 0))
+	for _, p := range []string{"task1", "task01", "x[1]", "x[01]"} {
+		changes[p] = &deployplan.ChangeDesc{Action: deployplan.Update}
+	}
+	tree, err := buildTree(changes)
+	require.NoError(t, err)
+	first := outline(tree, 0)
+	for range 50 {
+		tree, err := buildTree(changes)
+		require.NoError(t, err)
+		assert.Equal(t, first, outline(tree, 0))
 	}
 }

@@ -30,6 +30,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml       suspend_timeout_duration: 300s 
 
 >>> [CLI] bundle plan -q
+update postgres_endpoints.my_endpoint
+
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json

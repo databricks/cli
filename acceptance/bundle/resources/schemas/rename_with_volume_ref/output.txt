@@ -33,6 +33,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === The volume's full_name and id change with the schema, so the job is updated too
 
 >>> [CLI] bundle plan -q
+update jobs.job1
+update schemas.schema1
+
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 
 === Deploy passes the volume's new full_name and id to the job

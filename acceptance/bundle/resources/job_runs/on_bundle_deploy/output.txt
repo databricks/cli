@@ -27,6 +27,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === redeploy re-fires with unchanged config
 
 >>> [CLI] bundle plan -q
+recreate job_runs.my_run
+
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
 >>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json

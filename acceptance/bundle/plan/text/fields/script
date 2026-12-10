@@ -16,8 +16,14 @@ update_file.py databricks.yml '#ADD#' ''
 
 trace $CLI bundle plan
 
-title "-q keeps only the summary"
+title "-q prints one line per resource"
 trace $CLI bundle plan -q
+
+title "-qq prints only the summary"
+trace $CLI bundle plan -qq
+
+title "-qqq prints nothing"
+trace $CLI bundle plan -qqq
 
 title "After the deploy there is nothing to show"
 trace $CLI bundle deploy

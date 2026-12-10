@@ -39,10 +39,24 @@ delete jobs.retired
 
 Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
 
-=== -q keeps only the summary
+=== -q prints one line per resource
 
 >>> [CLI] bundle plan -q
+update jobs.etl
+update jobs.etl.permissions
+create jobs.nightly
+delete jobs.retired
+
 Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
+
+=== -qq prints only the summary
+
+>>> [CLI] bundle plan -qq
+Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
+
+=== -qqq prints nothing
+
+>>> [CLI] bundle plan -qqq
 
 === After the deploy there is nothing to show
 

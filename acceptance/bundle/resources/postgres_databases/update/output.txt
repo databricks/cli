@@ -11,6 +11,11 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle plan -q
+create postgres_branches.main
+create postgres_databases.my_database
+create postgres_projects.my_project
+create postgres_roles.owner
+
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -92,6 +97,8 @@ resources:
       role: ${resources.postgres_roles.owner.id}
 
 >>> [CLI] bundle plan -q
+update postgres_databases.my_database
+
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -121,6 +128,8 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 >>> update_file.py databricks.yml postgres_database: renamed_db_name postgres_database: initial_db_name
 
 >>> [CLI] bundle plan -q
+update postgres_databases.my_database
+
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle plan -o json

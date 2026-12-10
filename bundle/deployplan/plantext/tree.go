@@ -1,6 +1,7 @@
 package plantext
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -9,38 +10,49 @@ import (
 )
 
 // node is a level of the tree of changed fields. A node with a change is a field;
-// a node without one groups the fields below it.
+// a node without one groups the fields below it. The root carries the change of
+// a resource whose whole value changed at once: grants and permissions keep
+// their list at the root path.
 type node struct {
 	label    string
+	path     string
 	change   *deployplan.ChangeDesc
 	children []*node
 }
 
 // buildTree arranges the changes that deploy acts on by their path, so that the
 // path they share (a task, a cluster) is printed once instead of on every line.
-func buildTree(changes deployplan.Changes) *node {
-	var paths [][]string
-	byPath := map[string]*deployplan.ChangeDesc{}
+func buildTree(changes deployplan.Changes) (*node, error) {
+	type field struct {
+		path     string
+		segments []string
+	}
+	var fields []field
 	for path, change := range changes {
 		if change.Action == deployplan.Skip {
 			continue
 		}
-		segments := pathSegments(path)
-		paths = append(paths, segments)
-		byPath[strings.Join(segments, "\x00")] = change
+		segments, err := pathSegments(path)
+		if err != nil {
+			return nil, err
+		}
+		fields = append(fields, field{path, segments})
 	}
-	slices.SortFunc(paths, compareSegments)
+	slices.SortFunc(fields, func(a, b field) int {
+		return compareSegments(a.segments, b.segments)
+	})
 
 	root := &node{}
-	for _, segments := range paths {
+	for _, f := range fields {
 		current := root
-		for _, label := range segments {
+		for _, label := range f.segments {
 			current = current.child(label)
 		}
-		current.change = byPath[strings.Join(segments, "\x00")]
+		current.path = f.path
+		current.change = changes[f.path]
 	}
 	root.collapse()
-	return root
+	return root, nil
 }
 
 func (n *node) child(label string) *node {
@@ -62,6 +74,7 @@ func (n *node) collapse() {
 		for c.change == nil && len(c.children) == 1 {
 			only := c.children[0]
 			c.label += "." + only.label
+			c.path = only.path
 			c.change = only.change
 			c.children = only.children
 		}
@@ -70,13 +83,11 @@ func (n *node) collapse() {
 
 // pathSegments splits a change path into the levels of the tree: a field name
 // together with the selectors that follow it, so that "tasks[task_key='a'].x[0]"
-// becomes "tasks[task_key='a']" and "x[0]".
-func pathSegments(path string) []string {
+// becomes "tasks[task_key='a']" and "x[0]". The root path has no segments.
+func pathSegments(path string) ([]string, error) {
 	parsed, err := structpath.ParsePath(path)
 	if err != nil {
-		// The planner writes every path with structpath; a path it cannot read
-		// back is still shown, as one level.
-		return []string{path}
+		return nil, fmt.Errorf("parsing change path %q: %w", path, err)
 	}
 	var segments []string
 	prefix := ""
@@ -90,7 +101,7 @@ func pathSegments(path string) []string {
 			segments[len(segments)-1] += part
 		}
 	}
-	return segments
+	return segments, nil
 }
 
 func compareSegments(a, b []string) int {
@@ -99,7 +110,16 @@ func compareSegments(a, b []string) int {
 
 // compareNatural orders strings like strings.Compare, except that a run of digits
 // compares as a number, so that "libraries[2]" comes before "libraries[10]".
+// Strings that differ only in leading zeros ("1" and "01") are ordered by
+// strings.Compare, so that the order never depends on the input order.
 func compareNatural(a, b string) int {
+	if c := compareNumbersFirst(a, b); c != 0 {
+		return c
+	}
+	return strings.Compare(a, b)
+}
+
+func compareNumbersFirst(a, b string) int {
 	for a != "" && b != "" {
 		aDigits, bDigits := digitPrefix(a), digitPrefix(b)
 		if aDigits > 0 && bDigits > 0 {

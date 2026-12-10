@@ -16,6 +16,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | select(.body.name=="workspace_job") | .body | del(.deployment.deployment_id, .deployment.version_id) [OUTPUT_DIR]/out.requests.txt
 
 >>> [CLI] bundle plan -q
+update jobs.git_job
+
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

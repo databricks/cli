@@ -14,6 +14,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Plan after changing serialized_space should show update
 
 >>> [CLI] bundle plan -q
+update genie_spaces.my_space
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

@@ -34,6 +34,11 @@ resources:
       role: ${resources.postgres_roles.owner.id}
 
 >>> [CLI] bundle plan -q
+create postgres_branches.main
+create postgres_databases.my_database
+create postgres_projects.my_project
+create postgres_roles.owner
+
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -134,6 +139,8 @@ resources:
       role: ${resources.postgres_roles.owner.id}
 
 >>> [CLI] bundle plan -q
+recreate postgres_databases.my_database
+
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged
 
 === Recreate requires approval: non-interactive deploy must abort, not silently delete the database
