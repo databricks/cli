@@ -1,6 +1,6 @@
 Cloud = true
 CloudSlow = true
-# The AWS and Azure test workspaces do not have the pipeline testing preview enabled.
+Badness = "AWS and Azure test workspaces return 'Pipeline testing is not enabled for this pipeline'. Restore coverage once the preview is enabled: https://github.com/databricks/cli/issues/8655"
 CloudEnvs.aws = false
 CloudEnvs.azure = false
 RecordRequests = true
