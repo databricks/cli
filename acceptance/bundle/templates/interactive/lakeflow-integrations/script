@@ -1,0 +1,11 @@
+trace ptytest --svg --size 80x24 -- $CLI bundle init lakeflow-integrations --output-dir output <<'TAPE'
+wait "Unique name for this project [my_project]:"
+snapshot project-name
+type "my_lakeflow_integrations"
+key Enter
+wait "Your new project has been created"
+snapshot created
+expect-exit 0
+TAPE
+
+rm -rf output

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="321px" viewBox="0 0 12140 3210" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="3210px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="2850px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#d75f5f;font-weight:bold">◆ Create a new Databricks AppKit project</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">  Full-stack TypeScript • React • Tailwind CSS</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Project name:</span> <span style="color:#ffaf00;font-weight:bold">my-app</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Description:</span> <span style="color:#ffaf00;font-weight:bold">A Databricks App powered by AppKit</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Deploy after creation:</span> <span style="color:#ffaf00;font-weight:bold">No</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Run after creation:</span> <span style="color:#ffaf00;font-weight:bold">No</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#ffaf00;font-weight:bold">✔</span> <span style="color:#a8a8a8">Creating project</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#ffaf00;font-weight:bold">✔ Project created successfully!</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">  Location: [TEST_TMP_DIR]/output/my-app</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">  Files: 5</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">  Next steps:</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#ff5f5f">    cd my-app</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#ff5f5f">    pnpm install --frozen-lockfile &amp;&amp; pnpm run dev</span></div>
+</div></foreignObject>
+</svg>

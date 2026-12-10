@@ -1,0 +1,67 @@
+
+>>> ptytest --svg --size 160x24 -- [CLI] bundle init app-appkit --config-file input.json --output-dir output
+--- snapshot: project-name (160x24) ---
+
+◆ Create a new Databricks AppKit project
+  Full-stack TypeScript • React • Tailwind CSS
+
+┃ App name
+┃ lowercase letters, numbers, hyphens (max 26 chars)
+┃ > my-app
+--- end snapshot ---
+--- snapshot: description (160x24) ---
+
+◆ Create a new Databricks AppKit project
+  Full-stack TypeScript • React • Tailwind CSS
+
+Project name: my-app
+┃ Description
+┃ > A Databricks App powered by AppKit
+--- end snapshot ---
+--- snapshot: deploy (160x24) ---
+
+◆ Create a new Databricks AppKit project
+  Full-stack TypeScript • React • Tailwind CSS
+
+Project name: my-app
+Description: A Databricks App powered by AppKit
+┃ Deploy after creation?
+┃ Run 'databricks apps deploy' after setup
+┃
+┃              Yes   [  No  ]
+--- end snapshot ---
+--- snapshot: run (160x24) ---
+
+◆ Create a new Databricks AppKit project
+  Full-stack TypeScript • React • Tailwind CSS
+
+Project name: my-app
+Description: A Databricks App powered by AppKit
+Deploy after creation: No
+┃ Run the app after creation?
+┃ Choose how to start the development server
+┃ > No, I'll run it later
+┃   Yes, run locally (npm run dev)
+--- end snapshot ---
+--- snapshot: created (160x24) ---
+
+◆ Create a new Databricks AppKit project
+  Full-stack TypeScript • React • Tailwind CSS
+
+Project name: my-app
+Description: A Databricks App powered by AppKit
+Deploy after creation: No
+Run after creation: No
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/output/my-app
+  Files: 5
+
+  Next steps:
+
+    cd my-app
+    pnpm install --frozen-lockfile && pnpm run dev
+--- end snapshot ---
+exit code: 0

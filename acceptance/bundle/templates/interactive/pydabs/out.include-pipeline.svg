@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="246px" viewBox="0 0 12140 2460" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="2460px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="2100px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre">Welcome to PyDABs template for Declarative Automation Bundles!</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Answer the following questions to customize your project.</div>
+<div style="height:150px;white-space:pre">You can always change your configuration in the databricks.yml file later.</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Note that [DATABRICKS_URL] is used for initialization.</div>
+<div style="height:150px;white-space:pre">(For information on how to change your profile, see https://docs.databricks.com/</div>
+<div style="height:150px;white-space:pre">dev-tools/cli/profiles.html.)</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Unique name for this project [my_project]: my_pydabs</div>
+<div style="height:150px;white-space:pre">Include a job that runs a notebook: yes</div>
+<div style="height:150px;white-space:pre">Include an ETL pipeline:</div>
+<div style="height:150px;white-space:pre">  <span style="color:#d4d4d4;font-weight:bold">▸</span> <span style="color:#d4d4d4;text-decoration:underline">yes</span></div>
+<div style="height:150px;white-space:pre">    no</div>
+</div></foreignObject>
+</svg>

@@ -1,0 +1,25 @@
+# ptytest gives the CLI a terminal, which Windows lacks here: ptytest has no ConPTY session yet.
+GOOS.windows = false
+
+# Two warehouses, so that default-sql and dbt-sql show the warehouse picker instead of picking the only one.
+[[Server]]
+Pattern = "GET /api/2.0/sql/warehouses"
+Response.Body = '''
+{
+  "warehouses": [
+    {
+      "id": "f00dcafe",
+      "name": "Shared Warehouse",
+      "state": "RUNNING",
+      "warehouse_type": "PRO",
+      "enable_serverless_compute": true
+    },
+    {
+      "id": "deadbeef",
+      "name": "Starter Warehouse",
+      "state": "STOPPED",
+      "warehouse_type": "PRO"
+    }
+  ]
+}
+'''

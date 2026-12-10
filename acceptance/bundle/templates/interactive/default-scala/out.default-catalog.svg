@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="381px" viewBox="0 0 12140 3810" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="3810px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="3450px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Welcome to the default-scala template for Declarative Automation Bundles!</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">A workspace was selected based on your current profile. For information about ho</div>
+<div style="height:150px;white-space:pre">w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.</div>
+<div style="height:150px;white-space:pre">workspace_host: [DATABRICKS_URL]</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide a unique name for this project.</div>
+<div style="height:150px;white-space:pre">project_name [my_scala_project]:</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please select the compute type.</div>
+<div style="height:150px;white-space:pre">compute_type: standard cluster</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide the Unity Catalog volume destination path in Databricks where the</div>
+<div style="height:150px;white-space:pre"> directory will be created containing the JAR and other artifacts to store.</div>
+<div style="height:150px;white-space:pre">Note: your admin must allowlist the volume JAR path you specify for your workspa</div>
+<div style="height:150px;white-space:pre">ce (see https://docs.databricks.com/en/data-governance/unity-catalog/manage-priv</div>
+<div style="height:150px;white-space:pre">ileges/allowlist.html)</div>
+<div style="height:150px;white-space:pre">artifacts_dest_path [example: /Volumes/abcdef1234567890]: /Volumes/main/default/</div>
+<div style="height:150px;white-space:pre">artifacts</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide an initial catalog.</div>
+<div style="height:150px;white-space:pre">default_catalog [hive_metastore]:</div>
+</div></foreignObject>
+</svg>
