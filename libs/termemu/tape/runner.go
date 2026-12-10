@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/termemu/driver"
 )
+
+// teardownWait bounds how long a killed program's output is drained before the
+// failure is reported. It keeps a program that ignores KILL, or a grandchild
+// holding the terminal, from holding the run open.
+const teardownWait = 2 * time.Second
 
 // Runner drives a program through a Tape and reports to a Sink. Each command is one
 // call on a driver.Driver, which decides when the step has happened; the Runner adds
@@ -33,7 +39,11 @@ type Runner struct {
 // the end of the tape, or in a failure report when the program had already
 // exited. A program still running when the run fails gets no status.
 func (r *Runner) Run(ctx context.Context, t *Tape) error {
-	st := &run{r: r, drv: driver.NewDriver(r.Term, r.Opts)}
+	drv, err := driver.New(r.Term, r.Opts)
+	if err != nil {
+		return err
+	}
+	st := &run{r: r, drv: drv}
 	for _, o := range t.ops {
 		if err := st.exec(ctx, o); err != nil {
 			return st.report(ctx, o.source(), err)
@@ -45,7 +55,7 @@ func (r *Runner) Run(ctx context.Context, t *Tape) error {
 			st.steps = append(st.steps, o.source().raw)
 		}
 	}
-	if st.drv.ExitReported() {
+	if st.exitReported {
 		return nil
 	}
 	// The implicit wait has no line of its own, so its base keeps line 0.
@@ -59,9 +69,29 @@ func (r *Runner) Run(ctx context.Context, t *Tape) error {
 
 // run is the state of one Run call.
 type run struct {
-	r     *Runner
-	drv   *driver.Driver
-	steps []string // raw lines since the last snapshot
+	r   *Runner
+	drv *driver.Driver
+	// steps are the raw lines since the last snapshot.
+	steps []string
+	// view is the failure view, taken the first time a failure needs it. It is kept
+	// because a later read would show the screen after an exit's drain, which is
+	// not what failed.
+	view *driver.View
+	// exitReported is set once the program's status has gone to the Sink, so a
+	// failure after the exit does not report it again.
+	exitReported bool
+	// truncated is set once a drain after the exit gave up on output that was still
+	// arriving.
+	truncated bool
+}
+
+// failureView returns the view the failure reports, taken once per run.
+func (st *run) failureView() driver.View {
+	if st.view == nil {
+		v := st.drv.View()
+		st.view = &v
+	}
+	return *st.view
 }
 
 // sinkErr marks an error returned by the Sink, which stops the run without a
@@ -97,17 +127,17 @@ func (st *run) exec(ctx context.Context, o op) error {
 	case *sleepOp:
 		return st.drv.Sleep(ctx, o.d)
 	case *waitExitOp:
-		exit, err := st.drv.WaitExit(ctx, o.timeout)
+		status, err := st.drv.WaitExit(ctx, o.timeout)
 		if err != nil {
 			return err
 		}
-		return st.publishExit(ctx, exit)
+		return st.publishExit(ctx, status)
 	case *expectExitOp:
-		exit, err := st.drv.ExpectExit(ctx, o.code, o.timeout)
-		return st.checkExit(ctx, exit, err)
+		status, err := st.drv.ExpectExit(ctx, o.code, o.timeout)
+		return st.checkExit(ctx, status, err, "")
 	case *expectSignalOp:
-		exit, err := st.drv.ExpectSignal(ctx, o.sig, o.name, o.timeout)
-		return st.checkExit(ctx, exit, err)
+		status, err := st.drv.ExpectSignal(ctx, o.sig, o.timeout)
+		return st.checkExit(ctx, status, err, o.name)
 	}
 	panic(fmt.Sprintf("tape: no executor for %T", o))
 }
@@ -129,25 +159,31 @@ func (st *run) wait(ctx context.Context, o *waitOp) error {
 
 // checkExit finishes an expect-exit or expect-signal command. A mismatch fails the
 // run, and the program's exit is still reported with it, since the mismatch is what
-// the tape asserted and the output that followed the exit is shown.
-func (st *run) checkExit(ctx context.Context, exit driver.Exit, err error) error {
+// the tape asserted and the output that followed the exit is shown. signal is the
+// name the tape spelled for an expect-signal, which the message uses; it is empty
+// for expect-exit.
+func (st *run) checkExit(ctx context.Context, status termemu.ExitStatus, err error, signal string) error {
 	if err == nil {
-		return st.publishExit(ctx, exit)
+		return st.publishExit(ctx, status)
 	}
-	if _, mismatch := errors.AsType[driver.ExitMismatch](err); mismatch {
-		return st.exitMismatch(ctx, exit, err)
+	mismatch, ok := errors.AsType[driver.ExitMismatchError](err)
+	if !ok {
+		return err
 	}
-	return err
+	if signal != "" {
+		err = fmt.Errorf("expected exit signal %s, got %s", signal, mismatch.Got)
+	}
+	return st.exitMismatch(ctx, mismatch.Got, err)
 }
 
 // exitMismatch fails a run whose program exited differently from what the tape
-// expected. The screen is read before the status is published, which drains the
+// expected. The view is taken before the status is published, which drains the
 // output that follows the exit, as report does. The mismatch stays the failure:
 // an error from that drain is attached to it, because the mismatch is what the
 // tape asserted and the drain error does not say what the program did.
-func (st *run) exitMismatch(ctx context.Context, exit driver.Exit, mismatch error) error {
-	st.drv.View()
-	if err := st.publishExit(ctx, exit); err != nil {
+func (st *run) exitMismatch(ctx context.Context, status termemu.ExitStatus, mismatch error) error {
+	st.failureView()
+	if err := st.publishExit(ctx, status); err != nil {
 		return errors.Join(mismatch, err)
 	}
 	return mismatch
@@ -158,9 +194,9 @@ func (st *run) exitMismatch(ctx context.Context, exit driver.Exit, mismatch erro
 func (st *run) snapshot(ctx context.Context, o *snapshotOp) error {
 	var snap *termemu.Snapshot
 	if o.now {
-		snap = st.drv.SnapshotNow(o.all)
+		snap = st.drv.Snapshot(o.all)
 	} else {
-		s, err := st.drv.Snapshot(ctx, o.all)
+		s, err := st.drv.SettleSnapshot(ctx, o.all)
 		if err != nil {
 			return err
 		}
@@ -192,12 +228,16 @@ func (st *run) emit(f Frame) error {
 // the caller to report. A note that cannot be written is joined with that error
 // rather than replacing it, since the two say different things: the drain's error
 // is what the output hit, and the write error is what stdout refused.
-func (st *run) publishExit(ctx context.Context, exit driver.Exit) error {
+func (st *run) publishExit(ctx context.Context, status termemu.ExitStatus) error {
+	st.exitReported = true
 	// The drain runs even when the status cannot be written: the output still has
-	// to be read, and its errors are still the run's to report.
-	exitErr := st.r.Sink.Exit(exit.Status)
-	truncated, err := exit.Drain(ctx)
+	// to be read, and its errors are still the run's to report. It ignores the run's
+	// context, because the output after an exit is part of what the run reports, and
+	// a run that is out of time still shows it.
+	exitErr := st.r.Sink.Exit(status)
+	truncated, err := st.drv.Drain(context.WithoutCancel(ctx))
 	if truncated {
+		st.truncated = true
 		if noteErr := st.r.Sink.Note(termemu.ErrOutputTruncated.Error()); noteErr != nil {
 			err = errors.Join(sinkErr{noteErr}, err)
 		}
@@ -209,12 +249,12 @@ func (st *run) publishExit(ctx context.Context, exit driver.Exit) error {
 }
 
 // report sends a failed command to the Sink and returns the error that ends the
-// run. The view is read first, before the exit's drain and before anything is
-// killed, so the failure block shows the screen at the moment of failure. A failure
-// after the program exited sends its status and drains the output that follows, as
-// an exit command does. A program the run kills did not exit on its own, so it is
-// not reported. A Sink error that has no failure of the command beside it is
-// returned as is, since the Sink has already failed to report. A Sink error that
+// run. The view is taken first, before the exit's drain and before anything is
+// killed, so the failure block shows the screen at the moment of failure. A
+// failure after the program exited sends its status and drains the output that
+// follows, as an exit command does. A program the run kills did not exit on its own,
+// so it is not reported. A Sink error that has no failure of the command beside it
+// is returned as is, since the Sink has already failed to report. A Sink error that
 // comes with one (exitMismatch joins them) does not replace it: the failure still
 // goes to the Sinks, and the Sink errors are attached to the returned error, because
 // a failed stdout write says nothing about what the program did.
@@ -223,36 +263,106 @@ func (st *run) report(ctx context.Context, b base, err error) error {
 	if tapeErr == nil {
 		// A Sink failure can end a run whose context is done. The caller may not come
 		// back to kill the program, so the run still stops it.
-		if terr := st.drv.Abandon(ctx, nil); terr != nil {
+		if terr := st.abandon(ctx, nil); terr != nil {
 			sinkFail = errors.Join(sinkFail, terr)
 		}
 		return sinkFail
 	}
+	if _, timedOut := errors.AsType[driver.ExitTimeoutError](tapeErr); timedOut {
+		// The run kills a program that did not exit in time, so the message says so.
+		tapeErr = fmt.Errorf("%w; sent KILL", tapeErr)
+	}
 	le := &LineError{Line: b.line, Raw: b.raw, Err: tapeErr}
-	view := st.drv.View()
-	exit, exited, werr := st.drv.Exited()
-	if exited {
-		if perr := st.publishExit(ctx, exit); perr != nil {
+	view := st.failureView()
+	status, exited, werr := st.r.Term.Exited()
+	// A status the harness caused is not the program's exit, so it is not reported.
+	if exited && !st.exitReported && !status.Killed {
+		if perr := st.publishExit(ctx, status); perr != nil {
 			drainErr, noteErr := splitSink(perr)
 			sinkFail = errors.Join(sinkFail, noteErr)
+			// The wait may already have reported the same drain error, so it is not
+			// shown twice.
 			if drainErr != nil {
-				le.Err = errors.Join(tapeErr, drainErr)
+				le.Err = errors.Join(tapeErr, withoutErrors(drainErr, tapeErr))
 			}
 		}
 	}
 	if werr != nil {
 		le.Err = errors.Join(le.Err, werr)
 	}
-	if terr := st.drv.Abandon(ctx, tapeErr); terr != nil {
+	if terr := st.abandon(ctx, tapeErr); terr != nil {
 		le.Err = errors.Join(le.Err, terr)
 	}
-	if ferr := st.r.Sink.Failure(le, view.Screen, view.Tail, st.drv.Truncated()); ferr != nil {
+	if ferr := st.r.Sink.Failure(le, view.Screen, view.Tail, st.truncated); ferr != nil {
 		sinkFail = errors.Join(sinkFail, ferr)
 	}
 	if sinkFail != nil {
 		return errors.Join(le, sinkFail)
 	}
 	return le
+}
+
+// abandon ends a run that failed with err, and returns what the teardown learned.
+// A run whose context ended, or whose exit wait timed out, kills the program so the
+// failure shows its final screen, since the caller may not come back to stop it.
+// Any other failure of a program still running reports the raw log's error, which
+// the program's output has already recorded. A nil err with a live context does
+// nothing.
+func (st *run) abandon(ctx context.Context, err error) error {
+	_, timedOut := errors.AsType[driver.ExitTimeoutError](err)
+	if ctx.Err() != nil || timedOut {
+		return st.teardown(ctx)
+	}
+	if err == nil {
+		return nil
+	}
+	if _, exited, _ := st.r.Term.Exited(); !exited {
+		// Nothing drains a program that is still running, so a raw log error the pump
+		// has already recorded would be lost with it. The program is not killed here:
+		// the caller closes it.
+		return st.rawLogError()
+	}
+	return nil
+}
+
+// teardown kills the program and waits, for at most teardownWait, until its output
+// has been read, so the failure shows what the program wrote while it died. It
+// returns the drain's errors other than the truncation, and when the bound ends the
+// wait or the drain, the raw log error the pump has already recorded, since that is
+// the reason the capture is short. It does not close the Terminal: the caller owns
+// the program and closes it. ctx is usually done by now, so the wait uses its values
+// but not its cancellation.
+func (st *run) teardown(ctx context.Context) error {
+	// Kill fails with ESRCH when the program is already gone. The Wait below
+	// reports that outcome, so the error is not checked here.
+	_ = st.r.Term.Kill()
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), teardownWait)
+	defer cancel()
+	if _, err := st.r.Term.Wait(wctx); err != nil {
+		// The bound ended the wait, so the output was not read. Drain would have
+		// reported a raw log error too, so the one the pump recorded is returned
+		// instead of being dropped.
+		return st.rawLogError()
+	}
+	truncated, err := st.drv.Drain(wctx)
+	if wctx.Err() != nil && errors.Is(err, wctx.Err()) {
+		// The bound ended the drain before it read the output. That is not an error
+		// of the program's output, and the report shows what was read.
+		return st.rawLogError()
+	}
+	if truncated {
+		st.truncated = true
+	}
+	return err
+}
+
+// rawLogError returns the error the program's raw log has failed with, when the
+// Terminal has a raw log.
+func (st *run) rawLogError() error {
+	if rl, ok := st.r.Term.(driver.RawLogReporter); ok {
+		return rl.RawLogError()
+	}
+	return nil
 }
 
 // splitSink separates the Sink errors from the command's own error in err. The
@@ -270,6 +380,18 @@ func splitSink(err error) (tapeErr, sinkFail error) {
 		}
 	}
 	return joinOne(tapeErrs), joinOne(sinkErrs)
+}
+
+// withoutErrors returns the leaves of err that have no match in seen. It returns nil
+// when every leaf has one.
+func withoutErrors(err, seen error) error {
+	var keep []error
+	for _, e := range joinLeaves(err) {
+		if !errors.Is(seen, e) {
+			keep = append(keep, e)
+		}
+	}
+	return errors.Join(keep...)
 }
 
 // joinLeaves returns the errors that err joins, at any depth, or err itself when

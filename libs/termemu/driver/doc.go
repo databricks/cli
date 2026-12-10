@@ -11,8 +11,12 @@
 // tests.
 //
 // Errors. A method returns its failure as an error and never reports a test
-// failure. View returns the screen and the raw tail at the moment of failure,
-// which the caller formats. Abandon ends a run that gave up on the program.
+// failure. The errors a caller tests for are exported: WaitTimeoutError,
+// ProgramExitedError, ExitTimeoutError, ExitMismatchError, ErrNoFrame,
+// ErrStillChanging and ErrHarnessKilled. View captures the screen, with its held
+// run as a commit would show it, and the raw tail, which the caller formats. New
+// refuses a negative duration, and a call refuses a negative duration or a nil
+// predicate; zero selects the default where the call has one.
 //
 // Frames. A frame is a screen state the program has finished drawing. A wait or
 // settle judges only frames, never a screen that is still changing.
@@ -30,9 +34,11 @@
 //
 // On a BoundaryReporter terminal (pipeterm) the frame is the screen at the end of
 // the program's write, when the write did not end inside an escape sequence,
-// control string or UTF-8 sequence (see termemu.Screen.Boundary). No gap is
-// waited for: the program's writes are whole, and a gap would only delay the
-// frame. FrameGap does not apply.
+// control string or UTF-8 sequence (see termemu.Screen.Preview). No gap is waited
+// for: the program's writes are whole, and a gap would only delay the frame.
+// FrameGap does not apply. A wait with History asks the terminal for the frame with
+// its scrollback. A boundary terminal whose program stops inside a sequence fails
+// at NoFrameTimeout, as a gapped one does.
 //
 // Wait returns the first frame whose text matches. A wait with no match fails at
 // WaitTimeout (10s by default). A program that exits before the text matches
@@ -46,12 +52,17 @@
 // the ptytest README.
 //
 // Exit. WaitExit returns the status without waiting for output, and the caller
-// drains the output after it has reported the status, so a run that ends during
-// the drain still shows the status. The drain is bounded by the Terminal, not the
-// exit timeout. When the drain gives up, the Exit reports truncation, which a
-// caller shows as a note; it does not fail the run.
+// drains the output with Drain after it has reported the status, so a run that
+// ends during the drain still shows the status. Drain honors its context and is
+// bounded by the Terminal as well. A drain that gives up reports truncation, which
+// a caller shows as a note; it does not fail the run.
 //
-// Ownership. The Driver drives a Terminal but never closes it: whoever started
-// the program closes it. Abandon kills the program only when its run ended with
-// the context done or an exit wait timed out.
+// Ownership. The Driver drives a Terminal but never closes it, and never kills
+// the program: whoever started the program closes it. The tape runner decides
+// when a run kills a program that is still running (see package tape).
+//
+// Snapshot names. Snapshot is an immediate capture that commits the held run, as
+// the tape's snapshot --now does. SettleSnapshot settles first, as snapshot does.
+// Preview is an immediate capture that changes nothing, for a Go caller that reads
+// while the program may still write.
 package driver

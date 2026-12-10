@@ -24,17 +24,21 @@ type Terminal interface {
 	// not wait for output.
 	Wait(ctx context.Context) (termemu.ExitStatus, error)
 	// Exited reports the program's status if it has already been reaped. It
-	// does not block. A failure report uses it, so a run that fails after the
-	// program exited still shows how the program ended. A reap that gave no
-	// status reports ok false with the wait's error.
+	// does not block. A reap that gave no status reports ok false with the
+	// wait's error.
 	Exited() (status termemu.ExitStatus, ok bool, err error)
 	// Drain blocks until the program's output has ended, or until ctx is done.
 	// It returns termemu.ErrOutputTruncated if the output was cut off after the
 	// exit. The Screen does not change once Drain has returned.
 	Drain(ctx context.Context) error
-	// RawLogError returns the first error the program's raw log has failed with
-	// so far, without waiting for the output. A failure report uses it for a
-	// program still running, since Drain waits for output that has not ended.
+}
+
+// RawLogReporter is an optional extension of Terminal for a terminal that writes
+// the program's output to a raw log, which can fail. A failure report of a program
+// still running shows the error, since Drain waits for output that has not ended.
+type RawLogReporter interface {
+	// RawLogError returns the first error the raw log has failed with so far,
+	// without waiting for the output.
 	RawLogError() error
 }
 
@@ -44,6 +48,8 @@ type Terminal interface {
 // a program's write anywhere, so ptyterm does not implement it.
 type BoundaryReporter interface {
 	// BoundaryFrame returns the frame at the terminal's last boundary, and false
-	// while the program's output is between boundaries.
-	BoundaryFrame() (*termemu.Snapshot, bool)
+	// while the program's output is between boundaries. withScrollback includes
+	// the scrollback in the frame, as a wait with History does. The frame's
+	// Generation is the live screen's, see termemu.Screen.Preview.
+	BoundaryFrame(withScrollback bool) (*termemu.Snapshot, bool)
 }

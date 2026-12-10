@@ -25,22 +25,19 @@ const MaxRepeat = 10000
 // test failure and never writes to a Sink, so the caller decides how to show a
 // failure; View gives it the screen and the raw tail to show. A Driver is for one
 // goroutine at a time. It does not kill the program: whoever started the program
-// closes it, and Abandon ends it only when a run gives up on it.
+// closes it.
 type Driver struct {
 	term Terminal
 	opts Options
-	// view is the failure view, read once, see View.
-	view *View
-	// truncated is set once a drain reports that the output was cut off after the
-	// exit.
-	truncated bool
-	// reported is set once WaitExit has returned the program's status.
-	reported bool
 }
 
-// NewDriver returns a Driver for term, run under opts. A zero option is its default.
-func NewDriver(term Terminal, opts Options) *Driver {
-	return &Driver{term: term, opts: opts.withDefaults()}
+// New returns a Driver for term, run under opts. A zero option is its default. It
+// fails on a negative duration in opts.
+func New(term Terminal, opts Options) (*Driver, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
+	return &Driver{term: term, opts: opts.withDefaults()}, nil
 }
 
 // WaitOptions are the flags of Wait, WaitRegex and WaitFunc. A zero Timeout is
@@ -78,6 +75,9 @@ func (d *Driver) EOF(ctx context.Context) error {
 // Wait returns the first boundary frame whose visible text contains text, as the
 // wait command does. The text is checked with Needle.
 func (d *Driver) Wait(ctx context.Context, text string, o WaitOptions) (*termemu.Snapshot, error) {
+	if err := checkDuration("timeout", o.Timeout); err != nil {
+		return nil, err
+	}
 	n, err := Needle(text)
 	if err != nil {
 		return nil, err
@@ -88,6 +88,9 @@ func (d *Driver) Wait(ctx context.Context, text string, o WaitOptions) (*termemu
 // WaitNot returns the first boundary frame whose visible text no longer contains
 // text, as the wait-not command does. A zero timeout is Options.WaitTimeout.
 func (d *Driver) WaitNot(ctx context.Context, text string, timeout time.Duration) (*termemu.Snapshot, error) {
+	if err := checkDuration("timeout", timeout); err != nil {
+		return nil, err
+	}
 	n, err := Needle(text)
 	if err != nil {
 		return nil, err
@@ -99,6 +102,9 @@ func (d *Driver) WaitNot(ctx context.Context, text string, timeout time.Duration
 // wait-regex command does. An empty pattern is refused, since it would match at
 // once.
 func (d *Driver) WaitRegex(ctx context.Context, re *regexp.Regexp, o WaitOptions) (*termemu.Snapshot, error) {
+	if err := checkDuration("timeout", o.Timeout); err != nil {
+		return nil, err
+	}
 	if re == nil || re.String() == "" {
 		return nil, errors.New("empty pattern: nothing to wait for")
 	}
@@ -110,6 +116,12 @@ func (d *Driver) WaitRegex(ctx context.Context, re *regexp.Regexp, o WaitOptions
 // boundary frames, so it never sees a frame that is still changing. A zero Timeout
 // is Options.WaitTimeout.
 func (d *Driver) WaitFunc(ctx context.Context, pred func(*termemu.Snapshot) bool, o WaitOptions) (*termemu.Snapshot, error) {
+	if pred == nil {
+		return nil, errNilPredicate
+	}
+	if err := checkDuration("timeout", o.Timeout); err != nil {
+		return nil, err
+	}
 	return d.untilFrame(ctx, orDefault(o.Timeout, d.opts.WaitTimeout), o.History, false, pred)
 }
 
@@ -117,6 +129,12 @@ func (d *Driver) WaitFunc(ctx context.Context, pred func(*termemu.Snapshot) bool
 // settle command does. A zero window is Options.SettleWindow, and a zero max is
 // Options.SettleMax, or twice the window when that is longer.
 func (d *Driver) Settle(ctx context.Context, window, max time.Duration) (*termemu.Snapshot, error) {
+	if err := checkDuration("settle window", window); err != nil {
+		return nil, err
+	}
+	if err := checkDuration("settle maximum", max); err != nil {
+		return nil, err
+	}
 	window = orDefault(window, d.opts.SettleWindow)
 	if err := SettleBounds(window, max); err != nil {
 		return nil, err
@@ -124,17 +142,26 @@ func (d *Driver) Settle(ctx context.Context, window, max time.Duration) (*termem
 	return d.settle(ctx, window, settleMax(window, max, d.opts.SettleMax), false)
 }
 
-// Snapshot settles with the default window and returns the frame, as the snapshot
-// command does. all includes the scrollback.
-func (d *Driver) Snapshot(ctx context.Context, all bool) (*termemu.Snapshot, error) {
+// SettleSnapshot settles with the default window and returns the frame, as the
+// snapshot command does without --now. all includes the scrollback.
+func (d *Driver) SettleSnapshot(ctx context.Context, all bool) (*termemu.Snapshot, error) {
 	return d.settle(ctx, d.opts.SettleWindow, settleMax(d.opts.SettleWindow, 0, d.opts.SettleMax), all)
 }
 
-// SnapshotNow returns the screen with its held run flushed, without waiting for a
-// boundary, as the snapshot --now command does. The flush and the capture share one
-// lock, so no write falls between them.
-func (d *Driver) SnapshotNow(all bool) *termemu.Snapshot {
+// Snapshot returns the screen with its held run committed, without waiting for a
+// boundary, as the snapshot --now command does. The commit and the capture share
+// one lock, so no write falls between them. Committing changes how a following
+// mark lands, so a Go caller that only reads uses Preview.
+func (d *Driver) Snapshot(all bool) *termemu.Snapshot {
 	return d.term.Screen().FlushSnapshot(all)
+}
+
+// Preview returns the screen as a commit would show it, and changes nothing: the
+// held run is drawn on a copy (see termemu.Screen.Preview). It is the capture a Go
+// caller reads with, since a commit between two writes of one grapheme can split it.
+func (d *Driver) Preview(all bool) *termemu.Snapshot {
+	snap, _ := d.term.Screen().Preview(all)
+	return snap
 }
 
 // Resize changes the terminal's size, as the resize command does.
@@ -153,41 +180,36 @@ func (d *Driver) Signal(sig os.Signal) error {
 // Sleep returns after dur, or with ctx's error when ctx ends first. A tape uses it
 // for the sleep command, which a test should avoid in favor of a wait.
 func (d *Driver) Sleep(ctx context.Context, dur time.Duration) error {
+	if err := checkDuration("sleep", dur); err != nil {
+		return err
+	}
 	return sleepCtx(ctx, dur)
 }
 
 // View is what a failure shows of the program: the screen and the raw tail at the
-// moment of failure.
+// moment of the call. The screen includes the held run, as a commit would show it.
 type View struct {
 	Screen *termemu.Snapshot
 	// Tail is the last bytes the program wrote, as Options.RawTail returns them.
 	Tail []byte
 }
 
-// View returns the failure view. The screen and the tail are read the first time
-// View is called, so a caller that calls it before it drains the program's output
-// shows the screen as it was at the failure.
+// View captures the failure view now. A caller that needs the screen as it was at
+// an earlier failure keeps the View it took then.
 func (d *Driver) View() View {
-	if d.view == nil {
-		v := &View{Screen: d.term.Screen().Snapshot()}
-		if d.opts.RawTail != nil {
-			v.Tail = d.opts.RawTail()
-		}
-		d.view = v
+	v := View{Screen: d.Preview(false)}
+	if d.opts.RawTail != nil {
+		v.Tail = d.opts.RawTail()
 	}
-	return *d.view
+	return v
 }
 
-// Truncated reports whether a drain after an exit gave up on output that was still
-// arriving. The output that was read is still on the screen.
-func (d *Driver) Truncated() bool {
-	return d.truncated
-}
-
-// ExitReported reports whether WaitExit has returned the program's status, so the
-// status is not reported again by Exited.
-func (d *Driver) ExitReported() bool {
-	return d.reported
+// Drain reads the output that follows an exit, until the Terminal's own bound ends
+// it or ctx does. A truncation is returned as truncated, since a caller shows it as a
+// note; any other drain error is returned as err. ctx is honored: a caller that
+// needs the drain to finish regardless must detach it itself.
+func (d *Driver) Drain(ctx context.Context) (truncated bool, err error) {
+	return splitDrain(d.term.Drain(ctx))
 }
 
 // write sends data to the program repeat times. A lone Esc is followed by the
@@ -273,4 +295,25 @@ func settleMax(window, explicit, def time.Duration) time.Duration {
 		return explicit
 	}
 	return max(def, 2*window)
+}
+
+// splitDrain separates the truncation from the other outcomes a drain reports.
+// Drain joins them, so both can be present, and the caller reports each one.
+func splitDrain(err error) (truncated bool, rest error) {
+	if err == nil {
+		return false, nil
+	}
+	parts := []error{err}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		parts = joined.Unwrap()
+	}
+	var keep []error
+	for _, e := range parts {
+		if errors.Is(e, termemu.ErrOutputTruncated) {
+			truncated = true
+			continue
+		}
+		keep = append(keep, e)
+	}
+	return truncated, errors.Join(keep...)
 }

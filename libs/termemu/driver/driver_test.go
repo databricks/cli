@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"testing"
 	"testing/synctest"
@@ -15,7 +16,9 @@ import (
 
 func newTestDriver(t *testing.T, term *termfake.Term) *Driver {
 	t.Helper()
-	return NewDriver(term, Options{NoFrameTimeout: time.Second})
+	d, err := New(term, Options{NoFrameTimeout: time.Second})
+	require.NoError(t, err)
+	return d
 }
 
 func TestDriverWaitReturnsTheMatchedFrame(t *testing.T) {
@@ -110,8 +113,11 @@ func TestDriverExpectExitReportsMismatchAfterStatus(t *testing.T) {
 		term.Exit(termemu.ExitStatus{Code: 1})
 		d := newTestDriver(t, term)
 
-		exit, err := d.ExpectExit(t.Context(), 0, time.Second)
-		assert.Equal(t, 1, exit.Status.Code)
+		status, err := d.ExpectExit(t.Context(), 0, time.Second)
+		assert.Equal(t, 1, status.Code, "a mismatch carries the status it got")
+		mismatch, ok := errors.AsType[ExitMismatchError](err)
+		require.True(t, ok, "got %v", err)
+		assert.Equal(t, termemu.ExitStatus{Code: 1}, mismatch.Got)
 		assert.ErrorContains(t, err, "expected exit code 0")
 
 		term2 := termfake.New(t, 20, 5)
@@ -129,13 +135,12 @@ func TestDriverWaitExitDrainsAndNotesTruncation(t *testing.T) {
 		term.Exit(termemu.ExitStatus{Code: 0})
 		d := newTestDriver(t, term)
 
-		exit, err := d.WaitExit(t.Context(), time.Second)
+		status, err := d.WaitExit(t.Context(), time.Second)
 		require.NoError(t, err)
-		assert.Equal(t, 0, exit.Status.Code)
-		truncated, err := exit.Drain(t.Context())
+		assert.Equal(t, 0, status.Code)
+		truncated, err := d.Drain(t.Context())
 		require.NoError(t, err)
-		assert.True(t, truncated)
-		assert.True(t, d.Truncated(), "a drain that gave up is recorded, not returned")
+		assert.True(t, truncated, "a drain that gave up is returned as truncated, not as an error")
 	})
 }
 
@@ -164,16 +169,16 @@ func TestDriverSettleReturnsTheQuietFrame(t *testing.T) {
 	})
 }
 
-func TestDriverSnapshotSettlesAndSnapshotNowDoesNot(t *testing.T) {
+func TestDriverSettleSnapshotSettlesAndSnapshotDoesNot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("first")
 		d := newTestDriver(t, term)
 
-		snap, err := d.Snapshot(t.Context(), false)
+		snap, err := d.SettleSnapshot(t.Context(), false)
 		require.NoError(t, err)
 		assert.Contains(t, snap.Text(), "first")
-		assert.Contains(t, d.SnapshotNow(false).Text(), "first")
+		assert.Contains(t, d.Snapshot(false).Text(), "first")
 	})
 }
 
@@ -195,9 +200,8 @@ type boundaryTerm struct {
 	*termfake.Term
 }
 
-func (b boundaryTerm) BoundaryFrame() (*termemu.Snapshot, bool) {
-	snap, pending := b.Screen().Observe()
-	return snap, !pending && snap.Generation == b.Screen().Boundary()
+func (b boundaryTerm) BoundaryFrame(withScrollback bool) (*termemu.Snapshot, bool) {
+	return b.Screen().Preview(withScrollback)
 }
 
 // A terminal that reports its boundaries is judged at the write that ends a frame,
@@ -207,7 +211,7 @@ func TestDriverWaitMatchesAtWriteEndWithoutGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("Name: ")
-		d := NewDriver(boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
+		d := mustDriver(t, boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
 
 		start := time.Now()
 		snap, err := d.Wait(t.Context(), "Name:", WaitOptions{})
@@ -225,7 +229,7 @@ func TestDriverMultiWriteFrameIsMatchedAtEachWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := termfake.New(t, 20, 5)
 		term.Emit("Hel")
-		d := NewDriver(boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
+		d := mustDriver(t, boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
 
 		_, err := d.Wait(t.Context(), "Hel", WaitOptions{})
 		require.NoError(t, err)
@@ -253,7 +257,7 @@ func TestDriverSettleAtBoundariesReturnsLastWrite(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 			term.Emit("ab")
 		}()
-		d := NewDriver(boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
+		d := mustDriver(t, boundaryTerm{term}, Options{FrameGap: time.Hour, NoFrameTimeout: time.Second})
 
 		start := time.Now()
 		snap, err := d.Settle(t.Context(), 50*time.Millisecond, time.Second)
@@ -278,7 +282,7 @@ func TestDriverBoundaryNoFrameClockRestartsAtEachBoundary(t *testing.T) {
 			}
 			term.Emit("done")
 		}()
-		d := NewDriver(boundaryTerm{term}, Options{NoFrameTimeout: time.Second})
+		d := mustDriver(t, boundaryTerm{term}, Options{NoFrameTimeout: time.Second})
 
 		snap, err := d.Wait(t.Context(), "done", WaitOptions{Timeout: 10 * time.Second})
 		require.NoError(t, err)
@@ -304,10 +308,18 @@ func TestDriverBoundaryNoFrameWhenWritesNeverCompleteAFrame(t *testing.T) {
 				term.Emit("x")
 			}
 		}()
-		d := NewDriver(boundaryTerm{term}, Options{NoFrameTimeout: time.Second})
+		d := mustDriver(t, boundaryTerm{term}, Options{NoFrameTimeout: time.Second})
 
 		_, err := d.Wait(t.Context(), "never", WaitOptions{Timeout: 10 * time.Second})
-		require.ErrorIs(t, err, errNoFrame)
+		require.ErrorIs(t, err, ErrNoFrame)
 		<-writerDone
 	})
+}
+
+// mustDriver is New for a test whose options are valid.
+func mustDriver(t *testing.T, term Terminal, opts Options) *Driver {
+	t.Helper()
+	d, err := New(term, opts)
+	require.NoError(t, err)
+	return d
 }
