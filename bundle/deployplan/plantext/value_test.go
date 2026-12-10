@@ -105,6 +105,16 @@ func TestNewValue(t *testing.T) {
 			wantText: `{external_model: {openai_config: {openai_api_base: "https://example.test", openai_api_key_plaintext: (value not shown)}}, name: "chat"}`,
 		},
 		{
+			name:     "the plaintext of a model provider key is not shown",
+			in:       map[string]any{"api_key": map[string]any{"plaintext": "sk-secret"}},
+			wantText: `{api_key: {plaintext: (value not shown)}}`,
+		},
+		{
+			name:     "a Docker registry password is not shown",
+			in:       map[string]any{"basic_auth": map[string]any{"username": "me", "password": "p"}},
+			wantText: `{basic_auth: {password: (value not shown), username: "me"}}`,
+		},
+		{
 			name:     "a credential inside a list is not shown",
 			in:       []any{map[string]any{"token_plaintext": "t"}},
 			wantText: `[{token_plaintext: (value not shown)}]`,
