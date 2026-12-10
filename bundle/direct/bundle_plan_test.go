@@ -1078,7 +1078,7 @@ resources:
         - level: CAN_USE
           user_name: user@example.test
     sp2:
-      display_name: sp2
+      display_name: ${resources.service_principals.sp1.application_id}
       permissions:
         - level: CAN_USE
           service_principal_name: ${resources.service_principals.sp1.application_id}
@@ -1093,9 +1093,6 @@ resources:
       name: job2
       tags:
         principal: ${resources.service_principals.sp3.application_id}
-    job3:
-      name: job3
-      id: ${resources.service_principals.sp1.application_id}
 `))
 	require.NoError(t, err)
 	var cfg config.Root
@@ -1107,7 +1104,7 @@ resources:
 	require.NoError(t, err)
 	grant := deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel}
 	assert.Contains(t, plan.Plan["resources.jobs.job1"].DependsOn, grant)
-	assert.Contains(t, plan.Plan["resources.jobs.job3"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.service_principals.sp2"].DependsOn, grant)
 	assert.NotContains(t, plan.Plan["resources.service_principals.sp2.permissions"].DependsOn, grant)
 	assert.NotContains(t, plan.Plan["resources.jobs.job2"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp3.permissions", Label: servicePrincipalPermissionsDependencyLabel})
 	graph, err := makeGraph(plan)

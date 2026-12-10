@@ -1612,9 +1612,6 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	slices.Sort(nodes)
-	hasPrincipalPermissions := slices.ContainsFunc(nodes, func(node string) bool {
-		return config.GetResourceTypeFromKey(node) == "service_principals.permissions"
-	})
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
@@ -1703,25 +1700,13 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 						Label: fullRef,
 					})
 				}
-				if hasPrincipalPermissions && !strings.HasSuffix(node, ".permissions") {
+				if !strings.HasSuffix(node, ".permissions") && config.GetResourceTypeFromKey(node) != "service_principals" {
 					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal {
 						dep := deployplan.DependsOnEntry{Node: targetNode + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
 						if !slices.Contains(dependsOn, dep) {
 							dependsOn = append(dependsOn, dep)
 						}
 					}
-				}
-			}
-		}
-
-		if hasPrincipalPermissions {
-			principalPermissionDeps, err := servicePrincipalPermissionDependencies(configRoot.Value(), node)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", prefix, err)
-			}
-			for _, dep := range principalPermissionDeps {
-				if !slices.Contains(dependsOn, dep) {
-					dependsOn = append(dependsOn, dep)
 				}
 			}
 		}
@@ -1801,46 +1786,6 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	return p, nil
-}
-
-// servicePrincipalPermissionDependencies orders consumers after managed principal roles.
-func servicePrincipalPermissionDependencies(root dyn.Value, node string) ([]deployplan.DependsOnEntry, error) {
-	if strings.HasSuffix(node, ".permissions") {
-		return nil, nil
-	}
-	path, err := dyn.NewPathFromString(node)
-	if err != nil {
-		return nil, err
-	}
-	value, err := dyn.GetByPath(root, path)
-	if err != nil {
-		return nil, err
-	}
-	nodeType := config.GetResourceTypeFromKey(node)
-	var dependencies []deployplan.DependsOnEntry
-	err = dyn.WalkReadOnly(value, func(relative dyn.Path, value dyn.Value) error {
-		fullPath := append(slices.Clone(path), relative...)
-		if config.GetResourceTypeFromKey(fullPath.String()) != nodeType {
-			return nil
-		}
-		ref, ok := dynvar.NewRef(value)
-		if !ok {
-			return nil
-		}
-		for _, target := range ref.References() {
-			targetPath, ok := resources.ServicePrincipalApplicationIDReference("${" + target + "}")
-			if !ok {
-				continue
-			}
-			targetNode, _ := config.GetNodeAndType(targetPath)
-			dep := deployplan.DependsOnEntry{Node: targetNode.String() + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
-			if !slices.Contains(dependencies, dep) {
-				dependencies = append(dependencies, dep)
-			}
-		}
-		return nil
-	})
-	return dependencies, err
 }
 
 // ExtractReferences extracts variable references from the config subtree rooted at node,
