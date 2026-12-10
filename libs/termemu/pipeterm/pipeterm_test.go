@@ -20,6 +20,19 @@ import (
 
 var _ driver.Terminal = (*pipeterm.Terminal)(nil)
 
+// preview is the screen as a commit would show it, read without changing it.
+func preview(term *pipeterm.Terminal) *termemu.Snapshot {
+	snap, _ := term.Screen().Preview(false)
+	return snap
+}
+
+func newDriver(t *testing.T, term driver.Terminal, opts driver.Options) *driver.Driver {
+	t.Helper()
+	d, err := driver.New(term, opts)
+	require.NoError(t, err)
+	return d
+}
+
 func newTerminal(t *testing.T) *pipeterm.Terminal {
 	t.Helper()
 	term, err := pipeterm.New(40, 5, termemu.WithLFMapping())
@@ -40,7 +53,7 @@ func TestOutputIsOnScreenWhenWriteReturns(t *testing.T) {
 		return err
 	})
 	<-written
-	assert.Equal(t, "hello", term.Snapshot().Text())
+	assert.Equal(t, "hello", preview(term).Text())
 	close(release)
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
@@ -61,15 +74,63 @@ func TestPreviewDoesNotCommitHeldRun(t *testing.T) {
 		return err
 	})
 	<-first
-	assert.Equal(t, "e", term.Preview().Text())
+	assert.Equal(t, "e", preview(term).Text())
 	_, pending := term.Screen().Observe()
 	assert.True(t, pending, "a preview must leave the run held")
 	close(release)
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
-	snap := term.Snapshot()
+	snap := preview(term)
 	assert.Equal(t, "e\u0301", snap.Cells[0][0].Content)
-	assert.Equal(t, "e\u0301", term.Preview().Cells[0][0].Content)
+	assert.Equal(t, "e\u0301", preview(term).Cells[0][0].Content)
+}
+
+// A terminal closed before Run never runs its program, so Close must release the
+// input's read end itself; nothing else will.
+func TestCloseReleasesInputWhenRunNeverStarted(t *testing.T) {
+	term, err := pipeterm.New(10, 2)
+	require.NoError(t, err)
+	require.NoError(t, term.Close())
+	_, err = term.Stdin().Read(make([]byte, 1))
+	assert.ErrorIs(t, err, os.ErrClosed)
+}
+
+// Run after Close would start a program on a screen that takes no output, so it is
+// refused.
+func TestRunAfterCloseIsRejected(t *testing.T) {
+	term := newTerminal(t)
+	require.NoError(t, term.Close())
+	assert.PanicsWithValue(t, "pipeterm: Run called after Close", func() {
+		term.Run(func() error { return nil })
+	})
+}
+
+// A program that scrolls a line off a one-row screen and then blocks is still
+// running, so its line is found only by a wait with History, judged while the program
+// runs.
+func TestHistoryWaitMatchesScrolledLineOfRunningProgram(t *testing.T) {
+	term, err := pipeterm.New(10, 1, termemu.WithLFMapping())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = term.Close() })
+	release := make(chan struct{})
+	term.Run(func() error {
+		_, err := io.WriteString(term.Output(), "first\r\n")
+		<-release
+		return err
+	})
+	t.Cleanup(func() {
+		close(release)
+		_, _ = term.Wait(context.WithoutCancel(t.Context()))
+	})
+	d := newDriver(t, term, driver.Options{FrameGap: time.Hour, WaitTimeout: 2 * time.Second})
+
+	_, err = d.Wait(t.Context(), "first", driver.WaitOptions{})
+	var timeout driver.WaitTimeoutError
+	require.ErrorAs(t, err, &timeout, "without History the scrolled line is not on the screen")
+
+	snap, err := d.Wait(t.Context(), "first", driver.WaitOptions{History: true})
+	require.NoError(t, err)
+	assert.Contains(t, snap.TextWithScrollback(), "first")
 }
 
 // Typed input reaches the program's stdin, and what the program writes back is
@@ -88,7 +149,7 @@ func TestInputReachesProgram(t *testing.T) {
 	require.NoError(t, err)
 	_, err = term.Wait(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "got ping", term.Snapshot().Text())
+	assert.Equal(t, "got ping", preview(term).Text())
 }
 
 func TestExitStatusFromProgramResult(t *testing.T) {
@@ -147,7 +208,7 @@ func TestOutputAfterReturnStaysOffScreen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
 	assert.Equal(t, "late", string(term.Raw()))
-	assert.Empty(t, term.Snapshot().Text())
+	assert.Empty(t, preview(term).Text())
 }
 
 // Bytes written after the program returns reach the raw log but not the screen,
@@ -164,8 +225,8 @@ func TestHeldRunReadAfterReturnIgnoresLateBytes(t *testing.T) {
 
 	_, err = io.WriteString(term.Output(), "late")
 	require.NoError(t, err)
-	assert.Equal(t, "a", term.Preview().Text())
-	assert.Equal(t, "a", term.Snapshot().Text())
+	assert.Equal(t, "a", preview(term).Text())
+	assert.Equal(t, "a", preview(term).Text())
 }
 
 func TestRawKeepsEveryByte(t *testing.T) {
@@ -177,13 +238,12 @@ func TestRawKeepsEveryByte(t *testing.T) {
 	_, err := term.Wait(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "a\x1b[1mb", string(term.Raw()))
-	assert.NoError(t, term.RawLogError())
 }
 
 func TestResizeChangesScreen(t *testing.T) {
 	term := newTerminal(t)
 	require.NoError(t, term.Resize(12, 3))
-	snap := term.Snapshot()
+	snap := preview(term)
 	assert.Equal(t, 12, snap.Cols)
 	assert.Equal(t, 3, snap.Rows)
 }
@@ -227,7 +287,7 @@ func TestWaitMatchesPromptAtWriteEnd(t *testing.T) {
 		<-release
 		return err
 	})
-	d := driver.NewDriver(term, driver.Options{FrameGap: time.Hour})
+	d := newDriver(t, term, driver.Options{FrameGap: time.Hour})
 	snap, err := d.Wait(t.Context(), "prompt>", driver.WaitOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "prompt>", snap.Text())
@@ -253,12 +313,12 @@ func TestWriteEndingMidRuneIsNotAFrame(t *testing.T) {
 	})
 	// The first write is on the screen before the wait starts, so the wait's first
 	// look at the screen is at that write.
-	require.Eventually(t, func() bool { return term.Preview().Text() == "caf" }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return preview(term).Text() == "caf" }, 5*time.Second, time.Millisecond)
 	// The program is blocked, so nothing else is written before this check.
-	_, atBoundary := term.BoundaryFrame()
+	_, atBoundary := term.BoundaryFrame(false)
 	assert.False(t, atBoundary, "a write that ends inside a UTF-8 sequence is not a frame")
 
-	d := driver.NewDriver(term, driver.Options{FrameGap: time.Hour})
+	d := newDriver(t, term, driver.Options{FrameGap: time.Hour})
 	var frames []string
 	waited := make(chan error, 1)
 	go func() {
@@ -284,7 +344,7 @@ func TestReturnCommitsTextBeforePartialRune(t *testing.T) {
 		return err
 	})
 	require.NoError(t, term.Drain(t.Context()))
-	assert.Equal(t, "e", term.Snapshot().Text())
+	assert.Equal(t, "e", preview(term).Text())
 }
 
 // A frame that ends in a base is judged with the base shown, but the base stays
@@ -301,7 +361,7 @@ func TestBoundaryFrameKeepsBaseOpenForItsMark(t *testing.T) {
 		_, err = io.WriteString(term.Output(), "️")
 		return err
 	})
-	d := driver.NewDriver(term, driver.Options{FrameGap: time.Hour})
+	d := newDriver(t, term, driver.Options{FrameGap: time.Hour})
 	_, err := d.Wait(t.Context(), "✔", driver.WaitOptions{})
 	require.NoError(t, err)
 	_, pending := term.Screen().Observe()
@@ -310,23 +370,23 @@ func TestBoundaryFrameKeepsBaseOpenForItsMark(t *testing.T) {
 	close(release)
 	_, err = term.Wait(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, 2, term.Snapshot().Cells[0][0].Width)
+	assert.Equal(t, 2, preview(term).Cells[0][0].Width)
 }
 
-// A replay of a held run applies the resizes at the points they were made, so a frame
-// after a resize wraps at the new width.
-func TestBoundaryFrameReplaysResizeAtItsPoint(t *testing.T) {
+// A frame after a resize wraps at the new width, since the held run is drawn on the
+// screen's current size.
+func TestBoundaryFrameWrapsAtTheCurrentWidth(t *testing.T) {
 	term := newTerminal(t)
 	require.NoError(t, term.Resize(4, 5))
-	// The program stays running, so the run is held and the frame is a replay. Once it
-	// returns, its end commits the run on the live screen, which is not what this checks.
+	// The program stays running, so the run is held. The frame is judged while it is
+	// held, so it shows the wrap at the width the screen has now.
 	release := make(chan struct{})
 	term.Run(func() error {
 		_, err := io.WriteString(term.Output(), "abcdef")
 		<-release
 		return err
 	})
-	d := driver.NewDriver(term, driver.Options{FrameGap: time.Hour})
+	d := newDriver(t, term, driver.Options{FrameGap: time.Hour})
 	snap, err := d.Wait(t.Context(), "ef", driver.WaitOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "abcd\nef", snap.Text())
