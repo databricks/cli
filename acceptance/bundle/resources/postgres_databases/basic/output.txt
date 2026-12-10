@@ -67,7 +67,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Database
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]?w=[WORKSPACE_ID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner
