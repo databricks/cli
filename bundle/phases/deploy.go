@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -29,6 +31,12 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
+	// Validate the planner's opt-in before state-only filtering or automatic approval.
+	for _, action := range actions {
+		if plan.Plan[action.ResourceKey].Import && !dresources.GetResourceConfig(config.GetResourceTypeFromKey(action.ResourceKey)).ImportOnPlan {
+			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
+		}
+	}
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
 	// operation) are not destructive and need no approval.
@@ -40,8 +48,40 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
+	warning := ""
+	var approvalReasons []string
+	if total > 0 {
+		warning = DataLossWarning + "\n"
+		approvalReasons = append(approvalReasons, "destructive actions")
+	}
+	adoptingGrants := false
+	for _, action := range actions {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
+			continue
+		}
+		revocations, err := dresources.GrantsRevocations(entry)
+		if err != nil {
+			return false, fmt.Errorf("checking adoption of %s: %w", action.ResourceKey, err)
+		}
+		if len(revocations) == 0 {
+			continue
+		}
+		if !adoptingGrants {
+			cmdio.LogString(ctx, adoptGrantsMessage)
+			approvalReasons = append(approvalReasons, "revoking existing grants")
+			adoptingGrants = true
+		}
+		cmdio.Log(ctx, action)
+		for _, revocation := range revocations {
+			for _, privilege := range revocation.Privileges {
+				cmdio.LogString(ctx, fmt.Sprintf("    revoke %s from %s", privilege, revocation.Principal))
+			}
+		}
+		total++
+	}
 	if total == 0 {
-		// No destructive actions in any tracked group: skip the prompt.
+		// No destructive actions or grants revocations: skip the prompt.
 		return true, nil
 	}
 
@@ -50,8 +90,8 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	if !cmdio.IsPromptSupported(ctx) {
-		return false, errors.New("the deployment requires destructive actions, but the current console does not support prompting.\n" +
-			DataLossWarning + "\n" +
+		return false, errors.New("the deployment requires " + strings.Join(approvalReasons, " and ") + ", but the current console does not support prompting.\n" +
+			warning +
 			"To proceed, use --auto-approve after reviewing the plan above." + agent.AgentNotice())
 	}
 
@@ -295,6 +335,23 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		if logdiag.HasError(ctx) {
 			return
 		}
+	}
+
+	// Persist the feature fence remotely before history can record pending adoption state.
+	for _, action := range plan.GetActions() {
+		if !plan.Plan[action.ResourceKey].Import || !b.DeploymentBundle.StateDB.RecordsHistory() {
+			continue
+		}
+		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
+		if err := b.DeploymentBundle.StateDB.Persist(); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("persisting adoption provenance: %w", err))
+			return
+		}
+		statemgmt.PushResourcesState(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+		break
 	}
 
 	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval

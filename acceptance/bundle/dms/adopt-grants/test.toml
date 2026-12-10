@@ -1,0 +1,14 @@
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+
+Ignore = [
+    "databricks.yml",
+    "plan.json",
+    "before-failure.json",
+    "before-retry.json",
+    "seed_grants.rendered.json",
+]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

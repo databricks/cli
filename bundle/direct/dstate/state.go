@@ -51,6 +51,9 @@ const FeatureDeploymentHistory = "deployment_history"
 // Resource state stays in resources.json; recording errors only warn.
 const FeatureDeploymentHistoryShadow = "deployment_history_shadow"
 
+// FeatureAdoptionProvenance distinguishes observed recovery state from successfully adopted state.
+const FeatureAdoptionProvenance = "adoption_provenance"
+
 // featuresDocURL explains the state-features mechanism in the error shown when this CLI refuses a
 // state that depends on a feature it does not recognize.
 const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/state-features#state-features"
@@ -61,6 +64,7 @@ const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/sta
 var recognizedFeatures = map[string]struct{}{
 	FeatureDeploymentHistory:       {},
 	FeatureDeploymentHistoryShadow: {},
+	FeatureAdoptionProvenance:      {},
 }
 
 // assertNoUnsupportedFeatures refuses a state that depends on a feature this CLI does not recognize.
@@ -166,9 +170,10 @@ type Database struct {
 }
 
 type ResourceEntry struct {
-	ID        string                      `json:"__id__"`
-	State     json.RawMessage             `json:"state"`
-	DependsOn []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
+	ID              string                      `json:"__id__"`
+	State           json.RawMessage             `json:"state"`
+	DependsOn       []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
+	AdoptionPending bool                        `json:"adoption_pending,omitempty"`
 }
 
 type WALEntry struct {
@@ -277,19 +282,25 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 }
 
 // RecordFailure records that a resource did not apply, so the history says why rather than
-// leaving the resource out. resourceID is the id it had before the failure.
-func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause error) {
+// leaving the resource out. resourceID is the id it had before the failure. adoptedState
+// supplies the remote state read by the plan when adoption has not written state yet.
+func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adoptedState *ResourceEntry, cause error) {
 	if !db.RecordsHistory() {
 		return
 	}
 
-	// The service refuses a failure that leaves a live resource described by nothing, so re-state
-	// what it still has. An empty resourceID means there is nothing left: a create that never
-	// landed, or a recreate whose delete already went through.
+	// Re-state the last observed resource when available. An empty resourceID means there is
+	// nothing left: a create that never landed, or a recreate whose delete already went through.
+	entry, hasEntry := db.GetResourceEntry(resourceKey)
+	if adoptedState != nil && (resourceID == "" || entry.AdoptionPending) {
+		entry = *adoptedState
+		resourceID = entry.ID
+		hasEntry = true
+	}
 	var recorded json.RawMessage
-	if entry, ok := db.GetResourceEntry(resourceKey); resourceID != "" && ok && len(entry.State) > 0 {
+	if resourceID != "" && hasEntry && len(entry.State) > 0 {
 		var err error
-		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn})
+		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending})
 		if err != nil {
 			// Nothing the caller can act on, so record the failure without the state.
 			recorded = nil
@@ -458,6 +469,19 @@ func (db *DeploymentState) StateFeatures() map[string]struct{} {
 	defer db.mu.Unlock()
 	// Copied so callers cannot modify the state's set of features.
 	return maps.Clone(db.Data.Features)
+}
+
+// EnableAdoptionProvenance fences older history writers before an approved adoption is staged.
+func (db *DeploymentState) EnableAdoptionProvenance() {
+	if !db.RecordsHistory() {
+		return
+	}
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.Data.Features == nil {
+		db.Data.Features = make(map[string]struct{})
+	}
+	db.Data.Features[FeatureAdoptionProvenance] = struct{}{}
 }
 
 // GetSerial reports the counter used to validate saved plans.

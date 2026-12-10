@@ -2,6 +2,7 @@ package direct
 
 import (
 	"bytes"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -20,6 +21,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
+	db := &dstate.DeploymentState{}
+	data := dstate.NewDatabase("lineage", 3)
+	data.Features = map[string]struct{}{dstate.FeatureDeploymentHistoryShadow: {}}
+	db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
+	plan := &deployplan.Plan{Lineage: "lineage", Serial: 3, Features: db.StateFeatures()}
+	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	db.EnableAdoptionProvenance()
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "different set of state features")
+	plan.Features = db.StateFeatures()
+	require.NoError(test, ValidatePlanAgainstState(db, plan))
+	plan.Lineage = "older-lineage"
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan lineage")
+	plan.Lineage = "lineage"
+	plan.Serial = 2
+	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
+}
 
 func TestDynPathToStructPath(t *testing.T) {
 	tests := []struct {
@@ -635,6 +654,40 @@ func TestLookupReferencePreDeploy_FinishedJobRun(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, jobs.RunResultStateSuccess, value)
+}
+
+func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
+	tests := []struct {
+		name      string
+		stateOnly bool
+	}{
+		{
+			name:      "matching",
+			stateOnly: true,
+		},
+		{
+			name: "differing",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const resourceKey = "resources.schemas.foo.grants"
+			const importedID = "schema/main.foo"
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[resourceKey] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				ID:        importedID,
+				Import:    true,
+				StateOnly: tt.stateOnly,
+			}
+			deployment := &DeploymentBundle{Plan: plan}
+
+			value, err := deployment.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
+
+			require.NoError(t, err)
+			assert.Equal(t, importedID, value)
+		})
+	}
 }
 
 // jobRunResultStateAction classifies the result_state drift of a run in the given
