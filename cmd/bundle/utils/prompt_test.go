@@ -8,7 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,14 +33,14 @@ func TestPromptResourceSelectsEachOfSameNamedJobs(t *testing.T) {
 	// Items are sorted by title: "Job: other", "Job: same (job_a)",
 	// "Job: same (job_b)", "Job: zzz", "Script: my_script".
 	for i, want := range []string{"job_c", "job_a", "job_b", "unique", "my_script"} {
-		tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+		tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 			return PromptResource(ctx, b, "Pick one", extra)
 		})
 		tm.WaitFor("Script: my_script")
 		for range i {
-			tm.Type(termtest.KeyDown)
+			tm.Type(termemu.KeyDown)
 		}
-		tm.Type(termtest.KeyEnter)
+		tm.Type(termemu.KeyEnter)
 		got, err := tm.Result()
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
@@ -48,12 +49,12 @@ func TestPromptResourceSelectsEachOfSameNamedJobs(t *testing.T) {
 
 func TestPromptResourceDisambiguatesOnlyCollidingTitles(t *testing.T) {
 	b := sameNamedJobsBundle()
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return PromptResource(ctx, b, "Pick one", nil)
 	})
 	tm.WaitFor("Job: zzz")
-	screen := tm.Snapshot()
-	tm.Type(termtest.KeyCtrlC)
+	screen := tm.Snapshot().Text()
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
@@ -68,12 +69,12 @@ func TestPromptResourceDisambiguatesOnlyCollidingTitles(t *testing.T) {
 
 func TestPromptResourceSearchFindsSameNamedJobByKey(t *testing.T) {
 	b := sameNamedJobsBundle()
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return PromptResource(ctx, b, "Pick one", nil)
 	})
 	tm.WaitFor("Job: zzz")
 	tm.Type("job_b")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	got, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "job_b", got)

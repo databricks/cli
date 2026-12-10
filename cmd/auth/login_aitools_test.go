@@ -19,9 +19,10 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -80,7 +81,7 @@ func TestLoginAsksAboutAIToolsAfterSavingTheProfile(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
 	tm.WaitFor("Databricks profile name")
-	tm.Type("newprof" + termtest.KeyEnter)
+	tm.Type("newprof" + termemu.KeyEnter)
 	tm.WaitFor("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
@@ -100,7 +101,7 @@ func TestLoginAsksAboutAIToolsAfterTheDiscoveryLogin(t *testing.T) {
 	setUpLogin(t, "")
 	// The login prints the URL instead of opening a browser.
 	t.Setenv("BROWSER", "none")
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		authArguments := &auth.AuthArguments{}
 		cmd := newLoginCommand(authArguments)
 		cmd.Flags().StringVar(&authArguments.Host, "host", "", "")
@@ -116,9 +117,9 @@ func TestLoginAsksAboutAIToolsAfterTheDiscoveryLogin(t *testing.T) {
 		return struct{}{}, cmd.Execute()
 	})
 	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	tm.WaitFor("Databricks profile name")
-	tm.Type("newprof" + termtest.KeyEnter)
+	tm.Type("newprof" + termemu.KeyEnter)
 	output := tm.WaitFor("opening this link in your browser:")
 	completeDiscoveryLogin(t, tm, output, server.URL+"/oidc")
 	_, err := tm.Result()
@@ -129,7 +130,7 @@ func TestLoginAsksAboutAIToolsAfterTheDiscoveryLogin(t *testing.T) {
 // completeDiscoveryLogin does what the browser does at login.databricks.com:
 // it sends the OAuth callback of the URL that the login printed, with issuer
 // as the workspace the user picked. See acceptance/bin/discovery_browser.py.
-func completeDiscoveryLogin(t *testing.T, tm *termtest.Term[struct{}], output, issuer string) {
+func completeDiscoveryLogin(t *testing.T, tm *cmdiotest.Program[struct{}], output, issuer string) {
 	t.Helper()
 	link := regexp.MustCompile(`https?://\S+`)
 	var loginURL string
@@ -198,16 +199,16 @@ func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 			if tc.env != "" {
 				t.Setenv("DATABRICKS_CONFIG_PROFILE", tc.env)
 			}
-			tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 				return struct{}{}, runDeviceCodeLogin(ctx, tc.args...)
 			})
 			if tc.picks {
 				tm.WaitFor("Select a profile")
-				tm.Type(termtest.KeyEnter)
+				tm.Type(termemu.KeyEnter)
 			}
 			if tc.promptsForName {
 				tm.WaitFor("Databricks profile name")
-				tm.Type("newprof" + termtest.KeyEnter)
+				tm.Type("newprof" + termemu.KeyEnter)
 			}
 			tm.WaitFor("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
@@ -240,7 +241,7 @@ func TestLoginDeviceCodeWithoutATerminalDoesNotAsk(t *testing.T) {
 	setUpLogin(t, "")
 	ctx := cmdio.MockDiscard(t.Context())
 	require.NoError(t, runDeviceCodeLogin(ctx, "--host", server.URL))
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", server.URL, "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
 	_, err := tm.Result()
@@ -257,7 +258,7 @@ func TestLoginWithoutAskAtLogin(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
 	tm.WaitFor("Databricks profile name")
-	tm.Type("newprof" + termtest.KeyEnter)
+	tm.Type("newprof" + termemu.KeyEnter)
 	tm.WaitFor("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
@@ -294,7 +295,7 @@ func TestLoginSavesAProfileTheUploadAuthenticatesWith(t *testing.T) {
 			}
 			tm := startDeviceCodeLogin(t, "", append([]string{"--host", host}, tc.args...)...)
 			tm.WaitFor("Databricks profile name")
-			tm.Type("newprof" + termtest.KeyEnter)
+			tm.Type("newprof" + termemu.KeyEnter)
 			tm.WaitFor("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
 			_, err := tm.Result()

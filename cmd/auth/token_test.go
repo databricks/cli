@@ -17,9 +17,10 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
@@ -984,18 +985,18 @@ host = https://prod.cloud.databricks.test
 [hostless]
 cluster_id = abc
 `))
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, nil, storage.StorageModePlaintext, defaultTimeout)
 		return name, err
 	})
 	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
 	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type("prod" + termtest.KeyEnter)
+	tm.Type("prod" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile prod already exists")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("prod")) + "hostless" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("prod")) + "hostless" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile hostless already exists")
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -1025,7 +1026,7 @@ host = https://prod.cloud.databricks.test
 	}))
 	t.Cleanup(server.Close)
 
-	tm := termtest.Run(t, func(ctx context.Context) (*oauth2.Token, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (*oauth2.Token, error) {
 		return loadToken(ctx, loadTokenArgs{
 			authArguments: &auth.AuthArguments{},
 			tokenTimeout:  100 * time.Millisecond,
@@ -1035,11 +1036,11 @@ host = https://prod.cloud.databricks.test
 		})
 	})
 	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
 	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type("new" + termtest.KeyEnter)
+	tm.Type("new" + termemu.KeyEnter)
 	tm.WaitFor("Databricks host")
-	tm.Type(server.URL + termtest.KeyEnter)
+	tm.Type(server.URL + termemu.KeyEnter)
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }

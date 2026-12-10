@@ -11,12 +11,13 @@ import (
 
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/ssh/internal/client"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -518,14 +519,14 @@ func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
 	// Items are sorted by name: "alpha", "dup (id-1)", "dup (id-2)".
 	for i, want := range []string{"id-3", "id-1", "id-2"} {
 		m := sameNamedClustersClient(t)
-		tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+		tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 			return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 		})
 		tm.WaitFor("dup (id-2)")
 		for range i {
-			tm.Type(termtest.KeyDown)
+			tm.Type(termemu.KeyDown)
 		}
-		tm.Type(termtest.KeyEnter)
+		tm.Type(termemu.KeyEnter)
 		got, err := tm.Result()
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
@@ -534,12 +535,12 @@ func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
 
 func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
 	m := sameNamedClustersClient(t)
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
 	tm.WaitFor("dup (id-2)")
-	screen := tm.Snapshot()
-	tm.Type(termtest.KeyCtrlC)
+	screen := tm.Snapshot().Text()
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
@@ -553,12 +554,12 @@ func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
 
 func TestClusterSelectionPromptSearchFindsSameNamedClusterByID(t *testing.T) {
 	m := sameNamedClustersClient(t)
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
 	tm.WaitFor("dup (id-2)")
 	tm.Type("id-2")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	got, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "id-2", got)
