@@ -180,6 +180,29 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
 }
 
+func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
+	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	endpoints := newFakeEndpoints(t, existing)
+	// The other update ends by the first poll of the wait.
+	endpoints.readyAfterGets = 2
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	cmd := withOutput(newServeCommand(), flags.OutputJSON)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
+	require.NoError(t, cmd.Flags().Set("watch", "true"))
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
+	cmd.SetOut(&stdout)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end")
+	assert.NotContains(t, stdout.String(), "waits for that one")
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+	assert.Equal(t, []string{"update"}, endpoints.writes)
+}
+
 func TestServeRefusesAGivenVersionThatIsNotReady(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -367,7 +390,7 @@ func TestWaitingNotice(t *testing.T) {
 	endpoint := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
 	endpoint.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
 	assert.Equal(t,
-		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then.",
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end, for up to --timeout, before it sends its own. Nothing is changed until then.",
 		waitingNotice("qwen-chat", endpoint))
 
 	// An update in progress that reports no pending config.

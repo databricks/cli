@@ -339,7 +339,10 @@ func TestServeOnEndpointUpdatesAnotherVersion(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	behindUpdate := func(*servingEndpoint) {
+		assert.Fail(t, "the endpoint isn't updating")
+	}
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"update"}, fake.writes)
 }
