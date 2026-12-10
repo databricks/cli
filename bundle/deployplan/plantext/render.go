@@ -505,11 +505,22 @@ type fieldOptions struct {
 }
 
 // isHidden reports whether the field holds a credential given in plain text,
-// such as the API key of an external model of a serving endpoint
-// (openai_api_key_plaintext), which the planner does not redact. A field is
-// hidden by its own name, and inside a block by its key.
+// which the planner does not redact: the API key of an external model of a
+// serving endpoint (openai_api_key_plaintext), the plaintext of a model
+// provider service's key (api_key.plaintext), a Docker registry password, an
+// Azure Log Analytics key. A field is hidden by its own name, and inside a
+// block by its key; TestHiddenFieldsCoverSchema checks the rule against the
+// bundle schema. Fields that hold a reference to a Databricks secret instead,
+// such as openai_api_key, are shown.
 func isHidden(name string) bool {
-	return strings.HasSuffix(name, "_plaintext")
+	last := name[strings.LastIndex(name, ".")+1:]
+	return last == "plaintext" || strings.HasSuffix(last, "_plaintext") || hiddenFieldNames[last]
+}
+
+// hiddenFieldNames are the other fields that hold a credential in plain text.
+var hiddenFieldNames = map[string]bool{
+	"password":                  true,
+	"log_analytics_primary_key": true,
 }
 
 // hiddenText is printed in place of a value that is not shown.
