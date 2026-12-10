@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/databricks/cli/bundle/migrate"
@@ -11,19 +12,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// state with src job having int and bool fields set.
+// state with src job having int and bool fields set, a null description and no tasks.
 func testState() migrate.TFStateAttrs {
 	return migrate.TFStateAttrs{
 		"databricks_job": {
 			"src": json.RawMessage(`{
 				"id": "111",
 				"max_concurrent_runs": 4,
-				"always_running": true
+				"always_running": true,
+				"description": null,
+				"task": []
 			}`),
 			"dst": json.RawMessage(`{
 				"id": "222",
 				"max_concurrent_runs": 4,
-				"always_running": true
+				"always_running": true,
+				"task": []
 			}`),
 		},
 	}
@@ -73,4 +77,90 @@ func TestResolveFieldRefBool(t *testing.T) {
 	err = structaccess.Set(s, fieldPath, value)
 	assert.NoError(t, err, "Set should parse string %q into bool field", value)
 	assert.True(t, s.AlwaysRunning)
+}
+
+// TestResolveFieldRefNotDeployed checks which failures mean "not deployed yet" (the caller records
+// the field as unset) and which stay errors.
+func TestResolveFieldRefNotDeployed(t *testing.T) {
+	tests := []struct {
+		name        string
+		field       string
+		template    string
+		notDeployed bool
+	}{
+		{
+			name:        "source and referenced fields in new tasks",
+			field:       "tasks[0].description",
+			template:    "${resources.jobs.src.tasks[0].task_key}",
+			notDeployed: true,
+		},
+		{
+			name:        "source field in a new task, referenced resource not in state",
+			field:       "tasks[0].description",
+			template:    "${resources.jobs.missing.name}",
+			notDeployed: true,
+		},
+		{
+			name:     "source field in a new task, terraform-style reference",
+			field:    "tasks[0].description",
+			template: "${databricks_job.src.name}",
+		},
+		{
+			name:        "source field in a new task, referenced field not in terraform",
+			field:       "tasks[0].description",
+			template:    "${resources.jobs.src.creator_user_name}",
+			notDeployed: true,
+		},
+		{
+			name:     "source key missing, referenced field missing",
+			field:    "health.rules[0].metric",
+			template: "${resources.jobs.src.tasks[0].task_key}",
+		},
+		{
+			name:     "source field in a new task, missing field before a terraform-style reference",
+			field:    "tasks[0].description",
+			template: "${resources.jobs.src.tasks[0].task_key}-${databricks_job.src.name}",
+		},
+		{
+			name:     "source field in a new task, terraform-style reference before a missing field",
+			field:    "tasks[0].description",
+			template: "${databricks_job.src.name}-${resources.jobs.src.tasks[0].task_key}",
+		},
+		{
+			name:     "source field in a new task, missing field before a reference through a scalar",
+			field:    "tasks[0].description",
+			template: "${resources.jobs.src.tasks[0].task_key}-${resources.jobs.src.max_concurrent_runs.x}",
+		},
+		{
+			name:        "source field in a new task, referenced field null in terraform",
+			field:       "tasks[0].description",
+			template:    "${resources.jobs.src.description}",
+			notDeployed: true,
+		},
+		{
+			name:     "source field in a new task, reference through a scalar",
+			field:    "tasks[0].description",
+			template: "${resources.jobs.src.max_concurrent_runs.x}",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fieldPath, err := structpath.ParsePath(tc.field)
+			require.NoError(t, err)
+
+			_, _, err = migrate.ResolveFieldRef(t.Context(), testState(), "jobs", "dst", fieldPath, tc.template, "")
+			require.Error(t, err)
+			assert.Equal(t, tc.notDeployed, errors.Is(err, migrate.ErrFieldNotDeployed), err.Error())
+		})
+	}
+}
+
+// A field of a new task that refers to a deployed, non-null value still resolves through method B.
+func TestResolveFieldRefNewTaskReferencesDeployedValue(t *testing.T) {
+	fieldPath, err := structpath.ParsePath("tasks[0].description")
+	require.NoError(t, err)
+
+	value, _, err := migrate.ResolveFieldRef(t.Context(), testState(), "jobs", "dst", fieldPath, "${resources.jobs.src.max_concurrent_runs}", "")
+	require.NoError(t, err)
+	assert.Equal(t, "4", value)
 }
