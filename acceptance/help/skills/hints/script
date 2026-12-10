@@ -14,3 +14,14 @@ trace $CLI auth --help | contains.py "!databricks skills" > /dev/null
 
 # A leaf command under a mapped group shows the same footer as its group.
 trace $CLI fs ls --help | tail -n 4
+
+# A coding agent also gets the hint on stderr; a person gets only the stdout footer.
+trace CLAUDECODE=1 $CLI fs --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI --help 2>&1 >/dev/null
+trace $CLI fs --help 2>&1 >/dev/null
+
+# A coding agent on a group no skill covers gets no stderr hint either.
+trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
+
+# A reader that closes stdout before the CLI writes does not drop the stderr hint.
+trace CLAUDECODE=1 closed_stdout.py $CLI fs ls --help
