@@ -9,9 +9,9 @@ import (
 	"github.com/databricks/cli/libs/termemu"
 )
 
-// Recording is the timeline of one run, as a Recorder collects it. Frames are
-// sampled at the points a wait would accept them; the input, resizes, signals,
-// exit and marks of the run are kept in full.
+// Recording is the timeline of one run, as a Recorder collects it. Frames are the
+// screen sampled every RecordInterval, without the ones that did not change; the
+// input, resizes, signals, exit and marks of the run are kept in full.
 type Recording struct {
 	// Duration is the time from Record to the Stop that returned the recording.
 	Duration time.Duration
@@ -23,7 +23,7 @@ type Recording struct {
 type EventKind uint8
 
 const (
-	// EventFrame is a screen the run showed at an accepted point. Frame is set.
+	// EventFrame is a screen the run showed. Frame is set.
 	EventFrame EventKind = iota + 1
 	// EventInput is bytes the run wrote to the program. Input is set, and Key names
 	// the key when the bytes came from a key press.
@@ -60,12 +60,15 @@ type Event struct {
 // Recorder named by Options.Recorder, so a recording of a run that a Go test
 // drives through Driver and one that a tape drives are the same.
 //
-// The recorder subscribes to the terminal's screen once, for the whole run, rather
-// than during each wait. Frames are sampled: a frame is recorded where a wait
-// would accept one, so a screen that keeps changing without a FrameGap pause has
-// no frame until it pauses, and a frame that repeats the last one is dropped. The
-// frame is copied from the screen (Preview) under its lock and is never rendered
-// there, so a slow consumer of the Recording does not hold up the program.
+// The recorder reads the screen every RecordInterval for the whole run, rather than
+// judging frames the way a wait does, so a replay shows how the screen evolved: a
+// spinner or a progress bar that never pauses is recorded as it draws. A read that
+// lands inside a redraw records the screen half drawn, as a terminal shows it for
+// that moment. A read that finds no change records nothing, and a frame that repeats
+// the last one is dropped. The frame is copied from the screen (Preview) under its
+// lock and is never rendered there, so a slow consumer of the Recording does not
+// hold up the program. The snapshots the Driver takes are recorded too, so a Mark
+// that follows one names the frame it captured.
 //
 // Start. A pipeterm program is recorded from its first write when Record is called
 // before Run. A ptyterm child is started by ptyterm.Start, which begins reading its
@@ -79,7 +82,6 @@ type Recorder struct {
 	start  time.Time
 
 	cancel    context.CancelFunc
-	cancelSub func()
 	observing chan struct{}
 	// finish is stop, run once: every call returns the recording of the first.
 	finish func() *Recording
@@ -100,37 +102,48 @@ type Recorder struct {
 // output that arrives later is not recorded.
 func Record(ctx context.Context, term Terminal) *Recorder {
 	screen := term.Screen()
-	changed, cancelSub := subscribeChanges(screen)
-	// Without a no-frame limit the observer never fails: a screen that keeps changing
-	// has no frame, which the recording simply does not show.
-	obs := newFrameObserver(newFrameWatch(term, screen, changed, false, defaultFrameGap, 0))
 	ctx, cancel := context.WithCancel(ctx)
 	r := &Recorder{
 		term:      term,
 		screen:    screen,
 		start:     time.Now(),
 		cancel:    cancel,
-		cancelSub: cancelSub,
 		observing: make(chan struct{}),
 	}
 	r.finish = sync.OnceValue(r.stop)
 	// The screen as it stands at Record is the first frame, so a recording starts from
 	// what the run showed, not from the first frame the observer happens to judge.
+	gen, pending := screen.Progress()
 	snap, _ := screen.Preview(false)
 	r.frame(snap)
-	go r.observe(ctx, obs)
+	go r.sample(ctx, gen, pending)
 	return r
 }
 
-func (r *Recorder) observe(ctx context.Context, obs *frameObserver) {
+// RecordInterval is how often a Recorder reads the screen. It is short enough that
+// a replay of a spinner or a redraw looks as it did on the terminal.
+const RecordInterval = 10 * time.Millisecond
+
+// sample records the screen every RecordInterval until ctx ends. The screen's
+// generation and held flag say whether anything changed since the last read, so
+// an unchanged screen is not copied.
+func (r *Recorder) sample(ctx context.Context, gen uint64, pending bool) {
 	defer close(r.observing)
-	defer obs.stop()
+	tick := time.NewTicker(RecordInterval)
+	defer tick.Stop()
 	for {
-		frame, err := obs.next(ctx, nil)
-		if err != nil {
+		select {
+		case <-ctx.Done():
 			return
+		case <-tick.C:
 		}
-		r.frame(frame)
+		g, p := r.screen.Progress()
+		if g == gen && p == pending {
+			continue
+		}
+		gen, pending = g, p
+		snap, _ := r.screen.Preview(false)
+		r.frame(snap)
 	}
 }
 
@@ -144,7 +157,6 @@ func (r *Recorder) Stop() *Recording {
 func (r *Recorder) stop() *Recording {
 	r.cancel()
 	<-r.observing
-	r.cancelSub()
 	snap, _ := r.screen.Preview(false)
 	r.frame(snap)
 	if status, ok, _ := r.term.Exited(); ok {

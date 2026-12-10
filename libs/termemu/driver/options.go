@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// defaultFrameGap is FrameGap when it is unset, and the gap a Recorder judges
-// frames by, so a recording keeps the frames a wait would accept.
+// defaultFrameGap is FrameGap when it is unset.
 const defaultFrameGap = 20 * time.Millisecond
 
 // Options tunes a Driver. A zero duration selects the default shown on the field.

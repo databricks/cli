@@ -1,9 +1,11 @@
 package driver
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/libs/termemu"
@@ -89,6 +91,30 @@ func TestRecorderSamplesFramesWithoutAWait(t *testing.T) {
 	assert.Contains(t, texts[1], "one")
 	assert.NotContains(t, texts[1], "two")
 	assert.Contains(t, texts[2], "two")
+}
+
+// A screen that never pauses is still recorded as it changes: the recorder reads it
+// every RecordInterval rather than waiting for a quiet gap, so a counter that ticks
+// every 2ms for 100ms gives a frame per read, each showing a later count.
+func TestRecorderRecordsAScreenThatNeverPauses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := termfake.New(t, 20, 3)
+		rec := Record(t.Context(), term)
+		for i := range 50 {
+			term.Emit(fmt.Sprintf("\r%02d", i))
+			time.Sleep(2 * time.Millisecond)
+		}
+		texts := frameTexts(rec.Stop())
+
+		// The blank screen at Record, a frame per read at 10ms to 100ms, and the last
+		// count at Stop, which the read at 100ms may already show.
+		require.GreaterOrEqual(t, len(texts), 11)
+		assert.Empty(t, texts[0])
+		for i := 2; i < len(texts); i++ {
+			assert.Greater(t, texts[i], texts[i-1], "frame %d", i)
+		}
+		assert.Equal(t, "49", texts[len(texts)-1])
+	})
 }
 
 // A frame that shows what the last frame showed is dropped, so a program that redraws
