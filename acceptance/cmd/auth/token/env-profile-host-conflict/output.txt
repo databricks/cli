@@ -27,6 +27,9 @@ one-token
 
 === DATABRICKS_CONFIG_PROFILE whose host matches --host except for the default port
 
+>>> musterr [CLI] auth token --profile one-port --host https://one.test -o text
+Error: --profile "one-port" has host "https://one.test:443", which conflicts with --host "https://one.test". Use --profile only to select a profile
+
 >>> DATABRICKS_CONFIG_PROFILE=one-port [CLI] auth token --host https://one.test -o text
 one-port-token
 
@@ -45,6 +48,9 @@ one-upper-token
 one-token
 
 === DATABRICKS_CONFIG_PROFILE that is not in the config file
+
+>>> musterr [CLI] auth token --profile missing --host https://one.test -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=missing [CLI] auth token --host https://one.test -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
