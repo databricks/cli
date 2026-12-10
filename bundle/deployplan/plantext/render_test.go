@@ -1016,13 +1016,34 @@ func TestRenderWidth(t *testing.T) {
 		{width: 120, want: one},
 		{width: 102, want: one},
 		{width: 101, want: stacked},
-		// A narrower terminal is laid out as one of MinWidth.
-		{width: 10, want: stacked},
 	}
 	for _, c := range cases {
 		var out bytes.Buffer
 		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: c.width})
 		require.NoError(t, err)
 		assert.Equal(t, c.want, out.String(), "width %d", c.width)
+	}
+}
+
+// A terminal narrower than MinWidth is laid out as one of MinWidth: a field
+// that fits in MinWidth columns stays on one line, however narrow the terminal.
+func TestRenderMinWidth(t *testing.T) {
+	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.a": {
+			Action: deployplan.Update,
+			Changes: deployplan.Changes{
+				"description": {Action: deployplan.Update, Old: strings.Repeat("a", 18), New: strings.Repeat("b", 18)},
+			},
+		},
+	}}
+	one := "update jobs.a\n  description: \"" + strings.Repeat("a", 18) + "\" → \"" + strings.Repeat("b", 18) + "\"\n"
+	require.Len(t, []rune(strings.Split(one, "\n")[1]), 58)
+
+	for _, width := range []int{1, 10, 57, MinWidth} {
+		var out bytes.Buffer
+		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: width})
+		require.NoError(t, err)
+		assert.Equal(t, one, out.String(), "width %d", width)
 	}
 }
