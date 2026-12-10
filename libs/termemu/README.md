@@ -7,7 +7,8 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 | `libs/termemu` | Screen over the x/vt emulator: `Snapshot` and its text rendering, key encodings, `ExitStatus`, `Tail`, and the raw log option. |
 | `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the environment scrub. |
 | `libs/termemu/pipeterm` | Runs a function as a goroutine of the test process, with an input pipe and a `Screen` that takes its writes directly. |
-| `libs/termemu/driver` | The `Terminal` interface and the `Driver`: one method per step (type, key, wait, settle, snapshot, resize, signal, exit), with the rules that decide when each step has happened. |
+| `libs/termemu/driver` | The `Terminal` interface and the `Driver`: one method per step (type, key, wait, settle, snapshot, resize, signal, exit), with the rules that decide when each step has happened. The `Recorder`, which keeps a run's timeline as a `Recording`. |
+| `libs/termemu/svg` | Draws a screen as an SVG image (`Snapshot`) and a `driver.Recording` as an animated replay (`Replay`), in the dark or light theme. |
 | `libs/termemu/tape` | The tape DSL: the parser and the `Runner`, which runs each command as one `Driver` call and adds the snapshots, the exit lines and the failure report, written to a `Sink`. |
 | `libs/termemu/termtest` | Go tests: a session over a `Driver` that fails the test with the screen and the raw tail, and `Golden`. |
 
@@ -17,6 +18,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 - `ptyterm` imports `termemu` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`, `driver` or `testing`.
 - `pipeterm` imports `termemu` only. It does not import `testing`.
 - `driver` imports `termemu` and the standard library. It knows no tapes, no Sinks and no testing: a failure is returned as an error, with the screen and the raw tail in a `View` for the caller to show.
+- `svg` imports `termemu`, `driver` for the `Recording` type, and the standard library. It knows no tapes and no testing, and it renders from copies of the screen, so it never holds the screen's lock.
 - `tape` imports `driver`, `termemu` and the standard library. It never starts a process: it reaches the program through `driver.Terminal`, which `ptyterm.Session` and `pipeterm.Session` implement.
 - `termtest` imports `driver` and `termemu`, and `testing`. It is for Go tests and does not import `tape`.
 - `internal/termfake` is a `driver.Terminal` for the tests of `driver` and `tape`.
@@ -34,6 +36,18 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 - `WithLFMapping` maps a line feed outside a control string to CR LF before the emulator sees it. The mapping is the screen's, so `CSI 20 l` and `ESC c` do not turn it off, and the raw log keeps the bytes as written.
 - Insert mode (`CSI 4 h`) shifts the cells at the cursor right, as xterm does. Before each grapheme the screen sends ICH (`CSI n @`) with the grapheme's cell width, so x/vt does the shift, and a grapheme that does not fit wraps first. A wrap is an index and an absolute column 0, not CR and LF, so origin mode does not apply its top margin twice. The screen sends ICH itself, so the wide glyphs ICH would lose are printed again after it. x/vt reports insert mode and autowrap through its mode callbacks, and `RIS` clears insert mode. REP (`CSI n b`) repeats the last ASCII character through the same path, so each repeat is inserted, not overwritten. Known gap: x/vt keeps a pending wrap through `CSI 1 K` and `CSI 2 K`, but the screen clears it, since it cannot read EL's parameter across writes; a grapheme after those at the margin overwrites the next row instead of shifting it. The sequences the screen keeps the wrap for are `keepsWrapPending`.
 
+## Images (package `svg`)
+
+`svg.Snapshot` draws one screen as one SVG document, and `svg.Replay` draws a `driver.Recording` as an animation of its frames. Both use only the screen's cells, styles, cursor and the theme, so they need no emulator and no process. `svg/palette.go` holds the two themes, dark and light, which `ptytest --background` selects. The theme is an argument of the renderer, not a field of the snapshot, so the same screen can be drawn on either page.
+
+- A screen is a `foreignObject` holding one `div` per row. Runs are the unit: maximal stretches of one effective style, after the colors are resolved and an explicit default or an unrendered attribute is dropped. Text in the default style is bare, any other run is one `span`, and only a wide glyph gets its own span, two cells wide.
+- The canvas of a snapshot is `svgCanvasColumns` (170) cells wide whatever the screen, so an image declares one size and GitHub draws every golden at one cell size. A replay is as wide as its widest screen, at the same cell size. The coordinates are tenths of a pixel with a `viewBox`, so the 11.5 px font has no decimal point and every length carries a unit: a numeric replacement, which matches a whole number, cannot reach a length. The `viewBox`, the years in the namespace URLs and an all-digit color are the bare numbers that remain, so a numeric replacement can reach them (see the ptytest README).
+- The text is escaped with `&amp;`, `&lt;` and `&gt;`. The root's font stack names monospace faces; a viewer without them falls back to its own monospace face, and the cells keep their width because a wide glyph is a fixed-width span.
+- The cursor is not drawn in a snapshot. A styled cell would split the text it sits in, and the goldens must not depend on the cursor's place.
+- `svg.Replay` draws every frame at the same top, as a group whose opacity a discrete SMIL animation switches during the frame's time. Each animation names only its frame's start and end, so the file grows linearly with the frames. A viewer without SMIL shows the first frame. The marks of the recording name the frame before them, and the names are the frame's captions. The replay draws the cursor, and it places each cell on its column with an x list; a cell of several code points is drawn in an element of its own, since an x list gives one position per character.
+
+The tape's `NewSVGSink` (`tape/sink_svg.go`) writes a snapshot through `svg.Snapshot`.
+
 ## Frames, settle and waits (package `driver`)
 
 The rules are in [driver/doc.go](driver/doc.go). In short: a wait or settle judges only frames, and what a frame is depends on the terminal.
@@ -43,6 +57,16 @@ The rules are in [driver/doc.go](driver/doc.go). In short: a wait or settle judg
 - `Wait` returns the first frame that matches. `Settle` returns once frames have matched for `SettleWindow` (300 ms), and gives up after `SettleMax` (5 s, or twice the window if longer). Quiet is not readiness: a program can be quiet while still starting.
 - `WaitExit` returns the status without waiting for output. The caller drains the output with `Drain` after it has reported the status, and a drain that gives up is a truncation that the caller shows as a note.
 - A Go caller that sees a failure gets a typed error: `WaitTimeoutError`, `ProgramExitedError`, `ExitTimeoutError`, `ExitMismatchError`, or the sentinels `ErrNoFrame`, `ErrStillChanging` and `ErrHarnessKilled`.
+
+## Recording (package `driver`)
+
+`driver.Record(ctx, term)` starts a `Recorder`, which subscribes to the screen once and runs until `Stop`, or until `ctx` ends its sampling of frames. The `Driver` writes its input, resizes, signals, exit and captures to it through `Options.Recorder`, and `Mark` names the frame the run showed last. `Stop` returns the `Recording`, which holds the frames and the events in the order they happened, with their times from `Record`.
+
+- Frames are sampled at the points a wait would accept: a screen that stays unchanged for `FrameGap` and is not pending, or a pipeterm boundary. A frame that repeats the last one is dropped. A screen that changes without a gap of `FrameGap` has no frame until it pauses, as a wait would not match it. The events (input, resize, signal, exit, mark) are kept in full.
+- Output is recorded through the drain, since frames can follow the exit. `Stop` records the final screen, so the call goes after the run's `Drain`. Output that arrives after `Stop` is not recorded.
+- The recorder copies the screen under its lock (`Preview`) and never renders there, so a slow consumer of the recording does not hold up the program.
+- A pipeterm program is recorded from its first write when `Record` is called before `Run`. A ptyterm child starts reading its output inside `ptyterm.Start`, so `Record` can subscribe after that output has reached the screen. The recording starts with the screen as it stood at `Record`, so frames the program drew before then are not in it, and its timeline starts at `Record`.
+- A status the harness caused (a kill of a run that ended) is not an exit of the program, so it is not recorded.
 
 ## Process contract (package `ptyterm`)
 
