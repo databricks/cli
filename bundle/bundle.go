@@ -96,6 +96,10 @@ type Metrics struct {
 	// fails before the engine is resolved.
 	StateEngine engine.EngineType
 
+	// DeploymentHistoryCheck is how the deploy decided whether to record deployment history.
+	// Empty when it did not decide, such as when the state already lives in the service.
+	DeploymentHistoryCheck protos.DeploymentHistoryCheck
+
 	// ResourceState is the direct engine's per-resource deployment state
 	// captured right after the deploy. It carries each resource's state-size in
 	// bytes so deploy telemetry can be derived without re-reading or re-parsing

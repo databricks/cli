@@ -88,6 +88,20 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   "queued_update_count_at_timeout": 0
 }
 
+>>> deployment_history_outcome
+{
+  "deployment_history_check": "SKIPPED_EXPLICIT_ON",
+  "deployment_history_errors": [
+    {
+      "operation": "RECORD_OPERATION",
+      "error_code": "OTHER_API_ERROR",
+      "http_status": 500,
+      "fatal": false,
+      "error_message": "Fault injected by test."
+    }
+  ]
+}
+
 === The service lists the schema with the failure
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json

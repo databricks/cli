@@ -40,6 +40,13 @@ type BundleDeployEvent struct {
 
 	DeploymentHistory *BundleDeploymentHistory `json:"deployment_history,omitempty"`
 
+	// How the deploy decided whether to record deployment history.
+	DeploymentHistoryCheck DeploymentHistoryCheck `json:"deployment_history_check,omitempty"`
+
+	// Failed deployment history calls, at most 20. Kept out of DeploymentHistory, which is
+	// set only once a version exists, so failures before that are reported too.
+	DeploymentHistoryErrors []DeploymentHistoryError `json:"deployment_history_errors,omitempty"`
+
 	// Usage of Python support (PyDABs). Set only when the bundle declares
 	// Python resource loaders or mutators.
 	Pydabs *BundleDeployPydabs `json:"pydabs,omitempty"`
@@ -118,6 +125,22 @@ type BundleDeploymentHistory struct {
 	OperationRecordingFailureCount int64 `json:"operation_recording_failure_count"`
 	// Staged resource operations with no completed final history update.
 	OperationRecordingPendingCount int64 `json:"operation_recording_pending_count"`
+}
+
+// DeploymentHistoryError mirrors the universe proto. One failed deployment history call.
+type DeploymentHistoryError struct {
+	Operation DeploymentHistoryOperation `json:"operation,omitempty"`
+
+	ErrorCode DeploymentHistoryErrorCode `json:"error_code,omitempty"`
+
+	// Zero when the call got no HTTP response.
+	HTTPStatus int32 `json:"http_status,omitempty"`
+
+	// Whether the failure failed the deploy rather than only its history.
+	Fatal bool `json:"fatal"`
+
+	// The error message as received. May contain user content, so it stays in-region.
+	ErrorMessage string `json:"error_message,omitempty"`
 }
 
 // These metrics are experimental and are often added in an adhoc manner. There

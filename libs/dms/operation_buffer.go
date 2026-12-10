@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -36,6 +37,8 @@ type BufferOptions struct {
 	// StagedOperationCount counts staged resource keys. All recorded keys must be staged.
 	// File history uses it for queue capacity and the drain timeout.
 	StagedOperationCount int
+	// Failures collects failed uploads for telemetry. Nil records nothing.
+	Failures *Failures
 }
 
 // OperationBufferStats describes one deployment version's history uploads.
@@ -76,6 +79,7 @@ type OperationBuffer struct {
 	cancel       context.CancelFunc
 	bestEffort   bool
 	drainTimeout time.Duration
+	failures     *Failures
 
 	// sequenceIDs holds the token the last update for a resource returned. A missing key reads as
 	// 0, which is what staging leaves. Unguarded: run is the only goroutine that writes, one update at a time.
@@ -127,6 +131,7 @@ func StartOperationBuffer(ctx context.Context, deploymentID string, versionNum i
 		cancel:       cancel,
 		bestEffort:   options.BestEffort,
 		drainTimeout: time.Duration(options.StagedOperationCount) * historyDrainTimeoutPerOperation,
+		failures:     options.Failures,
 		pending:      make(map[string]*bufferedUpdate),
 		latestState:  make(map[string]OperationUpdate),
 		sequenceIDs:  make(map[string]int64),
@@ -149,6 +154,7 @@ func (b *OperationBuffer) RecordOperation(ctx context.Context, resourceKey strin
 			b.operations[resourceKey] = &bufferedUpdate{state: recordingFailed}
 		}
 		b.mu.Unlock()
+		b.failures.Record(protos.DeploymentHistoryOperationRecordOperation, err, !b.bestEffort)
 		b.setErr(fmt.Errorf("recording operation for %s: %w", resourceKey, err))
 		return
 	}
@@ -263,6 +269,7 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	}
 	entry.state = state
 	if err != nil {
+		b.failures.Record(protos.DeploymentHistoryOperationRecordOperation, err, !b.bestEffort)
 		return err
 	}
 

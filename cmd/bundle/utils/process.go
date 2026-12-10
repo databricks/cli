@@ -260,7 +260,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	// Whether a deploy or plan records history. An enrollment check with the service runs in the
 	// background until the state mode is chosen below.
-	var recordsHistory <-chan bool
+	var recordsHistory <-chan historyChoice
 
 	if shouldReadState {
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
@@ -387,7 +387,10 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryOnly
 		case opts.Deploy || opts.PreDeployChecks:
 			// Deploy and plan follow the current configuration.
-			if <-recordsHistory {
+			choice := <-recordsHistory
+			b.Metrics.DeploymentHistoryCheck = choice.check
+			b.DeploymentBundle.StateDB.HistoryFailures.Record(protos.DeploymentHistoryOperationCheckEnrollments, choice.err, false)
+			if choice.enabled {
 				stateMode = dstate.WritingDeploymentHistoryShadow
 				if b.DeploymentBundle.StateDB.Data.Features == nil {
 					b.DeploymentBundle.StateDB.Data.Features = make(map[string]struct{})
@@ -408,6 +411,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			var err error
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
+				b.DeploymentBundle.StateDB.HistoryFailures.Record(protos.DeploymentHistoryOperationGetDeployment, err, false)
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
 			}
 		}
@@ -416,6 +420,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			var err error
 			dmsDeploymentID, dmsDeployment, err = dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 			if err != nil {
+				b.DeploymentBundle.StateDB.HistoryFailures.Record(protos.DeploymentHistoryOperationGetDeployment, err, true)
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
@@ -729,16 +734,28 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 	return deployment, nil
 }
 
+// historyChoice is whether a deploy or plan records history, and how that was decided.
+type historyChoice struct {
+	enabled bool
+	check   protos.DeploymentHistoryCheck
+	// err is the enrollment check's failure, nil when the answer explains the outcome.
+	err error
+}
+
 // recordsDeploymentHistory delivers whether this deploy or plan records history: the bundle's own
 // setting when it has one, otherwise the workspace's enrollment, asked in the background.
-func recordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan bool {
+func recordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan historyChoice {
 	var configured *bool
 	if b.Config.Experimental != nil {
 		configured = b.Config.Experimental.DeploymentHistory
 	}
 	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
-		result := make(chan bool, 1)
-		result <- enabled
+		check := protos.DeploymentHistoryCheckSkippedExplicitOff
+		if enabled {
+			check = protos.DeploymentHistoryCheckSkippedExplicitOn
+		}
+		result := make(chan historyChoice, 1)
+		result <- historyChoice{enabled: enabled, check: check}
 		return result
 	}
 	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
@@ -750,21 +767,36 @@ const enrollmentCheckTimeout = 5 * time.Second
 
 // checkAutoEnrollment asks, in the background, whether the workspace records deployment history
 // by default. Any failure reads as not enrolled; only an unexpected one warns.
-func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan bool {
-	result := make(chan bool, 1)
+func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan historyChoice {
+	result := make(chan historyChoice, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
+		choice := historyChoice{enabled: enrollments[dms.FeatureRecordHistoryAuto]}
 		switch {
 		case err == nil:
-		case errors.Is(err, apierr.ErrPermissionDenied), errors.Is(err, apierr.ErrNotFound):
-			// The service does not serve this workspace, or predates the API.
+			choice.check = protos.DeploymentHistoryCheckNotEnrolled
+			if choice.enabled {
+				choice.check = protos.DeploymentHistoryCheckEnrolled
+			}
+		case errors.Is(err, apierr.ErrPermissionDenied):
+			// The workspace is not in the deployment history preview.
 			log.Debugf(ctx, "Deployment history enrollment: %s", err)
+			choice.check = protos.DeploymentHistoryCheckNotInPreview
+		case errors.Is(err, apierr.ErrNotFound):
+			// The service does not run in this region, or predates the API.
+			log.Debugf(ctx, "Deployment history enrollment: %s", err)
+			choice.check = protos.DeploymentHistoryCheckDMSNotAvailable
 		default:
 			log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", err)
+			choice.check = protos.DeploymentHistoryCheckError
+			if errors.Is(err, context.DeadlineExceeded) {
+				choice.check = protos.DeploymentHistoryCheckTimeout
+			}
+			choice.err = err
 		}
-		result <- enrollments[dms.FeatureRecordHistoryAuto]
+		result <- choice
 	}()
 	return result
 }

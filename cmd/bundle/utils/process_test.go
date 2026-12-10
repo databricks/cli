@@ -1,10 +1,13 @@
 package utils
 
 import (
+	"context"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/dms"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
@@ -35,7 +38,77 @@ func TestCheckAutoEnrollmentGivesUpAfterTheTimeout(t *testing.T) {
 		t.Fatal("the check never reached the server")
 	}
 	// The handler is still blocked, so only the timeout can have produced an answer.
-	assert.False(t, <-result)
+	choice := <-result
+	assert.False(t, choice.enabled)
+	assert.Equal(t, protos.DeploymentHistoryCheckTimeout, choice.check)
+	assert.ErrorIs(t, choice.err, context.DeadlineExceeded)
+}
+
+func TestCheckAutoEnrollmentReportsHowItDecided(t *testing.T) {
+	tests := []struct {
+		name      string
+		status    int
+		body      any
+		enabled   bool
+		check     protos.DeploymentHistoryCheck
+		wantError bool
+	}{
+		{
+			name:    "enrolled",
+			status:  http.StatusOK,
+			body:    map[string]any{"enrollments": map[string]bool{dms.FeatureRecordHistoryAuto: true}},
+			enabled: true,
+			check:   protos.DeploymentHistoryCheckEnrolled,
+		},
+		{
+			name:   "not enrolled",
+			status: http.StatusOK,
+			body:   map[string]any{"enrollments": map[string]bool{}},
+			check:  protos.DeploymentHistoryCheckNotEnrolled,
+		},
+		{
+			name:   "workspace not in the preview",
+			status: http.StatusForbidden,
+			body:   map[string]string{"error_code": "PERMISSION_DENIED", "message": "not opted in"},
+			check:  protos.DeploymentHistoryCheckNotInPreview,
+		},
+		{
+			name:   "service not in the region",
+			status: http.StatusNotFound,
+			body:   map[string]string{"error_code": "NOT_FOUND", "message": "no such route"},
+			check:  protos.DeploymentHistoryCheckDMSNotAvailable,
+		},
+		{
+			name:      "unexpected failure",
+			status:    http.StatusBadRequest,
+			body:      map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "bad"},
+			check:     protos.DeploymentHistoryCheckError,
+			wantError: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(testserver.Request) any {
+				return testserver.Response{
+					StatusCode: tt.status,
+					Headers:    map[string][]string{"Content-Type": {"application/json"}},
+					Body:       tt.body,
+				}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+			require.NoError(t, err)
+
+			choice := <-checkAutoEnrollment(t.Context(), w, 10*time.Second)
+			assert.Equal(t, tt.enabled, choice.enabled)
+			assert.Equal(t, tt.check, choice.check)
+			if tt.wantError {
+				assert.Error(t, choice.err)
+			} else {
+				assert.NoError(t, choice.err)
+			}
+		})
+	}
 }
 
 func TestIsNewerVersion(t *testing.T) {

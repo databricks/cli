@@ -11,6 +11,20 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> deployment_history_outcome
+{
+  "deployment_history_check": "SKIPPED_EXPLICIT_ON",
+  "deployment_history_errors": [
+    {
+      "operation": "CREATE_DEPLOYMENT",
+      "error_code": "RESOURCE_LIMIT_EXCEEDED",
+      "http_status": 400,
+      "fatal": false,
+      "error_message": "Fault injected by test."
+    }
+  ]
+}
+
 === Nothing is recorded, so the state helpers read resources.json instead of returning nothing
 Note: no deployment recorded in deployment history, reading resources.json
 job_id is set: yes

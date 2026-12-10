@@ -120,6 +120,10 @@ type DeploymentState struct {
 	// resources.json as Serial to ensure outdated resource state is not read.
 	// Open always takes the authoritative value from the service.
 	VersionID int
+
+	// HistoryFailures collects failed deployment history calls for deploy telemetry. Neither Open
+	// nor Finalize clears it, so it covers the whole command.
+	HistoryFailures dms.Failures
 }
 
 // OpenDmsArgs identifies the recorded deployment Open reads from. The zero value means the
@@ -187,6 +191,7 @@ func (db *DeploymentState) InitializeOperationBuffer(ctx context.Context, deploy
 	options := dms.BufferOptions{
 		BestEffort:           db.mode == WritingDeploymentHistoryShadow,
 		StagedOperationCount: operationCount,
+		Failures:             &db.HistoryFailures,
 	}
 	db.operationBuffer = dms.StartOperationBuffer(ctx, deploymentID, versionID, options)
 	db.DeploymentID = deploymentID

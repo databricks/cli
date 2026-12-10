@@ -7,4 +7,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-opt-out-[UNIQU
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> deployment_history_outcome
+{
+  "deployment_history_check": "SKIPPED_EXPLICIT_OFF",
+  "deployment_history_errors": null
+}
+
 >>> print_requests.py --dms //api/2.0/bundle --get
