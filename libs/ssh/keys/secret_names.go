@@ -27,8 +27,9 @@ type SecretNames struct {
 
 // SessionSecretNames returns the names of the secrets that hold the keys of a session in the
 // user's keys scope. sessionID is the cluster ID for dedicated clusters and the connection name
-// for serverless. The client and the server each derive the names with this function, so both
-// must run the same CLI version, which holds because the client uploads the server's binary.
+// for serverless. The client and the server each derive the names with this function. A server
+// runs the binary of the client that started it, but a --metadata reconnect can come from a
+// later CLI version, so the names of a session must stay the same from one version to the next.
 func SessionSecretNames(sessionID string, serverless bool) SecretNames {
 	key := sessionKey(sessionID, serverless)
 	return SecretNames{

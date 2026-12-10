@@ -49,8 +49,8 @@ func expectScopeChecks(t *testing.T, m *mocks.MockWorkspaceClient, scope string,
 
 var (
 	errScopeMissing = &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}
-	ownAcl          = []workspace.AclItem{{Principal: testUserName, Permission: workspace.AclPermissionManage}}
-	notOwnedAcl     = []workspace.AclItem{{Principal: "other@example.test", Permission: workspace.AclPermissionManage}}
+	ownACL          = []workspace.AclItem{{Principal: testUserName, Permission: workspace.AclPermissionManage}}
+	notOwnedACL     = []workspace.AclItem{{Principal: "other@example.test", Permission: workspace.AclPermissionManage}}
 )
 
 func TestCreateKeysSecretScopeCreatesMissingScope(t *testing.T) {
@@ -90,7 +90,7 @@ func TestCreateKeysSecretScopeUsesScopeThatExistsAfterFailedCreate(t *testing.T)
 			secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Once()
 			secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(tc.createErr)
 			secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil).Once()
-			expectScopeChecks(t, m, testScopeName, ownAcl, nil)
+			expectScopeChecks(t, m, testScopeName, ownACL, nil)
 
 			scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 			require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestCreateKeysSecretScopeChecksScopeThatExistsAfterFailedCreate(t *testing.
 	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).
 		Return(&apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_ALREADY_EXISTS"})
 	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil).Once()
-	expectScopeChecks(t, m, testScopeName, notOwnedAcl, nil)
+	expectScopeChecks(t, m, testScopeName, notOwnedACL, nil)
 
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	assertScopeNotOwnedError(t, err)
@@ -290,7 +290,7 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 func TestLegacyKeysSecretScope(t *testing.T) {
 	m := newScopeMock(t)
 	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testLegacyScopeName).Return(&workspace.ListSecretsResponse{}, nil)
-	expectScopeChecks(t, m, testLegacyScopeName, ownAcl, nil)
+	expectScopeChecks(t, m, testLegacyScopeName, ownACL, nil)
 
 	scope, names, err := keys.LegacyKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	require.NoError(t, err)
@@ -316,7 +316,7 @@ func TestLegacyKeysSecretScopeReportsMissingScope(t *testing.T) {
 func TestLegacyKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 	m := newScopeMock(t)
 	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testLegacyScopeName).Return(&workspace.ListSecretsResponse{}, nil)
-	expectScopeChecks(t, m, testLegacyScopeName, notOwnedAcl, nil)
+	expectScopeChecks(t, m, testLegacyScopeName, notOwnedACL, nil)
 
 	_, _, err := keys.LegacyKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	require.Error(t, err)
