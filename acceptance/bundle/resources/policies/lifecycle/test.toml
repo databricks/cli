@@ -1,5 +1,5 @@
-# Policy lifecycle also runs against a real workspace. It attaches a service
-# policy to the main.default schema, so the identity needs MANAGE on it.
+# Policy lifecycle also runs against a real workspace. Creating a policy needs MANAGE on its
+# schema, so the bundle creates its own schema in main, which the test identity then owns.
 Ignore = [
     "databricks.yml",
     ".databricks",

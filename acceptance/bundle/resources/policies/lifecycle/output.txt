@@ -3,10 +3,11 @@
 Bundle "deploy-policy-test-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-policy-test-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-policy-test-[UNIQUE_NAME]/default/files...
 Created policies.p
+Created schemas.s
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] policies get-policy SCHEMA main.default test_policy_[UNIQUE_NAME]
+>>> [CLI] policies get-policy SCHEMA main.test_policy_schema_[UNIQUE_NAME] test_policy_[UNIQUE_NAME]
 {
   "name": "test_policy_[UNIQUE_NAME]",
   "comment": "Logs requests that contain a US social security number",
@@ -14,7 +15,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update the comment in place
 
@@ -24,18 +25,22 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-policy-test-[UNIQUE_NAME]/default/files...
 Updated policies.p
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] policies get-policy SCHEMA main.default test_policy_[UNIQUE_NAME]
+>>> [CLI] policies get-policy SCHEMA main.test_policy_schema_[UNIQUE_NAME] test_policy_[UNIQUE_NAME]
 "Records requests that contain a US social security number"
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.policies.p
+  delete resources.schemas.s
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-policy-test-[UNIQUE_NAME]/default
 
-Destroy: 1 deleted
+Destroy: 2 deleted
