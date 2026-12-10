@@ -1,1 +1,0 @@
-* `databricks aitools update` no longer moves aside a skill directory that the CLI did not install; it skips that skill unless you pass `--force`. ([#8443](https://github.com/databricks/cli/pull/8443))

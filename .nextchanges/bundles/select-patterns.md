@@ -1,1 +1,0 @@
-* Support `*` patterns in `bundle deploy --select` and `bundle plan --select`, such as `'jobs.*'` for every job or `'etl_*'` for resources of any type whose name starts with `etl_`. ([#7977](https://github.com/databricks/cli/pull/7977), [#8304](https://github.com/databricks/cli/pull/8304))

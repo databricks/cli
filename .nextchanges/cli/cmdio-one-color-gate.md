@@ -1,1 +1,0 @@
-* Show colored output only on a terminal that supports it: `CLICOLOR=0` and `CI` now turn off all colors, and stderr redirected to a file or pipe no longer gets color codes. ([#7738](https://github.com/databricks/cli/pull/7738), [#8259](https://github.com/databricks/cli/pull/8259))

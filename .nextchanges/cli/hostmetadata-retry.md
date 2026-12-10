@@ -1,1 +1,0 @@
-* Retry fetching host metadata once after a dropped connection or a transient server error instead of skipping it, which could pick the wrong profile, and no longer warn when the connection drops. ([#8310](https://github.com/databricks/cli/pull/8310), [#8351](https://github.com/databricks/cli/pull/8351))

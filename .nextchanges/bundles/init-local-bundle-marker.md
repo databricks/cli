@@ -1,1 +1,0 @@
-* `bundle init` in a Databricks workspace outside a Git folder now writes a `.databricks/.local_bundle` marker file next to each `databricks.yml` it creates. ([#8445](https://github.com/databricks/cli/pull/8445))

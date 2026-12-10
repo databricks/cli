@@ -1,1 +1,0 @@
-* Fix `bundle generate dashboard --watch` printing the same error forever when it cannot read the dashboard's status; it now exits with the error. ([#8454](https://github.com/databricks/cli/pull/8454))

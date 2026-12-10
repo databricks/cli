@@ -1,1 +1,0 @@
-* Add `--cpu`, `--memory-mib` and `--persistence-enabled` to `databricks sandbox create` to set a sandbox's size and keep its files across stop and start. ([#8462](https://github.com/databricks/cli/pull/8462), [#8621](https://github.com/databricks/cli/pull/8621))

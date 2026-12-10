@@ -1,1 +1,0 @@
-* `databricks ssh connect` now checks `--base-environment` before starting a server, and fails instead of reusing a `--name` server that was started with different environment flags. ([#8491](https://github.com/databricks/cli/pull/8491), [#8494](https://github.com/databricks/cli/pull/8494))

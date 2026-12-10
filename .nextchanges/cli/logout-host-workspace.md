@@ -1,1 +1,0 @@
-* `databricks auth logout <URL>` and `auth describe --host <URL>` now pick the profile of the workspace or account that `?o=` or `?a=` in the URL names. ([#8539](https://github.com/databricks/cli/pull/8539))

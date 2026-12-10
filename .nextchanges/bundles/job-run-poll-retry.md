@@ -1,1 +1,0 @@
-* Fix `bundle run` failing when reading the job run's status or output hits a dropped connection or a transient server error; the read is now retried. ([#8484](https://github.com/databricks/cli/pull/8484))

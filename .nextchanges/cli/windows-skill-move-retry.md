@@ -1,1 +1,0 @@
-* `databricks aitools install` on Windows now retries for a moment when another program, such as antivirus, briefly holds the new skill files open. ([#8473](https://github.com/databricks/cli/pull/8473))

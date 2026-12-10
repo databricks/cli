@@ -1,1 +1,0 @@
-* `bundle generate` and `apps import` now fail when two workspace notebooks or files would be saved to the same local file, instead of silently keeping one. ([#8476](https://github.com/databricks/cli/pull/8476))
