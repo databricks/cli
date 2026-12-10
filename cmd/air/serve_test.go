@@ -399,13 +399,26 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
-	got := serveJSON(t, &buf)
-	assert.Equal(t, "DRY_RUN_OK", got.Status)
-	assert.Equal(t, &servePlan{UCModel: "main.models.qwen", Endpoint: "qwen-chat", ModelVersion: "3"}, got.Plan)
+	assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
 
+	// A file without compute has none in the plan.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Nil(t, serveJSON(t, &buf).Plan.Compute)
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat"}`, dryRunPlanJSON(t, &buf))
+}
+
+// dryRunPlanJSON is the plan of a dry run's JSON output, as printed.
+func dryRunPlanJSON(t *testing.T, buf *bytes.Buffer) string {
+	t.Helper()
+	var got struct {
+		Data struct {
+			Plan json.RawMessage `json:"plan"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	return string(got.Data.Plan)
 }
 
 func TestServeFlagValidation(t *testing.T) {
