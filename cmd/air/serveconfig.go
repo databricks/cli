@@ -93,7 +93,7 @@ type serveComputeConfig struct {
 // serveGPUConfig is the `compute.gpu` block.
 type serveGPUConfig struct {
 	AcceleratorType *string      `yaml:"accelerator_type" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
-	MinReplicas     *wholeNumber `yaml:"min_replicas" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. For a version registered with a command it must equal max_replicas, or be 0, because Model Serving doesn't autoscale those. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
+	MinReplicas     *wholeNumber `yaml:"min_replicas" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; 0 is accepted only where Model Serving lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
 	MaxReplicas     *wholeNumber `yaml:"max_replicas" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised."`
 }
 
@@ -278,10 +278,11 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	if err != nil {
 		return servedEntity{}, err
 	}
-	// Model Serving doesn't autoscale a version served by its command: it runs a
-	// fixed number of replicas, or all of them or none where scale to zero is on.
+	// Model Serving runs a version served by its command on a fixed number of
+	// replicas. Some workspaces also let it scale between none and all of them,
+	// which only the server knows, so a minimum of 0 is left for it to judge.
 	if pkg.command && serving.MinConcurrency != 0 && serving.MinConcurrency != serving.MaxConcurrency {
-		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, or be 0: %s is served by its command, which Model Serving doesn't autoscale; got %d and %d", described, serving.MinConcurrency/concurrencyPerReplica, serving.MaxConcurrency/concurrencyPerReplica)
+		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %d and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas", serving.MinConcurrency/concurrencyPerReplica, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
 	return entity, nil

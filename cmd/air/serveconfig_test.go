@@ -222,18 +222,40 @@ func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
 			pkg:     commandPackage,
 			wantErr: "compute.gpu.accelerator_type can't be CPU: version 3 of main.models.qwen is served by its command, whose environment is registered for a GPU",
 		},
-		{
-			name:    "a range of replicas for a command",
-			text:    gpuServeConfig,
-			pkg:     commandPackage,
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, or be 0: version 3 of main.models.qwen is served by its command, which Model Serving doesn't autoscale; got 1 and 2",
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := loadServeConfigText(t, tt.text)
 			require.NoError(t, err)
 			_, err = cfg.servedEntity("3", tt.pkg)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "a range",
+			text:    gpuServeConfig,
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas",
+		},
+		{
+			// min_replicas defaults to 1.
+			name:    "only max_replicas",
+			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 5",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.text)
+			require.NoError(t, err)
+			_, err = cfg.servedEntity("3", commandPackage)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}

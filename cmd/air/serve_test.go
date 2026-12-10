@@ -312,6 +312,20 @@ func TestServeRefusesComputeOfTheOtherKindBeforeChangingTheEndpoint(t *testing.T
 	assert.Empty(t, endpoints.writes)
 }
 
+func TestServeRefusesAReplicaRangeForACommand(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, gpuServeConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "compute.gpu.min_replicas must equal max_replicas, got 1 and 2")
+	assert.Empty(t, endpoints.writes)
+}
+
 func TestServeWithoutAReadyVersionFails(t *testing.T) {
 	srv, fake := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
 	fake.versions = `{"model_versions": [{"version": 5, "status": "PENDING_REGISTRATION"}]}`
