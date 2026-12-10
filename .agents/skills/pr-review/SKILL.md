@@ -218,6 +218,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    run passes either way, whatever `Cloud` says. Read the recorded requests
    in the golden and the code the note names; if they don't settle it, say
    a cloud run is needed rather than calling the bug fixed or still open.
+   That run needs the disable lifted in a scratch commit: `Cloud = true`
+   in the test's `test.toml`, and no `EnvMatrixExclude` entry for the
+   variant, since a named test still skips without `Cloud = true`. Check
+   that the log shows the variant ran, not "Disabled via Cloud setting".
    If the note is not workspace-only, run the disabled steps in a scratch
    copy.
    Table: `line | what the comment claims | what the code does | precise
