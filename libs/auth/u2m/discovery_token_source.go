@@ -81,8 +81,10 @@ func buildDiscoveryAuthorizeURL(host, redirectAddr, state string, pkce PKCEParam
 	if acceptAccountToken {
 		// Lets a SPOG host return an account-level code with the workspace the
 		// user picked (target_workspace_id), since SPOG profiles use
-		// account-level tokens. challenge reads target_workspace_id from the
-		// callback; BuildDiscoveryAuthorizeURL callers don't, so they don't set it.
+		// account-level tokens. Only challenge asks for one: it reads
+		// target_workspace_id from the callback to save a SPOG profile, while
+		// BuildDiscoveryAuthorizeURL's callers would treat the token as a
+		// workspace token.
 		authParams.Set("accept_account_token", "true")
 	}
 	destinationURL := "/oidc/v1/authorize?" + authParams.Encode()
