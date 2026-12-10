@@ -1,3 +1,4 @@
+Badness = "pipelines test runs against a real backend only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview, so CloudEnvs.aws and CloudEnvs.azure are off. Turn them back on once those workspaces have the preview."
 Cloud = true
 CloudSlow = true
 RecordRequests = true
