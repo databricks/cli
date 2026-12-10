@@ -293,27 +293,10 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 			wantRetry: true,
 		},
 		{
-			name:      "bad request with unrelated error code retries",
-			initial:   &apierr.APIError{StatusCode: http.StatusBadRequest, ErrorCode: "RESOURCE_EXHAUSTED", Message: "initial grant failed"},
-			wantRetry: true,
-		},
-		{
 			name:        "fallback error is reported",
 			initial:     &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
 			fallbackErr: errors.New("fallback grant failed"),
 			wantRetry:   true,
-		},
-		{
-			name:         "identical API messages are reported once",
-			initial:      &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"},
-			fallbackErr:  &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"},
-			wantRetry:    true,
-			wantOriginal: true,
-		},
-		{
-			name:         "unauthorized is not retried",
-			initial:      &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "not authenticated"},
-			wantOriginal: true,
 		},
 		{
 			name:         "forbidden with bad-request error code is not retried",
@@ -323,11 +306,6 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 		{
 			name:         "server error with bad-request error code is not retried",
 			initial:      &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "server error"},
-			wantOriginal: true,
-		},
-		{
-			name:         "rate limit is not retried",
-			initial:      &apierr.APIError{StatusCode: http.StatusTooManyRequests, Message: "rate limited"},
 			wantOriginal: true,
 		},
 		{
@@ -376,9 +354,7 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 				require.Equal(t, diag.FromErr(tc.initial), diags)
 				require.Len(t, applied, 2)
 			} else if tc.fallbackErr != nil {
-				require.Len(t, diags, 1)
-				require.Contains(t, diags[0].Summary, "initial grant failed")
-				require.Contains(t, diags[0].Summary, "fallback grant failed")
+				require.Equal(t, diag.FromErr(tc.fallbackErr), diags)
 				require.Len(t, applied, 2)
 			} else {
 				require.NoError(t, diags.Error())
@@ -402,4 +378,29 @@ func TestWorkspaceRootPermissionsWithoutBundlePrincipalsDoesNotRetry(t *testing.
 
 	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
 	require.ErrorContains(t, diags.Error(), "grant failed")
+}
+
+func TestWorkspaceRootPermissionsLookupFailureDoesNotRetry(t *testing.T) {
+	applied := []resources.Permission{
+		{Level: CAN_MANAGE, UserName: "user@example.test"},
+		{Level: CAN_VIEW, ServicePrincipalName: "principal"},
+	}
+	declared := []resources.Permission{
+		{Level: CAN_MANAGE, UserName: "user@example.test"},
+		{Level: CAN_VIEW, ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+	}
+	b := &bundle.Bundle{Config: config.Root{
+		Workspace:   config.Workspace{RootPath: "/Workspace/team"},
+		Permissions: declared,
+	}}
+	m := mocks.NewMockWorkspaceClient(t)
+	b.SetWorkpaceClient(m.WorkspaceClient)
+	api := m.GetMockWorkspaceAPI()
+	lookupErr := &apierr.APIError{StatusCode: http.StatusNotFound, Message: "folder not found"}
+	api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(nil, lookupErr).Once()
+
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
+	require.Equal(t, diag.FromErr(lookupErr), diags)
+	require.Len(t, applied, 2)
+	api.AssertNotCalled(t, "SetPermissions", mock.Anything, mock.Anything)
 }

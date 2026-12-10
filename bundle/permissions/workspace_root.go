@@ -56,31 +56,22 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 		declared = *m.applied
 	}
 	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
-	apiErr, isAPIError := errors.AsType[*apierr.APIError](err)
-	if err != nil && m.applied != nil && isAPIError && apiErr != nil && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound) {
+	if m.applied != nil && isRejectedGrant(err) {
 		fallback := slices.DeleteFunc(slices.Clone(b.Config.Permissions), func(p resources.Permission) bool {
 			_, isBundlePrincipal := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
 			return isBundlePrincipal
 		})
 		if len(fallback) < len(declared) {
 			// A principal from state may have been deleted; defer its grant until after apply.
-			firstErr := err
 			stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, fallback)
-			if err != nil {
-				retryErr, isAPIError := errors.AsType[*apierr.APIError](err)
-				if isAPIError && retryErr != nil && retryErr.Message == apiErr.Message {
-					err = firstErr
-				} else {
-					err = errors.Join(firstErr, fmt.Errorf("retrying folder permissions without bundle principals: %w", err))
-				}
-			} else {
+			if err == nil {
 				declared = fallback
 				*m.applied = fallback
 			}
 		}
 	}
 	if err != nil {
-		return diag.FromErr(err)
+		return diag.FromErr(unwrapFolderGrantError(err))
 	}
 
 	recordPermissionMetrics(b, stateFolderPermissions, declared)
@@ -90,6 +81,27 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 // SetWorkspaceRootPermissions applies a resolved ACL after deployment.
 func SetWorkspaceRootPermissions(ctx context.Context, b *bundle.Bundle, declared []resources.Permission) error {
 	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, declared)
+	return unwrapFolderGrantError(err)
+}
+
+// A grant error is distinct from a failed folder lookup, which must not narrow the ACL.
+type folderGrantError struct{ error }
+
+func (e folderGrantError) Unwrap() error { return e.error }
+
+// Only a rejected grant may narrow the ACL; transient failures must not revoke access.
+func isRejectedGrant(err error) bool {
+	if _, ok := errors.AsType[folderGrantError](err); !ok {
+		return false
+	}
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound)
+}
+
+func unwrapFolderGrantError(err error) error {
+	if grantErr, ok := errors.AsType[folderGrantError](err); ok {
+		return grantErr.error
+	}
 	return err
 }
 
@@ -172,7 +184,7 @@ func setPermissions(ctx context.Context, w workspace.WorkspaceInterface, path st
 		AccessControlList:   permissions,
 	})
 	if err != nil {
-		return nil, err
+		return nil, folderGrantError{err}
 	}
 
 	return ObjectAclToResourcePermissions(path, resp.AccessControlList), nil
