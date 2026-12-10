@@ -1,2 +1,4 @@
 Cloud = false # test leaves deployed job
 Timeout = '40s' # python can be slow in CI likely due to caching problems
+# bundle deploy timed out (1m20s) on the 4-CPU serverless driver under the full local run.
+RunsOnDbr = false

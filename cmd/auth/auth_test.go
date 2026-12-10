@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/stretchr/testify/assert"
@@ -38,6 +37,14 @@ func TestValidateProfileHostConflict(t *testing.T) {
 			name:        "matching hosts with trailing slash",
 			profileName: "logfood",
 			host:        "https://logfood.cloud.databricks.com/",
+		},
+		{
+			// auth login saves --host to the profile, so accepting another
+			// spelling would change the profile's host and its token cache key.
+			name:        "default port on --host conflicts",
+			profileName: "logfood",
+			host:        "https://logfood.cloud.databricks.com:443",
+			wantErr:     `--profile "logfood" has host "https://logfood.cloud.databricks.com", which conflicts with --host "https://logfood.cloud.databricks.com:443"`,
 		},
 		{
 			name:        "conflicting hosts produce error",
@@ -77,18 +84,15 @@ func TestProfileHostConflictViaCobra(t *testing.T) {
 	// Point at a config file that has "profile-1" with host https://www.host1.test.
 	t.Setenv("DATABRICKS_CONFIG_FILE", "./testdata/.databrickscfg")
 
-	ctx := cmdctx.GenerateExecId(t.Context())
-	cli := root.New(ctx)
-	cli.AddCommand(New())
+	ctx := t.Context()
+	cli := root.NewTree(ctx)
+	cli.Add(Spec)
 
-	// Set args: auth login --profile profile-1 --host https://other.host.test
-	cli.SetArgs([]string{
+	err := cli.Execute(ctx, []string{
 		"auth", "login",
 		"--profile", "profile-1",
 		"--host", "https://other.host.test",
 	})
-
-	_, err := cli.ExecuteContextC(ctx)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `--profile "profile-1" has host "https://www.host1.test", which conflicts with --host "https://other.host.test"`)
 	assert.Contains(t, err.Error(), "Use --profile only to select a profile")
@@ -98,17 +102,15 @@ func TestProfileHostConflictViaCobra(t *testing.T) {
 func TestProfileHostConflictTokenViaCobra(t *testing.T) {
 	t.Setenv("DATABRICKS_CONFIG_FILE", "./testdata/.databrickscfg")
 
-	ctx := cmdctx.GenerateExecId(t.Context())
-	cli := root.New(ctx)
-	cli.AddCommand(New())
+	ctx := t.Context()
+	cli := root.NewTree(ctx)
+	cli.Add(Spec)
 
-	cli.SetArgs([]string{
+	err := cli.Execute(ctx, []string{
 		"auth", "token",
 		"--profile", "profile-1",
 		"--host", "https://other.host.test",
 	})
-
-	_, err := cli.ExecuteContextC(ctx)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `--profile "profile-1" has host "https://www.host1.test", which conflicts with --host "https://other.host.test"`)
 }
@@ -126,17 +128,15 @@ func TestProfileHostCompatibleViaCobra(t *testing.T) {
 	require.NoError(t, os.WriteFile(configPath, fixture, 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", configPath)
 
-	ctx := cmdctx.GenerateExecId(t.Context())
-	cli := root.New(ctx)
-	cli.AddCommand(New())
+	ctx := t.Context()
+	cli := root.NewTree(ctx)
+	cli.Add(Spec)
 
-	cli.SetArgs([]string{
+	err = cli.Execute(ctx, []string{
 		"auth", "login",
 		"--profile", "profile-1",
 		"--host", "https://www.host1.test",
 	})
-
-	_, err = cli.ExecuteContextC(ctx)
 	// The command may fail for other reasons (no browser, non-interactive, etc.)
 	// but it should NOT fail with a conflict error.
 	if err != nil {

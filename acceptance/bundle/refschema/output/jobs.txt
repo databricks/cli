@@ -51,6 +51,7 @@ resources.jobs.*.environments[*].spec.client	string	ALL
 resources.jobs.*.environments[*].spec.dependencies	[]string	ALL
 resources.jobs.*.environments[*].spec.dependencies[*]	string	ALL
 resources.jobs.*.environments[*].spec.environment_version	string	ALL
+resources.jobs.*.environments[*].spec.image_uri	string	ALL
 resources.jobs.*.environments[*].spec.java_dependencies	[]string	ALL
 resources.jobs.*.environments[*].spec.java_dependencies[*]	string	ALL
 resources.jobs.*.environments[*].spec.project_environment	string	ALL
@@ -225,6 +226,9 @@ resources.jobs.*.schedule	*jobs.CronSchedule	ALL
 resources.jobs.*.schedule.pause_status	jobs.PauseStatus	ALL
 resources.jobs.*.schedule.quartz_cron_expression	string	ALL
 resources.jobs.*.schedule.sql_condition	*jobs.SqlConditionConfiguration	ALL
+resources.jobs.*.schedule.sql_condition.file	*jobs.SqlConditionFile	ALL
+resources.jobs.*.schedule.sql_condition.file.path	string	ALL
+resources.jobs.*.schedule.sql_condition.file.source	jobs.Source	ALL
 resources.jobs.*.schedule.sql_condition.sql_query_id	string	ALL
 resources.jobs.*.schedule.sql_condition.trigger_mode	jobs.SqlConditionTriggerMode	ALL
 resources.jobs.*.schedule.sql_condition.warehouse_id	string	ALL
@@ -276,6 +280,7 @@ resources.jobs.*.tasks[*].ai_runtime_task.deployments[*]	jobs.DeploymentSpec	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].command_path	string	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute	jobs.ComputeSpec	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_count	int	ALL
+resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_pool_id	string	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_type	jobs.ComputeSpecAcceleratorType	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.provisioned_capacity_id	string	ALL
 resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].name	string	ALL
@@ -420,6 +425,7 @@ resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*]	jobs
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].command_path	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute	jobs.ComputeSpec	ALL
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_count	int	ALL
+resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_pool_id	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_type	jobs.ComputeSpecAcceleratorType	ALL
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.provisioned_capacity_id	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].name	string	ALL
@@ -1135,6 +1141,9 @@ resources.jobs.*.trigger.periodic	*jobs.PeriodicTriggerConfiguration	ALL
 resources.jobs.*.trigger.periodic.interval	int	ALL
 resources.jobs.*.trigger.periodic.unit	jobs.PeriodicTriggerConfigurationTimeUnit	ALL
 resources.jobs.*.trigger.sql_condition	*jobs.SqlConditionConfiguration	ALL
+resources.jobs.*.trigger.sql_condition.file	*jobs.SqlConditionFile	ALL
+resources.jobs.*.trigger.sql_condition.file.path	string	ALL
+resources.jobs.*.trigger.sql_condition.file.source	jobs.Source	ALL
 resources.jobs.*.trigger.sql_condition.sql_query_id	string	ALL
 resources.jobs.*.trigger.sql_condition.trigger_mode	jobs.SqlConditionTriggerMode	ALL
 resources.jobs.*.trigger.sql_condition.warehouse_id	string	ALL
@@ -1250,6 +1259,9 @@ resources.jobs.*.triggers[*].schedule	*jobs.CronTriggerConfiguration	ALL
 resources.jobs.*.triggers[*].schedule.quartz_cron_expression	string	ALL
 resources.jobs.*.triggers[*].schedule.timezone_id	string	ALL
 resources.jobs.*.triggers[*].sql_condition	*jobs.SqlConditionConfiguration	ALL
+resources.jobs.*.triggers[*].sql_condition.file	*jobs.SqlConditionFile	ALL
+resources.jobs.*.triggers[*].sql_condition.file.path	string	ALL
+resources.jobs.*.triggers[*].sql_condition.file.source	jobs.Source	ALL
 resources.jobs.*.triggers[*].sql_condition.sql_query_id	string	ALL
 resources.jobs.*.triggers[*].sql_condition.trigger_mode	jobs.SqlConditionTriggerMode	ALL
 resources.jobs.*.triggers[*].sql_condition.warehouse_id	string	ALL

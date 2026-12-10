@@ -412,6 +412,49 @@ auth_type = databricks-cli
 	assert.Nil(t, tokenStore.Tokens[hostKey])
 }
 
+// Host cache keys keep an explicit default port, so a profile whose host
+// differs only by ":443" doesn't share the key and must not keep it alive.
+func TestLogoutDeletesHostKeyNotSharedAcrossDefaultPort(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	configPath := writeTempConfig(t, `[DEFAULT]
+[with-port]
+host = https://accounts.port.test:443
+account_id = abc
+auth_type = databricks-cli
+
+[without-port]
+host = https://accounts.port.test
+account_id = abc
+auth_type = databricks-cli
+`)
+	t.Setenv("DATABRICKS_CONFIG_FILE", configPath)
+
+	withPortKey := "https://accounts.port.test:443/oidc/accounts/abc"
+	withoutPortKey := "https://accounts.port.test/oidc/accounts/abc"
+	tokenStore := &inMemoryStore{
+		Tokens: map[string]*oauth2.Token{
+			"with-port":    {AccessToken: "with-port-token"},
+			withPortKey:    {AccessToken: "with-port-host-token"},
+			"without-port": {AccessToken: "without-port-token"},
+			withoutPortKey: {AccessToken: "without-port-host-token"},
+		},
+	}
+
+	err := runLogout(ctx, logoutArgs{
+		profileName:    "with-port",
+		autoApprove:    true,
+		profiler:       profile.DefaultProfiler,
+		tokenStore:     tokenStore,
+		configFilePath: configPath,
+	})
+	require.NoError(t, err)
+
+	assert.Nil(t, tokenStore.Tokens["with-port"])
+	assert.Nil(t, tokenStore.Tokens[withPortKey])
+	assert.NotNil(t, tokenStore.Tokens["without-port"])
+	assert.NotNil(t, tokenStore.Tokens[withoutPortKey])
+}
+
 func TestHostCacheKeyAndMatchFn(t *testing.T) {
 	wsServer := newWellKnownServer(t, false, "ws-account")
 	spogServer := newWellKnownServer(t, true, "spog-account")

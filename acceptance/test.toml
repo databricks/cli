@@ -28,7 +28,19 @@ SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) \S+$'
 # Retries are timing dependent, so their warnings would make output flaky. They go to the
 # test log instead. A test that injects errors deterministically and asserts the warning
 # sets SuppressLines.warn_retry = "".
-SuppressLines.warn_retry = '^Warn: .*retrying after '
+# Errors without an HTTP status (e.g. unexpected EOF on a read) produce a bare "retrying".
+SuppressLines.warn_retry = '^Warn: (.*: )?retrying( after |$)'
+
+# Post-command hooks log at debug level whether they ran. Their lines depend on the build
+# (development builds skip auto-install silently) and on the CLI version, so --debug goldens
+# would differ when the regression workflow runs them against a released binary.
+# The timestamp is matched raw too because the HH:MM:SS replacement is per-test, not global.
+# Added in https://github.com/databricks/cli/pull/7702.
+SuppressLines.debug_auto_install = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: auto-install: '
+# Added in https://github.com/databricks/cli/pull/2432.
+SuppressLines.debug_telemetry_no_logs = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: no telemetry logs to upload'
+# Added in https://github.com/databricks/cli/pull/4793.
+SuppressLines.debug_telemetry_no_auth = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: no auth config available; skipping telemetry upload'
 
 # >>> datetime.datetime.fromtimestamp(18000000000)
 # datetime.datetime(2027, 1, 15, 9, 0)

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,9 +33,9 @@ func stubValidateConfig(server *testserver.Server) {
 
 func TestEffectiveIdempotencyToken(t *testing.T) {
 	cfg := &runConfig{IdempotencyToken: new("from-config")}
-	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg))
-	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg))
-	assert.NotEmpty(t, effectiveIdempotencyToken("", &runConfig{}))
+	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg.IdempotencyToken))
+	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg.IdempotencyToken))
+	assert.NotEmpty(t, effectiveIdempotencyToken("", nil))
 }
 
 func TestDlRuntimeImage(t *testing.T) {
@@ -137,15 +138,48 @@ func TestSubmitRun(t *testing.T) {
 		name                  string
 		poolID                string
 		priorityClass         string
+		wantPriorityClass     string
 		unityCatalogImagePath string
 	}{
 		{name: "on-demand"},
-		{name: "pool", poolID: "capacity-1"},
-		{name: "pool-normal", poolID: "capacity-1", priorityClass: "NORMAL"},
-		{name: "pool-best-effort", poolID: "capacity-1", priorityClass: "BEST_EFFORT"},
-		{name: "image", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-image", poolID: "capacity-1", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-priority-image", poolID: "capacity-1", priorityClass: "BEST_EFFORT", unityCatalogImagePath: "main.air.training:prod"},
+		{
+			name:   "pool",
+			poolID: "capacity-1",
+		},
+		{
+			name:              "pool-normal",
+			poolID:            "capacity-1",
+			priorityClass:     "NORMAL",
+			wantPriorityClass: "NORMAL",
+		},
+		{
+			name:              "pool-high",
+			poolID:            "capacity-1",
+			priorityClass:     "high",
+			wantPriorityClass: "HIGH",
+		},
+		{
+			name:              "pool-preemptable",
+			poolID:            "capacity-1",
+			priorityClass:     "preemptable",
+			wantPriorityClass: "PREEMPTABLE",
+		},
+		{
+			name:                  "image",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-image",
+			poolID:                "capacity-1",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-priority-image",
+			poolID:                "capacity-1",
+			priorityClass:         "PREEMPTABLE",
+			wantPriorityClass:     "PREEMPTABLE",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
@@ -161,11 +195,11 @@ func TestSubmitRun(t *testing.T) {
 				assert.EqualValues(t, 0, task["max_retries"])
 				airTask := task["ai_runtime_task"].(map[string]any)
 				// priority_class rides directly on the ai_runtime_task, next to
-				// provisioned_capacity_id on the deployment compute.
+				// accelerator_pool_id on the deployment compute.
 				if tc.priorityClass == "" {
 					assert.NotContains(t, airTask, "priority_class")
 				} else {
-					assert.Equal(t, tc.priorityClass, airTask["priority_class"])
+					assert.Equal(t, tc.wantPriorityClass, airTask["priority_class"])
 				}
 				if tc.unityCatalogImagePath == "" {
 					assert.NotContains(t, airTask, "unity_catalog_image_path")
@@ -177,9 +211,9 @@ func TestSubmitRun(t *testing.T) {
 				deployment := deployments[0].(map[string]any)
 				compute := deployment["compute"].(map[string]any)
 				if tc.poolID == "" {
-					assert.NotContains(t, compute, "provisioned_capacity_id")
+					assert.NotContains(t, compute, "accelerator_pool_id")
 				} else {
-					assert.Equal(t, tc.poolID, compute["provisioned_capacity_id"])
+					assert.Equal(t, tc.poolID, compute["accelerator_pool_id"])
 				}
 				return jobs.SubmitRunResponse{RunId: 42}
 			})
@@ -194,7 +228,13 @@ func TestSubmitRun(t *testing.T) {
 			}, "/command.sh", "4", "", snapshotResult{}, nil)
 			payload.IdempotencyToken = "idem-key"
 
-			runID, err := submitRun(t.Context(), w, payload, tc.poolID, tc.priorityClass, tc.unityCatalogImagePath, nil)
+			priority := ""
+			if tc.priorityClass != "" {
+				compute := computeConfig{AcceleratorType: "GPU_1xH100", NumAccelerators: 1, AcceleratorPoolID: new(tc.poolID), PriorityClass: new(tc.priorityClass)}
+				require.NoError(t, compute.validate())
+				priority = *compute.PriorityClass
+			}
+			runID, err := submitRun(t.Context(), w, payload, tc.poolID, priority, tc.unityCatalogImagePath, nil)
 			require.NoError(t, err)
 			assert.Equal(t, int64(42), runID)
 		})
@@ -353,6 +393,8 @@ func TestStageRunArtifactsOverlapsLaunchAndSnapshot(t *testing.T) {
 }
 
 func TestSubmitWorkload(t *testing.T) {
+	// A workspace ID in the developer's environment would replace the test server's in the run link.
+	t.Setenv("DATABRICKS_WORKSPACE_ID", "")
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 
@@ -382,7 +424,7 @@ func TestSubmitWorkload(t *testing.T) {
 	runID, dashboardURL, err := submitWorkload(t.Context(), w, cfg, cfgPath, "idem-key", false)
 	require.NoError(t, err)
 	assert.Equal(t, int64(777), runID)
-	assert.Contains(t, dashboardURL, "/jobs/runs/777")
+	assert.Equal(t, server.URL+"/jobs/runs/777?o="+strconv.Itoa(testserver.TestWorkspaceID), dashboardURL)
 	assert.Equal(t, "idem-key", validatedToken)
 
 	// The submitted payload is a native ai_runtime_task pointing at the uploaded
@@ -537,7 +579,7 @@ func TestSubmitWorkloadValidationFailureCancelsStaging(t *testing.T) {
 	defer cancel()
 	_, _, err = submitWorkload(ctx, w, cfg, cfgPath, "idem-key", false)
 	require.ErrorContains(t, err, "task.experiment: is invalid")
-	require.NoError(t, ctx.Err(), "staging was not cancelled by the validation failure")
+	require.NoError(t, ctx.Err(), "staging was not canceled by the validation failure")
 	assert.Zero(t, submissions.Load())
 }
 
@@ -712,6 +754,45 @@ containers:
 		assert.Equal(t, name, container["name"])
 		assert.True(t, strings.HasSuffix(container["command_path"].(string), "/containers/"+name+"/command.sh"))
 	}
+}
+
+// An unresolved workspace ID yields a link without ?o=, looked up before the run is created.
+func TestSubmitWorkloadWithoutWorkspaceID(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+
+	// Register before AddDefaultHandlers: the router is first-wins, so these must claim the routes ahead of the default handlers.
+	var workspaceIDLookups, lookupsBeforeSubmit atomic.Int32
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
+		// The workspace ID lookup is the /Me call without attributes; answering it
+		// without the X-Databricks-Org-Id header makes the lookup fail.
+		if req.URL.Query().Get("attributes") == "" {
+			workspaceIDLookups.Add(1)
+		}
+		return req.Workspace.MeUser(req.Token)
+	})
+	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
+		lookupsBeforeSubmit.Store(workspaceIDLookups.Load())
+		return jobs.SubmitRunResponse{RunId: 777}
+	})
+	stubValidateConfig(server)
+	testserver.AddDefaultHandlers(server)
+
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	// The test server's host metadata supplies a workspace ID; drop it to force the lookup.
+	w.Config.WorkspaceID = ""
+
+	cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
+	cfg, err := loadRunConfig(cfgPath)
+	require.NoError(t, err)
+
+	runID, runURL, err := submitWorkload(t.Context(), w, cfg, cfgPath, "idem-key", false)
+	require.NoError(t, err)
+	assert.Equal(t, int64(777), runID)
+	assert.Equal(t, server.URL+"/jobs/runs/777", runURL)
+	assert.Equal(t, int32(1), lookupsBeforeSubmit.Load(), "the workspace ID must be resolved before the run is created")
+	assert.Equal(t, int32(1), workspaceIDLookups.Load())
 }
 
 // A working-tree code_source is packaged into a tarball, uploaded via libs/filer,

@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle/generate"
@@ -11,10 +12,13 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
+
+func init() {
+	registerGenerator("apps", NewGenerateAppCommand)
+}
 
 func NewGenerateAppCommand() *cobra.Command {
 	var configDir string
@@ -77,6 +81,14 @@ per target environment.`,
 			return err
 		}
 
+		appKey := cmd.Flag("key").Value.String()
+		if appKey == "" {
+			appKey, err = resourceKeyFromName(app.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
 
 		sourceCodePath := app.DefaultSourceCodePath
@@ -102,11 +114,6 @@ per target environment.`,
 			return err
 		}
 
-		appKey := cmd.Flag("key").Value.String()
-		if appKey == "" {
-			appKey = textutil.NormalizeString(app.Name)
-		}
-
 		result := map[string]dyn.Value{
 			"resources": dyn.V(map[string]dyn.Value{
 				"apps": dyn.V(map[string]dyn.Value{
@@ -118,6 +125,16 @@ per target environment.`,
 		err = downloader.FlushToDisk(ctx, force)
 		if err != nil {
 			return err
+		}
+
+		// The generated source_code_path must exist or the bundle fails to load,
+		// even when there was nothing to download (app never deployed, or an
+		// empty workspace source folder).
+		if app.GitRepository == nil {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
+			if err != nil {
+				return err
+			}
 		}
 
 		filename := filepath.Join(configDir, appKey+".app.yml")

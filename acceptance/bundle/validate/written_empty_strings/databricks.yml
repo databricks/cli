@@ -1,0 +1,19 @@
+# Empty strings written in fields without omitempty are sent, so they are checked: an
+# enum written as "" is reported as invalid, and a job parameter written with
+# `default: ""` has its default set, while one without default is reported.
+bundle:
+  name: written-empty-strings
+
+resources:
+  jobs:
+    my_job:
+      name: my job
+      parameters:
+        - name: without_default
+        - name: empty_default
+          default: ""
+      health:
+        rules:
+          - metric: ""
+            op: ""
+            value: 1

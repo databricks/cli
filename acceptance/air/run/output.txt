@@ -2,7 +2,7 @@
 === dry-run (text)
 
 >>> [CLI] air run -f valid.yaml --dry-run
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: configuration for "smoke-test" (valid.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === dry-run (json)
 
@@ -12,7 +12,8 @@ Dry run: configuration for "smoke-test" is valid; not submitting.
   "ts": "[TIMESTAMP]",
   "data": {
     "status": "DRY_RUN_OK",
-    "dry_run": true
+    "dry_run": true,
+    "note": "configuration for \"smoke-test\" (valid.yaml) passed static and workspace validation; dependencies were not installed and code was not run."
   }
 }
 
@@ -21,7 +22,7 @@ Dry run: configuration for "smoke-test" is valid; not submitting.
 >>> [CLI] air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45
 Override: changing compute.num_accelerators from 1 to 2
 Override: setting timeout_minutes to 45
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: configuration for "smoke-test" (valid.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === override of an unknown field is rejected
 
@@ -30,8 +31,6 @@ Error: invalid --override "bogus": "bogus" is not a known field; available field
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
-
-Exit code: 1
 
 === override still runs schema validation
 
@@ -42,17 +41,80 @@ Error: compute.num_accelerators must be positive, got 0
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
 
-Exit code: 1
-
 === watch is ignored with dry-run (nothing is submitted)
 
 >>> [CLI] air run -f valid.yaml --dry-run --watch
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: configuration for "smoke-test" (valid.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
-=== code_source config passes validation
+=== code_source config passes validation and reports the selected files
 
 >>> [CLI] air run -f with-code-source.yaml --dry-run
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (with-code-source.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== include_paths entry that selects no files is rejected
+
+>>> [CLI] air run -f include-unmatched.yaml --dry-run
+Error: code_source include_paths select no files under [TEST_TMP_DIR]: data. Check that these paths exist under root_path and hold files git does not ignore (`git check-ignore -v <file>` shows the rule for a file); empty directories, nested git repositories and submodules add no files
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== include_paths entry that selects no files is rejected (json)
+
+>>> [CLI] air run -f include-unmatched.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "code_source include_paths select no files under [TEST_TMP_DIR]: data. Check that these paths exist under root_path and hold files git does not ignore (`git check-ignore -v \u003cfile\u003e` shows the rule for a file); empty directories, nested git repositories and submodules add no files",
+    "retryable": false
+  }
+}
+
+=== include_paths pathspec that selects files outside root_path is rejected
+
+>>> [CLI] air run -f include-outside-root.yaml --dry-run
+Error: code_source include_paths select "../valid.yaml", which is outside root_path [TEST_TMP_DIR]/src
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== git-ignored root_path is rejected instead of selecting no files
+
+>>> [CLI] air run -f ignored-root.yaml --dry-run
+Error: code_source snapshot of [TEST_TMP_DIR]/.scratch/proj contains no files; refusing to upload an empty snapshot: root_path is ignored by git (.gitignore:1:.scratch/), and the snapshot only includes files git does not ignore. Move the project out of the ignored directory, un-ignore it, or change code_source.root_path. Inspect the rule with `git -C [TEST_TMP_DIR]/.scratch/proj check-ignore -v .`
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== a non-git root_path selects the same files when run from its subdirectory
+
+>>> [CLI] air run -f workload.yaml --dry-run
+Dry run: code_source snapshot would include 2 file(s).
+Dry run: configuration for "smoke-test" (workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== torch import on the Standard environment warns before submitting
+
+>>> [CLI] air run -f torch-standard.yaml --dry-run
+Warning: train.py imports torch, but Standard environment 6 does not include PyTorch and no direct torch dependency is declared. Add torch to environment.dependencies or use databricks_ai_v6 unless another dependency installs torch.
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (torch-standard.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== the Databricks AI environment provides torch, so no warning
+
+>>> [CLI] air run -f torch-databricks-ai.yaml --dry-run
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (torch-databricks-ai.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== passing a run ID to mlflow.start_run before training a Trainer that reports to MLflow warns before submitting
+
+>>> [CLI] air run -f hf-mlflow.yaml --dry-run
+Warning: train.py passes a run ID to mlflow.start_run() and has a Hugging Face Trainer report to MLflow. With a run ID passed in, MLFLOW_RUN_ID stays set, so the Trainer also starts that run and the job fails when training begins with "Run ... is already active". Call mlflow.start_run() without a run ID; it resumes the AI Runtime run and the Trainer logs into it.
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (hf-mlflow.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === git.remote is rejected
 
@@ -62,8 +124,6 @@ Error: git.remote is no longer supported: the snapshot archives your local copy,
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
 
-Exit code: 1
-
 === invalid config is rejected
 
 >>> [CLI] air run -f invalid.yaml --dry-run
@@ -72,18 +132,166 @@ Error: invalid experiment_name "bad.name": only alphanumeric characters, hyphens
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
 
-Exit code: 1
+=== invalid config is rejected (json)
+
+>>> [CLI] air run -f invalid.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid experiment_name \"bad.name\": only alphanumeric characters, hyphens (-), and underscores (_) are allowed",
+    "retryable": false
+  }
+}
+
+=== dry-run without credentials reports an authentication error (json)
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f valid.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "kind": "PERMANENT",
+    "message": "no default profile is set: pass --profile (-p) or configure a default profile in your .databrickscfg",
+    "retryable": false
+  }
+}
+
+=== dry-run without credentials keeps the original error in text mode
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f valid.yaml --dry-run
+Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== submit without credentials reports an authentication error (json)
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f valid.yaml -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "kind": "PERMANENT",
+    "message": "no default profile is set: pass --profile (-p) or configure a default profile in your .databrickscfg",
+    "retryable": false
+  }
+}
+
+=== dry-run reports an over-long idempotency key before missing credentials (json)
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] air run -f valid.yaml --dry-run -o json --idempotency-key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "idempotency token must be 64 characters or less, got 65",
+    "retryable": false
+  }
+}
+
+=== dry-run with an unknown profile is a permanent config error (json)
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=profiles.databrickscfg [CLI] air run -f valid.yaml --dry-run -o json -p does-not-exist
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "resolve: profiles.databrickscfg has no does-not-exist profile configured. Config: profile=does-not-exist, config_file=profiles.databrickscfg, databricks_cli_path=[CLI]. Env: DATABRICKS_CONFIG_FILE, DATABRICKS_CLI_PATH",
+    "retryable": false
+  }
+}
+
+=== bundle diagnostics are reported once (json)
+
+>>> [CLI] air run -f ../valid.yaml --dry-run -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+
+>>> [CLI] air run -f ../valid.yaml -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+
+=== bundle diagnostics come before the idempotency key error
+
+>>> [CLI] air run -f ../valid.yaml --dry-run --idempotency-key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Error: multiple targets are marked as default ([TARGETS])
+
+Error: idempotency token must be 64 characters or less, got 65
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+>>> [CLI] air run -f ../valid.yaml --dry-run -o json --idempotency-key aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "idempotency token must be 64 characters or less, got 65",
+    "retryable": false
+  }
+}
+
+=== unknown field suggests the near match
+
+>>> [CLI] air run -f unknown-field.yaml --dry-run
+Error: invalid config unknown-field.yaml: line 6: unknown field "enviroment"; did you mean "environment"? Run "databricks air run -h config" for the list of fields
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
 
 === missing --file
 
 >>> [CLI] air run --dry-run
 Error: required flag(s) "file" not set
 
-Exit code: 1
-
 === experimental path directs users to the top-level command
 
 >>> [CLI] experimental air run -f valid.yaml --dry-run
 Error: the AIR commands have moved out of experimental; use "databricks air" instead
 
-Exit code: 1
+=== removed pool field is rejected
+
+>>> [CLI] air run -f removed-pool.yaml --dry-run
+Error: invalid config removed-pool.yaml: line 6: unknown field "compute.pool_id"; did you mean "accelerator_pool_id"? Run "databricks air run -h config.compute" for the list of fields
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== unsupported priority is rejected
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run
+Error: compute.priority_class: invalid priority_class "URGENT": valid values are: NORMAL, HIGH, PREEMPTABLE
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== current priorities are accepted
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=HIGH
+Override: changing compute.priority_class from URGENT to HIGH
+Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=PREEMPTABLE
+Override: changing compute.priority_class from URGENT to PREEMPTABLE
+Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== priority without a pool is rejected
+
+>>> [CLI] air run -f priority-without-pool.yaml --dry-run
+Error: compute.priority_class requires compute.accelerator_pool_id — priority applies only within a GPU Pool
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …

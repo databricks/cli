@@ -1,0 +1,22 @@
+
+>>> [CLI] cluster-policies list -o json
+[
+  {
+    "name": "wrong-cluster-policy",
+    "policy_id": "5678"
+  },
+  {
+    "libraries": [
+      {
+        "jar": "a",
+        "whl": "b"
+      }
+    ],
+    "name": "two-members",
+    "policy_id": "[UUID]"
+  },
+  {
+    "name": "some-test-cluster-policy",
+    "policy_id": "9876"
+  }
+]

@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOr, VariableOrOptional
+from databricks.bundles.jobs._models.sql_condition_file import (
+    SqlConditionFile,
+    SqlConditionFileParam,
+)
 from databricks.bundles.jobs._models.sql_condition_trigger_mode import (
     SqlConditionTriggerMode,
     SqlConditionTriggerModeParam,
@@ -19,18 +23,28 @@ if TYPE_CHECKING:
 class SqlConditionConfiguration:
     """"""
 
-    sql_query_id: VariableOr[str]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] The ID of the SQL query to evaluate as the trigger condition.
-    """
-
     warehouse_id: VariableOr[str]
     """
     :meta private: [EXPERIMENTAL]
     
     [Beta] The canonical identifier of the SQL warehouse to run the condition query against.
+    """
+
+    file: VariableOrOptional[SqlConditionFile] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+    job's run-as identity, and must contain exactly one SQL statement.
+    Exactly one of `sql_query_id` or `file` must be set.
+    """
+
+    sql_query_id: VariableOrOptional[str] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] The ID of the SQL query to evaluate as the trigger condition.
+    Exactly one of `sql_query_id` or `file` must be set.
     """
 
     trigger_mode: VariableOrOptional[SqlConditionTriggerMode] = None
@@ -55,18 +69,28 @@ class SqlConditionConfiguration:
 class SqlConditionConfigurationDict(TypedDict, total=False):
     """"""
 
-    sql_query_id: VariableOr[str]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] The ID of the SQL query to evaluate as the trigger condition.
-    """
-
     warehouse_id: VariableOr[str]
     """
     :meta private: [EXPERIMENTAL]
     
     [Beta] The canonical identifier of the SQL warehouse to run the condition query against.
+    """
+
+    file: VariableOrOptional[SqlConditionFileParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+    job's run-as identity, and must contain exactly one SQL statement.
+    Exactly one of `sql_query_id` or `file` must be set.
+    """
+
+    sql_query_id: VariableOrOptional[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] The ID of the SQL query to evaluate as the trigger condition.
+    Exactly one of `sql_query_id` or `file` must be set.
     """
 
     trigger_mode: VariableOrOptional[SqlConditionTriggerModeParam]

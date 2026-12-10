@@ -2,6 +2,7 @@
 === Deploy a volume that does not declare a comment
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created schemas.schema1
 Created volumes.volume1
@@ -22,6 +23,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "action": "skip",
     "reason": "immutable_backend_value",
     "remote": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]"
+  },
+  "volume_id": {
+    "action": "skip",
+    "reason": "internal_id",
+    "old": "[UUID][1]",
+    "remote": "[UUID][1]"
   }
 }
 

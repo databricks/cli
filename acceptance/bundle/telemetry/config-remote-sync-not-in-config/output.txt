@@ -1,21 +1,49 @@
 
 >>> [CLI] bundle deploy
+Bundle "config-remote-sync-not-in-config" path: /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-not-in-config/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-not-in-config/default/files...
+Created jobs.bar
 Created jobs.foo
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID] -o json
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID],jobs:[BAR_ID] -o json
 {
-  "status": "failed",
-  "error": "deployed resources missing from the bundle configuration (renamed or removed since the last deploy): resources.jobs.foo",
-  "errorCode": "RESOURCE_NOT_IN_CONFIG",
-  "files": null,
-  "changes": {}
+  "status": "partial",
+  "files": [
+    {
+      "path": "[TEST_TMP_DIR]/databricks.yml",
+      "originalContent": "bundle:\n  name: config-remote-sync-not-in-config\n\nresources:\n  jobs:\n    renamed:\n      name: test job\n      tasks:\n        - task_key: main\n          notebook_task:\n            notebook_path: /Workspace/Users/[USERNAME]/notebook\n    bar:\n      name: other job\n      max_concurrent_runs: 1\n      tasks:\n        - task_key: main\n          notebook_task:\n            notebook_path: /Workspace/Users/[USERNAME]/notebook\n",
+      "modifiedContent": "bundle:\n  name: config-remote-sync-not-in-config\n\nresources:\n  jobs:\n    renamed:\n      name: test job\n      tasks:\n        - task_key: main\n          notebook_task:\n            notebook_path: /Workspace/Users/[USERNAME]/notebook\n    bar:\n      name: other job\n      max_concurrent_runs: 5\n      tasks:\n        - task_key: main\n          notebook_task:\n            notebook_path: /Workspace/Users/[USERNAME]/notebook\n"
+    }
+  ],
+  "changes": {
+    "resources.jobs.bar": {
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 5
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.foo",
+      "reason": "resource_not_in_config"
+    }
+  ]
 }
+
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID]
+Sync is incomplete: some remote changes were skipped.
+Left resources.jobs.foo unchanged: it was renamed or removed in the configuration since the last deploy.
+No changes could be synced.
 
 >>> cat [OUTPUT_DIR]/out.requests.txt
 {
-  "error_message": "deployed resources missing from the bundle configuration (renamed or removed since the last deploy): resources.jobs.foo",
+  "error_message": null,
+  "error_category": "RESOURCE_NOT_IN_CONFIG"
+}
+{
+  "error_message": null,
   "error_category": "RESOURCE_NOT_IN_CONFIG"
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	envlib "github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -125,6 +126,7 @@ func applyProfileAuthPrecedence(ctx context.Context, cfg *config.Config, hasProf
 
 // Helper function to create an account client or prompt once if the given configuration is not valid.
 func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.AccountClient, error) {
+	httptransport.RetryReads(cfg)
 	a, err := databricks.NewAccountClient((*databricks.Config)(cfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
@@ -174,7 +176,10 @@ func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt 
 	// The picked profile resolves into its own config, not the caller's cfg.
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
-	a, err = databricks.NewAccountClient(&databricks.Config{Profile: profile})
+	pickedCfg := &config.Config{Profile: profile}
+	setRetriedDeleteTransport(pickedCfg)
+	httptransport.RetryReads(pickedCfg)
+	a, err = databricks.NewAccountClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = a.Config.Authenticate(emptyHttpRequest(ctx))
 	}
@@ -232,9 +237,18 @@ func bindHostMetadataLogger(ctx context.Context, cfg *config.Config) {
 	}
 }
 
+// setRetriedDeleteTransport makes the client built from cfg treat a 404 on a retried DELETE as
+// success. See [httptransport.RetriedDelete].
+func setRetriedDeleteTransport(cfg *config.Config) {
+	cfg.HTTPTransport = httptransport.RetriedDelete(cfg.HTTPTransport, func() bool { return cfg.InsecureSkipVerify })
+}
+
 func MustAccountClient(cmd *cobra.Command, args []string) error {
 	cfg := &config.Config{}
 	ctx := cmd.Context()
+	if shouldSkipTokenRefresh(ctx) {
+		cfg.Credentials = auth.CredentialsWithoutRefresh()
+	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
 
@@ -268,6 +282,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	a, err := accountClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {
@@ -286,6 +301,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
 func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
+	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err == nil && cfg.Profile != "" && cfg.AccountID != "" &&
 		(cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
@@ -353,7 +369,10 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	// The picked profile resolves into its own config, not the caller's cfg.
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
-	w, err = databricks.NewWorkspaceClient(&databricks.Config{Profile: profile})
+	pickedCfg := &config.Config{Profile: profile}
+	setRetriedDeleteTransport(pickedCfg)
+	httptransport.RetryReads(pickedCfg)
+	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
 	if err == nil {
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
@@ -365,6 +384,9 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	cmd.SetContext(ctx)
 
 	cfg := &config.Config{}
+	if shouldSkipTokenRefresh(ctx) {
+		cfg.Credentials = auth.CredentialsWithoutRefresh()
+	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
 
@@ -405,6 +427,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	w, err := workspaceClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {

@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -11,14 +12,16 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/notebook"
+	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -75,19 +78,35 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 // workspaceImport serves POST /api/2.0/workspace/import for both its JSON and
 // multipart request bodies.
 func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
+	// Dispatch, validate and store under the same clean spelling.
+	form.Path = cleanWorkspacePath(form.Path)
 	var resp Response
 	switch form.Format {
 	case string(workspace.ImportFormatRaw):
 		resp = w.WorkspaceImportRawFile(form.Path, form.Content, form.Overwrite)
 	case string(workspace.ImportFormatSource):
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), form.Overwrite)
+		// Without a language, the real endpoint reads the content as a zip
+		// archive of source notebooks.
+		if form.Language == "" {
+			return sourceArchiveImport(form.Content)
+		}
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), workspace.ExportFormatSource, form.Overwrite)
 	case string(workspace.ImportFormatJupyter):
 		// The real endpoint reads the language from the notebook metadata.
-		_, language, _ := notebook.DetectBytes(form.Path+notebook.ExtensionJupyter, form.Content)
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, form.Overwrite)
+		language, ok := detectJupyterNotebook(form.Path+notebook.ExtensionJupyter, form.Content)
+		if !ok {
+			return Response{
+				StatusCode: http.StatusInternalServerError,
+				Body:       "internal error: The test server only supports importing a valid Jupyter notebook with format=JUPYTER.",
+			}
+		}
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, workspace.ExportFormatJupyter, form.Overwrite)
 	case string(workspace.ImportFormatAuto):
 		if strings.HasSuffix(strings.ToLower(form.Path), ".zip") {
 			return w.WorkspaceImportZipFolder(form.Path, form.Content, form.Overwrite)
+		}
+		if resp, ok := w.WorkspaceImportOverDashboard(form.Path, form.Content, form.Overwrite); ok {
+			return resp
 		}
 		if unsupported, ok := autoImportUnsupported(form.Path); ok {
 			return unsupported
@@ -108,6 +127,26 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 		return importAlreadyExists(fmt.Sprintf("Path (%s) already exists.", form.Path))
 	}
 	return resp
+}
+
+// sourceArchiveImport answers a format=SOURCE import without a language. The
+// real endpoint rejects content that is not a zip with items (recorded for
+// source files); extracting an archive of notebooks is not modeled.
+func sourceArchiveImport(content []byte) Response {
+	zr, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
+	if err != nil || len(zr.File) == 0 {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "BAD_REQUEST",
+				"message":    "The zip archive contains no items.",
+			},
+		}
+	}
+	return Response{
+		StatusCode: http.StatusInternalServerError,
+		Body:       "internal error: The test server does not support importing a zip archive with format=SOURCE.",
+	}
 }
 
 // importAlreadyExists is the /workspace/import response for a path collision.
@@ -253,7 +292,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
-		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo)
+		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
+		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {
@@ -276,7 +316,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/workspace/export", func(req Request) any {
 		path := req.URL.Query().Get("path")
-		data := req.Workspace.WorkspaceExport(path)
+		data, errResp := req.Workspace.WorkspaceExport(path, workspace.ExportFormat(req.URL.Query().Get("format")))
+		if errResp.StatusCode != 0 {
+			return errResp
+		}
 
 		// A missing object returns 404, matching the real API; returning the nil
 		// body otherwise trips the response normalizer.
@@ -386,9 +429,6 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
 		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
 
 		if req.Workspace.FileExists(dirPath) {
 			return Response{StatusCode: 404}
@@ -403,6 +443,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FsListDirectory(req.Vars["path"])
 	})
 
+	server.Handle("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) any {
+		return req.Workspace.FsDeleteDirectory(req.Vars["path"])
+	})
+
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
 		path := req.Vars["path"]
 		if req.Workspace.FileExists(path) {
@@ -412,16 +456,18 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
+		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
 
-		// The API rejects creating a directory where a file already exists; it is
-		// idempotent only over directories. Mirror that so callers observe the 409.
-		if _, isFile := req.Workspace.files[dirPath]; isFile {
+		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
+			return resp
+		}
+
+		// The API rejects creating a directory where a file already exists, at the
+		// path or above it; it is idempotent only over directories. Mirror that so
+		// callers observe the 409.
+		if req.Workspace.fileAtOrAbove(dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
@@ -444,7 +490,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req Request) any {
 		path := req.Vars["path"]
 		overwrite := req.URL.Query().Get("overwrite") == "true"
-		return req.Workspace.WorkspaceFilesImportFile(path, req.Body, overwrite)
+		return req.Workspace.FilesUpload(path, req.Body, overwrite)
 	})
 
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
@@ -463,6 +509,53 @@ func AddDefaultHandlers(server *Server) {
 			}
 		}
 		return data
+	})
+
+	// Sandbox lifecycle APIs share state across requests and command invocations.
+	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesList(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesGet(req.Vars["sandbox_id"])
+	})
+	server.Handle("PATCH", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesUpdate(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("DELETE", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesDelete(req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/start", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateRunning)
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/stop", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateStopped)
+	})
+
+	// Sandbox file APIs:
+	sandboxFiles := "/api/2.0/sandbox-files/sandboxes/{sandbox_id}"
+	server.Handle("PUT", sandboxFiles+"/content", func(req Request) any {
+		return req.Workspace.SandboxFilesUpload(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("GET", sandboxFiles+"/content", func(req Request) any {
+		return req.Workspace.SandboxFilesDownload(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("GET", sandboxFiles+"/paths:describe", func(req Request) any {
+		return req.Workspace.SandboxFilesGetMetadata(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("GET", sandboxFiles+"/directory-entries", func(req Request) any {
+		return req.Workspace.SandboxFilesList(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", sandboxFiles+"/directories:make", func(req Request) any {
+		return req.Workspace.SandboxFilesMkdir(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", sandboxFiles+"/paths:remove", func(req Request) any {
+		return req.Workspace.SandboxFilesDelete(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", sandboxFiles+"/paths:rename", func(req Request) any {
+		return req.Workspace.SandboxFilesRename(req, req.Vars["sandbox_id"])
 	})
 
 	// DBFS (dbfs:/ paths):
@@ -531,11 +624,33 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PATCH", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}", func(req Request) any {
 		return req.Workspace.UpdateOperation(req, req.Vars["deployment_id"], req.Vars["version_id"], req.Vars["resource_key"])
 	})
+	server.Handle("POST", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations:batchUpdate", func(req Request) any {
+		return req.Workspace.BatchUpdateOperations(req, req.Vars["deployment_id"], req.Vars["version_id"])
+	})
 	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/resources", func(req Request) any {
 		return req.Workspace.ListResources(req.Vars["deployment_id"])
 	})
 	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations", func(req Request) any {
 		return req.Workspace.ListOperations(req.Vars["deployment_id"], req.Vars["version_id"])
+	})
+	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req Request) any {
+		return dmsCheckEnrollments(req.URL.Query()["features"])
+	})
+
+	server.Handle("PUT", "/api/2.0/git-webhooks", func(req Request) any {
+		return req.Workspace.GitWebhooksUpsert(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers", func(req Request) any {
+		return req.Workspace.GitWebhooksList(req)
+	})
+	server.Handle("DELETE", "/api/2.0/git-webhooks/trigger", func(req Request) any {
+		return req.Workspace.GitWebhooksDelete(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksListAttempts(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts/{attempt_id}", func(req Request) any {
+		return req.Workspace.GitWebhooksGetAttempt(req.Vars["trigger_id"], req.Vars["attempt_id"])
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/delete", func(req Request) any {
@@ -609,10 +724,36 @@ func AddDefaultHandlers(server *Server) {
 		return server.fakeOidc.OidcDeviceAuth(req)
 	})
 
-	server.Handle("POST", "/telemetry-ext", func(_ Request) any {
+	server.Handle("GET", "/oidc/accounts/{account_id}/.well-known/oauth-authorization-server", func(req Request) any {
+		return server.fakeOidc.AccountOidcEndpoints(req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/oidc/accounts/{account_id}/v1/authorize", func(req Request) any {
+		return server.fakeOidc.OidcAuthorize(req)
+	})
+
+	server.Handle("POST", "/oidc/accounts/{account_id}/v1/token", func(req Request) any {
+		return server.fakeOidc.OidcToken(req)
+	})
+
+	server.Handle("POST", "/oidc/accounts/{account_id}/v1/device/auth", func(req Request) any {
+		return server.fakeOidc.OidcDeviceAuth(req)
+	})
+
+	server.Handle("POST", "/telemetry-ext", func(req Request) any {
+		var request struct {
+			ProtoLogs []string `json:"protoLogs"`
+		}
+		if err := json.Unmarshal(req.Body, &request); err != nil {
+			return Response{
+				Body:       fmt.Sprintf("invalid request body: %s", err),
+				StatusCode: http.StatusBadRequest,
+			}
+		}
+		// Accept every log in the request, as the real endpoint does.
 		return map[string]any{
 			"errors":          []string{},
-			"numProtoSuccess": 1,
+			"numProtoSuccess": len(request.ProtoLogs),
 		}
 	})
 
@@ -655,6 +796,20 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieSpaceTrash(req)
 	})
 
+	// Genie Agents:
+	server.Handle("GET", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentGet(req)
+	})
+	server.Handle("POST", "/api/2.0/genie/agents", func(req Request) any {
+		return req.Workspace.GenieAgentCreate(req)
+	})
+	server.Handle("PATCH", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentDelete(req)
+	})
+
 	// Pipelines:
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
@@ -674,7 +829,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/updates", func(req Request) any {
-		return req.Workspace.PipelineStartUpdate(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineStartUpdate(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
@@ -765,6 +920,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/apps/{name}/update", func(req Request) any {
 		return req.Workspace.AppsGetUpdate(req, req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.0/apps/{name}/thumbnail", func(req Request) any {
+		return req.Workspace.AppsUpdateThumbnail(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/apps/{name}/thumbnail", func(req Request) any {
+		return req.Workspace.AppsDeleteThumbnail(req.Vars["name"])
 	})
 
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req Request) any {
@@ -914,6 +1077,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.McpServicesCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/mcp-services", func(req Request) any {
+		return req.Workspace.McpServicesList(req)
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/mcp-services/{name}", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.McpServices, req.Vars["name"])
 	})
@@ -922,8 +1089,24 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.McpServicesUpdate(req, req.Vars["name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/mcp-services/{name}/user-credentials", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.McpUserCredentials, req.Vars["name"])
+	})
+
+	server.Handle("POST", "/api/2.1/unity-catalog/mcp-services/{name}/user-credentials", func(req Request) any {
+		return req.Workspace.McpUserCredentialCreate(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/mcp-services/{name}/user-credentials", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.McpUserCredentials, req.Vars["name"])
+	})
+
 	server.Handle("DELETE", "/api/2.1/unity-catalog/mcp-services/{name}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.McpServices, req.Vars["name"])
+	})
+
+	server.Handle("POST", "/ai-gateway/mcp-services/{name}", func(req Request) any {
+		return req.Workspace.McpEndpoint(req, req.Vars["name"])
 	})
 
 	// Feature Engineering features:
@@ -931,7 +1114,8 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FeaturesCreate(req)
 	})
 	server.Handle("GET", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.Features, req.Vars["full_name"])
+		// Features are stored lowercased, and the cloud GET matches the name case-insensitively.
+		return MapGet(req.Workspace, req.Workspace.Features, strings.ToLower(req.Vars["full_name"]))
 	})
 	server.Handle("PATCH", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
 		return req.Workspace.FeaturesUpdate(req, req.Vars["full_name"])
@@ -986,10 +1170,10 @@ func AddDefaultHandlers(server *Server) {
 		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
 	})
 
-	// Volumes:
+	// Volumes: looked up case-insensitively, see volumeKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Volumes, req.Vars["full_name"], "Volume")
+		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {
@@ -997,11 +1181,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return req.Workspace.VolumesUpdate(req, req.Vars["full_name"])
+		return req.Workspace.VolumesUpdate(req, volumeKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Volumes, req.Vars["full_name"])
+		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
 	// Repos:
@@ -1168,9 +1352,18 @@ func AddDefaultHandlers(server *Server) {
 	// error, custom status) can register its own handler for the same pattern
 	// before calling AddDefaultHandlers, or stub it via test.toml in acceptance.
 	server.Handle("POST", "/api/2.0/sql/statements", server.sqlExecuteStatement)
+	// The API also accepts a trailing slash, which acceptance scripts send.
+	server.Handle("POST", "/api/2.0/sql/statements/", server.sqlExecuteStatement)
 	server.Handle("GET", "/api/2.0/sql/statements/{statement_id}", server.sqlGetStatement)
 	server.Handle("GET", "/api/2.0/sql/statements/{statement_id}/result/chunks/{chunk_index}", server.sqlGetStatementResultChunk)
 	server.Handle("POST", "/api/2.0/sql/statements/{statement_id}/cancel", server.sqlCancelStatement)
+
+	// The fake keeps no tables or functions, so the statements acceptance scripts
+	// run to set them up succeed without effect.
+	fixtureStatement := regexp.MustCompile(`(?i)^(CREATE\s+(TABLE|FUNCTION)|INSERT\s+INTO)\s`)
+	server.sqlHandler.HandleFallbackPattern(fixtureStatement, func(testsql.Request) testsql.Result {
+		return testsql.Result{}
+	})
 
 	server.Handle("GET", "/api/2.0/preview/sql/data_sources", func(req Request) any {
 		return req.Workspace.SqlDataSourcesList(req)
@@ -1178,21 +1371,7 @@ func AddDefaultHandlers(server *Server) {
 
 	// Alerts v2:
 	server.Handle("GET", "/api/2.0/alerts/{id}", func(req Request) any {
-		defer req.Workspace.LockUnlock()()
-
-		id := req.Vars["id"]
-
-		value, ok := req.Workspace.Alerts[id]
-		if !ok || value.LifecycleState == sql.AlertLifecycleStateDeleted {
-			return Response{
-				StatusCode: 404,
-				Body:       map[string]string{"message": "Alert with ID '" + id + "' does not exist."},
-			}
-		}
-
-		return Response{
-			Body: value,
-		}
+		return req.Workspace.AlertsGet(req.Vars["id"])
 	})
 
 	server.Handle("GET", "/api/2.0/alerts", func(req Request) any {
@@ -1355,7 +1534,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.0/database/catalogs/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.DatabaseCatalogs, req.Vars["name"])
+		return req.Workspace.DatabaseCatalogDelete(req.Vars["name"])
 	})
 
 	// Synced Database Tables:

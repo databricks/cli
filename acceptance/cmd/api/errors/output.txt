@@ -1,0 +1,102 @@
+
+=== 400 with a standard error body
+Error: Cluster abc does not exist
+
+Exit code: 1
+
+=== 403 with a plain-text body
+Error: Forbidden
+
+Exit code: 1
+
+=== 404 with a standard error body
+Error: Not found
+
+Exit code: 1
+
+=== 409 on a POST
+Error: Branch exists
+
+Exit code: 1
+
+=== A GET answered with 500 and an HTML body is retried twice, then fails
+Error: <html><body>Internal Server Error</body></html>
+
+Exit code: 1
+
+>>> print_requests.py --get //test/err500 --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/err500"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/test/err500"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/test/err500"
+}
+
+=== 429 is retried
+
+>>> [CLI] api get /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+
+=== 503 is retried
+
+>>> [CLI] api get /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+
+=== A GET answered with 500 once is retried
+
+>>> [CLI] api get /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+
+=== A POST answered with 500 is not retried
+
+>>> musterr [CLI] api post /api/2.0/test/echo --json {}
+Error: Fault injected by test.
+
+>>> print_requests.py --method POST //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": {}
+}

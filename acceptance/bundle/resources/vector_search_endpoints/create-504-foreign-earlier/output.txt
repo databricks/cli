@@ -1,0 +1,39 @@
+
+=== The bundle's create request fails with a 504 that the backend did not apply. An endpoint with the name the bundle uses was created outside the bundle 30 seconds before the request: deploy takes it
+
+>>> [CLI] bundle deploy
+Bundle "vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]/default/files...
+Created vector_search_endpoints.my_endpoint
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Destroy, then the same with an endpoint created 90 seconds before the request, outside the window deploy accepts: deploy refuses it
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.vector_search_endpoints.my_endpoint
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> musterr [CLI] bundle deploy
+Bundle "vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-504-foreign-earlier-[UNIQUE_NAME]/default/files...
+Error: cannot create resources.vector_search_endpoints.my_endpoint: vector search endpoint vs-endpoint-[UNIQUE_NAME] exists but was not created by this deployment: Fault injected by test. (504 TEMPORARILY_UNAVAILABLE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/vector-search/endpoints
+HTTP Status: 504 Gateway Timeout
+API error_code: TEMPORARILY_UNAVAILABLE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+
+>>> [CLI] bundle plan
+create vector_search_endpoints.my_endpoint
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

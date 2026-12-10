@@ -17,10 +17,11 @@ func TestGetTargets(t *testing.T) {
 		targets []string
 	}{
 		{
-			name: "experimental_ssh",
+			name: "ssh",
 			files: []string{
-				"experimental/ssh/main.go",
-				"experimental/ssh/lib/server.go",
+				"libs/ssh/main.go",
+				"libs/ssh/lib/server.go",
+				"experimental/ssh/sandbox/config.go",
 			},
 			targets: []string{"test-exp-ssh"},
 		},
@@ -37,6 +38,13 @@ func TestGetTargets(t *testing.T) {
 				"acceptance/apps/basic/script",
 			},
 			targets: []string{"test-exp-aitools"},
+		},
+		{
+			name: "hostenv_triggers_test",
+			files: []string{
+				"internal/testutil/hostenv/hostenv.go",
+			},
+			targets: []string{"test"},
 		},
 		{
 			name: "sandbox",
@@ -71,7 +79,7 @@ func TestGetTargets(t *testing.T) {
 		{
 			name: "go_mod_with_other_files_triggers_all",
 			files: []string{
-				"experimental/ssh/main.go",
+				"libs/ssh/main.go",
 				"go.mod",
 			},
 			targets: []string{"test", "test-exp-aitools", "test-exp-ssh", "test-pipelines", "test-sandbox"},
@@ -108,7 +116,6 @@ func TestGetTargets(t *testing.T) {
 			files: []string{
 				".agents/rules/testing.md",
 				".claude/settings.json",
-				".cursor/rules/testing.mdc",
 				".github/PULL_REQUEST_TEMPLATE.md",
 				".nextchanges/cli/7483.md",
 				"AGENTS.md",

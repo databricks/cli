@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created schemas.schema1
 Files: 1 uploaded, 0 deleted
@@ -28,6 +29,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
       "unity.catalog.managed.delta.defaults.delta.parquet.format.version.afe.internal": "2.12.0",
       "unity.catalog.managed.iceberg.defaults.delta.feature.catalogManaged": "true"
     }
+  },
+  "schema_id": {
+    "action": "skip",
+    "reason": "internal_id",
+    "old": "[UUID]",
+    "remote": "[UUID]"
   }
 }
 

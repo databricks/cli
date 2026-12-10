@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,14 +11,20 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
@@ -76,12 +83,18 @@ Examples:
 			skippedChanges []configsync.SkippedChange
 		)
 
+		var unresolvedLibraries []dyn.Path
 		b, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
 			ReadState:  true,
-			Build:      true,
 			AlwaysPull: true,
 			InitFunc: func(b *bundle.Bundle) {
 				b.SkipLocalFileValidation = true
+			},
+			// The sync builds the bundle itself, so a build error does not fail it.
+			PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
+				var err error
+				unresolvedLibraries, err = buildForSync(ctx, b)
+				return err
 			},
 			PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
 				stats.Engine = stateDesc.Engine
@@ -93,20 +106,24 @@ Examples:
 				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
+					// Planning logs each resource's error and returns a generic one; report the first instead.
+					if logdiag.HasError(ctx) {
+						err = errors.New(logdiag.GetFirstErrorSummary(ctx))
+					}
 					return fmt.Errorf("failed to detect changes: %w", err)
 				}
 
-				detected, err := configsync.ExtractChanges(ctx, b, plan)
+				detected, extractSkipped, err := configsync.ExtractChanges(ctx, b, plan)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
-				stats.CollectChangeStats(ctx, detected)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
 				stats.CollectStateIDs(slices.Collect(maps.Keys(configsync.IndexDeployedResources(&deployBundle.StateDB))))
 
+				var notInConfig []configsync.SkippedChange
 				if len(selectIDs) > 0 {
 					stats.CollectSelectedIDs(selectIDs)
 					// Filter after planning, never before: the plan must cover every
@@ -114,22 +131,35 @@ Examples:
 					// changes are restricted to the selected resources.
 					selected, err := configsync.ResolveResourceSelectors(ctx, &deployBundle.StateDB, selectIDs)
 					if err != nil {
+						// Reported as skipped in JSON output, so it must not count as a load failure.
+						if errors.Is(err, configsync.ErrNoMatchingSelector) {
+							stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryNoMatchingSelector
+						}
 						return err
 					}
 					// A selected resource planned as a delete was renamed or removed in the
-					// config, so its remote changes have nowhere to be written back.
-					var missing []string
+					// config, so its remote changes have nowhere to be written back. It is
+					// skipped until the next deploy; the other selected resources still sync.
+					var inConfig []string
 					for _, key := range selected {
 						if plan.Plan[key].Action == deployplan.Delete {
-							missing = append(missing, key)
+							notInConfig = append(notInConfig, configsync.SkippedChange{ResourceKey: key, Reason: configsync.SkipReasonResourceNotInConfig})
+						} else {
+							inConfig = append(inConfig, key)
 						}
 					}
-					if len(missing) > 0 {
+					selected = inConfig
+					if len(notInConfig) > 0 {
 						stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResourceNotInConfig
-						return fmt.Errorf("deployed resources missing from the bundle configuration (renamed or removed since the last deploy): %s", strings.Join(missing, ", "))
 					}
 					detected = configsync.FilterChanges(detected, selected)
+					extractSkipped = slices.DeleteFunc(extractSkipped, func(skip configsync.SkippedChange) bool {
+						return !slices.Contains(selected, skip.ResourceKey)
+					})
 				}
+
+				// Counted after the selector filter, like the file and skip counters.
+				stats.CollectChangeStats(ctx, detected)
 
 				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, detected)
 				if err != nil {
@@ -138,10 +168,11 @@ Examples:
 				}
 
 				// Loaded once and shared: ResolveChanges uses it to skip changes whose
-				// parent is a variable reference, RestoreVariableReferences to restore refs.
-				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
+				// parent is a variable reference and to find fields a mutator cleared,
+				// RestoreVariableReferences to restore refs.
+				preResolved, unselected := configsync.LoadPreResolvedConfig(ctx, b)
 
-				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved)
+				fieldChanges, resolveSkipped, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
@@ -149,7 +180,7 @@ Examples:
 				stats.SkippedChangesCount = int64(skipped)
 				stats.CollectSkippedResources(policySkipped)
 
-				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, &stats.Restore); err != nil {
+				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, &stats.Restore); err != nil {
 					log.Warnf(ctx, "variable restoration skipped: %v", err)
 				}
 
@@ -170,16 +201,92 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = policySkipped
+				skippedChanges = slices.Concat(notInConfig, policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})
 		if b != nil {
 			stats.InGitRepo = b.InGitRepo
 		}
+		target := cmp.Or(cmd.Flag("target").Value.String(), cmd.Flag("environment").Value.String())
+		cmd.SetContext(configsync.WithProfileAuth(cmd.Context(), b, cmd.Flag("profile").Value.String(), target))
+
+		// The diagnostics are already on stderr; record the first one instead of the sentinel.
+		if errors.Is(err, root.ErrAlreadyPrinted) {
+			summary := logdiag.GetFirstErrorSummary(cmd.Context())
+			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary)
+			// The caller selected resources deployed to a target the config no longer has:
+			// it was renamed or removed since the last deploy, so like a removed resource
+			// there is nothing to sync into until the next deploy. The state is read only
+			// once the target loads, so a mistyped or never-deployed target is reported as
+			// skipped too; a malformed selector still fails.
+			if len(selectIDs) > 0 && configsync.ValidateResourceSelectors(selectIDs) == nil && logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
+				stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig
+				err = &printedError{summary: summary}
+			}
+		}
 
 		return configsync.WriteResult(cmd.OutOrStdout(), root.OutputType(cmd) == flags.OutputJSON, &stats, files, changes, skippedChanges, err)
 	}
 
 	return cmd
+}
+
+// printedError reports a diagnostic already printed to stderr: JSON output carries its
+// summary instead of the sentinel, and the root command still does not print it again.
+type printedError struct{ summary string }
+
+func (e *printedError) Error() string { return e.summary }
+
+func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
+
+// buildForSync runs the build, which points local libraries such as ./dist/*.whl at their
+// deployed paths, the ones the plan compares with the remote. A sync often runs where an
+// artifact's build tool or prebuilt files are missing, so a failed build is logged as
+// warnings and undone, and the library fields left with a local path are returned for
+// ResolveChanges to skip.
+func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
+	buildCtx := logdiag.IsolatedContext(ctx)
+	logdiag.SetCollect(buildCtx, true)
+	before := b.Config.Value()
+	phases.Build(buildCtx, b)
+	diags := logdiag.FlushCollected(buildCtx)
+
+	// Two bundles keep failing with the build's own errors: the wheel wrapper rewrites wheel
+	// tasks only in a successful build, so the plan would write the deployed wrapper
+	// notebook over the wheel task, and a ${artifacts.*} reference in a resource is
+	// resolved only by the build, so the plan cannot be computed without it.
+	failed := diags.HasError()
+	fatal := failed && (b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper) ||
+		refersToArtifacts(before))
+	for _, d := range diags {
+		if !fatal && d.Severity == diag.Error {
+			d.Severity = diag.Warning
+		}
+		logdiag.LogDiag(ctx, d)
+	}
+	if !failed {
+		return nil, nil
+	}
+	if fatal {
+		return nil, root.ErrAlreadyPrinted
+	}
+
+	err := b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
+		return before, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return configsync.LocalLibraryFields(b), nil
+}
+
+func refersToArtifacts(v dyn.Value) bool {
+	found := false
+	_ = dyn.WalkReadOnly(v.Get("resources"), func(_ dyn.Path, v dyn.Value) error {
+		s, ok := v.AsString()
+		found = found || ok && strings.Contains(s, "${artifacts.")
+		return nil
+	})
+	return found
 }

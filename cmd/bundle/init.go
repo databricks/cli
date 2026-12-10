@@ -51,7 +51,9 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 		}
 		ctx := cmd.Context()
 		var templatePathOrUrl string
-		if len(args) > 0 {
+		// An empty argument (e.g. an unset variable in `bundle init "$TEMPLATE"`)
+		// means no template was given, so it gets the same prompt as no argument.
+		if len(args) > 0 && args[0] != "" {
 			templatePathOrUrl = args[0]
 		} else {
 			selected, err := template.SelectTemplate(ctx)
@@ -93,6 +95,7 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 		if err != nil {
 			return err
 		}
+		tmpl.Writer.WriteLocalBundleMarkers(ctx)
 		tmpl.Writer.LogTelemetry(ctx)
 
 		// Gated on JSON output to keep the text output unchanged: the success

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -35,8 +36,16 @@ func (e ErrResourceAlreadyBound) Error() string {
 		e.ResourceKey, e.ExistingID)
 }
 
+// DMSBindMetadata holds binding data to publish after the bind commits.
+type DMSBindMetadata struct {
+	Serial        int
+	ResourceState dstate.ResourceEntry
+}
+
 // BindResult contains the result of a bind operation including any detected changes.
 type BindResult struct {
+	// DMSMetadata is nil when deployment history is disabled.
+	DMSMetadata *DMSBindMetadata
 	// HasChanges is true if deploying after bind would make changes to the resource
 	HasChanges bool
 	// Action is the planned action for the bound resource (e.g., "skip", "update", "recreate")
@@ -97,6 +106,27 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
+	var configured *bool
+	if configRoot.Experimental != nil {
+		configured = configRoot.Experimental.DeploymentHistory
+	}
+	// An explicit setting wins; otherwise bind follows the loaded state, like other non-deploy
+	// commands. Only deploy and plan consult the workspace's enrollment.
+	recordsHistory, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured)
+	if !explicit {
+		recordsHistory = b.StateDB.RecordsHistory()
+	}
+	if recordsHistory {
+		if b.StateDB.Data.Features == nil {
+			b.StateDB.Data.Features = make(map[string]struct{})
+		}
+		// Keep the history marker, but leave the recorder detached until approval.
+		b.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
+	} else {
+		// An explicit false stops recording, as it does for deploy; the marker alone would
+		// keep this bind recording history.
+		delete(b.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -143,10 +173,10 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		}
 
 		// Copy etag from remote state for resources that use etag-based drift
-		// detection (dashboards and genie spaces). The etag is not provided by the
-		// user; it comes from remote. If we don't store it in state, we won't
+		// detection (dashboards, genie spaces, and genie agents). The etag comes
+		// from remote, not the user. If we don't store it in state, we won't
 		// detect remote drift correctly and the next plan shows a bogus update.
-		if (strings.Contains(resourceKey, ".dashboards.") || strings.Contains(resourceKey, ".genie_spaces.")) && entry != nil && entry.RemoteState != nil {
+		if (strings.Contains(resourceKey, ".dashboards.") || strings.Contains(resourceKey, ".genie_spaces.") || strings.Contains(resourceKey, ".genie_agents.")) && entry != nil && entry.RemoteState != nil {
 			etag, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "etag"))
 			if err == nil && etag != nil {
 				if etagStr, ok := etag.(string); ok && etagStr != "" {
@@ -197,6 +227,11 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
+	var dmsMetadata *DMSBindMetadata
+	if b.StateDB.RecordsHistory() {
+		resourceState, _ := b.StateDB.GetResourceEntry(resourceKey)
+		dmsMetadata = &DMSBindMetadata{Serial: b.StateDB.Data.Serial, ResourceState: resourceState}
+	}
 	plan, err = b.CalculatePlan(ctx, client, configRoot)
 	if _, ferr := b.StateDB.Finalize(ctx); ferr != nil {
 		log.Warnf(ctx, "failed to finalize state: %v", ferr)
@@ -208,6 +243,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 
 	// Check if the bound resource has changes
 	result := &BindResult{
+		DMSMetadata:   dmsMetadata,
 		HasChanges:    false,
 		Action:        deployplan.Skip,
 		Plan:          plan,
@@ -218,7 +254,9 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	entry = plan.Plan[resourceKey]
 	if entry != nil {
 		result.Action = entry.Action
-		result.HasChanges = result.Action != deployplan.Skip && result.Action != deployplan.Undefined
+		// A state-only entry only records something in the state (such as an internal ID a bind
+		// does not write), so it changes nothing remotely.
+		result.HasChanges = result.Action != deployplan.Skip && result.Action != deployplan.Undefined && !entry.IsStateOnly()
 	}
 
 	return result, nil

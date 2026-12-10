@@ -3,6 +3,7 @@
 package clean_room_auto_approval_rules
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,22 +19,26 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "clean-room-auto-approval-rules",
-		Short: `*Beta* Clean room auto-approval rules automatically create an approval on your behalf when an asset (e.g.`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "clean-room-auto-approval-rules",
+	Short:   `*Beta* Clean room auto-approval rules automatically create an approval on your behalf when an asset (e.g.`,
+	GroupID: "cleanrooms",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Beta and may change without notice.
 
 Clean room auto-approval rules automatically create an approval on your behalf
   when an asset (e.g. notebook) meeting specific criteria is shared in a clean
-  room.`,
-		GroupID: "cleanrooms",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  room.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreate())
@@ -46,8 +51,6 @@ Clean room auto-approval rules automatically create an approval on your behalf
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -73,7 +76,9 @@ func newCreate() *cobra.Command {
 
 Create an auto-approval rule.
 
-  Create an auto-approval rule
+  Create an auto-approval rule owned by the caller's collaborator. The caller
+  must own the clean room or have the MANAGE privilege. Auto-approval rules are
+  not supported in packaged clean rooms.
 
   Arguments:
     CLEAN_ROOM_NAME: The name of the clean room this auto-approval rule belongs to.`
@@ -148,7 +153,13 @@ func newDelete() *cobra.Command {
 
 Delete an auto-approval rule.
 
-  Delete a auto-approval rule by rule ID`
+  Delete an auto-approval rule owned by the caller's collaborator. The caller
+  must own the clean room or have the MANAGE privilege.
+
+  Arguments:
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the rule.
+    RULE_ID: The UUID identifies the auto-approval rule owned by the caller's
+      collaborator.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -206,7 +217,12 @@ func newGet() *cobra.Command {
 
 Get an auto-approval rule.
 
-  Get a auto-approval rule by rule ID`
+  Get a auto-approval rule by rule ID
+
+  Arguments:
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the rule.
+    RULE_ID: The UUID identifies the auto-approval rule owned by the caller's
+      collaborator.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -263,7 +279,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `Maximum number of auto-approval rules to return.`)
+	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `The value limits the number of rules to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -278,7 +294,11 @@ func newList() *cobra.Command {
 
 List auto-approval rules.
 
-  List all auto-approval rules for the caller`
+  List the auto-approval rules owned by the caller's collaborator in the clean
+  room, newest first. Rules owned by other collaborators are not returned.
+
+  Arguments:
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the rule.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -337,10 +357,10 @@ func newUpdate() *cobra.Command {
 
 	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateReq.AutoApprovalRule.AuthorCollaboratorAlias, "author-collaborator-alias", updateReq.AutoApprovalRule.AuthorCollaboratorAlias, `Collaborator alias of the author covered by the rule.`)
-	cmd.Flags().Var(&updateReq.AutoApprovalRule.AuthorScope, "author-scope", `Scope of authors covered by the rule. Supported values: [ANY_AUTHOR]`)
+	cmd.Flags().StringVar(&updateReq.AutoApprovalRule.AuthorCollaboratorAlias, "author-collaborator-alias", updateReq.AutoApprovalRule.AuthorCollaboratorAlias, `The alias identifies the notebook author covered by the rule.`)
+	cmd.Flags().Var(&updateReq.AutoApprovalRule.AuthorScope, "author-scope", `The scope determines which authors the rule covers. Supported values: [ANY_AUTHOR]`)
 	cmd.Flags().StringVar(&updateReq.AutoApprovalRule.CleanRoomName, "clean-room-name", updateReq.AutoApprovalRule.CleanRoomName, `The name of the clean room this auto-approval rule belongs to.`)
-	cmd.Flags().StringVar(&updateReq.AutoApprovalRule.RunnerCollaboratorAlias, "runner-collaborator-alias", updateReq.AutoApprovalRule.RunnerCollaboratorAlias, `Collaborator alias of the runner covered by the rule.`)
+	cmd.Flags().StringVar(&updateReq.AutoApprovalRule.RunnerCollaboratorAlias, "runner-collaborator-alias", updateReq.AutoApprovalRule.RunnerCollaboratorAlias, `The alias identifies the single collaborator designated to run matching notebooks.`)
 
 	cmd.Use = "update CLEAN_ROOM_NAME RULE_ID"
 	cmd.Short = `*Beta* Update an auto-approval rule.`
@@ -348,7 +368,8 @@ func newUpdate() *cobra.Command {
 
 Update an auto-approval rule.
 
-  Update a auto-approval rule by rule ID
+  Auto-approval rules are currently immutable. This method returns
+  NOT_IMPLEMENTED. To change a rule, delete it and create a new rule.
 
   Arguments:
     CLEAN_ROOM_NAME: The name of the clean room this auto-approval rule belongs to.

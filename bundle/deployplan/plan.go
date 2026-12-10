@@ -60,13 +60,18 @@ func (p *Plan) CountActions() ActionCounts {
 		case Create:
 			c.Create++
 		case Update, UpdateWithID, Resize:
+			if entry.StateOnly {
+				// A re-key changes nothing in the backend.
+				c.Unchanged++
+				continue
+			}
 			c.Change++
 		case Delete:
 			// A state-only delete touches nothing in the backend and only drops the
 			// state entry, so it is not a real action: leave it out of the tally
 			// entirely rather than misreport it as deleted or unchanged. This matches
 			// how `bundle destroy` counts its own deletions.
-			if entry.IsStateOnlyDelete() {
+			if entry.IsStateOnly() {
 				continue
 			}
 			c.Delete++
@@ -119,30 +124,40 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
+	// ID is set when the resource is at another ID than the one in state: a rename moved it there
+	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
+	// addParentMoves). Applying the entry addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// Gone is set on Delete entries when planning confirmed the resource no longer
-	// exists remotely. Applying such an entry only removes it from the state, without
-	// calling the delete API, and approval prompts do not list it as a deletion.
+	// Gone is set on Delete entries when the resource no longer exists remotely: planning
+	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
+	// an older CLI whose create step failed after the delete). Applying such an entry only
+	// removes it from the state, without calling the delete API, and approval prompts do
+	// not list it as a deletion.
 	Gone bool `json:"gone,omitempty"`
-	// StateOnly is set on Delete entries for resources that implement no DoDelete:
-	// deleting them has no backend effect. Like Gone, applying such an entry only
-	// removes it from the state and it is excluded from destructive-action prompts,
-	// textual plan output and the deleted count — but unlike Gone it is a property of
-	// the resource type, not of the current remote state, so planning skips the
-	// remote read that Gone detection needs.
+	// StateOnly marks an entry whose apply has no backend effect and only changes the state:
+	//   - a Delete of a resource that implements no DoDelete. Like Gone, applying it only
+	//     removes it from the state and it is excluded from destructive-action prompts,
+	//     textual plan output and the deleted count — but unlike Gone it is a property of
+	//     the resource type, not of the current remote state, so planning skips the remote
+	//     read that Gone detection needs.
+	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
+	//     the backend already moved the resource, so applying it records the state under the
+	//     ID IDFromState gives it. It is left out of the textual plan and counted as unchanged.
+	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (recorded
+	//     before the ID was, or by bind): applying it records the ID from the remote state. It is
+	//     likewise left out of the textual plan and counted as unchanged.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
 }
 
-// IsStateOnlyDelete reports whether applying this delete only drops the state entry
-// without any backend call: the resource is already gone remotely (Gone) or has no
-// delete operation (StateOnly). Such deletes are omitted from human output, excluded
-// from the resource counts, and need no destructive-action approval.
-func (e *PlanEntry) IsStateOnlyDelete() bool {
+// IsStateOnly reports whether applying this entry makes no backend call and only changes the
+// state: a delete of a resource already gone remotely (Gone) or without a delete operation, or a
+// re-key (StateOnly). Such entries are omitted from human output and need no approval.
+func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }
 
@@ -184,6 +199,14 @@ const (
 	// it and whatever the remote reports is not drift (e.g. cluster libraries without a libraries
 	// section, where job runs install their task libraries cluster-wide).
 	ReasonUnmanaged = "unmanaged"
+	// ReasonInternalID: the resource's internal ID field (see ResourceLifecycleConfig.InternalIDField),
+	// which config never sets.
+	ReasonInternalID = "internal_id"
+
+	// ReasonParentRenamed: an ID field that references the name of a parent being renamed in
+	// place. The backend moves the resource along with its parent, so it is re-keyed rather
+	// than recreated.
+	ReasonParentRenamed = "parent_renamed"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
@@ -229,6 +252,17 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 		}
 	}
 	return false
+}
+
+// HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
+// when no change is actionable.
+func (c *Changes) HasOnlySingleReason(reason string) bool {
+	for _, change := range *c {
+		if change.Action != Skip && change.Reason != reason {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Plan) GetActions() []Action {
@@ -282,9 +316,13 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 	p.lockmap.RUnlock(resourceKey)
 }
 
-// ResolveSelectors maps each --select selector to its plan key ("resources.type.name")
-// against resourceKeys of that same form. A selector is a qualified "type.name" or an
-// unqualified "name"; it errors on no match or, when unqualified, more than one.
+// ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
+// against resourceKeys of that same form. A selector is a qualified "type.name", an
+// unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
+// on no match or, when an unqualified name, more than one. A selector containing "*" is
+// always a pattern, whatever keys exist: "*" matches a literal "*" in a key like any
+// other character, so "jobs.*" selects every job, one keyed "*" included. Each plan key
+// is returned once, in the order of the first selector that selects it.
 // Duplicate resourceKeys (a resource present in both config and state) collapse, so an
 // unqualified selector is never falsely ambiguous against itself.
 func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
@@ -313,27 +351,79 @@ func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]stri
 	}
 
 	resolved := make([]string, 0, len(selectors))
+	seen := map[string]bool{}
 	for _, s := range selectors {
-		var qualified string
-		if strings.Contains(s, ".") {
+		var matches []string
+		if strings.Contains(s, "*") {
+			for qualified := range known {
+				if matchSelectorPattern(s, qualified) {
+					matches = append(matches, qualified)
+				}
+			}
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no resources match %s", s)
+			}
+			slices.Sort(matches)
+		} else if strings.Contains(s, ".") {
 			if _, ok := known[s]; !ok {
 				return nil, fmt.Errorf("no such resource: %s", s)
 			}
-			qualified = s
+			matches = []string{s}
 		} else {
-			switch matches := byName[s]; len(matches) {
-			case 0:
+			matches = byName[s]
+			if len(matches) == 0 {
 				return nil, fmt.Errorf("no such resource: %s", s)
-			case 1:
-				qualified = matches[0]
-			default:
+			}
+			if len(matches) > 1 {
 				slices.Sort(matches)
 				return nil, fmt.Errorf("ambiguous resource: %s (can resolve to %s); use a qualified name to disambiguate", s, strings.Join(matches, ", "))
 			}
 		}
-		resolved = append(resolved, "resources."+qualified)
+		for _, qualified := range matches {
+			if !seen[qualified] {
+				seen[qualified] = true
+				resolved = append(resolved, "resources."+qualified)
+			}
+		}
 	}
 	return resolved, nil
+}
+
+// matchSelectorPattern reports whether a --select pattern matches a qualified
+// "type.name". "*" matches any run of characters within a type or a name, never the
+// "." between them. A pattern with a dot is matched against "type.name" (e.g. "jobs.*",
+// "jobs.etl_*", "*.etl_*"); one without a dot against the name alone, across all
+// types (e.g. "etl_*" matches both jobs.etl_daily and pipelines.etl_raw).
+func matchSelectorPattern(pattern, qualified string) bool {
+	typePattern, namePattern, qualifiedPattern := strings.Cut(pattern, ".")
+	typeName, name, _ := strings.Cut(qualified, ".")
+	if !qualifiedPattern {
+		return matchStar(pattern, name)
+	}
+	return matchStar(typePattern, typeName) && matchStar(namePattern, name)
+}
+
+// matchStar reports whether s matches pattern, where "*" matches any run of
+// characters (including none) and every other character matches itself.
+func matchStar(pattern, s string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == s
+	}
+	first, last := parts[0], parts[len(parts)-1]
+	if len(s) < len(first)+len(last) || !strings.HasPrefix(s, first) || !strings.HasSuffix(s, last) {
+		return false
+	}
+	// Leftmost match of each middle part is optimal: it leaves the most room for the rest.
+	rest := s[len(first) : len(s)-len(last)]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	return true
 }
 
 // FilterToSelected reduces the plan to the resources named in selected (resolved via

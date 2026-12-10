@@ -151,9 +151,11 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 			continue
 		}
 		delete(s.Volumes, key)
+		oldRoot := volumeRootPath(volume)
 		volume.CatalogName = newCatalogName
 		volume.FullName = newCatalogName + "." + volume.SchemaName + "." + volume.Name
-		s.Volumes[volume.FullName] = volume
+		s.Volumes[volumeKey(volume.FullName)] = volume
+		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != oldCatalogName {
@@ -189,7 +191,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		}
 		for key, volume := range s.Volumes {
 			if volume.CatalogName == name {
-				delete(s.Volumes, key)
+				s.removeVolume(key)
 			}
 		}
 		for key, model := range s.RegisteredModels {

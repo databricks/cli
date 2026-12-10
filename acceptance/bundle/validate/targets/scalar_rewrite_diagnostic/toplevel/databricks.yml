@@ -1,0 +1,4 @@
+bundle: {name: shapes}
+variables: {x: {default: root_value}}
+environments: false
+targets: {dev: {variables: {x: target_value}}}

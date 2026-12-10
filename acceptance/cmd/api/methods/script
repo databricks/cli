@@ -1,0 +1,13 @@
+# One request per HTTP method, with and without --json. Pins where the JSON
+# input goes (query string for GET, HEAD and DELETE; body otherwise) and which
+# headers are sent.
+
+for method in get head post put patch delete; do
+  title "$method without --json"
+  MSYS_NO_PATHCONV=1 trace $CLI api $method /api/2.0/test/echo
+  trace print_requests.py --get //test/echo
+
+  title "$method with --json"
+  MSYS_NO_PATHCONV=1 trace $CLI api $method /api/2.0/test/echo --json '{"id": 7, "name": "a b"}'
+  trace print_requests.py --get //test/echo
+done

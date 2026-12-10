@@ -10,3 +10,11 @@ use_compat_manifest() {
 list_fields() {
     jq '{release, skills, summary}'
 }
+
+# add_plugin_record DIR VERSION records a Codex plugin at VERSION in the
+# install state in DIR.
+add_plugin_record() {
+    local state="$1/.state.json"
+    jq --arg v "$2" '.plugins["codex"] = {marketplace: "databricks", plugin: "databricks", version: $v}' "$state" > "$state.new"
+    mv "$state.new" "$state"
+}

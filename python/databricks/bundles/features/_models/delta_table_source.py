@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOr, VariableOrOptional
+from databricks.bundles.features._models.date_partition import (
+    DatePartition,
+    DatePartitionParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -27,17 +31,21 @@ class DeltaTableSource:
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
     """
 
+    date_partition: VariableOrOptional[DatePartition] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay.
+    """
+
     filter_condition: VariableOrOptional[str] = None
     """
-    Single WHERE clause to filter delta table before applying transformations. Will be row-wise evaluated, so should only include conditionals and projections.
+    A single WHERE clause to filter the Delta table before applying transformations.
+    The predicate is evaluated for each row.
     """
 
     transformation_sql: VariableOrOptional[str] = None
-    """
-    A single SQL SELECT expression applied after filter_condition.
-    Should contains all the columns needed (eg. "SELECT *, col_a + col_b AS col_c FROM x.y.z WHERE col_a > 0" would have `transformation_sql` "*, col_a + col_b AS col_c")
-    If transformation_sql is not provided, all columns of the delta table are present in the DataSource dataframe.
-    """
 
     @classmethod
     def from_dict(cls, value: "DeltaTableSourceDict") -> "Self":
@@ -62,17 +70,21 @@ class DeltaTableSourceDict(TypedDict, total=False):
     Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
     """
 
+    date_partition: VariableOrOptional[DatePartitionParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay.
+    """
+
     filter_condition: VariableOrOptional[str]
     """
-    Single WHERE clause to filter delta table before applying transformations. Will be row-wise evaluated, so should only include conditionals and projections.
+    A single WHERE clause to filter the Delta table before applying transformations.
+    The predicate is evaluated for each row.
     """
 
     transformation_sql: VariableOrOptional[str]
-    """
-    A single SQL SELECT expression applied after filter_condition.
-    Should contains all the columns needed (eg. "SELECT *, col_a + col_b AS col_c FROM x.y.z WHERE col_a > 0" would have `transformation_sql` "*, col_a + col_b AS col_c")
-    If transformation_sql is not provided, all columns of the delta table are present in the DataSource dataframe.
-    """
 
 
 DeltaTableSourceParam = DeltaTableSourceDict | DeltaTableSource

@@ -1,0 +1,5 @@
+title "404"
+trace musterr $CLI cluster-policies get missing
+
+title "400 with details"
+trace musterr $CLI cluster-policies edit a-policy --name x --definition '{}'
