@@ -1,0 +1,32 @@
+
+>>> [CLI] bundle plan -o json
+["resources.jobs.a\"b","resources.jobs.a'b","resources.jobs.a,b","resources.jobs.daily job","resources.jobs.x]","resources.jobs.ünï"]
+
+=== Deploy
+Bundle "resource-key-special-chars" path: /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default
+Created jobs.a"b
+Created jobs.a'b
+Created jobs.a,b
+Created jobs.daily job
+Created jobs.x]
+Created jobs.ünï
+Files: 1 uploaded, 0 deleted
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default/files...
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
+["resources.jobs.a\"b","resources.jobs.a'b","resources.jobs.a,b","resources.jobs.daily job","resources.jobs.x]","resources.jobs.ünï"]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.a"b
+  delete resources.jobs.a'b
+  delete resources.jobs.a,b
+  delete resources.jobs.daily job
+  delete resources.jobs.x]
+  delete resources.jobs.ünï
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default
+
+Destroy: 6 deleted

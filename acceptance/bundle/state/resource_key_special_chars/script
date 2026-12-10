@@ -1,0 +1,10 @@
+trace $CLI bundle plan -o json | jq -c '.plan | keys'
+
+# Jobs are created in parallel, so the output is sorted.
+title "Deploy"
+$CLI bundle deploy 2>&1 | sort_lines.py
+
+# The deployed state matches the configuration under every key.
+trace $CLI bundle plan
+print_state.py | jq -c '.state | keys'
+trace $CLI bundle destroy --auto-approve
