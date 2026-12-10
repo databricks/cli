@@ -7,17 +7,17 @@ Error: --profile "two" has host "https://two.test", which conflicts with --host 
 === DATABRICKS_CONFIG_PROFILE whose host differs from --host
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=two [CLI] auth token --host https://one.test -o text
-Error: DATABRICKS_CONFIG_PROFILE "two" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "two" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
 === DATABRICKS_CONFIG_PROFILE whose host differs from a positional host
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=two [CLI] auth token https://one.test -o text
-Error: DATABRICKS_CONFIG_PROFILE "two" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "two" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
 === DATABRICKS_CONFIG_PROFILE whose host differs from --host, M2M profile
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=two-m2m [CLI] auth token --host https://one.test -o text
-Error: DATABRICKS_CONFIG_PROFILE "two-m2m" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "two-m2m" has host "https://two.test", which conflicts with host "https://one.test". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
 === DATABRICKS_CONFIG_PROFILE whose host matches --host
 
@@ -55,13 +55,13 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 === DATABRICKS_CONFIG_PROFILE whose account_id differs from --account-id
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id bbbb -o text
-Error: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with --account-id "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
->>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test/?a=bbbb -o text
-Warn: [hostmetadata] failed to fetch host metadata for https://accounts.test, will skip for 1m0s
-acct-a-token
+>>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test/?a=bbbb -o text
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
 === DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id
 
 >>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id aaaa -o text
+Warn: [hostmetadata] failed to fetch host metadata for https://accounts.test, will skip for 1m0s
 acct-a-token

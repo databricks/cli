@@ -48,7 +48,7 @@ trace musterr env DATABRICKS_CONFIG_PROFILE=missing $CLI auth token --host https
 title "DATABRICKS_CONFIG_PROFILE whose account_id differs from --account-id"
 trace musterr env DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id bbbb -o text
 
-trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host "https://accounts.test/?a=bbbb" -o text
+trace musterr env DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host "https://accounts.test/?a=bbbb" -o text
 
 title "DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id"
 trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id aaaa -o text
