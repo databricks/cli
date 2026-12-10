@@ -30,7 +30,7 @@
 // changing is never matched, not even the first frame a wait looks at. A program
 // that writes more often than FrameGap and never leaves a gap has no frame, and
 // after NoFrameTimeout (2s) the wait fails with a "no frame boundary" error. Only
-// snapshot --now captures such a screen.
+// an immediate capture (Snapshot or Preview) reads such a screen.
 //
 // On a BoundaryReporter terminal (pipeterm) the frame is the screen at the end of
 // the program's write, when the write did not end inside an escape sequence,
@@ -59,7 +59,9 @@
 //
 // Ownership. The Driver drives a Terminal but never closes it, and never kills
 // the program: whoever started the program closes it. The tape runner decides
-// when a run kills a program that is still running (see package tape).
+// when a run kills a program that is still running, and bounds the drain after
+// that kill (see package tape). A method's context bounds it: a canceled context
+// ends the step with the context's error, and the program keeps running.
 //
 // Snapshot names. Snapshot is an immediate capture that commits the held run, as
 // the tape's snapshot --now does. SettleSnapshot settles first, as snapshot does.

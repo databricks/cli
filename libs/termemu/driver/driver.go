@@ -280,7 +280,7 @@ func Needle(s string) (string, error) {
 // default is not known until the Driver is built.
 func SettleBounds(window, max time.Duration) error {
 	if max > 0 && window >= max {
-		return fmt.Errorf("settle window %v leaves no time before --max %v; "+
+		return fmt.Errorf("settle window %v leaves no time before the maximum %v; "+
 			"the screen cannot stay unchanged for the whole window before its maximum wait ends", window, max)
 	}
 	return nil

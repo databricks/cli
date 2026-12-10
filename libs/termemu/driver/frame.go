@@ -195,8 +195,7 @@ func (d *Driver) settle(ctx context.Context, window, max time.Duration, history 
 	snap, err := awaitQuiet(ctx, d.watch(screen, changed, history), window, deadline)
 	if errors.Is(err, ErrStillChanging) {
 		return nil, fmt.Errorf("%w for %v, so it never stayed unchanged for the %v window; "+
-			"a spinner or progress line may be drawing. Wait for the text you expect, or use snapshot --now",
-			ErrStillChanging, max, window)
+			"a spinner or progress line may be drawing", ErrStillChanging, max, window)
 	}
 	return snap, err
 }
@@ -267,7 +266,7 @@ func (d *Driver) watch(screen *termemu.Screen, changed <-chan struct{}, history 
 }
 
 // awaitQuiet returns the frame at which the last boundary frame that differed has
-// stayed the same for window, or errStillChanging once deadline has passed.
+// stayed the same for window, or ErrStillChanging once deadline has passed.
 //
 // Only boundary frames are compared (see frameObserver), so a held grapheme does not
 // count as a change, and a frame with a run held back is never compared. The
@@ -444,13 +443,12 @@ func (o *frameObserver) noFrameErr(now time.Time) error {
 		// A write that completes a frame is a boundary at once, so only writes that
 		// end inside a sequence keep the clock running.
 		return fmt.Errorf("%w was observed within %v: the program's writes end inside an escape "+
-			"or UTF-8 sequence; use snapshot --now to capture continuous output", ErrNoFrame, o.w.noFrame)
+			"or UTF-8 sequence", ErrNoFrame, o.w.noFrame)
 	}
 	// A flush is a change too, so the clock runs on every change the observer reads,
 	// and the message names what the observer checks, not the write cadence.
 	return fmt.Errorf("%w was observed within %v: the program may write without a %v pause, "+
-		"or its changes may arrive faster than that gap; use snapshot --now to capture continuous output",
-		ErrNoFrame, o.w.noFrame, o.w.gap)
+		"or its changes may arrive faster than that gap", ErrNoFrame, o.w.noFrame, o.w.gap)
 }
 
 // observe records snap as the observation the gap runs from, and starts the gap.
@@ -515,6 +513,11 @@ func (o *frameObserver) judge() (*termemu.Snapshot, bool) {
 func (o *frameObserver) judgeBoundary() (*termemu.Snapshot, bool) {
 	cur, ok := o.w.boundary()
 	if !ok {
+		// The change that left the program inside a sequence can predate the
+		// subscription, so no notification starts the clock; this read does.
+		if o.noFrameAt.IsZero() {
+			o.noFrameAt = time.Now()
+		}
 		return nil, false
 	}
 	o.noFrameAt = time.Time{}

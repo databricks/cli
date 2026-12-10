@@ -31,6 +31,7 @@ func TestPreviewMatchesFlushOfSameBytes(t *testing.T) {
 			prefix := stream[:cut]
 
 			live := NewScreen(7, 3, WithLFMapping())
+			t.Cleanup(func() { _ = live.Close() })
 			_, err := live.Write([]byte(prefix))
 			require.NoError(t, err)
 			before := live.Snapshot()
@@ -40,6 +41,7 @@ func TestPreviewMatchesFlushOfSameBytes(t *testing.T) {
 			preview, _ := live.Preview(true)
 
 			ref := NewScreen(7, 3, WithLFMapping())
+			t.Cleanup(func() { _ = ref.Close() })
 			_, err = ref.Write([]byte(prefix))
 			require.NoError(t, err)
 			ref.Flush()

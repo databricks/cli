@@ -46,6 +46,9 @@ type Term struct {
 	// RawErr is what RawLogError reports: a RawLog write that failed while the
 	// program was still running.
 	RawErr error
+	// KillErr, if set, is what Kill returns instead of killing, as a terminal that
+	// cannot kill its program does.
+	KillErr error
 
 	mu      sync.Mutex
 	writes  []TimedWrite
@@ -102,6 +105,9 @@ func (f *Term) Resize(cols, rows int) error {
 // Kill records the SIGKILL that a teardown sends, as Signal(os.Kill) does, and
 // marks the program's exit Killed, since the status is the harness's doing.
 func (f *Term) Kill() error {
+	if f.KillErr != nil {
+		return f.KillErr
+	}
 	f.mu.Lock()
 	f.killed = true
 	f.mu.Unlock()

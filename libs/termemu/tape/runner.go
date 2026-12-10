@@ -83,6 +83,19 @@ type run struct {
 	// truncated is set once a drain after the exit gave up on output that was still
 	// arriving.
 	truncated bool
+	// killed is set once the run has asked the Terminal to kill the program, and
+	// killErr is what that returned, so the program is killed at most once.
+	killed  bool
+	killErr error
+}
+
+// kill kills the program once per run and returns what the Terminal reported.
+func (st *run) kill() error {
+	if !st.killed {
+		st.killed = true
+		st.killErr = st.r.Term.Kill()
+	}
+	return st.killErr
 }
 
 // failureView returns the view the failure reports, taken once per run.
@@ -268,12 +281,20 @@ func (st *run) report(ctx context.Context, b base, err error) error {
 		}
 		return sinkFail
 	}
+	// The screen is read at the failure, before a kill changes it.
+	view := st.failureView()
 	if _, timedOut := errors.AsType[driver.ExitTimeoutError](tapeErr); timedOut {
 		// The run kills a program that did not exit in time, so the message says so.
-		tapeErr = fmt.Errorf("%w; sent KILL", tapeErr)
+		// A Terminal that cannot kill (pipeterm) leaves it running, and the message
+		// must not claim a kill that did not happen.
+		if errors.Is(st.kill(), errors.ErrUnsupported) {
+			tapeErr = fmt.Errorf("%w; the terminal cannot kill the program", tapeErr)
+		} else {
+			tapeErr = fmt.Errorf("%w; sent KILL", tapeErr)
+		}
 	}
+	tapeErr = withHint(tapeErr)
 	le := &LineError{Line: b.line, Raw: b.raw, Err: tapeErr}
-	view := st.failureView()
 	status, exited, werr := st.r.Term.Exited()
 	// A status the harness caused is not the program's exit, so it is not reported.
 	if exited && !st.exitReported && !status.Killed {
@@ -335,7 +356,7 @@ func (st *run) abandon(ctx context.Context, err error) error {
 func (st *run) teardown(ctx context.Context) error {
 	// Kill fails with ESRCH when the program is already gone. The Wait below
 	// reports that outcome, so the error is not checked here.
-	_ = st.r.Term.Kill()
+	_ = st.kill()
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), teardownWait)
 	defer cancel()
 	if _, err := st.r.Term.Wait(wctx); err != nil {
@@ -417,4 +438,16 @@ func joinOne(errs []error) error {
 		return errs[0]
 	}
 	return errors.Join(errs...)
+}
+
+// withHint names the tape command that captures a screen the driver could not
+// judge. The driver's errors leave it out, since a Go caller has no tape.
+func withHint(err error) error {
+	switch {
+	case errors.Is(err, driver.ErrNoFrame):
+		return fmt.Errorf("%w; use snapshot --now to capture continuous output", err)
+	case errors.Is(err, driver.ErrStillChanging):
+		return fmt.Errorf("%w. Wait for the text you expect, or use snapshot --now", err)
+	}
+	return err
 }

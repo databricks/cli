@@ -708,6 +708,21 @@ func TestRunImplicitWaitExitKillsHungProgram(t *testing.T) {
 	})
 }
 
+// A terminal that cannot kill leaves the program running, so the failure must not
+// say a kill was sent. The teardown still gives up after teardownWait.
+func TestRunExitTimeoutOnTerminalThatCannotKill(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := termfake.New(t, 20, 5)
+		term.KillErr = fmt.Errorf("no kill here: %w", errors.ErrUnsupported)
+		var sink captureSink
+
+		err := runTape(t, term, &sink, driver.Options{ExitTimeout: 50 * time.Millisecond}, "type \"x\"\n")
+		require.Error(t, err)
+		assert.Equal(t, "end of tape: timed out after 50ms waiting for exit; the terminal cannot kill the program", err.Error())
+		assert.Empty(t, term.SentSignals())
+	})
+}
+
 // A program that ignores KILL must not hold the run open: the teardown gives up
 // on the output after teardownWait and the failure is still reported.
 func TestRunTeardownIsBounded(t *testing.T) {
@@ -1488,7 +1503,7 @@ func TestRunSettleDefaultWindowAboveExplicitMaxIsRefused(t *testing.T) {
 
 		err := runTape(t, term, &sink, driver.Options{}, "settle --max 100ms\n")
 		require.Error(t, err)
-		assert.Equal(t, "line 1: settle --max 100ms: settle window 300ms leaves no time before --max 100ms; the screen cannot stay unchanged for the whole window before its maximum wait ends", err.Error())
+		assert.Equal(t, "line 1: settle --max 100ms: settle window 300ms leaves no time before the maximum 100ms; the screen cannot stay unchanged for the whole window before its maximum wait ends", err.Error())
 		assert.Equal(t, []string{"failure"}, sink.calls)
 	})
 }
