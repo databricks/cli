@@ -7,3 +7,7 @@ for THUMBNAIL_PATH in ./thumbnail.gif ./large.png ./missing.png; do
     envsubst < databricks.yml.tmpl > databricks.yml
     trace musterr $CLI bundle validate
 done
+
+title "thumbnail set directly instead of thumbnail_path"
+update_file.py databricks.yml 'thumbnail_path: ./missing.png' 'thumbnail: ./logo.png'
+trace musterr $CLI bundle validate

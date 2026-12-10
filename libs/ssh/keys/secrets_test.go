@@ -1,6 +1,9 @@
 package keys_test
 
 import (
+	"context"
+	"errors"
+	"net"
 	"testing"
 
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -9,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -213,4 +217,34 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
 	require.Error(t, err)
 	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
+}
+
+func TestCheckAndGenerateSSHKeyPairFromSecretsGeneratesMissingPair(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, apierr.ErrResourceDoesNotExist)
+	var stored []string
+	secrets.EXPECT().PutSecret(t.Context(), mock.Anything).RunAndReturn(func(_ context.Context, req workspace.PutSecret) error {
+		stored = append(stored, req.Key)
+		return nil
+	}).Times(2)
+
+	privateKey, publicKey, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	require.NoError(t, err)
+	assert.NotEmpty(t, privateKey)
+	assert.NotEmpty(t, publicKey)
+	assert.Equal(t, []string{"client-private-key", "client-public-key"}, stored)
+}
+
+// A failure to read the private key other than its absence, e.g. a read that never reached the
+// workspace, must not replace the stored pair.
+func TestCheckAndGenerateSSHKeyPairFromSecretsKeepsPairOnReadFailure(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	readErr := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: network is unreachable")}
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, readErr)
+
+	_, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	assert.ErrorIs(t, err, readErr)
 }

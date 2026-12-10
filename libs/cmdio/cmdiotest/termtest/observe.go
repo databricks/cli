@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/databricks/cli/libs/termemu"
 )
 
-// cellStyle is the SGR state of one screen cell. The zero value is the
-// terminal's default style. Colors keep the form they were sent in: a 16-color
-// index as a number, a 256-color index with an `@` prefix, or truecolor as
-// `#rrggbb`. The color depth a program picks is part of what the styled
-// goldens pin.
+// cellStyle is the rendition of one screen cell, in the form the styled
+// goldens write it. The zero value is the terminal's default style. Colors
+// keep the form they were sent in: a 16-color index as a number, a 256-color
+// index with an `@` prefix, or truecolor as `#rrggbb`. The color depth a
+// program picks is part of what the styled goldens pin.
 type cellStyle struct {
 	fg, bg        string
 	bold          bool
@@ -23,7 +24,6 @@ type cellStyle struct {
 	blink         bool
 	reverse       bool
 	strikethrough bool
-	overline      bool
 }
 
 // marker renders the style as the space-separated attribute list used inside
@@ -48,7 +48,6 @@ func (s cellStyle) marker() string {
 		{s.blink, "blink"},
 		{s.reverse, "reverse"},
 		{s.strikethrough, "strikethrough"},
-		{s.overline, "overline"},
 	} {
 		if a.on {
 			parts = append(parts, a.name)
@@ -57,188 +56,51 @@ func (s cellStyle) marker() string {
 	return strings.Join(parts, " ")
 }
 
-// underlineStyles maps the subparameter of SGR 4:n to an underline style.
-var underlineStyles = map[int]string{1: "single", 2: "double", 3: "curly", 4: "dotted", 5: "dashed"}
-
-// applySGR updates the pen from the parameters of an SGR (CSI ... m)
-// sequence. A colon group such as 4:3 or 38:2::r:g:b arrives as one group,
-// with the sub-parameters packed with HasMore; semicolon forms such as
-// 38;2;r;g;b arrive as separate single-value groups.
-func (e *emulator) applySGR(params ansi.Params) {
-	if len(params) == 0 {
-		e.pen = cellStyle{}
-		return
-	}
-	groups := sgrGroups(params)
-	for i := 0; i < len(groups); i++ {
-		g := groups[i]
-		if len(g) > 1 {
-			e.applyColonSGR(g)
-			continue
-		}
-		switch v := g[0]; {
-		case v == 0:
-			e.pen = cellStyle{}
-		case v == 1:
-			e.pen.bold = true
-		case v == 2:
-			e.pen.faint = true
-		case v == 3:
-			e.pen.italic = true
-		case v == 4:
-			e.pen.underline = "single"
-		case v == 5:
-			e.pen.blink = true
-		case v == 7:
-			e.pen.reverse = true
-		case v == 9:
-			e.pen.strikethrough = true
-		case v == 21:
-			e.pen.underline = "double"
-		case v == 22:
-			e.pen.bold, e.pen.faint = false, false
-		case v == 23:
-			e.pen.italic = false
-		case v == 24:
-			e.pen.underline = ""
-		case v == 25:
-			e.pen.blink = false
-		case v == 27:
-			e.pen.reverse = false
-		case v == 29:
-			e.pen.strikethrough = false
-		case v >= 30 && v <= 37:
-			e.pen.fg = strconv.Itoa(v - 30)
-		case v == 39:
-			e.pen.fg = ""
-		case v >= 40 && v <= 47:
-			e.pen.bg = strconv.Itoa(v - 40)
-		case v == 49:
-			e.pen.bg = ""
-		case v >= 90 && v <= 97:
-			e.pen.fg = strconv.Itoa(v - 90 + 8)
-		case v >= 100 && v <= 107:
-			e.pen.bg = strconv.Itoa(v - 100 + 8)
-		case v == 53:
-			e.pen.overline = true
-		case v == 55:
-			e.pen.overline = false
-		case v == 38 || v == 48 || v == 58:
-			// The color follows as separate values: 38;5;n or 38;2;r;g;b.
-			// When they do not form a color, nothing is consumed and the
-			// following values apply as plain SGR codes, as in xterm.
-			if c, n, ok := extendedColor(singleValues(groups[i+1:])); ok {
-				i += n
-				e.setColor(v, c)
-			}
-		}
+// styleOf converts the rendition termemu keeps for a cell.
+func styleOf(st termemu.Style) cellStyle {
+	return cellStyle{
+		fg:            colorOf(st.Fg),
+		bg:            colorOf(st.Bg),
+		bold:          st.Bold,
+		faint:         st.Faint,
+		italic:        st.Italic,
+		underline:     underlineOf(st.Underline),
+		blink:         st.Blink,
+		reverse:       st.Reverse,
+		strikethrough: st.Strike,
 	}
 }
 
-// sgrGroups splits SGR parameters into groups: a group is one parameter
-// followed by its colon sub-parameters, if any.
-func sgrGroups(params ansi.Params) [][]int {
-	var groups [][]int
-	var cur []int
-	for _, p := range params {
-		cur = append(cur, p.Param(0))
-		if !p.HasMore() {
-			groups = append(groups, cur)
-			cur = nil
-		}
+func colorOf(c termemu.Color) string {
+	switch c.Kind {
+	case termemu.ColorDefault:
+		return ""
+	case termemu.ColorANSI:
+		return strconv.Itoa(int(c.Index))
+	case termemu.ColorIndexed:
+		return "@" + strconv.Itoa(int(c.Index))
+	case termemu.ColorRGB:
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
-	if len(cur) > 0 {
-		groups = append(groups, cur)
-	}
-	return groups
+	return ""
 }
 
-// singleValues returns the values of the leading single-value groups, which
-// are the semicolon-separated parameters of an extended color.
-func singleValues(groups [][]int) []int {
-	var vals []int
-	for _, g := range groups {
-		if len(g) != 1 {
-			break
-		}
-		vals = append(vals, g[0])
+func underlineOf(u termemu.Underline) string {
+	switch u {
+	case termemu.UnderlineNone:
+		return ""
+	case termemu.UnderlineSingle:
+		return "single"
+	case termemu.UnderlineDouble:
+		return "double"
+	case termemu.UnderlineCurly:
+		return "curly"
+	case termemu.UnderlineDotted:
+		return "dotted"
+	case termemu.UnderlineDashed:
+		return "dashed"
 	}
-	return vals
-}
-
-// applyColonSGR applies a colon group: 4:n sets the underline style, and
-// 38/48/58 take an extended color in the colon form.
-func (e *emulator) applyColonSGR(g []int) {
-	switch g[0] {
-	case 4:
-		if style, ok := underlineStyles[g[1]]; ok {
-			e.pen.underline = style
-		} else if g[1] == 0 {
-			e.pen.underline = ""
-		}
-	case 38, 48, 58:
-		if c, ok := colonColor(g[1:]); ok {
-			e.setColor(g[0], c)
-		}
-	}
-}
-
-// setColor sets the foreground (38) or background (48). Underline colors (58)
-// are not modeled; their values are skipped by the callers.
-func (e *emulator) setColor(code int, c string) {
-	switch code {
-	case 38:
-		e.pen.fg = c
-	case 48:
-		e.pen.bg = c
-	}
-}
-
-// extendedColor decodes the semicolon form of a 38, 48 or 58 SGR code, given
-// the values after it. It returns the color, how many values it consumed, and
-// false if the values do not form a color.
-func extendedColor(rest []int) (string, int, bool) {
-	if len(rest) == 0 {
-		return "", 0, false
-	}
-	switch rest[0] {
-	case 5:
-		if len(rest) >= 2 {
-			return "@" + strconv.Itoa(rest[1]), 2, true
-		}
-	case 2:
-		if len(rest) >= 4 {
-			return rgbColor(rest[1], rest[2], rest[3]), 4, true
-		}
-	}
-	return "", 0, false
-}
-
-// colonColor decodes the sub-parameters after 38, 48 or 58 in the colon form:
-// 5:n, or 2:r:g:b and 2::r:g:b (with an optional color space id). It returns
-// false if they do not form a color.
-func colonColor(sub []int) (string, bool) {
-	if len(sub) == 0 {
-		return "", false
-	}
-	switch sub[0] {
-	case 5:
-		if len(sub) >= 2 {
-			return "@" + strconv.Itoa(sub[1]), true
-		}
-	case 2:
-		switch {
-		case len(sub) >= 5:
-			return rgbColor(sub[2], sub[3], sub[4]), true
-		case len(sub) >= 4:
-			return rgbColor(sub[1], sub[2], sub[3]), true
-		}
-	}
-	return "", false
-}
-
-func rgbColor(r, g, b int) string {
-	return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+	return ""
 }
 
 // modeEvent is one terminal mode change seen in the output stream.
@@ -254,41 +116,69 @@ func (m modeEvent) String() string {
 	return m.name + " " + m.value
 }
 
+// observer records what the termtest goldens pin beyond the screen text: the
+// mode changes, the queries, and the styles of the cells on the screen. It
+// parses the output stream on its own, so the modes and queries it records
+// are the ones the program wrote, not what the screen shows. Styles come from
+// the screen snapshot passed to styledString.
+type observer struct {
+	privateModes    map[int]bool
+	modeEvents      []modeEvent
+	kittyStack      []int
+	modifyOtherKeys int
+	queries         []string
+
+	parser *ansi.Parser
+}
+
+func newObserver() *observer {
+	o := &observer{privateModes: map[int]bool{}}
+	o.parser = ansi.NewParser()
+	o.parser.SetHandler(ansi.Handler{
+		HandleCsi: o.observeCsi,
+		HandleEsc: o.handleEsc,
+		HandleOsc: o.handleOsc,
+	})
+	return o
+}
+
+// Write feeds output bytes to the observer.
+func (o *observer) Write(p []byte) {
+	o.parser.Parse(p)
+}
+
 // observeCsi records the CSI sequences that do not move the cursor but that
-// the modes, queries and styles goldens pin. It runs before the cell-level
-// handling in handleCsi.
-func (e *emulator) observeCsi(cmd ansi.Cmd, params ansi.Params) {
+// the modes and queries goldens pin.
+func (o *observer) observeCsi(cmd ansi.Cmd, params ansi.Params) {
 	prefix, inter, final := cmd.Prefix(), cmd.Intermediate(), cmd.Final()
 	first, _, _ := params.Param(0, 0)
 	switch {
-	case prefix == 0 && inter == 0 && final == 'm':
-		e.applySGR(params)
 	case prefix == '?' && inter == 0 && (final == 'h' || final == 'l'):
 		for _, p := range params {
 			n := p.Param(0)
 			set := final == 'h'
-			e.privateModes[n] = set
-			e.recordMode(modeEvent{name: "?" + strconv.Itoa(n), value: setWord(set)})
+			o.privateModes[n] = set
+			o.recordMode(modeEvent{name: "?" + strconv.Itoa(n), value: setWord(set)})
 		}
 	case prefix == '?' && inter == '$' && final == 'p':
-		e.recordQuery("DECRQM ?" + strconv.Itoa(first))
+		o.recordQuery("DECRQM ?" + strconv.Itoa(first))
 	case prefix == '?' && inter == 0 && final == 'u':
-		e.recordQuery("kitty-keyboard-flags")
+		o.recordQuery("kitty-keyboard-flags")
 	case prefix == '>' && inter == 0 && final == 'u':
-		e.kittyStack = append(e.kittyStack, first)
-		e.recordMode(modeEvent{name: "kitty-keyboard", value: "push " + strconv.Itoa(first)})
+		o.kittyStack = append(o.kittyStack, first)
+		o.recordMode(modeEvent{name: "kitty-keyboard", value: "push " + strconv.Itoa(first)})
 	case prefix == '<' && inter == 0 && final == 'u':
 		n := max(first, 1)
-		e.kittyStack = e.kittyStack[:max(len(e.kittyStack)-n, 0)]
-		e.recordMode(modeEvent{name: "kitty-keyboard", value: "pop " + strconv.Itoa(n)})
+		o.kittyStack = o.kittyStack[:max(len(o.kittyStack)-n, 0)]
+		o.recordMode(modeEvent{name: "kitty-keyboard", value: "pop " + strconv.Itoa(n)})
 	// The mode parameter says how the flags combine with the active ones:
 	// 1 replaces them (the default), 2 ORs them in, 3 clears them.
 	case prefix == '=' && inter == 0 && final == 'u':
 		mode, _, _ := params.Param(1, 1)
-		if len(e.kittyStack) == 0 {
-			e.kittyStack = append(e.kittyStack, 0)
+		if len(o.kittyStack) == 0 {
+			o.kittyStack = append(o.kittyStack, 0)
 		}
-		top := &e.kittyStack[len(e.kittyStack)-1]
+		top := &o.kittyStack[len(o.kittyStack)-1]
 		var op string
 		switch mode {
 		case 2:
@@ -301,61 +191,76 @@ func (e *emulator) observeCsi(cmd ansi.Cmd, params ansi.Params) {
 			*top = first
 			op = "set"
 		}
-		e.recordMode(modeEvent{name: "kitty-keyboard", value: op + " " + strconv.Itoa(first)})
+		o.recordMode(modeEvent{name: "kitty-keyboard", value: op + " " + strconv.Itoa(first)})
 	case prefix == '>' && inter == 0 && final == 'm':
 		if first == 4 {
 			level, _, _ := params.Param(1, 0)
-			e.modifyOtherKeys = level
-			e.recordMode(modeEvent{name: "modifyOtherKeys", value: strconv.Itoa(level)})
+			o.modifyOtherKeys = level
+			o.recordMode(modeEvent{name: "modifyOtherKeys", value: strconv.Itoa(level)})
 		}
 	case prefix == '?' && inter == 0 && final == 'W' && first == 5:
-		e.recordMode(modeEvent{name: "DECST8C"})
+		o.recordMode(modeEvent{name: "DECST8C"})
 	case prefix == 0 && inter == 0 && final == 'n' && first == 6:
-		e.recordQuery("CPR")
+		o.recordQuery("CPR")
 	case prefix == 0 && inter == 0 && final == 'c':
-		e.recordQuery("DA1")
+		o.recordQuery("DA1")
 	case prefix == '>' && inter == 0 && final == 'c':
-		e.recordQuery("DA2")
+		o.recordQuery("DA2")
 	case prefix == '>' && inter == 0 && final == 'q':
-		e.recordQuery("XTVERSION")
+		o.recordQuery("XTVERSION")
+	}
+}
+
+// handleEsc resets the observed modes on RIS (ESC c), as the terminal does.
+func (o *observer) handleEsc(cmd ansi.Cmd) {
+	if cmd.Final() == 'c' && cmd.Intermediate() == 0 {
+		o.privateModes = map[int]bool{}
+		o.kittyStack = nil
+		o.modifyOtherKeys = 0
+		o.recordMode(modeEvent{name: "RIS"})
 	}
 }
 
 // handleOsc records OSC queries (a "?" argument) such as OSC 11, the
 // background color query.
-func (e *emulator) handleOsc(cmd int, data []byte) {
+func (o *observer) handleOsc(cmd int, data []byte) {
 	if strings.HasSuffix(string(data), ";?") {
-		e.recordQuery("OSC " + strconv.Itoa(cmd))
+		o.recordQuery("OSC " + strconv.Itoa(cmd))
 	}
 }
 
 // recordMode keeps every change, including an immediate repeat, so a program
 // that writes the same mode twice shows up in the golden.
-func (e *emulator) recordMode(ev modeEvent) {
-	e.modeEvents = append(e.modeEvents, ev)
+func (o *observer) recordMode(ev modeEvent) {
+	o.modeEvents = append(o.modeEvents, ev)
 }
 
-func (e *emulator) recordQuery(q string) {
-	e.queries = append(e.queries, q)
+func (o *observer) recordQuery(q string) {
+	o.queries = append(o.queries, q)
 }
 
-// styledString renders the screen like String but with inline style
-// markers: `{attrs}` opens a styled span, `{/}` returns to the default style,
-// and a change between two non-default styles emits a single new opening
-// marker. Every line closes its span before the newline. A literal `{` is
-// written as `{{`. Trailing default-styled blanks are trimmed and trailing
-// empty lines dropped, matching Snapshot.
-func (e *emulator) styledString() string {
-	lines := make([]string, len(e.grid))
-	for r, row := range e.grid {
+// styledString renders the snapshot like its text with inline style markers:
+// `{attrs}` opens a styled span, `{/}` returns to the default style, and a
+// change between two non-default styles emits a single new opening marker.
+// Every line closes its span before the newline. A literal `{` is written as
+// `{{`. Trailing default-styled blanks are trimmed and trailing empty lines
+// dropped, matching the snapshot text.
+func styledString(snap *termemu.Snapshot) string {
+	lines := make([]string, len(snap.Cells))
+	for r, row := range snap.Cells {
 		end := len(row)
-		for end > 0 && (row[end-1] == ' ' || row[end-1] == '\t') && e.styles[r][end-1] == (cellStyle{}) {
+		for end > 0 && (row[end-1].Width == 0 || strings.Trim(row[end-1].Content, " \t") == "") && styleOf(row[end-1].Style) == (cellStyle{}) {
 			end--
 		}
 		var b strings.Builder
 		cur := cellStyle{}
 		for c := range end {
-			st := e.styles[r][c]
+			cell := row[c]
+			if cell.Width == 0 {
+				// The continuation of a wide grapheme; its text is in the cell to its left.
+				continue
+			}
+			st := styleOf(cell.Style)
 			if st != cur {
 				if st == (cellStyle{}) {
 					b.WriteString("{/}")
@@ -364,11 +269,11 @@ func (e *emulator) styledString() string {
 				}
 				cur = st
 			}
-			if row[c] == '{' {
-				b.WriteString("{{")
-			} else {
-				b.WriteRune(row[c])
+			text := cell.Content
+			if text == "" {
+				text = " "
 			}
+			b.WriteString(strings.ReplaceAll(text, "{", "{{"))
 		}
 		if cur != (cellStyle{}) {
 			b.WriteString("{/}")
@@ -384,20 +289,20 @@ func (e *emulator) styledString() string {
 // modesString renders the mode-change log and the modes still active, i.e.
 // differing from a terminal's power-on state (cursor visible, everything else
 // off).
-func (e *emulator) modesString() string {
+func (o *observer) modesString() string {
 	var b strings.Builder
 	b.WriteString("-- changes --\n")
-	for _, ev := range e.modeEvents {
+	for _, ev := range o.modeEvents {
 		b.WriteString(ev.String() + "\n")
 	}
 	b.WriteString("-- active at end --\n")
-	keys := make([]int, 0, len(e.privateModes))
-	for k := range e.privateModes {
+	keys := make([]int, 0, len(o.privateModes))
+	for k := range o.privateModes {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		set := e.privateModes[k]
+		set := o.privateModes[k]
 		// The cursor (?25) and autowrap (?7) are on by default; every other mode
 		// is off.
 		defaultOn := k == 25 || k == 7
@@ -405,19 +310,19 @@ func (e *emulator) modesString() string {
 			fmt.Fprintf(&b, "?%d %s\n", k, setWord(set))
 		}
 	}
-	if len(e.kittyStack) > 0 {
-		fmt.Fprintf(&b, "kitty-keyboard stack %v\n", e.kittyStack)
+	if len(o.kittyStack) > 0 {
+		fmt.Fprintf(&b, "kitty-keyboard stack %v\n", o.kittyStack)
 	}
-	if e.modifyOtherKeys != 0 {
-		fmt.Fprintf(&b, "modifyOtherKeys %d\n", e.modifyOtherKeys)
+	if o.modifyOtherKeys != 0 {
+		fmt.Fprintf(&b, "modifyOtherKeys %d\n", o.modifyOtherKeys)
 	}
 	return b.String()
 }
 
 // queriesString renders the queries seen in the output stream, one per line.
-func (e *emulator) queriesString() string {
+func (o *observer) queriesString() string {
 	var b strings.Builder
-	for _, q := range e.queries {
+	for _, q := range o.queries {
 		b.WriteString(q + "\n")
 	}
 	return b.String()

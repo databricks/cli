@@ -30,9 +30,11 @@ type fakeEndpoints struct {
 	// rawWrites holds the body of every create and config update, as sent.
 	rawWrites []string
 	// gets counts the GETs of an existing endpoint. Those numbered in failOnGets
-	// answer 500, and from readyAfterGets on (when set) the endpoint is ready.
+	// answer 500, those in cutOffOnGets end mid-body, and from readyAfterGets on
+	// (when set) the endpoint is ready.
 	gets           int
 	failOnGets     map[int]bool
+	cutOffOnGets   map[int]bool
 	readyAfterGets int
 }
 
@@ -113,6 +115,13 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.failOnGets[f.gets] {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))
+				return
+			}
+			if f.cutOffOnGets[f.gets] {
+				// The server closes a connection whose handler wrote less than it
+				// declared, so the client's read of the body ends early.
+				w.Header().Set("Content-Length", "1000")
+				_, _ = w.Write([]byte(`{"name": "qwen-chat"`))
 				return
 			}
 			if f.readyAfterGets > 0 && f.gets >= f.readyAfterGets {
@@ -608,6 +617,17 @@ func TestServeOnEndpointWaitsThroughTransientFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"create"}, fake.writes)
 	assert.Equal(t, 6, fake.gets)
+}
+
+func TestServeOnEndpointWaitsThroughACutOffResponse(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.cutOffOnGets = map[int]bool{1: true}
+	srv := fake.start()
+
+	ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil)
+	require.NoError(t, err)
+	assert.True(t, ready)
+	assert.Equal(t, 2, fake.gets)
 }
 
 func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {

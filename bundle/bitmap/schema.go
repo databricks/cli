@@ -7,6 +7,11 @@
 //
 // The bits describe the configuration as the user wrote it, not the result of
 // Initialize, so defaults the CLI fills in are not counted (see Builder).
+//
+// A renamed field can keep its predecessor's bit, so that bitmaps already sent
+// count it under the new name: tag it `bitmap:"renamed_from=<old json name>"`
+// (see renamedFromOption). Its path then replaces the old one in place, at
+// every path the field has.
 package bitmap
 
 import (
@@ -15,10 +20,12 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
@@ -44,13 +51,14 @@ func DecompressSchema(compressed []byte) ([]string, error) {
 // CheckAppendOnly returns an error unless base, an earlier schema, is a prefix
 // of schema: every bit keeps its position, and new fields only go at the end.
 // Bitmaps already sent are decoded by position, so a moved entry would rename
-// their bits.
-func CheckAppendOnly(base, schema []string) error {
+// their bits. The one change allowed is a field declared in renames (new path to
+// old, as WalkSchema returns them) taking over its predecessor's bit.
+func CheckAppendOnly(base, schema []string, renames map[string]string) error {
 	for i, p := range base {
 		if i >= len(schema) {
 			return fmt.Errorf("schema has %d entries, fewer than the %d of the base schema; entries are never removed", len(schema), len(base))
 		}
-		if schema[i] != p {
+		if schema[i] != p && renames[schema[i]] != p {
 			return fmt.Errorf("bit %d is %q in the base schema but %q now; the schema is append-only: keep the base schema as is and append new fields after it", i, p, schema[i])
 		}
 	}
@@ -96,26 +104,41 @@ const listSuffix = "[*]"
 //
 // telemetryType is the internal telemetry struct type (bundle.Telemetry),
 // passed in so this package does not import the bundle package.
-func WalkSchema(telemetryType reflect.Type) ([]string, error) {
-	paths, err := walkTypePaths(reflect.TypeFor[config.Root](), "", isPruned)
+//
+// renames maps the path of each field tagged renamed_from (and its value
+// entries, for a bool) to its predecessor's path, for Merge and CheckAppendOnly.
+func WalkSchema(telemetryType reflect.Type) (paths []string, renames map[string]string, err error) {
+	paths, renames, err = walkTypePaths(reflect.TypeFor[config.Root](), "", isPruned)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tmPaths, err := telemetryPaths(telemetryType)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The walk visits some paths twice: a flattened embed at its parent's path,
 	// and a field together with an embedded field it shadows.
-	unique, _ := Merge(nil, append(paths, tmPaths...))
-	return unique, nil
+	unique, _ := Merge(nil, append(paths, tmPaths...), nil)
+	for newPath, oldPath := range renames {
+		if slices.Contains(unique, oldPath) {
+			return nil, nil, fmt.Errorf("%s is renamed from %s, but %s is still a field", newPath, oldPath, oldPath)
+		}
+	}
+	return unique, renames, nil
 }
 
+// renamedFromOption is the bitmap struct tag option naming a field's previous
+// JSON name: `bitmap:"renamed_from=thumbnail_content"`.
+const renamedFromOption = "renamed_from="
+
 // walkTypePaths walks a struct type and returns each field path, prefixed and
-// with pruned subtrees removed. prune may be nil.
-func walkTypePaths(t reflect.Type, prefix string, prune func(string) bool) ([]string, error) {
+// with pruned subtrees removed, and the renames its bitmap tags declare (see
+// WalkSchema). prune may be nil.
+func walkTypePaths(t reflect.Type, prefix string, prune func(string) bool) ([]string, map[string]string, error) {
 	var paths []string
-	err := structwalk.WalkType(t, func(path *structpath.PatternNode, typ reflect.Type, _ *reflect.StructField) bool {
+	renames := map[string]string{}
+	var walkErr error
+	err := structwalk.WalkType(t, func(path *structpath.PatternNode, typ reflect.Type, field *reflect.StructField) bool {
 		if path == nil {
 			return true
 		}
@@ -123,19 +146,38 @@ func walkTypePaths(t reflect.Type, prefix string, prune func(string) bool) ([]st
 		if prune != nil && prune(p) {
 			return false
 		}
-		paths = append(paths, prefix+p)
+		entries := []string{prefix + p}
 		if typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
 		if typ.Kind() == reflect.Bool || typ.Implements(boolValuesType) {
-			paths = append(paths, prefix+p+trueSuffix, prefix+p+falseSuffix)
+			entries = append(entries, prefix+p+trueSuffix, prefix+p+falseSuffix)
+		}
+		paths = append(paths, entries...)
+		if field == nil {
+			return true
+		}
+		if tag, ok := field.Tag.Lookup("bitmap"); ok {
+			oldName, ok := strings.CutPrefix(tag, renamedFromOption)
+			name := structtag.JSONTag(field.Tag.Get("json")).Name()
+			if !ok || oldName == "" || !strings.HasSuffix(p, name) {
+				walkErr = fmt.Errorf("%s: unsupported bitmap tag %q, want %s<old json name>", p, tag, renamedFromOption)
+				return false
+			}
+			oldPath := prefix + strings.TrimSuffix(p, name) + oldName
+			for _, e := range entries {
+				renames[e] = oldPath + strings.TrimPrefix(e, prefix+p)
+			}
 		}
 		return true
 	})
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = walkErr
 	}
-	return paths, nil
+	if err != nil {
+		return nil, nil, err
+	}
+	return paths, renames, nil
 }
 
 // isPruned reports whether a schema path should be excluded from the bitmap.
@@ -160,14 +202,25 @@ func isPruned(p string) bool {
 
 // Merge appends to old any paths in fresh that are not already present, keeping
 // old's order intact. Paths removed from config.Root remain in the merged schema
-// so that existing bit positions never shift. It returns the merged schema and
-// the list of newly added paths.
-func Merge(old, fresh []string) (merged, added []string) {
-	seen := make(map[string]struct{}, len(old))
+// so that existing bit positions never shift, except that a path in renames
+// (new path to old) takes over the bit of its predecessor. It returns the merged
+// schema and the list of newly added paths.
+func Merge(old, fresh []string, renames map[string]string) (merged, added []string) {
+	renamedTo := make(map[string]string, len(renames))
+	for newPath, oldPath := range renames {
+		renamedTo[oldPath] = newPath
+	}
+	merged = make([]string, 0, len(old)+len(fresh))
 	for _, p := range old {
+		if newPath, ok := renamedTo[p]; ok {
+			p = newPath
+		}
+		merged = append(merged, p)
+	}
+	seen := make(map[string]struct{}, len(merged))
+	for _, p := range merged {
 		seen[p] = struct{}{}
 	}
-	merged = append(merged, old...)
 	for _, p := range fresh {
 		if _, ok := seen[p]; ok {
 			continue
