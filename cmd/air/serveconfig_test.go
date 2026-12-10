@@ -79,7 +79,7 @@ func TestServeConfigGPU(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig)
 	require.NoError(t, err)
 	assert.Equal(t, "3", *cfg.ModelVersion)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 8}, entity.Serving)
 	assert.Nil(t, entity.Dedicated)
@@ -141,6 +141,12 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			text: minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
 			pkg:  otherPackage,
 			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}},
+		},
+		{
+			name: "a command that scales to zero",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 2}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 0, MaxConcurrency: 8, ScaleToZero: true}},
 		},
 	}
 	for _, tt := range tests {
@@ -215,6 +221,12 @@ func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: CPU}}\n",
 			pkg:     commandPackage,
 			wantErr: "compute.gpu.accelerator_type can't be CPU: version 3 of main.models.qwen is served by its command, whose environment is registered for a GPU",
+		},
+		{
+			name:    "a range of replicas for a command",
+			text:    gpuServeConfig,
+			pkg:     commandPackage,
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, or be 0: version 3 of main.models.qwen is served by its command, which Model Serving doesn't autoscale; got 1 and 2",
 		},
 	}
 	for _, tt := range tests {

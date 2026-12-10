@@ -278,7 +278,8 @@ func TestServeAGivenVersionDoesntListVersions(t *testing.T) {
 	srv, fake := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
-	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true"))
+	// A fixed number of replicas, as a version served by its command takes.
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true", "override", "compute.gpu.min_replicas=2"))
 	assert.Zero(t, fake.listings)
 	assert.Equal(t, "3", endpoints.endpoint.Config.ServedEntities[0].EntityVersion)
 	assert.Equal(t, 8, endpoints.endpoint.Config.ServedEntities[0].MaxProvisionedConcurrency)
