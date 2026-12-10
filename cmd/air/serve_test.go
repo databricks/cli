@@ -402,6 +402,10 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	got := serveJSON(t, &buf)
 	assert.Equal(t, "DRY_RUN_OK", got.Status)
 	assert.Equal(t, &servePlan{UCModel: "main.models.qwen", Endpoint: "qwen-chat", ModelVersion: "3"}, got.Plan)
+
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
+	assert.Nil(t, serveJSON(t, &buf).Plan.Compute)
 }
 
 func TestServeFlagValidation(t *testing.T) {
