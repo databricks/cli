@@ -161,6 +161,14 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: false,
 		},
 		{
+			path:     "acme-1.0.tar.g[z]",
+			expected: false,
+		},
+		{
+			path:     "./acme-1.0.tar.g[z]",
+			expected: true,
+		},
+		{
 			path:     "../local/*.whl",
 			expected: true,
 		},

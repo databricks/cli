@@ -94,8 +94,12 @@ var libraryFileExtensions = []string{
 	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
 }
 
-// Pip extras at the end of a requirement, such as "[jinja2]" in "ruamel.yaml[jinja2]".
-var pipExtrasSuffixRegex = regexp.MustCompile(`\[[^\]]*\]$`)
+// hasPipExtrasSuffix reports whether dep ends with pip extras, such as "[jinja2]" in
+// "ruamel.yaml[jinja2]". A bracket class at the end of a bare name reads as extras too.
+func hasPipExtrasSuffix(dep string) bool {
+	i := strings.LastIndex(dep, "[")
+	return i >= 0 && strings.HasSuffix(dep, "]") && !strings.Contains(dep[i+1:len(dep)-1], "]")
+}
 
 // looksLikePath reports whether a dependency names a local file: it contains a path
 // separator, is a glob with no version operator, or ends with an extension in
@@ -107,7 +111,7 @@ func looksLikePath(dep string) bool {
 		return true
 	}
 
-	isGlob := strings.ContainsAny(dep, "*?") || (strings.Contains(dep, "[") && !pipExtrasSuffixRegex.MatchString(dep))
+	isGlob := strings.ContainsAny(dep, "*?") || (strings.Contains(dep, "[") && !hasPipExtrasSuffix(dep))
 	if isGlob && !strings.ContainsAny(dep, "=<>~!:;") {
 		return true
 	}
