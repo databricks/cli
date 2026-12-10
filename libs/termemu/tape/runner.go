@@ -227,8 +227,6 @@ func (st *run) snapshot(ctx context.Context, o *snapshotOp) error {
 func (st *run) emit(f Frame) error {
 	f.Steps = st.steps
 	st.steps = nil
-	// The recording names the frame the capture showed, so a replay labels it.
-	st.r.Opts.Recorder.Mark(f.Name)
 	if err := st.r.Sink.Snapshot(f); err != nil {
 		return sinkErr{err}
 	}

@@ -140,7 +140,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	notes := &noteSink{}
 	sinks = append(sinks, notes)
 	if *svgOut {
-		sinks = append(sinks, tape.NewSVGSink(".", theme))
+		sinks = append(sinks, newSVGSink(".", theme))
 	}
 	replayDir := env.Get(context.Background(), replayDirEnv)
 	// The files the run writes. The normal path closes them through closeOutputs to
@@ -214,6 +214,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var rec *driver.Recorder
 	if replayDir != "" {
 		rec = driver.Record(ctx, sess)
+		sinks = append(sinks, markSink{rec})
 	}
 
 	r := &tape.Runner{
