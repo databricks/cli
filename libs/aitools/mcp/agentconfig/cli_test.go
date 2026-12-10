@@ -463,8 +463,10 @@ func TestRunWithTimeoutDoesNotLabelCallerDeadline(t *testing.T) {
 	argv := []string{os.Args[0], "-test.run=^TestSleepingCLI$"}
 
 	err := runWithTimeout(ctx, time.Minute, cliCommand{argv: argv})
-	assert.Error(t, err)
-	assert.NotErrorIs(t, err, context.DeadlineExceeded, "the caller's deadline is not the timeout of this run")
+	// The chain can hold context.DeadlineExceeded: on a slow runner the caller's deadline passes before the process
+	// starts, and exec returns ctx.Err(). What must not happen is labeling it as the timeout of this run.
+	_, ok := errors.AsType[*process.ProcessError](err)
+	assert.True(t, ok, "the caller's deadline is returned as the process error, got %v", err)
 }
 
 // TestSleepingCLI is the child process of the timeout tests. It blocks when run as that child, for just over the wait
