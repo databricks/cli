@@ -344,7 +344,7 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 	// Printed to stderr in every output mode: the wait lasts as long as the other
 	// update does, and the spinner shows only on a terminal.
 	behindUpdate := func(endpoint *servingEndpoint) {
-		cmdio.LogString(ctx, waitingNotice(name, entity, endpoint))
+		cmdio.LogString(ctx, waitingNotice(name, endpoint))
 	}
 	if !show {
 		return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, nil)
@@ -360,13 +360,15 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 }
 
 // waitingNotice says that the endpoint, as current reports it, has another update
-// in progress, which air serve waits out before it sends its own.
-func waitingNotice(name string, entity servedEntity, current *servingEndpoint) string {
+// in progress, which air serve waits out before it sends its own. That update can
+// be to the same version on other compute, so the notice doesn't name what air
+// serve sends.
+func waitingNotice(name string, current *servingEndpoint) string {
 	other := "has another update in progress"
 	if pending := pendingEntities(current); len(pending) > 0 {
 		other = "is being updated to serve " + describeEntities(pending)
 	}
-	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it serves version %s of %s. Nothing is changed until then.", stripControl(name), other, entity.EntityVersion, entity.EntityName)
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then.", stripControl(name), other)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,

@@ -364,15 +364,15 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 }
 
 func TestWaitingNotice(t *testing.T) {
-	updating := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
-	updating.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	endpoint := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	endpoint.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
 	assert.Equal(t,
-		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it serves version 3 of main.models.qwen. Nothing is changed until then.",
-		waitingNotice("qwen-chat", testEntity("3"), updating))
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then.",
+		waitingNotice("qwen-chat", endpoint))
 
 	// An update in progress that reports no pending config.
-	updating.PendingConfig = nil
-	assert.Contains(t, waitingNotice("qwen-chat", testEntity("3"), updating), "Endpoint qwen-chat has another update in progress. ")
+	endpoint.PendingConfig = nil
+	assert.Contains(t, waitingNotice("qwen-chat", endpoint), "Endpoint qwen-chat has another update in progress. ")
 }
 
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {
