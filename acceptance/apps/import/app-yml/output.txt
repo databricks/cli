@@ -39,7 +39,6 @@ resources:
   apps:
     app:
       name: myapp
-      description: ""
       source_code_path: .
 
 >>> cat out/app.yml

@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/spf13/cobra"
 )
 
 // generatorCommands maps the resource keys under "resources:" in databricks.yml
-// to their command constructors. NewGenerateCommands sorts its returned slice
+// to their specialized command constructors. NewGenerateCommands sorts its returned slice
 // by these keys, independent of registration order.
 var generatorCommands = map[string]func() *cobra.Command{}
 
@@ -23,11 +26,22 @@ func registerGenerator(resourceKey string, newCommand func() *cobra.Command) {
 }
 
 // NewGenerateCommands returns the "bundle generate" subcommands of all
-// registered generators, ordered by resource key.
+// declarative resources, ordered by resource key.
 func NewGenerateCommands() []*cobra.Command {
-	var cmds []*cobra.Command
-	for _, resourceKey := range slices.Sorted(maps.Keys(generatorCommands)) {
-		cmds = append(cmds, generatorCommands[resourceKey]())
+	descriptions := config.SupportedResources()
+	var commands []*cobra.Command
+	for _, resourceKey := range slices.Sorted(maps.Keys(dresources.SupportedResources)) {
+		if resourceKey == "job_runs" || resourceKey == "internal_immutable_snapshots" || strings.Contains(resourceKey, ".") {
+			continue
+		}
+		var command *cobra.Command
+		if newCommand, ok := generatorCommands[resourceKey]; ok {
+			command = newCommand()
+		} else {
+			command = newResourceCommand(resourceKey, descriptions[resourceKey])
+		}
+		command.Aliases = append(command.Aliases, resourceKey)
+		commands = append(commands, command)
 	}
-	return cmds
+	return commands
 }

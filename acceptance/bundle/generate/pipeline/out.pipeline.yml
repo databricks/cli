@@ -10,3 +10,11 @@ resources:
       libraries:
         - notebook:
             path: outnotebook.py
+      permissions:
+        - level: IS_OWNER
+          user_name: developer@example.test
+        - level: CAN_VIEW
+          group_name: users
+      development: true
+      edition: ADVANCED
+      storage: dbfs:/pipelines/source

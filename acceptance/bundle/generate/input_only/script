@@ -1,0 +1,39 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < inputs.json.tmpl > inputs.json
+mkdir generated
+envsubst < generated.yml.tmpl > generated/databricks.yml
+
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.destroy
+    $CLI schemas delete "main.generate_inputs_source_$UNIQUE_NAME" --force &> LOG.cleanup-schema || true
+}
+trap cleanup EXIT
+
+$CLI schemas create "generate_inputs_source_$UNIQUE_NAME" main &> LOG.create-source-schema
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sql/statements/ --json "{
+  \"warehouse_id\": \"$TEST_DEFAULT_WAREHOUSE_ID\",
+  \"statement\": \"CREATE TABLE main.generate_inputs_source_$UNIQUE_NAME.trips AS SELECT * FROM samples.nyctaxi.trips LIMIT 10\",
+  \"wait_timeout\": \"45s\"
+}" &> LOG.create-source-table
+python3 verify.py setup
+$CLI bundle deploy &> LOG.deploy
+table_id=$(read_id.py source_table)
+
+title "Reject incomplete or invalid inputs without writing configuration"
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" &> LOG.missing
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --input-only-fields "[" &> LOG.invalid-json
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --input-only-fields "[]" &> LOG.not-object
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --input-only-fields '{"synced_table_id":"different"}' &> LOG.readable
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --input-only-fields '{"branch":[]}' &> LOG.invalid-type
+musterr withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --input-only-fields '{"new_pipeline_spec":{"invented":true}}' &> LOG.unknown-field
+trace python3 verify.py errors
+
+title "Preserve actual authored inputs before binding"
+withdir generated $CLI bundle generate postgres-synced-table --existing-id "$table_id" --key generated_table --input-only-fields @../inputs.json &> LOG.generate
+trace python3 verify.py fidelity
+
+title "Bind and redeploy without drift"
+withdir generated $CLI bundle deployment bind postgres_synced_tables.generated_table "$table_id" --auto-approve &> LOG.bind
+withdir generated $CLI bundle deploy &> LOG.redeploy
+withdir generated $CLI bundle plan -o json > LOG.plan
+trace verify_no_drift.py LOG.plan

@@ -12,10 +12,15 @@ Ignore = [
 ]
 
 Env.DATABRICKS_BUNDLE_ENGINE = "direct"
+Env.INVARIANT_NOTEBOOK_PATH = "/Shared/notebook"
+# Preserve workspace paths passed to native Python by Git Bash.
+# https://www.msys2.org/docs/filesystem-paths/#environment-variables
+Env.MSYS2_ENV_CONV_EXCL = "INVARIANT_NOTEBOOK_PATH"
 
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",
+    "app_config.yml.tmpl",
     "catalog.yml.tmpl",
     "catalog_optional_fields.yml.tmpl",
     "cluster.yml.tmpl",
@@ -62,7 +67,9 @@ EnvMatrix.INPUT_CONFIG = [
     "postgres_endpoint.yml.tmpl",
     "postgres_project.yml.tmpl",
     "postgres_role.yml.tmpl",
+    "postgres_snapshot_schedule.yml.tmpl",
     "postgres_synced_table.yml.tmpl",
+    "quality_monitor.yml.tmpl",
     "registered_model.yml.tmpl",
     "schema.yml.tmpl",
     "schema_tf_compat.yml.tmpl",
@@ -98,6 +105,7 @@ EnvMatrixExclude.no_postgres_synced_table_on_cloud = ["CONFIG_Cloud=true", "INPU
 EnvMatrixExclude.no_postgres_role_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_role.yml.tmpl"]
 EnvMatrixExclude.no_postgres_database_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_database.yml.tmpl"]
 EnvMatrixExclude.no_postgres_data_api_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_data_api.yml.tmpl"]
+EnvMatrixExclude.no_postgres_snapshot_schedule_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl"]
 # Lakebase v1 (database instances/catalogs/synced tables) is not available on GCP,
 # so exclude these from all cloud runs (same as the postgres resources above).
 EnvMatrixExclude.no_database_instance_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=database_instance.yml.tmpl"]

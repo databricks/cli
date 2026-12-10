@@ -13,6 +13,42 @@ include:
   - out/resource/*.yml
 
 
+=== Explicit adoption preserves the existing alert folder
+
+>>> [CLI] bundle generate alert --existing-id [ALERT_ID] --key adoption --source-dir out/adoption/alert --config-dir out/adoption/resource --preserve-existing
+Alert configuration successfully saved to [TEST_TMP_DIR]/out/adoption/resource/adoption.alert.yml
+Serialized alert definition to [TEST_TMP_DIR]/out/adoption/alert/adoption.dbalert.json
+Warning: Generated configuration is not included in the bundle
+
+The file out/adoption/resource/adoption.alert.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - out/adoption/resource/*.yml
+
+
+=== Invalid forced generation preserves existing sidecar and configuration
+
+>>> musterr [CLI] bundle generate alert --existing-id [ALERT_ID] --key preserved --source-dir preserved --config-dir preserved --force --input-only-fields {"display_name":"replacement"}
+Error: --input-only-fields path "display_name" is not an input-only field of alerts
+
+>>> diff -r preserved LOG.preserved
+
+=== Conflicting YAML and sidecar folders identify the YAML location
+
+>>> musterr withdir conflict [CLI] bundle validate
+Error: parent_path for alert conflicting conflicts with parent_path in alert.dbalert.json; specify the same path or remove one setting
+  at resources.alerts.conflicting.parent_path
+  in databricks.yml:10:20
+
+Name: alert-folder-conflict
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/alert-folder-conflict/default
+
+Found 1 error
+
 >>> [CLI] alerts-v2 trash-alert [ALERT_ID] --purge
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

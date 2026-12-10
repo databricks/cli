@@ -1,0 +1,4 @@
+{
+  "config.env[0].value": "actual-authored-greeting",
+  "config.env[1].value_from": "authored-resource"
+}

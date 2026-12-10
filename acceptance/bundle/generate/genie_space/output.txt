@@ -13,4 +13,26 @@ include:
   - out/resource/*.yml
 
 
+=== Explicit adoption preserves the existing Genie space folder
+
+>>> [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key adoption --genie-space-dir out/adoption/genie_space --resource-dir out/adoption/resource --preserve-existing
+Writing genie space to out/adoption/genie_space/adoption.geniespace.json
+Writing configuration to out/adoption/resource/adoption.genie_space.yml
+Warning: Generated configuration is not included in the bundle
+
+The file out/adoption/resource/adoption.genie_space.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - out/adoption/resource/*.yml
+
+
+=== Invalid forced generation preserves existing sidecar and configuration
+
+>>> musterr [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key preserved --genie-space-dir preserved --resource-dir preserved --force --input-only-fields {"title":"replacement"}
+Error: --input-only-fields path "title" is not an input-only field of genie_spaces
+
+
+>>> diff -r preserved LOG.preserved
+
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

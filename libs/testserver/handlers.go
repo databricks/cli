@@ -1159,7 +1159,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+		return req.Workspace.ModelProviderServicesGet(req.Vars["name"])
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
@@ -1493,6 +1493,9 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Groups:
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.GroupsList(req)
+	})
 	server.Handle("POST", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
 		return req.Workspace.GroupsCreate(req)
 	})

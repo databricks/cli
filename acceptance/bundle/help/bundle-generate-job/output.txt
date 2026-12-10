@@ -28,12 +28,17 @@ After generation, you can deploy this job to other targets using:
 Usage:
   databricks bundle generate job [flags]
 
+Aliases:
+  job, jobs
+
 Flags:
   -d, --config-dir string                          Dir path where the output config will be stored (default "resources")
       --download-spark-python-files[=true|false]   download workspace files referenced by spark_python_task and rewrite them to a relative path
       --existing-job-id int                        Job ID of the job to generate config for
   -f, --force[=true|false]                         Force overwrite existing files in the output directory
   -h, --help[=true|false]                          help for job
+      --input-only-fields JSON                     JSON object mapping input-only field paths to actual values (inline or @file.json)
+      --preserve-existing[=true|false]             Preserve source-specific settings, folders, ownership, and app start state when adopting an existing resource
   -s, --source-dir string                          Dir path where the downloaded files will be stored (default "src")
 
 Global Flags:

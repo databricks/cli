@@ -6,6 +6,8 @@ Response.Body = '''
     "spec": {
         "name": "generate-pipeline",
         "development": true,
+        "edition": "ADVANCED",
+        "storage": "dbfs:/pipelines/source",
         "clusters": [
             {
                 "custom_tags": {

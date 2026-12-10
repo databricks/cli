@@ -1,0 +1,9 @@
+{
+  "name": "Input-only trigger condition",
+  "trigger": {
+    "table_update": {
+      "table_names": ["main.default.source"],
+      "condition": "ALL_UPDATED"
+    }
+  }
+}

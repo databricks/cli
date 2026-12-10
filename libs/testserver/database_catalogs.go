@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/databricks/cli/libs/utils"
+
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/database"
 )
@@ -89,6 +91,7 @@ func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {
 	// create_database_if_not_exists is a write-only field - the real API doesn't return it
 	result := catalog
 	result.CreateDatabaseIfNotExists = false
+	result.ForceSendFields = utils.FilterFields[database.DatabaseCatalog](result.ForceSendFields, "CreateDatabaseIfNotExists")
 
 	return Response{Body: result}
 }

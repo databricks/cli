@@ -48,6 +48,7 @@ EnvMatrixExclude.no_secret = ["INPUT_CONFIG=secret.yml.tmpl"]
 
 # postgres_data_apis resource is not supported on v0.293.0
 EnvMatrixExclude.no_postgres_data_api = ["INPUT_CONFIG=postgres_data_api.yml.tmpl"]
+EnvMatrixExclude.no_postgres_snapshot_schedule = ["INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl"]
 
 # $${...} escaping is not supported on v0.293.0: the seed deploy fails with
 # 'invalid dependency "${batch_id}", no such node ""' (issue #6480).

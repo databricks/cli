@@ -30,6 +30,8 @@ import (
 const genieSpaceWatchInterval = 1 * time.Second
 
 type genieSpace struct {
+	options generationOptions
+
 	// Lookup flag for one-time generate.
 	existingID string
 
@@ -115,16 +117,25 @@ func (g *genieSpace) saveSerializedGenieSpace(ctx context.Context, b *bundle.Bun
 }
 
 func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, genieSpace *dashboards.GenieSpace, key string) error {
-	// Save serialized genie space definition to the genie space directory.
 	genieSpaceBasename := key + ".geniespace.json"
 	genieSpacePath := filepath.Join(g.genieSpaceDir, genieSpaceBasename)
-	err := g.saveSerializedGenieSpace(ctx, b, genieSpace, genieSpacePath)
+
+	// Synthesize resource configuration.
+	v, err := generate.ConvertGenieSpaceToValue(genieSpace, path.Join(g.relativeGenieSpaceDir, genieSpaceBasename))
+	if err != nil {
+		return err
+	}
+	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "genie_spaces", genieSpace.SpaceId, genieSpace, v, g.options.preserveExisting)
+	if err != nil {
+		return err
+	}
+	v, err = g.options.complete(ctx, "genie_spaces", v)
 	if err != nil {
 		return err
 	}
 
-	// Synthesize resource configuration.
-	v, err := generate.ConvertGenieSpaceToValue(genieSpace, path.Join(g.relativeGenieSpaceDir, genieSpaceBasename))
+	// Save serialized genie space definition to the genie space directory.
+	err = g.saveSerializedGenieSpace(ctx, b, genieSpace, genieSpacePath)
 	if err != nil {
 		return err
 	}
@@ -144,7 +155,7 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 
 	// Save the configuration to the resource directory.
 	resourcePath := filepath.Join(g.resourceDir, key+".genie_space.yml")
-	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+	saver := yamlsaver.NewPrivateSaverWithStyle(map[string]yaml.Style{
 		"title": yaml.DoubleQuotedStyle,
 	})
 
@@ -323,6 +334,9 @@ func (g *genieSpace) runForExisting(ctx context.Context, b *bundle.Bundle) {
 }
 
 func (g *genieSpace) RunE(cmd *cobra.Command, args []string) error {
+	if err := g.options.load(cmd); err != nil {
+		return err
+	}
 	ctx := logdiag.InitContext(cmd.Context())
 	cmd.SetContext(ctx)
 
@@ -408,10 +422,13 @@ bundle files automatically, useful during active Genie space development.`,
 	}
 
 	g := &genieSpace{}
+	g.options.addFlags(cmd)
 
 	// Lookup flags.
 	cmd.Flags().StringVar(&g.existingID, "existing-id", "", `ID of the Genie space to generate configuration for`)
 	cmd.Flags().StringVar(&g.resource, "resource", "", `resource key of Genie space to watch for changes`)
+	cmd.MarkFlagsMutuallyExclusive("input-only-fields", "resource")
+	cmd.MarkFlagsMutuallyExclusive("preserve-existing", "resource")
 
 	// Output flags.
 	cmd.Flags().StringVarP(&g.resourceDir, "resource-dir", "d", "resources", `directory to write the configuration to`)

@@ -4,12 +4,48 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
+
+func modelProviderServiceResponse(service catalog.ModelProviderService) Response {
+	value, err := convert.FromTyped(service, dyn.NilValue)
+	if err != nil {
+		return Response{
+			Body:       fmt.Sprintf("internal error: %s", err),
+			StatusCode: http.StatusInternalServerError,
+		}
+	}
+
+	value, err = dyn.Walk(value, func(path dyn.Path, value dyn.Value) (dyn.Value, error) {
+		if len(path) == 0 || path[len(path)-1].Key() != "plaintext" {
+			return value, nil
+		}
+		parentType, err := structaccess.TypeAt(reflect.TypeFor[catalog.ModelProviderService](), dyn.ToStructPath(path[:len(path)-1]))
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		if parentType == reflect.TypeFor[catalog.ModelProviderServiceConfigProviderSecret]() {
+			// Plaintext is write-only; keep the enclosing object to indicate a configured secret.
+			return dyn.InvalidValue, dyn.ErrDrop
+		}
+		return value, nil
+	})
+	if err != nil {
+		return Response{
+			Body:       fmt.Sprintf("internal error: %s", err),
+			StatusCode: http.StatusInternalServerError,
+		}
+	}
+	return Response{Body: value.AsAny()}
+}
 
 // ModelProviderServicesCreate fakes POST
 // /api/2.1/unity-catalog/model-provider-services. See ModelServicesCreate for
@@ -48,9 +84,15 @@ func (s *FakeWorkspace) ModelProviderServicesCreate(req Request) Response {
 	ms.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
 
 	s.ModelProviderServices[key] = ms
-	return Response{
-		Body: ms,
+	return modelProviderServiceResponse(ms)
+}
+
+func (s *FakeWorkspace) ModelProviderServicesGet(name string) Response {
+	response := MapGet(s, s.ModelProviderServices, name)
+	if response.StatusCode != 0 {
+		return response
 	}
+	return modelProviderServiceResponse(response.Body.(catalog.ModelProviderService))
 }
 
 func (s *FakeWorkspace) ModelProviderServicesUpdate(req Request, name string) Response {
@@ -77,7 +119,5 @@ func (s *FakeWorkspace) ModelProviderServicesUpdate(req Request, name string) Re
 	existing.UpdatedBy = s.CurrentUser().UserName
 
 	s.ModelProviderServices[name] = existing
-	return Response{
-		Body: existing,
-	}
+	return modelProviderServiceResponse(existing)
 }

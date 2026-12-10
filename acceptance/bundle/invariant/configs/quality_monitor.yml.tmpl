@@ -1,0 +1,10 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  quality_monitors:
+    foo:
+      table_name: main.qm_inv_$UNIQUE_NAME.test_table
+      assets_dir: /Workspace/Users/$CURRENT_USER_NAME/monitor_assets_$UNIQUE_NAME
+      output_schema_name: main.qm_inv_$UNIQUE_NAME
+      snapshot: {}

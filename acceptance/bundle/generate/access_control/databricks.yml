@@ -1,0 +1,5 @@
+bundle:
+  name: generate-access-control
+
+include:
+  - resources/*.yml

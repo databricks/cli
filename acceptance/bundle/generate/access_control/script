@@ -1,0 +1,55 @@
+job_id=$($CLI jobs create --json @job.json | jq -r .job_id)
+warehouse_id=$($CLI warehouses create --json @warehouse.json | jq -r .id)
+add_repl "$job_id" JOB_ID
+add_repl "$warehouse_id" WAREHOUSE_ID
+$CLI secrets create-scope generate-acl-scope
+
+for resource in job sql-warehouse secret-scope; do
+    if [ "$resource" = job ]; then
+        resource_id=$job_id
+        acl_pattern="GET /api/2.0/permissions/jobs/*"
+        key=job
+    elif [ "$resource" = sql-warehouse ]; then
+        resource_id=$warehouse_id
+        acl_pattern="GET /api/2.0/permissions/sql/warehouses/*"
+        key=sql_warehouse
+    else
+        resource_id=generate-acl-scope
+        acl_pattern="GET /api/2.0/secrets/acls/list"
+        key=secret_scope
+    fi
+
+    for error_code in PERMISSION_DENIED INVALID_PARAMETER_VALUE RESOURCE_DOES_NOT_EXIST FEATURE_DISABLED INTERNAL_ERROR; do
+        times=1
+        case "$error_code" in
+            PERMISSION_DENIED) status=403 ;;
+            RESOURCE_DOES_NOT_EXIST) status=404 ;;
+            INTERNAL_ERROR) status=500; times=3 ;;
+            *) status=400 ;;
+        esac
+        title "Portable $resource generation omits an ACL on $error_code"
+        trace fault.py "$acl_pattern" "$status" 0 "$times" "$error_code"
+        trace $CLI bundle generate "$resource" --existing-id "$resource_id" --key "$key" --force
+
+        title "Explicit $resource adoption rejects an ACL read error on $error_code"
+        trace fault.py "$acl_pattern" "$status" 0 "$times" "$error_code"
+        trace musterr $CLI bundle generate "$resource" --existing-id "$resource_id" --key "strict_$key" --preserve-existing
+    done
+done
+
+title "Portable secret-scope generation omits ACLs when principal identification is denied"
+trace fault.py "GET /api/2.0/preview/scim/v2/Groups" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+
+title "Explicit secret-scope adoption requires principal identification"
+trace fault.py "GET /api/2.0/preview/scim/v2/Groups" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle generate secret-scope --existing-id generate-acl-scope --key strict_principal --preserve-existing
+
+title "Resource read denial remains fatal in both command paths"
+trace fault.py "GET /api/*/jobs/get" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle generate job --existing-id "$job_id" --key unreadable_job
+trace fault.py "GET /api/2.0/sql/warehouses/*" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle generate sql-warehouse --existing-id "$warehouse_id" --key unreadable_warehouse
+
+$CLI bundle validate -o json > LOG.config
+trace python3 verify.py

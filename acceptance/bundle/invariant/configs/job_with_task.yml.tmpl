@@ -8,7 +8,7 @@ resources:
       tasks:
         - task_key: only_task
           notebook_task:
-            notebook_path: /Shared/notebook
+            notebook_path: $INVARIANT_NOTEBOOK_PATH
           new_cluster:
             spark_version: $DEFAULT_SPARK_VERSION
             node_type_id: $NODE_TYPE_ID

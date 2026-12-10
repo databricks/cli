@@ -29,6 +29,7 @@ func NewGeneratePipelineCommand() *cobra.Command {
 	var pipelineId string
 	var force bool
 	var bind bool
+	var options generationOptions
 
 	cmd := &cobra.Command{
 		Use:   "pipeline",
@@ -60,14 +61,19 @@ like catalogs, schemas, and compute configurations per target.`,
 
 	cmd.Flags().StringVar(&pipelineId, "existing-pipeline-id", "", `ID of the pipeline to generate config for`)
 	cmd.MarkFlagRequired("existing-pipeline-id")
+	aliasIDFlag(cmd, "existing-pipeline-id")
 
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `Dir path where the output config will be stored`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src", `Dir path where the downloaded files will be stored`)
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `Force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated resource to the existing resource`)
 	cmd.Flags().MarkHidden("bind")
+	options.addFlags(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := options.load(cmd); err != nil {
+			return err
+		}
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -117,6 +123,14 @@ like catalogs, schemas, and compute configurations per target.`,
 		if err != nil {
 			return err
 		}
+		v, err = generate.PrepareResourceValue(ctx, w, "pipelines", pipelineId, pipeline, v, options.preserveExisting)
+		if err != nil {
+			return err
+		}
+		v, err = options.complete(ctx, "pipelines", v)
+		if err != nil {
+			return err
+		}
 
 		result := map[string]dyn.Value{
 			"resources": dyn.V(map[string]dyn.Value{
@@ -151,7 +165,7 @@ like catalogs, schemas, and compute configurations per target.`,
 			return fmt.Errorf("failed to rename file %s. DABs uses the resource type as a sub-extension for generated content, please rename it to %s, err: %w", oldFilename, filename, err)
 		}
 
-		saver := yamlsaver.NewSaverWithStyle(
+		saver := yamlsaver.NewPrivateSaverWithStyle(
 			// Including all CreatePipeline and nested fields which are map[string]string type
 			map[string]yaml.Style{
 				"spark_conf":    yaml.DoubleQuotedStyle,

@@ -14,6 +14,9 @@ func ConvertDashboardToValue(dashboard *dashboards.Dashboard, filePath string) (
 		"warehouse_id": dyn.NewValue(dashboard.WarehouseId, []diag.Location{{Line: 2}}),
 		"file_path":    dyn.NewValue(filePath, []diag.Location{{Line: 3}}),
 	}
+	if dashboard.ParentPath != "" {
+		dv["parent_path"] = dyn.V(dashboard.ParentPath)
+	}
 
 	return dyn.V(dv), nil
 }

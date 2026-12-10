@@ -6,3 +6,11 @@ genie_space_id=$($CLI genie create-space --json @genie_space.json | jq -r '.spac
 rm genie_space.json
 
 trace $CLI bundle generate genie-space --existing-id $genie_space_id --genie-space-dir out/genie_space --resource-dir out/resource
+
+title "Explicit adoption preserves the existing Genie space folder"
+trace $CLI bundle generate genie-space --existing-id "$genie_space_id" --key adoption --genie-space-dir out/adoption/genie_space --resource-dir out/adoption/resource --preserve-existing
+
+title "Invalid forced generation preserves existing sidecar and configuration"
+cp -R preserved LOG.preserved
+trace musterr $CLI bundle generate genie-space --existing-id "$genie_space_id" --key preserved --genie-space-dir preserved --resource-dir preserved --force --input-only-fields '{"title":"replacement"}'
+trace diff -r preserved LOG.preserved

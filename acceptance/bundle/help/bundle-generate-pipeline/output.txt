@@ -27,12 +27,17 @@ like catalogs, schemas, and compute configurations per target.
 Usage:
   databricks bundle generate pipeline [flags]
 
+Aliases:
+  pipeline, pipelines
+
 Flags:
-  -d, --config-dir string             Dir path where the output config will be stored (default "resources")
-      --existing-pipeline-id string   ID of the pipeline to generate config for
-  -f, --force[=true|false]            Force overwrite existing files in the output directory
-  -h, --help[=true|false]             help for pipeline
-  -s, --source-dir string             Dir path where the downloaded files will be stored (default "src")
+  -d, --config-dir string                Dir path where the output config will be stored (default "resources")
+      --existing-pipeline-id string      ID of the pipeline to generate config for
+  -f, --force[=true|false]               Force overwrite existing files in the output directory
+  -h, --help[=true|false]                help for pipeline
+      --input-only-fields JSON           JSON object mapping input-only field paths to actual values (inline or @file.json)
+      --preserve-existing[=true|false]   Preserve source-specific settings, folders, ownership, and app start state when adopting an existing resource
+  -s, --source-dir string                Dir path where the downloaded files will be stored (default "src")
 
 Global Flags:
       --debug[=true|false]   enable debug logging

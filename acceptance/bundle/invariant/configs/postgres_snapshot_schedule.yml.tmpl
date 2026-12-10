@@ -8,14 +8,15 @@ resources:
       display_name: Test Postgres Project
 
   postgres_branches:
-    foo:
+    branch:
       parent: ${resources.postgres_projects.project.name}
-      branch_id: test-branch-$UNIQUE_NAME
+      branch_id: production
+      replace_existing: true
       no_expiry: true
 
   postgres_snapshot_schedules:
     foo:
-      branch: ${resources.postgres_branches.foo.name}
+      branch: ${resources.postgres_branches.branch.name}
       schedule:
         - daily_schedule:
             hour: 3

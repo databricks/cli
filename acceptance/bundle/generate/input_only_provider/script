@@ -1,0 +1,15 @@
+$CLI bundle deploy &> LOG.deploy
+provider_id=$(read_id.py source)
+
+title "Reject a redacted credential placeholder without writing configuration"
+trace musterr withdir generated $CLI bundle generate model-provider-service --existing-id "$provider_id"
+trace withdir generated find.py --expect 0 '^resources/'
+
+title "Reject readable provider configuration overrides"
+trace musterr withdir generated $CLI bundle generate model-provider-service --existing-id "$provider_id" --input-only-fields '{"config.provider_type":"EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM"}'
+trace withdir generated find.py --expect 0 '^resources/'
+
+title "Complete the placeholder with the actual authored credential"
+trace withdir generated $CLI bundle generate model-provider-service --existing-id "$provider_id" --key generated_provider --input-only-fields @../inputs.json
+withdir generated $CLI bundle validate -o json > LOG.config
+trace python3 verify.py

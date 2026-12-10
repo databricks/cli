@@ -1,6 +1,9 @@
 package yamlsaver
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
@@ -9,6 +12,47 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
+
+func TestPrivateSaver(t *testing.T) {
+	cases := []struct {
+		name     string
+		saver    *saver
+		expected string
+	}{
+		{
+			name:     "plain",
+			saver:    NewPrivateSaver(),
+			expected: "value: replacement\n",
+		},
+		{
+			name:     "styled",
+			saver:    NewPrivateSaverWithStyle(map[string]yaml.Style{"value": yaml.DoubleQuotedStyle}),
+			expected: "value: \"replacement\"\n",
+		},
+	}
+	for _, item := range cases {
+		t.Run(item.name, func(test *testing.T) {
+			filename := filepath.Join(test.TempDir(), "resources", "secret.yml")
+			require.NoError(test, item.saver.SaveAsYAML(map[string]dyn.Value{"value": dyn.V("private")}, filename, false))
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(filename)
+				require.NoError(test, err)
+				assert.Equal(test, os.FileMode(0o600), info.Mode().Perm())
+			}
+			require.ErrorContains(test, item.saver.SaveAsYAML("replacement", filename, false), "already exists")
+			require.NoError(test, os.Chmod(filename, 0o644))
+			require.NoError(test, item.saver.SaveAsYAML(map[string]dyn.Value{"value": dyn.V("replacement")}, filename, true))
+			contents, err := os.ReadFile(filename)
+			require.NoError(test, err)
+			assert.Equal(test, item.expected, string(contents))
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(filename)
+				require.NoError(test, err)
+				assert.Equal(test, os.FileMode(0o600), info.Mode().Perm())
+			}
+		})
+	}
+}
 
 func TestMarshalNilValue(t *testing.T) {
 	s := NewSaver()

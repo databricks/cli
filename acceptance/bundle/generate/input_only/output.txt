@@ -1,0 +1,14 @@
+
+=== Reject incomplete or invalid inputs without writing configuration
+
+>>> python3 verify.py errors
+Invalid or missing inputs leave no generated resource files.
+
+=== Preserve actual authored inputs before binding
+
+>>> python3 verify.py fidelity
+Every supplied value matches the source before binding.
+
+=== Bind and redeploy without drift
+
+>>> verify_no_drift.py LOG.plan

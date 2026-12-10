@@ -1,0 +1,1 @@
+* Expand `bundle generate` to all declarative resource types, including their access controls and source files, with `--preserve-existing` for exact adoption and `--input-only-fields` for actual write-only values; keep portable generation usable when optional ACLs or app env values cannot be read. ([#8571](https://github.com/databricks/cli/pull/8571))

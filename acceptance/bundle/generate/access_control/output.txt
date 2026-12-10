@@ -1,0 +1,351 @@
+
+=== Portable job generation omits an ACL on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job --force
+Warning: Omitting jobs.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption rejects an ACL read error on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Portable job generation omits an ACL on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job --force
+Warning: Omitting jobs.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption rejects an ACL read error on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+=== Portable job generation omits an ACL on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job --force
+Warning: Omitting jobs.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption rejects an ACL read error on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+=== Portable job generation omits an ACL on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 400 0 1 FEATURE_DISABLED
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job --force
+Warning: Omitting jobs.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption rejects an ACL read error on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 400 0 1 FEATURE_DISABLED
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+=== Portable job generation omits an ACL on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 500 0 3 INTERNAL_ERROR
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key job --force
+Warning: Omitting jobs.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Job configuration successfully saved to resources/job.job.yml
+
+=== Explicit job adoption rejects an ACL read error on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 500 0 3 INTERNAL_ERROR
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key strict_job --preserve-existing
+Error: reading jobs.permissions: Fault injected by test.
+
+=== Portable sql-warehouse generation omits an ACL on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse --force
+Warning: Omitting sql_warehouses.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption rejects an ACL read error on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Portable sql-warehouse generation omits an ACL on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse --force
+Warning: Omitting sql_warehouses.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption rejects an ACL read error on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+=== Portable sql-warehouse generation omits an ACL on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse --force
+Warning: Omitting sql_warehouses.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption rejects an ACL read error on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+=== Portable sql-warehouse generation omits an ACL on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 400 0 1 FEATURE_DISABLED
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse --force
+Warning: Omitting sql_warehouses.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption rejects an ACL read error on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 400 0 1 FEATURE_DISABLED
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+=== Portable sql-warehouse generation omits an ACL on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 500 0 3 INTERNAL_ERROR
+
+>>> [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key sql_warehouse --force
+Warning: Omitting sql_warehouses.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+SQL Warehouse configuration successfully saved to resources/sql_warehouse.sql_warehouse.yml
+
+=== Explicit sql-warehouse adoption rejects an ACL read error on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/permissions/sql/warehouses/* 500 0 3 INTERNAL_ERROR
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key strict_sql_warehouse --preserve-existing
+Error: reading sql_warehouses.permissions: Fault injected by test.
+
+=== Portable secret-scope generation omits an ACL on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/secrets/acls/list 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption rejects an ACL read error on PERMISSION_DENIED
+
+>>> fault.py GET /api/2.0/secrets/acls/list 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_secret_scope --preserve-existing
+Error: reading secret_scopes.permissions: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Portable secret-scope generation omits an ACL on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/secrets/acls/list 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption rejects an ACL read error on INVALID_PARAMETER_VALUE
+
+>>> fault.py GET /api/2.0/secrets/acls/list 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_secret_scope --preserve-existing
+Error: reading secret_scopes.permissions: Fault injected by test.
+
+=== Portable secret-scope generation omits an ACL on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/secrets/acls/list 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption rejects an ACL read error on RESOURCE_DOES_NOT_EXIST
+
+>>> fault.py GET /api/2.0/secrets/acls/list 404 0 1 RESOURCE_DOES_NOT_EXIST
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_secret_scope --preserve-existing
+Error: reading secret_scopes.permissions: Fault injected by test.
+
+=== Portable secret-scope generation omits an ACL on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/secrets/acls/list 400 0 1 FEATURE_DISABLED
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption rejects an ACL read error on FEATURE_DISABLED
+
+>>> fault.py GET /api/2.0/secrets/acls/list 400 0 1 FEATURE_DISABLED
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_secret_scope --preserve-existing
+Error: reading secret_scopes.permissions: Fault injected by test.
+
+=== Portable secret-scope generation omits an ACL on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/secrets/acls/list 500 0 3 INTERNAL_ERROR
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption rejects an ACL read error on INTERNAL_ERROR
+
+>>> fault.py GET /api/2.0/secrets/acls/list 500 0 3 INTERNAL_ERROR
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_secret_scope --preserve-existing
+Error: reading secret_scopes.permissions: Fault injected by test.
+
+=== Portable secret-scope generation omits ACLs when principal identification is denied
+
+>>> fault.py GET /api/2.0/preview/scim/v2/Groups 403 0 1 PERMISSION_DENIED
+
+>>> [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key secret_scope --force
+Warning: Omitting secret_scopes.permissions because its access controls could not be read: identifying secret scope principal "[USERNAME]": Fault injected by test.
+
+Resolve the read error and regenerate, or use --preserve-existing to require a complete export.
+
+Secret Scope configuration successfully saved to resources/secret_scope.secret_scope.yml
+
+=== Explicit secret-scope adoption requires principal identification
+
+>>> fault.py GET /api/2.0/preview/scim/v2/Groups 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate secret-scope --existing-id generate-acl-scope --key strict_principal --preserve-existing
+Error: reading secret_scopes.permissions: identifying secret scope principal "[USERNAME]": Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Resource read denial remains fatal in both command paths
+
+>>> fault.py GET /api/*/jobs/get 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --key unreadable_job
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> fault.py GET /api/2.0/sql/warehouses/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle generate sql-warehouse --existing-id [WAREHOUSE_ID] --key unreadable_warehouse
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> python3 verify.py
+Portable ACL and principal read failures warn; strict adoption and resource failures leave no output.

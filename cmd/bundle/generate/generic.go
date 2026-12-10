@@ -1,0 +1,139 @@
+package generate
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/generate"
+	"github.com/databricks/cli/cmd/bundle/deployment"
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/atomicfile"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+func aliasIDFlag(command *cobra.Command, name string) {
+	command.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, flag string) pflag.NormalizedName {
+		if flag == "existing-id" {
+			return pflag.NormalizedName(name)
+		}
+		return pflag.NormalizedName(flag)
+	})
+}
+
+func newResourceCommand(group string, description resources.ResourceDescription) *cobra.Command {
+	var existingID string
+	var configDir string
+	var force bool
+	var bind bool
+	var options generationOptions
+
+	name := strings.ReplaceAll(description.SingularName, "_", "-")
+	title := description.SingularTitle
+	article := "a"
+	if strings.ContainsAny(title[:1], "AEIOUaeiou") || strings.HasPrefix(title, "MCP ") {
+		article = "an"
+	}
+	command := &cobra.Command{
+		Use:   name,
+		Short: "Generate bundle configuration for " + article + " " + title,
+		Long: fmt.Sprintf(`Generate bundle configuration for an existing %s.
+
+Read the resource from the workspace and write its bundle configuration to
+<config-dir>/<key>.%s.yml. Use the same identifier as
+"databricks bundle deployment bind" for --existing-id.
+
+Some APIs do not return write-only configuration. Supply actual values for these
+fields with --input-only-fields '{"field.path": value}' or @file.json. Only
+fields classified as input-only are accepted; readable fields cannot be replaced.
+
+Example:
+  databricks bundle generate %s --existing-id ID --key my_%s`, title, description.SingularName, name, description.SingularName),
+		Args: root.ExactArgs(0),
+	}
+	command.Flags().StringVar(&existingID, "existing-id", "", "ID of the "+title+" to generate configuration for")
+	command.MarkFlagRequired("existing-id")
+	command.Flags().StringVarP(&configDir, "config-dir", "d", "resources", "Directory path where the output bundle config will be stored")
+	command.Flags().BoolVarP(&force, "force", "f", false, "Force overwrite existing files in the output directory")
+	command.Flags().BoolVarP(&bind, "bind", "b", false, "automatically bind the generated resource to the existing resource")
+	command.Flags().MarkHidden("bind")
+	options.addFlags(command)
+
+	command.RunE = func(command *cobra.Command, _ []string) error {
+		if existingID == "" {
+			return errors.New("--existing-id must not be empty")
+		}
+		if err := options.load(command); err != nil {
+			return err
+		}
+		ctx := logdiag.InitContext(command.Context())
+		command.SetContext(ctx)
+		bundle := root.MustConfigureBundle(command)
+		if bundle == nil || logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
+		}
+
+		value, resourceName, err := generate.ReadResource(ctx, bundle.WorkspaceClient(ctx), group, existingID, options.preserveExisting)
+		if err != nil {
+			return err
+		}
+		key := command.Flag("key").Value.String()
+		if key == "" {
+			key, err = resourceKeyFromName(resourceName)
+			if err != nil {
+				return err
+			}
+		}
+		if strings.ContainsAny(key, `./\[]`) {
+			return fmt.Errorf("--key %q must not contain path separators, dots, or brackets", key)
+		}
+		value, err = options.complete(ctx, group, value)
+		if err != nil {
+			return err
+		}
+		var secretFile *secretValueFile
+		variables := dyn.InvalidValue
+		if group == "secrets" {
+			value, variables, secretFile, err = prepareSecretValue(bundle.BundleRootPath, bundle.Config.Bundle.Target, key, value, bundle.Config.Value().Get("variables"), force)
+			if err != nil {
+				return err
+			}
+		}
+
+		filename := filepath.Join(configDir, key+"."+description.SingularName+".yml")
+		result := dyn.NewMapping()
+		result.SetLoc("resources", nil, dyn.V(map[string]dyn.Value{
+			group: dyn.V(map[string]dyn.Value{key: value}),
+		}))
+		if variables.IsValid() {
+			result.SetLoc("variables", nil, variables)
+		}
+		err = yamlsaver.NewPrivateSaver().SaveAsYAML(result, filename, force)
+		if err != nil {
+			return err
+		}
+		if secretFile != nil {
+			if _, err := bundle.LocalStateDir(ctx); err != nil {
+				return err
+			}
+			if err := atomicfile.Write(secretFile.path, secretFile.data, 0o600, atomicfile.MkDir(0o700)); err != nil {
+				return err
+			}
+			cmdio.LogString(ctx, "Secret value saved to local variable overrides "+filepath.ToSlash(secretFile.path)+"; do not commit this file")
+		}
+		cmdio.LogString(ctx, description.SingularTitle+" configuration successfully saved to "+filepath.ToSlash(filename))
+		warnIfNotIncluded(ctx, bundle, filename)
+		if bind {
+			return deployment.BindResource(command, group+"."+key, existingID, true, false, true)
+		}
+		return nil
+	}
+	return command
+}

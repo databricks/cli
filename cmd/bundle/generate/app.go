@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
@@ -12,7 +13,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +26,7 @@ func NewGenerateAppCommand() *cobra.Command {
 	var appName string
 	var force bool
 	var bind bool
+	var options generationOptions
 
 	cmd := &cobra.Command{
 		Use:   "app",
@@ -58,14 +59,19 @@ per target environment.`,
 
 	cmd.Flags().StringVar(&appName, "existing-app-name", "", `App name to generate config for`)
 	cmd.MarkFlagRequired("existing-app-name")
+	aliasIDFlag(cmd, "existing-app-name")
 
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `Directory path where the output bundle config will be stored`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src/app", `Directory path where the app files will be stored`)
 	cmd.Flags().BoolVarP(&force, "force", "f", false, `Force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated app config to the existing app`)
 	cmd.Flags().MarkHidden("bind")
+	options.addFlags(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := options.load(cmd); err != nil {
+			return err
+		}
 		ctx := logdiag.InitContext(cmd.Context())
 		cmd.SetContext(ctx)
 
@@ -76,7 +82,7 @@ per target environment.`,
 
 		w := b.WorkspaceClient(ctx)
 		cmdio.LogString(ctx, fmt.Sprintf("Loading app '%s' configuration", appName))
-		app, err := w.Apps.Get(ctx, apps.GetAppRequest{Name: appName})
+		app, err := new(dresources.ResourceApp).New(w).DoRead(ctx, appName)
 		if err != nil {
 			return err
 		}
@@ -113,6 +119,14 @@ per target environment.`,
 		if err != nil {
 			return err
 		}
+		v, err = generate.AddResourceAccessControl(ctx, w, "apps", appName, app, v, options.preserveExisting)
+		if err != nil {
+			return err
+		}
+		v, err = options.complete(ctx, "apps", v)
+		if err != nil {
+			return err
+		}
 
 		result := map[string]dyn.Value{
 			"resources": dyn.V(map[string]dyn.Value{
@@ -139,13 +153,13 @@ per target environment.`,
 
 		filename := filepath.Join(configDir, appKey+".app.yml")
 
-		saver := yamlsaver.NewSaver()
+		saver := yamlsaver.NewPrivateSaver()
 		err = saver.SaveAsYAML(result, filename, force)
 		if err != nil {
 			return err
 		}
 
-		cmdio.LogString(ctx, "App configuration successfully saved to "+filename)
+		cmdio.LogString(ctx, "App configuration successfully saved to "+filepath.ToSlash(filename))
 
 		warnIfNotIncluded(ctx, b, filename)
 

@@ -14,3 +14,14 @@ cleanup_alert() {
 trap cleanup_alert EXIT
 
 trace $CLI bundle generate alert --existing-id $alert_id --source-dir out/alert --config-dir out/resource
+
+title "Explicit adoption preserves the existing alert folder"
+trace $CLI bundle generate alert --existing-id "$alert_id" --key adoption --source-dir out/adoption/alert --config-dir out/adoption/resource --preserve-existing
+
+title "Invalid forced generation preserves existing sidecar and configuration"
+cp -R preserved LOG.preserved
+trace musterr $CLI bundle generate alert --existing-id "$alert_id" --key preserved --source-dir preserved --config-dir preserved --force --input-only-fields '{"display_name":"replacement"}'
+trace diff -r preserved LOG.preserved
+
+title "Conflicting YAML and sidecar folders identify the YAML location"
+trace musterr withdir conflict $CLI bundle validate

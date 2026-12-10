@@ -8,3 +8,58 @@ so it will not be deployed. Add a matching entry to the 'include' section, for e
 include:
   - *.yml
 
+
+=== Portable generation omits source storage, mode, edition, and creator ownership
+
+>>> cat out.pipeline.yml
+resources:
+  pipelines:
+    out:
+      name: generate-pipeline
+      clusters:
+        - custom_tags:
+            "Tag1": "24X7-1234"
+        - spark_conf:
+            "spark.databricks.delta.preview.enabled": "true"
+      libraries:
+        - notebook:
+            path: outnotebook.py
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+=== Explicit adoption preserves source-specific settings and ownership
+
+>>> [CLI] bundle generate pipeline --existing-pipeline-id 1234 --config-dir . --key out --force --source-dir . --preserve-existing
+File successfully saved to outnotebook.py
+Pipeline configuration successfully saved to out.pipeline.yml
+Warning: Generated configuration is not included in the bundle
+
+The file out.pipeline.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - *.yml
+
+
+>>> cat out.pipeline.yml
+resources:
+  pipelines:
+    out:
+      name: generate-pipeline
+      clusters:
+        - custom_tags:
+            "Tag1": "24X7-1234"
+        - spark_conf:
+            "spark.databricks.delta.preview.enabled": "true"
+      libraries:
+        - notebook:
+            path: outnotebook.py
+      permissions:
+        - level: IS_OWNER
+          user_name: developer@example.test
+        - level: CAN_VIEW
+          group_name: users
+      development: true
+      edition: ADVANCED
+      storage: dbfs:/pipelines/source

@@ -14,6 +14,9 @@ func ConvertAlertToValue(alert *sql.AlertV2, filePath string) (dyn.Value, error)
 		"warehouse_id": dyn.NewValue(alert.WarehouseId, []diag.Location{{Line: 2}}),
 		"file_path":    dyn.NewValue(filePath, []diag.Location{{Line: 3}}),
 	}
+	if alert.ParentPath != "" {
+		dv["parent_path"] = dyn.V(alert.ParentPath)
+	}
 
 	return dyn.V(dv), nil
 }

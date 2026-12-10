@@ -1,4 +1,8 @@
 RecordRequests = true
+Env.INVARIANT_NOTEBOOK_PATH = "/Shared/notebook"
+# Preserve workspace paths passed to native Python by Git Bash.
+# https://www.msys2.org/docs/filesystem-paths/#environment-variables
+Env.MSYS2_ENV_CONV_EXCL = "INVARIANT_NOTEBOOK_PATH"
 
 # Also deploy from the saved plan, so the unescaped payload is asserted whether it
 # is built in-process or read back from a plan file.

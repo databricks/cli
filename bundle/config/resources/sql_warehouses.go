@@ -51,7 +51,7 @@ func (*SqlWarehouse) ResourceDescription() ResourceDescription {
 	return ResourceDescription{
 		SingularName:  "sql_warehouse",
 		PluralName:    "sql_warehouses",
-		SingularTitle: "Sql Warehouse",
+		SingularTitle: "SQL Warehouse",
 		PluralTitle:   "SQL Warehouses",
 	}
 }

@@ -32,8 +32,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
                - main.default.second
              condition: ALL_UPDATED
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Add a trigger in the UI
 

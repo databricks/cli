@@ -1,0 +1,113 @@
+
+=== Every specialized generator validates inputs before reading the resource
+
+>>> musterr [CLI] bundle generate job --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate job --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate pipeline --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate pipeline --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate app --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate app --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate alert --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate alert --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate dashboard --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate dashboard --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+>>> musterr [CLI] bundle generate genie-space --existing-id 1 --input-only-fields []
+Error: --input-only-fields must be a JSON object mapping resource field paths to values
+
+>>> musterr [CLI] bundle generate genie-space --existing-id 1 --input-only-fields [
+Error: error decoding JSON at (inline):1:2: unexpected end of JSON input
+
+=== Reject ignored input-only fields for existing resource updates
+
+>>> musterr [CLI] bundle generate dashboard --resource existing --input-only-fields {}
+Error: if any flags in the group [input-only-fields resource] are set none of the others can be; [input-only-fields resource] were all set
+
+>>> musterr [CLI] bundle generate genie-space --resource existing --input-only-fields {}
+Error: if any flags in the group [input-only-fields resource] are set none of the others can be; [input-only-fields resource] were all set
+
+>>> musterr [CLI] bundle generate dashboard --resource existing --preserve-existing
+Error: if any flags in the group [preserve-existing resource] are set none of the others can be; [preserve-existing resource] were all set
+
+>>> musterr [CLI] bundle generate genie-space --resource existing --preserve-existing
+Error: if any flags in the group [preserve-existing resource] are set none of the others can be; [preserve-existing resource] were all set
+
+=== Explicit adoption and completion require actual deployment env values before writing output
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --preserve-existing
+Loading app 'completion-app' configuration
+Error: the apps read API did not return required generation inputs: config.env[0].value or config.env[0].value_from, config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields {"config.env[0].name":"replacement"}
+Loading app 'completion-app' configuration
+Error: --input-only-fields path "config.env[0].name" is not an input-only field of apps
+
+>>> musterr [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @partial-app-inputs.json
+Loading app 'completion-app' configuration
+Error: the apps read API did not return required generation inputs: config.env[1].value or config.env[1].value_from; supply their actual values with --input-only-fields '{"field.path": value}' (or @file.json)
+
+>>> find.py --expect 0 ^(resources|src)/
+
+=== Reject readable field overrides without writing configuration
+
+>>> musterr [CLI] bundle generate job --existing-id [JOB_ID] --input-only-fields {"name":"different"}
+Error: --input-only-fields path "name" is not an input-only field of jobs
+
+>>> find.py --expect 0 ^(resources|src)/
+
+=== Complete the actual authored job trigger condition
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key generated_job --input-only-fields @inputs.json
+Job configuration successfully saved to resources/generated_job.job.yml
+
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json
+Loading app 'completion-app' configuration
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py portable
+Generated job preserves the actual authored trigger, including its input-only condition.
+Generated app preserves actual env inputs, Git source, and the requested start-state policy in private YAML.
+
+=== Explicit adoption preserves the existing app start state
+
+>>> [CLI] bundle generate job --existing-id [JOB_ID] --key generated_job --input-only-fields @inputs.json --force
+Job configuration successfully saved to resources/generated_job.job.yml
+
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --input-only-fields @app-inputs.json --preserve-existing --force
+Loading app 'completion-app' configuration
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py preserve
+Generated job preserves the actual authored trigger, including its input-only condition.
+Generated app preserves actual env inputs, Git source, and the requested start-state policy in private YAML.
+
+=== Portable app generation omits incomplete inline config and server defaults
+
+>>> [CLI] bundle generate app --existing-id completion-app --key generated_app --force
+Loading app 'completion-app' configuration
+Warning: Omitting incomplete inline app config because the Apps read API does not return config.env values. Keep those settings in app.yml or supply their actual values with --input-only-fields. Use --preserve-existing to require a complete export.
+
+App configuration successfully saved to resources/generated_app.app.yml
+
+>>> python3 verify.py incomplete
+Generated job preserves the actual authored trigger, including its input-only condition.
+Portable app generation leaves incomplete config in the source and omits server defaults.

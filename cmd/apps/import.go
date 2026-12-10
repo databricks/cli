@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/resources"
@@ -434,9 +435,13 @@ func generateAppBundle(ctx context.Context, w *databricks.WorkspaceClient, app *
 	}
 
 	// Convert app to value
-	v, err := generate.ConvertAppToValue(app, sourceDir)
+	v, err := generate.ConvertAppToValue(&dresources.AppRemote{App: *app}, sourceDir)
 	if err != nil {
 		return "", fmt.Errorf("failed to convert app to value: %w", err)
+	}
+	v, err = generate.PortableResourceValue("apps", v)
+	if err != nil {
+		return "", fmt.Errorf("failed to make app configuration portable: %w", err)
 	}
 
 	// Check for app.yml or app.yaml and inline its contents
