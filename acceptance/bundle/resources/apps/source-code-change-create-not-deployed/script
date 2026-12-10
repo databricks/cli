@@ -21,13 +21,13 @@ title "The app is in the state, without the digest of the source that was not de
 trace print_digest
 
 title "The next deploy with the same files deploys the app and records the digest"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_app_requests
 trace print_digest
 
 title "Nothing changed since: no new app deployment"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 
 title "A deploy that does not wait for the new app creates no app deployment and records no digest"
 trace $CLI bundle destroy --auto-approve
@@ -38,6 +38,6 @@ trace print_app_requests
 trace print_digest
 
 title "The next deploy with the same files deploys the app"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_app_requests

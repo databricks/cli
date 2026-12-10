@@ -16,8 +16,9 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml db_max_rows: 100 db_max_rows: 500
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update postgres_data_apis.my_data_api
+  db_max_rows: 100 → 500
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
@@ -46,8 +47,9 @@ Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
 
 === Remove a spec field: update_mask=spec keeps a field the request omits, so it keeps its last value
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update postgres_data_apis.my_data_api
+  server_cors_allowed_origins: ["https://app.example.com"] (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
@@ -74,7 +76,7 @@ Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
 
 === Plan after update shows no changes
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

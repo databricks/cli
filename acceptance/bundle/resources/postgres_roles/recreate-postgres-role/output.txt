@@ -26,7 +26,7 @@ resources:
       role_id: test-role-[UNIQUE_NAME]
       postgres_role: app_role_v1
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 create postgres_branches.main
 create postgres_projects.my_project
 create postgres_roles.my_role
@@ -109,8 +109,9 @@ resources:
       role_id: test-role-[UNIQUE_NAME]
       postgres_role: app_role_v2
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 recreate postgres_roles.my_role
+  postgres_role: "app_role_v1" → "app_role_v2"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged
 

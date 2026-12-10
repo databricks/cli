@@ -12,6 +12,6 @@
 
 >>> [CLI] lakeview unpublish [DASHBOARD1_ID]
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 
 >>> [CLI] bundle deploy -qq

@@ -461,6 +461,15 @@ func TestFieldLines(t *testing.T) {
 			want: "<faint>  openai_api_key_plaintext:</> <gray>(value not shown)</> <gray>(added)</>\n",
 		},
 		{
+			name:  "a credential inside an added block is not shown",
+			field: "config.served_entities[1]",
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"name": "chat", "external_model": map[string]any{"openai_config": map[string]any{"openai_api_key_plaintext": "sk-secret"}}},
+			},
+			want: "<faint>  config.served_entities[1]:</> <green>{external_model: {openai_config: {openai_api_key_plaintext: (value not shown)}}, name: \"chat\"}</> <gray>(added)</>\n",
+		},
+		{
 			name: "a sensitive field arrives redacted from the planner",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,

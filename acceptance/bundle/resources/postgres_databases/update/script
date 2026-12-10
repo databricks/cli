@@ -14,7 +14,7 @@ print_requests() {
 
 title "Initial deployment"
 trace $CLI bundle validate
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.create.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -28,7 +28,7 @@ database_id_1=`read_id.py my_database`
 trace retry $CLI postgres get-database "${database_name}" | database_fields
 
 title "Verify no changes"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.no_change.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -39,7 +39,7 @@ title "Update postgres_database and re-deploy"
 trace update_file.py databricks.yml "postgres_database: initial_db_name" "postgres_database: renamed_db_name"
 trace cat databricks.yml
 
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.update.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
@@ -51,7 +51,7 @@ trace retry $CLI postgres get-database "${database_name}" | database_fields
 
 title "Restore postgres_database to original value"
 trace update_file.py databricks.yml "postgres_database: renamed_db_name" "postgres_database: initial_db_name"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.postgres_databases.my_database > out.plan.restore.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy

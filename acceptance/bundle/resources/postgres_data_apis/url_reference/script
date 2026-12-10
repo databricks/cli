@@ -19,10 +19,10 @@ trace $CLI jobs get "$(read_id.py my_job)" | jq '.settings.parameters'
 
 title "An in-place update of the Data API does not update the job that references status.url"
 trace update_file.py databricks.yml "db_max_rows: 100" "db_max_rows: 500"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
 rm -f "$OUT_REQUESTS"
 trace $CLI jobs get "$(read_id.py my_job)" | jq '.settings.parameters'
 
 title "Plan after update shows no changes"
-trace $CLI bundle plan -q
+trace $CLI bundle plan

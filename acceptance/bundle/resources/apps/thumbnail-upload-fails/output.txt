@@ -14,8 +14,9 @@ null
 
 === The next deploy retries the upload
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update apps.mykey
+  thumbnail: "sha256:[HASH]" (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

@@ -1,5 +1,6 @@
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
+  suspend_timeout_duration: "300s" (removed)
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged

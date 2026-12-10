@@ -1,0 +1,11 @@
+bundle:
+  name: plan-text-quiet
+
+resources:
+  jobs:
+    etl:
+      name: etl
+      description: first
+      unknown_field_for_a_warning: 1
+    #ADD#broken:
+    #ADD#  name: ${var.does_not_exist}

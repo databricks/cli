@@ -9,7 +9,7 @@ trap cleanup EXIT
 # Deploy the dashboard and capture the ID
 deploy_dashboard() {
     envsubst < databricks.yml.tmpl > databricks.yml
-    trace $CLI bundle plan -q
+    trace $CLI bundle plan
     trace $CLI bundle deploy
     dashboard_id=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
     # Wait out eventual consistency: retry until the current name is visible (the read

@@ -20,8 +20,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 create registered_models.model1
+update schemas.schema1 (state only)
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 

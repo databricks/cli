@@ -15,5 +15,5 @@ title "Updating cluster should call update API"
 # The cluster routes through the shared instance pool (node type c5d.xlarge),
 # whose maximum executor heap is 3157 MB, so keep the bumped value under that.
 update_file.py databricks.yml "\"spark.executor.memory\": \"2g\"" "\"spark.executor.memory\": \"3g\""
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy

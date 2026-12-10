@@ -16,13 +16,13 @@ jq 'del(.state["resources.apps.myapp"].state.source_code_digest)' "$STATE" > tmp
 mv tmp.json "$STATE"
 
 title "Whether the deployed source is current is unknown, so the app is deployed once and the digest recorded"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | plan_filter.py resources.apps.myapp | jq '.changes.source_code_digest'
 trace $CLI bundle deploy
 trace print_requests.py //apps
 trace jq '.state["resources.apps.myapp"].state.source_code_digest' "$STATE"
 
 title "Redeploy is a no-op"
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py //apps

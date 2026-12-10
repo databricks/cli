@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 create dashboards.my_dashboard
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -25,8 +25,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "embed_credentials": false
 }
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update dashboards.my_dashboard
+  embed_credentials: false → true
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

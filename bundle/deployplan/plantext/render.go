@@ -401,7 +401,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		head = line{{strings.TrimSuffix(indent, " "), styleNone}}
 	}
 	if hidden {
-		oldSpans, newSpans = nil, line{{"(value not shown)", styleDim}}
+		oldSpans, newSpans = nil, line{{hiddenText, styleDim}}
 	}
 	if len(oldSpans) == 0 || len(newSpans) == 0 {
 		// Added, removed, or set only in the remote: one value or none.
@@ -465,10 +465,14 @@ type fieldOptions struct {
 
 // isHidden reports whether the field holds a credential given in plain text,
 // such as the API key of an external model of a serving endpoint
-// (openai_api_key_plaintext), which the planner does not redact.
+// (openai_api_key_plaintext), which the planner does not redact. A field is
+// hidden by its own name, and inside a block by its key.
 func isHidden(name string) bool {
 	return strings.HasSuffix(name, "_plaintext")
 }
+
+// hiddenText is printed in place of a value that is not shown.
+const hiddenText = "(value not shown)"
 
 // isRedacted reports whether the planner replaced the value of a field the
 // resource declares as sensitive. The state stores such a field as an empty

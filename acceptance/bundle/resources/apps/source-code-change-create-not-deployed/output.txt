@@ -47,8 +47,9 @@ null
 
 === The next deploy with the same files deploys the app and records the digest
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update apps.myapp
+  source_code_digest: "sha256:[HASH]" (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -73,7 +74,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Nothing changed since: no new app deployment
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A deploy that does not wait for the new app creates no app deployment and records no digest
@@ -116,8 +117,9 @@ null
 
 === The next deploy with the same files deploys the app
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update apps.myapp
+  source_code_digest: "sha256:[HASH]" (added)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

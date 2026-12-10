@@ -15,13 +15,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Reorder the lists whose order means nothing: no changes
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Also reorder the lookup keys, which must follow the table's primary key: recreate
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 recreate feature_specs.spec1
+  features[0].feature_lookup:
+    lookup_keys[0]: "tenant_id" → "user_id"    forces recreate
+    lookup_keys[1]: "user_id" → "tenant_id"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

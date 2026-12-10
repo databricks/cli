@@ -25,7 +25,7 @@ title "Plan and deploy"
 
 # Both engines apply the change; only the mask they send differs, so out.requests
 # is the one per-engine file left.
-trace $CLI bundle plan -q
+trace $CLI bundle plan
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
