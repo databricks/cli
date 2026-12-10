@@ -55,6 +55,9 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 Warn: [hostmetadata] failed to fetch host metadata for https://accounts.test, will skip for 1m0s
 acct-a-token
 
+>>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test/?a=bbbb -o text
+acct-a-token
+
 === DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id
 
 >>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id aaaa -o text
