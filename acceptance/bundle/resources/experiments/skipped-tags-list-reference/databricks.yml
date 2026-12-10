@@ -1,0 +1,13 @@
+bundle:
+  name: skipped-tags-list-reference
+
+resources:
+  experiments:
+    e1:
+      name: /Users/${workspace.current_user.userName}/skipped-tags-list-reference-1
+      tags:
+        - key: owner
+          value: initial
+    #TO_ADD:e2:
+    #TO_ADD:  name: /Users/${workspace.current_user.userName}/skipped-tags-list-reference-2
+    #TO_ADD:  tags: ${resources.experiments.e1.tags}

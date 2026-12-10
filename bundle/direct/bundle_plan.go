@@ -1409,7 +1409,9 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	}
 
 	_, isUnresolved := sv.Refs[fieldPathS]
-	isIgnored := ignoresLocalChanges(adapter, fieldPath)
+	// A whole list or object (such as all of an experiment's tags) keeps the configured value: its remote
+	// form also holds what the backend adds (system tags), which the configuration never had.
+	isIgnored := ignoresLocalChanges(adapter, fieldPath) && !isComposite(sv.Value, fieldPath)
 	keptByUpdate := isIgnored && !updateChangesIgnoredField(adapter, fieldPath)
 	switch {
 	case (targetAction == deployplan.Skip && (isUnresolved || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
@@ -1551,6 +1553,20 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
 // or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
 var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
+
+// isComposite reports whether the configured value at path is a list, map or struct rather than a scalar.
+func isComposite(localConfig any, path *structpath.PathNode) bool {
+	value, err := structaccess.Get(localConfig, path)
+	if err != nil || value == nil {
+		return false
+	}
+	switch reflect.Indirect(reflect.ValueOf(value)).Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map, reflect.Struct:
+		return true
+	default:
+		return false
+	}
+}
 
 // updateChangesIgnoredField reports whether an update in place changes the ignored field.
 func updateChangesIgnoredField(adapter *dresources.Adapter, path *structpath.PathNode) bool {

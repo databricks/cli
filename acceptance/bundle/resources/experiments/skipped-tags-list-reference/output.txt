@@ -1,0 +1,23 @@
+
+=== Deploy an experiment with a tag
+
+>>> [CLI] bundle deploy
+Bundle "skipped-tags-list-reference" path: /Workspace/Users/[USERNAME]/.bundle/skipped-tags-list-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tags-list-reference/default/files...
+Created experiments.e1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add an experiment that copies e1's tags: e1 is skipped, and e2 gets the configured tags, not e1's remote ones with the system tags the backend adds
+
+>>> [CLI] bundle plan -o json
+[{"key":"owner","value":"initial"}]
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tags-list-reference/default/files...
+Created experiments.e2
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] experiments get-experiment [E2_ID]
+[{"key":"owner","value":"initial"}]

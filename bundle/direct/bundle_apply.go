@@ -144,7 +144,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			return true
 		}
 
-		// We don't keep NewState around for 'skip' nodes
+		// A skipped node is not deployed; it keeps NewState only for references (see resolveSkippedReferences).
 
 		if action != deployplan.Skip {
 			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
@@ -273,15 +273,16 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
 	}
 	keepsConfigured := targetAction == deployplan.Skip || ignoresLocalChanges(adapter, fieldPath)
+	if !keepsConfigured {
+		// The resource was deployed with its configuration and read back: its remote state is current.
+		return structaccess.Get(remoteState, fieldPath)
+	}
 
-	remotePath, matched := remoteListPath(sv, fieldPath)
-	if matched {
+	if remotePath, matched := remoteListPath(sv, fieldPath); matched && !isComposite(sv.Value, fieldPath) {
 		value, err := structaccess.Get(remoteState, remotePath)
-		if (err == nil && value != nil) || !keepsConfigured {
-			return value, err
+		if err == nil && value != nil {
+			return value, nil
 		}
-	} else if !keepsConfigured {
-		return nil, fmt.Errorf("%s: the key of a list element in %s is still a reference", targetResourceKey, fieldPathS)
 	}
 
 	// The remote state lacks the field of a resource that does not send it (a skipped one, or a field whose
