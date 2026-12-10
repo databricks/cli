@@ -1,7 +1,3 @@
-# Color depends on the environment: CI turns it off, and so does a missing TERM.
-unset_ci_env
-export TERM=xterm-256color
-
 $CLI bundle deploy > LOG.deploy 2>&1
 job_id="$(read_id.py etl)"
 
@@ -14,21 +10,22 @@ update_file.py databricks.yml "name: sales_dev" "name: sales"
 grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD#' ''
 
-# Prints what the terminal received, with the colors as tags.
-show_terminal_output() {
-    ansi_tags.py pty.log
-    mv pty.log "LOG.$1"
-}
-
+# ptytest gives the CLI a terminal and a fixed environment (TERM set, CI and
+# color variables removed). --raw keeps the bytes it received, which
+# ansi_tags.py prints with the colors as tags.
 title "On a terminal the plan is colored"
-trace pty_run.py -- $CLI bundle plan
-show_terminal_output color
+trace ptytest --raw LOG.color -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+expect-exit 0
+TAPE
+ansi_tags.py LOG.color
 
 title "With NO_COLOR it is the same text without colors"
-export NO_COLOR=1
-trace pty_run.py -- $CLI bundle plan
-show_terminal_output no_color
-unset NO_COLOR
+trace ptytest --raw LOG.no_color --env NO_COLOR=1 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+expect-exit 0
+TAPE
+ansi_tags.py LOG.no_color
 
 title "Redirected, it has no colors either"
 trace $CLI bundle plan
