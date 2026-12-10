@@ -58,13 +58,14 @@ const (
 // that timer starts when the reader receives the byte, not when the write
 // happens. bubbletea leaves the timeout at ultraviolet's DefaultEscTimeout of 50
 // ms and does not expose it (charm.land/bubbletea/v2 v2.1.1 tty.go:75;
-// ultraviolet terminal_reader.go:27,49). The timer can also run twice: when it
-// fires and time.Now() is not yet after the deadline set at the read, the
-// reader re-arms it instead of resolving the Esc (terminal_reader.go:176,196).
-// 250 ms covers two timeouts and leaves 150 ms for a reader running late under
-// CI load; at 100 ms Windows runners merged the next key into Alt+key (see
-// TestSelectBaseline_EscKey). v1 has no such timeout, so there it only needs to
-// beat the next write.
+// ultraviolet terminal_reader.go:27,49). A reader that is slow to receive the
+// byte delays it further, and so does a re-arm: when the timer fires and
+// time.Now() is not yet after the deadline set at the read, the reader starts
+// it again instead of resolving the Esc (terminal_reader.go:176,196). On Linux
+// the test passes from just above 50 ms, but at 100 ms Windows runners still
+// merged the next key into Alt+key (TestSelectBaseline_EscKey). Which of the
+// two delays caused that is not known, and 250 ms is a margin, not a measured
+// bound. v1 has no such timeout, so there it only needs to beat the next write.
 const EscDisambiguationDelay = 250 * time.Millisecond
 
 // keyTable maps names to the bytes a terminal sends. Ctrl letters are not in
