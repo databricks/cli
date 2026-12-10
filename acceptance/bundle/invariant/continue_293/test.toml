@@ -25,6 +25,7 @@ EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
 
 # service_principals resource is not supported on v0.293.0
 EnvMatrixExclude.no_service_principal = ["INPUT_CONFIG=service_principal.yml.tmpl"]
+EnvMatrixExclude.no_service_principal_permissions = ["INPUT_CONFIG=service_principal_permissions.yml.tmpl"]
 
 # cluster_policies resource is not supported on v0.293.0
 EnvMatrixExclude.no_cluster_policy = ["INPUT_CONFIG=cluster_policy.yml.tmpl"]

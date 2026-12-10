@@ -73,6 +73,7 @@ EnvMatrix.INPUT_CONFIG = [
     "secret_scope.yml.tmpl",
     "secret_scope_default_backend_type.yml.tmpl",
     "service_principal.yml.tmpl",
+    "service_principal_permissions.yml.tmpl",
     "sql_warehouse.yml.tmpl",
     "synced_database_table.yml.tmpl",
     "uc_trailing_slash.yml.tmpl",
@@ -133,6 +134,9 @@ EnvMatrixExclude.no_postgres_data_api_dms = ["DMS=true", "INPUT_CONFIG=postgres_
 EnvMatrixExclude.no_genie_agent_dms = ["DMS=true", "INPUT_CONFIG=genie_agent.yml.tmpl"]
 # Same for the "service_principals." prefix.
 EnvMatrixExclude.no_service_principal_dms = ["DMS=true", "INPUT_CONFIG=service_principal.yml.tmpl"]
+EnvMatrixExclude.no_service_principal_permissions_dms = ["DMS=true", "INPUT_CONFIG=service_principal_permissions.yml.tmpl"]
+# Account role assignments need an account ID unavailable in the cloud test environment.
+EnvMatrixExclude.no_service_principal_permissions_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=service_principal_permissions.yml.tmpl"]
 
 [[Server]]
 Pattern = "DELETE /api/2.1/unity-catalog/tables/{full_name}"
