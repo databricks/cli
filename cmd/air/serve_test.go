@@ -390,7 +390,7 @@ func TestWaitingNotice(t *testing.T) {
 	endpoint := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
 	endpoint.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
 	assert.Equal(t,
-		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end, for up to --timeout, before it sends its own. Nothing is changed until then.",
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.",
 		waitingNotice("qwen-chat", endpoint))
 
 	// An update in progress that reports no pending config.

@@ -92,9 +92,9 @@ environment variables set on it, for example in the UI, are removed.
 
 air serve returns once the endpoint accepts the update; with --watch it waits
 until the endpoint is ready. If the endpoint has another update in progress, air
-serve first waits for that one to end, with or without --watch. Both waits end
-after --timeout. To look up a YAML field, pass its path to -h as a separate
-argument:
+serve first waits for that one to end, with or without --watch. --timeout bounds
+the whole command, both waits included. To look up a YAML field, pass its path
+to -h as a separate argument:
 
   databricks air serve -h config                 all fields, with examples
   databricks air serve -h config.compute         one section`,
@@ -370,7 +370,7 @@ func waitingNotice(name string, current *servingEndpoint) string {
 	if pending := pendingEntities(current); len(pending) > 0 {
 		other = "is being updated to serve " + describeEntities(pending)
 	}
-	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end, for up to --timeout, before it sends its own. Nothing is changed until then.", stripControl(name), other)
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", stripControl(name), other)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,
