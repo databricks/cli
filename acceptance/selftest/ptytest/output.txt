@@ -1,5 +1,5 @@
 
->>> ptytest --env ANSWER=42 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+>>> ptytest --svg --env ANSWER=42 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
 --- snapshot: styles (120x40) ---
 ready
 out-42
@@ -294,14 +294,29 @@ second
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background dark -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
+>>> ptytest --background dark --svg -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
 --- snapshot: background-dark (120x40) ---
 ^[]11;rgb:0000/0000/0000^G
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background light -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
+>>> ptytest --background light --svg -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
 --- snapshot: background-light (120x40) ---
 ^[]11;rgb:ffff/ffff/ffff^G
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --svg --size 160x10 -- sh -c echo "dir=$TEST_TMP_DIR"; exec cat
+--- snapshot: tmpdir (160x10) ---
+dir=[TEST_TMP_DIR]
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --svg --size 160x8 -- sh -c printf "Pick a profile in %s/config\n  dev\n\033[48;5;24m\033[38;5;231m> prod \344\270\226\347\225\214 cluster   \033[0m\n\033[2mhint: enter to choose\033[0m" "$TEST_TMP_DIR"; exec cat
+--- snapshot: picker (160x8) ---
+Pick a profile in [TEST_TMP_DIR]/config
+  dev
+> prod 世界 cluster
+hint: enter to choose
 --- end snapshot ---
 exit code: 0

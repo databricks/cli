@@ -6,7 +6,7 @@
 # that --background sets.
 repl='stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done'
 # --env adds a variable to the child's environment after the canonical one, so the reader can echo it.
-trace ptytest --env 'ANSWER=42' -- sh -c "$repl" <<'TAPE'
+trace ptytest --svg --env 'ANSWER=42' -- sh -c "$repl" <<'TAPE'
 wait "ready"
 type "echo out-$((6*7))"
 key Enter
@@ -272,16 +272,35 @@ TAPE
 # Echo is off, so the reply is not drawn. cat -v shows its bytes as text: ESC is ^[ and BEL is ^G. BSD and GNU cat both
 # use that notation, but od -c lays out its columns differently on each, so od is not used.
 background='stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat'
-trace ptytest --background dark -- sh -c "$background" <<'TAPE'
+# --svg writes each snapshot as an image too, so the background shows in the golden.
+trace ptytest --background dark --svg -- sh -c "$background" <<'TAPE'
 wait "rgb:0000/0000/0000^G"
 snapshot background-dark
 eof
 expect-exit 0
 TAPE
 
-trace ptytest --background light -- sh -c "$background" <<'TAPE'
+trace ptytest --background light --svg -- sh -c "$background" <<'TAPE'
 wait "rgb:ffff/ffff/ffff^G"
 snapshot background-light
+eof
+expect-exit 0
+TAPE
+
+# The image holds the text of each row as the program drew it, so the path of a machine shows as its placeholder in the
+# golden, the same as in output.txt. The row is wide enough for the path, so it does not wrap.
+trace ptytest --svg --size 160x10 -- sh -c 'echo "dir=$TEST_TMP_DIR"; exec cat' <<'TAPE'
+wait "dir="
+snapshot tmpdir
+eof
+expect-exit 0
+TAPE
+
+# A picker-like screen: a machine path on the first row, then a highlighted row with a wide glyph. The highlight is a
+# background, so the golden shows the run it covers, and the path before it shows its placeholder.
+trace ptytest --svg --size 160x8 -- sh -c 'printf "Pick a profile in %s/config\n  dev\n\033[48;5;24m\033[38;5;231m> prod \344\270\226\347\225\214 cluster   \033[0m\n\033[2mhint: enter to choose\033[0m" "$TEST_TMP_DIR"; exec cat' <<'TAPE'
+wait "hint: enter to choose"
+snapshot picker
 eof
 expect-exit 0
 TAPE
