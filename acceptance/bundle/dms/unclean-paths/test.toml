@@ -1,0 +1,2 @@
+# The deployed service may not normalize paths yet; runs on the local fake server only.
+Cloud = false

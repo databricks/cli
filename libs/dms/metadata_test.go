@@ -3,6 +3,7 @@ package dms
 import (
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,4 +41,48 @@ func TestDeploymentIDFromName(t *testing.T) {
 
 	_, err = DeploymentIDFromName("deployments/")
 	assert.Error(t, err)
+}
+
+func TestCleanPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"":              "",
+		"/":             "/",
+		"//":            "/",
+		"/a/b":          "/a/b",
+		"/a//b":         "/a/b",
+		"/a/b/":         "/a/b",
+		"//a///b//c///": "/a/b/c",
+	} {
+		assert.Equal(t, want, CleanPath(in), "input %q", in)
+	}
+}
+
+func TestDeploymentCleansWorkspacePaths(t *testing.T) {
+	m := Metadata{Workspace: &bundledeployments.WorkspaceInfo{
+		RootPath:       "/Users//me/.bundle/x/",
+		FilePath:       "/Users/me/.bundle/x//files/",
+		GitFolderPath:  "",
+		BundleRootPath: "sub/dir",
+		SourceLinked:   true,
+	}}
+	ws := m.Deployment().WorkspaceInfo
+	assert.Equal(t, "/Users/me/.bundle/x", ws.RootPath)
+	assert.Equal(t, "/Users/me/.bundle/x/files", ws.FilePath)
+	assert.Empty(t, ws.GitFolderPath)
+	assert.Equal(t, "sub/dir", ws.BundleRootPath)
+	assert.True(t, ws.SourceLinked)
+	assert.Equal(t, "/Users//me/.bundle/x/", m.Workspace.RootPath, "the input is not modified")
+	assert.Nil(t, Metadata{}.Deployment().WorkspaceInfo)
+}
+
+func TestStaleFieldsComparesCleanedPaths(t *testing.T) {
+	m := Metadata{DisplayName: "n", Workspace: &bundledeployments.WorkspaceInfo{RootPath: "/a//b/", FilePath: "/a/b//files"}}
+	stored := &bundledeployments.Deployment{DisplayName: "n", WorkspaceInfo: &bundledeployments.WorkspaceInfo{RootPath: "/a/b", FilePath: "/a/b/files"}}
+	assert.Empty(t, m.StaleFields(stored))
+
+	rawStored := &bundledeployments.Deployment{DisplayName: "n", WorkspaceInfo: &bundledeployments.WorkspaceInfo{RootPath: "/a//b/", FilePath: "/a/b/files"}}
+	assert.Empty(t, m.StaleFields(rawStored))
+
+	stored.WorkspaceInfo.RootPath = "/a/c"
+	assert.Equal(t, "workspace_info", m.StaleFields(stored))
 }
