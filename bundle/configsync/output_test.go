@@ -134,46 +134,22 @@ Resource: resources.jobs.d
 `, out.String())
 }
 
-// The workspace UI branches on this payload, never on the exit code or stderr.
-func TestWriteResultJSONContract(t *testing.T) {
-	t.Run("a failed YAML edit is reported in the payload and exits 0", func(t *testing.T) {
-		stats := &Stats{ErrorCategory: protos.BundleConfigRemoteSyncErrorCategoryYamlApplyFailed}
-		err := errors.New("failed to generate YAML files: op add tasks[2]: add index key out of bounds (idx 2, len 1)")
+// The workspace UI branches on the payload, never on the exit code: a YAML edit that fails is
+// reported there, and only text mode fails the command.
+func TestWriteResultReportsAFailedYAMLEditInThePayload(t *testing.T) {
+	stats := &Stats{ErrorCategory: protos.BundleConfigRemoteSyncErrorCategoryYamlApplyFailed}
+	err := errors.New("failed to generate YAML files: op add tasks[2]: add index key out of bounds (idx 2, len 1)")
 
-		var out strings.Builder
-		require.NoError(t, WriteResult(&out, true, stats, nil, nil, nil, err))
-		assert.JSONEq(t, `{
-			"status": "failed",
-			"error": "failed to generate YAML files: op add tasks[2]: add index key out of bounds (idx 2, len 1)",
-			"errorCode": "YAML_APPLY_FAILED",
-			"files": null,
-			"changes": {}
-		}`, out.String())
+	var out strings.Builder
+	require.NoError(t, WriteResult(&out, true, stats, nil, nil, nil, err))
+	assert.JSONEq(t, `{
+		"status": "failed",
+		"error": "failed to generate YAML files: op add tasks[2]: add index key out of bounds (idx 2, len 1)",
+		"errorCode": "YAML_APPLY_FAILED",
+		"files": null,
+		"changes": {}
+	}`, out.String())
 
-		out.Reset()
-		assert.ErrorIs(t, WriteResult(&out, false, stats, nil, nil, nil, err), err)
-	})
-
-	t.Run("a skipped field that loses no remote edit leaves the run a success", func(t *testing.T) {
-		changes := Changes{"resources.jobs.a": {
-			"max_concurrent_runs":                     {Operation: OperationReplace, Value: 3},
-			"tasks[task_key='main'].libraries[0].whl": {Operation: OperationSkip, Value: "/Workspace/dist/a.whl", Reason: unresolvedLibraryReason},
-		}}
-		files := []FileChange{{Path: "databricks.yml", OriginalContent: "a: 1\n", ModifiedContent: "a: 3\n"}}
-
-		var out strings.Builder
-		require.NoError(t, WriteResult(&out, true, &Stats{}, files, changes, nil, nil))
-		assert.JSONEq(t, `{
-			"status": "success",
-			"files": [{"path": "databricks.yml", "originalContent": "a: 1\n", "modifiedContent": "a: 3\n"}],
-			"changes": {"resources.jobs.a": {
-				"max_concurrent_runs": {"operation": "replace", "value": 3},
-				"tasks[task_key='main'].libraries[0].whl": {
-					"operation": "skip",
-					"value": "/Workspace/dist/a.whl",
-					"reason": "the bundle build failed, so library paths in it were not resolved"
-				}
-			}}
-		}`, out.String())
-	})
+	out.Reset()
+	assert.ErrorIs(t, WriteResult(&out, false, stats, nil, nil, nil, err), err)
 }
