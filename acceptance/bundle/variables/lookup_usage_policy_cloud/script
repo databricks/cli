@@ -1,0 +1,5 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Test workspaces have no usage policies visible to the test identity, so this
+# checks the lookup against the real endpoint through its not-found path.
+trace musterr $CLI bundle validate

@@ -1,0 +1,11 @@
+
+>>> musterr [CLI] bundle validate
+Error: failed to resolve usage-policy: [UNIQUE_NAME], err: no usage policy named "[UNIQUE_NAME]" was found in this workspace
+
+Name: lookup-usage-policy-cloud
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/lookup-usage-policy-cloud/default
+
+Found 1 error

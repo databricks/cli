@@ -1338,3 +1338,19 @@ func TestLoadRunConfigAcceleratorPool(t *testing.T) {
 		})
 	}
 }
+
+// The --override path re-decodes and re-validates the config, so the policy rules
+// must hold there too and not just for fields set in the YAML file.
+func TestOverrideUsagePolicyValidation(t *testing.T) {
+	t.Run("override trips mutual exclusion", func(t *testing.T) {
+		cfgPath := writeConfigFile(t, "run.yaml", minimalConfig+"usage_policy_id: 12345678-90ab-cdef-1234-567890abcdef\n")
+		_, err := loadRunConfigWithOverrides(t.Context(), cfgPath, []string{"usage_policy_name=team-a"})
+		require.ErrorContains(t, err, "mutually exclusive")
+	})
+
+	t.Run("override id is UUID-checked", func(t *testing.T) {
+		cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
+		_, err := loadRunConfigWithOverrides(t.Context(), cfgPath, []string{"usage_policy_id=team-a"})
+		require.ErrorContains(t, err, "must be a UUID")
+	})
+}

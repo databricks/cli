@@ -1,0 +1,15 @@
+# The name filter is a substring match, so the server returns both policies.
+[[Server]]
+Pattern = "GET /api/2.0/serverless-policies"
+Response.Body = '''{
+  "policies": [
+    {
+      "policy_id": "team-a-policy-id",
+      "policy_name": "team-a"
+    },
+    {
+      "policy_id": "team-a-staging-policy-id",
+      "policy_name": "team-a-staging"
+    }
+  ]
+}'''

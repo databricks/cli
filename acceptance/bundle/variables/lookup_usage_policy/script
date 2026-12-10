@@ -1,0 +1,4 @@
+trace $CLI bundle validate -o json | jq '{variables, usage_policy_id: .resources.pipelines.my_pipeline.usage_policy_id}'
+
+title "A name that only matches as a substring is not found"
+trace musterr $CLI bundle validate -t not_found

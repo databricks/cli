@@ -1,0 +1,10 @@
+Cloud = true
+
+Ignore = [
+    "databricks.yml",
+]
+
+# Applies only to the local run: the testserver doesn't model this endpoint.
+[[Server]]
+Pattern = "GET /api/2.0/serverless-policies"
+Response.Body = '''{"policies": []}'''
