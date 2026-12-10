@@ -18,7 +18,7 @@ To run tests against a real workspace: `deco env run -i -n aws-prod-ucws -- <go 
 
 ### Running named tests on a PR
 
-PR runs select only the tests the branch changed. If none of them is enabled for cloud, the cloud run has nothing to run: `tools/testmask` then skips it and the `Integration Tests` check passes right away. To run more, name them in the **last** commit message of the PR, each line starting with a cloud prefix and listing one or more whitespace-separated test names:
+PR runs select only the tests the branch changed. If none of them is enabled for cloud, the cloud run has nothing to run and is not started: the `Integration Tests` check passes right away (see `tools/testmask/cloud.go`). To run more, name them in the **last** commit message of the PR, each line starting with a cloud prefix and listing one or more whitespace-separated test names:
 
 ```
 empty commit to run tests

@@ -38,6 +38,9 @@ func main() {
 	}
 }
 
+// mainRef is the branch the cloud run compares the checked-out commit with.
+const mainRef = "origin/main"
+
 // selectTargets returns the targets for the change from baseRef to headRef. root is the
 // repository root, whose Taskfile.yml and acceptance tests are read from the working tree.
 func selectTargets(root, headRef, baseRef string, readCommitMessage bool) ([]string, error) {
@@ -52,7 +55,13 @@ func selectTargets(root, headRef, baseRef string, readCommitMessage bool) ([]str
 	}
 
 	targets := GetTargets(changedFiles, mappings)
-	cloud := SelectsCloudTests(root, changedFiles)
+
+	// The cloud run selects tests by its own comparison, not by the diff of the pull request.
+	cloudFiles, err := GetFilesChangedFromMain(mainRef)
+	if err != nil {
+		return nil, fmt.Errorf("getting files changed from %s: %w", mainRef, err)
+	}
+	cloud := SelectsCloudTests(root, cloudFiles)
 
 	// Tests named in the head commit message run locally and on cloud, so they take the
 	// "test" target and the cloud run even if the changed files alone would not. An
