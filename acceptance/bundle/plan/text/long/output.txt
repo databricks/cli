@@ -5,8 +5,8 @@
 recreate job_runs.my_run
   lifecycle.triggers_state:
     on_value_change['${var.customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2}']:
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      → "bbbbbbbbb"    forces recreate
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" →
+      "bbbbbbbbb"    forces recreate
     on_value_change['${var.short}']: "s1" → "s2"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
@@ -16,10 +16,22 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 >>> [CLI] bundle plan
 update jobs.my_job
   description:
-      "… table every night at 02:00 UTC. Owned by the data …"
-    → "… table every hour. Owned by the data …"
+    "… table every night at 02:00 UTC. Owned by the data …" →
+    "… table every hour. Owned by the data …"
   tags['cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot']:
-      "finance"
-    → "finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
+    "finance" →
+    "finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output
+
+>>> pty_run.py -- [CLI] bundle plan
+exit code: 0
+update jobs.my_job
+  description: "… table every night at 02:00 UTC. Owned by the data …" → "… table every hour. Owned by the data …"
+  tags['cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot']:
+    "finance" →
+    "finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

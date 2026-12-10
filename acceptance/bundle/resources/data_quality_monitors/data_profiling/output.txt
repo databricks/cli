@@ -87,8 +87,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 recreate data_quality_monitors.table_monitor
   data_profiling_config.assets_dir:
-      "/Workspace/Users/user@example.com/assets1"
-    → "/Workspace/Users/user@example.com/assets2"    forces recreate
+    "/Workspace/Users/user@example.com/assets1" →
+    "/Workspace/Users/user@example.com/assets2"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

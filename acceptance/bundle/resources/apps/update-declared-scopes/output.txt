@@ -22,8 +22,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update apps.mykey
   user_api_scopes:
-      ["sql", "files.files"]
-    → ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+    ["sql", "files.files"] →
+    ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -73,8 +73,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update apps.mykey
   user_api_scopes:
-      ["sql", "iam.access-control:read"]
-    → ["sql", "iam.access-control:read"] (remote: ["sql"])
+    ["sql", "iam.access-control:read"] →
+    ["sql", "iam.access-control:read"] (remote: ["sql"])
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
