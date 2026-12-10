@@ -1011,13 +1011,22 @@ const skillInstallCommand = "databricks aitools install --skills-only --skills d
 // variables (MLFLOW_RUN_ID especially, since the runtime has already created the
 // MLflow run), and the YAML schema is where people and agents look for them.
 const runtimeEnvHelp = `
-Set on every node (use in command and training code):
+Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
-  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
+                                mlflow.start_run() removes it from the environment, so read it
+                                first or use mlflow.active_run().info.run_id afterwards
   NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
   HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+
+Use the node variables to configure torchrun. It assigns each worker a global RANK
+and a LOCAL_RANK within its node. To avoid the PyTorch error
+"Default process group has not been initialized", call torch.distributed.init_process_group()
+in each participating worker before a default-group collective such as
+torch.distributed.barrier(), unless your framework has already initialized the group.
+Single-process inference that uses no distributed operations needs no process group.
 `
 
 // agentSkillHelp closes `-h config`: users look up the schema while writing

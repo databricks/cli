@@ -409,6 +409,9 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	if shouldSkipTokenRefresh(ctx) {
 		cfg.Credentials = auth.CredentialsWithoutRefresh()
 	}
+	if newTransport := httpTransport(ctx); newTransport != nil {
+		cfg.HTTPTransport = newTransport(cfg)
+	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
 

@@ -677,23 +677,6 @@ func TestBuildSSHArgsPTYPlacement(t *testing.T) {
 	})
 }
 
-func TestTailWriterRetainsTail(t *testing.T) {
-	t.Run("retains only the tail", func(t *testing.T) {
-		w := &tailWriter{maxBytes: 4}
-		n, err := w.Write([]byte("abcdefgh"))
-		require.NoError(t, err)
-		assert.Equal(t, 8, n)
-		assert.Equal(t, "efgh", w.String())
-	})
-
-	t.Run("preserves a short write", func(t *testing.T) {
-		w := &tailWriter{maxBytes: 4}
-		_, err := w.Write([]byte("ab"))
-		require.NoError(t, err)
-		assert.Equal(t, "ab", w.String())
-	})
-}
-
 func TestBuildSshTunnelEvent(t *testing.T) {
 	tests := []struct {
 		name string
@@ -923,6 +906,15 @@ func TestSshExtensionErrorCategory(t *testing.T) {
 			want: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
 		},
 		{
+			name: "install failure with a classified reason",
+			err: &vscode.InstallError{
+				IDEName: "VS Code",
+				Reason:  protos.SshTunnelExtensionInstallFailureNetwork,
+				Err:     errors.New("exit status 1"),
+			},
+			want: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+		},
+		{
 			name: "user declined the install",
 			err:  fmt.Errorf("%w: install it with ...", vscode.ErrSSHExtensionInstallDeclined),
 			want: protos.SshTunnelErrorCategoryIDESSHExtensionInstallDeclined,
@@ -1009,6 +1001,57 @@ func TestBuildSshTunnelEventReportsErrorCategory(t *testing.T) {
 
 	assert.False(t, got.IsSuccess)
 	assert.Equal(t, protos.SshTunnelErrorCategoryIDECommandNotOnPath, got.ErrorCategory)
+}
+
+// The install-failure reason is reported only on an IDE_SSH_EXTENSION_INSTALL_FAILED event. An
+// install the user interrupted reports USER_ABORTED, and the reason classified from the killed
+// child would be noise there.
+func TestBuildSshTunnelEventReportsExtensionInstallFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantReason   protos.SshTunnelExtensionInstallFailure
+	}{
+		{
+			name: "install failed",
+			outcome: connectOutcome{
+				errorCategory:              protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+				sshExtensionInstallFailure: protos.SshTunnelExtensionInstallFailureNetwork,
+				err:                        errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+			wantReason:   protos.SshTunnelExtensionInstallFailureNetwork,
+		},
+		{
+			name: "install interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:              protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed,
+				sshExtensionInstallFailure: protos.SshTunnelExtensionInstallFailureOther,
+				err:                        errors.New("failed"),
+				ctxErr:                     context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+			wantReason:   "",
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory: protos.SshTunnelErrorCategoryIDECommandNotOnPath,
+				err:           errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryIDECommandNotOnPath,
+			wantReason:   "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn", IDE: "vscode"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantReason, got.SshExtensionInstallFailure)
+		})
+	}
 }
 
 // A failed first attempt is the case the telemetry exists to measure, so assert

@@ -3,6 +3,12 @@ CloudSlow = true
 RecordRequests = true
 Ignore = ["report.xml"]
 
+# Creating a pipeline with testing sources needs the pipeline testing preview. The AWS and Azure
+# test workspaces don't have it: deploy fails with "Pipeline testing is not enabled for this
+# pipeline. Contact your Databricks account team to join the preview." (INVALID_PARAMETER_VALUE).
+CloudEnvs.aws = false
+CloudEnvs.azure = false
+
 # On cloud, the test runs against the real workspace. Locally, the fake testserver does not
 # execute pytest, so stub the test events for the local run.
 [[Server]]
