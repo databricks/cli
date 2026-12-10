@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -57,14 +58,16 @@ func (*ResourceServicePrincipalPermissions) PrepareInputConfig(input *[]resource
 	refs := map[string]string{"application_id": "${" + parent + ".application_id}"}
 	for i, permission := range *input {
 		user, principal := iamutil.NormalizePrincipal(permission.UserName, permission.ServicePrincipalName)
-		identity, count := "", 0
-		for prefix, name := range map[string]string{"users/": user, "groups/": permission.GroupName, "servicePrincipals/": principal} {
-			if name != "" {
-				identity = prefix + name
-				count++
-			}
-		}
-		if count != 1 {
+		group := permission.GroupName
+		var identity string
+		switch {
+		case user != "" && group == "" && principal == "":
+			identity = "users/" + user
+		case group != "" && user == "" && principal == "":
+			identity = "groups/" + group
+		case principal != "" && user == "" && group == "":
+			identity = "servicePrincipals/" + principal
+		default:
 			return nil, errors.New("service principal permission must specify exactly one principal")
 		}
 		grant := ServicePrincipalGrant{Principal: identity, CanUse: true, CanManage: false}
@@ -89,14 +92,6 @@ func servicePrincipalGrantKey(grant ServicePrincipalGrant) (string, string) {
 
 func (*ResourceServicePrincipalPermissions) KeyedSlices() map[string]any {
 	return map[string]any{"": servicePrincipalGrantKey}
-}
-
-func parseServicePrincipalRuleSetName(name string) (string, error) {
-	parts := strings.Split(name, "/")
-	if len(parts) != 6 || parts[0] != "accounts" || parts[1] == "" || parts[2] != "servicePrincipals" || parts[3] == "" || parts[4] != "ruleSets" || parts[5] != "default" {
-		return "", fmt.Errorf("invalid service principal rule-set name %q", name)
-	}
-	return parts[3], nil
 }
 
 func (r *ResourceServicePrincipalPermissions) ruleSetName(appID string) (string, error) {
@@ -131,16 +126,10 @@ func servicePrincipalPermissionsFromRules(appID string, rules []iam.GrantRule) *
 }
 
 func (r *ResourceServicePrincipalPermissions) DoRead(ctx context.Context, id string) (*ServicePrincipalPermissionsState, error) {
-	appID, err := parseServicePrincipalRuleSetName(id)
-	if err != nil {
-		return nil, err
-	}
+	appID := path.Base(strings.TrimSuffix(id, "/ruleSets/default"))
 	ruleSet, err := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
 	if err != nil {
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr != nil {
-			if apiErr.StatusCode == http.StatusNotFound {
-				return nil, apierr.ErrNotFound
-			}
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 			if apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusForbidden {
 				principals := r.client.ServicePrincipalsV2.List(ctx, iam.ListServicePrincipalsRequest{
 					Attributes:         "",
@@ -204,7 +193,7 @@ func (r *ResourceServicePrincipalPermissions) setRules(ctx context.Context, id s
 		},
 	})
 	if err != nil {
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr != nil && apiErr.StatusCode == http.StatusConflict {
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusConflict {
 			latest, readErr := r.client.AccountAccessControlProxy.GetRuleSet(ctx, iam.GetRuleSetRequest{Name: id, Etag: ""})
 			if readErr == nil && reflect.DeepEqual(servicePrincipalPermissionsFromRules("", latest.GrantRules), servicePrincipalPermissionsFromRules("", rules)) {
 				return nil

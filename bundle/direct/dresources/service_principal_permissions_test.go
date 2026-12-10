@@ -22,6 +22,7 @@ func TestServicePrincipalPermissionsConversion(t *testing.T) {
 		name       string
 		permission resources.ServicePrincipalPermission
 		want       ServicePrincipalGrant
+		wantErr    bool
 	}{
 		{
 			name:       "user role",
@@ -43,11 +44,25 @@ func TestServicePrincipalPermissionsConversion(t *testing.T) {
 			permission: resources.ServicePrincipalPermission{Level: resources.ServicePrincipalPermissionCanUse, UserName: uuid},
 			want:       ServicePrincipalGrant{Principal: "servicePrincipals/" + uuid, CanUse: true},
 		},
+		{
+			name:       "missing principal",
+			permission: resources.ServicePrincipalPermission{Level: resources.ServicePrincipalPermissionCanUse},
+			wantErr:    true,
+		},
+		{
+			name:       "multiple principals",
+			permission: resources.ServicePrincipalPermission{Level: resources.ServicePrincipalPermissionCanUse, UserName: "user@example.test", GroupName: "team"},
+			wantErr:    true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			input := []resources.ServicePrincipalPermission{tc.permission}
 			sv, err := (&ResourceServicePrincipalPermissions{}).PrepareInputConfig(&input, "resources.service_principals.sp.permissions")
+			if tc.wantErr {
+				require.ErrorContains(t, err, "must specify exactly one principal")
+				return
+			}
 			require.NoError(t, err)
 			state := sv.Value.(*ServicePrincipalPermissionsState)
 			require.Equal(t, []ServicePrincipalGrant{tc.want}, state.EmbeddedSlice)
@@ -140,11 +155,6 @@ func TestServicePrincipalPermissionsDeletedPrincipal(t *testing.T) {
 		wantAbsent bool
 	}{
 		{
-			name:       "404",
-			status:     http.StatusNotFound,
-			wantAbsent: true,
-		},
-		{
 			name:       "400 and absent",
 			status:     http.StatusBadRequest,
 			wantAbsent: true,
@@ -160,13 +170,11 @@ func TestServicePrincipalPermissionsDeletedPrincipal(t *testing.T) {
 			m := mocks.NewMockWorkspaceClient(t)
 			initial := &apierr.APIError{StatusCode: tc.status, Message: "rule set unavailable"}
 			m.GetMockAccountAccessControlProxyAPI().EXPECT().GetRuleSet(mock.Anything, iam.GetRuleSetRequest{Name: name}).Return(nil, initial).Once()
-			if tc.status != http.StatusNotFound {
-				var found listing.SliceIterator[iam.ServicePrincipal]
-				if tc.present {
-					found = append(found, iam.ServicePrincipal{ApplicationId: "app"})
-				}
-				m.GetMockServicePrincipalsV2API().EXPECT().List(mock.Anything, iam.ListServicePrincipalsRequest{Filter: `applicationId eq "app"`, Count: 1}).Return(&found).Once()
+			var found listing.SliceIterator[iam.ServicePrincipal]
+			if tc.present {
+				found = append(found, iam.ServicePrincipal{ApplicationId: "app"})
 			}
+			m.GetMockServicePrincipalsV2API().EXPECT().List(mock.Anything, iam.ListServicePrincipalsRequest{Filter: `applicationId eq "app"`, Count: 1}).Return(&found).Once()
 			_, err := (&ResourceServicePrincipalPermissions{client: m.WorkspaceClient}).DoRead(t.Context(), name)
 			if tc.wantAbsent {
 				require.ErrorIs(t, err, apierr.ErrNotFound)

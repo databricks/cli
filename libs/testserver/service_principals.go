@@ -55,11 +55,7 @@ func (s *FakeWorkspace) ServicePrincipalsCreate(req Request) any {
 		sp.Entitlements = []iam.ComplexValue{{Value: servicePrincipalDefaultEntitlement}}
 	}
 	s.ServicePrincipals[sp.Id] = sp
-	for name := range s.ruleSets {
-		if ruleSetPrincipalID(name) == sp.ApplicationId {
-			delete(s.ruleSets, name)
-		}
-	}
+	delete(s.ruleSets, sp.ApplicationId)
 	user, principal := iamutil.NormalizePrincipal(userForToken(req.Token).UserName, "")
 	if principal != "" {
 		s.spCreators[sp.ApplicationId] = "servicePrincipals/" + principal

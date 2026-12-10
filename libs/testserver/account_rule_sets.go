@@ -24,7 +24,7 @@ func (s *FakeWorkspace) getAccountRuleSet(name string) (iam.RuleSetResponse, boo
 	if !exists || s.deletedPrincipalApps[appID] {
 		return iam.RuleSetResponse{}, false
 	}
-	if state, ok := s.ruleSets[name]; ok {
+	if state, ok := s.ruleSets[appID]; ok {
 		return state, true
 	}
 	state := iam.RuleSetResponse{
@@ -35,7 +35,7 @@ func (s *FakeWorkspace) getAccountRuleSet(name string) (iam.RuleSetResponse, boo
 			Principals: []string{creator},
 		}},
 	}
-	s.ruleSets[name] = state
+	s.ruleSets[appID] = state
 	return state, true
 }
 
@@ -64,6 +64,6 @@ func (s *FakeWorkspace) UpdateAccountRuleSet(req Request) any {
 		Etag:       strconv.Itoa(version + 1),
 		GrantRules: request.RuleSet.GrantRules,
 	}
-	s.ruleSets[request.Name] = state
+	s.ruleSets[ruleSetPrincipalID(request.Name)] = state
 	return Response{Body: state}
 }

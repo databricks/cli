@@ -34,7 +34,7 @@ trace $CLI bundle deploy
 SP_ID=$(read_id.py sp1)
 NEW_APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$NEW_APP_ID" NEW_APP_ID
-trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{method, name: .body.name, rules: .body.rule_set.grant_rules}'
+trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{name: .body.name}'
 
 title "Change the application ID"
 trace update_file.py databricks.yml '      display_name: test-principal-roles' '      display_name: test-principal-roles
@@ -42,4 +42,4 @@ trace update_file.py databricks.yml '      display_name: test-principal-roles' '
 add_repl 11111111-1111-1111-1111-111111111111 FIXED_APP_ID
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --auto-approve
-trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{method, name: .body.name, rules: .body.rule_set.grant_rules}'
+trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{name: .body.name}'

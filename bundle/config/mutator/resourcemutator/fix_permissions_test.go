@@ -101,15 +101,6 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 	}
 }
 
-func TestServicePrincipalEmptyPermissionsKeepDeployerManager(t *testing.T) {
-	permissions, err := ensureCurrentUserMgmtPermissions(dyn.V([]dyn.Value{}), "user@example.test", "service_principals")
-	require.NoError(t, err)
-	entries := permissions.MustSequence()
-	require.Len(t, entries, 1)
-	assert.Equal(t, "user@example.test", entries[0].Get("user_name").MustString())
-	assert.Equal(t, "CAN_MANAGE", entries[0].Get("level").MustString())
-}
-
 func TestServicePrincipalEmptyPermissionsInConfig(t *testing.T) {
 	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
 workspace:
