@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -458,4 +459,25 @@ func TestServeSchemaHelpExamplesLoad(t *testing.T) {
 		_, err := loadServeConfigText(t, example)
 		assert.NoError(t, err, example)
 	}
+}
+
+// A dry run's JSON plan prints the compute block from the structs the YAML is read
+// into, so a field that isn't given its YAML name would be printed under its Go name.
+func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
+	var check func(block reflect.Type)
+	check = func(block reflect.Type) {
+		for i := range block.NumField() {
+			field := block.Field(i)
+			assert.NotEmpty(t, field.Tag.Get("yaml"), "%s.%s", block.Name(), field.Name)
+			assert.Equal(t, field.Tag.Get("yaml")+",omitempty", field.Tag.Get("json"), "%s.%s", block.Name(), field.Name)
+			nested := field.Type
+			if nested.Kind() == reflect.Pointer {
+				nested = nested.Elem()
+			}
+			if nested.Kind() == reflect.Struct {
+				check(nested)
+			}
+		}
+	}
+	check(reflect.TypeFor[serveComputeConfig]())
 }
