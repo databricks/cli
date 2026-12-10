@@ -21,9 +21,7 @@ import (
 // of letting the ssh client hang until its ConnectTimeout. It is a var so tests can shorten it.
 var clientHandshakeTimeout = 30 * time.Second
 
-// The install steps for a missing sshd come from the backend, as the SSH server job's failure
-// message. This text is only the fallback when that message is not available here.
-var errHandshakeTimeout = errors.New("no response from the SSH server; check the SSH server job run logs")
+var errHandshakeTimeout = errors.New("no response from the SSH server: the cluster's container image may be missing an OpenSSH server (sshd) — ensure 'openssh-server' is installed and check the SSH server job run logs")
 
 // firstByteWriter signals (once) the first time any data is written through it, then forwards
 // transparently. The client uses it to detect that the SSH server has started responding.

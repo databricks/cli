@@ -112,6 +112,14 @@ func TestRunEndedError(t *testing.T) {
 	// The result state says how it ended, and an empty message leaves no trailing colon.
 	canceled := &jobs.Run{RunId: 7, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateCanceled}}
 	assert.EqualError(t, runEndedError(canceled), "run 7 ended (CANCELED)")
+
+	// The backend's termination message wins over the state message and is printed as is.
+	noSshd := &jobs.Run{
+		RunId:  7,
+		State:  &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed, StateMessage: "Task failed"},
+		Status: &jobs.RunStatus{TerminationDetails: &jobs.TerminationDetails{Message: "USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd"}},
+	}
+	assert.EqualError(t, runEndedError(noSshd), "run 7 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
 }
 
 func TestSubmitRunSendsInteractive(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -454,11 +455,17 @@ func runEndedError(run *jobs.Run) error {
 	if run.State == nil || !isTerminalState(run.State) {
 		return nil
 	}
-	// A run canceled or failed before its server came up often has no state message.
-	if run.State.StateMessage == "" {
+	// The backend's termination message comes first: a server that can't start (for example an
+	// image without sshd) says there what to fix, and it is printed as is.
+	message := strings.TrimSpace(run.State.StateMessage)
+	if reason := terminationReason(run); reason != nil {
+		message = *reason
+	}
+	// A run canceled or failed before its server came up often has no message.
+	if message == "" {
 		return fmt.Errorf("run %d ended (%s)", run.RunId, displayRunStatus(run))
 	}
-	return fmt.Errorf("run %d ended (%s): %s", run.RunId, displayRunStatus(run), run.State.StateMessage)
+	return fmt.Errorf("run %d ended (%s): %s", run.RunId, displayRunStatus(run), message)
 }
 
 // experimentalWarning is printed on every air ssh run, before anything starts.
