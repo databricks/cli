@@ -29,9 +29,11 @@ var wantTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  ` + InstallCommand() + `
-  Then run genie in your project folder.
-  Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
+Install Genie Code CLI with the command for your operating system.
+macOS or Linux: ` + InstallCommandUnix + `
+Windows: ` + InstallCommandWindows + `
+Then run genie in your project folder to get started.
+Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `
 
 func TestClassify(t *testing.T) {
@@ -138,12 +140,11 @@ func TestTipTextFitsEightyColumns(t *testing.T) {
 	text := tipText(ctx)
 	assert.Equal(t, strings.TrimPrefix(strings.TrimSuffix(wantTip, "\n"), "\n"), ansi.Strip(text))
 	assert.Contains(t, text, cmdio.Bold(ctx, "Tip:"))
-	assert.Contains(t, text, "\n  "+cmdio.Cyan(ctx, InstallCommand())+"\n")
-	// The macOS and Linux command, indented, fits a 100-column terminal.
-	assert.LessOrEqual(t, ansi.StringWidth("  "+InstallCommandUnix), 100)
-	// Every line but the install command's, which the terminal wraps.
+	assert.Contains(t, text, "\nmacOS or Linux: "+cmdio.Cyan(ctx, InstallCommandUnix)+"\n")
+	assert.Contains(t, text, "\nWindows: "+cmdio.Cyan(ctx, InstallCommandWindows)+"\n")
+	// Every line but the install commands', which the terminal wraps.
 	for line := range strings.SplitSeq(ansi.Strip(text), "\n") {
-		if strings.TrimSpace(line) == InstallCommand() {
+		if strings.HasPrefix(line, "macOS or Linux: ") || strings.HasPrefix(line, "Windows: ") {
 			continue
 		}
 		assert.LessOrEqual(t, ansi.StringWidth(line), tipWidth, line)

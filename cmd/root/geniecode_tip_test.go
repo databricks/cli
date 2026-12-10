@@ -22,9 +22,11 @@ var genieCodeTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  ` + geniecode.InstallCommand() + `
-  Then run genie in your project folder.
-  Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
+Install Genie Code CLI with the command for your operating system.
+macOS or Linux: ` + geniecode.InstallCommandUnix + `
+Windows: ` + geniecode.InstallCommandWindows + `
+Then run genie in your project folder to get started.
+Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `
 
 // runAtTerminal runs the CLI with args as a person at a terminal would, with

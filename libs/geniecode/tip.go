@@ -102,16 +102,17 @@ func MaybeShowTip(ctx context.Context, cmd *cobra.Command, runErr error, in TipI
 
 // tipText is the tip. It names no way to turn it off; the agent features
 // switch (see Disabled) turns it off silently, with the other agent nudges.
-// The install command is longer than tipWidth and cannot be broken without
-// breaking a copy and paste of it, so it gets a line of its own, which the
-// terminal wraps. Every line after the pitch is indented by two spaces, as in
-// the Homebrew and install script notes, so the macOS and Linux command fits
-// in 100 columns.
+// It gives the install command for each operating system, as the sign-in
+// page's tabs do. The commands are longer than tipWidth and cannot be broken
+// without breaking a copy and paste of them, so each gets a line of its own,
+// which the terminal wraps.
 func tipText(ctx context.Context) string {
 	return ansi.Wordwrap(cmdio.Bold(ctx, "Tip:")+" "+Pitch, tipWidth, "") + "\n" +
-		"  " + cmdio.Cyan(ctx, InstallCommand()) + "\n" +
-		"  Then run " + cmdio.Cyan(ctx, Binary) + " in your project folder.\n" +
-		"  Learn more: " + DocsURL
+		"Install Genie Code CLI with the command for your operating system.\n" +
+		"macOS or Linux: " + cmdio.Cyan(ctx, InstallCommandUnix) + "\n" +
+		"Windows: " + cmdio.Cyan(ctx, InstallCommandWindows) + "\n" +
+		"Then run " + cmdio.Cyan(ctx, Binary) + " in your project folder to get started.\n" +
+		"Learn more: " + DocsURL
 }
 
 // runKind is what a finished command tells about whether a person ran it.
