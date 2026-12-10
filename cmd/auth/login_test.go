@@ -1469,16 +1469,25 @@ func TestDiscoveryLogin_AccountTokenFailsWhenSPOGHostIsForAnotherAccount(t *test
 
 func TestDiscoveryLogin_AccountTokenFailsWithoutAccountInToken(t *testing.T) {
 	for name, accessToken := range map[string]string{
-		"not a JWT":         "opaque-token",
-		"workspace issuer":  testAccessToken("https://accounts.example.test/oidc"),
-		"another host":      testAccessToken("https://accounts.attacker.test/oidc/accounts/acc-1"),
-		"no account ID":     testAccessToken("https://accounts.example.test/oidc/accounts/"),
-		"nested account ID": testAccessToken("https://accounts.example.test/oidc/accounts/acc-1/x"),
+		"not a JWT":           "opaque-token",
+		"workspace issuer":    testAccessToken("https://accounts.example.test/oidc"),
+		"another host":        testAccessToken("https://accounts.attacker.test/oidc/accounts/acc-1"),
+		"no account ID":       testAccessToken("https://accounts.example.test/oidc/accounts/"),
+		"nested account ID":   testAccessToken("https://accounts.example.test/oidc/accounts/acc-1/x"),
+		"trailing slash only": testAccessToken("https://accounts.example.test/oidc/accounts//"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireAccountTokenLoginFails(t, withAccessToken(spogHostClient(), accessToken), "https://spog.example.test", "access token")
 		})
 	}
+}
+
+func TestAccountIDFromAccessTokenAcceptsTrailingSlashAndPadding(t *testing.T) {
+	claims := base64.URLEncoding.EncodeToString([]byte(`{"iss":"https://ACCOUNTS.example.test/oidc/accounts/acc-1/", "x":1}`))
+	require.True(t, strings.HasSuffix(claims, "="), "the payload should be padded")
+	accountID, err := accountIDFromAccessToken("e30."+claims+".sig", "https://accounts.example.test")
+	require.NoError(t, err)
+	assert.Equal(t, "acc-1", accountID)
 }
 
 func TestDiscoveryLogin_AccountTokenFailsWhenMetadataLookupFails(t *testing.T) {

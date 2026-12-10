@@ -123,21 +123,19 @@ func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...
 // metadata. No account ID is passed in: the SDK would fill it into templated
 // discovery URLs, so they would match any account.
 //
-// The SDK only logs a failed metadata fetch, so the resolver is wrapped to
-// report it: a timeout or 5xx isn't evidence that the host isn't a SPOG host.
+// The SDK only logs a failed metadata fetch, and the CLI's caching resolver
+// hides it, so this fetches uncached and reports the error: a timeout or 5xx
+// isn't evidence that the host isn't a SPOG host. The fetch uses the login's
+// ctx so the login timeout applies.
 func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
 	cfg := &config.Config{
 		Host:               host,
 		HTTPTimeoutSeconds: 5,
 		Loaders:            discoveryLoginHostLoaders,
 	}
-	resolve := cfg.DefaultHostMetadataResolver()
-	if factory := config.DefaultHostMetadataResolverFactory; factory != nil {
-		resolve = factory(cfg)
-	}
 	var metadataErr error
-	cfg.HostMetadataResolver = func(ctx context.Context, host string) (*config.HostMetadata, error) {
-		meta, err := resolve(ctx, host)
+	cfg.HostMetadataResolver = func(_ context.Context, host string) (*config.HostMetadata, error) {
+		meta, err := cfg.DefaultHostMetadataResolver()(ctx, host)
 		metadataErr = err
 		return meta, err
 	}
@@ -1175,7 +1173,7 @@ func accountIDFromAccessToken(accessToken, issuerOrigin string) (string, error) 
 	if len(parts) != 3 {
 		return "", errors.New("the account-level access token is not a JWT")
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err != nil {
 		return "", fmt.Errorf("decoding the access token: %w", err)
 	}
@@ -1188,7 +1186,7 @@ func accountIDFromAccessToken(accessToken, issuerOrigin string) (string, error) 
 	u, err := url.Parse(claims.Issuer)
 	if err == nil {
 		origin, ok := httpsOrigin(claims.Issuer)
-		accountID, found := strings.CutPrefix(u.Path, "/oidc/accounts/")
+		accountID, found := strings.CutPrefix(strings.TrimSuffix(u.Path, "/"), "/oidc/accounts/")
 		if ok && origin == issuerOrigin && found && accountID != "" && !strings.Contains(accountID, "/") {
 			return accountID, nil
 		}
