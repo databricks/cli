@@ -1,5 +1,8 @@
 Cloud = true
 CloudSlow = true
+# The AWS and Azure test workspaces do not have the pipeline testing preview enabled.
+CloudEnvs.aws = false
+CloudEnvs.azure = false
 RecordRequests = true
 Ignore = ["report.xml"]
 
