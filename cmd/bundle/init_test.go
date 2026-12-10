@@ -32,9 +32,9 @@ func runInitInTerminal(t *testing.T, args []string, flags map[string]string) *cm
 }
 
 func pickTemplate(tm *cmdiotest.Program[struct{}], filter, item string) {
-	tm.WaitFor("Template to use")
+	tm.WaitForScreen("Template to use")
 	tm.Type(filter)
-	tm.WaitFor(item)
+	tm.WaitForScreen(item)
 	tm.Type(termemu.KeyEnter)
 }
 

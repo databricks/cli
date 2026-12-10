@@ -522,7 +522,7 @@ func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
 		tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 			return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 		})
-		tm.WaitFor("dup (id-2)")
+		tm.WaitForScreen("dup (id-2)")
 		for range i {
 			tm.Type(termemu.KeyDown)
 		}
@@ -538,7 +538,7 @@ func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
-	tm.WaitFor("dup (id-2)")
+	tm.WaitForScreen("dup (id-2)")
 	screen := tm.Snapshot().Text()
 	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
@@ -557,7 +557,7 @@ func TestClusterSelectionPromptSearchFindsSameNamedClusterByID(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
-	tm.WaitFor("dup (id-2)")
+	tm.WaitForScreen("dup (id-2)")
 	tm.Type("id-2")
 	tm.Type(termemu.KeyEnter)
 	got, err := tm.Result()

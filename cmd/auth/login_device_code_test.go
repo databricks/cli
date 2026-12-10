@@ -242,7 +242,7 @@ func startDeviceCodeLogin(t *testing.T, config string, args ...string) *cmdiotes
 
 func TestLoginDeviceCodeNewProfilePromptsForHost(t *testing.T) {
 	tm := startDeviceCodeLogin(t, "", "--profile", "newprof")
-	tm.WaitFor("Databricks host")
+	tm.WaitForScreen("Databricks host")
 	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> host is required")
 	tm.Type(termemu.KeyCtrlC)
@@ -258,9 +258,9 @@ func TestLoginDeviceCodePickerEmptyHost(t *testing.T) {
 		t.Skip("bubbletea cannot cancel reads on non-console input on Windows")
 	}
 	tm := startDeviceCodeLogin(t, "")
-	tm.WaitFor(profilePickerEnterHostLabel)
+	tm.WaitForScreen(profilePickerEnterHostLabel)
 	tm.Type(termemu.KeyDown + termemu.KeyEnter)
-	tm.WaitFor("Databricks host")
+	tm.WaitForScreen("Databricks host")
 	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> host is required")
 	tm.Type(termemu.KeyCtrlC)
@@ -278,15 +278,15 @@ host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 `)
-	tm.WaitFor(profilePickerCreateNewLabel)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
 	tm.Type(termemu.KeyEnter)
-	tm.WaitFor("Databricks profile name")
+	tm.WaitForScreen("Databricks profile name")
 	tm.Type(termemu.KeyEnter)
 	tm.WaitForScreen(">> profile name is required")
 	tm.Type("DEFAULT" + termemu.KeyEnter)
 	tm.WaitForScreen(">> profile DEFAULT already exists")
 	tm.Type(strings.Repeat(termemu.KeyBackspace, len("DEFAULT")) + "newprof" + termemu.KeyEnter)
-	tm.WaitFor("Databricks host")
+	tm.WaitForScreen("Databricks host")
 	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
@@ -350,7 +350,7 @@ host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 `)
-	tm.WaitFor(profilePickerEnterHostLabel)
+	tm.WaitForScreen(profilePickerEnterHostLabel)
 	screen := tm.Snapshot().Text()
 	assert.Contains(t, screen, "workspace-prof")
 	assert.Contains(t, screen, "account-prof")
@@ -431,11 +431,11 @@ func newUnifiedDeviceCodeServer(t *testing.T) *testserver.Server {
 func TestLoginDeviceCodeReadsConfirmationCode(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("AAAA-AAAA\n")
-	tm.WaitFor("Enter the confirmation code again (2 attempts left)")
+	tm.WaitForRaw("Enter the confirmation code again (2 attempts left)")
 	tm.Type("\n")
-	tm.WaitFor("Enter the confirmation code again (1 attempt left)")
+	tm.WaitForRaw("Enter the confirmation code again (1 attempt left)")
 	tm.Type("ftfa-qqky\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -469,7 +469,7 @@ func TestLoginDeviceCodeRequestsScopes(t *testing.T) {
 		}
 	}
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL, "--profile", "test", "--scopes", "sql")
-	tm.WaitFor("Confirmation code")
+	tm.WaitForScreen("Confirmation code")
 	tm.Type("FTFA-QQKY\n")
 	_, err := tm.Result()
 	require.NoError(t, err)
@@ -530,7 +530,7 @@ func TestLoginDeviceCodeCompletionInTerminalSkipsWorkspacePicker(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, runDeviceCodeLogin(ctx, "--host", host, "--profile", "account", "--user-code", "WDJB-0001", "--confirmation-code", "FTFA-QQKY")
 	})
-	tm.WaitFor("set workspace_id in your profile")
+	tm.WaitForScreen("set workspace_id in your profile")
 	_, err := tm.Result()
 	require.NoError(t, err)
 	assert.Zero(t, workspaceRequests.Load())
@@ -756,7 +756,7 @@ func TestLoginDeviceCodeFailsOnTokenExchangeError(t *testing.T) {
 			})
 			testserver.AddDefaultHandlers(server)
 			tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
-			tm.WaitFor("Confirmation code")
+			tm.WaitForScreen("Confirmation code")
 			tm.Type("FTFA-QQKY\n")
 			_, err := tm.Result()
 			assert.EqualError(t, err, tt.wantErr)
@@ -815,11 +815,11 @@ func TestLoginDeviceCodeWrongConfirmationCode(t *testing.T) {
 			}
 			tm := startDeviceCodeLogin(t, "[test]\nhost = "+server.URL+"\n", "--profile", "test")
 			for i, code := range tt.codes {
-				tm.WaitFor(prompts[i])
+				tm.WaitForRaw(prompts[i])
 				tm.Type(code + "\n")
 			}
 			if tt.closeStdin {
-				tm.WaitFor(prompts[len(tt.codes)])
+				tm.WaitForRaw(prompts[len(tt.codes)])
 				tm.Close()
 			}
 			_, err := tm.Result()

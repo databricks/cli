@@ -140,7 +140,7 @@ func TestPromptForWorkspaceSelection(t *testing.T) {
 			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 			})
-			tm.WaitFor(workspacePickerLabel)
+			tm.WaitForScreen(workspacePickerLabel)
 			tm.Type(tc.input + termemu.KeyEnter)
 			id, err := tm.Result()
 			require.NoError(t, err)
@@ -161,11 +161,11 @@ func TestPromptForWorkspaceSelectionNoResults(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 	})
-	tm.WaitFor(workspacePickerLabel)
+	tm.WaitForScreen(workspacePickerLabel)
 	tm.Golden("01-initial")
 
 	tm.Type("999999")
-	tm.WaitFor("No results")
+	tm.WaitForScreen("No results")
 	tm.Type(termemu.KeyEnter)
 	tm.Type(strings.Repeat(termemu.KeyBackspace, 6))
 	require.Eventually(t, func() bool {
@@ -225,7 +225,7 @@ func TestPromptForWorkspaceSelectionListError(t *testing.T) {
 			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 			})
-			tm.WaitFor(workspaceIDPrompt)
+			tm.WaitForScreen(workspaceIDPrompt)
 			tm.Type(input + termemu.KeyEnter)
 			id, err := tm.Result()
 			require.NoError(t, err)
@@ -243,7 +243,7 @@ func TestPromptForWorkspaceSelectionGivesUpQuicklyOnUnavailable(t *testing.T) {
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return authcmd.PromptForWorkspaceSelection(ctx, args, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: workspaceTestToken}))
 	})
-	tm.WaitFor(workspaceIDPrompt)
+	tm.WaitForScreen(workspaceIDPrompt)
 	// The SDK's default retry budget is 5 minutes; the lookup must fall back well before that.
 	assert.Less(t, time.Since(start), 30*time.Second)
 	tm.Type("123456" + termemu.KeyEnter)
