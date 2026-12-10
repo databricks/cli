@@ -1,0 +1,12 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui spinner --duration 5s
+--- snapshot: initializing (80x24) ---
+[SPINNER] Initializing...
+--- end snapshot ---
+--- snapshot: processing (80x24) ---
+[SPINNER] Processing files
+--- end snapshot ---
+--- snapshot: complete (80x24) ---
+Spinner test complete
+--- end snapshot ---
+exit code: 0

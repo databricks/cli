@@ -1,0 +1,13 @@
+# cmdio.Select sorts its items by name. The picker redraws on each key, so each snapshot settles on the new selection.
+trace ptytest --svg --size 80x24 -- $CLI selftest tui select <<'TAPE'
+wait "Pick an item"
+snapshot initial
+key Down 2
+snapshot down-2
+key Up
+snapshot up-1
+key Enter
+wait "Selected:"
+snapshot selected
+expect-exit 0
+TAPE

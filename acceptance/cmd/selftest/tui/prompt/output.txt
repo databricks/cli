@@ -1,0 +1,26 @@
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui prompt
+--- snapshot: question (80x24) ---
+✔ Enter a value: █
+--- end snapshot ---
+--- snapshot: typed (80x24) ---
+✔ Enter a value: hello world█
+--- end snapshot ---
+--- snapshot: entered (80x24) ---
+Enter a value: hello world
+Entered: hello world
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --svg --size 80x24 -- [CLI] selftest tui prompt --validate
+--- snapshot: invalid (80x24) ---
+✗ Enter a value: example.com█
+--- end snapshot ---
+--- snapshot: valid (80x24) ---
+✔ Enter a value: https://example.com█
+--- end snapshot ---
+--- snapshot: validated (80x24) ---
+Enter a value: https://example.com
+Entered: https://example.com
+--- end snapshot ---
+exit code: 0

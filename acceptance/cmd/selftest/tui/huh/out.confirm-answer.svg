@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="81px" viewBox="0 0 12140 810" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="12140px" height="810px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11900px" height="450px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre">answer: true</div>
+<div style="height:150px;white-space:pre">dark_background=true (as the form resolved it)</div>
+<div style="height:150px;white-space:pre">blurred_button=#52525b (resolved)</div>
+</div></foreignObject>
+</svg>

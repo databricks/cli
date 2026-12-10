@@ -1,0 +1,13 @@
+# cmdio.SelectOrdered keeps the order the items were given in.
+trace ptytest --svg --size 80x24 -- $CLI selftest tui select-ordered <<'TAPE'
+wait "Pick an item"
+snapshot initial
+key Down 3
+snapshot down-3
+key Up 2
+snapshot up-2
+key Enter
+wait "Selected:"
+snapshot selected
+expect-exit 0
+TAPE
