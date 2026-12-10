@@ -41,7 +41,7 @@ type ServerOptions struct {
 	// The cluster ID that the client started this server on (required for Driver Proxy connections)
 	ClusterID string
 	// SessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
-	// Used for metadata storage path. Defaults to ClusterID if not set.
+	// Used for metadata storage path and the names of the host key secrets. Defaults to ClusterID if not set.
 	SessionID string
 	// Serverless indicates whether the server is running on serverless compute.
 	Serverless bool

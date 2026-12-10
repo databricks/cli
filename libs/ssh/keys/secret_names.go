@@ -43,9 +43,10 @@ func SessionSecretNames(sessionID string, serverless bool) SecretNames {
 // "cluster-" prefixes keep a serverless connection apart from a dedicated cluster, because
 // --name accepts strings shaped like cluster IDs.
 //
-// A key the Secrets API would not accept in a name has its other characters replaced and is cut
-// to fit the longest of the four names. It then ends in a hash of the original, so two sessions
-// never get the same key.
+// The Secrets API accepts only letters, digits, ".", "_" and "-" in a secret name, and at most
+// maxSecretNameLength characters. A key with other characters has them replaced, and one that
+// is too long for the longest of the four names is cut. Either then ends in a hash of the
+// original key, so two sessions never get the same key.
 func sessionKey(sessionID string, serverless bool) string {
 	key := "cluster-" + sessionID
 	if serverless {

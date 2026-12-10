@@ -52,8 +52,8 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 		return secretScopeName, nil
 	}
 	// A failed create does not show that the scope is missing. Another connection of this user
-	// may have created it since the check above. And the service checks the workspace's scope
-	// limit before the name, so a full workspace reports the limit for a scope that exists.
+	// may have created it since the check above. And in a workspace that is at its scope limit,
+	// the create reports the limit even for a scope that exists.
 	if _, err := client.Secrets.ListSecretsByScope(ctx, secretScopeName); err != nil {
 		return "", fmt.Errorf("failed to create secrets scope: %w", createErr)
 	}

@@ -77,8 +77,8 @@ func TestCreateKeysSecretScopeUsesScopeThatExistsAfterFailedCreate(t *testing.T)
 			createErr: &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_ALREADY_EXISTS"},
 		},
 		{
-			// The service checks the workspace's scope limit before the name: once that
-			// concurrent create fills the workspace, it reports the limit for a scope that exists.
+			// In a workspace at its scope limit the create reports the limit even for a scope
+			// that exists, which is the answer here if that concurrent create filled the workspace.
 			name:      "limit reported for an existing scope",
 			createErr: &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_LIMIT_EXCEEDED"},
 		},
