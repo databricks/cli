@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
@@ -387,6 +388,19 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	assert.Contains(t, err.Error(), "serving version 4 of main.models.qwen on endpoint qwen-chat failed: ")
 	assert.Contains(t, err.Error(), "To try again, run:\n  databricks air serve -f ")
 	assert.Contains(t, err.Error(), " --model-version 4 --watch")
+}
+
+func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
+	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	endpoints.timedOut = true
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "serving version 4 of main.models.qwen on endpoint qwen-chat failed: API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from GET /api/2.0/serving-endpoints/qwen-chat\n")
+	assert.Contains(t, err.Error(), "To try again, run:\n  databricks air serve -f ")
+	assert.Equal(t, retry.MaxRetries+1, endpoints.gets)
 }
 
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -128,6 +129,17 @@ func transientModelRequest(ctx context.Context, err error) bool {
 		return false
 	}
 	return retry.IsTransientRead(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// describeAPIError returns err with a description when it is an API error whose
+// response had no message, as a gateway's 504 is. Such an error prints as nothing,
+// so "serving ... failed: %w" would end after the colon. The description is the one
+// the CLI gives the error outside a wrapper: its status, error code and request.
+func describeAPIError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return root.DescribeEmptyAPIError(err)
 }
 
 // serveCommandPath is the command air models register's output points to for serving

@@ -36,6 +36,9 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	cutOffOnGets   map[int]bool
 	readyAfterGets int
+	// timedOut makes every GET of an existing endpoint answer as a gateway does when
+	// the API behind it doesn't answer in time: 504, with no message.
+	timedOut bool
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -112,6 +115,11 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
 			f.gets++
+			if f.timedOut {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
+				return
+			}
 			if f.failOnGets[f.gets] {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))

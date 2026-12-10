@@ -159,7 +159,7 @@ func (e *endpointAPI) read(ctx context.Context, name string) (*servingEndpoint, 
 	return retry.With(ctx, transientModelRequest, func(ctx context.Context) (*servingEndpoint, error) {
 		endpoint := &servingEndpoint{}
 		err := e.api.Do(ctx, http.MethodGet, servingEndpointsPath+"/"+name, e.headers, nil, nil, endpoint)
-		return endpoint, err
+		return endpoint, describeAPIError(err)
 	})
 }
 
@@ -180,13 +180,13 @@ func (e *endpointAPI) create(ctx context.Context, name string, entity servedEnti
 			Name:   name,
 			Config: dedicatedEndpointConfig{ServedEntities: []dedicatedServedEntity{entity.dedicatedJSON()}},
 		}
-		return e.api.Do(ctx, http.MethodPost, dedicatedEndpointsPath, e.headers, nil, request, nil)
+		return describeAPIError(e.api.Do(ctx, http.MethodPost, dedicatedEndpointsPath, e.headers, nil, request, nil))
 	}
 	_, err := e.w.ServingEndpoints.Create(ctx, serving.CreateServingEndpoint{
 		Name:   name,
 		Config: &serving.EndpointCoreConfigInput{ServedEntities: []serving.ServedEntityInput{entity.servingInput()}},
 	})
-	return err
+	return describeAPIError(err)
 }
 
 // update replaces the endpoint named name's served entity with entity. It returns once
@@ -194,13 +194,13 @@ func (e *endpointAPI) create(ctx context.Context, name string, entity servedEnti
 func (e *endpointAPI) update(ctx context.Context, name string, entity servedEntity) error {
 	if entity.Dedicated != nil {
 		update := dedicatedEndpointUpdate{Config: dedicatedEndpointConfig{ServedEntities: []dedicatedServedEntity{entity.dedicatedJSON()}}}
-		return e.api.Do(ctx, http.MethodPut, dedicatedEndpointsPath+"/"+name+"/config", e.headers, nil, update, nil)
+		return describeAPIError(e.api.Do(ctx, http.MethodPut, dedicatedEndpointsPath+"/"+name+"/config", e.headers, nil, update, nil))
 	}
 	_, err := e.w.ServingEndpoints.UpdateConfig(ctx, serving.EndpointCoreConfigInput{
 		Name:           name,
 		ServedEntities: []serving.ServedEntityInput{entity.servingInput()},
 	})
-	return err
+	return describeAPIError(err)
 }
 
 // checkKind fails when the endpoint serves on dedicated compute and dedicated is

@@ -48,7 +48,7 @@ func readVersionPackage(ctx context.Context, w *databricks.WorkspaceClient, mode
 		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("%s doesn't exist or has no MLmodel, so air serve can't tell what serves it", described))
 	}
 	if err != nil {
-		return versionPackage{}, fmt.Errorf("reading the MLmodel of %s: %w", described, err)
+		return versionPackage{}, fmt.Errorf("reading the MLmodel of %s: %w", described, describeAPIError(err))
 	}
 	defer resp.Contents.Close()
 	content, err := io.ReadAll(io.LimitReader(resp.Contents, maxMLmodelBytes+1))

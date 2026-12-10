@@ -17,13 +17,14 @@ type describedError struct {
 func (e *describedError) Error() string { return e.msg }
 func (e *describedError) Unwrap() error { return e.err }
 
-// describeEmptyAPIError fills in an API error whose response had no "message" field.
+// DescribeEmptyAPIError fills in an API error whose response had no "message" field.
 // The SDK then leaves the message empty and the CLI would print a bare "Error: ",
 // which says nothing about which request failed or how.
 //
 // Only an error that would print as nothing at all is described; wrappers that add
-// their own text already say something about the failure.
-func describeEmptyAPIError(err error) error {
+// their own text already say something about the failure. A command that wraps API
+// errors in text ending in ": %w" calls this on the error before it wraps it.
+func DescribeEmptyAPIError(err error) error {
 	if strings.TrimSpace(err.Error()) != "" {
 		return err
 	}

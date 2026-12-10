@@ -25,6 +25,7 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	gatewayTimeoutResponse = "gateway timeout"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
@@ -120,6 +121,10 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notImplementedResponse:
 		w.WriteHeader(http.StatusNotImplemented)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case gatewayTimeoutResponse:
+		// A gateway's own answer, which has no message.
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
 	case cutOffResponse:
 		// The server closes a connection whose handler wrote less than it declared,
 		// so the client's read of the body ends early.
@@ -439,6 +444,17 @@ func TestRegisterAndFinalizeDoesNotRepeatAnUnimplementedRequest(t *testing.T) {
 	code, retryable := modelErrorCode(err)
 	assert.Equal(t, "NOT_IMPLEMENTED", code)
 	assert.False(t, retryable)
+}
+
+func TestRegisterAndFinalizeDescribesAnErrorWithoutAMessage(t *testing.T) {
+	fake := newFakeModelServing(t, gatewayTimeoutResponse)
+
+	_, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	assert.EqualError(t, err, "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from POST "+registerModelPackagePath)
+	assert.Len(t, fake.requests(), retry.MaxRetries+1)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "DEADLINE_EXCEEDED", code)
+	assert.True(t, retryable)
 }
 
 func TestRegisterAndFinalizeGivesUpOnPersistentErrors(t *testing.T) {

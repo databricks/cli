@@ -42,6 +42,25 @@ func (deadlinePassedContext) Deadline() (time.Time, bool) {
 	return time.Now().Add(-time.Millisecond), true
 }
 
+func TestDescribeAPIError(t *testing.T) {
+	assert.NoError(t, describeAPIError(nil))
+
+	// A response without a message is described by its status and code.
+	empty := &apierr.APIError{ErrorCode: "DEADLINE_EXCEEDED", StatusCode: 504}
+	described := describeAPIError(empty)
+	assert.EqualError(t, described, "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED)")
+	assert.ErrorIs(t, described, empty)
+	code, retryable := modelErrorCode(described)
+	assert.Equal(t, "DEADLINE_EXCEEDED", code)
+	assert.True(t, retryable)
+
+	// Any other error is returned as it is.
+	withMessage := &apierr.APIError{ErrorCode: "BAD_REQUEST", StatusCode: 400, Message: "no such model"}
+	assert.Same(t, withMessage, describeAPIError(withMessage))
+	boom := errors.New("boom")
+	assert.Same(t, boom, describeAPIError(boom))
+}
+
 func TestModelErrorCode(t *testing.T) {
 	for _, tt := range []struct {
 		name      string

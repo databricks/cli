@@ -269,7 +269,7 @@ func (p modelServingPoller) waitForWeights(ctx context.Context, model string, re
 // the status is a read, and finalizing a finalized version returns it.
 func (p modelServingPoller) post(ctx context.Context, path string, body, out any) error {
 	_, err := retry.With(ctx, transientModelRequest, func(context.Context) (struct{}, error) {
-		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)
+		return struct{}{}, describeAPIError(p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out))
 	})
 	return err
 }
