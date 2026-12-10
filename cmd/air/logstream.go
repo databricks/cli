@@ -121,6 +121,7 @@ type logRequest struct {
 	printOnce bool
 	// boundInitialLogs limits existing output before following an active run.
 	boundInitialLogs bool
+	showNodeScope    bool
 	jsonOutput       bool
 	maxRetries       *int
 	// onStatusChange, when set, is called on each lifecycle transition while

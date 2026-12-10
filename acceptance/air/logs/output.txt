@@ -2,6 +2,7 @@
 === logs (text, completed run)
 
 >>> [CLI] air logs 123
+Showing logs from node 0 of 2...
 step 1
 step 2
 CUDA out of memory
@@ -17,6 +18,7 @@ CUDA out of memory
 === logs with --minutes
 
 >>> [CLI] air logs 123 --minutes 30
+Showing logs from node 0 of 2...
 step 1
 step 2
 CUDA out of memory
@@ -24,6 +26,7 @@ CUDA out of memory
 === logs with --tail
 
 >>> [CLI] air logs 123 --tail 1
+Showing logs from node 0 of 2...
 CUDA out of memory
 
 === logs with --tail 0 is rejected
@@ -34,6 +37,7 @@ Error: invalid --tail 0: must be positive
 === logs from a specific retry
 
 >>> [CLI] air logs 123 --retry 0
+Showing logs from node 0 of 2...
 step 1
 step 2
 CUDA out of memory
@@ -69,5 +73,5 @@ Error: invalid --node -1: must not be negative
 
 === out-of-range node
 
->>> [CLI] air logs 123 --node 1
-Error: invalid --node 1: run has 1 node(s), indexed 0 to 0
+>>> [CLI] air logs 123 --node 2
+Error: invalid --node 2: run has 2 node(s), indexed 0 to 1

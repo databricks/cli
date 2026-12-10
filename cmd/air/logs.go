@@ -138,6 +138,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			windowMinutes:    minutes,
 			tailLines:        tailLines,
 			boundInitialLogs: minutes == 0,
+			showNodeScope:    true,
 			downloadTo:       downloadTo,
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
@@ -211,8 +212,18 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		req.staticView = true
 	}
 
+	streaming := !req.staticView && !status.terminal()
+	if req.showNodeScope && !req.jsonOutput {
+		if numNodes, err := nodeCountForRetry(run, req.attempt); err == nil && numNodes > 1 {
+			action := "Showing"
+			if streaming {
+				action = "Streaming"
+			}
+			cmdio.LogString(ctx, fmt.Sprintf("%s logs from node %d of %d...", action, req.node, numNodes))
+		}
+	}
 	out := cmd.OutOrStdout()
-	if !req.jsonOutput && !req.staticView && !status.terminal() {
+	if !req.jsonOutput && streaming {
 		runURL := req.runURL
 		if runURL == "" {
 			workspaceID, _ := strconv.ParseInt(w.Config.WorkspaceID, 10, 64)
