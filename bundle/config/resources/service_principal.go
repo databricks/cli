@@ -19,10 +19,9 @@ type ServicePrincipalConfig struct {
 	DisplayName string `json:"display_name"`
 
 	// Application ID of an Entra ID principal on Azure. Omit it to let the backend generate
-	// one. Changing it recreates the service principal. The first deploy of a job that runs as
-	// a principal defined in the same bundle fails with 403 until the deploying identity has
-	// the Service Principal User role on it. Grant the role in the account console or through
-	// the account access-control rule-set API, then deploy again.
+	// one. Changing it recreates the service principal. To run jobs as this principal in the
+	// same deploy, declare CAN_USE for the deploying identity under permissions. Without that
+	// grant, the identity needs the User role before deploying the job.
 	ApplicationId string `json:"application_id,omitempty"`
 
 	// Omit it to keep the backend default (active), which is the same as not managing it.
@@ -37,11 +36,34 @@ type ServicePrincipalEntitlement struct {
 	Value string `json:"value"`
 }
 
+// ServicePrincipalPermissionLevel is a role on a service principal.
+type ServicePrincipalPermissionLevel string
+
+const (
+	ServicePrincipalPermissionCanUse    ServicePrincipalPermissionLevel = "CAN_USE"
+	ServicePrincipalPermissionCanManage ServicePrincipalPermissionLevel = "CAN_MANAGE"
+)
+
+func (ServicePrincipalPermissionLevel) Values() []ServicePrincipalPermissionLevel {
+	return []ServicePrincipalPermissionLevel{ServicePrincipalPermissionCanUse, ServicePrincipalPermissionCanManage}
+}
+
+// ServicePrincipalPermission grants a role to one principal.
+type ServicePrincipalPermission PermissionT[ServicePrincipalPermissionLevel]
+
 // ServicePrincipal is a workspace service principal, managed through the workspace SCIM API.
 // Groups and roles are not bundle fields: they are managed outside the bundle and kept on update.
 type ServicePrincipal struct {
 	BaseResource
 	ID string `json:"id,omitempty" bundle:"readonly"`
+
+	// Permissions grant account principals use or management access to this service principal.
+	// CAN_MANAGE includes CAN_USE, and the deploying identity keeps CAN_MANAGE. Account ID must
+	// be set through workspace.account_id or DATABRICKS_ACCOUNT_ID. The deploying identity must
+	// already have the Manager role to update permissions; only account groups are supported.
+	// The User role may take a moment to propagate.
+	Permissions []ServicePrincipalPermission `json:"permissions,omitempty"`
+
 	ServicePrincipalConfig
 }
 

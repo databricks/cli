@@ -332,6 +332,8 @@ var EnumFields = map[string][]string{
 	"resources.secret_scopes.*.backend_type":         {"AZURE_KEYVAULT", "DATABRICKS"},
 	"resources.secret_scopes.*.permissions[*].level": {"READ", "WRITE", "MANAGE"},
 
+	"resources.service_principals.*.permissions[*].level": {"CAN_USE", "CAN_MANAGE"},
+
 	"resources.sql_warehouses.*.channel.name":         {"CHANNEL_NAME_CURRENT", "CHANNEL_NAME_CUSTOM", "CHANNEL_NAME_PREVIEW", "CHANNEL_NAME_PREVIOUS"},
 	"resources.sql_warehouses.*.permissions[*].level": {"CAN_MANAGE", "CAN_MONITOR", "CAN_USE", "CAN_VIEW", "IS_OWNER"},
 	"resources.sql_warehouses.*.spot_instance_policy": {"COST_OPTIMIZED", "POLICY_UNSPECIFIED", "RELIABILITY_OPTIMIZED"},

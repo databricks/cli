@@ -513,6 +513,7 @@ var RequiredFields = map[string][]string{
 	"resources.service_principals.*":                         {"display_name"},
 	"resources.service_principals.*.entitlements[*]":         {"value"},
 	"resources.service_principals.*.lifecycle.depends_on[*]": {"resource"},
+	"resources.service_principals.*.permissions[*]":          {"level"},
 
 	"resources.sql_warehouses.*.lifecycle.depends_on[*]": {"resource"},
 	"resources.sql_warehouses.*.permissions[*]":          {"level"},

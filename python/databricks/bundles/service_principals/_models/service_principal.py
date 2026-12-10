@@ -19,6 +19,10 @@ from databricks.bundles.service_principals._models.service_principal_entitlement
     ServicePrincipalEntitlement,
     ServicePrincipalEntitlementParam,
 )
+from databricks.bundles.service_principals._models.service_principal_permission import (
+    ServicePrincipalPermission,
+    ServicePrincipalPermissionParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -40,7 +44,7 @@ class ServicePrincipal(Resource):
 
     application_id: VariableOrOptional[str] = None
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. The first deploy of a job that runs as a principal defined in the same bundle fails with 403 until the deploying identity has the Service Principal User role on it. Grant the role in the account console or through the account access-control rule-set API, then deploy again.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, the deploying identity needs the User role before deploying the job.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlement] = field(
@@ -53,6 +57,13 @@ class ServicePrincipal(Resource):
     lifecycle: VariableOrOptional[Lifecycle] = None
     """
     Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    """
+
+    permissions: VariableOrList[ServicePrincipalPermission] = field(
+        default_factory=list
+    )
+    """
+    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions; for an existing principal, grant it before deploying. Only account groups are supported. The User role may take a moment to propagate.
     """
 
     @classmethod
@@ -78,7 +89,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     application_id: VariableOrOptional[str]
     """
-    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. The first deploy of a job that runs as a principal defined in the same bundle fails with 403 until the deploying identity has the Service Principal User role on it. Grant the role in the account console or through the account access-control rule-set API, then deploy again.
+    The application ID of the service principal. Set it only for an Entra ID service principal on Azure; otherwise the backend generates one. Changing it recreates the service principal; removing it from the bundle keeps the existing service principal. Declare `CAN_USE` for the deploying identity under `permissions` to run a job as the principal in the same deploy. Without the block, the deploying identity needs the User role before deploying the job.
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
@@ -89,6 +100,11 @@ class ServicePrincipalDict(TypedDict, total=False):
     lifecycle: VariableOrOptional[LifecycleParam]
     """
     Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    """
+
+    permissions: VariableOrList[ServicePrincipalPermissionParam]
+    """
+    The account-level roles to grant on this service principal. Set `workspace.account_id` or `DATABRICKS_ACCOUNT_ID` when using this block. The deploying identity must already have the Manager role to update permissions; for an existing principal, grant it before deploying. Only account groups are supported. The User role may take a moment to propagate.
     """
 
 

@@ -9,6 +9,12 @@ from databricks.bundles.service_principals._models.service_principal import (
 from databricks.bundles.service_principals._models.service_principal_entitlement import (
     ServicePrincipalEntitlement,
 )
+from databricks.bundles.service_principals._models.service_principal_permission import (
+    ServicePrincipalPermission,
+)
+from databricks.bundles.service_principals._models.service_principal_permission_level import (
+    ServicePrincipalPermissionLevel,
+)
 from databricks_tests.core._resource_test_case import ResourceTestCase
 
 
@@ -20,11 +26,17 @@ def _test_case():
                 "display_name": "display_name",
                 "entitlements": [{"value": "value"}],
                 "lifecycle": {},
+                "permissions": [{"level": "CAN_USE"}],
             },
             dataclass_example=ServicePrincipal(
                 display_name="display_name",
                 entitlements=[ServicePrincipalEntitlement(value="value")],
                 lifecycle=Lifecycle(),
+                permissions=[
+                    ServicePrincipalPermission(
+                        level=ServicePrincipalPermissionLevel.CAN_USE
+                    )
+                ],
             ),
             mutator=service_principal_mutator,
         ),

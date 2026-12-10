@@ -13,6 +13,11 @@ __all__ = [
     "ServicePrincipalEntitlementDict",
     "ServicePrincipalEntitlementParam",
     "ServicePrincipalParam",
+    "ServicePrincipalPermission",
+    "ServicePrincipalPermissionDict",
+    "ServicePrincipalPermissionLevel",
+    "ServicePrincipalPermissionLevelParam",
+    "ServicePrincipalPermissionParam",
 ]
 
 
@@ -35,4 +40,13 @@ from databricks.bundles.service_principals._models.service_principal_entitlement
     ServicePrincipalEntitlement,
     ServicePrincipalEntitlementDict,
     ServicePrincipalEntitlementParam,
+)
+from databricks.bundles.service_principals._models.service_principal_permission import (
+    ServicePrincipalPermission,
+    ServicePrincipalPermissionDict,
+    ServicePrincipalPermissionParam,
+)
+from databricks.bundles.service_principals._models.service_principal_permission_level import (
+    ServicePrincipalPermissionLevel,
+    ServicePrincipalPermissionLevelParam,
 )

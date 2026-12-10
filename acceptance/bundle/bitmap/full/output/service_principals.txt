@@ -18,3 +18,9 @@
 5497 resources.service_principals.*.entitlements
 5498 resources.service_principals.*.entitlements[*]
 5499 resources.service_principals.*.entitlements[*].value
+5500 resources.service_principals.*.permissions
+5501 resources.service_principals.*.permissions[*]
+5502 resources.service_principals.*.permissions[*].level
+5503 resources.service_principals.*.permissions[*].user_name
+5504 resources.service_principals.*.permissions[*].service_principal_name
+5505 resources.service_principals.*.permissions[*].group_name
