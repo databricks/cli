@@ -1321,8 +1321,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 			cmdio.LogString(ctx, truncateTail(logs, maxRunFailureTraceBytes))
 		} else {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, "The SSH connection closed unexpectedly. If it dropped right after connecting, "+
-				"the cluster's container image is likely missing an OpenSSH server: ensure 'openssh-server' "+
-				"is installed (it provides /usr/sbin/sshd), then check the SSH server job run logs."))
+				"check the SSH server job run logs."))
 		}
 	}
 	return err

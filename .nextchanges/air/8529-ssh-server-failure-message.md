@@ -1,0 +1,1 @@
+* Print the SSH server job's own failure message, which names the install steps for a missing OpenSSH server, instead of a fixed hint in `air ssh`. ([#8529](https://github.com/databricks/cli/pull/8529))
