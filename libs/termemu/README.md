@@ -26,6 +26,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 - `Write` feeds bytes to the emulator. A trailing printable grapheme is held until the next write or `Flush` commits it, since a later byte can extend it. An escape or CSI sequence without its final byte is held whole until the byte arrives (`maxHeldEscape`), so every sequence is classified the same however the reads split it. A control string's payload is never held or classified; it reaches the emulator as it arrives.
 - `Flush` commits the held grapheme and notifies subscribers if the screen changed. `ptyterm` flushes once output has been idle for the hold gap (20 ms, `defaultHoldGap`). `Snapshot` never commits held text, so a caller that writes in-process calls `Flush` first. `FlushSnapshot` does both under one lock.
 - `Snapshot` does not change the screen. `Generation` increases on every non-empty write and every resize, so a waiter can tell whether a snapshot is newer than the last one it read. `Progress` returns the generation and the pending flag without copying the grid.
+- `Preview` returns the screen as a commit of its held run would show it, with whether the screen is at a boundary, read under one lock. It changes nothing: the run is drawn on a scratch emulator that `Preview` keeps for reuse, and nothing is committed, notified, written to the raw log or the replies, or moved to another generation. The held run is drawn with the default pen, since x/vt does not expose the cursor's pen, and scrolling inside a scroll region is not mirrored; both are documented on `Preview`.
 - `Boundary` returns the generation at the last write that left the stream outside every escape sequence, control string and UTF-8 sequence. A `Screen` is at a boundary when its `Generation` equals `Boundary`. A held run can sit at a boundary, since it is complete text there.
 - `Subscribe` callbacks run after the lock is released, one at a time. Notifications coalesce: at most one is pending.
 - The screen answers DSR 6 and OSC 10 and 11 itself (`WithReplies`), so a program that waits for a reply does not stall. A ptyterm session writes the answers on its own descriptor, so a WriteContext deadline for typed input cannot drop one. Replies queue up to 64 KiB (`maxReplyQueue`). Beyond that the oldest whole replies are dropped without a report.
@@ -38,9 +39,10 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 The rules are in [driver/doc.go](driver/doc.go). In short: a wait or settle judges only frames, and what a frame is depends on the terminal.
 
 - On a gapped terminal (`ptyterm`), a frame is a screen that stays unchanged for `FrameGap` (20 ms). That gap bounds a frame drawn in several writes but does not prove it complete. A wait that sees no frame for `NoFrameTimeout` (2 s) fails with `no frame boundary`.
-- On a `BoundaryReporter` terminal (`pipeterm`), a frame is the screen at the end of a program write that did not end inside an escape sequence, control string or UTF-8 sequence. No gap is waited for, and `FrameGap` does not apply. A program's write is whole, so a frame cannot be half drawn.
+- On a `BoundaryReporter` terminal (`pipeterm`), a frame is the screen at the end of a program write that did not end inside an escape sequence, control string or UTF-8 sequence. It is read with `Screen.Preview`, so a wait with `History` finds the scrollback. No gap is waited for, and `FrameGap` does not apply. A program's write is whole, so a frame cannot be half drawn.
 - `Wait` returns the first frame that matches. `Settle` returns once frames have matched for `SettleWindow` (300 ms), and gives up after `SettleMax` (5 s, or twice the window if longer). Quiet is not readiness: a program can be quiet while still starting.
-- `WaitExit` returns the status without waiting for output. The caller drains the output after it has reported the status, and a drain that gives up is a truncation that the caller shows as a note.
+- `WaitExit` returns the status without waiting for output. The caller drains the output with `Drain` after it has reported the status, and a drain that gives up is a truncation that the caller shows as a note.
+- A Go caller that sees a failure gets a typed error: `WaitTimeoutError`, `ProgramExitedError`, `ExitTimeoutError`, `ExitMismatchError`, or the sentinels `ErrNoFrame`, `ErrStillChanging` and `ErrHarnessKilled`.
 
 ## Process contract (package `ptyterm`)
 
@@ -58,7 +60,7 @@ The rules are in [driver/doc.go](driver/doc.go). In short: a wait or settle judg
 
 ## In-process programs (package `pipeterm`)
 
-`pipeterm.New` runs a program as a goroutine of the test process. Its output is not piped: each write goes into the `Screen` before the write returns, so a snapshot taken after a write sees it. Its input is a pipe. It cannot be signaled or killed; a program that must stop does so through its own context.
+`pipeterm.New` runs a program as a goroutine of the test process. Its output is not piped: each write goes into the `Screen` before the write returns, so a snapshot taken after a write sees it. Its input is a pipe. It cannot be signaled or killed; a program that must stop does so through its own context. `Run` may be called once and not after `Close`; a `Close` before `Run` releases the input's read end. On Windows an anonymous pipe has no write deadline, so `WriteContext` blocks on a full input pipe until the program reads it, whatever its context does.
 
 A program's write is a frame boundary (see above), so a prompt is a frame as soon as its write returns. A ptyterm program has no such boundary: a PTY read can split a write, so ptyterm waits for a quiet gap.
 
@@ -68,9 +70,11 @@ Drive a Go test's program through `termtest`:
 pt, err := pipeterm.New(40, 5, termemu.WithLFMapping())
 require.NoError(t, err)
 pt.Run(func() error { _, err := io.WriteString(pt.Output(), "Name: "); return err })
-s := termtest.New(t, pt, pt.Raw, nil)
+s := termtest.New(t, pt, pt.Raw, nil, driver.Options{})
 s.WaitForScreen("Name:")
 ```
+
+A nil closer closes the terminal at cleanup, since the terminal is an `io.Closer`. `termtest.Session.Type` and `Key` fail the test when the driver reports an error, including a write to a program that has returned.
 
 ## Tape
 
