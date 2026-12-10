@@ -3,10 +3,9 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import sys
 
-sys.path.insert(0, str(Path(shutil.which("print_state.py")).parent))
+sys.path.insert(0, str(Path(os.environ["TESTROOT"]) / "bin"))
 from print_state import get_file_resources, get_resources_for_lookup
 
 if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
