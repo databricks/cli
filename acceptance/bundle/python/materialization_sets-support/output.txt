@@ -42,6 +42,32 @@
             }
           }
         ]
+      },
+      "python_external_trigger": {
+        "materialized_features": [
+          {
+            "external_trigger": {},
+            "feature_name": "main.default.python_external_feature_updated",
+            "offline_store_config": {
+              "catalog_name": "main",
+              "schema_name": "default",
+              "table_name_prefix": "python_external_feature_off"
+            }
+          }
+        ]
+      },
+      "yaml_external_trigger": {
+        "materialized_features": [
+          {
+            "external_trigger": {},
+            "feature_name": "main.default.yaml_external_feature_updated",
+            "offline_store_config": {
+              "catalog_name": "main",
+              "schema_name": "default",
+              "table_name_prefix": "yaml_external_feature_off"
+            }
+          }
+        ]
       }
     }
   }

@@ -21,6 +21,17 @@ class Fake:
     dict_field: dict[str, int] = field(default_factory=dict)
 
 
+@dataclass
+class FakeFieldless:
+    pass
+
+
+@dataclass
+class FakeParent:
+    fieldless_field: Optional[FakeFieldless] = None
+    nested_field: Optional[Fake] = None
+
+
 @pytest.mark.parametrize(
     ("input", "expected"),
     [
@@ -35,6 +46,16 @@ class Fake:
         (
             # empty lists, dicts and None is omitted
             Fake(),
+            {},
+        ),
+        (
+            # an object of a class with no fields is kept
+            FakeParent(fieldless_field=FakeFieldless()),
+            {"fieldless_field": {}},
+        ),
+        (
+            # an object whose fields are all None is omitted
+            FakeParent(nested_field=Fake()),
             {},
         ),
         (

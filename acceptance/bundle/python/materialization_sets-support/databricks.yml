@@ -20,3 +20,12 @@ resources:
             table_name_prefix: my_feature_1_off
           cron_schedule_trigger:
             mode: DERIVED
+
+    yaml_external_trigger:
+      materialized_features:
+        - feature_name: main.default.yaml_external_feature
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: yaml_external_feature_off
+          external_trigger: {}

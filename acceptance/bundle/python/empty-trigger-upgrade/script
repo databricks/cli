@@ -1,0 +1,14 @@
+cleanup() {
+    rm -fr .databricks __pycache__
+}
+trap cleanup EXIT
+
+title "Deploy without the trigger, as v1.30.0 sends ExternalTrigger()"
+uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'
+print_requests.py //feature-engineering | jq -c 'select(.method == "POST") | .body.materialized_features[0] | {feature_name, external_trigger}'
+
+title "The same set with the trigger: plan"
+WITH_TRIGGER=true uv run $UV_ARGS -q $CLI bundle plan -o json | jq -c '.plan | to_entries[] | {key, action: .value.action, triggers: (.value.changes | with_entries(select(.key | test("\\.external_trigger$"))) | map_values({action, reason}))}'
+
+title "The same set with the trigger: deploy"
+WITH_TRIGGER=true uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'

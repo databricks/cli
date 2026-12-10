@@ -1,0 +1,10 @@
+
+=== Deploy without the trigger, as v1.30.0 sends ExternalTrigger()
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+{"feature_name":"main.default.external_trigger_feature","external_trigger":null}
+
+=== The same set with the trigger: plan
+{"key":"resources.materialization_sets.external_trigger","action":"skip","triggers":{"materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].external_trigger":{"action":"skip","reason":"empty"}}}
+
+=== The same set with the trigger: deploy
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
