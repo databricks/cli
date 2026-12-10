@@ -1,13 +1,18 @@
 // Package pipeterm runs a program as a goroutine of the test process and gives it
 // the same surface a PTY session gives a program: typed input, a Screen that
 // shows its output, and a status once it returns. It satisfies driver.Terminal
-// structurally, as ptyterm.Session does, so this package does not import tape.
+// structurally, as ptyterm.Session does, so this package does not import driver.
 //
 // The program's input is an os.Pipe. Output is not piped: the program's writes
 // go straight into the Screen, so a write has reached the Screen by the time it
 // returns. A pipe would leave the bytes in the kernel until a reader copied them,
 // and a snapshot taken in between would miss them. A frame is judged at the end of
 // a program write (see BoundaryFrame), not after a quiet gap.
+//
+// Windows: an anonymous pipe has no write deadline, so WriteContext cannot end a
+// write that a full input pipe blocks. It blocks until the program reads, whatever
+// ctx does, so a caller that writes to a program that may stop reading should not
+// rely on the context.
 package pipeterm
 
 import (
@@ -26,19 +31,10 @@ import (
 // signaled or killed. A program that must stop does so through its own context.
 var ErrUnsupported = errors.New("pipeterm: a program in the test process cannot be signaled or killed")
 
-// resizeAt is a Resize call and how many bytes the screen had taken before it.
-type resizeAt struct {
-	at         int
-	cols, rows int
-}
-
 // Terminal is a program running in the test process. It is safe for concurrent
 // use: the program writes its output from its own goroutines while the test
 // reads the screen.
 type Terminal struct {
-	cols, rows int
-	screenOpts []termemu.ScreenOption
-
 	// stdinR and stdinW are the program's input and the test's end of it.
 	stdinR, stdinW *os.File
 	// writeSem lets one writer at a time use stdinW. WriteContext sets a write
@@ -46,31 +42,19 @@ type Terminal struct {
 	// that deadline.
 	writeSem chan struct{}
 
-	// screen is written under mu, which orders output against the reads and the
-	// raw log.
+	// screen is written under mu, which orders output against the raw log.
 	mu     sync.Mutex
 	screen *termemu.Screen
 	// raw is every byte the program wrote, including bytes written after the
 	// screen stopped taking output.
 	raw bytes.Buffer
-	// screenAt is how many bytes of raw the screen has taken. The screen stops
-	// taking output once the program returns or the terminal is closed.
-	screenAt int
-	// replay is the screen read from the first replayAt bytes of raw, see
-	// replayLocked.
-	replay   *termemu.Snapshot
-	replayAt int
-	// resizes are the Resize calls, each with the bytes the screen had taken when it
-	// was made, so a replay resizes at the same point in the output.
-	resizes []resizeAt
 	// returned is set once the program has returned, and closed once Close has
 	// run. The screen takes output only before either.
 	returned bool
 	closed   bool
 
-	// started guards Run. status and done are written by the program's goroutine
-	// before done is closed, so Wait and Exited read them after receiving from
-	// done.
+	// started guards Run. status is written by the program's goroutine before done
+	// is closed, so Wait and Exited read it after receiving from done.
 	started bool
 	status  termemu.ExitStatus
 	done    chan struct{}
@@ -84,14 +68,11 @@ func New(cols, rows int, opts ...termemu.ScreenOption) (*Terminal, error) {
 		return nil, err
 	}
 	return &Terminal{
-		cols:       cols,
-		rows:       rows,
-		screenOpts: opts,
-		stdinR:     r,
-		stdinW:     w,
-		writeSem:   make(chan struct{}, 1),
-		screen:     termemu.NewScreen(cols, rows, opts...),
-		done:       make(chan struct{}),
+		stdinR:   r,
+		stdinW:   w,
+		writeSem: make(chan struct{}, 1),
+		screen:   termemu.NewScreen(cols, rows, opts...),
+		done:     make(chan struct{}),
 	}, nil
 }
 
@@ -117,34 +98,31 @@ func (o *output) Write(p []byte) (int, error) {
 	t.raw.Write(p)
 	if !t.returned && !t.closed {
 		_, _ = t.screen.Write(p)
-		t.screenAt = t.raw.Len()
 	}
 	return len(p), nil
 }
 
-// BoundaryFrame returns the frame at the screen's last boundary, with its trailing
-// run shown, and false while the screen is between boundaries: a write ended inside
-// an escape sequence, a control string or a UTF-8 sequence. Frames are judged here,
-// not after a quiet gap, so a prompt that ends mid-line matches as its write returns.
-// The run stays held on the screen, so a mark in the program's next write still joins
-// a base that this frame shows.
-func (t *Terminal) BoundaryFrame() (*termemu.Snapshot, bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	snap, pending := t.screen.Observe()
-	if snap.Generation != t.screen.Boundary() {
-		return nil, false
-	}
-	if !pending {
-		return snap, true
-	}
-	return t.replayLocked(), true
+// BoundaryFrame returns the frame at the screen's last boundary, and false while
+// the screen is between boundaries: a write ended inside an escape sequence, a
+// control string or a UTF-8 sequence. The frame is judged here, not after a quiet
+// gap, so a prompt that ends mid-line matches as its write returns.
+//
+// The frame shows the held run as a commit would show it (see
+// termemu.Screen.Preview), so the run stays held and a mark in the program's next
+// write still joins its base. Its Generation is the live screen's, so a reader can
+// tell whether the frame is still current.
+func (t *Terminal) BoundaryFrame(withScrollback bool) (*termemu.Snapshot, bool) {
+	return t.screen.Preview(withScrollback)
 }
 
 // Run starts fn in a goroutine. A non-nil error from fn ends the program with
-// exit code 1. Run may be called once.
+// exit code 1. Run may be called once, and not after Close.
 func (t *Terminal) Run(fn func() error) {
 	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
+		panic("pipeterm: Run called after Close")
+	}
 	if t.started {
 		t.mu.Unlock()
 		panic("pipeterm: Run called twice")
@@ -162,11 +140,13 @@ func (t *Terminal) Run(fn func() error) {
 		if err != nil {
 			t.status.Code = 1
 		}
-		// The read end closes only once fn has returned, so the program never reads
-		// from a closed pipe. On Windows Close waits for a read still blocked on
-		// the pipe, which CloseInput ends.
-		_ = t.stdinR.Close()
+		// Completion is published before the read end closes. Closing a pipe's read
+		// end can block on Windows until the write end is closed too, and a waiter
+		// for the program must not be held up by that.
 		close(t.done)
+		// The read end closes only once fn has returned, so the program never reads
+		// from a closed pipe.
+		_ = t.stdinR.Close()
 	}()
 }
 
@@ -178,7 +158,8 @@ func (t *Terminal) CloseInput() error {
 
 // Close stops the screen taking output and closes it. It does not wait for the
 // program: a caller that needs the program's last output waits with Wait first.
-// The Screen stays readable after Close.
+// The Screen stays readable after Close. A terminal whose Run never started
+// closes its input's read end here, since no goroutine will.
 func (t *Terminal) Close() error {
 	_ = t.stdinW.Close()
 	t.mu.Lock()
@@ -187,6 +168,9 @@ func (t *Terminal) Close() error {
 		return nil
 	}
 	t.closed = true
+	if !t.started {
+		_ = t.stdinR.Close()
+	}
 	return t.screen.Close()
 }
 
@@ -195,53 +179,6 @@ func (t *Terminal) Close() error {
 // output.
 func (t *Terminal) Screen() *termemu.Screen {
 	return t.screen
-}
-
-// Snapshot returns the screen as a capture shows it. It is Preview: a capture
-// and a poll read the same screen, so a capture between two writes of one
-// grapheme does not split it.
-func (t *Terminal) Snapshot() *termemu.Snapshot {
-	return t.Preview()
-}
-
-// Preview returns the screen with its trailing run committed, as a poll sees it.
-// The live screen keeps the run held: a commit between two writes of one grapheme
-// would start a new cell for the mark that follows, such as a variation selector.
-// While a run is held, the view is read from a replay of the bytes the screen has
-// taken. Once the terminal is closed the live screen is final, and it is returned as
-// it is.
-func (t *Terminal) Preview() *termemu.Snapshot {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	snap, pending := t.screen.Observe()
-	if !pending {
-		return snap
-	}
-	return t.replayLocked()
-}
-
-// replayLocked returns the screen with its trailing run committed, built by
-// replaying the bytes the screen has taken into a second screen, with each resize
-// made at the point it was made. The screen gives the same snapshot for any split of
-// its bytes, so the replay is the live screen with its run committed at the end of
-// its output. It is reused until the screen takes more output or is resized. The
-// caller holds t.mu.
-func (t *Terminal) replayLocked() *termemu.Snapshot {
-	if t.replay != nil && t.replayAt == t.screenAt {
-		return t.replay
-	}
-	s := termemu.NewScreen(t.cols, t.rows, t.screenOpts...)
-	defer func() { _ = s.Close() }()
-	raw, at := t.raw.Bytes(), 0
-	for _, r := range t.resizes {
-		_, _ = s.Write(raw[at:r.at])
-		s.Resize(r.cols, r.rows)
-		at = r.at
-	}
-	_, _ = s.Write(raw[at:t.screenAt])
-	s.Flush()
-	t.replay, t.replayAt = s.Snapshot(), t.screenAt
-	return t.replay
 }
 
 // Raw returns every byte the program wrote, including bytes written after the
@@ -263,7 +200,8 @@ func (t *Terminal) Write(p []byte) (int, error) {
 // WriteContext sends p to the program as typed input. If the program does not
 // take all of it before ctx ends, it returns the bytes taken and ctx's error.
 // The wait is ended by a write deadline, which an anonymous pipe has only on
-// Unix. On Windows a full pipe blocks until the program reads it.
+// Unix. On Windows a full pipe blocks until the program reads it, and ctx is not
+// checked while it does (see the package documentation).
 func (t *Terminal) WriteContext(ctx context.Context, p []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -298,10 +236,6 @@ func (t *Terminal) Resize(cols, rows int) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.screen.Resize(cols, rows)
-	if !t.closed {
-		t.resizes = append(t.resizes, resizeAt{at: t.screenAt, cols: cols, rows: rows})
-		t.replay = nil
-	}
 	return nil
 }
 
@@ -352,10 +286,4 @@ func (t *Terminal) Drain(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-// RawLogError is always nil. The raw log is an in-memory buffer, which does not
-// fail.
-func (t *Terminal) RawLogError() error {
-	return nil
 }
