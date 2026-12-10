@@ -44,48 +44,49 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/require"
 )
 
-// Key constants — raw byte sequences as they'd arrive on a terminal's stdin.
-// Bubbletea's input parser converts them into the same KeyMsg values a real
-// keypress would produce. Pass them straight to (*Term).Type — the bytes go
-// down the same pipe as ordinary typed text.
+// Key constants are termemu's, so the cmdio harness and the ptytest tapes name
+// the same bytes. Bubbletea's input parser converts them into the same KeyMsg
+// values a real keypress would produce. Pass them straight to (*Term).Type — the
+// bytes go down the same pipe as ordinary typed text.
 const (
-	KeyEnter     = "\r"
-	KeyTab       = "\t"
-	KeyBackspace = "\x7f"
-	KeyEsc       = "\x1b"
-	KeyCtrlC     = "\x03"
-	KeyCtrlD     = "\x04"
-	KeyUp        = "\x1b[A"
-	KeyDown      = "\x1b[B"
-	KeyRight     = "\x1b[C"
-	KeyLeft      = "\x1b[D"
-	KeyHome      = "\x1b[H"
-	KeyEnd       = "\x1b[F"
-	KeyDelete    = "\x1b[3~"
-	KeyCtrlA     = "\x01"
-	KeyCtrlB     = "\x02"
-	KeyCtrlE     = "\x05"
-	KeyCtrlF     = "\x06"
-	KeyCtrlH     = "\x08"
-	KeyCtrlJ     = "\x0a"
-	KeyCtrlN     = "\x0e"
-	KeyCtrlP     = "\x10"
-	KeyCtrlU     = "\x15"
-	KeyCtrlW     = "\x17"
+	KeyEnter     = termemu.KeyEnter
+	KeyTab       = termemu.KeyTab
+	KeyBackspace = termemu.KeyBackspace
+	KeyEsc       = termemu.KeyEsc
+	KeyCtrlC     = termemu.KeyCtrlC
+	KeyCtrlD     = termemu.KeyCtrlD
+	KeyUp        = termemu.KeyUp
+	KeyDown      = termemu.KeyDown
+	KeyRight     = termemu.KeyRight
+	KeyLeft      = termemu.KeyLeft
+	KeyHome      = termemu.KeyHome
+	KeyEnd       = termemu.KeyEnd
+	KeyDelete    = termemu.KeyDelete
+	KeyCtrlA     = termemu.KeyCtrlA
+	KeyCtrlB     = termemu.KeyCtrlB
+	KeyCtrlE     = termemu.KeyCtrlE
+	KeyCtrlF     = termemu.KeyCtrlF
+	KeyCtrlH     = termemu.KeyCtrlH
+	KeyCtrlJ     = termemu.KeyCtrlJ
+	KeyCtrlN     = termemu.KeyCtrlN
+	KeyCtrlP     = termemu.KeyCtrlP
+	KeyCtrlU     = termemu.KeyCtrlU
+	KeyCtrlW     = termemu.KeyCtrlW
 
-	// Modified keys in the encodings terminals send for them. Legacy
-	// terminals prefix Alt combinations with Esc; terminals with the kitty
-	// keyboard protocol or xterm's modifyOtherKeys enabled send CSI forms.
-	KeyAltEnter                 = "\x1b\r"
-	KeyAltLeft                  = "\x1b[1;3D"
-	KeyAltF                     = "\x1bf"
-	KeyShiftEnterKitty          = "\x1b[13;2u"
-	KeyShiftEnterModifyOtherKey = "\x1b[27;2;13~"
-	KeyEscKitty                 = "\x1b[27u"
+	// Modified keys in the encodings terminals send for them. Legacy terminals
+	// prefix Alt combinations with Esc; terminals with the kitty keyboard protocol or
+	// xterm's modifyOtherKeys enabled send CSI forms.
+	KeyAltEnter                 = termemu.KeyAltEnter
+	KeyAltLeft                  = termemu.KeyAltLeft
+	KeyAltF                     = termemu.KeyAltF
+	KeyShiftEnterKitty          = termemu.KeyShiftEnterKitty
+	KeyShiftEnterModifyOtherKey = termemu.KeyShiftEnterModifyOtherKey
+	KeyEscKitty                 = termemu.KeyEscKitty
 )
 
 // Paste wraps text in bracketed-paste markers, the way a terminal delivers a
@@ -107,26 +108,6 @@ const (
 	// passed -update to regenerate goldens), so a small fixed sleep is
 	// enough — if the result looks mid-frame the author re-runs.
 	updateSettleWait = 200 * time.Millisecond
-
-	// escDisambiguationDelay is how long [Term.Type] waits after writing a
-	// lone Esc. The kernel pipe doesn't preserve write boundaries, so a
-	// follow-up Type can land in the same bubbletea Read and the buffer
-	// "\x1ba" gets parsed as Alt+a (bubbletea key.go: any "\x1b" with a
-	// trailing byte is an Alt-modifier; only a buffer of exactly "\x1b"
-	// becomes KeyEscape). KeyAltEnter and KeyAltF are Esc-prefixed too, but
-	// they are written in one Type call, so the Esc is never alone in a read.
-	// Other Key* constants are single non-Esc bytes or complete "\x1b[..."
-	// CSI sequences, whose terminator commits the parse before any follow-up
-	// byte matters.
-	// bubbletea v2 additionally holds a lone Esc until ultraviolet's
-	// EscTimeout expires, and that timer starts when the reader receives the
-	// byte, not when Type writes it. bubbletea leaves the timeout at
-	// ultraviolet's DefaultEscTimeout of 50 ms and doesn't expose it
-	// (charm.land/bubbletea/v2 v2.1.1 tty.go:75; ultraviolet
-	// terminal_reader.go:27,49). 100 ms, twice that, leaves room for a
-	// reader running late under CI load. v1 has no such timeout, so there it
-	// only needs to beat the next write.
-	escDisambiguationDelay = 100 * time.Millisecond
 
 	// settleQuiet is how long [Term.Settle] waits for output to stop. A
 	// keystroke's redraw lands well within it.
@@ -459,13 +440,13 @@ func (tt *Term[T]) write(s string) {
 // Type writes a string into the program's stdin. The string can be ordinary
 // text or one of the Key* constants — they're all just bytes the user would
 // have typed on a real terminal. After a lone Esc the call sleeps for
-// [escDisambiguationDelay] so a follow-up Type lands in a separate bubbletea
-// Read; see the constant's comment for why that matters.
+// [termemu.EscDisambiguationDelay] so a follow-up Type lands in a separate
+// bubbletea Read; see the constant's comment for why that matters.
 func (tt *Term[T]) Type(s string) {
 	tt.t.Helper()
 	tt.write(s)
 	if s == KeyEsc {
-		time.Sleep(escDisambiguationDelay)
+		time.Sleep(termemu.EscDisambiguationDelay)
 	}
 }
 
