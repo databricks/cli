@@ -203,6 +203,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      (`GOTOOLCHAIN=goX.Y.Z` downloads it): a golden whose values change
      across toolchains asserts the standard library, not the CLI, and would
      fail only on the next `Bump Go toolchain` PR.
+     Go splits `-run` on `/`, so `TestAccept/(a/b|c/d)` matches nothing.
+     It prints `ok ... [no tests to run]` and exits 0, so it looks green.
+     Run one `-run 'TestAccept/<dir>$'` per changed directory with `-v`.
+     Look for a `--- PASS` line before trusting the run.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
