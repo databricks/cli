@@ -167,6 +167,9 @@ func TestBuildDiscoveryAuthorizeURL(t *testing.T) {
 			t.Errorf("destination_url param %q = %q, want %q", key, got, want)
 		}
 	}
+	if q.Has("accept_account_token") {
+		t.Errorf("destination_url has accept_account_token = %q, want it absent", q.Get("accept_account_token"))
+	}
 }
 
 func TestBuildDiscoveryAuthorizeURL_HostOverride(t *testing.T) {

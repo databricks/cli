@@ -13,12 +13,13 @@ import (
 // when no override is configured via WithDiscoveryHost.
 const defaultLoginDatabricksHost = "https://login.databricks.com"
 
-// DeriveHostFromIssuer extracts the workspace host (scheme + host) from an
-// issuer URL returned in the OAuth callback iss parameter.
+// DeriveHostFromIssuer extracts the host (scheme + host) from an issuer URL
+// returned in the OAuth callback iss parameter.
 //
 // Examples:
 //
 //	"https://adb-xxx.azuredatabricks.net/oidc"           -> "https://adb-xxx.azuredatabricks.net"
+//	"https://accounts.cloud.databricks.com/oidc"         -> "https://accounts.cloud.databricks.com"
 //	"https://nike.databricks.com/oidc/accounts/xxx"      -> "https://nike.databricks.com"
 func DeriveHostFromIssuer(issuer string) (string, error) {
 	if issuer == "" {

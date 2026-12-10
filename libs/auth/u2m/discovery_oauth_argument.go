@@ -12,8 +12,8 @@ import "errors"
 // during [PersistentAuth.Challenge]. Once the host has been discovered,
 // callers should construct the usual host-based OAuthArgument for future
 // PersistentAuth instances: a [WorkspaceOAuthArgument] for the discovered
-// host, or, when GetTargetWorkspaceID is set, an account-level argument for
-// the host from GetPerAccountURL.
+// host, or, when GetTargetWorkspaceID is set, a [UnifiedOAuthArgument] for the
+// host from GetPerAccountURL.
 type DiscoveryOAuthArgument interface {
 	OAuthArgument
 
@@ -54,9 +54,9 @@ type BasicDiscoveryOAuthArgument struct {
 // NewBasicDiscoveryOAuthArgument creates a new [BasicDiscoveryOAuthArgument].
 // The profile name is required and used as the cache key during discovery
 // login. Use it with [WithDiscoveryLogin]. After discovery, construct the
-// usual host-based OAuthArgument for the host the profile uses: the
-// per-account URL when GetTargetWorkspaceID is set, otherwise the discovered
-// host.
+// usual host-based OAuthArgument for the host the profile uses: a
+// [UnifiedOAuthArgument] for the per-account URL when GetTargetWorkspaceID is
+// set, otherwise a [WorkspaceOAuthArgument] for the discovered host.
 func NewBasicDiscoveryOAuthArgument(profile string) (*BasicDiscoveryOAuthArgument, error) {
 	if profile == "" {
 		return nil, errors.New("profile name must not be empty for discovery login")

@@ -123,7 +123,7 @@ var spogMetadataFetchTimeout = 15 * time.Second
 // errHostMetadataUnavailable reports a metadata fetch that failed. The CLI's
 // caching resolver returns no metadata and no error for one; it logs the
 // cause and briefly skips the host, so an immediate retry fails the same way.
-var errHostMetadataUnavailable = errors.New("couldn't fetch the host's metadata; run with --debug for the cause, and wait a minute before retrying")
+var errHostMetadataUnavailable = errors.New("couldn't fetch the host's metadata; wait a minute, then retry with --debug to see the cause")
 
 // HostAccountID returns the account ID and discovery URL from the host's own
 // metadata. No account ID is passed in: the SDK would fill it into templated
