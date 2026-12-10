@@ -452,9 +452,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	for _, entry := range plan.Plan {
+	for resourceKey, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
-			entry.NewState = nil
+			stored, _ := b.StateDB.GetResourceEntry(resourceKey)
+			if !slices.Equal(entry.DependsOn, stored.DependsOn) {
+				entry.Action = deployplan.Update
+				entry.StateOnly = true
+			} else {
+				entry.NewState = nil
+			}
 		}
 	}
 

@@ -68,6 +68,8 @@ Use `databricks bundle deploy --exclude genie_spaces.my_space` to deploy the oth
 
 Both selectors accept a unique resource name, a qualified `type.name`, or a pattern such as `jobs.*`, and can be repeated or comma-separated. Unknown names, unmatched patterns, or ambiguous bare names fail. Excluding a resource also excludes its grants and permissions. If a resource kept in the plan depends on an excluded resource, the command fails with both names, even when the retained resource is unchanged. A retained action also fails if it would change a value still referenced by an excluded deployed resource, based on the recorded state dependencies. A stable ID reference permits an in-place update; a reference to a changing name does not. Recreating an immutable bundle snapshot keeps its old path available, so excluded jobs can keep using it while other jobs and bundle metadata move to the new snapshot, as with `--select`. While immutable sync remains enabled, excluding all snapshot consumers leaves snapshot state and metadata on the deployed version. Ordering-only `lifecycle.depends_on` entries do not retain a prerequisite's ID when their dependent resource is excluded. `--exclude` cannot be combined with `--select` or passed when applying a saved `--plan`.
 
+Dependency expressions are recorded even when their resolved resource values are unchanged. For older state that lacks these edges, run a normal deploy with the references intact before using `--exclude`. References already removed from the configuration cannot be recovered from that state.
+
 ## Differences from terraform
 
 ### Diff calculation

@@ -1,0 +1,43 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Create a consumer with a literal prerequisite ID"
+trace $CLI bundle deploy --exclude jobs.deferred
+PREREQUISITE_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.prerequisite.id')
+update_file.py databricks.yml 'job_id: 123' "job_id: $PREREQUISITE_ID"
+trace $CLI bundle deploy --select jobs.deferred
+replace_ids.py
+trace python3 check_state.py save "$PREREQUISITE_ID"
+print_requests.py //jobs > LOG.initial-requests
+
+title "An equivalent reference refreshes state without updating the job"
+cp databricks.yml original.yml
+update_file.py databricks.yml "job_id: $PREREQUISITE_ID" 'job_id: ${resources.jobs.prerequisite.id}'
+$CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace python3 check_state.py edge "$PREREQUISITE_ID"
+trace print_requests.py //jobs
+trace $CLI bundle plan
+$CLI bundle plan -o json > plan.json
+jq -r '.plan["resources.jobs.deferred"].action' plan.json | contains.py skip
+
+title "Excluding the consumer preserves its deployed edge"
+update_file.py databricks.yml 'job_id: ${resources.jobs.prerequisite.id}' 'job_id: 456'
+trace $CLI bundle deploy --exclude jobs.deferred
+trace python3 check_state.py edge "$PREREQUISITE_ID"
+grep -v REMOVE_PREREQUISITE databricks.yml > tmp.yml
+mv tmp.yml databricks.yml
+musterr trace $CLI bundle deploy --exclude jobs.deferred
+$CLI jobs get "$PREREQUISITE_ID" > LOG.prerequisite-still-exists
+
+title "An equivalent literal removes the obsolete edge on a normal deploy"
+cp original.yml databricks.yml
+$CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace python3 check_state.py no-edge "$PREREQUISITE_ID"
+trace print_requests.py //jobs
+grep -v REMOVE_PREREQUISITE databricks.yml > tmp.yml
+mv tmp.yml databricks.yml
+trace $CLI bundle deploy --exclude jobs.deferred
