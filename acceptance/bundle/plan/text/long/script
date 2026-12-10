@@ -9,7 +9,8 @@ update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
 trace $CLI bundle plan
 
 title "On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output"
-export NO_COLOR=1
-trace pty_run.py -- $CLI bundle plan
-tr -d '\r' < pty.log
-mv pty.log LOG.terminal
+trace ptytest --size 120x40 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot terminal
+expect-exit 0
+TAPE

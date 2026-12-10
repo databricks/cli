@@ -1,7 +1,7 @@
 
 === On a terminal the plan is colored
 
->>> pty_run.py -- [CLI] bundle plan
+>>> ptytest --raw LOG.color -- [CLI] bundle plan
 exit code: 0
 <yellow>update</> <bold>catalogs.sales</>
 <bold-yellow>  name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
@@ -25,7 +25,7 @@ Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
 === With NO_COLOR it is the same text without colors
 
->>> pty_run.py -- [CLI] bundle plan
+>>> ptytest --raw LOG.no_color --env NO_COLOR=1 -- [CLI] bundle plan
 exit code: 0
 update catalogs.sales
   name: "sales_dev" → "sales"    changes ID

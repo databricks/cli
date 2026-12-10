@@ -26,8 +26,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output
 
->>> pty_run.py -- [CLI] bundle plan
-exit code: 0
+>>> ptytest --size 120x40 -- [CLI] bundle plan
+--- snapshot: terminal (120x40) ---
 update jobs.my_job
   description: "… table every night at 02:00 UTC. Owned by the data …" → "… table every hour. Owned by the data …"
   tags['cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot']:
@@ -35,3 +35,5 @@ update jobs.my_job
     "finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+--- end snapshot ---
+exit code: 0
