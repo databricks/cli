@@ -38,7 +38,8 @@ const modelVersionsJSON = `{"model_versions": [
 type fakeServing struct {
 	endpoints *fakeEndpoints
 	mlmodel   string
-	// versions is the version listing, modelVersionsJSON unless a test sets one.
+	// versions is the version listing, modelVersionsJSON unless a test sets one;
+	// modelMissing makes the model not exist.
 	versions string
 	// versionStatus is the status a version's lookup reports, READY unless set;
 	// versionMissing makes the version not exist.
@@ -50,6 +51,9 @@ type fakeServing struct {
 // versionMissing is a versionStatus for a version that doesn't exist.
 const versionMissing = "missing"
 
+// modelMissing is a version listing for a model that doesn't exist.
+const modelMissing = "missing"
+
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/versions"):
@@ -57,7 +61,12 @@ func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.listings++
 		f.mu.Unlock()
 		versions := f.versions
-		if versions == "" {
+		switch versions {
+		case modelMissing:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Routine or Model 'main.models.qwen' does not exist."}`))
+			return
+		case "":
 			versions = modelVersionsJSON
 		}
 		_, _ = w.Write([]byte(versions))
@@ -179,6 +188,29 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Warning: updating endpoint qwen-chat replaces its configuration")
 	assert.NotContains(t, stdout.String(), "Warning")
 	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+}
+
+func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
+	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	endpoints := newFakeEndpoints(t, existing)
+	// The other update ends by the first poll of the wait.
+	endpoints.readyAfterGets = 2
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	cmd := withOutput(newServeCommand(), flags.OutputJSON)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
+	require.NoError(t, cmd.Flags().Set("watch", "true"))
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
+	cmd.SetOut(&stdout)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end")
+	assert.NotContains(t, stdout.String(), "waits for that one")
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+	assert.Equal(t, []string{"update"}, endpoints.writes)
 }
 
 func TestServeRefusesAGivenVersionThatIsNotReady(t *testing.T) {
@@ -325,6 +357,23 @@ func TestServeWithoutAReadyVersionFails(t *testing.T) {
 	assert.Contains(t, got.Error.Message, "main.models.qwen has no READY version to serve; register one with databricks air models register, or set model_version")
 }
 
+func TestServeAMissingModelSaysHowToRegisterOne(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, fake := serveServer(t, endpoints, commandMLmodel)
+	fake.versions = modelMissing
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	// The server's code and text are kept: they say what is missing.
+	assert.Equal(t, "RESOURCE_DOES_NOT_EXIST", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "listing the versions of main.models.qwen: Routine or Model 'main.models.qwen' does not exist.\nCheck the model name. If the model doesn't exist yet, register a version of it with databricks air models register", got.Error.Message)
+	assert.Empty(t, endpoints.writes)
+}
+
 func TestServeAVersionWithoutAnMLmodelFails(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, "")
@@ -386,6 +435,18 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	assert.Contains(t, err.Error(), " --model-version 4 --watch")
 }
 
+func TestWaitingNotice(t *testing.T) {
+	endpoint := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	endpoint.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	assert.Equal(t,
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.",
+		waitingNotice("qwen-chat", endpoint))
+
+	// An update in progress that reports no pending config.
+	endpoint.PendingConfig = nil
+	assert.Contains(t, waitingNotice("qwen-chat", endpoint), "Endpoint qwen-chat has another update in progress. ")
+}
+
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {
 	other := testEntity("5")
 	other.EntityName = "main.models.llama"
@@ -422,9 +483,32 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
-	got := serveJSON(t, &buf)
-	assert.Equal(t, "DRY_RUN_OK", got.Status)
-	assert.Equal(t, &servePlan{UCModel: "main.models.qwen", Endpoint: "qwen-chat", ModelVersion: "3"}, got.Plan)
+	assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
+
+	// A zero is a value the file set, not a field it left out.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true", "override", "compute.gpu.min_replicas=0"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 0, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
+
+	// A file without compute has none in the plan.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat"}`, dryRunPlanJSON(t, &buf))
+}
+
+// dryRunPlanJSON is the plan of a dry run's JSON output, as printed.
+func dryRunPlanJSON(t *testing.T, buf *bytes.Buffer) string {
+	t.Helper()
+	var got struct {
+		Data struct {
+			Plan json.RawMessage `json:"plan"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	return string(got.Data.Plan)
 }
 
 func TestServeFlagValidation(t *testing.T) {

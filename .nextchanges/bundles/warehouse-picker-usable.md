@@ -1,1 +1,0 @@
-* Fix `bundle init` offering SQL warehouses the user can only view in the `default-sql` and `dbt-sql` templates, and picking one of them when there is no terminal. ([#8422](https://github.com/databricks/cli/pull/8422))

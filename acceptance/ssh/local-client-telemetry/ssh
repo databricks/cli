@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stand-in for the local OpenSSH client: answers the two probes the CLI runs for telemetry.
+case "$*" in
+  "-V")
+    printf 'OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024\n' >&2
+    ;;
+  "-Q kex")
+    printf 'curve25519-sha256\nsntrup761x25519-sha512@openssh.com\n'
+    ;;
+  *)
+    printf 'unexpected ssh call: %s\n' "$*" >&2
+    exit 1
+    ;;
+esac

@@ -1,0 +1,53 @@
+# A "y" typed without Enter after the profile name prompt returns, and before the
+# consent card is drawn, does not answer the question. The question flushes it, so
+# the Enter that follows is an empty reply, which asks again. The tape checks the
+# echo, the re-ask and the answer, and that the echoed "y" is not in the profile name.
+#
+# What the screen shows: the terminal echoes the "y" as it is typed, so it sits on
+# the profile prompt's row, "yProfile [...] was successfully saved", with no
+# newline after it. It is echo, not input: the profile name stays the default (the
+# y is not appended to it), and the card's line is the question alone with no y
+# before "Install? [y/n]:". The question flushes the terminal's unread input when
+# it is drawn (cmdio.AskCancelableAfterQuestion), so the y is not an answer. The
+# echo was drawn before the flush and stays on screen, which is correct.
+#
+# Why the question appears twice: the Enter at the card is the user's first key
+# after the flush, and it gives an empty reply. An empty reply is not a yes or a
+# no, so the question is drawn again below the card. The second "Install? [y/n]:"
+# line in the asked-again snapshot is that re-ask, not a duplicate of the first.
+#
+# Timing choices: settle rather than an immediate type, because the profile prompt
+# is a bubbletea program that appends keys that arrive right behind its Enter. The
+# token exchange in typed-ahead/test.toml is delayed by 1 s so the card is not drawn before the
+# "y" is typed; the saved line is printed after that exchange, so it is no sync
+# point. The tape waits for the terminal's echo of the "y", which shows the line
+# discipline has the byte before the card is drawn. The re-ask is waited for by
+# its second prompt line, not settled on. The settle before the reply keeps it
+# outside typedAheadWindow (300 ms) of the question it answers.
+use_home home
+gate true
+export BROWSER="browser.py"
+
+title "a y typed without Enter before the consent card is drawn is discarded: the empty Enter asks again, n declines it, nothing is installed"
+# --wait-timeout 20s covers the browser round-trip the login makes before it asks the question.
+trace ptytest --wait-timeout 20s -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+settle
+type "y"
+wait-regex '(?m)^y'
+wait "Install? [y/n]"
+snapshot card-still-asks
+settle 1s
+key Enter
+wait-regex '(?s)Install\? \[y/n\]:.*Install\? \[y/n\]:'
+snapshot asked-again
+settle 1s
+type "n"
+key Enter
+wait "You won't be asked again"
+snapshot declined
+expect-exit 0
+TAPE
+trace auto_install_state
+trace cursor_skills

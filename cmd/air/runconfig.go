@@ -712,6 +712,7 @@ func schemaHelp(schema func() configField, commandPath string, agentSkill bool, 
 		if computeOptions != nil {
 			options = computeOptions(c, args, field)
 		}
+		root.WriteSkillsHintToStderr(c)
 		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
 		root.WriteSkillsHint(c)
 	}
@@ -1013,7 +1014,9 @@ const skillInstallCommand = "databricks aitools install --skills-only --skills d
 const runtimeEnvHelp = `
 Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
-  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
+                                mlflow.start_run() removes it from the environment, so read it
+                                first or use mlflow.active_run().info.run_id afterwards
   NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
