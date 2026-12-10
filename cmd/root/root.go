@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
@@ -107,7 +108,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// With skill hints on, the whole hint is decided and printed once the
 		// command has ended, failed or not: an agent reads the end of a
 		// command's output, and a line above a long output is easy to miss.
-		if hasSlot && skills.HintsEnabled(ctx) {
+		// MayHint comes first, so a person's run never reads the manifest cache
+		// for the hints value.
+		if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
 			*slot = func() {
 				if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
 					deferred()
@@ -238,6 +241,15 @@ Stack Trace:
 	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
 	var deferredHint func()
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
+	// A command that hands the process to another program through execv never
+	// returns here, so its hint prints before the hand-off instead.
+	ctx = execv.WithBeforeHandOff(ctx, func() {
+		if deferredHint != nil {
+			hint := deferredHint
+			deferredHint = nil
+			hint()
+		}
+	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
 	// slog.SetDefault also redirects the standard log package, so both are restored.
