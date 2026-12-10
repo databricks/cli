@@ -1,0 +1,30 @@
+
+=== Continuous job on classic compute
+
+>>> [CLI] bundle deploy
+Bundle "classic" path: /Workspace/Users/[USERNAME]/.bundle/classic/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/classic/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+PT  telemetry.continuous_job_classic_compute
+
+=== Continuous job on serverless compute
+
+>>> [CLI] bundle deploy
+Bundle "serverless" path: /Workspace/Users/[USERNAME]/.bundle/serverless/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/serverless/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+P F telemetry.continuous_job_classic_compute
+
+=== Non-continuous job on classic compute
+
+>>> [CLI] bundle deploy
+Bundle "not-continuous" path: /Workspace/Users/[USERNAME]/.bundle/not-continuous/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/not-continuous/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+P F telemetry.continuous_job_classic_compute

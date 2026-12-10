@@ -663,10 +663,15 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	hasServerlessCompute := false
 	hasClassicJobCompute := false
 	hasClassicInteractiveCompute := false
+	continuousJobClassicCompute := false
 
 	// Iterate over all tasks in bundle
 	for _, job := range b.Config.Resources.Jobs {
 		for _, task := range job.Tasks {
+			if job.Continuous != nil && (task.NewCluster != nil || task.JobClusterKey != "" || task.ExistingClusterId != "") {
+				continuousJobClassicCompute = true
+			}
+
 			// If the environment_key is set - then serverless compute is used
 			if task.EnvironmentKey != "" {
 				hasServerlessCompute = true
@@ -695,6 +700,7 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	b.Telemetry.HasServerlessCompute = new(hasServerlessCompute)
 	b.Telemetry.HasClassicJobCompute = new(hasClassicJobCompute)
 	b.Telemetry.HasClassicInteractiveCompute = new(hasClassicInteractiveCompute)
+	b.Telemetry.ContinuousJobClassicCompute = new(continuousJobClassicCompute)
 
 	return nil
 }
