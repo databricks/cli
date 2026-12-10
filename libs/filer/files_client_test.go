@@ -481,11 +481,14 @@ func TestFilesClientDescribesErrorWithoutMessage(t *testing.T) {
 }
 
 func TestDescribeFilesErrorLeavesOtherErrors(t *testing.T) {
-	withMessage := apierr.FromHTTPError(500, nil, []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`))
+	withMessage := apierr.FromHTTP(apierr.HTTPInput{
+		StatusCode: 500,
+		Body:       []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`),
+	})
 	assert.Equal(t, "databricks-api error: boom", describeFilesError(withMessage, "stat", "/p").Error())
 
 	// A wrapped error already has context from its wrapper.
-	wrapped := fmt.Errorf("context: %w", apierr.FromHTTPError(500, nil, nil))
+	wrapped := fmt.Errorf("context: %w", apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500}))
 	assert.Equal(t, wrapped, describeFilesError(wrapped, "stat", "/p"))
 
 	assert.NoError(t, describeFilesError(nil, "stat", "/p"))
@@ -508,10 +511,16 @@ func TestFilesClientStopsRetrying500(t *testing.T) {
 }
 
 func TestFilesAPIErrorText(t *testing.T) {
-	errorCodeOnly := apierr.FromHTTPError(403, nil, []byte(`{"error_code":"PERMISSION_DENIED"}`))
+	errorCodeOnly := apierr.FromHTTP(apierr.HTTPInput{
+		StatusCode: 403,
+		Body:       []byte(`{"error_code":"PERMISSION_DENIED"}`),
+	})
 	assert.EqualError(t, describeFilesError(errorCodeOnly, "read", "/p"), "read /p: Files API returned HTTP 403 Forbidden (PERMISSION_DENIED)")
 
-	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
+	nonStandard := apierr.FromHTTP(apierr.HTTPInput{
+		StatusCode: 520,
+		Body:       []byte("<html>oops</html>"),
+	})
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
 }
 
