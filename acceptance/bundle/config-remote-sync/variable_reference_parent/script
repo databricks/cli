@@ -30,7 +30,7 @@ EOF
 # Run as the workspace UI runs it: the user sees only what the payload and the saved YAML say.
 sync_as_ui() {
   cp databricks.yml databricks.yml.backup
-  $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
+  trace $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
   trace diff.py databricks.yml.backup databricks.yml
   rm databricks.yml.backup
 }

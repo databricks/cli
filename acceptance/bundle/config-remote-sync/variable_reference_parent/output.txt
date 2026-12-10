@@ -7,6 +7,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Edit fields under complex variables
 
 === Detect and save all changes
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
 {
   "status": "partial",
   "files": [
@@ -73,6 +75,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
          - job_cluster_key: shared
 
 === Syncing again reports the same skips and writes nothing
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
 {
   "status": "partial",
   "files": null,
