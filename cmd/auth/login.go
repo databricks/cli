@@ -1053,7 +1053,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	if spogProfile != nil {
 		// The login picked a workspace on a SPOG host and the token is
 		// account-level, so the profile points at the account's SPOG host
-		// instead of the accounts host under iss.
+		// rather than at the iss host.
 		host, accountID, workspaceID = spogProfile.Host, spogProfile.AccountID, spogProfile.WorkspaceID
 		if in.existingProfile != nil && in.existingProfile.AccountID != "" && !strings.EqualFold(in.existingProfile.AccountID, accountID) {
 			log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
@@ -1152,7 +1152,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 // token says which hosts belong to an account (the accounts host's metadata
 // doesn't), so a tampered per_account_url whose host serves matching metadata
 // isn't caught. per_account_url only arrives on the state-checked callback the
-// accounts host redirects the browser to.
+// issuer redirects the browser to.
 func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument, issuerHost, accessToken string) (*auth.AuthArguments, error) {
 	rawWorkspaceID := arg.GetTargetWorkspaceID()
 	if rawWorkspaceID == "" {
@@ -1170,7 +1170,7 @@ func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.Discove
 	if err != nil {
 		return nil, err
 	}
-	host, err := validatePerAccountURL(arg.GetPerAccountURL(), issuerOrigin)
+	host, err := validatePerAccountURL(arg.GetPerAccountURL())
 	if err != nil {
 		return nil, err
 	}
@@ -1224,7 +1224,7 @@ func accountIDFromAccessToken(accessToken, issuerOrigin string) (string, error) 
 // per_account_url doesn't stop the code from being redeemed for a real token
 // at iss, and the profile then sends that token to the per_account_url host,
 // so it must be https.
-func validatePerAccountURL(perAccountURL, issuerOrigin string) (string, error) {
+func validatePerAccountURL(perAccountURL string) (string, error) {
 	if perAccountURL == "" {
 		return "", errors.New("per_account_url is missing")
 	}
@@ -1232,7 +1232,7 @@ func validatePerAccountURL(perAccountURL, issuerOrigin string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("per_account_url %q is not an https URL", perAccountURL)
 	}
-	if host == issuerOrigin || auth.IsClassicAccountHost(host) {
+	if auth.IsClassicAccountHost(host) {
 		return "", fmt.Errorf("per_account_url %q is an accounts host, not a SPOG host", perAccountURL)
 	}
 	return host, nil

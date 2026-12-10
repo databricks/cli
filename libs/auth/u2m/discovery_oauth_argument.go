@@ -23,8 +23,8 @@ type DiscoveryOAuthArgument interface {
 
 	// GetDiscoveredHost returns the host derived from the callback's iss, or
 	// empty string if not yet discovered. It is the workspace host for a
-	// workspace-level token and the accounts host when GetTargetWorkspaceID
-	// is set.
+	// workspace-level token and the account-level issuer's host (the accounts
+	// host) when GetTargetWorkspaceID is set.
 	GetDiscoveredHost() string
 
 	// SetTargetWorkspace stores the target_workspace_id and per_account_url
@@ -75,8 +75,8 @@ func (a *BasicDiscoveryOAuthArgument) SetDiscoveredHost(host string) {
 }
 
 // GetDiscoveredHost returns the host derived from the callback's iss, or empty
-// string if not yet discovered. It is the accounts host when
-// GetTargetWorkspaceID is set.
+// string if not yet discovered. It is the account-level issuer's host (the
+// accounts host) when GetTargetWorkspaceID is set.
 func (a *BasicDiscoveryOAuthArgument) GetDiscoveredHost() string {
 	return a.discoveredHost
 }

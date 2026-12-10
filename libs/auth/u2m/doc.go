@@ -17,8 +17,8 @@ at /oidc/.well-known/oauth-authorization-server.
 For host-agnostic login through login.databricks.com, use WithDiscoveryLogin together with a
 DiscoveryOAuthArgument during Challenge(). This is a bootstrap flow only. The login asks for
 an account-level token when the user picks a workspace on a SPOG host: the callback's iss is
-then the accounts host, and GetTargetWorkspaceID and GetPerAccountURL name the workspace and
-the SPOG host. Otherwise iss is the workspace host. Construct the usual host-based
+then the account-level issuer (the accounts host), and GetTargetWorkspaceID and
+GetPerAccountURL name the workspace and the SPOG host. Otherwise iss is the workspace host. Construct the usual host-based
 OAuthArgument for whichever host the profile uses for future PersistentAuth instances.
 
 To trigger the authorization flow, construct a PersistentAuth object with an

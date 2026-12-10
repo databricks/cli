@@ -1469,16 +1469,38 @@ func TestDiscoveryLogin_AccountTokenFailsWhenSPOGHostIsForAnotherAccount(t *test
 }
 
 func TestDiscoveryLogin_AccountTokenFailsWithoutAccountInToken(t *testing.T) {
-	for name, accessToken := range map[string]string{
-		"not a JWT":           "opaque-token",
-		"workspace issuer":    testAccessToken("https://accounts.example.test/oidc"),
-		"another host":        testAccessToken("https://accounts.attacker.test/oidc/accounts/acc-1"),
-		"no account ID":       testAccessToken("https://accounts.example.test/oidc/accounts/"),
-		"nested account ID":   testAccessToken("https://accounts.example.test/oidc/accounts/acc-1/x"),
-		"trailing slash only": testAccessToken("https://accounts.example.test/oidc/accounts//"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			requireAccountTokenLoginFails(t, withAccessToken(spogHostClient(), accessToken), "https://spog.example.test", "access token")
+	tests := []struct {
+		name        string
+		accessToken string
+	}{
+		{
+			name:        "not a JWT",
+			accessToken: "opaque-token",
+		},
+		{
+			name:        "workspace issuer",
+			accessToken: testAccessToken("https://accounts.example.test/oidc"),
+		},
+		{
+			name:        "another host",
+			accessToken: testAccessToken("https://accounts.attacker.test/oidc/accounts/acc-1"),
+		},
+		{
+			name:        "no account ID",
+			accessToken: testAccessToken("https://accounts.example.test/oidc/accounts/"),
+		},
+		{
+			name:        "nested account ID",
+			accessToken: testAccessToken("https://accounts.example.test/oidc/accounts/acc-1/x"),
+		},
+		{
+			name:        "trailing slash only",
+			accessToken: testAccessToken("https://accounts.example.test/oidc/accounts//"),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			requireAccountTokenLoginFails(t, withAccessToken(spogHostClient(), tc.accessToken), "https://spog.example.test", "access token")
 		})
 	}
 }
@@ -1581,6 +1603,16 @@ func newTargetWorkspaceArg(t *testing.T, workspaceID string) u2m.DiscoveryOAuthA
 	return arg
 }
 
+func TestResolveSpogProfileAcceptsSPOGHostAsIssuer(t *testing.T) {
+	accessToken := testAccessToken("https://spog.example.test/oidc/accounts/acc-1")
+
+	got, err := resolveSpogProfile(t.Context(), spogHostClient(), newTargetWorkspaceArg(t, "123"), "https://spog.example.test", accessToken)
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://spog.example.test", got.Host)
+	assert.Equal(t, "acc-1", got.AccountID)
+}
+
 func TestResolveSpogProfileWorkspaceID(t *testing.T) {
 	accessToken := testAccessToken("https://accounts.example.test/oidc/accounts/acc-1")
 
@@ -1588,9 +1620,28 @@ func TestResolveSpogProfileWorkspaceID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "123", got.WorkspaceID)
 
-	for _, workspaceID := range []string{"abc", "0", "-1"} {
-		_, err := resolveSpogProfile(t.Context(), spogHostClient(), newTargetWorkspaceArg(t, workspaceID), "https://accounts.example.test", accessToken)
-		assert.EqualError(t, err, fmt.Sprintf("target_workspace_id %q is not a workspace ID", workspaceID))
+	invalid := []struct {
+		name        string
+		workspaceID string
+	}{
+		{
+			name:        "not a number",
+			workspaceID: "abc",
+		},
+		{
+			name:        "zero",
+			workspaceID: "0",
+		},
+		{
+			name:        "negative",
+			workspaceID: "-1",
+		},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveSpogProfile(t.Context(), spogHostClient(), newTargetWorkspaceArg(t, tc.workspaceID), "https://accounts.example.test", accessToken)
+			assert.EqualError(t, err, fmt.Sprintf("target_workspace_id %q is not a workspace ID", tc.workspaceID))
+		})
 	}
 }
 
@@ -2030,56 +2081,90 @@ func TestDefaultDiscoveryClientHostAccountIDUsesRegisteredResolver(t *testing.T)
 
 func TestValidatePerAccountURL(t *testing.T) {
 	accepted := []struct {
+		name          string
 		perAccountURL string
-		issuerOrigin  string
 		want          string
 	}{
 		{
+			name:          "mixed case and trailing slash",
 			perAccountURL: "https://My-SPOG.example.test/",
-			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://my-spog.example.test",
 		},
 		{
+			name:          "default port and path",
 			perAccountURL: "https://spog.example.test:443/path",
-			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://spog.example.test",
 		},
 		{
+			name:          "trailing dot",
 			perAccountURL: "https://spog.example.test.",
-			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://spog.example.test",
 		},
 		{
+			name:          "other port",
 			perAccountURL: "https://spog.example.test:8443",
-			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://spog.example.test:8443",
 		},
-		// A SPOG domain unrelated to the issuer's, so new SPOG domains need no CLI change.
 		{
+			// New SPOG domains need no CLI change.
+			name:          "unrelated domain",
 			perAccountURL: "https://acme.example.org.test",
-			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://acme.example.org.test",
 		},
 	}
 	for _, tc := range accepted {
-		host, err := validatePerAccountURL(tc.perAccountURL, tc.issuerOrigin)
-		require.NoError(t, err, tc.perAccountURL)
-		assert.Equal(t, tc.want, host)
+		t.Run(tc.name, func(t *testing.T) {
+			host, err := validatePerAccountURL(tc.perAccountURL)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, host)
+		})
 	}
 
-	for _, perAccountURL := range []string{
-		"",
-		"http://spog.example.test",
-		"http://127.0.0.1:9999",
-		"spog.example.test",
-		"https://accounts.example.test",
-		"https://ACCOUNTS.example.test/",
-		"https://accounts.example.test:443",
-		"https://accounts.example.test.",
-		"https://accounts.other.test",
-		"https://accounts-dod.other.test",
-	} {
-		_, err := validatePerAccountURL(perAccountURL, "https://accounts.example.test")
-		assert.Error(t, err, perAccountURL)
+	rejected := []struct {
+		name          string
+		perAccountURL string
+		wantErr       string
+	}{
+		{
+			name:          "missing",
+			perAccountURL: "",
+			wantErr:       "per_account_url is missing",
+		},
+		{
+			name:          "plain http",
+			perAccountURL: "http://spog.example.test",
+			wantErr:       "is not an https URL",
+		},
+		{
+			name:          "http loopback",
+			perAccountURL: "http://127.0.0.1:9999",
+			wantErr:       "is not an https URL",
+		},
+		{
+			name:          "no scheme",
+			perAccountURL: "spog.example.test",
+			wantErr:       "is not an https URL",
+		},
+		{
+			name:          "accounts host",
+			perAccountURL: "https://accounts.example.test",
+			wantErr:       "is an accounts host",
+		},
+		{
+			name:          "accounts host spelled differently",
+			perAccountURL: "https://ACCOUNTS.example.test.:443/",
+			wantErr:       "is an accounts host",
+		},
+		{
+			name:          "accounts-dod host",
+			perAccountURL: "https://accounts-dod.other.test",
+			wantErr:       "is an accounts host",
+		},
+	}
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := validatePerAccountURL(tc.perAccountURL)
+			assert.ErrorContains(t, err, tc.wantErr)
+		})
 	}
 }
