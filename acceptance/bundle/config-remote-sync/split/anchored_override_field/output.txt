@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
@@ -13,6 +14,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Sync edits under the anchored mapping and leaves the anchored value unapplied
 
 >>> [CLI] bundle config-remote-sync -t dev --save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job

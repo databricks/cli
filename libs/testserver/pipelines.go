@@ -63,6 +63,9 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 		}
 	}
 	r.Parameters = create.Parameters
+	if response := validatePipelineRunAs(create.RunAs); response != nil {
+		return *response
+	}
 
 	pipelineId := nextUUID()
 	r.PipelineId = pipelineId
@@ -84,6 +87,21 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	return Response{
 		Body: pipelines.CreatePipelineResponse{
 			PipelineId: pipelineId,
+		},
+	}
+}
+
+// validatePipelineRunAs mirrors the Pipelines API rejecting, on create and edit, a run_as with no
+// identity, e.g. run_as: {} in the bundle.
+func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
+	if runAs == nil || runAs.UserName != "" || runAs.ServicePrincipalName != "" || runAs.GroupName != "" {
+		return nil
+	}
+	return &Response{
+		StatusCode: 400,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    "run_as object must have user_name, service_principal_name or group_name fields filled.",
 		},
 	}
 }
@@ -136,6 +154,10 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: 400,
 		}
+	}
+
+	if response := validatePipelineRunAs(edit.RunAs); response != nil {
+		return *response
 	}
 
 	item.Spec = &spec

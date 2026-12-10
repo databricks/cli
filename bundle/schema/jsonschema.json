@@ -699,6 +699,7 @@
                         "x-databricks-launch-stage": "GA"
                       },
                       "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "max_clusters_per_user": {
@@ -1152,6 +1153,7 @@
                         "deprecated": true
                       },
                       "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "lineage_context": {
@@ -1945,6 +1947,7 @@
                         "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.PrivilegeAssignment"
                       },
                       "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "mcp_service_id": {
@@ -2137,6 +2140,7 @@
                         "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.PrivilegeAssignment"
                       },
                       "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "model_provider_service_id": {
@@ -2173,6 +2177,7 @@
                         "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.PrivilegeAssignment"
                       },
                       "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "model_service_id": {
@@ -2517,10 +2522,9 @@
                         "deprecated": true
                       },
                       "testing": {
-                        "description": "[Private Preview] Test configuration for this pipeline. Used only by test-only updates.",
+                        "description": "[Beta] Test configuration for this pipeline. Used only by test-only updates.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTesting",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "trigger": {
                         "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -3388,6 +3392,11 @@
                         "description": "A map of key-value properties attached to the securable.",
                         "$ref": "#/$defs/map/string",
                         "x-databricks-launch-stage": "GA"
+                      },
+                      "secret_storage": {
+                        "description": "[Beta] Secret storage for a schema directly under a catalog. Create returns the resolved storage,\ndefaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.\nA full GetSchema returns the external binding or a recorded explicit MANAGED selection.\nIt omits an implicit managed default.\n\nOn update, omitting this field preserves the binding. An empty object or\nSTORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.\nTo request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.\nSwitching from managed to external checks that the schema's secret store is empty.\nAfter switching between external connections, earlier imports can remain visible until\nreconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove\nthose entries, and remaining entries can prevent switching back. Reimport creates new entries\nwith new IDs, so direct grants must be reapplied. Values remain in the external secret manager.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.SchemaInfoSchemaSecretStorage",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "storage_root": {
                         "description": "Managed tables and volumes in the schema are stored under this storage root URL. The path must be\ninside an external location on which the caller has the CREATE MANAGED STORAGE privilege. If omitted,\nmanaged data is stored under the parent catalog's storage root, or under the metastore's root storage\nlocation when the catalog has none. Schemas in Delta Sharing catalogs cannot have a storage root, and\nschemas in a federated Hive metastore catalog must set one.",
@@ -4447,6 +4456,7 @@
                   "type": "object",
                   "properties": {
                     "alerts": {
+                      "description": "The alert definitions for the bundle, where each key is the name of the alert.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Alert"
                     },
                     "apps": {
@@ -4455,9 +4465,11 @@
                       "markdownDescription": "The app resource defines a [Databricks app](https://docs.databricks.com/api/workspace/apps/create). For information about Databricks Apps, see [link](https://docs.databricks.com/dev-tools/databricks-apps/index.html)."
                     },
                     "catalogs": {
+                      "description": "The catalog definitions for the bundle, where each key is the name of the catalog.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Catalog"
                     },
                     "cluster_policies": {
+                      "description": "The cluster policy definitions for the bundle, where each key is the name of the cluster policy.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ClusterPolicy"
                     },
                     "clusters": {
@@ -4476,9 +4488,11 @@
                       "markdownDescription": "The data quality monitor definitions for the bundle, where each key is the name of the data quality monitor. See [data_quality_monitors](https://docs.databricks.com/dev-tools/bundles/resources.html#data_quality_monitors)."
                     },
                     "database_catalogs": {
+                      "description": "The database catalog definitions for the bundle, where each key is the name of the database catalog.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.DatabaseCatalog"
                     },
                     "database_instances": {
+                      "description": "The database instance definitions for the bundle, where each key is the name of the database instance.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.DatabaseInstance"
                     },
                     "experiments": {
@@ -4487,6 +4501,7 @@
                       "markdownDescription": "The experiment definitions for the bundle, where each key is the name of the experiment. See [experiments](https://docs.databricks.com/dev-tools/bundles/resources.html#experiments)."
                     },
                     "external_locations": {
+                      "description": "The external location definitions for the bundle, where each key is the name of the external location.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ExternalLocation"
                     },
                     "feature_specs": {
@@ -4504,6 +4519,7 @@
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.GenieAgent"
                     },
                     "genie_spaces": {
+                      "description": "The Genie space definitions for the bundle, where each key is the name of the Genie space.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.GenieSpace"
                     },
                     "instance_pools": {
@@ -4526,12 +4542,15 @@
                       "markdownDescription": "The materialization set definitions for the bundle, where each key is the name of the materialization set."
                     },
                     "mcp_services": {
+                      "description": "The MCP service definitions for the bundle, where each key is the name of the MCP service.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.McpService"
                     },
                     "model_provider_services": {
+                      "description": "The model provider service definitions for the bundle, where each key is the name of the model provider service.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ModelProviderService"
                     },
                     "model_services": {
+                      "description": "The model service definitions for the bundle, where each key is the name of the model service.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ModelService"
                     },
                     "model_serving_endpoints": {
@@ -4616,12 +4635,15 @@
                       "markdownDescription": "The SQL warehouse definitions for the bundle, where each key is the name of the warehouse. See [sql_warehouses](https://docs.databricks.com/dev-tools/bundles/resources.html#sql_warehouses)."
                     },
                     "synced_database_tables": {
+                      "description": "The synced database table definitions for the bundle, where each key is the name of the synced database table.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.SyncedDatabaseTable"
                     },
                     "vector_search_endpoints": {
+                      "description": "The vector search endpoint definitions for the bundle, where each key is the name of the vector search endpoint.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.VectorSearchEndpoint"
                     },
                     "vector_search_indexes": {
+                      "description": "The vector search index definitions for the bundle, where each key is the name of the vector search index.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.VectorSearchIndex"
                     },
                     "volumes": {
@@ -6084,9 +6106,9 @@
                   "description": "Configuration for logging request and response payloads to a Unity Catalog\ninference table. When this configuration is present, payload logging is\nenabled by default.",
                   "properties": {
                     "disabled": {
-                      "description": "[Public Preview] Whether payload logging is disabled. Logging is enabled by default. Set\nthis to `true` to pause logging without deleting the inference table or its\nconfiguration. `parent` remains required when logging is disabled.",
+                      "description": "Whether payload logging is disabled. Logging is enabled by default. Set\nthis to `true` to pause logging without deleting the inference table or its\nconfiguration. `parent` remains required when logging is disabled.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "parent": {
                       "description": "Parent Unity Catalog schema where the inference table is created, in the\nform `schemas/{catalog}.{schema}`. Required when configuring an inference\ntable. After the inference table is created, this field cannot be changed.",
@@ -7633,6 +7655,51 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.SchemaInfoSchemaSecretStorage": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Configures how secrets in a schema are stored.",
+                  "properties": {
+                    "connection_name": {
+                      "description": "[Beta] To bind external storage, set storage_type to STORAGE_TYPE_EXTERNAL and supply the\nsecret-manager connection name. Omit the name for managed storage. Reads return the\nconnection's current name when available. Updates resolve a supplied name at update time.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "storage_type": {
+                      "description": "[Beta] Whether secrets are managed by Databricks or imported from an external secret manager.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/catalog.SchemaInfoSchemaSecretStorageStorageType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "catalog.SchemaInfoSchemaSecretStorageStorageType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Identifies where the schema's secrets are stored.",
+                  "enum": [
+                    "STORAGE_TYPE_MANAGED",
+                    "STORAGE_TYPE_EXTERNAL"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
                 },
                 {
                   "type": "string",
@@ -11599,6 +11666,12 @@
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
+                    "accelerator_pool_id": {
+                      "description": "[Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible\nin the workspace and support the requested accelerator type. An invalid or\ninaccessible pool is rejected and the workload will not fall back to on-demand\ncapacity.\nWhen omitted, the workspace's default capacity selection applies.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "accelerator_type": {
                       "description": "[Public Preview] Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).\nThe number of accelerators per node is encoded in the enum value —\n`GPU_8xH100` means 8 H100 GPUs per node.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.ComputeSpecAcceleratorType",
@@ -11928,16 +12001,14 @@
                   "type": "object",
                   "properties": {
                     "connection_resource_name": {
-                      "description": "[Private Preview] The resource name of the UC connection that authenticates the dbt platform for this task",
+                      "description": "The resource name of the UC connection that authenticates the dbt platform for this task",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "dbt_platform_job_id": {
-                      "description": "[Private Preview] Id of the dbt platform job to be triggered. Specified as a string for maximum compatibility with clients.",
+                      "description": "Id of the dbt platform job to be triggered. Specified as a string for maximum compatibility with clients.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -12704,7 +12775,15 @@
                     "CAN_MANAGE",
                     "IS_OWNER",
                     "CAN_MANAGE_RUN",
-                    "CAN_VIEW"
+                    "CAN_VIEW",
+                    "CAN_EDIT"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Private Preview]"
                   ]
                 },
                 {
@@ -13701,6 +13780,11 @@
                 {
                   "type": "object",
                   "properties": {
+                    "file": {
+                      "description": "[Beta] A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the\njob's run-as identity, and must contain exactly one SQL statement.\nExactly one of `sql_query_id` or `file` must be set.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.SqlConditionFile",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
                     "sql_query_id": {
                       "description": "[Beta] The ID of the SQL query to evaluate as the trigger condition.\nExactly one of `sql_query_id` or `file` must be set.",
                       "$ref": "#/$defs/string",
@@ -13720,6 +13804,34 @@
                   "additionalProperties": false,
                   "required": [
                     "warehouse_id"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.SqlConditionFile": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A SQL file used as a trigger condition.",
+                  "properties": {
+                    "path": {
+                      "description": "[Beta] Absolute path of the SQL file in the workspace, for example\n`/Workspace/Users/someone@example.com/conditions/orders_ready.sql`. The path must start with\n`/Workspace/`.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "source": {
+                      "description": "[Beta] Where the SQL file is stored. Only `WORKSPACE` is supported. When unset, `WORKSPACE` is used.\n\n* `WORKSPACE`: SQL file is located in the Databricks workspace.\n* `GIT`: Not supported for SQL conditions.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.Source",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "path"
                   ]
                 },
                 {
@@ -14248,10 +14360,9 @@
                       "deprecated": true
                     },
                     "dbt_platform_task": {
-                      "description": "[Private Preview]",
+                      "description": "The task triggers a dbt platform job when the `dbt_platform_task` field is present.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.DbtPlatformTask",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "dbt_task": {
                       "description": "The task runs one or more dbt commands when the `dbt_task` field is present. The dbt task requires both Databricks SQL and the ability to use a serverless or a pro SQL warehouse.",
@@ -15217,6 +15328,36 @@
                 }
               ]
             },
+            "ml.DatePartition": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Optional pruning hint relating a source column to event time.",
+                  "properties": {
+                    "column": {
+                      "description": "[Private Preview] Name of a DATE, TIMESTAMP, TIMESTAMP_NTZ, or formatted STRING column exposed after the\nsource transformation. Specify a date column that partitions the source to enable data pruning,\nmaking training set generation and feature materialization more efficient.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "spark_datetime_format": {
+                      "description": "[Private Preview] Spark datetime pattern. Required for STRING columns; omit for DATE, TIMESTAMP, and\nTIMESTAMP_NTZ columns. Pruning uses a single contiguous range of partition values.\nFor formats with recurring values, such as MM-dd, this range may include additional\npartitions or retain all partitions. Exact event-time filters still apply.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "column"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "ml.DeclarativeFeature": {
               "oneOf": [
                 {
@@ -15280,6 +15421,12 @@
                       "description": "Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from df.schema.json()).\nRequired if transformation_sql is specified.\nExample: {\"type\":\"struct\",\"fields\":[{\"name\":\"col_a\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}},{\"name\":\"col_c\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}]}",
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
+                    },
+                    "date_partition": {
+                      "description": "[Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.\nPartition/event-time skew must be within the source's settling delay.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.DatePartition",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
                     },
                     "entity_columns": {
                       "description": "[Private Preview]",
@@ -15957,6 +16104,12 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "date_partition": {
+                      "description": "[Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.\nPartition/event-time skew must be within the source's settling delay.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.DatePartition",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "filter_condition": {
                       "description": "[Private Preview] A single WHERE clause to filter the Iceberg table before applying transformations.\nThe predicate is evaluated for each row.",
                       "$ref": "#/$defs/string",
@@ -16269,6 +16422,42 @@
                 }
               ]
             },
+            "ml.MaterializationDurationWarningNotification": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Who to notify when a materialization run takes longer than `threshold`.",
+                  "properties": {
+                    "destination_ids": {
+                      "description": "[Private Preview] IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a\ngeneric webhook) to notify.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "email_addresses": {
+                      "description": "[Private Preview] Email addresses to notify.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "threshold": {
+                      "description": "[Private Preview] How long a run can take before the notification is sent, in whole seconds and greater than\nzero.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "threshold"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "ml.MaterializationFailureNotification": {
               "oneOf": [
                 {
@@ -16302,6 +16491,12 @@
                   "type": "object",
                   "description": "Notifications for the jobs and pipelines that materialize features, one field per trigger.",
                   "properties": {
+                    "on_duration_warning": {
+                      "description": "[Private Preview] Who to notify when a run takes longer than a threshold. Not supported for streaming\nmaterialized features.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.MaterializationDurationWarningNotification",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "on_failure": {
                       "description": "[Private Preview] Who to notify when a run fails.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.MaterializationFailureNotification",
@@ -16788,12 +16983,6 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
-                    "step": {
-                      "description": "[Private Preview] How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,\n12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
-                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
-                    },
                     "window_duration": {
                       "description": "[Private Preview] The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
@@ -16843,6 +17032,12 @@
                     "dataframe_schema": {
                       "description": "[Private Preview] Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from df.schema.json()).\nRequired if transformation_sql is specified.\nExample: {\"type\":\"struct\",\"fields\":[{\"name\":\"col_a\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}},{\"name\":\"col_c\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}]}",
                       "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "date_partition": {
+                      "description": "[Private Preview] Optional date or ingestion-time pruning configuration for the output table.\nExact event-time filters still apply. Retained even before the output table exists.\nPartition/event-time skew must be within the source's settling delay.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.DatePartition",
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
@@ -17060,6 +17255,12 @@
                     "dataframe_schema": {
                       "description": "[Private Preview] Schema of the resulting dataframe after transformations, in Spark StructType\nJSON format (from df.schema.json()).\nAny subsequent functions operate against this dataframe.",
                       "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "date_partition": {
+                      "description": "[Private Preview] Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.\nPartition/event-time skew must be within the source's settling delay.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.DatePartition",
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
@@ -17593,9 +17794,9 @@
                       "doNotSuggest": true
                     },
                     "google_ads_options": {
-                      "description": "[Beta] Google Ads specific options for ingestion (object-level).\nWhen set, these values override the corresponding fields in GoogleAdsConfig\n(source_configurations).",
+                      "description": "[Public Preview] Google Ads specific options for ingestion (object-level).\nWhen set, these values override the corresponding fields in GoogleAdsConfig\n(source_configurations).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.GoogleAdsOptions",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "jira_options": {
                       "description": "[Beta] Jira specific options for ingestion",
@@ -17631,10 +17832,9 @@
                       "doNotSuggest": true
                     },
                     "outlook_options": {
-                      "description": "[Private Preview] Outlook specific options for ingestion",
+                      "description": "[Beta] Outlook specific options for ingestion",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookOptions",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "rabbitmq_options": {
                       "description": "[Beta] RabbitMQ specific options for ingestion.\nPerformance tuning options (consumers_per_task, max_messages_per_fetch, etc.)\nare intentionally not exposed in the public API. The managed connector uses\nsensible defaults internally. These can be added later if user demand arises.",
@@ -18046,9 +18246,9 @@
                   "type": "object",
                   "properties": {
                     "manager_account_id": {
-                      "description": "[Beta] (Required) Manager Account ID (also called MCC Account ID) used to list and access\ncustomer accounts under this manager account. This is required for fetching the list\nof customer accounts during source selection.\nIf the same field is also set in the object-level GoogleAdsOptions (connector_options),\nthe object-level value takes precedence over this top-level config.",
+                      "description": "[Public Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access\ncustomer accounts under this manager account. This is required for fetching the list\nof customer accounts during source selection.\nIf the same field is also set in the object-level GoogleAdsOptions (connector_options),\nthe object-level value takes precedence over this top-level config.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false
@@ -18066,24 +18266,24 @@
                   "description": "User-defined custom report for the Google Ads connector. Mirrors the\nresource + fields + segments + metrics model that Google Ads GAQL exposes.\nThe customer account this report runs against is supplied by the source\nschema (namespace), not by this message. The whole message is gated by\nthe parent GoogleAdsOptions.custom_report_options stage; per-field stage\nannotations are intentionally omitted.\nOnly supported on table-type objects: a custom report requires a\ndestination table, so it cannot be specified at the schema/source level.",
                   "properties": {
                     "metrics": {
-                      "description": "[Beta] (Optional) Metric fields to select (e.g. \"metrics.clicks\",\n\"metrics.cost_micros\"). Multiple values are joined into the GAQL\nSELECT clause.",
+                      "description": "[Public Preview] (Optional) Metric fields to select (e.g. \"metrics.clicks\",\n\"metrics.cost_micros\"). Multiple values are joined into the GAQL\nSELECT clause.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "resource": {
-                      "description": "[Beta] (Required) Google Ads resource to query (e.g. \"ad_group_ad\",\n\"keyword_view\", \"search_term_view\"). Must be a resource that has\nmetrics. Values are validated against Google Ads' field-service\ncatalog at pipeline plan time.",
+                      "description": "[Public Preview] (Required) Google Ads resource to query (e.g. \"ad_group_ad\",\n\"keyword_view\", \"search_term_view\"). Must be a resource that has\nmetrics. Values are validated against Google Ads' field-service\ncatalog at pipeline plan time.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "resource_fields": {
-                      "description": "[Beta] (Optional) Resource fields to select, in fully-qualified GAQL form\n(e.g. \"ad_group_ad.ad.id\", \"ad_group_ad.status\"). Multiple values are\njoined into the GAQL SELECT clause.",
+                      "description": "[Public Preview] (Optional) Resource fields to select, in fully-qualified GAQL form\n(e.g. \"ad_group_ad.ad.id\", \"ad_group_ad.status\"). Multiple values are\njoined into the GAQL SELECT clause.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "segments": {
-                      "description": "[Beta] (Optional) Segment fields to select (e.g. \"segments.date\",\n\"segments.device\"). Must include at least one of segments.date,\nsegments.week, or segments.month — that segment is used as the\nincremental cursor for the table.",
+                      "description": "[Public Preview] (Optional) Segment fields to select (e.g. \"segments.date\",\n\"segments.device\"). Must include at least one of segments.date,\nsegments.week, or segments.month — that segment is used as the\nincremental cursor for the table.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false,
@@ -18104,24 +18304,24 @@
                   "description": "Google Ads specific options for ingestion (object-level).\nWhen set, these values override the corresponding fields in GoogleAdsConfig\n(source_configurations).",
                   "properties": {
                     "custom_report_options": {
-                      "description": "[Beta] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined Google Ads custom report: the connector synthesizes a GAQL\nquery from the resource, fields, segments, and metrics specified here.\nWhen unset, the table must match one of the connector's prebuilt sources.",
+                      "description": "[Public Preview] (Optional) Custom report definition. When set, the table is treated as a\nuser-defined Google Ads custom report: the connector synthesizes a GAQL\nquery from the resource, fields, segments, and metrics specified here.\nWhen unset, the table must match one of the connector's prebuilt sources.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.GoogleAdsCustomReportOptions",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "lookback_window_days": {
-                      "description": "[Beta] (Optional) Number of days to look back for report tables to capture late-arriving data.\nIf not specified, defaults to 30 days.",
+                      "description": "[Public Preview] (Optional) Number of days to look back for report tables to capture late-arriving data.\nIf not specified, defaults to 30 days.",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "manager_account_id": {
-                      "description": "[Beta] (Optional at this level) Manager Account ID (also called MCC Account ID) used to list\nand access customer accounts under this manager account.\nOverrides GoogleAdsConfig.manager_account_id from source_configurations when set.",
+                      "description": "[Public Preview] (Optional at this level) Manager Account ID (also called MCC Account ID) used to list\nand access customer accounts under this manager account.\nOverrides GoogleAdsConfig.manager_account_id from source_configurations when set.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "sync_start_date": {
-                      "description": "[Beta] (Optional) Start date for the initial sync of report tables in YYYY-MM-DD format.\nThis determines the earliest date from which to sync historical data.\nIf not specified, defaults to 2 years of historical data.",
+                      "description": "[Public Preview] (Optional) Start date for the initial sync of report tables in YYYY-MM-DD format.\nThis determines the earliest date from which to sync historical data.\nIf not specified, defaults to 2 years of historical data.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false,
@@ -18483,6 +18683,7 @@
                     "GOOGLE_ADS",
                     "TIKTOK_ADS",
                     "ZENDESK",
+                    "OUTLOOK",
                     "SMARTSHEET",
                     "RABBITMQ",
                     "ONEDRIVE",
@@ -18507,9 +18708,10 @@
                     "[Beta]",
                     "[Public Preview]",
                     "[Beta]",
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]",
                     "[Beta]",
-                    "[Public Preview]",
-                    "[Public Preview]",
                     "[Public Preview]",
                     "[Beta]",
                     "[Private Preview]",
@@ -19072,10 +19274,10 @@
                     "NONE"
                   ],
                   "enumDescriptions": [
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]"
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]"
                   ]
                 },
                 {
@@ -19094,8 +19296,8 @@
                     "TEXT_PLAIN"
                   ],
                   "enumDescriptions": [
-                    "[Private Preview]",
-                    "[Private Preview]"
+                    "[Beta]",
+                    "[Beta]"
                   ]
                 },
                 {
@@ -19111,69 +19313,59 @@
                   "description": "Outlook specific options for ingestion",
                   "properties": {
                     "attachment_mode": {
-                      "description": "[Private Preview] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
+                      "description": "[Beta] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookAttachmentMode",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "body_format": {
-                      "description": "[Private Preview] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
+                      "description": "[Beta] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookBodyFormat",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "folder_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_folders instead.",
+                      "description": "[Beta] Deprecated. Use include_folders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     },
                     "include_folders": {
-                      "description": "[Private Preview] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
+                      "description": "[Beta] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_mailboxes": {
-                      "description": "[Private Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
+                      "description": "[Beta] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_senders": {
-                      "description": "[Private Preview] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
+                      "description": "[Beta] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "include_subjects": {
-                      "description": "[Private Preview] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
+                      "description": "[Beta] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "sender_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_senders instead.",
+                      "description": "[Beta] Deprecated. Use include_senders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     },
                     "start_date": {
-                      "description": "[Private Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
+                      "description": "[Beta] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "subject_filter": {
-                      "description": "[Private Preview] Deprecated. Use include_subjects instead.",
+                      "description": "[Beta] Deprecated. Use include_subjects instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "x-databricks-launch-stage": "PUBLIC_BETA",
                       "deprecationMessage": "This field is deprecated",
-                      "doNotSuggest": true,
                       "deprecated": true
                     }
                   },
@@ -19466,7 +19658,15 @@
                     "CAN_MANAGE",
                     "IS_OWNER",
                     "CAN_RUN",
-                    "CAN_VIEW"
+                    "CAN_VIEW",
+                    "CAN_EDIT"
+                  ],
+                  "enumDescriptions": [
+                    "",
+                    "",
+                    "",
+                    "",
+                    "[Private Preview]"
                   ]
                 },
                 {
@@ -19482,10 +19682,9 @@
                   "description": "The packages that a pipeline's tests need in addition to the pipeline's environment.",
                   "properties": {
                     "dependencies": {
-                      "description": "[Private Preview] A list of files that declare the packages the tests need: a project folder, a requirements\nfile, or a wheel, in the workspace or a UC volume. A project folder can take `--editable` and\nan extra, for example `--editable /Workspace/Users/someone@example.com/orders[test]`. Package\nnames, such as `faker==33.0`, and URLs are rejected.",
+                      "description": "[Beta] A list of files that declare the packages the tests need, each an absolute path that starts\nwith `/Workspace/` or `/Volumes/`: a project folder, a wheel, or a requirements file after\n`-r`, for example `-r /Workspace/Users/someone@example.com/orders/requirements-test.txt`. A\nproject folder can take `--editable` and an extra, for example\n`--editable /Workspace/Users/someone@example.com/orders[test]`. Package names, such as\n`faker==33.0`, URLs, and other pip options are rejected.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -19503,10 +19702,9 @@
                   "description": "A workspace location that holds pipeline tests.",
                   "properties": {
                     "glob": {
-                      "description": "[Private Preview] An absolute workspace path to a test file, or to a folder followed by `/**`.",
+                      "description": "[Beta] An absolute workspace path to a `.py` test file, or to a folder followed by `/**`.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PathPattern",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -19524,16 +19722,14 @@
                   "description": "Test configuration for a pipeline.",
                   "properties": {
                     "environment": {
-                      "description": "[Private Preview] Packages that only the tests need. Test-only updates install them in addition to the\npipeline's `environment`. Other updates do not.",
+                      "description": "[Beta] Packages that only the tests need. Test-only updates install them in addition to the\npipeline's `environment`. Other updates do not.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTestEnvironment",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "sources": {
-                      "description": "[Private Preview] The workspace files and folders that hold the pipeline's tests. They must not overlap the\npipeline's `libraries`.",
+                      "description": "[Beta] The workspace files and folders that hold the pipeline's tests. They must not overlap the\npipeline's `libraries`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/pipelines.PipelineTestSource",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -20067,9 +20263,9 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "google_ads_config": {
-                      "description": "[Beta]",
+                      "description": "[Public Preview]",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.GoogleAdsConfig",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     }
                   },
                   "additionalProperties": false
@@ -22133,6 +22329,12 @@
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
+                    "max_replicas": {
+                      "description": "[Private Preview] The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "min_provisioned_concurrency": {
                       "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
                       "$ref": "#/$defs/int",
@@ -22142,6 +22344,12 @@
                       "description": "The minimum tokens per second that the endpoint can scale down to.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
+                    },
+                    "min_replicas": {
+                      "description": "[Private Preview] The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
                     },
                     "name": {
                       "description": "The name of a served entity. It must be unique across an endpoint. A served entity name can consist of alphanumeric characters, dashes, and underscores. If not specified for an external model, this field defaults to external_model.name, with '.' and ':' replaced with '-', and if not specified for other entities, it defaults to entity_name-entity_version.",

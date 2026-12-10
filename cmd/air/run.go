@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -24,6 +25,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
+
+var runClock = time.Now
 
 // dryRunValidationTimeout bounds only the config:validate request.
 const dryRunValidationTimeout = 15 * time.Second
@@ -304,6 +307,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -320,13 +324,14 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		// `air logs <run>` (Bricklens with MLflow fallback).
 		maxRetries := cfg.maxRetries()
 		req := logRequest{
-			runID:        runID,
-			runURL:       dashboardURL,
-			attempt:      -1,
-			tailLines:    -1,
-			jsonOutput:   jsonOut,
-			maxRetries:   &maxRetries,
-			retryTracker: newRetryTracker(logRunStatus{}),
+			runID:             runID,
+			runURL:            dashboardURL,
+			attempt:           -1,
+			tailLines:         -1,
+			jsonOutput:        jsonOut,
+			maxRetries:        &maxRetries,
+			retryTracker:      newRetryTracker(logRunStatus{}),
+			preemptionTracker: newLogPreemptionTracker(w),
 		}
 
 		watchCtx, stop := notifyInterrupt(ctx)
@@ -345,6 +350,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
@@ -367,7 +373,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		// the Bricklens path, so the terminal status must come from the run's
 		// actual state — correct whether Bricklens or the MLflow fallback served
 		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, runID), dashboardURL)
+		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
 		return err
 	}
 
@@ -469,11 +475,10 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
+	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 
 // logsDividerWidth is the total display width of the --watch logs divider.
@@ -483,20 +488,19 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, _ := newPalette(ctx, out)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
-	fmt.Fprintln(out, p.n7.Render(rule))
+	fmt.Fprintln(out, p.N7.Render(rule))
 }
 
 // watchTerminalStatus resolves a watched run's final display state for the
 // closing --watch envelope. The run is terminal once streaming returns; if the
 // status can't be re-fetched, "UNKNOWN" is reported rather than guessing.
-func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) string {
-	status, err := resolveRunStatus(ctx, w, runID)
+func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, req logRequest) string {
+	status, err := req.resolveStatus(ctx, w)
 	if err != nil {
 		return "UNKNOWN"
 	}

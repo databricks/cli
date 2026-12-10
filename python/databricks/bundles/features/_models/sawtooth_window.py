@@ -30,15 +30,6 @@ class SawtoothWindow:
     [Private Preview] Delay is not currently supported for Sawtooth windows.
     """
 
-    step: VariableOrOptional[str] = None
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] How often the batch-computed part of the window refreshes. The served window covers between
-    window_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,
-    12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
-    """
-
     window_duration: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
@@ -66,15 +57,6 @@ class SawtoothWindowDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Delay is not currently supported for Sawtooth windows.
-    """
-
-    step: VariableOrOptional[str]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] How often the batch-computed part of the window refreshes. The served window covers between
-    window_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,
-    12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
     """
 
     window_duration: VariableOrOptional[str]

@@ -242,7 +242,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 
-			remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 				return adapter.DoRead(ctx, id)
 			})
 			if err != nil {
@@ -338,7 +338,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, dbentry.ID)
 		})
 		if err != nil {
@@ -933,7 +933,7 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	if err != nil || id == storedID {
 		return "", nil, err
 	}
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if apierr.IsMissing(err) {
@@ -1021,7 +1021,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if internalID, err := adapter.InternalID(state); err != nil || internalID != "" {
 			continue
 		}
-		remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
 		if apierr.IsMissing(err) {

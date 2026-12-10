@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -82,7 +83,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 
 	lastErr := createErr
 	for attempt := 1; ; attempt++ {
-		found, err := retry.With(ctx, isUncertainRead, func() (*T, error) {
+		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*T, error) {
 			return rc.get(ctx)
 		})
 		if ctx.Err() != nil {
@@ -155,8 +156,7 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 		// Match the status, not apierr.ErrCancelled: a mapped error_code takes precedence over it.
 		return apiErr.StatusCode == statusCanceled
 	}
-	// net/http bundles its http2 types unexported, so match the message of http2StreamError.
-	return strings.Contains(err.Error(), "stream error: stream ID ")
+	return httptransport.IsStreamError(err)
 }
 
 // statusCanceled is the non-standard status the API uses for CANCELLED.

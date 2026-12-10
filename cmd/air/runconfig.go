@@ -356,7 +356,7 @@ func validateSecretRefs(secrets map[string]string) error {
 // settings.
 type environmentConfig struct {
 	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
-	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
+	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and release notes.\n\n  Preinstalled packages (version 6; for another version, change 6 in the URL):\n    Databricks AI: https://docs.databricks.com/aws/en/documents/requirements-ai-gpu-6.txt\n    Standard:      https://docs.databricks.com/aws/en/documents/requirements-env-gpu-6.txt" docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
 
@@ -1011,7 +1011,7 @@ const skillInstallCommand = "databricks aitools install --skills-only --skills d
 // variables (MLFLOW_RUN_ID especially, since the runtime has already created the
 // MLflow run), and the YAML schema is where people and agents look for them.
 const runtimeEnvHelp = `
-Set on every node (use in command and training code):
+Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
   MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
                                 mlflow.start_run() removes it from the environment, so read it
@@ -1020,6 +1020,13 @@ Set on every node (use in command and training code):
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
   HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+
+Use the node variables to configure torchrun. It assigns each worker a global RANK
+and a LOCAL_RANK within its node. To avoid the PyTorch error
+"Default process group has not been initialized", call torch.distributed.init_process_group()
+in each participating worker before a default-group collective such as
+torch.distributed.barrier(), unless your framework has already initialized the group.
+Single-process inference that uses no distributed operations needs no process group.
 `
 
 // agentSkillHelp closes `-h config`: users look up the schema while writing

@@ -3,21 +3,19 @@ package sdkgo
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -27,10 +25,6 @@ import (
 
 // classicSDKSegment is the User-Agent segment that names the classic SDK.
 const classicSDKSegment = "databricks-sdk-go/" + version.Version
-
-// defaultHTTPTimeout is the classic client's per-request timeout when the config sets none
-// (httpclient.defaultHTTPTimeout, which is unexported).
-const defaultHTTPTimeout = 60 * time.Second
 
 // newHTTPClient returns the HTTP client for sdk-go. It hands each request to a classic API
 // client built from cfg exactly as a classic WorkspaceClient builds its own, so the classic
@@ -47,13 +41,22 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	}
 	base := cfg.HTTPTransport
 	if base == nil {
-		base = newDefaultTransport(cfg.InsecureSkipVerify)
+		base = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	clientCfg.Transport = sendTransport{base: base}
-	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
+	// Each call appends its own visitors to these, so the slice has no spare capacity that
+	// concurrent calls would write into.
+	clientCfg.Visitors = slices.Clip(append(clientCfg.Visitors, copyRequest))
+	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
+	// (httptransport.RetriedDelete); requests to other hosts skip it, so that an *http.Transport
+	// beneath it gets the response header timeout.
+	otherHostBase := httptransport.Unwrap(base)
+	if otherHostBase == nil {
+		otherHostBase = httptransport.NewDefault(cfg.InsecureSkipVerify)
+	}
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
-		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
+		otherHosts:        otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
 		host:              host,
 		maskAuthorization: cfg.DebugHeaders,
 	}}, nil
@@ -70,35 +73,10 @@ func otherHostTransport(base http.RoundTripper, timeout time.Duration) http.Roun
 		return base
 	}
 	if timeout == 0 {
-		timeout = defaultHTTPTimeout
+		timeout = httptransport.DefaultHTTPTimeout
 	}
 	t = t.Clone()
 	t.ResponseHeaderTimeout = timeout
-	return t
-}
-
-// newDefaultTransport returns a transport with the settings of the classic client's default
-// transport (httpclient.makeDefaultTransport, which is unexported), which the classic client
-// uses when the config has no HTTPTransport. libs/httptransport has the CLI's other copy, but
-// its tests import libs/retry, which imports libs/filer, which imports this package.
-func newDefaultTransport(insecureSkipVerify bool) *http.Transport {
-	t := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   runtime.GOMAXPROCS(0) + 1,
-		IdleConnTimeout:       180 * time.Second,
-		TLSHandshakeTimeout:   30 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-	}
-	if insecureSkipVerify {
-		// The classic client applies InsecureSkipVerify only to its own transport, so it is carried over.
-		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the user opted in via skip_verify
-	}
 	return t
 }
 
@@ -162,6 +140,10 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
+	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
+	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	var body io.ReadCloser
+	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
 	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
@@ -169,6 +151,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = ex.stream.Close()
 	}
 	if err == nil {
+		ex.response.Body = body
 		return ex.response, nil
 	}
 
@@ -186,7 +169,31 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		return nil, urlErr.Err
 	}
-	return nil, err
+	// The classic client returns any other error without a URL, such as one reading the body.
+	return nil, transportError{err: err}
+}
+
+// transportError is an error of the classic client that transport returns as is, which
+// net/http wraps in a *url.Error that puts the request's method and URL in front of it.
+type transportError struct {
+	err error
+}
+
+func (e transportError) Error() string { return e.err.Error() }
+func (e transportError) Unwrap() error { return e.err }
+
+// unwrapTransportError returns the error of the classic client that err, the error of an
+// sdk-go call, holds in the *url.Error of net/http, so that it prints as on the classic
+// path. Any other error comes back as is, as does a wrapper of one, whose own text is kept.
+func unwrapTransportError(err error) error {
+	urlErr, ok := err.(*url.Error) //nolint:errorlint // Only the *url.Error itself, as a wrapper adds text.
+	if !ok {
+		return err
+	}
+	if tErr, ok := errors.AsType[transportError](urlErr.Err); ok {
+		return tErr.err
+	}
+	return err
 }
 
 // requestOptions hands the body of ex's request to the classic client. A JSON body, which
