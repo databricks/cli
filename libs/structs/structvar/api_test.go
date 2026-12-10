@@ -224,6 +224,29 @@ func TestSetReferenceAndWalk(t *testing.T) {
 	assert.Equal(t, map[string]any{"name": "x", "count": "${var.n}"}, found)
 }
 
+func TestSetReferenceAtAPointerToTextIsKeptInTheValue(t *testing.T) {
+	type config struct {
+		Name *string `json:"name,omitempty"`
+		Any  any     `json:"any,omitempty"`
+	}
+	sv := &structvar.StructVar{Value: &config{}}
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("name"), "${var.name}"))
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("any"), "${var.any}"))
+	assert.Empty(t, sv.Refs)
+
+	name, _ := sv.View().Lookup(structpath.MustParsePath("name")).AsString()
+	assert.Equal(t, "${var.name}", name)
+
+	// A view does not look up Refs below a pointer to text, so a reference recorded there
+	// would be lost by every merge.
+	dst := &structvar.StructVar{Value: &config{}}
+	require.NoError(t, dst.Merge(nil, sv.View()))
+	got := dst.Value.(*config)
+	require.NotNil(t, got.Name)
+	assert.Equal(t, "${var.name}", *got.Name)
+	assert.Equal(t, "${var.any}", got.Any)
+}
+
 func TestParseJSONKeepsLargeInts(t *testing.T) {
 	node, err := structvar.ParseJSON("f.json", []byte(`{"count": 9007199254740993}`))
 	require.NoError(t, err)
