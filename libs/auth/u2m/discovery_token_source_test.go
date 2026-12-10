@@ -270,6 +270,32 @@ func TestWithDiscoveryHost_NormalizesScheme(t *testing.T) {
 }
 
 func TestDiscoveryTokenSource_Challenge(t *testing.T) {
+	arg := runDiscoveryChallenge(t, "")
+
+	if got := arg.GetTargetWorkspaceID(); got != "" {
+		t.Errorf("target workspace ID = %q, want empty for a workspace-level callback", got)
+	}
+	if got := arg.GetPerAccountURL(); got != "" {
+		t.Errorf("per-account URL = %q, want empty for a workspace-level callback", got)
+	}
+}
+
+func TestDiscoveryTokenSource_ChallengeAccountToken(t *testing.T) {
+	arg := runDiscoveryChallenge(t, "&target_workspace_id=123&per_account_url="+url.QueryEscape("https://spog.example.test"))
+
+	if got := arg.GetTargetWorkspaceID(); got != "123" {
+		t.Errorf("target workspace ID = %q, want %q", got, "123")
+	}
+	if got := arg.GetPerAccountURL(); got != "https://spog.example.test" {
+		t.Errorf("per-account URL = %q, want %q", got, "https://spog.example.test")
+	}
+}
+
+// runDiscoveryChallenge runs a discovery challenge whose callback carries code,
+// state, iss and extraCallbackQuery, checks the authorize URL and the token,
+// and returns the discovery argument.
+func runDiscoveryChallenge(t *testing.T, extraCallbackQuery string) *BasicDiscoveryOAuthArgument {
+	t.Helper()
 	// Create a mock token server that responds to POST /oidc/v1/token.
 	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -370,8 +396,8 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	}
 
 	// Fire the callback with code, state, and iss.
-	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s&target_workspace_id=123&per_account_url=%s",
-		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer), url.QueryEscape("https://spog.example.test"))
+	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s%s",
+		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer), extraCallbackQuery)
 	resp, err := http.Get(callbackURL)
 	if err != nil {
 		t.Fatalf("callback GET: %v", err)
@@ -399,12 +425,6 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	if arg.GetDiscoveredHost() != expectedHost {
 		t.Errorf("discovered host = %q, want %q", arg.GetDiscoveredHost(), expectedHost)
 	}
-	if got := arg.GetTargetWorkspaceID(); got != "123" {
-		t.Errorf("target workspace ID = %q, want %q", got, "123")
-	}
-	if got := arg.GetPerAccountURL(); got != "https://spog.example.test" {
-		t.Errorf("per-account URL = %q, want %q", got, "https://spog.example.test")
-	}
 	if len(storedTokens) != 0 {
 		t.Fatalf("store count: want 0, got %d", len(storedTokens))
 	}
@@ -418,4 +438,5 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	if returnedToken.RefreshToken != "test-refresh-token" {
 		t.Errorf("refresh token = %q, want %q", returnedToken.RefreshToken, "test-refresh-token")
 	}
+	return arg
 }

@@ -120,17 +120,21 @@ func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...
 }
 
 // spogMetadataFetchTimeout bounds the SPOG host metadata fetch, retries included.
-const spogMetadataFetchTimeout = 15 * time.Second
+var spogMetadataFetchTimeout = 15 * time.Second
+
+// errHostMetadataUnavailable reports a metadata fetch that failed. The CLI's
+// caching resolver returns no metadata and no error for one; it logs the
+// cause and briefly skips the host, so an immediate retry fails the same way.
+var errHostMetadataUnavailable = errors.New("couldn't fetch the host's metadata; run with --debug for the cause, and wait a minute before retrying")
 
 // HostAccountID returns the account ID and discovery URL from the host's own
 // metadata. No account ID is passed in: the SDK would fill it into templated
 // discovery URLs, so they would match any account.
 //
-// The SDK only logs a failed metadata fetch, and the CLI's caching resolver
-// hides it, so this fetches uncached and reports the error: a timeout or 5xx
-// isn't evidence that the host isn't a SPOG host. The fetch runs after the
-// browser step, so it gets its own short budget and one retry rather than
-// whatever the login timeout has left.
+// A failed fetch is an error rather than empty metadata: a timeout or 5xx isn't
+// evidence that the host isn't a SPOG host. The fetch runs after the browser
+// step, so it gets its own budget rather than whatever the login timeout has
+// left, and the command's logger so the cause shows up with --debug.
 func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
 	cfg := &config.Config{
 		Host:               host,
@@ -141,13 +145,27 @@ func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string)
 	defer cancel()
 	var metadataErr error
 	cfg.HostMetadataResolver = func(_ context.Context, host string) (*config.HostMetadata, error) {
-		fetch := cfg.DefaultHostMetadataResolver()
-		meta, err := fetch(fetchCtx, host)
-		if err != nil && fetchCtx.Err() == nil {
-			meta, err = fetch(fetchCtx, host)
+		// Only main.go registers the factory, so tests use the SDK's fetch.
+		var resolve config.HostMetadataResolver
+		if factory := config.DefaultHostMetadataResolverFactory; factory != nil {
+			resolve = factory(cfg)
 		}
-		metadataErr = err
-		return meta, err
+		if resolve == nil {
+			resolve = cfg.DefaultHostMetadataResolver()
+		}
+		meta, err := resolve(fetchCtx, host)
+		switch {
+		case (err != nil || meta == nil) && fetchCtx.Err() != nil:
+			metadataErr = fmt.Errorf("fetching the host's metadata timed out after %s", spogMetadataFetchTimeout)
+		case err != nil:
+			metadataErr = err
+		case meta == nil:
+			metadataErr = errHostMetadataUnavailable
+		}
+		if metadataErr != nil {
+			return nil, nil //nolint:nilerr // the login fails on metadataErr, so the SDK mustn't log that it falls back to the user config
+		}
+		return meta, nil
 	}
 	if err := cfg.EnsureResolved(); err != nil {
 		return "", "", err
@@ -1037,7 +1055,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		// account-level, so the profile points at the account's SPOG host
 		// instead of the accounts host under iss.
 		host, accountID, workspaceID = spogProfile.Host, spogProfile.AccountID, spogProfile.WorkspaceID
-		if in.existingProfile != nil && in.existingProfile.AccountID != "" && in.existingProfile.AccountID != accountID {
+		if in.existingProfile != nil && in.existingProfile.AccountID != "" && !strings.EqualFold(in.existingProfile.AccountID, accountID) {
 			log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
 				accountID, in.existingProfile.AccountID)
 		}
@@ -1193,11 +1211,9 @@ func accountIDFromAccessToken(accessToken, issuerOrigin string) (string, error) 
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return "", fmt.Errorf("decoding the access token claims: %w", err)
 	}
-	u, err := url.Parse(claims.Issuer)
-	if err == nil {
-		origin, ok := httpsOrigin(claims.Issuer)
+	if u, err := url.Parse(claims.Issuer); err == nil && httpsURLOrigin(u) == issuerOrigin {
 		accountID, found := strings.CutPrefix(strings.TrimSuffix(u.Path, "/"), "/oidc/accounts/")
-		if ok && origin == issuerOrigin && found && accountID != "" && !strings.Contains(accountID, "/") {
+		if found && accountID != "" && !strings.Contains(accountID, "/") {
 			return accountID, nil
 		}
 	}
@@ -1216,27 +1232,38 @@ func validatePerAccountURL(perAccountURL, issuerOrigin string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("per_account_url %q is not an https URL", perAccountURL)
 	}
-	if host == issuerOrigin {
-		return "", fmt.Errorf("per_account_url %q is the accounts host, not a SPOG host", perAccountURL)
+	if host == issuerOrigin || auth.IsClassicAccountHost(host) {
+		return "", fmt.Errorf("per_account_url %q is an accounts host, not a SPOG host", perAccountURL)
 	}
 	return host, nil
 }
 
-// httpsOrigin returns the https origin of rawURL, lowercased and without the
-// default port, so that spellings of the same host compare equal.
+// httpsOrigin returns the https origin of rawURL, or false if it isn't an
+// https URL with a host.
 func httpsOrigin(rawURL string) (string, bool) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+	if err != nil {
 		return "", false
 	}
-	host := strings.ToLower(u.Hostname())
+	origin := httpsURLOrigin(u)
+	return origin, origin != ""
+}
+
+// httpsURLOrigin returns the https origin of u, lowercased and without a
+// trailing dot or the default port, so that spellings of the same host compare
+// equal. It returns "" if u isn't an https URL with a host.
+func httpsURLOrigin(u *url.URL) string {
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if u.Scheme != "https" || host == "" {
+		return ""
+	}
 	if port := u.Port(); port != "" && port != "443" {
-		return "https://" + net.JoinHostPort(host, port), true
+		return "https://" + net.JoinHostPort(host, port)
 	}
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	return "https://" + host, true
+	return "https://" + host
 }
 
 // splitScopes splits a comma-separated scopes string into a trimmed slice.

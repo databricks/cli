@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1572,21 +1571,25 @@ func TestDiscoveryLogin_WorkspaceLoginIgnoresRoutingEnv(t *testing.T) {
 	assert.Equal(t, "789", savedProfile.WorkspaceID)
 }
 
+// newTargetWorkspaceArg returns a discovery argument whose callback carried
+// workspaceID and the https://spog.example.test per-account URL.
+func newTargetWorkspaceArg(t *testing.T, workspaceID string) u2m.DiscoveryOAuthArgument {
+	t.Helper()
+	arg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
+	require.NoError(t, err)
+	arg.SetTargetWorkspace(workspaceID, "https://spog.example.test")
+	return arg
+}
+
 func TestResolveSpogProfileWorkspaceID(t *testing.T) {
-	newArg := func(workspaceID string) u2m.DiscoveryOAuthArgument {
-		arg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
-		require.NoError(t, err)
-		arg.SetTargetWorkspace(workspaceID, "https://spog.example.test")
-		return arg
-	}
 	accessToken := testAccessToken("https://accounts.example.test/oidc/accounts/acc-1")
 
-	got, err := resolveSpogProfile(t.Context(), spogHostClient(), newArg("000123"), "https://accounts.example.test", accessToken)
+	got, err := resolveSpogProfile(t.Context(), spogHostClient(), newTargetWorkspaceArg(t, "000123"), "https://accounts.example.test", accessToken)
 	require.NoError(t, err)
 	assert.Equal(t, "123", got.WorkspaceID)
 
 	for _, workspaceID := range []string{"abc", "0", "-1"} {
-		_, err := resolveSpogProfile(t.Context(), spogHostClient(), newArg(workspaceID), "https://accounts.example.test", accessToken)
+		_, err := resolveSpogProfile(t.Context(), spogHostClient(), newTargetWorkspaceArg(t, workspaceID), "https://accounts.example.test", accessToken)
 		assert.EqualError(t, err, fmt.Sprintf("target_workspace_id %q is not a workspace ID", workspaceID))
 	}
 }
@@ -1960,18 +1963,10 @@ func TestDefaultDiscoveryClientHostAccountIDIgnoresRoutingEnv(t *testing.T) {
 }
 
 func TestDefaultDiscoveryClientHostAccountIDReturnsLookupError(t *testing.T) {
-	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	t.Cleanup(server.Close)
-	// The CLI's caching resolver hides fetch errors, so HostAccountID must not use it.
-	original := config.DefaultHostMetadataResolverFactory
-	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
-		return func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
-	}
-	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
 	// An expired login deadline mustn't cut the fetch short.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -1979,7 +1974,58 @@ func TestDefaultDiscoveryClientHostAccountIDReturnsLookupError(t *testing.T) {
 	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(ctx, server.URL)
 
 	assert.ErrorContains(t, err, "fetching host metadata")
-	assert.Equal(t, int32(2), requests.Load(), "a failed fetch is retried once")
+}
+
+func TestDefaultDiscoveryClientHostAccountIDReportsTimeout(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	original := spogMetadataFetchTimeout
+	spogMetadataFetchTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { spogMetadataFetchTimeout = original })
+
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+
+	assert.EqualError(t, err, "fetching the host's metadata timed out after 50ms")
+}
+
+func TestDefaultDiscoveryClientHostAccountIDReportsMetadataTheResolverHid(t *testing.T) {
+	// The CLI's caching resolver returns no metadata and no error for a failed
+	// fetch.
+	original := config.DefaultHostMetadataResolverFactory
+	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
+		return func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
+	}
+	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
+
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
+
+	assert.ErrorIs(t, err, errHostMetadataUnavailable)
+}
+
+func TestDefaultDiscoveryClientHostAccountIDUsesRegisteredResolver(t *testing.T) {
+	original := config.DefaultHostMetadataResolverFactory
+	config.DefaultHostMetadataResolverFactory = func(*config.Config) config.HostMetadataResolver {
+		return func(context.Context, string) (*config.HostMetadata, error) {
+			return &config.HostMetadata{
+				AccountID:    "cached-account",
+				OIDCEndpoint: "https://spog.example.test/oidc/accounts/cached-account",
+			}, nil
+		}
+	}
+	t.Cleanup(func() { config.DefaultHostMetadataResolverFactory = original })
+
+	accountID, discoveryURL, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
+
+	require.NoError(t, err)
+	assert.Equal(t, "cached-account", accountID)
+	assert.True(t, auth.HasUnifiedHostSignal(discoveryURL), discoveryURL)
 }
 
 func TestValidatePerAccountURL(t *testing.T) {
@@ -1995,6 +2041,11 @@ func TestValidatePerAccountURL(t *testing.T) {
 		},
 		{
 			perAccountURL: "https://spog.example.test:443/path",
+			issuerOrigin:  "https://accounts.example.test",
+			want:          "https://spog.example.test",
+		},
+		{
+			perAccountURL: "https://spog.example.test.",
 			issuerOrigin:  "https://accounts.example.test",
 			want:          "https://spog.example.test",
 		},
@@ -2024,6 +2075,9 @@ func TestValidatePerAccountURL(t *testing.T) {
 		"https://accounts.example.test",
 		"https://ACCOUNTS.example.test/",
 		"https://accounts.example.test:443",
+		"https://accounts.example.test.",
+		"https://accounts.other.test",
+		"https://accounts-dod.other.test",
 	} {
 		_, err := validatePerAccountURL(perAccountURL, "https://accounts.example.test")
 		assert.Error(t, err, perAccountURL)
