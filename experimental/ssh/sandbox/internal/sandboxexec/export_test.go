@@ -2,6 +2,8 @@ package sandboxexec
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"google.golang.org/grpc/connectivity"
 )
@@ -10,6 +12,8 @@ import (
 // stream lifetime call it first, so the TLS and HTTP/2 handshake does not count
 // against the first RPC's deadline.
 func (c *Client) WaitForReady(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	c.conn.Connect()
 	for {
 		state := c.conn.GetState()
@@ -17,7 +21,7 @@ func (c *Client) WaitForReady(ctx context.Context) error {
 			return nil
 		}
 		if !c.conn.WaitForStateChange(ctx, state) {
-			return ctx.Err()
+			return fmt.Errorf("sandbox command channel not ready (last state %s): %w", state, ctx.Err())
 		}
 	}
 }
