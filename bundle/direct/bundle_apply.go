@@ -279,8 +279,7 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 	}
 
 	if remotePath, matched := remoteListPath(sv, fieldPath); matched && !isComposite(sv.Value, fieldPath) {
-		value, err := structaccess.Get(remoteState, remotePath)
-		if err == nil && value != nil {
+		if value, present := remoteFieldValue(remoteState, remotePath); present {
 			return value, nil
 		}
 	}

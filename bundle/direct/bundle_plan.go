@@ -1429,8 +1429,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			// apply (see resolveSkippedReferences).
 			return nil, errDelayed
 		}
-		value, err := structaccess.Get(remoteState, remotePath)
-		if err == nil && value != nil {
+		if value, present := remoteFieldValue(remoteState, remotePath); present {
 			return value, nil
 		}
 		if isUnresolved {
@@ -1553,6 +1552,30 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
 // or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
 var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
+
+// remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
+// is zero, in a list element it holds (an experiment tag with an empty value), is present with that zero value.
+func remoteFieldValue(remoteState any, remotePath *structpath.PathNode) (any, bool) {
+	value, err := structaccess.Get(remoteState, remotePath)
+	if err != nil {
+		return nil, false
+	}
+	if value != nil {
+		return value, true
+	}
+	element := remotePath.Parent()
+	if _, _, isKeyed := element.KeyValue(); !isKeyed {
+		return nil, false
+	}
+	if held, err := structaccess.Get(remoteState, element); err != nil || held == nil {
+		return nil, false
+	}
+	fieldType, err := structaccess.TypeAt(reflect.TypeOf(remoteState), remotePath)
+	if err != nil {
+		return nil, false
+	}
+	return reflect.Zero(fieldType).Interface(), true
+}
 
 // isComposite reports whether the configured value at path is a list, map or struct rather than a scalar.
 func isComposite(localConfig any, path *structpath.PathNode) bool {
