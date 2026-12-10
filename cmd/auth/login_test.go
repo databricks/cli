@@ -124,8 +124,9 @@ type fakeDiscoveryClient struct {
 	introspectionErr  error
 	hostMetadata      map[string]fakeHostMetadata
 	// For assertions
-	introspectHost  string
-	introspectToken string
+	introspectHost   string
+	introspectToken  string
+	hostAccountIDCtx context.Context
 }
 
 func (f *fakeDiscoveryClient) NewOAuthArgument(profileName string) (*u2m.BasicDiscoveryOAuthArgument, error) {
@@ -150,6 +151,7 @@ type fakeHostMetadata struct {
 }
 
 func (f *fakeDiscoveryClient) HostAccountID(ctx context.Context, host string) (string, string, error) {
+	f.hostAccountIDCtx = ctx
 	m := f.hostMetadata[host]
 	return m.accountID, m.discoveryURL, m.err
 }
@@ -1435,6 +1437,15 @@ func TestDiscoveryLogin_AccountTokenSavesSPOGProfileFromPerAccountURL(t *testing
 	assert.NotContains(t, tokenStore.Tokens, "https://accounts.example.test")
 }
 
+func TestDiscoveryLogin_StepsAfterChallengeDontUseTheLoginTimeout(t *testing.T) {
+	dc := spogHostClient()
+	runAccountTokenDiscoveryLogin(t, dc, "https://spog.example.test")
+
+	require.NotNil(t, dc.hostAccountIDCtx)
+	_, hasDeadline := dc.hostAccountIDCtx.Deadline()
+	assert.False(t, hasDeadline, "--timeout is for the browser step only")
+}
+
 // TestDiscoveryLogin_AccountTokenSPOGProfileRefreshes saves a SPOG profile
 // through a discovery login and then gets a token for it the way later
 // commands do (`databricks auth token`), with the saved access token expired.
@@ -2038,13 +2049,37 @@ func TestDefaultDiscoveryClientHostAccountIDReturnsLookupError(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	t.Cleanup(server.Close)
-	// An expired login deadline mustn't cut the fetch short.
+
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+
+	assert.ErrorContains(t, err, "fetching host metadata")
+}
+
+func TestDefaultDiscoveryClientHostAccountIDReportsNotFound(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	// The CLI's caching resolver returns no metadata and no error for a failed
+	// fetch, which would hide the 404.
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+
+	assert.ErrorContains(t, err, "fetching host metadata")
+	assert.NotContains(t, err.Error(), "timed out")
+}
+
+func TestDefaultDiscoveryClientHostAccountIDStopsWhenCanceled(t *testing.T) {
+	server := newDiscoveryServer(t, map[string]any{
+		"account_id":    "metadata-account",
+		"oidc_endpoint": "https://spog.example.test/oidc/accounts/metadata-account",
+	})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(ctx, server.URL)
 
-	assert.ErrorContains(t, err, "fetching host metadata")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "timed out")
 }
 
 func TestDefaultDiscoveryClientHostAccountIDReportsTimeout(t *testing.T) {
@@ -2064,31 +2099,6 @@ func TestDefaultDiscoveryClientHostAccountIDReportsTimeout(t *testing.T) {
 	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
 
 	assert.EqualError(t, err, "fetching the host's metadata timed out after 50ms")
-}
-
-func TestDefaultDiscoveryClientHostAccountIDReportsMetadataTheResolverHid(t *testing.T) {
-	// The CLI's caching resolver returns no metadata and no error for a failed
-	// fetch.
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
-
-	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
-
-	assert.ErrorIs(t, err, errHostMetadataUnavailable)
-}
-
-func TestDefaultDiscoveryClientHostAccountIDUsesRegisteredResolver(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) {
-		return &config.HostMetadata{
-			AccountID:    "cached-account",
-			OIDCEndpoint: "https://spog.example.test/oidc/accounts/cached-account",
-		}, nil
-	})
-
-	accountID, discoveryURL, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), "https://spog.example.test")
-
-	require.NoError(t, err)
-	assert.Equal(t, "cached-account", accountID)
-	assert.True(t, auth.HasUnifiedHostSignal(discoveryURL), discoveryURL)
 }
 
 func TestValidatePerAccountURL(t *testing.T) {

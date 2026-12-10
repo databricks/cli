@@ -120,45 +120,31 @@ func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...
 // spogMetadataFetchTimeout bounds the SPOG host metadata fetch, retries included.
 var spogMetadataFetchTimeout = 15 * time.Second
 
-// errHostMetadataUnavailable reports a metadata fetch that failed. The CLI's
-// caching resolver returns no metadata and no error for one; it logs the
-// cause and briefly skips the host, so an immediate retry fails the same way.
-var errHostMetadataUnavailable = errors.New("couldn't fetch the host's metadata; wait a minute, then retry with --debug to see the cause")
-
 // HostAccountID returns the account ID and discovery URL from the host's own
 // metadata. No account ID is passed in: the SDK would fill it into templated
 // discovery URLs, so they would match any account.
 //
 // A failed fetch is an error rather than empty metadata: a timeout or 5xx isn't
-// evidence that the host isn't a SPOG host. The fetch runs after the browser
-// step, so it gets its own budget rather than whatever the login timeout has
-// left, and the command's logger so the cause shows up with --debug.
+// evidence that the host isn't a SPOG host. It uses the SDK's fetch rather
+// than the CLI's caching resolver, which hides the cause of a failure (a 404
+// and a 503 look the same) and skips a host that failed in the last minute,
+// so the login would fail after the browser step without trying again.
 func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
 	cfg := &config.Config{
 		Host:               host,
 		HTTPTimeoutSeconds: 5,
 		Loaders:            discoveryLoginHostLoaders,
 	}
-	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spogMetadataFetchTimeout)
+	fetchCtx, cancel := context.WithTimeout(ctx, spogMetadataFetchTimeout)
 	defer cancel()
 	var metadataErr error
 	cfg.HostMetadataResolver = func(_ context.Context, host string) (*config.HostMetadata, error) {
-		// Only main.go registers the factory, so tests use the SDK's fetch.
-		var resolve config.HostMetadataResolver
-		if factory := config.DefaultHostMetadataResolverFactory; factory != nil {
-			resolve = factory(cfg)
-		}
-		if resolve == nil {
-			resolve = cfg.DefaultHostMetadataResolver()
-		}
-		meta, err := resolve(fetchCtx, host)
+		meta, err := cfg.DefaultHostMetadataResolver()(fetchCtx, host)
 		switch {
-		case (err != nil || meta == nil) && fetchCtx.Err() != nil:
+		case err != nil && ctx.Err() == nil && errors.Is(fetchCtx.Err(), context.DeadlineExceeded):
 			metadataErr = fmt.Errorf("fetching the host's metadata timed out after %s", spogMetadataFetchTimeout)
 		case err != nil:
 			metadataErr = err
-		case meta == nil:
-			metadataErr = errHostMetadataUnavailable
 		}
 		if metadataErr != nil {
 			return nil, nil //nolint:nilerr // the login fails on metadataErr, so the SDK mustn't log that it falls back to the user config
@@ -1016,11 +1002,12 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		opts = append(opts, u2m.WithDiscoveryHost(discoveryHost))
 	}
 
-	// Apply timeout before creating PersistentAuth so Challenge() respects it.
-	ctx, cancel := context.WithTimeout(ctx, in.timeout)
+	// The timeout is for the browser step only, so PersistentAuth gets it and
+	// the steps after Challenge() keep the command's context.
+	challengeCtx, cancel := context.WithTimeout(ctx, in.timeout)
 	defer cancel()
 
-	persistentAuth, err := in.dc.NewPersistentAuth(ctx, opts...)
+	persistentAuth, err := in.dc.NewPersistentAuth(challengeCtx, opts...)
 	if err != nil {
 		return discoveryErr("setting up login.databricks.com", err)
 	}
@@ -1053,10 +1040,6 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		// account-level, so the profile points at the account's SPOG host
 		// rather than at the iss host.
 		host, accountID, workspaceID = spogProfile.Host, spogProfile.AccountID, spogProfile.WorkspaceID
-		if in.existingProfile != nil && in.existingProfile.AccountID != "" && !strings.EqualFold(in.existingProfile.AccountID, accountID) {
-			log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
-				accountID, in.existingProfile.AccountID)
-		}
 		// Store the token under the keys later commands look it up with.
 		spogProfile.Profile = in.profileName
 		tokenArg, err = spogProfile.ToOAuthArgument()
@@ -1090,13 +1073,13 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 			if accountID == "" {
 				accountID = introspection.AccountID
 			}
-
-			if in.existingProfile != nil && in.existingProfile.AccountID != "" && introspection.AccountID != "" &&
-				in.existingProfile.AccountID != introspection.AccountID {
-				log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
-					introspection.AccountID, in.existingProfile.AccountID)
-			}
 		}
+	}
+
+	if in.existingProfile != nil && in.existingProfile.AccountID != "" && accountID != "" &&
+		!strings.EqualFold(in.existingProfile.AccountID, accountID) {
+		log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
+			accountID, in.existingProfile.AccountID)
 	}
 
 	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
