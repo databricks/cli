@@ -28,7 +28,7 @@ Each principle gives its rule, its bound, a check that would falsify it, and the
 
 10. **A failure leaves evidence in the test log.** A failed run prints the failing line, the screen and the raw tail to stderr, and the harness keeps stderr in `output.txt`. The tape is parsed before the program starts, so a tape that does not parse starts nothing. *Falsified by* a failed run that prints no failure block on stderr. Code: `acceptance/internal/ptytest/main.go`.
 
-11. **Layering is checked by review, not by a test.** `libs/termemu` is the screen model and never starts a process; only it imports the emulator library. `ptyterm` runs processes and knows no tapes. `tape` drives a `Terminal` and knows no PTYs. In `libs/termemu` and `acceptance/internal/ptytest`, only `ptyterm/ptytermtest` imports `testing`. *Falsified by* a non-test import that breaks these rules, which `go list -f '{{.ImportPath}}: {{.Imports}}' ./libs/termemu/...` shows. Code: `libs/termemu/tape/doc.go`.
+11. **Layering is checked by review, not by a test.** `libs/termemu` is the screen model and never starts a process; only it imports the emulator library. `ptyterm` runs processes and knows no tapes. `tape` drives a `Terminal` and knows no PTYs. No non-test package in `libs/termemu` or `acceptance/internal/ptytest` imports `testing`. *Falsified by* a non-test import that breaks these rules, which `go list -f '{{.ImportPath}}: {{.Imports}}' ./libs/termemu/...` shows. Code: `libs/termemu/tape/doc.go`.
 
 12. **Windows is gated per test, and `-inprocess` skips terminal tests with a reason.** `Start` returns `ErrUnsupported` on Windows, so tests set `GOOS.windows = false`, which `getSkipReason` honors. Under `-inprocess`, a script that runs `$CLI` through ptytest is skipped (`inprocessSkipReason`), because the in-process CLI has no terminal and `$CLI` is `acceptance/bin/callserver.py`, a stand-in rather than the binary. The check reads the `script` file only, so a ptytest call in `script.prepare` is not seen. `-forcerun` runs a skipped script anyway. *Falsified by* an `-inprocess` run that runs a `$CLI` ptytest script without `-forcerun`, or that skips one without giving the reason. Code: `acceptance/acceptance_test.go` (`getSkipReason`, `inprocessSkipReason`), `libs/termemu/ptyterm/open_windows.go`.
 
@@ -110,7 +110,6 @@ acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical 
 libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Color, Key, text renderer
 libs/termemu/tape              tape parser, Runner, Terminal and Sink interfaces, text sink
 libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain, ScrubEnv
-libs/termemu/ptyterm/ptytermtest  t-aware helpers for Go tests
 acceptance/selftest/ptytest    acceptance test: every tape command and every ptytest flag
 ```
 

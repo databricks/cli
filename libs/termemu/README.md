@@ -11,7 +11,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 ## Layering
 
 - Within `libs/termemu`, only the top-level package imports the emulator (`github.com/charmbracelet/x/vt`) and ultraviolet, and converts their types to `Cell`, `Style` and `Color`.
-- `ptyterm` imports `termemu` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`. Its `ptytermtest` subpackage holds the helpers that import `testing`.
+- `ptyterm` imports `termemu` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape` or `testing`.
 - `tape` imports only `termemu` and the standard library. It never starts a process: it reaches the program through the `Terminal` interface, which `ptyterm.Session` implements.
 
 ## The screen contract
