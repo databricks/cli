@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"syscall"
 	"testing"
 	"time"
 
@@ -152,6 +154,16 @@ func TestTransientModelRequest(t *testing.T) {
 		{
 			name:      "response cut off mid-body",
 			err:       fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
+			transient: true,
+		},
+		{
+			name:      "stream reset mid-body",
+			err:       fmt.Errorf("response body: %w", errors.New("stream error: stream ID 3; INTERNAL_ERROR; received from peer")),
+			transient: true,
+		},
+		{
+			name:      "connection reset mid-body",
+			err:       fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}),
 			transient: true,
 		},
 		{
