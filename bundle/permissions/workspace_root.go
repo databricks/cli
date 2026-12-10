@@ -62,7 +62,6 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 			return isBundlePrincipal
 		})
 		if len(fallback) < len(declared) {
-			// A principal from state may have been deleted; defer its grant until after apply.
 			stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, fallback)
 			if err == nil {
 				declared = fallback
@@ -71,7 +70,7 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 		}
 	}
 	if err != nil {
-		return diag.FromErr(unwrapFolderGrantError(err))
+		return diag.FromErr(err)
 	}
 
 	recordPermissionMetrics(b, stateFolderPermissions, declared)
@@ -81,28 +80,21 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 // SetWorkspaceRootPermissions applies a resolved ACL after deployment.
 func SetWorkspaceRootPermissions(ctx context.Context, b *bundle.Bundle, declared []resources.Permission) error {
 	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, declared)
-	return unwrapFolderGrantError(err)
+	return err
 }
 
-// A grant error is distinct from a failed folder lookup, which must not narrow the ACL.
 type folderGrantError struct{ error }
 
 func (e folderGrantError) Unwrap() error { return e.error }
 
-// Only a rejected grant may narrow the ACL; transient failures must not revoke access.
+// Only a rejected permissions request may narrow the ACL: a failed folder lookup
+// or transient failure could revoke access from principals that still exist.
 func isRejectedGrant(err error) bool {
 	if _, ok := errors.AsType[folderGrantError](err); !ok {
 		return false
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	return ok && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound)
-}
-
-func unwrapFolderGrantError(err error) error {
-	if grantErr, ok := errors.AsType[folderGrantError](err); ok {
-		return grantErr.error
-	}
-	return err
 }
 
 // giveAccessForWorkspaceRoot applies the bundle's top-level permissions to the

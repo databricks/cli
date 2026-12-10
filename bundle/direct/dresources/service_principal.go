@@ -145,7 +145,7 @@ func (r *ResourceServicePrincipal) DoUpdate(ctx context.Context, id string, conf
 		// The workspace endpoint can accept a rename without applying it when identity
 		// federation manages names at the account level. Verify here: WaitAfterUpdate runs
 		// after state is saved and would persist an unapplied name. A missing planned remote
-		// state also requires a read for dependent resources.
+		// state leaves nothing to overlay, so it must also be read.
 		remote, err = r.DoRead(ctx, id)
 		if err != nil {
 			return nil, err

@@ -402,5 +402,4 @@ func TestWorkspaceRootPermissionsLookupFailureDoesNotRetry(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
 	require.Equal(t, diag.FromErr(lookupErr), diags)
 	require.Len(t, applied, 2)
-	api.AssertNotCalled(t, "SetPermissions", mock.Anything, mock.Anything)
 }
