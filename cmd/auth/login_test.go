@@ -3,8 +3,10 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -118,7 +120,7 @@ type fakeDiscoveryClient struct {
 	persistentAuthErr error
 	introspection     *auth.IntrospectionResult
 	introspectionErr  error
-	hostAccounts      map[string][2]string
+	hostMetadata      map[string]fakeHostMetadata
 	// For assertions
 	introspectHost  string
 	introspectToken string
@@ -138,9 +140,22 @@ func (f *fakeDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...u2m
 	return f.persistentAuth, nil
 }
 
-func (f *fakeDiscoveryClient) HostAccountID(ctx context.Context, host string) (string, string) {
-	v := f.hostAccounts[host]
-	return v[0], v[1]
+// fakeHostMetadata is what HostAccountID reads from a host's metadata.
+type fakeHostMetadata struct {
+	accountID    string
+	discoveryURL string
+	err          error
+}
+
+func (f *fakeDiscoveryClient) HostAccountID(ctx context.Context, host string) (string, string, error) {
+	m := f.hostMetadata[host]
+	return m.accountID, m.discoveryURL, m.err
+}
+
+// testAccessToken returns an unsigned JWT whose iss claim is issuer.
+func testAccessToken(issuer string) string {
+	claims, _ := json.Marshal(map[string]string{"iss": issuer})
+	return "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".sig"
 }
 
 func (f *fakeDiscoveryClient) IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error) {
@@ -1330,7 +1345,8 @@ const existingDiscoveryProfile = "[DISCOVERY]\nhost = https://old.example.test\n
 
 // startAccountTokenDiscoveryLogin runs a discovery login whose callback carried
 // target_workspace_id=123 and perAccountURL, against a config holding
-// existingDiscoveryProfile. It returns the login error and the config path.
+// existingDiscoveryProfile. Unless dc already has one, the token is for account
+// acc-1. It returns the config path and the login error.
 func startAccountTokenDiscoveryLogin(t *testing.T, dc *fakeDiscoveryClient, perAccountURL string, tokenStore *inMemoryStore) (string, error) {
 	t.Helper()
 	configPath := filepath.Join(t.TempDir(), ".databrickscfg")
@@ -1342,8 +1358,10 @@ func startAccountTokenDiscoveryLogin(t *testing.T, dc *fakeDiscoveryClient, perA
 	oauthArg.SetDiscoveredHost("https://accounts.example.test")
 	oauthArg.SetTargetWorkspace("123", perAccountURL)
 	dc.oauthArg = oauthArg
-	dc.persistentAuth = &fakeDiscoveryPersistentAuth{
-		token: &oauth2.Token{AccessToken: "account-token"},
+	if dc.persistentAuth == nil {
+		dc.persistentAuth = &fakeDiscoveryPersistentAuth{
+			token: &oauth2.Token{AccessToken: testAccessToken("https://accounts.example.test/oidc/accounts/acc-1")},
+		}
 	}
 	if dc.introspection == nil && dc.introspectionErr == nil {
 		dc.introspectionErr = errors.New("introspection unavailable")
@@ -1374,13 +1392,14 @@ func runAccountTokenDiscoveryLogin(t *testing.T, dc *fakeDiscoveryClient, perAcc
 }
 
 // requireAccountTokenLoginFails checks that a login with an account-level token
-// but no usable SPOG host fails with the --host tip, and leaves the existing
-// profile and the token store untouched.
-func requireAccountTokenLoginFails(t *testing.T, dc *fakeDiscoveryClient, perAccountURL string) {
+// but no usable SPOG host fails with wantErr and the --host tip, and leaves the
+// existing profile and the token store untouched.
+func requireAccountTokenLoginFails(t *testing.T, dc *fakeDiscoveryClient, perAccountURL, wantErr string) {
 	t.Helper()
 	tokenStore := &inMemoryStore{Tokens: map[string]*oauth2.Token{}}
 	configPath, err := startAccountTokenDiscoveryLogin(t, dc, perAccountURL, tokenStore)
-	require.ErrorContains(t, err, "could not find the SPOG host for workspace 123")
+	require.ErrorContains(t, err, "could not save a profile for the workspace picked in the browser")
+	assert.ErrorContains(t, err, wantErr)
 	assert.ErrorContains(t, err, "databricks auth login --host")
 
 	config, readErr := os.ReadFile(configPath)
@@ -1392,13 +1411,22 @@ func requireAccountTokenLoginFails(t *testing.T, dc *fakeDiscoveryClient, perAcc
 // spogHostClient returns a fake whose https://spog.example.test metadata names
 // account acc-1 as a SPOG host.
 func spogHostClient() *fakeDiscoveryClient {
-	return &fakeDiscoveryClient{hostAccounts: map[string][2]string{
-		"https://spog.example.test": {"acc-1", "https://spog.example.test/oidc/accounts/acc-1"},
+	return &fakeDiscoveryClient{hostMetadata: map[string]fakeHostMetadata{
+		"https://spog.example.test": {
+			accountID:    "acc-1",
+			discoveryURL: "https://spog.example.test/oidc/accounts/acc-1",
+		},
 	}}
 }
 
+// withAccessToken sets the token the fake login returns.
+func withAccessToken(dc *fakeDiscoveryClient, accessToken string) *fakeDiscoveryClient {
+	dc.persistentAuth = &fakeDiscoveryPersistentAuth{token: &oauth2.Token{AccessToken: accessToken}}
+	return dc
+}
+
 func TestDiscoveryLogin_AccountTokenSavesSPOGProfileFromPerAccountURL(t *testing.T) {
-	savedProfile, tokenStore := runAccountTokenDiscoveryLogin(t, spogHostClient(), "https://SPOG.example.test/")
+	savedProfile, tokenStore := runAccountTokenDiscoveryLogin(t, spogHostClient(), "https://SPOG.example.test:443/")
 
 	assert.Equal(t, "https://spog.example.test", savedProfile.Host)
 	assert.Equal(t, "acc-1", savedProfile.AccountID, "account_id should come from the SPOG host's metadata")
@@ -1414,27 +1442,142 @@ func TestDiscoveryLogin_AccountTokenSPOGProfileDoesNotDependOnIntrospection(t *t
 	dc.introspection = &auth.IntrospectionResult{AccountID: "acc-2"}
 	savedProfile, _ := runAccountTokenDiscoveryLogin(t, dc, "https://spog.example.test")
 
-	// As in any login.databricks.com login, introspection never rejects a profile.
 	assert.Equal(t, "https://spog.example.test", savedProfile.Host)
-	assert.Equal(t, "acc-1", savedProfile.AccountID)
+	assert.Equal(t, "acc-1", savedProfile.AccountID, "the account should come from the token and the host's metadata")
 	assert.Equal(t, "123", savedProfile.WorkspaceID)
-	assert.Empty(t, dc.introspectHost, "the SPOG profile has every ID it needs without introspection")
+	assert.Empty(t, dc.introspectHost, "the token isn't sent anywhere before the profile is saved")
 }
 
 func TestDiscoveryLogin_AccountTokenFailsWhenPerAccountURLIsNotSPOG(t *testing.T) {
-	requireAccountTokenLoginFails(t, &fakeDiscoveryClient{hostAccounts: map[string][2]string{
-		"https://spog.example.test": {"acc-1", "https://spog.example.test/oidc"},
-	}}, "https://spog.example.test")
+	requireAccountTokenLoginFails(t, &fakeDiscoveryClient{hostMetadata: map[string]fakeHostMetadata{
+		"https://spog.example.test": {
+			accountID:    "acc-1",
+			discoveryURL: "https://spog.example.test/oidc",
+		},
+	}}, "https://spog.example.test", "https://spog.example.test is not a SPOG host")
 }
 
 func TestDiscoveryLogin_AccountTokenFailsWhenPerAccountURLHostHasNoSPOGMetadata(t *testing.T) {
-	requireAccountTokenLoginFails(t, spogHostClient(), "https://spog.attacker.invalid")
+	requireAccountTokenLoginFails(t, spogHostClient(), "https://spog.attacker.test", "is not a SPOG host")
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWhenSPOGHostIsForAnotherAccount(t *testing.T) {
+	dc := withAccessToken(spogHostClient(), testAccessToken("https://accounts.example.test/oidc/accounts/acc-2"))
+	requireAccountTokenLoginFails(t, dc, "https://spog.example.test",
+		`https://spog.example.test is the SPOG host of account "acc-1", but the token is for account "acc-2"`)
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWithoutAccountInToken(t *testing.T) {
+	for name, accessToken := range map[string]string{
+		"not a JWT":         "opaque-token",
+		"workspace issuer":  testAccessToken("https://accounts.example.test/oidc"),
+		"another host":      testAccessToken("https://accounts.attacker.test/oidc/accounts/acc-1"),
+		"no account ID":     testAccessToken("https://accounts.example.test/oidc/accounts/"),
+		"nested account ID": testAccessToken("https://accounts.example.test/oidc/accounts/acc-1/x"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireAccountTokenLoginFails(t, withAccessToken(spogHostClient(), accessToken), "https://spog.example.test", "access token")
+		})
+	}
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWhenMetadataLookupFails(t *testing.T) {
+	dc := &fakeDiscoveryClient{hostMetadata: map[string]fakeHostMetadata{
+		"https://spog.example.test": {err: errors.New("HTTP 503")},
+	}}
+	requireAccountTokenLoginFails(t, dc, "https://spog.example.test", "reading the metadata of https://spog.example.test: HTTP 503")
 }
 
 func TestDiscoveryLogin_AccountTokenFailsWithoutPerAccountURL(t *testing.T) {
 	dc := &fakeDiscoveryClient{introspection: &auth.IntrospectionResult{AccountID: "acc-1"}}
-	requireAccountTokenLoginFails(t, dc, "")
+	requireAccountTokenLoginFails(t, dc, "", "per_account_url is missing")
 	assert.Empty(t, dc.introspectHost, "a failed login doesn't introspect")
+}
+
+func TestDiscoveryLogin_AccountsHostWithoutWorkspaceFails(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), ".databrickscfg")
+	require.NoError(t, os.WriteFile(configPath, []byte(existingDiscoveryProfile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configPath)
+
+	oauthArg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
+	require.NoError(t, err)
+	oauthArg.SetDiscoveredHost("https://ACCOUNTS.example.test")
+	dc := withAccessToken(&fakeDiscoveryClient{oauthArg: oauthArg}, "account-token")
+	tokenStore := &inMemoryStore{Tokens: map[string]*oauth2.Token{}}
+
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+	err = discoveryLogin(ctx, discoveryLoginInputs{
+		dc:          dc,
+		profileName: "DISCOVERY",
+		timeout:     time.Second,
+		browserFunc: func(string) error { return nil },
+		tokenStore:  tokenStore,
+		mode:        storage.StorageModePlaintext,
+	})
+	require.ErrorContains(t, err, "login returned the accounts host https://ACCOUNTS.example.test without a workspace")
+
+	config, readErr := os.ReadFile(configPath)
+	require.NoError(t, readErr)
+	assert.Equal(t, existingDiscoveryProfile, string(config))
+	assert.Empty(t, tokenStore.Tokens)
+	assert.Empty(t, dc.introspectHost)
+}
+
+func TestDiscoveryLogin_WorkspaceLoginIgnoresRoutingEnv(t *testing.T) {
+	server := newDiscoveryServer(t, map[string]any{
+		"account_id":    "metadata-account",
+		"workspace_id":  "789",
+		"oidc_endpoint": "https://spog.example.test/oidc/accounts/metadata-account",
+	})
+	t.Setenv("DATABRICKS_ACCOUNT_ID", "env-account")
+	t.Setenv("DATABRICKS_WORKSPACE_ID", "456")
+
+	configPath := filepath.Join(t.TempDir(), ".databrickscfg")
+	require.NoError(t, os.WriteFile(configPath, []byte(""), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configPath)
+
+	oauthArg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
+	require.NoError(t, err)
+	oauthArg.SetDiscoveredHost(server.URL)
+	dc := withAccessToken(&fakeDiscoveryClient{
+		oauthArg:         oauthArg,
+		introspectionErr: errors.New("introspection unavailable"),
+	}, "test-token")
+
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+	err = discoveryLogin(ctx, discoveryLoginInputs{
+		dc:          dc,
+		profileName: "DISCOVERY",
+		timeout:     time.Second,
+		browserFunc: func(string) error { return nil },
+		tokenStore:  newTestStore(),
+	})
+	require.NoError(t, err)
+
+	savedProfile, err := loadProfileByName(ctx, "DISCOVERY", profile.DefaultProfiler)
+	require.NoError(t, err)
+	require.NotNil(t, savedProfile)
+	assert.Equal(t, "metadata-account", savedProfile.AccountID)
+	assert.Equal(t, "789", savedProfile.WorkspaceID)
+}
+
+func TestResolveSpogProfileWorkspaceID(t *testing.T) {
+	newArg := func(workspaceID string) u2m.DiscoveryOAuthArgument {
+		arg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
+		require.NoError(t, err)
+		arg.SetTargetWorkspace(workspaceID, "https://spog.example.test")
+		return arg
+	}
+	accessToken := testAccessToken("https://accounts.example.test/oidc/accounts/acc-1")
+
+	got, err := resolveSpogProfile(t.Context(), spogHostClient(), newArg("000123"), "https://accounts.example.test", accessToken)
+	require.NoError(t, err)
+	assert.Equal(t, "123", got.WorkspaceID)
+
+	for _, workspaceID := range []string{"abc", "0", "-1"} {
+		_, err := resolveSpogProfile(t.Context(), spogHostClient(), newArg(workspaceID), "https://accounts.example.test", accessToken)
+		assert.EqualError(t, err, fmt.Sprintf("target_workspace_id %q is not a workspace ID", workspaceID))
+	}
 }
 
 func TestDiscoveryLogin_IntrospectionFallsBackWhenDiscoveryFails(t *testing.T) {
@@ -1793,30 +1936,59 @@ host = https://default.cloud.databricks.test
 func TestDefaultDiscoveryClientHostAccountIDIgnoresRoutingEnv(t *testing.T) {
 	server := newDiscoveryServer(t, map[string]any{
 		"account_id":    "metadata-account",
-		"oidc_endpoint": "https://spog.example.com/oidc/accounts/metadata-account",
+		"oidc_endpoint": "https://spog.example.test/oidc/accounts/metadata-account",
 	})
 	t.Setenv("DATABRICKS_ACCOUNT_ID", "env-account")
 	t.Setenv("DATABRICKS_WORKSPACE_ID", "456")
 
-	accountID, discoveryURL := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+	accountID, discoveryURL, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
 
+	require.NoError(t, err)
 	assert.Equal(t, "metadata-account", accountID)
 	assert.True(t, auth.HasUnifiedHostSignal(discoveryURL), discoveryURL)
 }
 
+func TestDefaultDiscoveryClientHostAccountIDReturnsLookupError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	_, _, err := (&defaultDiscoveryClient{}).HostAccountID(t.Context(), server.URL)
+
+	assert.Error(t, err)
+}
+
 func TestValidatePerAccountURL(t *testing.T) {
-	accepted := []struct{ perAccountURL, issuerHost, want string }{
-		{"https://My-SPOG.example.test/", "https://accounts.example.test", "https://my-spog.example.test"},
-		// SPOG host suffixes from SpogDnsUtils against the canonical accounts issuers.
-		{"https://acme.databricks.com", "https://accounts.cloud.databricks.com", "https://acme.databricks.com"},
-		{"https://acme.staging.databricks.com", "https://accounts.staging.cloud.databricks.com", "https://acme.staging.databricks.com"},
-		{"https://acme.dev.databricks.com", "https://accounts.dev.databricks.com", "https://acme.dev.databricks.com"},
-		{"https://acme.azuredatabricks.net", "https://accounts.azuredatabricks.net", "https://acme.azuredatabricks.net"},
+	accepted := []struct {
+		perAccountURL string
+		issuerOrigin  string
+		want          string
+	}{
+		{
+			perAccountURL: "https://My-SPOG.example.test/",
+			issuerOrigin:  "https://accounts.example.test",
+			want:          "https://my-spog.example.test",
+		},
+		{
+			perAccountURL: "https://spog.example.test:443/path",
+			issuerOrigin:  "https://accounts.example.test",
+			want:          "https://spog.example.test",
+		},
+		{
+			perAccountURL: "https://spog.example.test:8443",
+			issuerOrigin:  "https://accounts.example.test",
+			want:          "https://spog.example.test:8443",
+		},
 		// A SPOG domain unrelated to the issuer's, so new SPOG domains need no CLI change.
-		{"https://acme.example.org", "https://accounts.example.test", "https://acme.example.org"},
+		{
+			perAccountURL: "https://acme.example.org.test",
+			issuerOrigin:  "https://accounts.example.test",
+			want:          "https://acme.example.org.test",
+		},
 	}
 	for _, tc := range accepted {
-		host, err := validatePerAccountURL(tc.perAccountURL, tc.issuerHost)
+		host, err := validatePerAccountURL(tc.perAccountURL, tc.issuerOrigin)
 		require.NoError(t, err, tc.perAccountURL)
 		assert.Equal(t, tc.want, host)
 	}
@@ -1824,9 +1996,11 @@ func TestValidatePerAccountURL(t *testing.T) {
 	for _, perAccountURL := range []string{
 		"",
 		"http://spog.example.test",
+		"http://127.0.0.1:9999",
 		"spog.example.test",
 		"https://accounts.example.test",
 		"https://ACCOUNTS.example.test/",
+		"https://accounts.example.test:443",
 	} {
 		_, err := validatePerAccountURL(perAccountURL, "https://accounts.example.test")
 		assert.Error(t, err, perAccountURL)

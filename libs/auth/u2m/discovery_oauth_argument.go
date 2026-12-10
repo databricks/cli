@@ -15,12 +15,14 @@ import "errors"
 type DiscoveryOAuthArgument interface {
 	OAuthArgument
 
-	// SetDiscoveredHost stores the workspace host derived from the iss
-	// callback parameter.
+	// SetDiscoveredHost stores the host derived from the iss callback
+	// parameter.
 	SetDiscoveredHost(host string)
 
-	// GetDiscoveredHost returns the workspace host discovered from the
-	// callback, or empty string if not yet discovered.
+	// GetDiscoveredHost returns the host derived from the callback's iss, or
+	// empty string if not yet discovered. It is the workspace host for a
+	// workspace-level token and the accounts host when GetTargetWorkspaceID
+	// is set.
 	GetDiscoveredHost() string
 
 	// SetTargetWorkspace stores the target_workspace_id and per_account_url

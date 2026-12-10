@@ -2,8 +2,11 @@ package auth
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"runtime"
 	"slices"
@@ -102,7 +105,7 @@ type discoveryPersistentAuth interface {
 type discoveryClient interface {
 	NewOAuthArgument(profileName string) (*u2m.BasicDiscoveryOAuthArgument, error)
 	NewPersistentAuth(ctx context.Context, opts ...u2m.PersistentAuthOption) (discoveryPersistentAuth, error)
-	HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string)
+	HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error)
 	IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error)
 }
 
@@ -119,10 +122,32 @@ func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...
 // HostAccountID returns the account ID and discovery URL from the host's own
 // metadata. No account ID is passed in: the SDK would fill it into templated
 // discovery URLs, so they would match any account.
-func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string) {
-	hostArgs := &auth.AuthArguments{Host: host}
-	runHostDiscoveryWithLoaders(ctx, hostArgs, discoveryLoginHostLoaders)
-	return hostArgs.AccountID, hostArgs.DiscoveryURL
+//
+// The SDK only logs a failed metadata fetch, so the resolver is wrapped to
+// report it: a timeout or 5xx isn't evidence that the host isn't a SPOG host.
+func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
+	cfg := &config.Config{
+		Host:               host,
+		HTTPTimeoutSeconds: 5,
+		Loaders:            discoveryLoginHostLoaders,
+	}
+	resolve := cfg.DefaultHostMetadataResolver()
+	if factory := config.DefaultHostMetadataResolverFactory; factory != nil {
+		resolve = factory(cfg)
+	}
+	var metadataErr error
+	cfg.HostMetadataResolver = func(ctx context.Context, host string) (*config.HostMetadata, error) {
+		meta, err := resolve(ctx, host)
+		metadataErr = err
+		return meta, err
+	}
+	if err := cfg.EnsureResolved(); err != nil {
+		return "", "", err
+	}
+	if metadataErr != nil {
+		return "", "", metadataErr
+	}
+	return cfg.AccountID, cfg.DiscoveryURL, nil
 }
 
 func (d *defaultDiscoveryClient) IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error) {
@@ -995,11 +1020,11 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	host := discoveredHost
 	var accountID, workspaceID string
 	var tokenArg u2m.OAuthArgument = arg
-	spogProfile, ok, err := resolveSpogProfile(ctx, in.dc, arg, discoveredHost)
+	spogProfile, err := resolveSpogProfile(ctx, in.dc, arg, discoveredHost, tok.AccessToken)
 	if err != nil {
-		return discoveryErr("could not find the SPOG host for workspace "+arg.GetTargetWorkspaceID(), err)
+		return discoveryErr("could not save a profile for the workspace picked in the browser", err)
 	}
-	if ok {
+	if spogProfile != nil {
 		// The login picked a workspace on a SPOG host and the token is
 		// account-level, so the profile points at the account's SPOG host
 		// instead of the accounts host under iss.
@@ -1015,6 +1040,11 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 			return discoveryErr("setting up the account token", err)
 		}
 	} else {
+		if origin, ok := httpsOrigin(discoveredHost); ok && auth.IsClassicAccountHost(origin) {
+			// The accounts host only issues account-level tokens, and without
+			// target_workspace_id there is no workspace to save them for.
+			return discoveryErr("login returned the accounts host "+discoveredHost+" without a workspace", nil)
+		}
 		// Run host metadata discovery on the discovered host to detect SPOG hosts
 		// and populate account_id/workspace_id. This ensures profiles created via
 		// login.databricks.com have the same metadata as profiles created via the
@@ -1084,51 +1114,121 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 }
 
 // resolveSpogProfile returns the profile for a login that picked a workspace on
-// a SPOG host: the callback's per_account_url as the host, the account ID from
-// that host's metadata (as login reads it for any host) and the callback's
-// target_workspace_id. It returns false when the callback has no
-// target_workspace_id, so the token is workspace-level and the login saves the
-// profile for the iss host. With target_workspace_id the token is account-level
-// and only works on the SPOG host, so an unusable per_account_url is an error:
-// a profile for the iss host couldn't run commands in the workspace the user
-// picked, and saving one would overwrite the profile they had.
-func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument, issuerHost string) (auth.AuthArguments, bool, error) {
-	workspaceID := arg.GetTargetWorkspaceID()
-	if workspaceID == "" {
-		return auth.AuthArguments{}, false, nil
+// a SPOG host, or nil when the callback has no target_workspace_id: the token
+// is then workspace-level and the profile is for the iss host. With
+// target_workspace_id the token is account-level and only works on the SPOG
+// host, so an unusable per_account_url is an error: a profile for the iss host
+// couldn't run commands in the workspace the user picked, and saving one would
+// overwrite the profile they had.
+//
+// The account comes from the token, and the per_account_url host must report
+// the same account in its metadata. Nothing the CLI can read without the
+// token says which hosts belong to an account (the accounts host's metadata
+// doesn't), so a tampered per_account_url whose host serves matching metadata
+// isn't caught. per_account_url only arrives on the state-checked callback the
+// accounts host redirects the browser to.
+func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument, issuerHost, accessToken string) (*auth.AuthArguments, error) {
+	rawWorkspaceID := arg.GetTargetWorkspaceID()
+	if rawWorkspaceID == "" {
+		return nil, nil
 	}
-	if id, err := strconv.ParseInt(workspaceID, 10, 64); err != nil || id <= 0 {
-		return auth.AuthArguments{}, false, fmt.Errorf("target_workspace_id %q is not a workspace ID", workspaceID)
+	workspaceID, err := strconv.ParseInt(rawWorkspaceID, 10, 64)
+	if err != nil || workspaceID <= 0 {
+		return nil, fmt.Errorf("target_workspace_id %q is not a workspace ID", rawWorkspaceID)
 	}
-	host, err := validatePerAccountURL(arg.GetPerAccountURL(), issuerHost)
+	issuerOrigin, ok := httpsOrigin(issuerHost)
+	if !ok {
+		return nil, fmt.Errorf("iss host %q is not an https URL", issuerHost)
+	}
+	tokenAccountID, err := accountIDFromAccessToken(accessToken, issuerOrigin)
 	if err != nil {
-		return auth.AuthArguments{}, false, err
+		return nil, err
 	}
-	accountID, discoveryURL := dc.HostAccountID(ctx, host)
+	host, err := validatePerAccountURL(arg.GetPerAccountURL(), issuerOrigin)
+	if err != nil {
+		return nil, err
+	}
+	accountID, discoveryURL, err := dc.HostAccountID(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("reading the metadata of %s: %w", host, err)
+	}
 	if accountID == "" || !auth.HasUnifiedHostSignal(discoveryURL) {
-		return auth.AuthArguments{}, false, fmt.Errorf("%s is not a SPOG host", host)
+		return nil, fmt.Errorf("%s is not a SPOG host", host)
 	}
-	return auth.AuthArguments{Host: host, AccountID: accountID, WorkspaceID: workspaceID, DiscoveryURL: discoveryURL}, true, nil
+	if !strings.EqualFold(accountID, tokenAccountID) {
+		return nil, fmt.Errorf("%s is the SPOG host of account %q, but the token is for account %q", host, accountID, tokenAccountID)
+	}
+	return &auth.AuthArguments{
+		Host:         host,
+		AccountID:    accountID,
+		WorkspaceID:  strconv.FormatInt(workspaceID, 10),
+		DiscoveryURL: discoveryURL,
+	}, nil
 }
 
-// validatePerAccountURL returns the origin of a per-account URL. It gets the
-// same check as the callback's iss, which arrives with it and already decides
-// where the authorization code is redeemed, so a stricter check here wouldn't
-// stop a forged callback. Whether the host is the account's SPOG host is
-// checked against the host's own metadata afterwards.
-func validatePerAccountURL(perAccountURL, issuerHost string) (string, error) {
+// accountIDFromAccessToken returns the account ID in the access token's iss
+// claim (<issuer>/oidc/accounts/<account ID>). The token comes straight from
+// the token endpoint of the callback's iss, so its claims are as trustworthy
+// as iss and need no signature check.
+func accountIDFromAccessToken(accessToken, issuerOrigin string) (string, error) {
+	parts := strings.Split(accessToken, ".")
+	if len(parts) != 3 {
+		return "", errors.New("the account-level access token is not a JWT")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", fmt.Errorf("decoding the access token: %w", err)
+	}
+	var claims struct {
+		Issuer string `json:"iss"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return "", fmt.Errorf("decoding the access token claims: %w", err)
+	}
+	u, err := url.Parse(claims.Issuer)
+	if err == nil {
+		origin, ok := httpsOrigin(claims.Issuer)
+		accountID, found := strings.CutPrefix(u.Path, "/oidc/accounts/")
+		if ok && origin == issuerOrigin && found && accountID != "" && !strings.Contains(accountID, "/") {
+			return accountID, nil
+		}
+	}
+	return "", fmt.Errorf("the access token's issuer %q is not an account issuer on %s", claims.Issuer, issuerOrigin)
+}
+
+// validatePerAccountURL returns the origin of a per-account URL. Tampering with
+// per_account_url doesn't stop the code from being redeemed for a real token
+// at iss, and the profile then sends that token to the per_account_url host,
+// so it must be https.
+func validatePerAccountURL(perAccountURL, issuerOrigin string) (string, error) {
 	if perAccountURL == "" {
 		return "", errors.New("per_account_url is missing")
 	}
-	host, err := u2m.DeriveHostFromIssuer(perAccountURL)
-	if err != nil {
-		return "", fmt.Errorf("per_account_url: %w", err)
+	host, ok := httpsOrigin(perAccountURL)
+	if !ok {
+		return "", fmt.Errorf("per_account_url %q is not an https URL", perAccountURL)
 	}
-	host = strings.ToLower(host)
-	if strings.EqualFold(host, issuerHost) {
+	if host == issuerOrigin {
 		return "", fmt.Errorf("per_account_url %q is the accounts host, not a SPOG host", perAccountURL)
 	}
 	return host, nil
+}
+
+// httpsOrigin returns the https origin of rawURL, lowercased and without the
+// default port, so that spellings of the same host compare equal.
+func httpsOrigin(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return "", false
+	}
+	host := strings.ToLower(u.Hostname())
+	if port := u.Port(); port != "" && port != "443" {
+		return "https://" + net.JoinHostPort(host, port), true
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return "https://" + host, true
 }
 
 // splitScopes splits a comma-separated scopes string into a trimmed slice.
