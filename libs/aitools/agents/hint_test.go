@@ -89,6 +89,36 @@ func TestMaybeHint_HumanCallerSilent(t *testing.T) {
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
+// MayHint reads only the environment: a person, and an agent under either
+// switch, is never hinted.
+func TestMayHint(t *testing.T) {
+	cases := []struct {
+		name  string
+		agent bool
+		env   string
+		want  bool
+	}{
+		{name: "person"},
+		{name: "claude code", agent: true, want: true},
+		{name: "claude code, not an agent", agent: true, env: "DATABRICKS_NOT_AN_AGENT"},
+		{name: "claude code, agent features disabled", agent: true, env: "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.agent {
+				setClaudeAgent(t)
+			} else {
+				testutil.SetAgentEnv(t)
+			}
+			ctx := t.Context()
+			if tc.env != "" {
+				ctx = env.Set(ctx, tc.env, "1")
+			}
+			assert.Equal(t, tc.want, MayHint(ctx))
+		})
+	}
+}
+
 func TestMaybeHint_ClaudeNotInstalledHints(t *testing.T) {
 	setClaudeAgent(t)
 	ctx, stderr := claudeCtx(t, t.TempDir())

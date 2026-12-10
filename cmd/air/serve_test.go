@@ -198,6 +198,29 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
 }
 
+func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
+	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	endpoints := newFakeEndpoints(t, existing)
+	// The other update ends by the first poll of the wait.
+	endpoints.readyAfterGets = 2
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	cmd := withOutput(newServeCommand(), flags.OutputJSON)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
+	require.NoError(t, cmd.Flags().Set("watch", "true"))
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
+	cmd.SetOut(&stdout)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end")
+	assert.NotContains(t, stdout.String(), "waits for that one")
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+	assert.Equal(t, []string{"update"}, endpoints.writes)
+}
+
 func TestServeRefusesAGivenVersionThatIsNotReady(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -475,6 +498,18 @@ func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
 	}
 }
 
+func TestWaitingNotice(t *testing.T) {
+	endpoint := endpointServing(testEntity("1"), serving.EndpointState{ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	endpoint.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	assert.Equal(t,
+		"Endpoint qwen-chat is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.",
+		waitingNotice("qwen-chat", endpoint))
+
+	// An update in progress that reports no pending config.
+	endpoint.PendingConfig = nil
+	assert.Contains(t, waitingNotice("qwen-chat", endpoint), "Endpoint qwen-chat has another update in progress. ")
+}
+
 func TestServeRefusesToReplaceAnotherModel(t *testing.T) {
 	other := testEntity("5")
 	other.EntityName = "main.models.llama"
@@ -511,9 +546,32 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
-	got := serveJSON(t, &buf)
-	assert.Equal(t, "DRY_RUN_OK", got.Status)
-	assert.Equal(t, &servePlan{UCModel: "main.models.qwen", Endpoint: "qwen-chat", ModelVersion: "3"}, got.Plan)
+	assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
+
+	// A zero is a value the file set, not a field it left out.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true", "override", "compute.gpu.min_replicas=0"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
+		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 0, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
+
+	// A file without compute has none in the plan.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat"}`, dryRunPlanJSON(t, &buf))
+}
+
+// dryRunPlanJSON is the plan of a dry run's JSON output, as printed.
+func dryRunPlanJSON(t *testing.T, buf *bytes.Buffer) string {
+	t.Helper()
+	var got struct {
+		Data struct {
+			Plan json.RawMessage `json:"plan"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	return string(got.Data.Plan)
 }
 
 func TestServeFlagValidation(t *testing.T) {

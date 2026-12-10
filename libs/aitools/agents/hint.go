@@ -215,6 +215,18 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 	return h.native(ctx)
 }
 
+// MayHint reports whether MaybeHint may hint this caller: a hinted agent drives
+// the CLI and neither switch turns the hint off. It reads only the environment,
+// so a caller can check it before a costlier decision, such as
+// skills.HintsEnabled, which may read the manifest cache.
+func MayHint(ctx context.Context) bool {
+	// Both switches turn the install hint off, as they do the other aitools nudges.
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+		return false
+	}
+	return isHintedAgent(useragent.AgentProvider())
+}
+
 // MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
 // the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
 // is set, and for human callers,
@@ -244,8 +256,7 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 // that turns out off or a failed install then still gets the hint. Otherwise
 // it returns nil.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func()) {
-	// Both switches turn the install hint off, as they do the other aitools nudges.
-	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+	if !MayHint(ctx) {
 		return nil
 	}
 	hint := hintForAgent(useragent.AgentProvider(), pluginRecorded)

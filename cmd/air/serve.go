@@ -44,13 +44,17 @@ type serveResult struct {
 }
 
 // servePlan is what a dry run reports. A dry run makes no request, so the version
-// isn't read, and the compute it gets isn't known yet.
+// isn't read: the plan has the compute the file asks for, which serving checks
+// against the version.
 type servePlan struct {
 	UCModel  string `json:"uc_model"`
 	Endpoint string `json:"endpoint_name"`
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
+	// Compute is the file's compute block as written, before serving fills in its
+	// defaults; nil when the file has none.
+	Compute *serveComputeConfig `json:"compute,omitempty"`
 }
 
 // serveOptions are the `air serve` flags.
@@ -91,8 +95,10 @@ into it: the endpoint then serves only this version, on this compute, and
 environment variables set on it, for example in the UI, are removed.
 
 air serve returns once the endpoint accepts the update; with --watch it waits
-until the endpoint is ready. To look up a YAML field, pass its path to -h as a
-separate argument:
+until the endpoint is ready. If the endpoint has another update in progress, air
+serve first waits for that one to end, with or without --watch. --timeout bounds
+the whole command, both waits included. To look up a YAML field, pass its path
+to -h as a separate argument:
 
   databricks air serve -h config                 all fields, with examples
   databricks air serve -h config.compute         one section`,
@@ -269,7 +275,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -337,24 +343,42 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 
 // serveVersion serves entity on the endpoint, waiting until it's ready when watch
 // is set, and showing the endpoint's state on a spinner when show is true. It
-// warns before an update replaces the endpoint's configuration. It reports whether
-// the endpoint serves entity and is ready.
+// says when it waits behind another update, and warns before an update replaces
+// the endpoint's configuration. It reports whether the endpoint serves entity and
+// is ready.
 func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool) (bool, error) {
 	// Printed to stderr in every output mode, before the update is sent.
 	beforeUpdate := func(endpoint *servingEndpoint) {
 		cmdio.LogString(ctx, replaceWarning(name, entity, endpoint))
 	}
+	// Printed to stderr in every output mode: the wait lasts as long as the other
+	// update does, and the spinner shows only on a terminal.
+	behindUpdate := func(endpoint *servingEndpoint) {
+		cmdio.LogString(ctx, waitingNotice(name, endpoint))
+	}
 	if !show {
-		return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, nil)
+		return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, nil)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
 	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	defer sp.Close()
-	return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, func(endpoint *servingEndpoint) {
+	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint) {
 		if endpoint.State != nil {
 			sp.Update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, endpoint.State.Ready, endpoint.State.ConfigUpdate))
 		}
 	})
+}
+
+// waitingNotice says that the endpoint, as current reports it, has another update
+// in progress, which air serve waits out before it sends its own. That update can
+// be to the same version on other compute, so the notice doesn't name what air
+// serve sends.
+func waitingNotice(name string, current *servingEndpoint) string {
+	other := "has another update in progress"
+	if pending := pendingEntities(current); len(pending) > 0 {
+		other = "is being updated to serve " + describeEntities(pending)
+	}
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", stripControl(name), other)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,

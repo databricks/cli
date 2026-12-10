@@ -242,10 +242,12 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 // on every poll. It creates the endpoint if it doesn't exist. An endpoint that
 // already serves entity isn't updated. With watch, it waits until the endpoint is
 // ready, including for an update to entity that an earlier air serve started;
-// without it, it returns once the endpoint accepts the update. beforeUpdate, when
-// set, is called with the endpoint just before an update replaces its served
-// entity. It reports whether the endpoint serves entity and is ready.
-func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, beforeUpdate, progress func(*servingEndpoint)) (bool, error) {
+// without it, it returns once the endpoint accepts the update. behindUpdate, when
+// set, is called with the endpoint before waiting for an update in progress that
+// isn't to entity. beforeUpdate, when set, is called with the endpoint just before
+// an update replaces its served entity. It reports whether the endpoint serves
+// entity and is ready.
+func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, behindUpdate, beforeUpdate, progress func(*servingEndpoint)) (bool, error) {
 	e, err := newEndpointAPI(w)
 	if err != nil {
 		return false, err
@@ -272,6 +274,9 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		// The endpoint takes no other update until this one finishes, so this waits
 		// even without watch. How that update ends doesn't matter: either way the
 		// endpoint then takes this one.
+		if behindUpdate != nil {
+			behindUpdate(endpoint)
+		}
 		endpoint, err = waitNotUpdating(ctx, e, name, progress, false)
 		if err != nil {
 			return false, err
