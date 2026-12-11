@@ -3,8 +3,10 @@ package direct
 import (
 	"fmt"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -41,6 +43,10 @@ func (b *DeploymentBundle) referenceInvalidated(dep deployplan.DependsOnEntry) (
 	switch entry.Action {
 	case deployplan.Create, deployplan.Skip:
 		return false, nil
+	case deployplan.Update:
+		if entry.StateOnly {
+			return false, nil
+		}
 	case deployplan.Delete:
 		return !entry.IsStateOnly(), nil
 	case deployplan.Recreate:
@@ -53,6 +59,10 @@ func (b *DeploymentBundle) referenceInvalidated(dep deployplan.DependsOnEntry) (
 	}
 	if !ok || target != dep.Node {
 		return true, nil
+	}
+	field, err = terraform_dabs_map.TerraformPathToDABs(config.GetResourceTypeFromKey(dep.Node), field)
+	if err != nil {
+		return false, err
 	}
 	if field.String() == "id" {
 		return !entry.Action.KeepsID(), nil
@@ -72,6 +82,13 @@ func (b *DeploymentBundle) referenceInvalidated(dep deployplan.DependsOnEntry) (
 	}
 	if structaccess.ValidatePath(adapter.StateType(), field) != nil {
 		return true, nil //nolint:nilerr // An output absent from state cannot be proven stable.
+	}
+	// Diff paths use keyed list entries, while references use positional indices.
+	for _, node := range field.AsSlice() {
+		if _, indexed := node.Index(); indexed {
+			field = node.Parent()
+			break
+		}
 	}
 	for path, change := range entry.Changes {
 		if change.Action == deployplan.Skip {

@@ -3,9 +3,10 @@
 Bundle "exclude-references" path: /Workspace/Users/[USERNAME]/.bundle/exclude-references/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Created jobs.deferred
+Created jobs.identity
 Created jobs.prerequisite
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Changing a referenced name cannot leave the deployed consumer behind
 
@@ -20,14 +21,91 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references
 Updated jobs.deferred
 Updated jobs.prerequisite
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle deploy --exclude jobs.deferred
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Updated jobs.prerequisite
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 1 not selected
 OK: excluded consumer retains the stable ID
+
+=== State-only updates preserve references to remote-only fields
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Updated jobs.deferred
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan --exclude jobs.deferred
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged, 1 not selected
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 not selected
+
+>>> print_requests.py //jobs
+
+=== Indexed references permit unrelated changes
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Updated jobs.deferred
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Updated jobs.prerequisite
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 1 not selected
+copy before
+
+=== An indexed reference blocks changes under its list
+
+>>> [CLI] bundle plan --exclude jobs.deferred
+Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on jobs.prerequisite through ${resources.jobs.prerequisite.tasks[0].description}, which is planned for update; also exclude jobs.prerequisite or update jobs.deferred first
+
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on jobs.prerequisite through ${resources.jobs.prerequisite.tasks[0].description}, which is planned for update; also exclude jobs.prerequisite or update jobs.deferred first
+
+Files: 1 uploaded, 0 deleted
+before
+
+=== Terraform-style indexed references use the same field paths
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Updated jobs.prerequisite
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 1 not selected
+copy before
+
+>>> [CLI] bundle plan --exclude jobs.deferred
+Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on jobs.prerequisite through ${resources.jobs.prerequisite.task[0].description}, which is planned for update; also exclude jobs.prerequisite or update jobs.deferred first
+
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on jobs.prerequisite through ${resources.jobs.prerequisite.task[0].description}, which is planned for update; also exclude jobs.prerequisite or update jobs.deferred first
+
+Files: 1 uploaded, 0 deleted
+before
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Updated jobs.deferred
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 === Creating a missing prerequisite cannot invalidate an existing object
 
@@ -37,7 +115,7 @@ OK: excluded consumer retains the stable ID
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
 Created jobs.prerequisite
 Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged, 1 not selected
 
 === A confirmed absent excluded consumer does not block deletion
 
@@ -45,9 +123,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle deploy --exclude jobs.deferred
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-references/default/files...
+Deleted jobs.identity
 Deleted jobs.prerequisite
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 1 deleted, 0 unchanged, 1 not selected
+Resources: 0 created, 0 changed, 2 deleted, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle destroy --auto-approve
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-references/default

@@ -127,3 +127,99 @@ func TestReferenceInvalidated_SnapshotAndOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestReferenceInvalidated_JobFields(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		field     string
+		changed   string
+		stateOnly bool
+		want      bool
+	}{
+		{
+			name:    "indexed task",
+			field:   "tasks[0].description",
+			changed: "tasks[task_key='t'].description",
+			want:    true,
+		},
+		{
+			name:    "Terraform indexed task",
+			field:   "task[0].description",
+			changed: "tasks[task_key='t'].description",
+			want:    true,
+		},
+		{
+			name:    "unrelated field",
+			field:   "tasks[0].description",
+			changed: "description",
+		},
+		{
+			name:    "Terraform unrelated field",
+			field:   "task[0].description",
+			changed: "description",
+		},
+		{
+			name:    "nested index",
+			field:   "tasks[0].depends_on[0].task_key",
+			changed: "tasks[task_key='t'].description",
+			want:    true,
+		},
+		{
+			name:    "list removed",
+			field:   "tasks[0].description",
+			changed: "tasks",
+			want:    true,
+		},
+		{
+			name:    "list reordered",
+			field:   "tasks[0].description",
+			changed: "tasks[task_key='t']",
+			want:    true,
+		},
+		{
+			name:    "different task",
+			field:   "tasks[0].description",
+			changed: "tasks[task_key='other'].description",
+			want:    true,
+		},
+		{
+			name:    "Terraform scalar alias",
+			field:   "git_source.branch",
+			changed: "git_source.git_branch",
+			want:    true,
+		},
+		{
+			name:      "state only remote field",
+			field:     "creator_user_name",
+			changed:   "tags.owner",
+			stateOnly: true,
+		},
+		{
+			name:      "state only indexed field",
+			field:     "tasks[0].description",
+			changed:   "tasks[task_key='t'].description",
+			stateOnly: true,
+		},
+		{
+			name:    "real update remote field",
+			field:   "creator_user_name",
+			changed: "tags.owner",
+			want:    true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			adapters, err := dresources.InitAll(nil)
+			require.NoError(t, err)
+			p := deployplan.NewPlanDirect()
+			p.Plan["resources.jobs.src"] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				StateOnly: tc.stateOnly,
+				Changes:   deployplan.Changes{tc.changed: {Action: deployplan.Update, Old: "before", New: "after"}},
+			}
+			b := &DeploymentBundle{Plan: p, Adapters: adapters}
+			got, err := b.referenceInvalidated(deployplan.DependsOnEntry{Node: "resources.jobs.src", Label: "${resources.jobs.src." + tc.field + "}"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

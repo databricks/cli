@@ -70,6 +70,8 @@ Both selectors accept a unique resource name, a qualified `type.name`, or a patt
 
 Dependency expressions are recorded even when their resolved resource values are unchanged. For older state that lacks these edges, run a normal deploy with the references intact before using `--exclude`. References already removed from the configuration cannot be recovered from that state.
 
+For mutable fields reached through numeric list indices, any change under the outermost containing list requires deploying the consumer together with its prerequisite. Terraform-style field names follow the same rules as bundle field names. Updates that only refresh deployment state do not invalidate references.
+
 ## Differences from terraform
 
 ### Diff calculation
