@@ -2,7 +2,7 @@
 === A skill with a supporting file: a count line, SKILL.md, then the file list
 
 >>> [CLI] skills read guide-skill
-This skill has 2 more files, listed at the end. Read one with: databricks skills read guide-skill/<path>
+This skill has 2 more files. Their read commands are listed at the end.
 
 ---
 name: guide-skill

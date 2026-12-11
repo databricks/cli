@@ -180,17 +180,17 @@ func TestFileCountLine(t *testing.T) {
 		{
 			name: "one file",
 			n:    1,
-			want: "This skill has 1 more file, listed at the end. Read one with: databricks skills read guide-skill/<path>\n\n",
+			want: "This skill has 1 more file. Its read command is listed at the end.\n\n",
 		},
 		{
 			name: "two files",
 			n:    2,
-			want: "This skill has 2 more files, listed at the end. Read one with: databricks skills read guide-skill/<path>\n\n",
+			want: "This skill has 2 more files. Their read commands are listed at the end.\n\n",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, fileCountLine("guide-skill", tt.n))
+			assert.Equal(t, tt.want, fileCountLine(tt.n))
 		})
 	}
 }

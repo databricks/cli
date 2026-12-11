@@ -133,7 +133,7 @@ func otherFiles(files []string) []string {
 func writeReadText(w io.Writer, goos, name string, content []byte, files []string) error {
 	var b strings.Builder
 	if len(files) > 0 {
-		b.WriteString(fileCountLine(name, len(files)))
+		b.WriteString(fileCountLine(len(files)))
 	}
 	b.Write(content)
 	if len(content) > 0 && content[len(content)-1] != '\n' {
@@ -160,14 +160,13 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 	return err
 }
 
-// fileCountLine says how many files the skill has besides SKILL.md, and names
-// the command that reads one, since the list of them comes at the end.
-func fileCountLine(name string, n int) string {
-	noun := "files"
+// fileCountLine says how many files the skill has besides SKILL.md. It names no
+// command: the list at the end quotes each path, and a template here would not.
+func fileCountLine(n int) string {
 	if n == 1 {
-		noun = "file"
+		return "This skill has 1 more file. Its read command is listed at the end.\n\n"
 	}
-	return fmt.Sprintf("This skill has %d more %s, listed at the end. Read one with: databricks skills read %s/<path>\n\n", n, noun, name)
+	return fmt.Sprintf("This skill has %d more files. Their read commands are listed at the end.\n\n", n)
 }
 
 // linksFooter explains once how to follow the links in a skill, so the skill
