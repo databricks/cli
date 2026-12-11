@@ -49,7 +49,7 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 
 	var diags diag.Diagnostics
 	for _, r := range refs {
-		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(b, r.path) {
+		if !isSensitiveVariable(b, r.name) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -138,9 +138,9 @@ func referencedVariable(ref string) (string, bool) {
 	}
 }
 
-// isSensitiveLocation reports whether a value at path p may hold a secret: it is part
+// IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
 // of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
+func IsSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
 	if len(p) >= 2 && p[0].Key() == "variables" {
 		return isSensitiveVariable(b, p[1].Key())
 	}

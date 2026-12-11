@@ -56,15 +56,19 @@ Please run this command before deploying to ensure configuration quality.`,
 	}
 
 	var includeLocations bool
+	var includeReferences bool
 	var strict bool
 	cmd.Flags().BoolVar(&includeLocations, "include-locations", false, "Include location information in the output")
 	cmd.Flags().MarkHidden("include-locations")
+	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include variable reference information in the output")
+	cmd.Flags().MarkHidden("include-references")
 	cmd.Flags().BoolVar(&strict, "strict", false, "Treat warnings as errors")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
-			Validate:         true,
-			IncludeLocations: includeLocations,
+			Validate:          true,
+			IncludeLocations:  includeLocations,
+			IncludeReferences: includeReferences,
 		})
 		ctx := cmd.Context()
 

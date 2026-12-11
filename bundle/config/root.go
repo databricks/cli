@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynloc"
+	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/log"
@@ -92,6 +93,10 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// Locations is an output-only field that holds configuration location
 	// information for every path in the configuration tree.
 	Locations *dynloc.Locations `json:"__locations,omitempty" bundle:"internal"`
+
+	// References is an output-only field that holds, for every path whose value
+	// came from a variable reference, the expression it held before resolution.
+	References *dynref.References `json:"__references,omitempty" bundle:"internal"`
 
 	Scripts map[string]Script `json:"scripts,omitempty"`
 

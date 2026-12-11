@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -55,6 +56,9 @@ type ProcessOptions struct {
 
 	// If true, call PopulateLocations()
 	IncludeLocations bool
+
+	// If true, call PopulateReferences()
+	IncludeReferences bool
 
 	// Function to call after phases.Initialize()
 	PostInitFunc func(context context.Context, b *bundle.Bundle) error
@@ -208,6 +212,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Initialization resolves variable references, so note them before it runs.
+	var references dynref.Snapshot
+	if opts.IncludeReferences {
+		references = dynref.NewSnapshot(b.Config.Value())
+	}
+
 	if !opts.SkipInitialize {
 		t0 := time.Now()
 		phases.Initialize(ctx, b)
@@ -225,6 +235,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			if logdiag.HasError(ctx) {
 				return b, nil, root.ErrAlreadyPrinted
 			}
+		}
+
+		// Include reference information in the output if the flag is set.
+		if opts.IncludeReferences {
+			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
 		}
 	}
 
