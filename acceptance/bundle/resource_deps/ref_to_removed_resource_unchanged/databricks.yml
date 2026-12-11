@@ -3,8 +3,8 @@ bundle:
 
 resources:
   jobs:
-    bar:
-      name: job bar
+    bar: # REMOVE_BAR
+      name: job bar # REMOVE_BAR
   experiments:
     exp:
       name: /Users/${workspace.current_user.userName}/exp
