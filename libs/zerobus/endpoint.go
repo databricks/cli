@@ -129,13 +129,19 @@ func (b BuiltEndpoint) regionFromUser() bool {
 // region if given, else the metastore's. Only the API lookups need the caller
 // to have workspace access.
 func ResolveEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, region, regionSource string) (BuiltEndpoint, error) {
-	b := BuiltEndpoint{Region: region, RegionSource: regionSource}
-	host := w.Config.Host
-	if err := checkPublicHost(host); err != nil {
-		return b, WithExit(ExitConfig, fmt.Errorf("%w. The Zerobus endpoint of such workspaces can't be built from the region, so %s and %s don't help: pass the full endpoint with %s, or set %s in the profile",
+	if err := checkPublicHost(w.Config.Host); err != nil {
+		return BuiltEndpoint{}, WithExit(ExitConfig, fmt.Errorf("%w. The Zerobus endpoint of such workspaces can't be built from the region, so %s and %s don't help: pass the full endpoint with %s, or set %s in the profile",
 			err, FlagRegion, ProfileKeyRegion, FlagEndpoint, ProfileKeyEndpoint))
 	}
+	return resolveBuiltEndpoint(ctx, w, hc, region, regionSource)
+}
 
+// resolveBuiltEndpoint does the lookups of ResolveEndpoint for a host that
+// passed checkPublicHost. It is separate so tests can run the lookups against
+// a local test server, which checkPublicHost refuses.
+func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, region, regionSource string) (BuiltEndpoint, error) {
+	b := BuiltEndpoint{Region: region, RegionSource: regionSource}
+	host := w.Config.Host
 	b.WorkspaceID = w.Config.WorkspaceID
 	if b.WorkspaceID == "" {
 		n, err := w.CurrentWorkspaceID(ctx)
