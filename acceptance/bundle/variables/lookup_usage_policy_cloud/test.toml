@@ -4,7 +4,16 @@ Ignore = [
     "databricks.yml",
 ]
 
-# Applies only to the local run: the testserver doesn't model this endpoint.
+# Applies only to the local run: the testserver doesn't model this endpoint. It
+# returns the policy whatever the filter; both names the script looks up are
+# substrings of it, as on cloud, and the CLI re-checks the name exactly.
 [[Server]]
 Pattern = "GET /api/2.0/serverless-policies"
-Response.Body = '''{"policies": []}'''
+Response.Body = '''{
+  "policies": [
+    {
+      "policy_id": "11111111-2222-3333-4444-555555555555",
+      "policy_name": "deco-cli-test-usage-policy"
+    }
+  ]
+}'''

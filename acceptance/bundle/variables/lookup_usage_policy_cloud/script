@@ -1,5 +1,17 @@
+# The test environments provision one usage policy that the test identity may
+# use and export it as TEST_USAGE_POLICY_NAME and TEST_USAGE_POLICY_ID. The
+# defaults match the testserver stub in test.toml, for the local run.
+export TEST_USAGE_POLICY_NAME="${TEST_USAGE_POLICY_NAME:-deco-cli-test-usage-policy}"
+export TEST_USAGE_POLICY_ID="${TEST_USAGE_POLICY_ID:-11111111-2222-3333-4444-555555555555}"
+add_repl "$TEST_USAGE_POLICY_NAME" TEST_USAGE_POLICY_NAME
+add_repl "$TEST_USAGE_POLICY_ID" TEST_USAGE_POLICY_ID
+# A prefix of the real name: the server's substring filter returns the policy,
+# and the CLI must still reject it because the name isn't an exact match.
+export TEST_USAGE_POLICY_PREFIX="${TEST_USAGE_POLICY_NAME%-*}"
+add_repl "$TEST_USAGE_POLICY_PREFIX" TEST_USAGE_POLICY_PREFIX
 envsubst < databricks.yml.tmpl > databricks.yml
 
-# Test workspaces have no usage policies visible to the test identity, so this
-# checks the lookup against the real endpoint through its not-found path.
-trace musterr $CLI bundle validate
+trace $CLI bundle validate -o json | jq '.variables.usage_policy_id'
+
+title "A prefix of the policy name is not found"
+trace musterr $CLI bundle validate -t not_found
