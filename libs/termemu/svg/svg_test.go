@@ -190,8 +190,9 @@ func TestSVGThemesSetThePage(t *testing.T) {
 	assert.Contains(t, light, `color:#000000`)
 }
 
-func TestSVGRefusesWiderThanCanvas(t *testing.T) {
-	snap := svgScreen(t, svgCanvasColumns+1, 1, "x")
-	_, err := Snapshot(snap, ThemeDark)
-	assert.ErrorContains(t, err, "wider than the 170-column SVG canvas")
+// An image is as wide as its screen, so a narrow screen has no empty margin to its
+// right and a wide one is not cut off.
+func TestSVGIsAsWideAsTheScreen(t *testing.T) {
+	assert.Contains(t, svgDoc(t, svgScreen(t, 80, 1, "x"), ThemeDark), `width="584px"`, "2 margins of 12 pixels plus 80 cells of 7")
+	assert.Contains(t, svgDoc(t, svgScreen(t, 200, 1, "x"), ThemeDark), `width="1424px"`, "2 margins of 12 pixels plus 200 cells of 7")
 }

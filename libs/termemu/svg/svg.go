@@ -19,22 +19,20 @@ import (
 // in one style is one contiguous piece of the file. A value that crosses a style
 // change is split, and the harness does not replace it.
 //
-// Every snapshot image is svgCanvasColumns cells wide whatever the screen, and a cell
-// is svgCellW wide and svgRowH high in the font the viewer has, so GitHub, which scales
-// an image to its declared width, draws every golden at one cell size. A replay is as
-// wide as its widest screen, at the same cell size (replay.go).
+// A snapshot image is as wide as its screen, and a cell is svgCellW wide and svgRowH
+// high in the font the viewer has. A replay is as wide as its widest screen, at the
+// same cell size (replay.go).
 //
 // Coordinates are in tenths of a pixel, and the root's viewBox maps them to the
 // declared pixel size. That keeps the 11.5 px font free of a decimal point: a
 // replacement rule for a short number matches a whole number, so it would match
 // the whole part of "11.5px" and rewrite the font size.
 const (
-	svgUnit          = 10
-	svgCanvasColumns = 170
-	svgCellW         = 7 * svgUnit
-	svgRowH          = 15 * svgUnit
-	svgPad           = 12 * svgUnit
-	svgFontSize      = 11.5 * svgUnit
+	svgUnit     = 10
+	svgCellW    = 7 * svgUnit
+	svgRowH     = 15 * svgUnit
+	svgPad      = 12 * svgUnit
+	svgFontSize = 11.5 * svgUnit
 	// svgFaintWeight is the share of the text color a faint run keeps, in tenths;
 	// the rest is the background it sits on.
 	svgFaintWeight = 6
@@ -44,7 +42,7 @@ const (
 // writeScreen draws the rows of a screen from top and returns the y below them.
 // The cursor is not drawn: a styled cell would split the text it sits in, and the
 // SVG goldens do not show it. Trailing blank rows are not drawn.
-func writeScreen(b *strings.Builder, p *palette, top int, rows [][]termemu.Cell) int {
+func writeScreen(b *strings.Builder, p *palette, top, cols int, rows [][]termemu.Cell) int {
 	end := len(rows)
 	for end > 0 && keepWidth(rows[end-1]) == 0 {
 		end--
@@ -53,7 +51,7 @@ func writeScreen(b *strings.Builder, p *palette, top int, rows [][]termemu.Cell)
 		return top
 	}
 	fmt.Fprintf(b, `<foreignObject x=%s y=%s width=%s height=%s><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:%s;font-size:%s;line-height:%s;color:%s'>`+"\n",
-		quote(px(svgPad)), quote(px(top)), quote(px(svgCanvasColumns*svgCellW)), quote(px(end*svgRowH)),
+		quote(px(svgPad)), quote(px(top)), quote(px(cols*svgCellW)), quote(px(end*svgRowH)),
 		svgFontStack, px(svgFontSize), px(svgRowH), hexColor(p.fg))
 	// Each row is one source line, so a line filter that matches one row removes that row
 	// alone. The white-space is pre on the row, not on the container: between two blocks
@@ -299,13 +297,10 @@ func Snapshot(snap *termemu.Snapshot, th Theme) (string, error) {
 	if th < 0 || int(th) >= len(themePalettes) {
 		return "", fmt.Errorf("unknown theme %d", int(th))
 	}
-	if snap.Cols > svgCanvasColumns {
-		return "", fmt.Errorf("the screen is %d columns wide, wider than the %d-column SVG canvas", snap.Cols, svgCanvasColumns)
-	}
 	p := &themePalettes[th]
 	var body strings.Builder
-	bottom := writeScreen(&body, p, svgPad, snap.Cells)
-	return svgDocument(p, svgCanvasColumns, bottom+svgPad, body.String()), nil
+	bottom := writeScreen(&body, p, svgPad, snap.Cols, snap.Cells)
+	return svgDocument(p, snap.Cols, bottom+svgPad, body.String()), nil
 }
 
 // px writes a length in user units with its unit. The suffix ends a number with a

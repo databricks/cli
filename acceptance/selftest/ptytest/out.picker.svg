@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="96px" viewBox="0 0 12140 960" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="12140px" height="960px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="11900px" height="600px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="1144px" height="96px" viewBox="0 0 11440 960" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="11440px" height="960px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="11200px" height="600px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre">Pick a profile in [TEST_TMP_DIR]/config</div>
 <div style="height:150px;white-space:pre">  dev</div>
 <div style="height:150px;white-space:pre"><span style="color:#ffffff;background-color:#005f87">&gt; prod </span><span style="color:#ffffff;background-color:#005f87;display:inline-block;width:140px">世</span><span style="color:#ffffff;background-color:#005f87;display:inline-block;width:140px">界</span><span style="color:#ffffff;background-color:#005f87"> cluster   </span></div>

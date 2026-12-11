@@ -83,10 +83,9 @@ func TestReplayDrawsCursor(t *testing.T) {
 	assert.Contains(t, doc, `<rect x="265" y="5" width="60" height="140" fill="none" stroke="#000000" stroke-width="10"/>`)
 }
 
-// A screen wider than the 170-column golden canvas is still replayed: the golden width
-// is a rule for snapshots that are compared, not a limit on what a person can watch.
+// A replay is as wide as its widest screen, so every frame fits.
 func TestReplayWidensToWidestScreen(t *testing.T) {
-	rec := recordingOf(0, timedFrame{snap: svgScreen(t, svgCanvasColumns+30, 1, "x")})
+	rec := recordingOf(0, timedFrame{snap: svgScreen(t, 200, 1, "x")})
 	doc, err := Replay(rec, ThemeDark, "")
 	require.NoError(t, err)
 	assert.Contains(t, doc, `width="1424px"`, "2 margins of 12 cells plus 200 cells of 7 pixels, in tenths")
