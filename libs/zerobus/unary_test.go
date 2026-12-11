@@ -20,7 +20,7 @@ type failingWriter struct {
 	records [][]byte
 }
 
-func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
+func (w *failingWriter) IngestRecords(_ context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
 	w.calls++
 	w.records = records
 	if w.err != nil {
