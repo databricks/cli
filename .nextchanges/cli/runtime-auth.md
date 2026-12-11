@@ -1,0 +1,1 @@
+* The CLI now authenticates as the notebook user when it runs on Databricks compute, for example from `%sh` in a notebook or from a job task, with no configuration. ([#8715](https://github.com/databricks/cli/pull/8715))
