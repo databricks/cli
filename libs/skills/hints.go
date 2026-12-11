@@ -157,6 +157,10 @@ func GroupPath(commandPath, rootPath string) string {
 type SkillTeaser struct {
 	Name   string
 	Teaser string
+
+	// Kind is what a folder is when the skill's project files match it, such as
+	// "a bundle" (see Skill.ProjectKind). Empty when the release declares none.
+	Kind string
 }
 
 // teaserMaxLen caps a teaser, so a hint naming three skills stays short.
@@ -173,7 +177,8 @@ func SkillTeasersFor(ctx context.Context, names []string) []SkillTeaser {
 	for _, name := range names {
 		i := slices.IndexFunc(catalog.Skills, func(s Skill) bool { return s.Name == name })
 		if i >= 0 {
-			out = append(out, SkillTeaser{Name: name, Teaser: teaserOf(catalog.Skills[i].Description, teaserMaxLen)})
+			s := catalog.Skills[i]
+			out = append(out, SkillTeaser{Name: name, Teaser: teaserOf(s.Description, teaserMaxLen), Kind: s.ProjectKind})
 		}
 	}
 	return out

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
@@ -140,7 +141,7 @@ func TestScanProject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeProjectFiles(t, dir, tc.files...)
-			scan := ScanProject(dir, tc.skills)
+			scan := ScanProject(dir, tc.skills, time.Time{})
 			assert.Equal(t, tc.wantSkills, scan.Skills)
 			assert.Equal(t, tc.wantDatabricks, scan.Databricks)
 			assert.Equal(t, tc.wantMust, scan.MustSkills())
@@ -180,13 +181,13 @@ func TestScanProjectStopsAtTheEntryLimit(t *testing.T) {
 			dir := t.TempDir()
 			writeProjectFiles(t, dir, fillerFiles(tc.filler)...)
 			writeProjectFiles(t, dir, "zz.sql")
-			assert.Equal(t, tc.want, ScanProject(dir, projectFixtureSkills).Skills)
+			assert.Equal(t, tc.want, ScanProject(dir, projectFixtureSkills, time.Time{}).Skills)
 		})
 	}
 }
 
 func TestScanProjectOfAMissingFolderFindsNothing(t *testing.T) {
-	scan := ScanProject(filepath.Join(t.TempDir(), "missing"), projectFixtureSkills)
+	scan := ScanProject(filepath.Join(t.TempDir(), "missing"), projectFixtureSkills, time.Time{})
 	assert.Empty(t, scan.Skills)
 	assert.False(t, scan.Databricks)
 }
@@ -202,7 +203,7 @@ func TestScanProjectReadsTheFilesBeforeTheSubfolders(t *testing.T) {
 	writeProjectFiles(t, dir, big...)
 	writeProjectFiles(t, dir, "databricks.yml")
 
-	scan := ScanProject(dir, projectFixtureSkills)
+	scan := ScanProject(dir, projectFixtureSkills, time.Time{})
 	assert.True(t, scan.Databricks)
 	assert.Equal(t, []string{"alpha"}, scan.MustSkills())
 }
@@ -219,10 +220,10 @@ func TestLocalProjectScan(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
-	assert.Equal(t, []string{"alpha"}, LocalProjectScan(ctx, project).Skills)
+	assert.Equal(t, []string{"alpha"}, LocalProjectScan(ctx, project, time.Time{}).Skills)
 
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
-	assert.Empty(t, LocalProjectScan(ctx, project).Skills, "hints off reads nothing")
+	assert.Empty(t, LocalProjectScan(ctx, project, time.Time{}).Skills, "hints off reads nothing")
 }
 
 // The CLI keeps its own .databricks folder in the home folder, so the home folder
@@ -241,12 +242,12 @@ func TestLocalProjectScanOfTheHomeFolder(t *testing.T) {
 	ctx = env.Set(ctx, env.HomeEnvVar(), home)
 
 	writeProjectFiles(t, home, ".databricks/", "app.yaml")
-	scan := LocalProjectScan(ctx, home)
+	scan := LocalProjectScan(ctx, home, time.Time{})
 	assert.Equal(t, []string{"beta"}, scan.Skills)
 	assert.False(t, scan.Databricks, "the home folder's .databricks folder is the CLI's own")
 
 	writeProjectFiles(t, home, "proj/.databricks/")
-	assert.True(t, LocalProjectScan(ctx, home).Databricks, "a .databricks folder one level down is a project")
+	assert.True(t, LocalProjectScan(ctx, home, time.Time{}).Databricks, "a .databricks folder one level down is a project")
 }
 
 // A bundle root above the working folder makes the folder part of a Databricks
@@ -264,12 +265,12 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
-	scan := LocalProjectScan(ctx, filepath.Join(bundle, "src"))
+	scan := LocalProjectScan(ctx, filepath.Join(bundle, "src"), time.Time{})
 	assert.True(t, scan.Databricks)
 	assert.Equal(t, []string{"alpha", "beta"}, scan.MustSkills(), "inside a bundle, a weak match may join the MUST line")
 
 	// A working folder below the root's second level still counts its own files.
-	deep := LocalProjectScan(ctx, filepath.Join(bundle, "src", "app"))
+	deep := LocalProjectScan(ctx, filepath.Join(bundle, "src", "app"), time.Time{})
 	assert.Equal(t, []string{"alpha", "beta"}, deep.MustSkills())
 }
 
@@ -291,14 +292,14 @@ func TestLocalProjectScanIgnoresABundleFileAtOrAboveHome(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	ctx = env.WithUserHomeDir(ctx, home)
 
-	project := LocalProjectScan(ctx, filepath.Join(home, "a", "b"))
+	project := LocalProjectScan(ctx, filepath.Join(home, "a", "b"), time.Time{})
 	assert.False(t, project.Databricks, "the bundle file in the home folder is no signal")
 	assert.Empty(t, project.MustSkills())
 	assert.Contains(t, project.Skills, "beta", "the weak match still ranks")
-	assert.False(t, LocalProjectScan(ctx, home).Databricks, "the home folder is no project")
+	assert.False(t, LocalProjectScan(ctx, home, time.Time{}).Databricks, "the home folder is no project")
 
 	writeProjectFiles(t, home, "a/b/databricks.yml")
-	bundle := LocalProjectScan(ctx, filepath.Join(home, "a", "b"))
+	bundle := LocalProjectScan(ctx, filepath.Join(home, "a", "b"), time.Time{})
 	assert.True(t, bundle.Databricks, "a bundle file below home is a signal")
 	assert.Equal(t, []string{"alpha", "beta"}, bundle.MustSkills())
 }

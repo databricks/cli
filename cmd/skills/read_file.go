@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
@@ -54,6 +55,7 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	mediaType := http.DetectContentType(data)
+	pointer := agents.SkillsReadPointer(ctx, name)
 	if root.OutputType(cmd) == flags.OutputJSON {
 		return cmdio.Render(ctx, readFileOutput{
 			Skill:         name,
@@ -64,6 +66,9 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 	}
 	if !isText(data) {
 		return fmt.Errorf("%q in skill %q is not text (%s); use --output json to read it base64-encoded with its media type", file, name, mediaType)
+	}
+	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {
+		return err
 	}
 	_, err = cmd.OutOrStdout().Write(data)
 	return err

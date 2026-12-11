@@ -282,7 +282,10 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	// the control arm keeps the generic line on its hourly throttle, as before the
 	// smart hint.
 	if skills.ContextualHintEnabled(ctx) {
-		return func(failed bool) { hint.hintSkills(ctx, cmd, failed) }
+		// The command's start is the edit clock of a session without an agent start
+		// time (see editSince), so it is taken before the command runs.
+		start := time.Now()
+		return func(failed bool) { hint.hintSkills(ctx, cmd, failed, start) }
 	}
 	// Check the throttles before the filesystem probe, so a throttled session
 	// skips the plugin/skills detection. A marker is written only once its

@@ -144,3 +144,35 @@ Error: unknown skill file: "../no-such-skill/SKILL.md" in skill "guide-skill"
 
 >>> [CLI] skills read-file guide-skill ../../etc/passwd
 Error: unknown skill file: "../../etc/passwd" in skill "guide-skill"
+
+=== A person's read in a bundle folder has no pointer
+
+>>> [CLI] skills read guide-skill
+
+=== A coding agent's first read in a bundle folder starts with the pointer to the bundle skill
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
+This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
+
+---
+
+=== Once the session reads the pointed skill, the pointer stops
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read demo-skill
+---
+name: demo-skill
+description: A skill for tests.
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
+---
+name: guide-skill
+description: A skill with a supporting file.
+
+=== read-file starts with the pointer too, and JSON output carries none
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-2 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read-file guide-skill references/guide.md
+This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
+
+# Guide
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-3 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill -o json

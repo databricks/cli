@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
@@ -100,6 +101,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	}
 
 	files := otherFiles(skill.Files)
+	pointer := agents.SkillsReadPointer(ctx, name)
 	if root.OutputType(cmd) == flags.OutputJSON {
 		return cmdio.Render(ctx, readOutput{
 			Name:    name,
@@ -109,7 +111,20 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 			Files:   files,
 		})
 	}
+	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {
+		return err
+	}
 	return writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files)
+}
+
+// writePointer writes the read-time pointer (see agents.SkillsReadPointer) and a
+// blank line after it. It writes nothing when pointer is empty.
+func writePointer(w io.Writer, pointer string) error {
+	if pointer == "" {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "%s\n\n", pointer)
+	return err
 }
 
 // otherFiles returns the skill's files other than SKILL.md, in manifest order.

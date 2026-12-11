@@ -81,6 +81,11 @@ type SkillMeta struct {
 	// See ScanProject.
 	ProjectFiles []string `json:"project_files,omitempty"`
 
+	// ProjectKind names what a folder is when its project files match the skill,
+	// such as "a bundle" (manifest field project_kind). The read-time pointer
+	// names the skill only when it is set.
+	ProjectKind string `json:"project_kind,omitempty"`
+
 	// SourceName is the upstream skill directory name within RepoDir.
 	// Set during normalization, not from JSON.
 	SourceName string `json:"-"`

@@ -293,6 +293,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// <claude-code-hint> line, so a host Claude Code session must not leak it.
 	os.Unsetenv("CLAUDE_CODE_CHILD_SESSION") //nolint:usetesting // t.Setenv cannot unset
 
+	// The skills hint reads CLAUDE_PID for the start of the agent, which sets the edit
+	// clock, so a host agent session must not leak it into the output either.
+	os.Unsetenv("CLAUDE_PID") //nolint:usetesting // t.Setenv cannot unset
+
 	// A host opt-out of the automatic installation of Databricks AI tools also
 	// silences the install hint for coding agents, which many tests print.
 	os.Unsetenv("DATABRICKS_AITOOLS_AUTO_INSTALL") //nolint:usetesting // t.Setenv cannot unset

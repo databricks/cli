@@ -55,6 +55,10 @@ type Skill struct {
 	// applies (see ScanProject). Empty when the release declares none.
 	ProjectFiles []string
 
+	// ProjectKind is what a folder is when ProjectFiles match it, such as "a
+	// bundle". Empty when the release declares none (see SkillTeaser.Kind).
+	ProjectKind string
+
 	Experimental bool
 }
 
