@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// PointerEmbedInner is exported: encoding/json ignores an embedded pointer to an unexported type.
+// PointerEmbedInner is exported because WalkType skips unexported fields, so PointerEmbeds misses
+// an embedded *unexported struct, though encoding/json promotes its fields on Marshal (and
+// Unmarshal into it fails).
 type PointerEmbedInner struct {
 	Name string `json:"name"`
 }
