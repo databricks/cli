@@ -1,16 +1,20 @@
 package sdkgo
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 
 	cliauth "github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/spf13/cobra"
@@ -18,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDescribeAPIError(t *testing.T) {
+func TestFormatCommandErrorDescribesAPIErrors(t *testing.T) {
 	postReq := &http.Request{Method: http.MethodPost, URL: &url.URL{Path: "/api/2.0/x", RawQuery: "q=1"}}
 	emptyPathReq := &http.Request{Method: http.MethodGet, URL: &url.URL{}}
 	emptyMethodReq := &http.Request{URL: &url.URL{Path: "/api/2.0/x"}}
@@ -81,7 +85,12 @@ func TestDescribeAPIError(t *testing.T) {
 		{
 			name: "body isn't JSON",
 			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 502, Body: []byte(`<html></html>`)}),
-			want: "API request failed with 502 Bad Gateway from POST /api/2.0/x",
+			want: "<html></html>",
+		},
+		{
+			name: "SCIM type without detail",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 400, Body: []byte(`{"scimType": "invalidFilter"}`)}),
+			want: "API request failed with 400 Bad Request from POST /api/2.0/x",
 		},
 		{
 			name: "wrapped with own text",
@@ -90,7 +99,7 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := describeAPIError(tc.err)
+			got := formatCommandError(t.Context(), tc.err)
 			assert.Equal(t, tc.want, got.Error())
 			assert.ErrorIs(t, got, tc.err)
 		})
@@ -214,4 +223,109 @@ func TestNewCommandReturnsNilOnModularSuccess(t *testing.T) {
 	cmd := newCommand(env.Set(t.Context(), EnvVar, "modular"), "cluster-policies", nil, buildCmd, buildCmd)
 	cmd.SetContext(t.Context())
 	assert.NoError(t, cmd.RunE(cmd, nil))
+}
+
+// respondAs answers with status, a Content-Type of contentType and body. A Content-Length
+// above the length of body makes the server close the connection after it, as a
+// connection that drops mid-response does.
+func respondAs(status int, contentType, body string, contentLength int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		if contentLength > 0 {
+			w.Header().Set("Content-Length", strconv.Itoa(contentLength))
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+// wrapLikePrompt wraps err in the text of a command's name prompt.
+func wrapLikePrompt(err error) error {
+	return fmt.Errorf("failed to load names. Original error: %w", err)
+}
+
+// TestErrorsReadAsClassic sends each response to a classic and an sdk-go call and compares
+// the text of their errors: alone, as a modular command returns it, and inside the name
+// prompt's text, as NameToIDMap returns it.
+func TestErrorsReadAsClassic(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		// want is the text of the classic error, which the test checks first.
+		want string
+	}{
+		{
+			name:    "empty body",
+			handler: respondAs(http.StatusBadRequest, "text/plain", "", 0),
+			want:    "Bad Request",
+		},
+		{
+			name:    "HTML",
+			handler: respondAs(http.StatusBadRequest, "text/html", "<html><body><h1>Bad Request</h1></body></html>", 0),
+			want:    "<html><body><h1>Bad Request</h1></body></html>",
+		},
+		{
+			name:    "HTML with the message in <pre>",
+			handler: respondAs(http.StatusBadRequest, "text/html", "<html><body><pre>The policy is locked.</pre></body></html>", 0),
+			want:    "The policy is locked",
+		},
+		{
+			name:    "plain text",
+			handler: respondAs(http.StatusBadRequest, "text/plain", "The request was rejected.", 0),
+			want:    "The request was rejected.",
+		},
+		{
+			name:    "CODE: message",
+			handler: respondAs(http.StatusBadRequest, "text/plain", "INVALID_STATE: The policy is locked.", 0),
+			want:    "The policy is locked.",
+		},
+		{
+			name:    "JSON array",
+			handler: respondAs(http.StatusBadRequest, "application/json", `["an", "array"]`, 0),
+			want:    `["an", "array"]`,
+		},
+		{
+			name:    "SCIM with scimType",
+			handler: respondAs(http.StatusBadRequest, "application/json", `{"detail": "Bad filter.", "scimType": "invalidFilter", "status": "400"}`, 0),
+			want:    "invalidFilter Bad filter.",
+		},
+		{
+			name:    "message and legacy error",
+			handler: respondAs(http.StatusBadRequest, "application/json", `{"message": "new", "error": "legacy"}`, 0),
+			want:    "legacy",
+		},
+		{
+			name:    "truncated body",
+			handler: respondAs(http.StatusOK, "application/json", `{"handle": 7, "na`, 100),
+			want:    "response body: unexpected EOF",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestServer(t)
+			w, c := clients(t, server, &databricks.Config{})
+
+			var classicErr, modularErr error
+			server.record(func() { classicErr = createClassic(t.Context(), w) }, tc.handler)
+			server.record(func() { modularErr = createModular(t.Context(), c) }, tc.handler)
+			require.EqualError(t, classicErr, tc.want)
+			require.Error(t, modularErr)
+			_, isAPIError := errors.AsType[*sdkgoapierr.APIError](modularErr)
+
+			bare := formatCommandError(t.Context(), modularErr)
+			assert.Equal(t, classicErr.Error(), bare.Error())
+
+			list := func(context.Context) iter.Seq2[*policy, error] {
+				return Page[listPolicies](nil, modularErr, policies)
+			}
+			_, err := NameToIDMap(t.Context(), list, policyName, policyID, "Name")
+			wrapped := formatCommandError(t.Context(), wrapLikePrompt(err))
+			assert.Equal(t, wrapLikePrompt(classicErr).Error(), wrapped.Error())
+
+			// The text changes, and the sdk-go error stays in the chain.
+			for _, got := range []error{bare, wrapped} {
+				_, ok := errors.AsType[*sdkgoapierr.APIError](got)
+				assert.Equal(t, isAPIError, ok)
+			}
+		})
+	}
 }
