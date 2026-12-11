@@ -90,7 +90,7 @@ Defaults come from `main.go`. The last column names the tests that run each flag
 
 | Flag | Default | Meaning | Run by |
 |---|---|---|---|
-| `--size COLSxROWS` | `120x40` | PTY size, set at start | selftest (`60x20`), `main_unix_test.go` |
+| `--size COLSxROWS` | `120x40`, ptyterm's default | PTY size, set at start | selftest (`60x20`), `main_unix_test.go` |
 | `--term TERM` | `xterm-256color` | `TERM` for the program; `--env TERM=` wins | selftest (`vt100`), `main_unix_test.go` |
 | `--background dark\|light` | `dark` | Background the screen reports to OSC 10 and 11 queries: `dark` is white on black, `light` is black on white | selftest (both modes) |
 | `--timeout D` | `60s` | Bound on the run's tape, counted from just before the program starts. Output after the exit is still drained after this bound, within the drain limits in `libs/termemu/ptyterm/session_unix.go` | selftest (`1s`), `main_unix_test.go` |
@@ -100,7 +100,7 @@ Defaults come from `main.go`. The last column names the tests that run each flag
 | `--raw FILE` | off | Every byte the PTY delivered, escapes included | selftest, `main_unix_test.go` |
 | `--tape FILE` | stdin | Read the tape from FILE | selftest |
 | `--env K=V` | none | Added last to the child environment; repeatable | selftest |
-| `--svg` | off | Write each snapshot as `out.NAME.svg` in the current directory, one screen per file, as wide as the screen | selftest (`styles`, `background-dark`, `background-light`, `tmpdir`, `picker`) |
+| `--svg` | off | Write each snapshot as `out.NAME.svg` in the current directory, one screen per file, the size of the terminal | selftest (`styles`, `background-dark`, `background-light`, `tmpdir`, `picker`) |
 
 `FrameGap`, `NoFrameTimeout` and the drain constants are not flags. Change a flag only in a test that needs it, with a comment.
 

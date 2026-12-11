@@ -92,6 +92,10 @@ func TestSVGRowsDrawTheScreen(t *testing.T) {
 	for line := range strings.SplitSeq(snap.Text(), "\n") {
 		want = append(want, strings.TrimRight(line, " "))
 	}
+	// The text leaves out the blank rows at the end, and the image draws every row.
+	for len(want) < snap.Rows {
+		want = append(want, "")
+	}
 	got := make([]string, len(rows))
 	for i, r := range rows {
 		got[i] = strings.TrimRight(r, " ")

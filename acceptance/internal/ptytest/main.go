@@ -96,7 +96,7 @@ func defaultCreateRaw(name string) (io.WriteCloser, error) {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ptytest", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	size := fs.String("size", "120x40", "terminal size as COLSxROWS")
+	size := fs.String("size", "", "terminal size as COLSxROWS (default: ptyterm's, 120x40)")
 	termType := fs.String("term", "xterm-256color", "TERM for the program")
 	background := fs.String("background", "dark", "background the screen reports to OSC 10 and 11 queries: dark (white on black) or light (black on white)")
 	timeout := fs.Duration("timeout", 60*time.Second, "bound on the whole run")
@@ -115,9 +115,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	cols, rows, err := parseSize(*size)
-	if err != nil {
-		return fail(stderr, err)
+	// Without --size the size is ptyterm's default, so there is one default to change.
+	var cols, rows int
+	if *size != "" {
+		var err error
+		cols, rows, err = parseSize(*size)
+		if err != nil {
+			return fail(stderr, err)
+		}
 	}
 	// A zero or negative bound would end the run or the settle at once, and fail or
 	// pass on that rather than on the screen.

@@ -229,12 +229,9 @@ func formatSeconds(d time.Duration) string {
 // and the replay is never compared, so it does not need writeScreen's
 // replacement-friendly runs.
 func writeReplayScreen(b *strings.Builder, p *palette, snap *termemu.Snapshot) int {
-	// The cursor's row is kept even when it is blank, so the outline has a row to sit on.
+	// Every row is drawn, blank ones too, so a frame is the terminal's size.
 	end := len(snap.Cells)
-	for end > 0 && keepWidth(snap.Cells[end-1]) == 0 && (!snap.CursorVisible || end-1 != snap.Cursor.Row) {
-		end--
-	}
-	for i, row := range snap.Cells[:end] {
+	for i, row := range snap.Cells {
 		cursorCol := -1
 		if snap.CursorVisible && i == snap.Cursor.Row {
 			cursorCol = snap.Cursor.Col

@@ -19,7 +19,7 @@ import (
 // in one style is one contiguous piece of the file. A value that crosses a style
 // change is split, and the harness does not replace it.
 //
-// A snapshot image is as wide as its screen, and a cell is svgCellW wide and svgRowH
+// A snapshot image is the size of its screen, blank rows included, and a cell is svgCellW wide and svgRowH
 // high in the font the viewer has. A replay is as wide as its widest screen, at the
 // same cell size (replay.go).
 //
@@ -41,12 +41,10 @@ const (
 
 // writeScreen draws the rows of a screen from top and returns the y below them.
 // The cursor is not drawn: a styled cell would split the text it sits in, and the
-// SVG goldens do not show it. Trailing blank rows are not drawn.
+// SVG goldens do not show it. Every row is drawn, blank ones too, so the image is the
+// terminal's size.
 func writeScreen(b *strings.Builder, p *palette, top, cols int, rows [][]termemu.Cell) int {
 	end := len(rows)
-	for end > 0 && keepWidth(rows[end-1]) == 0 {
-		end--
-	}
 	if end == 0 {
 		return top
 	}
