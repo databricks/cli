@@ -190,7 +190,7 @@ func (e *TokenError) IsRetryable() bool {
 	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
 		return false
 	}
-	return e.Err != nil || e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= http.StatusInternalServerError
+	return e.Err != nil || unavailableStatus(e.StatusCode)
 }
 
 // rejectedCredentialsMessage is the text for service principal credentials that
