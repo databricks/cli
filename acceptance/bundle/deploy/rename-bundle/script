@@ -9,18 +9,22 @@ job_count() {
     $CLI jobs list -o json | jq --arg name "rename-bundle-job-$UNIQUE_NAME" '[.[] | select(.settings.name == $name)] | length'
 }
 
+# Destroys the deployment at one bundle name from its remote state; best effort, so a failed step
+# earlier in the script still cleans up the other names.
+destroy_at() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    [ "$1" = a ] || update_file.py databricks.yml rename-a- "rename-$1-"
+    rm -rf .databricks
+    trace $CLI bundle destroy --auto-approve || true
+}
+
 cleanup() {
     title "Cleanup: destroy each deployment from its own remote state"
-    rm -rf .databricks
-    trace $CLI bundle destroy --auto-approve
-    update_file.py databricks.yml rename-c- rename-b-
-    rm -rf .databricks
-    trace $CLI bundle destroy --auto-approve
+    destroy_at c
+    destroy_at b
     # The deployment at the first name shares its resource IDs with the second one, which was
     # destroyed above; only its files and state are left.
-    update_file.py databricks.yml rename-b- rename-a-
-    rm -rf .databricks
-    trace $CLI bundle destroy --auto-approve
+    destroy_at a
     print_requests.py //jobs //unity-catalog &> LOG.cleanup_requests
 }
 trap cleanup EXIT
