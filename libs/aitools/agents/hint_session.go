@@ -180,7 +180,7 @@ func skillsHint(ctx context.Context, named []string, many bool, before sessionRe
 	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
 	if before.Count == 0 && !before.CatalogShown {
-		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+		if intro := introLines(ctx, lead, scan, before.History, !before.CatalogShown); intro != "" {
 			text += "\n" + intro
 		}
 	}
@@ -188,16 +188,18 @@ func skillsHint(ctx context.Context, named []string, many bool, before sessionRe
 }
 
 // introLines returns what a session's first hint, or its first help page, adds to
-// its MUST line: the Likely block, and the catalog so the agent can pick a skill
-// without a `skills list` call. Both print once per session (see CatalogShown). It
-// is "" when there is nothing to show.
-func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string) string {
+// its MUST line: the Likely block, and with withCatalog the catalog, so the agent
+// can pick a skill without a `skills list` call. It is "" when there is nothing
+// to show. The catalog prints once per session (see CatalogShown).
+func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string, withCatalog bool) string {
 	var lines []string
 	if block := likelyBlock(ctx, lead, scan.Skills, history); block != "" {
 		lines = append(lines, block)
 	}
-	if catalog := skills.CompactCatalog(ctx); catalog != "" {
-		lines = append(lines, catalog)
+	if withCatalog {
+		if catalog := skills.CompactCatalog(ctx); catalog != "" {
+			lines = append(lines, catalog)
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -237,7 +239,7 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	footer = mustLine(ctx, lead)
 	stderr = footer
 	if !before.CatalogShown {
-		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+		if intro := introLines(ctx, lead, scan, before.History, true); intro != "" {
 			stderr += "\n" + intro
 		}
 	}
@@ -315,8 +317,7 @@ func projectScan(ctx context.Context) skills.ProjectScan {
 	return skills.LocalProjectScan(ctx, dir)
 }
 
-// loadSession returns the record of key, or an empty record when there is none
-// or key is "".
+// loadSession returns the record of key, or an empty record when there is none.
 func loadSession(ctx context.Context, key string) sessionRecord {
 	record, _ := cache.Get[sessionRecord](ctx, sessionHintThrottle.markers(ctx), key)
 	// The cap and the failure streak count within one window of sessionHintThrottle.ttl
