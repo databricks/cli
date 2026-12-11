@@ -1,6 +1,7 @@
 package zerobus
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -27,6 +28,22 @@ func TestIngestExitCode(t *testing.T) {
 	} {
 		err := fmt.Errorf("zerobus: IngestRecords: %w", status.Error(code, "x"))
 		assert.Equal(t, want, ingestExitCode(err), code.String())
+	}
+}
+
+func TestTokenErrorClassification(t *testing.T) {
+	for oauthCode, want := range map[string]int{
+		"invalid_client":                12,
+		"invalid_grant":                 12,
+		"access_denied":                 13,
+		"invalid_authorization_details": 13,
+		// An unknown OAuth error on a 400 is not a credentials problem.
+		"server_error": 1,
+		"":             1,
+	} {
+		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: 400}
+		_ = json.Unmarshal([]byte(`{"error":"`+oauthCode+`"}`), &e.oauth)
+		assert.Equal(t, want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), oauthCode)
 	}
 }
 

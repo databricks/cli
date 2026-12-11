@@ -37,10 +37,14 @@ Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing or invalid
+  10  configuration error: the endpoint is missing or invalid; the profile is an
+      account profile or has no host; --target or --environment is set; the
+      command runs in a bundle directory without --profile; or the profile can't
+      be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
-  13  Zerobus reports that the service principal may not write to the table
+  12  the service principal's client ID or secret was rejected
+  13  the service principal may not write to the table, or the table doesn't exist
   14  the table doesn't exist (reported by Zerobus after the token was issued)
   15  invalid input, or the server rejected a record; nothing from the failed batch was written
   16  partially written: earlier batches were written, the failed batch was not written or
@@ -83,6 +87,29 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
 Exit code: 11
+
+=== a profile with only a client ID is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile CLIENT_ID_ONLY
+Error: databricks ingest supports only OAuth M2M (service principal) profiles for now, and profile CLIENT_ID_ONLY uses an unknown auth type. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
+
+=== a service principal profile without a host is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile NO_HOST --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+
+Exit code: 10
 
 === an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
@@ -147,12 +174,84 @@ Error: the --file value is empty. Pass a file path, - for stdin, or omit --file 
 
 Exit code: 15
 
+=== DATABRICKS_CONFIG_PROFILE selects the profile
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== the default profile in [__settings__] is used
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== --profile beats DATABRICKS_CONFIG_PROFILE
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile NO_HOST --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+
+Exit code: 10
+
+=== a profile that uses a user login is refused, not a login error
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile U2M --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: databricks ingest supports only OAuth M2M (service principal) profiles for now, and profile U2M uses databricks-cli. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
+
 === credentials from the environment are refused
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
 Error: databricks ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID environment variable, DATABRICKS_CLIENT_SECRET environment variable. Unset the variables, and pass the profile with --profile
 
 Exit code: 11
+
+=== --profile M2M beats credentials from the environment
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== an account-level profile needs a workspace profile
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile ACCOUNT --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
+
+Exit code: 10
+
+=== a bundle directory without --profile is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: databricks ingest doesn't use a bundle's workspace. Pass the profile with --profile, or run it outside the bundle directory
+
+Exit code: 10
+
+=== a bundle directory with --profile rejects the secret without loading the bundle
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== a bundle target is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --target dev --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: --target is not supported: databricks ingest doesn't use bundle targets. Remove the flag
+
+Exit code: 10
 
 === a table that is not catalog.schema.table is refused before the input is read
 

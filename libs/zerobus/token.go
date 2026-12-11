@@ -89,7 +89,9 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Err: err}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		tokenErr := &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		_ = json.Unmarshal(body, &tokenErr.oauth)
+		return "", tokenErr
 	}
 	var r struct {
 		AccessToken string `json:"access_token"`
@@ -142,6 +144,15 @@ func authorizationDetails(table string) (string, error) {
 	return string(b), err
 }
 
+// OAuth error codes from the token endpoint.
+// See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2 and RFC 9396.
+const (
+	oauthInvalidClient               = "invalid_client"
+	oauthInvalidGrant                = "invalid_grant"
+	oauthAccessDenied                = "access_denied"
+	oauthInvalidAuthorizationDetails = "invalid_authorization_details"
+)
+
 // TokenError is a failed Zerobus token request. The server answered with an HTTP
 // status, or no complete response was read.
 type TokenError struct {
@@ -158,6 +169,10 @@ type TokenError struct {
 	// decodeErr is the error of a 200 response whose body has no usable access_token.
 	// It is kept out of the message, since it could echo the body.
 	decodeErr error
+	oauth     struct {
+		Code        string `json:"error"`
+		Description string `json:"error_description"`
+	}
 }
 
 func (e *TokenError) Unwrap() error { return cmp.Or(e.Err, e.decodeErr) }
@@ -179,6 +194,18 @@ func (e *TokenError) IsRetryable() bool {
 }
 
 func (e *TokenError) Error() string {
+	// The token endpoint does not always send an error description; an empty
+	// pair of parentheses would say nothing.
+	desc := ""
+	if e.oauth.Description != "" {
+		desc = fmt.Sprintf(" (%s)", e.oauth.Description)
+	}
+	switch e.exitCode() {
+	case ExitCredentialsRejected:
+		return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", e.Source, desc, e.Source)
+	case ExitNotAuthorized:
+		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist: check the table name, and %s%s", e.Source, e.Table, tableGrantsHint, desc)
+	}
 	if e.Err != nil {
 		return fmt.Sprintf("minting Zerobus token: %v. Check the host in %s and run again", e.Err, e.Source)
 	}
@@ -188,13 +215,27 @@ func (e *TokenError) Error() string {
 	if e.StatusCode == http.StatusOK {
 		return "minting Zerobus token: response has no access_token. Check the host and the credentials in " + e.Source + " and run again"
 	}
-	return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. Check the host and the credentials in %s, or the service principal may not write to %s: %s", e.StatusCode, e.Body, e.Source, e.Table, tableGrantsHint)
+	return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. Check the host and the credentials in %s and run again", e.StatusCode, e.Body, e.Source)
 }
 
 // exitCode returns the exit code of the ingest command for this failed request.
 func (e *TokenError) exitCode() int {
 	if e.IsRetryable() {
 		return ExitUnavailable
+	}
+	// The token endpoint sends 401 only for a rejected client, so every 401 is
+	// exit 12 whatever the OAuth error code.
+	if e.StatusCode == http.StatusUnauthorized {
+		return ExitCredentialsRejected
+	}
+	switch e.oauth.Code {
+	case oauthInvalidClient, oauthInvalidGrant:
+		return ExitCredentialsRejected
+	case oauthInvalidAuthorizationDetails, oauthAccessDenied:
+		return ExitNotAuthorized
+	}
+	if e.StatusCode == http.StatusForbidden {
+		return ExitNotAuthorized
 	}
 	return 1
 }
