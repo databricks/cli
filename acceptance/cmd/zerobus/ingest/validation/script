@@ -158,3 +158,10 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 title "an invalid token storage mode is refused"
 DATABRICKS_AUTH_STORAGE=invalid musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a corrupt token cache file is refused"
+mkdir -p ./home/.databricks
+printf 'not json' > ./home/.databricks/token-cache.json
+DATABRICKS_AUTH_STORAGE=plaintext musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+rm ./home/.databricks/token-cache.json
