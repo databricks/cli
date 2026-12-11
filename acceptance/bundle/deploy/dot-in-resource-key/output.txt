@@ -1,0 +1,50 @@
+
+>>> [CLI] bundle deploy
+Bundle "dot-in-resource-key" path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a job whose key contains a dot, and change the existing job and the uploaded file
+
+>>> [CLI] bundle validate
+Name: dot-in-resource-key
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
+
+Validation OK!
+
+>>> musterr [CLI] bundle plan
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: runtime error: invalid memory address or nil pointer dereference
+
+Stack Trace:
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files...
+Files: 2 uploaded, 0 deleted
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: runtime error: invalid memory address or nil pointer dereference
+
+Stack Trace:
+
+=== The uploaded file is new, the existing job is unchanged
+
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
+print("v2")
+
+>>> [CLI] jobs get [MY_JOB_ID]
+"job v1"
