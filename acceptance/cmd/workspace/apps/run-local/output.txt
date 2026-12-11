@@ -12,6 +12,10 @@ Running command: python -c print('Hello, world')
 >>> grep -x Hello, world ../LOG.entry-point
 Hello, world
 
+=== Entry point given as an absolute path
+
+>>> musterr grep -q Hello, world ../LOG.abs-entry-point
+
 === Proxy forwards to the app and injects the identity headers
 
 >>> retry --until X-Forwarded-Email curl -sS http://127.0.0.1:[PROXY_PORT]

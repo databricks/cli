@@ -14,6 +14,16 @@ trace $CLI apps run-local --entry-point test.yml --port "$ENTRY_POINT_PORT" &> .
 trace grep -x "Running command: python -c print('Hello, world')" ../LOG.entry-point
 trace grep -x "Hello, world" ../LOG.entry-point
 
+title "Entry point given as an absolute path"
+# Badness: an absolute --entry-point is joined onto the current directory, so its command never
+# runs. On Linux and macOS the joined path is missing and silently skipped, and the command falls
+# back to the first *.py file there ("no python file found" when there is none, as here); on
+# Windows the drive letter makes the joined path invalid ("<path> reading error"). The message
+# differs per OS, so it goes to a log. Expected: the absolute path is read as is and its command
+# runs ("Hello, world"). Run from the test root: from app/ the fallback would start app.py.
+(cd .. && trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point)
+trace musterr grep -q "Hello, world" ../LOG.abs-entry-point
+
 cleanup() {
     local status=$?
     # Reap by port rather than by $PID: backgrounding a function puts a subshell between the
