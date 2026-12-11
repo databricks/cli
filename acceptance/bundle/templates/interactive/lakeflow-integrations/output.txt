@@ -1,19 +1,18 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] bundle init lakeflow-integrations --output-dir output
---- snapshot: project-name (80x24) ---
+>>> ptytest --svg -- [CLI] bundle init lakeflow-integrations --output-dir output
+--- snapshot: project-name (120x40) ---
 Welcome to the Lakeflow integrations template!
 
 
 Unique name for this project [my_project]:
 --- end snapshot ---
---- snapshot: created (80x24) ---
+--- snapshot: created (120x40) ---
 Welcome to the Lakeflow integrations template!
 
 
 Unique name for this project [my_project]: my_lakeflow_integrations
 
-✨ Your new project has been created in the 'my_lakeflow_integrations' directory
-!
+✨ Your new project has been created in the 'my_lakeflow_integrations' directory!
 
 Please refer to the README.md file for "getting started" instructions.
 --- end snapshot ---

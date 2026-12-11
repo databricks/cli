@@ -1,4 +1,4 @@
-trace ptytest --svg --size 80x50 -- $CLI bundle init default-scala --output-dir output <<'TAPE'
+trace ptytest --svg -- $CLI bundle init default-scala --output-dir output <<'TAPE'
 wait "project_name [my_scala_project]:"
 snapshot project-name
 key Enter
