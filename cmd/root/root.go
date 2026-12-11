@@ -120,9 +120,13 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		}
 		deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
 		// A hint withheld for auto-install prints once the command has ended.
-		// Commands run without execute have no slot, and then it is dropped.
+		// Commands run without execute have no slot, and then it is dropped. The
+		// skills hint is not withheld, and with no slot nothing ends the command, so
+		// it prints now.
 		if hasSlot {
 			*slot = deferred
+		} else if deferred != nil && skills.HintsEnabled(ctx) {
+			deferred(false)
 		}
 		return nil
 	}
