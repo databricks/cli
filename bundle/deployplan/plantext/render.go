@@ -242,12 +242,10 @@ func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
 }
 
+// verbStyle colors only the actions that delete something in the workspace,
+// so that they stand out among the updates and creates.
 func verbStyle(action deployplan.ActionType) style {
 	switch action {
-	case deployplan.Create:
-		return styleGreen
-	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize:
-		return styleYellow
 	case deployplan.Delete:
 		return styleRed
 	case deployplan.Recreate:
