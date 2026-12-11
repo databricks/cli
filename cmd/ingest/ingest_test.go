@@ -379,6 +379,7 @@ func runIngest(t *testing.T, extra ...string) (string, string, error) {
 func TestRunIngestCachesToken(t *testing.T) {
 	_, mints := setIngestProfile(t)
 	reject := false
+	// The fake ingestUnary asserts on the running subtest, not on the parent test.
 	var subtest *testing.T
 	var got string
 	original := ingestUnary
