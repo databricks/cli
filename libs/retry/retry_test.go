@@ -232,3 +232,8 @@ func TestIsTransientReadCoversACutOffBody(t *testing.T) {
 		})
 	}
 }
+
+func TestIsTransientReadOfNoError(t *testing.T) {
+	// Callers classify the result of every attempt, successful ones included.
+	assert.False(t, IsTransientRead(t.Context(), nil))
+}

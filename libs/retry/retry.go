@@ -133,6 +133,9 @@ func IsTransientRead(ctx context.Context, err error) bool {
 // it matches what libs/hostmetadata treats as a closed connection. The http2 errors are matched by
 // message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
 func isCutBody(err error) bool {
+	if err == nil {
+		return false
+	}
 	// A failure before the body, such as a reset while sending the request, comes in a *url.Error
 	// and the SDK already retried it.
 	if _, ok := errors.AsType[*url.Error](err); ok {
