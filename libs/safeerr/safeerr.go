@@ -39,7 +39,7 @@ func Errorf(format string, args ...any) error {
 
 	return &safeErr{
 		err:     fmt.Errorf(format, unpackArgs(args)...),
-		safeErr: SafeSprintf(format, args...),
+		safeErr: safeSprintf(format, args...),
 	}
 }
 
@@ -60,7 +60,7 @@ func Sprintf(format string, args ...any) Message {
 
 	return Message{
 		msg:  fmt.Sprintf(format, unpackArgs(args)...),
-		safe: SafeSprintf(format, args...),
+		safe: safeSprintf(format, args...),
 	}
 }
 
@@ -163,12 +163,12 @@ func unpackArgs(args []any) []any {
 	return out
 }
 
-// SafeSprintf renders format with only its safe arguments substituted. Every
+// safeSprintf renders format with only its safe arguments substituted. Every
 // other verb is escaped so it appears literally in the result — "%s: getting
 // config" stays "%s: getting config" — which is what makes the result reportable
 // without scrubbing: the format string is a source literal, and nothing else
 // reaches the output.
-func SafeSprintf(format string, args ...any) string {
+func safeSprintf(format string, args ...any) string {
 	safeFormat, safeArgs, ok := escapeUnsafeVerbs(format, args)
 	if !ok {
 		// The format uses a construct the scanner does not model, so which

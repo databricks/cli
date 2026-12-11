@@ -277,11 +277,11 @@ func TestErrorf(t *testing.T) {
 		})
 	}
 
-	// The same table drives SafeSprintf, which is what Errorf stores and is worth
+	// The same table drives safeSprintf, which is what Errorf stores and is worth
 	// exercising on its own rather than only through an error.
 	for _, tt := range tests {
-		t.Run("SafeSprintf/"+tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.wantSafeMessage, SafeSprintf(tt.format, tt.args...))
+		t.Run("safeSprintf/"+tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.wantSafeMessage, safeSprintf(tt.format, tt.args...))
 		})
 	}
 
