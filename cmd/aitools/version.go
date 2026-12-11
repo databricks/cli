@@ -35,14 +35,18 @@ func NewVersionCmd() *cobra.Command {
 			}
 
 			// Try loading project state (may fail if not in a project, that's ok).
-			// In the home directory the project state is the global one, which
-			// is already shown.
+			// In the home directory, both scopes share one directory; attribute
+			// the state file by its recorded scope.
 			var projectState *installer.InstallState
 			projectDir, projErr := installer.ProjectSkillsDir(ctx)
-			if projErr == nil && !mcp.SamePath(projectDir, globalDir) {
-				projectState, err = installer.LoadState(projectDir)
-				if err != nil {
-					return fmt.Errorf("failed to load project install state: %w", err)
+			if projErr == nil {
+				if mcp.SamePath(globalDir, projectDir) {
+					globalState, projectState = splitSharedState(globalState)
+				} else {
+					projectState, err = installer.LoadState(projectDir)
+					if err != nil {
+						return fmt.Errorf("failed to load project install state: %w", err)
+					}
 				}
 			}
 

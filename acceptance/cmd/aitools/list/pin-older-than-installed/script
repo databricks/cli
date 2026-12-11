@@ -22,6 +22,7 @@ title "Each scope keeps its own release, and version agrees with update"
 sethome home/two-scopes
 mkdir -p "${USERPROFILE:-$HOME}/.claude" "${USERPROFILE:-$HOME}/project"
 use_compat_manifest
+testdir=$(pwd)
 cd "${USERPROFILE:-$HOME}/project"
 DATABRICKS_SKILLS_REF=v0.9.0 $CLI aitools install --skills-only --scope=global --agents=claude-code &> LOG.install-global
 DATABRICKS_SKILLS_REF=v0.5.0 $CLI aitools install --skills-only --scope=project --agents=claude-code &> LOG.install-project
@@ -46,3 +47,17 @@ title "A scope with skills ignores a plugin record labeled with another scope's 
 # every scope with the newest release of both.
 add_plugin_record .databricks/aitools/skills 0.9.0
 trace $CLI aitools version
+
+title "In HOME, list --scope=project and version ignore the global state"
+# With no project install of its own, --scope=project resolves against the
+# compatibility pin (0.2.0) rather than the global state's 0.9.0.
+cd "$testdir"
+sethome home/home-dir
+mkdir -p "${USERPROFILE:-$HOME}/.cursor"
+use_compat_manifest
+cd "${USERPROFILE:-$HOME}"
+DATABRICKS_SKILLS_REF=v0.9.0 $CLI aitools install --skills-only --scope=global --agents=cursor &> LOG.install-home
+trace $CLI aitools list --output json | list_fields
+trace $CLI aitools list --scope=project --output json | list_fields
+trace $CLI aitools version
+cd "$testdir"
