@@ -71,31 +71,46 @@ func TestDeriveEndpoint(t *testing.T) {
 	}
 }
 
-func TestDeriveEndpointRefusesNonPublic(t *testing.T) {
+func TestCheckPublicHost(t *testing.T) {
+	cases := []struct {
+		name, host, wantErr string
+	}{
+		{
+			name: "aws production host",
+			host: "https://dbc-1234.cloud.databricks.com",
+		},
+		{
+			name:    "govcloud host",
+			host:    "https://dbc-1234.cloud.databricks.us",
+			wantErr: "is not in a public Databricks cloud",
+		},
+		{
+			name:    "china cloud host",
+			host:    "https://adb-123.4.databricks.azure.cn",
+			wantErr: "is not in a public Databricks cloud",
+		},
+		{
+			name:    "development host",
+			host:    "https://dbc-1234.dev.databricks.com",
+			wantErr: "is a development workspace",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkPublicHost(c.host)
+			if c.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, c.wantErr)
+		})
+	}
+}
+
+func TestDeriveEndpointRefusesInvalid(t *testing.T) {
 	cases := []struct {
 		name, host, cloud, region, id string
 	}{
-		{
-			name:   "govcloud host",
-			host:   "https://dbc-1234.cloud.databricks.us",
-			cloud:  "aws",
-			region: "us-gov-west-1",
-			id:     "123",
-		},
-		{
-			name:   "china cloud host",
-			host:   "https://adb-123.4.databricks.azure.cn",
-			cloud:  "azure",
-			region: "chinaeast2",
-			id:     "123",
-		},
-		{
-			name:   "development host",
-			host:   "https://dbc-1234.dev.databricks.com",
-			cloud:  "aws",
-			region: "us-west-2",
-			id:     "123",
-		},
 		{
 			name:   "unknown cloud",
 			host:   "https://dbc-1234.cloud.databricks.com",
@@ -175,7 +190,7 @@ func TestCredentialsRejected(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, credentialsRejected(tc.err))
+			assert.Equal(t, tc.want, credentialsRejected(tc.err) != nil)
 		})
 	}
 }
@@ -195,8 +210,27 @@ func TestBuiltEndpointHintNamesTheRegionSource(t *testing.T) {
 	assert.Contains(t, h, "Check that us-west-9 is the workspace's region")
 	assert.Contains(t, h, "--endpoint")
 
-	b.RegionSource = RegionFromMetastore
+	b.RegionSource = regionFromMetastore
 	assert.NotContains(t, BuiltEndpointHint(b), "Check that")
+}
+
+func TestRejectedCredentialsTextIsShared(t *testing.T) {
+	retrieveErr := &oauth2.RetrieveError{
+		Response:         &http.Response{StatusCode: http.StatusBadRequest},
+		ErrorCode:        oauthInvalidClient,
+		ErrorDescription: "Client authentication failed",
+	}
+	lookup := rejectedCredentials(&config.Config{Profile: "P"}, retrieveErr)
+	exit, ok := errors.AsType[*ExitError](lookup)
+	require.True(t, ok)
+	assert.Equal(t, ExitCredentialsRejected, exit.Code)
+	assert.Contains(t, lookup.Error(), "(Client authentication failed)")
+
+	mint := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
+	mint.oauth.Code = oauthInvalidClient
+	mint.oauth.Description = "Client authentication failed"
+	assert.Equal(t, rejectedCredentialsMessage("profile P", "Client authentication failed"), mint.Error())
+	assert.Equal(t, rejectedCredentialsMessage("profile P", "Client authentication failed"), exit.Err.Error())
 }
 
 func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
@@ -205,8 +239,8 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 		_, err := ResolveEndpoint(t.Context(), w, nil, "us-gov-west-1", FlagRegion)
 		require.Error(t, err, host)
 		assert.Contains(t, err.Error(), "--region and zerobus_region don't help: pass the full endpoint with --endpoint", host)
-		var exit *ExitError
-		require.ErrorAs(t, err, &exit)
+		exit, ok := errors.AsType[*ExitError](err)
+		require.True(t, ok, host)
 		assert.Equal(t, ExitConfig, exit.Code)
 	}
 }

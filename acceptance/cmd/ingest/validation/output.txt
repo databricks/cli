@@ -31,25 +31,25 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
-The CLI takes the first of: --endpoint, --region, the profile key
-zerobus_endpoint, the profile key zerobus_region, and the workspace's
-metastore. With --region or zerobus_region it builds the endpoint: the
-workspace ID from the profile, the cloud from the workspace's public
-configuration, and the region from the flag, the profile, or the metastore.
-The metastore lookup needs the service principal to have workspace access;
-without it, give the region. Building works for public-cloud workspaces only:
-with private networking or in a non-public cloud such as GovCloud, pass
---endpoint.
+Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
+--region together are an error. Without an endpoint, the CLI builds it: the
+workspace ID from the profile or the API, the cloud from the workspace, and
+the region from --region, the profile key zerobus_region, or the workspace's
+metastore. The API lookups need the service principal to have workspace
+access; without it, set workspace_id in the profile and pass the region.
+Building works for public-cloud workspaces only: with private networking or
+in a non-public cloud such as GovCloud, pass --endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing, invalid, or can't be built;
-      the region is invalid; the workspace host is not in a public Databricks
-      cloud; the profile is an account profile or has no host; --target or
-      --environment is set; the command runs in a bundle directory without
-      --profile; or the profile can't be loaded
+  10  configuration error: the endpoint is invalid or can't be built;
+      --endpoint and --region are both set; the region is invalid; the
+      workspace host is not in a public Databricks cloud; the profile is an
+      account profile or has no host; --target or --environment is set; the
+      command runs in a bundle directory without --profile; or the profile
+      can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -124,35 +124,35 @@ Exit code: 10
 === a missing endpoint is refused on a non-public host; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (for example GovCloud). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === the endpoint can't be built for a host outside the public clouds
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region us-west-2
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (for example GovCloud). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === --region beats the profile key zerobus_endpoint
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --region us-west-2
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (for example GovCloud). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === a malformed region from the profile
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_REGION
-Error: the region "US West 2" (from profile key zerobus_region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint
+Error: the region "US West 2" (from profile key zerobus_region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === a malformed region from the flag
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region US West 2
-Error: the region "US West 2" (from --region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint
+Error: the region "US West 2" (from --region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
