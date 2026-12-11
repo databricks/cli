@@ -77,7 +77,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
     {
       "field": "description",
       "ref": "${resources.experiments.e.tags[0].value}",
-      "target": "resources.experiments.e"
+      "target": "resources.experiments.e",
+      "configured": "tag is [NEW_JOB_ID]"
     }
   ]
 }

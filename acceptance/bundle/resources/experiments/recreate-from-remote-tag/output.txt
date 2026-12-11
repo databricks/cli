@@ -8,35 +8,46 @@ Created experiments.e
 Created jobs.j
 Created jobs.other
 Created models.m
+Created models.renamed
 Created models.via_job
+Created models.via_task
 Files: 1 uploaded, 0 deleted
-Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Name them after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial'. Model m is named after the tag, via_job after the job's name, which is named after the tag
+=== Name them after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial'
 
 >>> [CLI] bundle plan
 Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
 Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
 update jobs.j
 recreate models.m
+recreate models.renamed
 recreate models.via_job
+recreate models.via_task
 
-Plan: 2 to add, 1 to change, 2 to delete, 2 unchanged
+Plan: 4 to add, 1 to change, 4 to delete, 2 unchanged
+
+>>> jq -c .plan | with_entries(select(.value.remote_value_refs)) | map_values(.remote_value_refs | map({field, ref, configured})) plan.json
+{"resources.jobs.j":[{"field":"name","ref":"${resources.experiments.e.tags[0].value}","configured":"job-changed"},{"field":"tasks[0].task_key","ref":"${resources.experiments.e.tags[0].value}","configured":"task-changed"}],"resources.models.m":[{"field":"description","ref":"${resources.experiments.e.tags[0].value}","configured":"changed"},{"field":"name","ref":"${resources.experiments.e.tags[0].value}","configured":"model-changed"}],"resources.models.renamed":[{"field":"name","ref":"${resources.experiments.e.tags[0].value}","configured":"renamed-again-changed"}],"resources.models.via_job":[{"field":"name","ref":"${resources.jobs.j.name}","configured":"model-via-job-changed"}],"resources.models.via_task":[{"field":"name","ref":"${resources.jobs.j.task[0].task_key}","configured":"model-via-task-changed"}]}
 
 === Selecting another resource: no warning about the models
 
 >>> [CLI] bundle plan --select jobs.other
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 4 not selected
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 6 not selected
 
-=== Both models are recreated: the deploy asks for approval
+=== m, via_job and via_task are recreated because of the remote tag: the deploy asks for approval. renamed is recreated by its configuration change, which needs no approval
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
 Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
 Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
 
 This action will result in the recreation of the following resources, because a
@@ -45,6 +56,7 @@ configured one (changes to that field in the configuration are not applied).
 Recreating deletes what the resource holds, such as a model's versions:
   recreate resources.models.m
   recreate resources.models.via_job
+  recreate resources.models.via_task
 Error: the deployment requires destructive actions, but the current console does not support prompting.
 Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
 To proceed, use --auto-approve after reviewing the plan above.
@@ -57,6 +69,8 @@ Warning: resources.models.m will be deleted and recreated: its name references $
 
 Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
 
 This action will result in the recreation of the following resources, because a
 reference resolves to the value its target holds remotely rather than the
@@ -64,13 +78,16 @@ configured one (changes to that field in the configuration are not applied).
 Recreating deletes what the resource holds, such as a model's versions:
   recreate resources.models.m
   recreate resources.models.via_job
+  recreate resources.models.via_task
 Recreated models.m
+Recreated models.renamed
 Recreated models.via_job
+Recreated models.via_task
 Updated jobs.j
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 1 changed, 2 deleted, 2 unchanged
+Resources: 4 created, 1 changed, 4 deleted, 2 unchanged
 
 === Plan again: nothing changes, and there is no warning
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 7 unchanged

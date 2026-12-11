@@ -12,11 +12,20 @@ resources:
   jobs:
     j:
       name: job-changed
+      tasks:
+        - task_key: task-changed
+          notebook_task:
+            notebook_path: /Workspace/nb
     other:
       name: other
 
   models:
     m:
       name: model-changed
+      description: changed
     via_job:
       name: model-via-job-changed
+    via_task:
+      name: model-via-task-changed
+    renamed:
+      name: renamed-changed

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -171,6 +172,9 @@ type RemoteValueRef struct {
 	Field  string `json:"field"`
 	Ref    string `json:"ref"`
 	Target string `json:"target"`
+	// Configured is the value the field would have from the target's configured value, when known. A recreate
+	// it would cause as well comes from the configuration, not from the remote value.
+	Configured any `json:"configured,omitempty"`
 }
 
 // RemoteValueRecreate is a resource the plan deletes and recreates because of a RemoteValueRef.
@@ -188,7 +192,7 @@ func (p *Plan) RemoteValueRecreates() []RemoteValueRecreate {
 			continue
 		}
 		for _, ref := range entry.RemoteValueRefs {
-			if recreatesField(entry.Changes, ref.Field) {
+			if recreatesField(entry.Changes, ref) {
 				result = append(result, RemoteValueRecreate{ResourceKey: resourceKey, RemoteValueRef: ref})
 			}
 		}
@@ -199,14 +203,19 @@ func (p *Plan) RemoteValueRecreates() []RemoteValueRecreate {
 	return result
 }
 
-// recreatesField reports whether a change at field, or at a path containing it or contained in it,
-// recreates the resource.
-func recreatesField(c Changes, field string) bool {
+// recreatesField reports whether a change at the ref's field, or at a path containing it or contained in it,
+// recreates the resource, unless the field's configured value would recreate it too.
+func recreatesField(c Changes, ref RemoteValueRef) bool {
+	field := ref.Field
 	for path, ch := range c {
 		if ch.Action != Recreate {
 			continue
 		}
-		if path == field || isSubPath(field, path) || isSubPath(path, field) {
+		if path == field {
+			// The configured value leaving the field as deployed is what makes the remote value the cause.
+			return ref.Configured == nil || structdiff.IsEqual(ch.Old, ref.Configured)
+		}
+		if isSubPath(field, path) || isSubPath(path, field) {
 			return true
 		}
 	}
