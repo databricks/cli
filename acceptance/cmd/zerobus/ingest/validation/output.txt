@@ -426,3 +426,10 @@ Exit code: 1
 Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext or secure)
 
 Exit code: 10
+
+=== a corrupt token cache file is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: cannot use the CLI token cache ~/.databricks/token-cache.json: open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u'). Fix the file or remove it, then run the command again
+
+Exit code: 10
