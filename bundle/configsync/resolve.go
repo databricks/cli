@@ -665,21 +665,59 @@ func TranslateWorkspacePaths(b *bundle.Bundle, fieldChanges []FieldChange) {
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 		if fc.Change.Operation == OperationAdd || fc.Change.Operation == OperationReplace {
-			fc.Change.Value = translateWorkspacePaths(fc.Change.Value, b.RemoteFilePath(), b.SyncRootPath, b.SyncRoot, filepath.Dir(fc.FilePath))
+			path, err := structpath.ParsePattern(fc.originalPath)
+			if err != nil {
+				panic(err) // originalPath was produced by resolveSelectors.
+			}
+			fc.Change.Value = translateWorkspacePaths(fc.Change.Value, path, b.RemoteFilePath(), b.SyncRootPath, b.SyncRoot, filepath.Dir(fc.FilePath))
 		}
+	}
+}
+
+// isPipDependencyPath identifies the dependency entries translated during deploy.
+func isPipDependencyPath(path *structpath.PatternNode) bool {
+	if _, ok := path.Index(); !ok && !path.BracketStar() {
+		return false
+	}
+	nodes := path.AsSlice()
+	if len(nodes) < 6 {
+		return false
+	}
+	keys := make([]string, len(nodes))
+	for i, node := range nodes {
+		keys[i], _ = node.StringKey()
+	}
+	if keys[0] != "resources" {
+		return false
+	}
+	switch keys[1] {
+	case "pipelines":
+		return slices.Equal(keys[3:], []string{"environment", "dependencies", ""}) ||
+			slices.Equal(keys[3:], []string{"testing", "environment", "dependencies", ""})
+	case "jobs":
+		if len(nodes) != 8 {
+			return false
+		}
+		_, index := nodes[4].Index()
+		return (index || nodes[4].BracketStar()) &&
+			slices.Equal(keys[3:], []string{"environments", "", "spec", "dependencies", ""})
+	default:
+		return false
 	}
 }
 
 // translateWorkspacePaths recursively converts paths beneath the deployed root
 // or local sync root to paths relative to targetDir.
-func translateWorkspacePaths(value any, remoteRoot, syncRootPath string, syncRoot fs.FS, targetDir string) any {
+func translateWorkspacePaths(value any, path *structpath.PatternNode, remoteRoot, syncRootPath string, syncRoot fs.FS, targetDir string) any {
 	switch v := value.(type) {
 	case string:
 		flag := ""
-		for _, candidate := range libraries.PipFlagsWithLocalPaths {
-			if path, ok := strings.CutPrefix(v, candidate+" "); ok {
-				flag, v = candidate+" ", path
-				break
+		if isPipDependencyPath(path) {
+			for _, candidate := range libraries.PipFlagsWithLocalPaths {
+				if path, ok := strings.CutPrefix(v, candidate+" "); ok {
+					flag, v = candidate+" ", path
+					break
+				}
 			}
 		}
 		extras := ""
@@ -693,7 +731,7 @@ func translateWorkspacePaths(value any, remoteRoot, syncRootPath string, syncRoo
 				continue
 			}
 			after, matches := strings.CutPrefix(v, root+"/")
-			if v != root && !matches {
+			if !matches && (v != root || flag == "") {
 				continue
 			}
 			if v == root {
@@ -708,7 +746,7 @@ func translateWorkspacePaths(value any, remoteRoot, syncRootPath string, syncRoo
 				return flag + "./" + after + extras
 			}
 			relPathSlash := filepath.ToSlash(relPath)
-			if relPathSlash != "." && !strings.HasPrefix(relPathSlash, "..") {
+			if (flag == "" || relPathSlash != ".") && !strings.HasPrefix(relPathSlash, "..") {
 				relPathSlash = "./" + relPathSlash
 			}
 			return flag + relPathSlash + extras
@@ -716,12 +754,12 @@ func translateWorkspacePaths(value any, remoteRoot, syncRootPath string, syncRoo
 		return flag + v + extras
 	case map[string]any:
 		for key, val := range v {
-			v[key] = translateWorkspacePaths(val, remoteRoot, syncRootPath, syncRoot, targetDir)
+			v[key] = translateWorkspacePaths(val, structpath.NewPatternStringKey(path, key), remoteRoot, syncRootPath, syncRoot, targetDir)
 		}
 		return v
 	case []any:
 		for i, val := range v {
-			v[i] = translateWorkspacePaths(val, remoteRoot, syncRootPath, syncRoot, targetDir)
+			v[i] = translateWorkspacePaths(val, structpath.NewPatternIndex(path, i), remoteRoot, syncRootPath, syncRoot, targetDir)
 		}
 		return v
 	default:

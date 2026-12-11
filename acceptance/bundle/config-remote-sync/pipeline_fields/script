@@ -17,6 +17,10 @@ edit_resource.py pipelines $pipeline_id <<EOF
 # Rename the pipeline remotely; config-remote-sync should strip the dev prefix
 r["name"] = r["name"].replace("test-pipeline-$UNIQUE_NAME", "renamed-pipeline-$UNIQUE_NAME")
 r["configuration"]["key2"] = "value2"
+r["configuration"]["editable_remote"] = r["environment"]["dependencies"][0]
+r["configuration"]["requirements_remote"] = "-r " + r["environment"]["dependencies"][0].split(" ", 1)[1] + "/requirements.txt"
+r["configuration"]["editable_local"] = "-e ${PWD}"
+r["configuration"]["local_root"] = "${PWD}"
 r["notifications"][0]["email_recipients"].append("admin@example.com")
 r["notifications"][0]["alerts"].append("on-update-failure")
 r["schema"] = "prod"

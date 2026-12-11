@@ -9,7 +9,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Detected changes in 1 resource(s):
 
 Resource: resources.pipelines.my_pipeline
+  configuration['editable_local']: add
+  configuration['editable_remote']: add
   configuration['key2']: add
+  configuration['local_root']: add
+  configuration['requirements_remote']: add
   environment.dependencies: replace
   name: replace
   notifications[0].alerts: replace
@@ -25,7 +29,7 @@ Resource: resources.pipelines.my_pipeline
 >>> diff.py resources/my_pipeline.pipeline.yml.backup resources/my_pipeline.pipeline.yml
 --- resources/my_pipeline.pipeline.yml.backup
 +++ resources/my_pipeline.pipeline.yml
-@@ -2,19 +2,26 @@
+@@ -2,19 +2,30 @@
    pipelines:
      my_pipeline:
 -      name: test-pipeline-[UNIQUE_NAME]
@@ -35,7 +39,11 @@ Resource: resources.pipelines.my_pipeline
 +      schema: prod
        configuration:
          key1: value1
++        editable_local: -e [TEST_TMP_DIR]
++        editable_remote: -e /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files
 +        key2: value2
++        local_root: [TEST_TMP_DIR]
++        requirements_remote: -r /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/requirements.txt
        notifications:
          - email_recipients:
              - success@example.com

@@ -46,6 +46,7 @@ func TestTranslateWorkspacePaths(t *testing.T) {
 	remoteRoot := "/Workspace/Users/test/.bundle/project/default/files"
 	tests := []struct {
 		name      string
+		path      string
 		value     string
 		targetDir string
 		want      string
@@ -104,13 +105,120 @@ func TestTranslateWorkspacePaths(t *testing.T) {
 			targetDir: localRoot,
 			want:      "-e ${workspace.file_path}",
 		},
+		{
+			name:      "remote requirements in task parameters",
+			path:      "resources.jobs.j.tasks[0].spark_python_task.parameters[0]",
+			value:     "-r " + remoteRoot + "/requirements.txt",
+			targetDir: localRoot,
+			want:      "-r " + remoteRoot + "/requirements.txt",
+		},
+		{
+			name:      "flagged local root in metadata",
+			path:      "resources.pipelines.p.configuration.key",
+			value:     "-e " + filepath.ToSlash(localRoot),
+			targetDir: localRoot,
+			want:      "-e " + filepath.ToSlash(localRoot),
+		},
+		{
+			name:      "exact local root in metadata",
+			path:      "resources.pipelines.p.configuration.key",
+			value:     filepath.ToSlash(localRoot),
+			targetDir: localRoot,
+			want:      filepath.ToSlash(localRoot),
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := translateWorkspacePaths(tc.value, remoteRoot, localRoot, nil, tc.targetDir)
+			path := tc.path
+			if path == "" {
+				path = "resources.pipelines.p.environment.dependencies[0]"
+			}
+			node, err := structpath.ParsePattern(path)
+			require.NoError(t, err)
+			got := translateWorkspacePaths(tc.value, node, remoteRoot, localRoot, nil, tc.targetDir)
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestTranslateWorkspacePaths_NestedChanges(t *testing.T) {
+	localRoot := t.TempDir()
+	remoteRoot := "/Workspace/Users/test/.bundle/project/default/files"
+	tests := []struct {
+		name  string
+		path  string
+		value any
+		want  any
+	}{
+		{
+			name:  "new pipeline environment",
+			path:  "resources.pipelines.p.environment",
+			value: map[string]any{"dependencies": []any{"-e " + remoteRoot}},
+			want:  map[string]any{"dependencies": []any{"-e .."}},
+		},
+		{
+			name:  "new testing configuration",
+			path:  "resources.pipelines.p.testing",
+			value: map[string]any{"environment": map[string]any{"dependencies": []any{"-r " + remoteRoot + "/requirements.txt"}}},
+			want:  map[string]any{"environment": map[string]any{"dependencies": []any{"-r ../requirements.txt"}}},
+		},
+		{
+			name: "new job environment",
+			path: "resources.jobs.j.environments[*]",
+			value: map[string]any{
+				"environment_key": "-e " + remoteRoot,
+				"spec":            map[string]any{"dependencies": []any{"--editable " + remoteRoot + "[test]"}},
+			},
+			want: map[string]any{
+				"environment_key": "-e " + remoteRoot,
+				"spec":            map[string]any{"dependencies": []any{"--editable ..[test]"}},
+			},
+		},
+		{
+			name:  "replaced task parameters",
+			path:  "resources.jobs.j.tasks[0].spark_python_task.parameters",
+			value: []any{"-r " + remoteRoot + "/requirements.txt"},
+			want:  []any{"-r " + remoteRoot + "/requirements.txt"},
+		},
+		{
+			name:  "metadata resembling dependencies",
+			path:  "resources.pipelines.p.configuration",
+			value: map[string]any{"environment.dependencies": []any{"-e " + remoteRoot}},
+			want:  map[string]any{"environment.dependencies": []any{"-e " + remoteRoot}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path, err := structpath.ParsePattern(tc.path)
+			require.NoError(t, err)
+			got := translateWorkspacePaths(tc.value, path, remoteRoot, localRoot, nil, filepath.Join(localRoot, "resources"))
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestTranslateWorkspacePaths_TargetOverride(t *testing.T) {
+	localRoot := t.TempDir()
+	remoteRoot := "/Workspace/Users/test/.bundle/project/default/files"
+	b := &bundle.Bundle{
+		SyncRootPath: localRoot,
+		Config: config.Root{
+			Workspace: config.Workspace{FilePath: remoteRoot},
+		},
+	}
+	changes := []FieldChange{
+		{
+			FilePath:     filepath.Join(localRoot, "resources", "pipeline.yml"),
+			WritePath:    "targets.dev.resources.pipelines.p.environment.dependencies",
+			originalPath: "resources.pipelines.p.environment.dependencies",
+			Change: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{"-e " + remoteRoot},
+			},
+		},
+	}
+	TranslateWorkspacePaths(b, changes)
+	assert.Equal(t, []any{"-e .."}, changes[0].Change.Value)
 }
 
 func TestResolveSelectors_NumericIndices(t *testing.T) {
