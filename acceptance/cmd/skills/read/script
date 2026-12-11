@@ -69,4 +69,9 @@ trace CODEX_CI=1 CODEX_THREAD_ID=read-3 DATABRICKS_SKILLS_HINTS=1 $CLI skills re
 title "read-file redirected to a file: the file starts with its own first line, and the pointer stays on stderr"
 trace CODEX_CI=1 CODEX_THREAD_ID=read-4 DATABRICKS_SKILLS_HINTS=1 $CLI skills read-file guide-skill references/guide.md > LOG.read-file-out
 head -n 1 LOG.read-file-out
+
+# A supporting file read does not count as reading its skill: the pointer stays until SKILL.md is read.
+title "A reference read leaves the pointer to the bundle skill in place"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 $CLI skills read-file guide-skill references/guide.md > LOG.ref-only
+trace CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 $CLI skills read guide-skill | head -n 1
 cd ..

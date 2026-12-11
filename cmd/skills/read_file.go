@@ -64,7 +64,9 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 		}); err != nil {
 			return err
 		}
-		agents.RecordSkillRead(ctx, name)
+		if file == skillFile {
+			agents.RecordSkillRead(ctx, name)
+		}
 		return nil
 	}
 	if !isText(data) {
@@ -77,7 +79,9 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 	if _, err = cmd.OutOrStdout().Write(data); err != nil {
 		return err
 	}
-	agents.RecordSkillRead(ctx, name)
+	if file == skillFile {
+		agents.RecordSkillRead(ctx, name)
+	}
 	return nil
 }
 

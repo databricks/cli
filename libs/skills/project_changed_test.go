@@ -178,3 +178,26 @@ func TestLocalProjectScanWithARelativeBundleRoot(t *testing.T) {
 	scan := LocalProjectScan(ctx, cwd, time.Now().Add(-time.Hour))
 	assert.Equal(t, []string{"a/b/c.sql (gamma)"}, changedNames(scan.Changed))
 }
+
+// A working folder outside DATABRICKS_BUNDLE_ROOT is no part of that project: its own
+// changes are not merged in.
+func TestLocalProjectScanIgnoresAFolderOutsideTheRoot(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "A.", "files": ["SKILL.md"], "project_files": ["databricks.yml"]},
+		"gamma": {"version": "1.0.0", "description": "C.", "files": ["SKILL.md"], "project_files": ["*.sql"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	bundle := t.TempDir()
+	touchProjectFile(t, bundle, "databricks.yml", time.Now().Add(-2*time.Hour))
+	other := t.TempDir()
+	touchProjectFile(t, other, "c.sql", time.Now().Add(-10*time.Minute))
+	t.Chdir(other)
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", bundle)
+	scan := LocalProjectScan(ctx, other, time.Now().Add(-time.Hour))
+	assert.Empty(t, changedNames(scan.Changed))
+	assert.NotContains(t, scan.Files, "gamma")
+}

@@ -187,3 +187,14 @@ More detail for guide-skill.
 This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
 
 # Guide
+
+=== A reference read leaves the pointer to the bundle skill in place
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read-file guide-skill references/guide.md
+This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
+
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
+This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
+
+---

@@ -267,8 +267,8 @@ func LocalProjectScan(ctx context.Context, dir string, since time.Time) ProjectS
 	return scan
 }
 
-// folderBelow returns dir's path below root, with forward slashes. Both are made
-// absolute first: filepath.Rel rejects a mix of relative and absolute paths, and
+// folderBelow returns dir's path below root, with forward slashes, for a dir inside
+// root. Both are made absolute first: filepath.Rel rejects a mix of relative and absolute paths, and
 // DATABRICKS_BUNDLE_ROOT may be relative. It reports false when a path has no
 // absolute form.
 func folderBelow(root, dir string) (string, bool) {
@@ -279,6 +279,11 @@ func folderBelow(root, dir string) (string, bool) {
 	}
 	below, err := filepath.Rel(absRoot, absDir)
 	if err != nil {
+		return "", false
+	}
+	// A working folder outside the root is no part of the project, so its own files are
+	// not merged in with "../" paths.
+	if below == ".." || strings.HasPrefix(below, ".."+string(filepath.Separator)) {
 		return "", false
 	}
 	return filepath.ToSlash(below), true
