@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -174,4 +175,49 @@ func savePluginState(t *testing.T, dirFn func(context.Context) (string, error), 
 		SchemaVersion: CurrentSchemaVersion,
 		Plugins:       plugins,
 	}))
+}
+
+// TestUnrecordedPlugins reports a plugin the agent's own manifest shows only
+// when the install state of the CLI scope of its record does not record a
+// plugin for the agent.
+func TestUnrecordedPlugins(t *testing.T) {
+	tests := []struct {
+		name           string
+		projectRecord  bool
+		globalPlugins  map[string]string
+		projectPlugins map[string]string
+		want           []string
+	}{
+		{"not recorded", false, nil, nil, []string{"claude-code global 0.2.9"}},
+		{"recorded in state", false, map[string]string{"claude-code": "0.2.5"}, nil, nil},
+		{"project record", true, nil, nil, []string{"claude-code project 0.3.0"}},
+		{"project record recorded in project state", true, nil, map[string]string{"claude-code": "0.3.0"}, nil},
+		{"project record with global recorded", true, map[string]string{"claude-code": "0.2.5"}, nil, []string{"claude-code project 0.3.0"}},
+		{"global record with project recorded", false, nil, map[string]string{"claude-code": "0.2.5"}, []string{"claude-code global 0.2.9"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("HOME", tmp)
+			t.Setenv("USERPROFILE", tmp)
+			project := t.TempDir()
+			t.Chdir(project)
+			configDir := filepath.Join(tmp, ".claude")
+			writeClaudeManifest(t, configDir, "0.2.9")
+			if tc.projectRecord {
+				cwd, err := os.Getwd()
+				require.NoError(t, err)
+				body := `{"version":2,"plugins":{"databricks@claude-plugins-official":[{"scope":"project","projectPath":` + strconv.Quote(cwd) + `,"version":"0.3.0"}]}}`
+				require.NoError(t, os.WriteFile(filepath.Join(configDir, "plugins", "installed_plugins.json"), []byte(body), 0o644))
+			}
+			savePluginState(t, GlobalSkillsDir, tc.globalPlugins)
+			savePluginState(t, ProjectSkillsDir, tc.projectPlugins)
+
+			var got []string
+			for _, p := range UnrecordedPlugins(t.Context()) {
+				got = append(got, p.Agent.Name+" "+p.Scope+" "+p.Version)
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }

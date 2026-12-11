@@ -75,6 +75,38 @@ func TestDatabricksPluginVersionAcrossMarketplaces(t *testing.T) {
 	assert.Equal(t, "0.3.0", version)
 }
 
+func TestDatabricksPluginVersionsIn(t *testing.T) {
+	project, sub := projectFixture(t)
+	userAndProject := `{"plugins":{"databricks@m":[{"scope":"user","version":"0.2.9"},{"scope":"project","projectPath":` + strconv.Quote(project) + `,"version":"0.3.0"},{"scope":"local","projectPath":` + strconv.Quote(project) + `,"version":"0.3.1"}]}}`
+	otherProject := `{"plugins":{"databricks@m":[{"scope":"project","projectPath":` + strconv.Quote(filepath.Join(filepath.Dir(project), "Other")) + `,"version":"0.3.0"}]}}`
+	tests := []struct {
+		name string
+		body string
+		cwd  string
+		want []PluginScopeVersion
+	}{
+		{"project and local records apply under the project", userAndProject, sub, []PluginScopeVersion{{Version: "0.2.9"}, {Project: true, Version: "0.3.1"}}},
+		{"unknown cwd counts machine-wide records only", userAndProject, "", []PluginScopeVersion{{Version: "0.2.9"}}},
+		{"project record of another project", otherProject, sub, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configDir := t.TempDir()
+			writeManifest(t, configDir, tt.body)
+			got, err := agentWithConfigDir(configDir).DatabricksPluginVersionsIn(t.Context(), tt.cwd)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("unparsable manifest", func(t *testing.T) {
+		configDir := t.TempDir()
+		writeManifest(t, configDir, `{not json`)
+		_, err := agentWithConfigDir(configDir).DatabricksPluginVersionsIn(t.Context(), sub)
+		assert.Error(t, err)
+	})
+}
+
 // projectFixture creates <root>/Project/sub and returns the project dir and the
 // sub dir, with root resolved so the paths are the ones the OS reports.
 func projectFixture(t *testing.T) (project, sub string) {
