@@ -168,8 +168,8 @@ func TestGetCurrentUserRecoversFromA500InTheTransport(t *testing.T) {
 	assert.Equal(t, int32(2), received.Load())
 }
 
-// The SDK cannot parse a 500 whose body was cut short, and returns an error that is not a
-// *url.Error, so only the transport, which sees the status, can retry it.
+// The SDK cannot parse a 500 whose body was cut short; the transport, which sees the status,
+// retries it after 1s.
 func TestGetCurrentUserRecoversFromATruncated500InTheTransport(t *testing.T) {
 	w, received := newRetryReadsClient(t, func(w http.ResponseWriter, n int32) {
 		if n == 1 {
