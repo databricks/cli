@@ -1,4 +1,4 @@
-package aircmd
+package usagepolicy
 
 import (
 	"context"
@@ -28,19 +28,19 @@ const maxPolicyPageSize = 1000
 // error: enough to spot a typo or casing mistake without dumping a huge list.
 const maxPolicySuggestions = 10
 
-// usagePolicy models only the two fields resolution needs. The API also returns
+// Policy models only the two fields resolution needs. The API also returns
 // display_name, which is deliberately not read: policy_name is the unique key
 // (unique among active policies) and the only field filter_by can match on. The
 // two are identical for user-created policies and diverge only for the system
 // defaults, whose display_name is fixed to "Default Policy".
-type usagePolicy struct {
+type Policy struct {
 	PolicyID   string `json:"policy_id"`
 	PolicyName string `json:"policy_name"`
 }
 
-type usagePoliciesResponse struct {
-	Policies      []usagePolicy `json:"policies"`
-	NextPageToken string        `json:"next_page_token"`
+type ListResponse struct {
+	Policies      []Policy `json:"policies"`
+	NextPageToken string   `json:"next_page_token"`
 }
 
 // listUsagePolicies pages the serverless-policy index for policies matching
@@ -50,13 +50,13 @@ type usagePoliciesResponse struct {
 // The filter key is spelled with its dotted proto path rather than as a nested
 // map: the SDK only flattens nesting for struct-typed query values, and would
 // format a nested map with %v into a useless "map[...]" literal.
-func listUsagePolicies(ctx context.Context, w *databricks.WorkspaceClient, policyName string) ([]usagePolicy, error) {
+func listUsagePolicies(ctx context.Context, w *databricks.WorkspaceClient, policyName string) ([]Policy, error) {
 	apiClient, err := client.New(w.Config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}
 
-	var out []usagePolicy
+	var out []Policy
 	// The index can return the same policy on more than one page, and a stuck or
 	// cycling cursor can repeat a whole page; dedupe both so an unambiguous name
 	// never looks like an ambiguous match downstream.
@@ -72,7 +72,7 @@ func listUsagePolicies(ctx context.Context, w *databricks.WorkspaceClient, polic
 			query["page_token"] = pageToken
 		}
 
-		var resp usagePoliciesResponse
+		var resp ListResponse
 		err = apiClient.Do(ctx, http.MethodGet, serverlessPoliciesPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list usage policies: %w", err)
@@ -94,7 +94,7 @@ func listUsagePolicies(ctx context.Context, w *databricks.WorkspaceClient, polic
 	}
 }
 
-// resolveUsagePolicyIDByName resolves a usage policy name to its UUID policy id.
+// ResolveIDByName resolves a usage policy name to its UUID policy id.
 //
 // The server-side filter is a partial match, so the exact (but case-insensitive)
 // match is re-applied locally; policy names are unique among active policies.
@@ -103,10 +103,10 @@ func listUsagePolicies(ctx context.Context, w *databricks.WorkspaceClient, polic
 // user-created policy the two are the same, so the distinction only surfaces for
 // the system defaults; a user who supplies a display name that isn't a
 // policy_name gets the not-found error with the real names as candidates.
-func resolveUsagePolicyIDByName(ctx context.Context, w *databricks.WorkspaceClient, name string) (string, error) {
+func ResolveIDByName(ctx context.Context, w *databricks.WorkspaceClient, name string) (string, error) {
 	target := strings.TrimSpace(name)
-	// Guard the contract independently of the YAML validator: an empty filter would
-	// otherwise list (then reject against) every policy in the workspace.
+	// Reject a blank name before the call: an empty filter would list (then
+	// reject against) every policy in the workspace.
 	if target == "" {
 		return "", errors.New("a usage policy name must be a non-empty string")
 	}
@@ -116,7 +116,7 @@ func resolveUsagePolicyIDByName(ctx context.Context, w *databricks.WorkspaceClie
 		return "", err
 	}
 
-	var matches []usagePolicy
+	var matches []Policy
 	for _, p := range policies {
 		if strings.EqualFold(strings.TrimSpace(p.PolicyName), target) {
 			matches = append(matches, p)
@@ -152,7 +152,7 @@ func resolveUsagePolicyIDByName(ctx context.Context, w *databricks.WorkspaceClie
 
 // suggestionHint renders a deduplicated, sorted "did you mean" clause for the
 // candidates the partial filter returned, or "" when there are none.
-func suggestionHint(candidates []usagePolicy) string {
+func suggestionHint(candidates []Policy) string {
 	names := make([]string, 0, len(candidates))
 	for _, p := range candidates {
 		if p.PolicyName != "" {
