@@ -17,11 +17,10 @@ import (
 // sessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
 // serverless only selects the recovery advice given when an existing scope is refused.
 func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string, serverless bool) (string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	secretScopeName, userName, err := sessionKeysScope(ctx, client, sessionID)
 	if err != nil {
-		return "", fmt.Errorf("failed to get current user: %w", err)
+		return "", err
 	}
-	secretScopeName := scopeName(me.UserName, sessionID)
 
 	// Do not create the scope if it already exists.
 	// We can instead filter out "resource already exists" errors from CreateScope,
@@ -35,7 +34,7 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 		if err := checkScopeBackend(ctx, client, secretScopeName, serverless); err != nil {
 			return "", err
 		}
-		if err := checkScopeOwnership(ctx, client, secretScopeName, me.UserName, serverless); err != nil {
+		if err := checkScopeOwnership(ctx, client, secretScopeName, userName, serverless); err != nil {
 			return "", err
 		}
 		return secretScopeName, nil
@@ -147,21 +146,17 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 // SessionKeysScopeName returns the name of the session's keys scope, as CreateKeysSecretScope
 // names it, without creating or checking the scope.
 func SessionKeysScopeName(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
-	if err != nil {
-		return "", fmt.Errorf("failed to get current user: %w", err)
-	}
-	return scopeName(me.UserName, sessionID), nil
+	name, _, err := sessionKeysScope(ctx, client, sessionID)
+	return name, err
 }
 
 // CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a
 // failure can't delete another session's keys.
 func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	name, _, err := sessionKeysScope(ctx, client, sessionID)
 	if err != nil {
-		return "", fmt.Errorf("failed to get current user: %w", err)
+		return "", err
 	}
-	name := scopeName(me.UserName, sessionID)
 	// Not cut short by a Ctrl-C: the workspace could still create the scope after the client gave
 	// up on the request, and the caller, never told its name, could not delete it.
 	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCreateTimeout)
@@ -173,6 +168,16 @@ func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceC
 }
 
 const scopeCreateTimeout = time.Minute
+
+// sessionKeysScope returns the session's scope name and the current user's name, which the scope
+// is named after. All keys-scope functions get the name here, so they can't drift apart.
+func sessionKeysScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, string, error) {
+	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", "", fmt.Errorf("failed to get current user: %w", err)
+	}
+	return scopeName(me.UserName, sessionID), me.UserName, nil
+}
 
 // scopeName is the session's scope. The server derives the same name from its owner and session.
 func scopeName(userName, sessionID string) string {

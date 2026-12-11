@@ -207,6 +207,11 @@ func (o *ClientOptions) validateExternalServer() error {
 }
 
 func (o *ClientOptions) Validate() error {
+	// The saved pair is the one an externally started server authorized. A job this client
+	// submits authorizes the pair it generates, so the saved pair must not be used for it.
+	if o.ReuseKeys && o.ExternalServerCheck == nil {
+		return errors.New("ReuseKeys needs ExternalServerCheck: only an externally started SSH server keeps the saved key pair")
+	}
 	if o.ExternalServerCheck != nil {
 		return o.validateExternalServer()
 	}
@@ -536,10 +541,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 
 	var privateKeyBytes, publicKeyBytes []byte
 	if opts.ReuseKeys {
-		privateKeyBytes, publicKeyBytes, err = keys.ReadSSHKeyPair(keyPath)
+		privateKeyBytes, publicKeyBytes, err = readSavedKeyPair(sessionID, keyPath)
 		if err != nil {
 			outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
-			return reusedKeyError(sessionID, keyPath, err)
+			return err
 		}
 	} else {
 		err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
@@ -834,6 +839,15 @@ type serverMetadata struct {
 	// EnvironmentRecorded reports whether the server recorded the three fields above. When it
 	// did not, their empty values say nothing about the server's environment.
 	EnvironmentRecorded bool
+}
+
+// readSavedKeyPair reads the pair a reconnect uses. It never generates one: see reusedKeyError.
+func readSavedKeyPair(sessionID, keyPath string) ([]byte, []byte, error) {
+	privateKeyBytes, publicKeyBytes, err := keys.ReadSSHKeyPair(keyPath)
+	if err != nil {
+		return nil, nil, reusedKeyError(sessionID, keyPath, err)
+	}
+	return privateKeyBytes, publicKeyBytes, nil
 }
 
 // reusedKeyError explains a missing saved key pair. A new pair could not connect to a server that

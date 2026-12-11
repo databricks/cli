@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // The in-job launcher reads these to start this CLI's own `ssh server` under the session name
@@ -477,7 +478,23 @@ func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jo
 	if session == "" || version == "" {
 		return "", "", notSSH
 	}
+	if err := checkSSHRunEnv(run.RunId, session, version); err != nil {
+		return "", "", err
+	}
 	return session, version, nil
+}
+
+// checkSSHRunEnv refuses a session name or CLI version that this CLI does not start. Both become
+// path elements of the local key folder and the workspace folder, so anything else could reach
+// outside them.
+func checkSSHRunEnv(runID int64, session, version string) error {
+	if !validSSHSessionName(session) {
+		return fmt.Errorf("run %d names an invalid session %q in its env vars: it must be %s followed by %d lowercase hex digits", runID, session, sshSessionPrefix, 2*sshSessionRandomBytes)
+	}
+	if !semver.IsValid("v" + version) {
+		return fmt.Errorf("run %d names an invalid CLI version %q in its env vars", runID, version)
+	}
+	return nil
 }
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a
@@ -547,14 +564,32 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	return nil
 }
 
+// sshSessionPrefix and sshSessionRandomBytes shape a session name, which newSSHSessionName
+// generates and validSSHSessionName checks against.
+const (
+	sshSessionPrefix      = "air-ssh-"
+	sshSessionRandomBytes = 8
+)
+
 // newSSHSessionName returns a fresh connection name. It must never repeat: the client accepts
 // the first server it finds under the name, so a reused name could reach an earlier session.
 func newSSHSessionName() (string, error) {
-	b := make([]byte, 8)
+	b := make([]byte, sshSessionRandomBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return "air-ssh-" + hex.EncodeToString(b), nil
+	return sshSessionPrefix + hex.EncodeToString(b), nil
+}
+
+// validSSHSessionName reports whether name has the shape newSSHSessionName returns. Lowercase is
+// required: re-encoding the decoded digits must give the same text.
+func validSSHSessionName(name string) bool {
+	digits, ok := strings.CutPrefix(name, sshSessionPrefix)
+	if !ok {
+		return false
+	}
+	b, err := hex.DecodeString(digits)
+	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a

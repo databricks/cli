@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
@@ -139,6 +141,54 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 
 	require.ErrorContains(t, err, "unavailable")
 	assert.True(t, IsNotConnected(err))
+}
+
+func TestRunReuseKeysWithoutSavedPairFailsBeforeGeneratingKeys(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	// The scope name is the only workspace call before the saved pair is read. Any call that
+	// creates or reads secrets would fail the mock.
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
+	keysDir := t.TempDir()
+	opts := ClientOptions{
+		ConnectionName:        "air-run-1",
+		ExternalServerCheck:   runAlive,
+		ExternalServerTimeout: time.Hour,
+		ReuseKeys:             true,
+		SSHKeysDir:            keysDir,
+	}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "no SSH key for air-run-1")
+	require.ErrorContains(t, err, "reconnect from the machine that started the session")
+	assert.True(t, IsNotConnected(err))
+	entries, readErr := os.ReadDir(keysDir)
+	require.NoError(t, readErr)
+	assert.Empty(t, entries, "no key pair is written")
+}
+
+func TestReadSavedKeyPair(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), "air-run-1")
+
+	_, _, err := readSavedKeyPair("air-run-1", keyPath)
+	require.ErrorContains(t, err, "reconnect from the machine that started the session")
+
+	require.NoError(t, keys.SaveSSHKeyPair(keyPath, []byte("saved-private"), []byte("saved-public")))
+	privateKey, publicKey, err := readSavedKeyPair("air-run-1", keyPath)
+	require.NoError(t, err)
+	assert.Equal(t, "saved-private", string(privateKey))
+	assert.Equal(t, "saved-public", string(publicKey))
+}
+
+func TestValidateReuseKeysNeedsExternalServer(t *testing.T) {
+	opts := ClientOptions{ConnectionName: "air-run-1", ReuseKeys: true}
+
+	require.ErrorContains(t, opts.Validate(), "ReuseKeys needs ExternalServerCheck")
+
+	opts.ExternalServerCheck = runAlive
+	opts.ExternalServerTimeout = time.Hour
+	require.NoError(t, opts.Validate())
 }
 
 func TestValidateExternalServer(t *testing.T) {
