@@ -1,100 +1,108 @@
 
-=== without --recipe, init shows how to install the skill
+=== built-in template with non-interactive defaults
 
 >>> [CLI] air init
 Welcome to AI Runtime!
-To let your coding agent use AI Runtime, install its skill:
-  databricks aitools install --skills-only --skills databricks-ai-runtime
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+Your AI Runtime project has been created in the 'my_air_project' directory.
 
-=== with agent features turned off, init does not show how to install the skill
+From the project directory, run: databricks air run --file workload.yaml
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
 
->>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 [CLI] air init
+>>> cat my_air_project/workload.yaml
+experiment_name: my_air_project
+command: nvidia-smi
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+
+>>> cat my_air_project/AGENTS.md
+# AI Runtime Project
+
+This project runs workloads on Databricks AI Runtime. Add project-specific instructions below.
+
+## For AI Agents: Use Databricks AI Tools
+
+Read the `databricks-ai-runtime` skill for guidance on AI Runtime workloads.
+If the skill is unavailable, install Databricks AI Tools for your coding agent:
+
+```bash
+databricks aitools install
+```
+
+## Project Instructions
+
+<!-- Add your project-specific instructions here -->
+{"template_name":"air-basic"}
+
+=== the sample passes AIR validation
+
+>>> [CLI] air run --file my_air_project/workload.yaml --dry-run
+Dry run: configuration for "my_air_project" (my_air_project/workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== config file, output directory, and JSON result
+
+>>> [CLI] air init air-basic --config-file ../config.json --output-dir configured -o json
 Welcome to AI Runtime!
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+Your AI Runtime project has been created in the 'training_demo' directory.
 
-=== with --recipe, init also downloads the recipe into the current directory
+From the project directory, run: databricks air run --file workload.yaml
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+{
+  "outputs": [
+    "training_demo/AGENTS.md",
+    "training_demo/workload.yaml"
+  ]
+}
 
->>> [CLI] air init --recipe sft-small
-Downloading recipe "sft-small"...
-Welcome to AI Runtime!
-To let your coding agent use AI Runtime, install its skill:
-  databricks aitools install --skills-only --skills databricks-ai-runtime
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
-Recipe downloaded to language-models/sft-small
-Run the recipe:
-  databricks air run --file language-models/sft-small/workload.yaml
-language-models/sft-small/run.sh
-language-models/sft-small/train.py
-language-models/sft-small/workload.yaml
+>>> cat configured/training_demo/workload.yaml
+experiment_name: training_demo
+command: nvidia-smi
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+{"template_name":"air-basic"}
 
-=== an explicit profile is repeated in the printed command
-
->>> [CLI] air init --recipe getting-started/ray/data -p my-profile
-Downloading recipe "getting-started/ray/data"...
-Welcome to AI Runtime!
-To let your coding agent use AI Runtime, install its skill:
-  databricks aitools install --skills-only --skills databricks-ai-runtime
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
-Recipe downloaded to getting-started/ray/data
-Run the recipe:
-  databricks air run --file getting-started/ray/data/workload.yaml -p my-profile
-getting-started/ray/ray_bootstrap.sh
-getting-started/ray/data/data.py
-getting-started/ray/data/workload.yaml
-
-=== a second recipe of the group shares the bootstrap script it already has
-
->>> [CLI] air init --recipe train
-Downloading recipe "train"...
-Welcome to AI Runtime!
-To let your coding agent use AI Runtime, install its skill:
-  databricks aitools install --skills-only --skills databricks-ai-runtime
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
-Recipe downloaded to getting-started/ray/train
-Run the recipe:
-  databricks air run --file getting-started/ray/train/workload.yaml
-getting-started/ray/ray_bootstrap.sh
-getting-started/ray/data/data.py
-getting-started/ray/data/workload.yaml
-getting-started/ray/train/train.py
-getting-started/ray/train/workload.yaml
-
-=== an existing destination is not touched
-
->>> [CLI] air init --recipe sft-small
-Downloading recipe "sft-small"...
-Error: recipe destination already exists: language-models/sft-small
-
-=== a parent of the destination that is a file is not touched
-
->>> DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../../cookbook.tar.gz [CLI] air init --recipe sft-small
-Downloading recipe "sft-small"...
-Error: recipe destination already exists: language-models
-notes
-
-=== an unknown recipe
-
->>> [CLI] air init --recipe nope
-Downloading recipe "nope"...
-Error: recipe "nope" was not found in the AI Runtime Cookbook
-
-=== JSON output is rejected
-
->>> [CLI] air init --recipe other -o json
-Error: --output json is not supported by databricks air init
-
->>> DATABRICKS_OUTPUT_FORMAT=json [CLI] air init
-Error: --output json is not supported by databricks air init
-
-=== with the Databricks plugin installed, which ships the skill, init does not show how to install it
+=== existing files are not overwritten
 
 >>> [CLI] air init
 Welcome to AI Runtime!
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+Error: failed to initialize template, one or more files already exist: my_air_project/AGENTS.md
 
-=== with the skill installed, init does not show how to install it
+=== invalid project names are rejected
 
->>> [CLI] air init
-Welcome to AI Runtime!
-Explore the AI Runtime Cookbook for inspiration: https://github.com/databricks-solutions/ai-runtime-cookbook
+>>> [CLI] air init --config-file ../invalid.json --output-dir invalid
+Error: failed to load config from file ../invalid.json: invalid value for project_name: "../outside". Name must consist of letters, numbers, and underscores.
+
+=== local template
+
+>>> [CLI] air init ../custom --output-dir local
+✨ Successfully initialized template
+
+>>> cat local/example.txt
+custom_value
+{"template_name":"custom"}
+
+=== Git template and branch
+
+>>> [CLI] air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
+✨ Successfully initialized template
+
+>>> cat git-output/example.txt
+custom_value
+{"template_name":"custom"}
+
+=== Git template and tag
+
+>>> [CLI] air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
+✨ Successfully initialized template
+
+>>> cat git-tag-output/example.txt
+custom_value
+
+=== incompatible options
+
+>>> [CLI] air init --branch main
+Error: --template-dir, --tag, and --branch require a Git repository URL
+
+>>> [CLI] air init https://example.test/air-template --tag v1 --branch main
+Error: only one of --tag or --branch can be specified

@@ -12,7 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
-  init            Get started with AI Runtime and optionally download a cookbook recipe
+  init            Initialize an AI Runtime project from a template
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -49,20 +49,30 @@ Learn more:
 === init help
 
 >>> [CLI] air init --help
-Show how to install the databricks-ai-runtime skill for coding agents. With
---recipe, also download that recipe from the AI Runtime Cookbook into the
-current directory and print a command to run it.
+Initialize an AI Runtime project. By default, use the built-in air-basic
+starter template; no template download is required.
+
+TEMPLATE_PATH can be air-basic, a local template directory, or a Git repository
+URL containing a Databricks template. Use --template-dir for a template in a
+subdirectory of a Git repository.
+
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
 
 Usage:
-  databricks air init [flags]
+  databricks air init [TEMPLATE_PATH] [flags]
 
 Examples:
   databricks air init
-  databricks air init --recipe sft-qwen3.8-27b-fsdp2-b300 -p my-profile
+  databricks air init air-basic --config-file input.json --output-dir projects
+  databricks air init https://github.com/my/repository --template-dir my-template
 
 Flags:
-  -h, --help[=true|false]   help for init
-      --recipe string       Name or cookbook-relative path of a recipe to download
+      --branch string         Git branch to use for template initialization
+      --config-file string    JSON file containing template input parameters
+  -h, --help[=true|false]     help for init
+      --output-dir string     Directory to write the initialized template to
+      --tag string            Git tag to use for template initialization
+      --template-dir string   Directory within a Git repository containing the template
 
 Global Flags:
       --debug[=true|false]   enable debug logging

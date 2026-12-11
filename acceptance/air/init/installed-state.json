@@ -1,9 +1,0 @@
-{
-  "schema_version": 3,
-  "release": "v0.2.66",
-  "last_updated": "2026-01-01T00:00:00Z",
-  "skills": {
-    "databricks-ai-runtime": "1.0.0"
-  },
-  "scope": "global"
-}

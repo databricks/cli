@@ -1,8 +1,7 @@
-# The script seeds a global install state of the CLI, which a release build's
-# auto-install would then update after each command; keep it off.
 Env.DATABRICKS_AITOOLS_AUTO_INSTALL = "false"
+RecordRequests = true
+Ignore = ["work", "home", "remote"]
 
-Ignore = [
-    "home",
-    "work",
-]
+[[Server]]
+Pattern = "POST /api/2.0/ai-training/config:validate"
+Response.Body = '{}'

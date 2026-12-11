@@ -1,1 +1,1 @@
-* Add the `databricks air init` command to get started with AI Runtime and optionally download a cookbook recipe. ([#8598](https://github.com/databricks/cli/pull/8598))
+* Add `databricks air init` to initialize an AI Runtime project from a built-in or custom template. ([#8598](https://github.com/databricks/cli/pull/8598))

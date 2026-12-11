@@ -1,65 +1,54 @@
-# cookbook.tar.gz stands in for GitHub's archive of the cookbook, as a local
-# file: the test server's stubs serve text, not a gzipped tarball. Below its
-# ai-runtime-cookbook-main/ directory it holds README.md,
-# language-models/sft-small/ (a recipe with root_path ".") and
-# getting-started/ray/{data,train}/, two recipes whose code_source has
-# root_path ".." and includes the group's ray_bootstrap.sh. init runs in work/,
-# so the path is relative to it.
-export DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../cookbook.tar.gz
-
-# A fresh HOME has no install state, so the skill counts as not installed.
 sethome home
-home="${USERPROFILE:-$HOME}"
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
+
+# A local Git repository exercises Git template resolution without network access.
+mkdir remote
+cp -r custom remote/nested
+git -C remote init -q -b main
+git -C remote config user.name Tester
+git -C remote config user.email tester@example.test
+git -C remote add nested
+git -C remote commit -qm 'Add template'
+git -C remote tag v1
+git config --global url."file://$(pwd)/remote".insteadOf https://example.test/air-template
+
 mkdir work
 cd work
 
-list_files() {
-  for f in "$1"/* "$1"/*/*; do
-    if [ -f "$f" ]; then echo "$f"; fi
-  done
-}
-
-title "without --recipe, init shows how to install the skill"
+title "built-in template with non-interactive defaults"
 trace $CLI air init
+trace cat my_air_project/workload.yaml
+trace cat my_air_project/AGENTS.md
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "with agent features turned off, init does not show how to install the skill"
-trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI air init
+title "the sample passes AIR validation"
+trace $CLI air run --file my_air_project/workload.yaml --dry-run
 
-title "with --recipe, init also downloads the recipe into the current directory"
-trace $CLI air init --recipe sft-small
-list_files language-models
+title "config file, output directory, and JSON result"
+trace $CLI air init air-basic --config-file ../config.json --output-dir configured -o json
+trace cat configured/training_demo/workload.yaml
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "an explicit profile is repeated in the printed command"
-trace $CLI air init --recipe getting-started/ray/data -p my-profile
-list_files getting-started/ray
+title "existing files are not overwritten"
+musterr trace $CLI air init
 
-title "a second recipe of the group shares the bootstrap script it already has"
-trace $CLI air init --recipe train
-list_files getting-started/ray
+title "invalid project names are rejected"
+musterr trace $CLI air init --config-file ../invalid.json --output-dir invalid
 
-title "an existing destination is not touched"
-musterr trace $CLI air init --recipe sft-small
+title "local template"
+trace $CLI air init ../custom --output-dir local
+trace cat local/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "a parent of the destination that is a file is not touched"
-mkdir parent-is-file
-cd parent-is-file
-echo "notes" > language-models
-musterr trace DATABRICKS_AIR_COOKBOOK_TARBALL_URL=../../cookbook.tar.gz $CLI air init --recipe sft-small
-cat language-models
-cd ..
+title "Git template and branch"
+trace $CLI air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
+trace cat git-output/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "an unknown recipe"
-musterr trace $CLI air init --recipe nope
+title "Git template and tag"
+trace $CLI air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
+trace cat git-tag-output/example.txt
 
-title "JSON output is rejected"
-musterr trace $CLI air init --recipe other -o json
-musterr trace DATABRICKS_OUTPUT_FORMAT=json $CLI air init
-
-title "with the Databricks plugin installed, which ships the skill, init does not show how to install it"
-mkdir -p "$home/.databricks/aitools/skills"
-cp ../plugin-state.json "$home/.databricks/aitools/skills/.state.json"
-trace $CLI air init
-
-title "with the skill installed, init does not show how to install it"
-cp ../installed-state.json "$home/.databricks/aitools/skills/.state.json"
-trace $CLI air init
+title "incompatible options"
+musterr trace $CLI air init --branch main
+musterr trace $CLI air init https://example.test/air-template --tag v1 --branch main
