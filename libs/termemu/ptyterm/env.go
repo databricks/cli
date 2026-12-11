@@ -24,6 +24,7 @@ var agentEnvVars = map[string]bool{
 	"AUGMENT_AGENT":                         true,
 	"CLAUDECODE":                            true,
 	"CLAUDE_CODE_CHILD_SESSION":             true,
+	"CLAUDE_PID":                            true,
 	"CLINE_ACTIVE":                          true,
 	"CODEX_CI":                              true,
 	"COPILOT_CLI":                           true,
