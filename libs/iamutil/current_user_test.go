@@ -17,7 +17,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -36,20 +35,26 @@ func TestGetCurrentUserRetriesOn500(t *testing.T) {
 	assert.Equal(t, "test-user", user.UserName)
 }
 
-// The SDK returns ErrTimedOut after retrying an error for its whole RetryTimeout, as it does for
-// SCIM's 500 REQUEST_LIMIT_EXCEEDED; that loop must not be started again (Once enforces it).
-func TestGetCurrentUserDoesNotRetryWhenTheSDKTimedOut(t *testing.T) {
-	limit := &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "SCIM_500", Message: "REQUEST_LIMIT_EXCEEDED"}
-	_, timedOut := retries.Poll[iam.User](t.Context(), time.Millisecond, func() (*iam.User, *retries.Err) {
-		return nil, retries.Continue(limit)
-	})
-	require.ErrorAs(t, timedOut, new(*retries.ErrTimedOut))
+// An attempt that outlasts meRetryBudget is not repeated, such as the SDK retrying SCIM's 500
+// REQUEST_LIMIT_EXCEEDED for its whole RetryTimeout or an inactivity timeout (Once enforces it).
+func TestGetCurrentUserDoesNotRetryAfterTheBudget(t *testing.T) {
+	budget := meRetryBudget
+	meRetryBudget = time.Millisecond
+	t.Cleanup(func() { meRetryBudget = budget })
 
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, mock.Anything).Return(nil, timedOut).Once()
+	m.GetMockCurrentUserAPI().EXPECT().
+		Me(mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, iam.MeRequest) (*iam.User, error) {
+			time.Sleep(20 * time.Millisecond)
+			return nil, &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "SCIM_500", Message: "REQUEST_LIMIT_EXCEEDED"}
+		}).
+		Once()
 
 	_, err := GetCurrentUser(testContext(t), m.WorkspaceClient)
-	assert.ErrorIs(t, err, limit)
+	var apiErr *apierr.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }
 
 // The SDK retries a 500 whose message matches its transient errors itself; its last answer is final.
