@@ -1,7 +1,9 @@
 
-=== A skill with a supporting file: SKILL.md, then the file list
+=== A skill with a supporting file: a count line, SKILL.md, then the file list
 
 >>> [CLI] skills read guide-skill
+This skill has 2 more files. Their read commands are listed at the end.
+
 ---
 name: guide-skill
 description: A skill with a supporting file.
@@ -73,6 +75,55 @@ Error: unknown skill "no-such-skill": run "databricks skills list" to see the av
 
 >>> [CLI] skills read future-skill
 Warning: skill "future-skill" needs CLI version 99.0.0 or newer, this CLI is [CLI_VERSION]. Update the CLI to use it.
+
+=== A file after the name, as <name> <path> or <name>/<path>, is printed as read-file prints it
+
+>>> [CLI] skills read guide-skill references/guide.md
+# Guide
+
+More detail for guide-skill.
+
+>>> [CLI] skills read guide-skill/references/guide.md
+# Guide
+
+More detail for guide-skill.
+
+>>> [CLI] skills read guide-skill/-notes.md
+Notes that start with a hyphen.
+
+>>> [CLI] skills read guide-skill references/guide.md -o json
+{
+  "skill": "guide-skill",
+  "path": "references/guide.md",
+  "media_type": "text/plain; charset=utf-8",
+  "content_base64": "IyBHdWlkZQoKTW9yZSBkZXRhaWwgZm9yIGd1aWRlLXNraWxsLgo="
+}
+
+=== A link to another skill works in both forms
+
+>>> [CLI] skills read guide-skill ../demo-skill/SKILL.md
+---
+name: demo-skill
+description: A skill for tests.
+---
+
+# Demo skill
+
+>>> [CLI] skills read guide-skill/../demo-skill/SKILL.md
+---
+name: demo-skill
+description: A skill for tests.
+---
+
+# Demo skill
+
+=== A path that names no skill file is refused
+
+>>> [CLI] skills read guide-skill ../../RULES.md
+Error: unknown skill file: "../../RULES.md" in skill "guide-skill"
+
+>>> [CLI] skills read guide-skill/../../RULES.md
+Error: unknown skill file: "../../RULES.md" in skill "guide-skill"
 
 === Paths as skills link them: anchors, other skills, and a file name without its folder
 
