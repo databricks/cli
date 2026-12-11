@@ -77,11 +77,15 @@ func TestBoxShapes(t *testing.T) {
 	assert.Contains(t, css('┌'), `.u250c::before{content:"";left:calc(.5ch - 5px);width:10px;top:70px;height:85px;background:currentColor}`+
 		`.u250c::after{content:"";left:calc(.5ch - 5px);width:calc(.5ch + 10px);top:70px;height:10px;background:currentColor}`)
 	assert.Contains(t, css('╭'), `.u256d::before{content:"";left:calc(.5ch - 5px);width:calc(.5ch + 10px);top:70px;height:85px;border-left:10px solid;border-top:10px solid;border-top-left-radius:calc(.5ch + 10px) 85px}`)
+	// A three-quadrant block is two halves that overlap in a quadrant, so no edge
+	// inside the cell shows as a seam.
+	assert.Contains(t, css('▜'), `.u259c::before{content:"";left:.5ch;width:calc(.5ch + 5px);top:-5px;height:160px;background:currentColor}`+
+		`.u259c::after{content:"";left:-5px;right:-5px;top:-5px;height:80px;background:currentColor}`)
 	assert.Contains(t, css('╔'), `.u2554::before{content:"";left:calc(.5ch - 20px);width:calc(.5ch + 25px);top:55px;height:100px;border-left:10px solid;border-top:10px solid}`)
 }
 
-// The arms of a cross merge into one bar each way, and a three-quadrant block into a
-// half and a quadrant, so each is two pieces.
+// The arms of a cross merge into one bar each way, and a three-quadrant block is two
+// overlapping halves, so each is two pieces.
 func TestBoxPiecesMerge(t *testing.T) {
 	for _, r := range "┼╋├▙▛▜▟═║╔╗╚╝" {
 		p, ok := boxShapeOf(r)

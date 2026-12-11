@@ -320,3 +320,21 @@ Pick a profile in [TEST_TMP_DIR]/config
 hint: enter to choose
 --- end snapshot ---
 exit code: 0
+
+>>> ptytest --svg --size 48x14 -- sh -c printf "%s\n" "$@"; echo end; exec cat sh ╭──────┬──────╮  ┏━━━━━━┳━━━━━━┓ │ name │ kind │  ┃ pass ┃ fail ┃ ├──────┼──────┤  ┣━━━━━━╋━━━━━━┫ │ app  │ job  │  ┃ all  ┃ none ┃ ╰──────┴──────╯  ┗━━━━━━┻━━━━━━┛ ╔═════════════╗  ┃ Pick a target ║ double line ║  ┃ > dev ╚═════════════╝  ┃   prod        █       ▐█▌  ▛▀▜     ▄ █ ▆     ▐█▌  ▌ ▐ ▁▂▃▄█▅█▇█     ▐█▌  ▙▄▟
+--- snapshot: boxes (48x14) ---
+╭──────┬──────╮  ┏━━━━━━┳━━━━━━┓
+│ name │ kind │  ┃ pass ┃ fail ┃
+├──────┼──────┤  ┣━━━━━━╋━━━━━━┫
+│ app  │ job  │  ┃ all  ┃ none ┃
+╰──────┴──────╯  ┗━━━━━━┻━━━━━━┛
+╔═════════════╗  ┃ Pick a target
+║ double line ║  ┃ > dev
+╚═════════════╝  ┃   prod
+
+      █       ▐█▌  ▛▀▜
+    ▄ █ ▆     ▐█▌  ▌ ▐
+▁▂▃▄█▅█▇█     ▐█▌  ▙▄▟
+end
+--- end snapshot ---
+exit code: 0

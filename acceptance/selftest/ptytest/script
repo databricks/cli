@@ -304,3 +304,25 @@ snapshot picker
 eof
 expect-exit 0
 TAPE
+
+# Box-drawing and block characters are drawn as shapes that fill the cell, so in the image the lines of a box meet at
+# its corners and junctions, and a vertical line or a stack of blocks joins across rows. The font's glyphs would leave
+# a gap between rows. The screen holds light, heavy and double boxes, a picker border like huh's, and block bars.
+trace ptytest --svg --size 48x14 -- sh -c 'printf "%s\n" "$@"; echo end; exec cat' sh \
+  '╭──────┬──────╮  ┏━━━━━━┳━━━━━━┓' \
+  '│ name │ kind │  ┃ pass ┃ fail ┃' \
+  '├──────┼──────┤  ┣━━━━━━╋━━━━━━┫' \
+  '│ app  │ job  │  ┃ all  ┃ none ┃' \
+  '╰──────┴──────╯  ┗━━━━━━┻━━━━━━┛' \
+  '╔═════════════╗  ┃ Pick a target' \
+  '║ double line ║  ┃ > dev' \
+  '╚═════════════╝  ┃   prod' \
+  '' \
+  '      █       ▐█▌  ▛▀▜' \
+  '    ▄ █ ▆     ▐█▌  ▌ ▐' \
+  '▁▂▃▄█▅█▇█     ▐█▌  ▙▄▟' <<'TAPE'
+wait "end"
+snapshot boxes
+eof
+expect-exit 0
+TAPE

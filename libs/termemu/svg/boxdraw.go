@@ -244,7 +244,8 @@ func blockPieces(r rune) []boxPiece {
 		return []boxPiece{piece(7, 0, 8, 8)}
 	case r >= 0x2596:
 		// Quadrants, as bits: upper left 1, upper right 2, lower left 4, lower right 8.
-		// The halves of a three-quadrant block are merged first, so it is two pieces.
+		// A three-quadrant block is a left or right half and an upper or lower half that
+		// overlap, so no edge inside the cell can show as a seam.
 		bits := []int{4, 8, 1, 13, 9, 7, 11, 2, 6, 14}[r-0x2596]
 		var pieces []boxPiece
 		for _, half := range [][2]int{{1 | 4, 0}, {2 | 8, 4}} {
@@ -254,11 +255,15 @@ func blockPieces(r rune) []boxPiece {
 			}
 		}
 		for q, quad := range [][4]int{{0, 0, 4, 4}, {4, 0, 8, 4}, {0, 4, 4, 8}, {4, 4, 8, 8}} {
-			if bits&(1<<q) != 0 {
+			switch {
+			case bits&(1<<q) == 0:
+			case len(pieces) > 0:
+				pieces = append(pieces, piece(0, quad[1], 8, quad[3]))
+			default:
 				pieces = append(pieces, piece(quad[0], quad[1], quad[2], quad[3]))
 			}
 		}
-		return mergePieces(pieces)
+		return pieces
 	}
 	return nil
 }
