@@ -8,6 +8,7 @@
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions/*/complete 504 0 1
 
 >>> [CLI] bundle deploy
+Bundle "dms-history-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
