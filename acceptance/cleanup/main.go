@@ -58,7 +58,8 @@ func main() {
 func cleanBundles(ctx context.Context, execPath, prefix string) error {
 	start := time.Now()
 
-	// The retries bundle clients have: GetCurrentUser leaves a 500 on /Me to them.
+	// The transport retries bundle clients have: RetryReads repeats a 500 on /Me after 1s and 2s,
+	// before GetCurrentUser's own retries 15s apart.
 	cfg := &config.Config{}
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
