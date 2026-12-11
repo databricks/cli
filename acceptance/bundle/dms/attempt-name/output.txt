@@ -2,6 +2,7 @@
 === With DATABRICKS_AUTO_DEPLOY_ATTEMPT set, the version the deploy creates records the attempt
 
 >>> DATABRICKS_AUTO_DEPLOY_ATTEMPT=webhook-triggers/[UUID][0]/attempts/[UUID][1] [CLI] bundle deploy
+Bundle "dms-attempt-name-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-attempt-name-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-attempt-name-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
