@@ -1,10 +1,10 @@
 bundle:
-  name: create-deploy-fails-$UNIQUE_NAME
+  name: create-deploy-fails
 
 resources:
   apps:
     myapp:
-      name: $UNIQUE_NAME
+      name: create-deploy-fails
       description: my_app_description
       source_code_path: ./app
       config:

@@ -1,13 +1,10 @@
 bundle:
-  name: create-wait-fails-$UNIQUE_NAME
-
-workspace:
-  root_path: ~/.bundle/$UNIQUE_NAME
+  name: update-wait-fails
 
 resources:
   sql_warehouses:
     mywarehouse:
-      name: $UNIQUE_NAME
+      name: update-wait-fails
       cluster_size: "2X-Small"
       auto_stop_mins: 10
       lifecycle:

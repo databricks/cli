@@ -1,5 +1,3 @@
-envsubst < databricks.yml.tmpl > databricks.yml
-
 cleanup() {
     trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
@@ -12,12 +10,12 @@ title "The deployment after the create fails"
 # Twice: the deploy is sent again once after an error.
 trace fault.py "POST /api/2.0/apps/*/deployments" 400 0 2
 musterr trace $CLI bundle deploy
-trace $CLI apps get $UNIQUE_NAME | jq '{compute: .compute_status.state, deployment: .active_deployment | {source_code_path, command, env_vars}}'
+trace $CLI apps get create-deploy-fails | jq '{compute: .compute_status.state, deployment: .active_deployment | {source_code_path, command, env_vars}}'
 rm -f "$OUT_REQUESTS"
 
 title "The next deploy deploys the app with its config"
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py //apps '^//api/2.0/bundle' --del-body url
-trace $CLI apps get $UNIQUE_NAME | jq '{compute: .compute_status.state, deployment: .active_deployment | {source_code_path, command, env_vars}}'
+trace $CLI apps get create-deploy-fails | jq '{compute: .compute_status.state, deployment: .active_deployment | {source_code_path, command, env_vars}}'
 trace $CLI bundle plan

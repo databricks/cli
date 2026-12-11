@@ -1,9 +1,9 @@
 
 >>> [CLI] bundle deploy
-Bundle "update-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Bundle "update-wait-fails" path: /Workspace/Users/[USERNAME]/.bundle/update-wait-fails/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-wait-fails/default/files...
 Created sql_warehouses.mywarehouse
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The wait after the start fails; the start is sent once
@@ -13,7 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> fault.py GET /api/2.0/sql/warehouses/* 500 1 3
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-wait-fails/default/files...
 Error: cannot update resources.sql_warehouses.mywarehouse: waiting after updating id=[MYWAREHOUSE_ID]: Fault injected by test. (500 INJECTED)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/sql/warehouses/[MYWAREHOUSE_ID]?
@@ -31,6 +31,6 @@ Files: 1 uploaded, 0 deleted
 The following resources will be deleted:
   delete resources.sql_warehouses.mywarehouse
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/update-wait-fails/default
 
 Destroy: 1 deleted

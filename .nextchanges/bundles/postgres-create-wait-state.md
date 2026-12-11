@@ -1,1 +1,1 @@
-* A Lakebase project, branch, endpoint, database, role, catalog or synced table whose create operation failed to finish is kept in the deployment state, so the next deploy no longer fails with "already exists". ([#5391](https://github.com/databricks/cli/pull/5391))
+* Fix `bundle deploy` failing with "already exists" after a Lakebase project, branch, endpoint, database, role, catalog or synced table was created by a deploy that stopped before its create operation finished. ([#5391](https://github.com/databricks/cli/pull/5391))
