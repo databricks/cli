@@ -1,0 +1,21 @@
+Each line: [job, schema, registered model, model serving endpoint]
+
+=== name_prefix: 'my_user_'
+["my_user_qc","my_userqc","my_userqc","my_userqc"]
+
+=== name_prefix: 'my__user__'
+["my__user__qc","my_userqc","my_userqc","my_userqc"]
+
+=== name_prefix: '_my_user'
+["_my_userqc","my_userqc","my_userqc","my_userqc"]
+
+=== name_prefix: 'my-user-'
+["my-user-qc","my_userqc","my_userqc","my_userqc"]
+
+=== name_prefix: '[my user]'
+["[my user]qc","my_user_qc","my_user_qc","my_user_qc"]
+
+=== name_prefix: ${workspace.current_user.short_name}_
+
+>>> [CLI] bundle validate -o json -t short_name
+["[USERNAME]_qc","[USERNAME]qc","[USERNAME]qc","[USERNAME]qc"]

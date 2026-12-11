@@ -1,0 +1,17 @@
+# Schemas, registered models and model serving endpoints get the prefix through
+# normalizePrefix (bundle/config/mutator/resourcemutator/apply_presets.go), which
+# trims "_" from both ends and collapses runs of "_". Jobs get the prefix as written.
+# A prefix ending in "]" is the known workaround: normalizePrefix appends "_" to it.
+names() {
+  jq -c '[.resources.jobs.my_job.name, .resources.schemas.my_schema.name, .resources.registered_models.my_model.name, .resources.model_serving_endpoints.my_endpoint.name]'
+}
+
+echo "Each line: [job, schema, registered model, model serving endpoint]"
+
+for prefix in "my_user_" "my__user__" "_my_user" "my-user-" "[my user]"; do
+  title "name_prefix: '$prefix'"
+  BUNDLE_VAR_prefix="$prefix" $CLI bundle validate -o json | names
+done
+
+title "name_prefix: \${workspace.current_user.short_name}_"
+trace $CLI bundle validate -o json -t short_name | names
