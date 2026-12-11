@@ -230,7 +230,8 @@ func MayHint(ctx context.Context) bool {
 // MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
 // the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
 // is set, and for human callers,
-// unsupported agents, hint-exempt commands (isHintExemptCommand), the
+// unsupported agents, hint-exempt commands (isHintExemptCommand) other than
+// skillsHintedCommands when skills.HintsEnabled is true, the
 // `databricks skills` commands when skills.HintsEnabled is true, the `auth
 // token` and `auth docker token` credential helpers, a CLI process the CLI
 // started itself, when there is no output stream, once the tooling is
@@ -263,7 +264,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if hint == nil {
 		return nil
 	}
-	if isHintExemptCommand(cmd) {
+	if isHintExemptCommand(cmd) && !isSkillsHintedCommand(ctx, cmd) {
 		return nil
 	}
 	// Only with skill hints on: with them off, the skills commands keep the
@@ -471,7 +472,8 @@ const skillsCommandPath = "skills"
 // runs aitools makes no sense. The rest are plumbing or one-shot lookups (auth
 // checks, "who am I", version, help, shell completion): the agent has no task
 // to apply the skills to. The nudge eval measured only "who am I": 0 of 20
-// runs installed the tooling.
+// runs installed the tooling. Under skills.HintsEnabled, the probes in
+// skillsHintedCommands are hinted anyway.
 var hintExemptCommands = []string{
 	"aitools",
 	"experimental aitools",
@@ -490,6 +492,25 @@ var hintExemptCommands = []string{
 func isHintExemptCommand(cmd *cobra.Command) bool {
 	for _, exempt := range hintExemptCommands {
 		if isUnder(cmd, exempt) {
+			return true
+		}
+	}
+	return false
+}
+
+// skillsHintedCommands are exempt probes that get the first-use hint when
+// skills.HintsEnabled is true. An agent runs them first, before it knows its
+// task, so the hint has to come on the probe itself.
+var skillsHintedCommands = []string{"auth profiles", "current-user me"}
+
+// isSkillsHintedCommand reports whether cmd is one of skillsHintedCommands or a
+// subcommand of one, and skills.HintsEnabled is on.
+func isSkillsHintedCommand(ctx context.Context, cmd *cobra.Command) bool {
+	if !skills.HintsEnabled(ctx) {
+		return false
+	}
+	for _, path := range skillsHintedCommands {
+		if isUnder(cmd, path) {
 			return true
 		}
 	}
