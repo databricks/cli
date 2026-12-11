@@ -29,7 +29,19 @@ const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
 // to run. Whatever is in doubt counts as a cloud test: skipping the run must never cost a test.
 func NeedsCloudRun(root string, files []string) bool {
 	for _, file := range files {
-		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) || inCloudTest(root, file) {
+		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) {
+			return true
+		}
+		if !strings.HasPrefix(file, "acceptance/") {
+			continue
+		}
+		if dir := testDir(root, file); dir != "" {
+			if !isLocalOnly(root, dir) {
+				return true
+			}
+		} else if strings.HasSuffix(file, ".go") {
+			// Go code outside the tests is the harness, which makes the selection, and the
+			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing.
 			return true
 		}
 	}
@@ -37,41 +49,38 @@ func NeedsCloudRun(root string, files []string) bool {
 }
 
 // isCloudRunPlumbing reports whether file is part of what the cloud run goes through even
-// when it selects no test: the task it runs, the runner of that task, and the test harness,
-// which makes the selection. No other check of a pull request takes their cloud paths, and a
-// change to them can change what the run selects, which the copy of the rules here would miss.
+// when it selects no test: the workflow that starts it, the task it runs and the runner of
+// that task. No other check of a pull request takes their cloud paths, and a change to them
+// can change what the run selects, which the copy of the rules here would miss.
 func isCloudRunPlumbing(file string) bool {
-	return file == "Taskfile.yml" ||
-		strings.HasPrefix(file, "tools/testrunner/") ||
-		strings.HasPrefix(file, "acceptance/internal/") ||
-		(path.Dir(file) == "acceptance" && strings.HasSuffix(file, ".go"))
+	return file == ".github/workflows/push.yml" ||
+		file == "Taskfile.yml" ||
+		strings.HasPrefix(file, "tools/testrunner/")
 }
 
-// inCloudTest reports whether file belongs to an acceptance test that runs on cloud. Like the
-// selection, it takes the innermost directory with a script as the test of a file.
-func inCloudTest(root, file string) bool {
-	if !strings.HasPrefix(file, "acceptance/") {
-		return false
-	}
-	for dir := path.Dir(file); dir != "acceptance"; dir = path.Dir(dir) {
+// testDir returns the acceptance test that file belongs to, as a repo-relative directory, or ""
+// if it belongs to none. Like the selection, it is the innermost directory with a script.
+func testDir(root, file string) string {
+	for dir := path.Dir(file); strings.HasPrefix(dir, "acceptance/"); dir = path.Dir(dir) {
 		// Lstat, because the selection counts a script that is a broken symlink too.
 		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(dir), "script"))
-		// Only a missing script, or a directory of that name, rules a directory out.
+		// Only a missing script, or a directory of that name, rules a directory out. Where the
+		// script cannot be inspected, neither can the test.toml next to it, which means cloud.
 		if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
 			continue
 		}
-		return err != nil || !isLocalOnly(root, dir)
+		return dir
 	}
-	return false
+	return ""
 }
 
 // isLocalOnly reports whether the test.toml files that apply to the test in dir keep it off
 // cloud. The harness merges them from acceptance/ down to the test, so the innermost one that
-// sets Cloud decides (LoadConfig in acceptance/internal/config.go). If any of them cannot be
-// read, the test counts as a cloud test.
+// sets Cloud decides (LoadConfig in acceptance/internal/config.go). A file that does not
+// parse, or a Cloud setting that is not a boolean, fails the harness and means cloud here.
 func isLocalOnly(root, dir string) bool {
-	// Without a test.toml that sets Cloud, the harness reads it as false.
-	local, decided := true, false
+	// Set once a file has decided: the ones above it can no longer enable the cloud run.
+	decided := false
 	for ; dir != "."; dir = path.Dir(dir) {
 		var config map[string]any
 		_, err := toml.DecodeFile(filepath.Join(root, filepath.FromSlash(dir), "test.toml"), &config)
@@ -81,17 +90,21 @@ func isLocalOnly(root, dir string) bool {
 		if err != nil {
 			return false
 		}
-		if decided {
-			continue
-		}
+		setsCloud := false
 		for key, value := range config {
 			// The harness matches a key to its setting in any case, so a file that spells
 			// Cloud in two ways can enable the cloud run with either.
-			if strings.EqualFold(key, "Cloud") {
-				decided = true
-				local = local && value == false
+			if !strings.EqualFold(key, "Cloud") {
+				continue
 			}
+			enabled, isBool := value.(bool)
+			if !isBool || (enabled && !decided) {
+				return false
+			}
+			setsCloud = true
 		}
+		decided = decided || setsCloud
 	}
-	return local
+	// Without a test.toml that enables it, the harness keeps a test off cloud.
+	return true
 }

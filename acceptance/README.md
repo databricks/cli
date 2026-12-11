@@ -16,7 +16,7 @@ The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/accep
 
 To run tests against a real workspace: `deco env run -i -n aws-prod-ucws -- <go test command>` (requires the `deco` tool and access to a test env).
 
-On a pull request, the cloud run covers only the tests the branch changed or names (next section). When that leaves it nothing to run, it is not started and the `Integration Tests` check passes right away. `tools/testmask/cloud.go` decides: the run starts if the branch changes a test enabled for cloud or an invariant config, names tests, or changes what the run itself goes through (`Taskfile.yml`, `tools/testrunner`, the Go code of the harness).
+On a pull request, the cloud run covers only the tests the branch changed or names (next section). When that leaves it nothing to run, it is not started and the `Integration Tests` check passes right away. `tools/testmask/cloud.go` decides: the run starts if the branch changes a test enabled for cloud or an invariant config, names tests, or changes what the run itself goes through (`.github/workflows/push.yml`, `Taskfile.yml`, `tools/testrunner`, Go code under `acceptance/` outside the tests).
 
 ### Running named tests on a PR
 

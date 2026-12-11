@@ -1,6 +1,10 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -136,6 +140,27 @@ func TestSelectTargetsStartsTheCloudRunWhenInDoubt(t *testing.T) {
 	targets, err := selectTargets(".", "feature", "main", true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"cloud-select"}, targets)
+}
+
+func TestSelectTargetsTakesAnUnreadableCommitMessageToNameTests(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the git wrapper is a shell script")
+	}
+	newRepoWithTests(t)
+	git(t, "checkout", "-q", "-b", "feature")
+	commitFile(t, "README.md", "changed\n")
+
+	// A git that cannot read the log and passes every other command on.
+	realGit, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	wrapper := "#!/bin/sh\nif [ \"$1\" = log ]; then exit 1; fi\nexec '" + realGit + "' \"$@\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0o700))
+	t.Setenv("PATH", bin)
+
+	targets, err := selectTargets(".", "feature", "main", true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cloud-select", "test"}, targets)
 }
 
 // The tests below check out the merge commit GitHub creates for a pull request, as CI does.

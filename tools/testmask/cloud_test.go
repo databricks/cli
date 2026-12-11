@@ -5,11 +5,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestNeedsCloudRun(t *testing.T) {
@@ -49,6 +52,10 @@ func TestNeedsCloudRun(t *testing.T) {
 	writeFile(t, "acceptance/bundle/unparsable/test.toml", "Cloud = \n")
 	writeFile(t, "acceptance/bundle/unparsable/local/script", "")
 	writeFile(t, "acceptance/bundle/unparsable/local/test.toml", "Cloud = false\n")
+
+	writeFile(t, "acceptance/bundle/not-a-boolean/test.toml", "Cloud = \"false\"\n")
+	writeFile(t, "acceptance/bundle/not-a-boolean/local/script", "")
+	writeFile(t, "acceptance/bundle/not-a-boolean/local/test.toml", "Cloud = false\n")
 
 	writeFile(t, "acceptance/bundle/script.prepare", "")
 	writeFile(t, "acceptance/bin/helper.py", "")
@@ -119,8 +126,18 @@ func TestNeedsCloudRun(t *testing.T) {
 			want:  true,
 		},
 		{
+			name:  "Cloud setting above a local-only test is not a boolean",
+			files: []string{"acceptance/bundle/not-a-boolean/local/output.txt"},
+			want:  true,
+		},
+		{
 			name:  "invariant config",
 			files: []string{"acceptance/bundle/invariant/configs/job.yml.tmpl"},
+			want:  true,
+		},
+		{
+			name:  "workflow that starts the cloud run",
+			files: []string{".github/workflows/push.yml"},
 			want:  true,
 		},
 		{
@@ -144,6 +161,15 @@ func TestNeedsCloudRun(t *testing.T) {
 			want:  true,
 		},
 		{
+			name:  "cleanup after the cloud run",
+			files: []string{"acceptance/cleanup/main.go"},
+			want:  true,
+		},
+		{
+			name:  "Go file of a local-only test",
+			files: []string{"acceptance/bundle/local/main.go"},
+		},
+		{
 			name:  "test.toml turns off the cloud run that one above it enables",
 			files: []string{"acceptance/bundle/enabled/opted-out/output.txt"},
 		},
@@ -161,7 +187,7 @@ func TestNeedsCloudRun(t *testing.T) {
 		},
 		{
 			name:  "files shared by tests",
-			files: []string{"acceptance/bundle/script.prepare", "acceptance/bundle/test.toml", "acceptance/bin/helper.py", "acceptance/README.md"},
+			files: []string{"acceptance/bundle/script.prepare", "acceptance/bundle/test.toml", "acceptance/bin/helper.py", "acceptance/README.md", "acceptance/internal/ptytest/README.md"},
 		},
 		{
 			name:  "files outside acceptance",
@@ -177,6 +203,26 @@ func TestNeedsCloudRun(t *testing.T) {
 			assert.Equal(t, tt.want, NeedsCloudRun(".", tt.files))
 		})
 	}
+}
+
+func TestNeedsCloudRunWithUnusualFileTypes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks, and Windows reports a file below a file as missing")
+	}
+	t.Chdir(t.TempDir())
+
+	writeFile(t, "acceptance/bundle/local/script", "")
+	writeFile(t, "acceptance/bundle/local/dangling/test.toml", "Cloud = true\n")
+	require.NoError(t, os.Symlink("missing", "acceptance/bundle/local/dangling/script"))
+	writeFile(t, "acceptance/bundle/local/file", "")
+
+	// The selection lists directory entries, so a script that is a broken symlink makes a
+	// test. Following the link would find no script and take the local-only test above.
+	assert.True(t, NeedsCloudRun(".", []string{"acceptance/bundle/local/dangling/input.txt"}))
+
+	// A file replaced the directory that the changed file was in. Whether that directory was
+	// a test cannot be read off the checkout any more.
+	assert.True(t, NeedsCloudRun(".", []string{"acceptance/bundle/local/file/input.txt"}))
 }
 
 // isLocalOnly repeats how the harness reads the test.toml files. The harness writes its own
@@ -222,10 +268,28 @@ func TestIsLocalOnlyAgreesWithTheHarness(t *testing.T) {
 
 // A name the workflow does not look for would skip the cloud run of every pull request.
 func TestWorkflowReadsCloudSelectTarget(t *testing.T) {
-	workflow, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "push.yml"))
+	contents, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "push.yml"))
 	require.NoError(t, err)
 
-	condition := "contains(fromJSON(needs.testmask.outputs.targets), '" + cloudSelectTarget + "')"
-	assert.Contains(t, string(workflow), "&& "+condition, "condition that starts the cloud run")
-	assert.Contains(t, string(workflow), "&& !"+condition, "condition that skips the cloud run")
+	var workflow struct {
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Steps []struct {
+				If string `yaml:"if"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(contents, &workflow))
+
+	selected := "contains(fromJSON(needs.testmask.outputs.targets), '" + cloudSelectTarget + "')"
+	assert.Contains(t, workflow.Jobs["trigger-tests"].If, "&& "+selected, "the job that starts the cloud run")
+
+	// Without the cloud run, one step gets a token and another reports the check with it.
+	steps := 0
+	for _, step := range workflow.Jobs["integration-trigger"].Steps {
+		if strings.Contains(step.If, "&& !"+selected) {
+			steps++
+		}
+	}
+	assert.Equal(t, 2, steps, "the steps that report the check without a cloud run")
 }
