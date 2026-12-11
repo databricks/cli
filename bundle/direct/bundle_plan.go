@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -451,6 +452,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.addParentMoves(plan); err != nil {
 		return nil, err
 	}
+
+	b.warnRecreatesFromRemoteValues(ctx, plan)
 
 	for _, entry := range plan.Plan {
 		// A skipped entry keeps new_state only while it holds an unresolved reference: apply resolves it
@@ -1431,6 +1434,12 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			return nil, errDelayed
 		}
 		if value, present := remoteFieldValue(remoteState, remotePath); present {
+			if isIgnored {
+				configured, err := configuredFieldValue(sv.Value, fieldPath)
+				if isUnresolved || err != nil || !structdiff.IsEqual(configured, value) {
+					b.remoteOverConfigured.Store(path.String(), targetResourceKey)
+				}
+			}
 			return value, nil
 		}
 		if isUnresolved {
@@ -1563,6 +1572,36 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
 // or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
 var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
+
+// warnRecreatesFromRemoteValues warns about each resource the plan deletes and recreates that references a field
+// planning resolved to the value its target holds remotely rather than the configured one. After an upgrade
+// that is the first deploy taking the remote value, and a recreate deletes what the resource holds (a
+// model's versions), possibly without a prompt.
+func (b *DeploymentBundle) warnRecreatesFromRemoteValues(ctx context.Context, plan *deployplan.Plan) {
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action != deployplan.Recreate {
+			continue
+		}
+		for _, dep := range entry.DependsOn {
+			ref, ok := strings.CutPrefix(dep.Label, "${")
+			if !ok {
+				continue
+			}
+			ref, ok = strings.CutSuffix(ref, "}")
+			if !ok {
+				continue
+			}
+			target, ok := b.remoteOverConfigured.Load(ref)
+			if !ok {
+				continue
+			}
+			logdiag.LogDiag(ctx, diag.Diagnostic{
+				Severity: diag.Warning,
+				Summary:  fmt.Sprintf("%s will be deleted and recreated: it references %s, which resolves to the value %s holds remotely, not to the configured one, because changes to that field in the configuration are not applied", resourceKey, dep.Label, target),
+			})
+		}
+	}
+}
 
 // remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
 // is zero, in a list element it holds (an experiment tag with an empty value), is present with that zero value.

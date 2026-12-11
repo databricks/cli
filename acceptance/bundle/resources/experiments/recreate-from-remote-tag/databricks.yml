@@ -1,0 +1,14 @@
+bundle:
+  name: recreate-from-remote-tag
+
+resources:
+  experiments:
+    e:
+      name: /Users/${workspace.current_user.userName}/recreate-from-remote-tag
+      tags:
+        - key: owner
+          value: initial
+
+  models:
+    m:
+      name: model-changed

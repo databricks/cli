@@ -1,0 +1,32 @@
+
+=== Deploy an experiment tagged 'initial' and a model named 'model-changed', as an earlier CLI deployed a model named after the experiment's configured tag 'changed'
+
+>>> [CLI] bundle deploy
+Bundle "recreate-from-remote-tag" path: /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Created experiments.e
+Created models.m
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Name the model after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial', and the model is recreated as 'model-initial' with a warning
+
+>>> [CLI] bundle plan
+Warning: resources.models.m will be deleted and recreated: it references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+recreate models.m
+
+Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Warning: resources.models.m will be deleted and recreated: it references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+Recreated models.m
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+
+=== Plan again: nothing changes, and there is no warning
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

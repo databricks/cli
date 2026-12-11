@@ -1,0 +1,11 @@
+title "Deploy an experiment tagged 'initial' and a model named 'model-changed', as an earlier CLI deployed a model named after the experiment's configured tag 'changed'"
+trace $CLI bundle deploy
+
+title "Name the model after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial', and the model is recreated as 'model-initial' with a warning"
+update_file.py databricks.yml "value: initial" "value: changed"
+update_file.py databricks.yml "name: model-changed" 'name: model-${resources.experiments.e.tags[0].value}'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "Plan again: nothing changes, and there is no warning"
+trace $CLI bundle plan

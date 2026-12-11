@@ -18,7 +18,13 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+// currentPlanVersion is the version this CLI writes. Version 3 keeps new_state for a skipped entry that still
+// holds a reference, which apply resolves; an earlier CLI would ignore it, so it rejects these plans.
+const currentPlanVersion = 3
+
+// oldestPlanVersion is the oldest version this CLI applies. A version 2 plan has no skipped entry with
+// new_state, and its references to skipped resources resolve from their remote state as before.
+const oldestPlanVersion = 2
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -111,7 +117,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// Validate plan version
-	if plan.PlanVersion != currentPlanVersion {
+	if plan.PlanVersion < oldestPlanVersion || plan.PlanVersion > currentPlanVersion {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
