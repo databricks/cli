@@ -1,16 +1,16 @@
 
 === An item inserted in the middle of a long list: the items far from it are cut
 
->>> ptytest --svg --size 80x11 -- [CLI] bundle plan
---- snapshot: insert (80x11) ---
+>>> ptytest --svg --size 110x11 -- [CLI] bundle plan
+--- snapshot: insert (110x11) ---
 update jobs.etl
   ~ email_notifications:
     ~ on_failure:
-        - … "team-legal@example.com", …
-        + … "team-compliance@example.com", "team-legal@example.com", …
+        - […, "team-security@example.com", "team-legal@example.com", …]
+        + […, "team-security@example.com", "team-compliance@example.com", "team-legal@example.com", …]
     ~ on_success:
-        - … "team-legal@example.com", …
-        + … "team-compliance@example.com", "team-legal@example.com", …
+        - […, "team-security@example.com", "team-legal@example.com", …]
+        + […, "team-security@example.com", "team-compliance@example.com", "team-legal@example.com", …]
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 --- end snapshot ---
@@ -22,8 +22,8 @@ exit code: 0
 --- snapshot: workspace (80x7) ---
 update jobs.etl
   ~ email_notifications.on_success:
-      = …"team-infra@example.com"]
-      @ …"team-infra@example.com", "team-oncall@example.com"]
+      = […, "team-infra@example.com"]
+      @ […, "team-infra@example.com", "team-oncall@example.com"]
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 --- end snapshot ---

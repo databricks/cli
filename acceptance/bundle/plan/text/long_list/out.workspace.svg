@@ -3,8 +3,8 @@
 <foreignObject x="120px" y="120px" width="5600px" height="1050px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">jobs.etl</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">email_notifications.on_success:</span></div>
-<div style="height:150px;white-space:pre">      = <span style="color:#808080">…</span>"team-infra@example.com"]</div>
-<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> <span style="color:#808080">…</span>"team-infra@example.com"<span style="color:#cd3131;font-weight:bold">, "team-oncall@example.com"</span>]</div>
+<div style="height:150px;white-space:pre">      = [<span style="color:#808080">…</span>, "team-infra@example.com"]</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> [<span style="color:#808080">…</span>, "team-infra@example.com", <span style="color:#cd3131;font-weight:bold">"team-oncall@example.com"</span>]</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged</div>
 <div style="height:150px;white-space:pre"></div>

@@ -341,7 +341,9 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	// same places.
 	var threeOld, threeNew line
 	three := false
-	if !hasFieldsBelow && opts.ref == "" && was.present && now.present && remoteVal.present &&
+	// Lists are compared item by item, which lines them up already.
+	_, isList := now.raw.([]any)
+	if !isList && !hasFieldsBelow && opts.ref == "" && was.present && now.present && remoteVal.present &&
 		was.text != now.text && remoteVal.text != now.text && remoteVal.text != was.text &&
 		max(len([]rune(was.text)), len([]rune(now.text)), len([]rune(remoteVal.text))) > elideOver {
 		var threeRemote line
@@ -614,6 +616,9 @@ func (l line) restyled(s style) line {
 // text far from a difference is replaced with an ellipsis. Otherwise each is
 // shown whole and not colored: the sign and the arrow say that it changed.
 func diffValues(before, after value) (beforeSpans, afterSpans line) {
+	if beforeSpans, afterSpans, ok := diffCollections(before, after); ok {
+		return beforeSpans, afterSpans
+	}
 	// Strings are compared as they are and escaped part by part, so that a part
 	// never ends inside an escape sequence. Objects and lists are compared as
 	// printed. Numbers and booleans are not compared: 1000 and 10000 are two

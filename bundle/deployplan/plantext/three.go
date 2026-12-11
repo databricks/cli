@@ -8,9 +8,9 @@ package plantext
 // same places in each, so that they line up piece by piece. It reports false
 // when the values are not similar enough to show as edits of one another.
 func diffThree(before, after, remote value) (beforeSpans, afterSpans, remoteSpans line, ok bool) {
-	a, quotedA, okA := comparable(before)
-	b, quotedB, okB := comparable(after)
-	c, quotedC, okC := comparable(remote)
+	a, quotedA, okA := comparedText(before)
+	b, quotedB, okB := comparedText(after)
+	c, quotedC, okC := comparedText(remote)
 	if !okA || !okB || !okC || quotedA != quotedB || quotedB != quotedC {
 		return nil, nil, nil, false
 	}
@@ -59,9 +59,9 @@ type sharedRun struct {
 	parts      [][]rune
 }
 
-// comparable returns the text diffThree compares for v: a string's own
+// comparedText returns the text diffThree compares for v: a string's own
 // characters, or the printed form of an object or a list.
-func comparable(v value) (text []rune, quoted, ok bool) {
+func comparedText(v value) (text []rune, quoted, ok bool) {
 	switch raw := v.raw.(type) {
 	case string:
 		return []rune(raw), true, true

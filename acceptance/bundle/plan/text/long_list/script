@@ -6,7 +6,7 @@ update_file.py databricks.yml "team-security@example.com
 " "team-security@example.com
           - team-compliance@example.com
 "
-trace ptytest --svg --size 80x11 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg --size 110x11 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot insert
 TAPE

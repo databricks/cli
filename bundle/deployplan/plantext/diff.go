@@ -36,7 +36,7 @@ func matchingBlocks(a, b []rune) []match {
 	if prefix > 0 {
 		blocks = append(blocks, match{0, 0, prefix})
 	}
-	blocks = appendMatches(blocks, a, b, prefix, len(a)-suffix, prefix, len(b)-suffix)
+	blocks = appendMatches(blocks, a, b, prefix, len(a)-suffix, prefix, len(b)-suffix, minMatch)
 	if suffix > 0 {
 		blocks = append(blocks, match{len(a) - suffix, len(b) - suffix, suffix})
 	}
@@ -76,26 +76,27 @@ func withEnds(blocks []match, a, b []rune) []match {
 	return blocks
 }
 
-// appendMatches appends the common runs of a[alo:ahi] and b[blo:bhi]: the longest
-// one, then recursively those on its left and on its right. This is the method of
-// Python's difflib, which favors long runs over the largest number of matched
-// characters and so gives a result that reads well.
-func appendMatches(blocks []match, a, b []rune, alo, ahi, blo, bhi int) []match {
-	if ahi-alo < minMatch || bhi-blo < minMatch || (ahi-alo)*(bhi-blo) > maxMatchArea {
+// appendMatches appends the common runs of at least minRun elements of
+// a[alo:ahi] and b[blo:bhi]: the longest one, then recursively those on its left
+// and on its right. This is the method of Python's difflib, which favors long
+// runs over the largest number of matched elements and so gives a result that
+// reads well. The elements are characters, or the items of two lists.
+func appendMatches[T comparable](blocks []match, a, b []T, alo, ahi, blo, bhi, minRun int) []match {
+	if ahi-alo < minRun || bhi-blo < minRun || (ahi-alo)*(bhi-blo) > maxMatchArea {
 		return blocks
 	}
 	m := longestMatch(a, b, alo, ahi, blo, bhi)
-	if m.n < minMatch {
+	if m.n < minRun {
 		return blocks
 	}
-	blocks = appendMatches(blocks, a, b, alo, m.i, blo, m.j)
+	blocks = appendMatches(blocks, a, b, alo, m.i, blo, m.j, minRun)
 	blocks = append(blocks, m)
-	return appendMatches(blocks, a, b, m.i+m.n, ahi, m.j+m.n, bhi)
+	return appendMatches(blocks, a, b, m.i+m.n, ahi, m.j+m.n, bhi, minRun)
 }
 
 // longestMatch returns the longest common run of a[alo:ahi] and b[blo:bhi]; of
 // several, the one that starts earliest in a, then earliest in b.
-func longestMatch(a, b []rune, alo, ahi, blo, bhi int) match {
+func longestMatch[T comparable](a, b []T, alo, ahi, blo, bhi int) match {
 	var best match
 	// runs[j+1] is the length of the common run that ends at a[i] and b[j].
 	runs := make([]int, bhi-blo+1)
