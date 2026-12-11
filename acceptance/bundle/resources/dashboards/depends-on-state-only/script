@@ -1,6 +1,7 @@
-# dashboards/test.toml sets MSYS_NO_PATHCONV, which keeps Python from finding this helper on
+# dashboards/test.toml sets MSYS_NO_PATHCONV, which keeps Python from finding these helpers on
 # Windows; see the same workaround in acceptance/script.prepare.
 print_state.py() { env -u MSYS_NO_PATHCONV "$(type -P print_state.py)" "$@"; }
+update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
 
 title "Deploy the dashboard and the job"
 trace $CLI bundle deploy
