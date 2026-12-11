@@ -34,9 +34,7 @@ Resources:
 
 >>> [CLI] bundle plan
 update postgres_data_apis.data_api1
-  + db_max_rows:
-      = 500
-      @ not set
+  + db_max_rows: 500 (remote: not set)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

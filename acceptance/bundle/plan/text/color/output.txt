@@ -1,12 +1,10 @@
 
 === On a terminal the plan is colored
 
->>> ptytest --svg --size 100x26 -- [CLI] bundle plan
---- snapshot: color (100x26) ---
+>>> ptytest --svg --size 100x22 -- [CLI] bundle plan
+--- snapshot: color (100x22) ---
 update apps.portal
-  ~ user_api_scopes:
-      = ["sql", "files.files"]
-      @ ["sql", "files.files", "jobs"]
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
@@ -15,9 +13,7 @@ update jobs.etl
   ~ description:
       - "Nightly ETL for sales data"
       + "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs:
-      = 1
-      @ 5
+  ~ max_concurrent_runs: 1 (remote: 5)
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -33,12 +29,10 @@ exit code: 0
 
 === With NO_COLOR it is the same text without colors
 
->>> ptytest --svg --size 100x26 --env NO_COLOR=1 -- [CLI] bundle plan
---- snapshot: no_color (100x26) ---
+>>> ptytest --svg --size 100x22 --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (100x22) ---
 update apps.portal
-  ~ user_api_scopes:
-      = ["sql", "files.files"]
-      @ ["sql", "files.files", "jobs"]
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
@@ -47,9 +41,7 @@ update jobs.etl
   ~ description:
       - "Nightly ETL for sales data"
       + "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs:
-      = 1
-      @ 5
+  ~ max_concurrent_runs: 1 (remote: 5)
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -67,9 +59,7 @@ exit code: 0
 
 >>> [CLI] bundle plan
 update apps.portal
-  ~ user_api_scopes:
-      = ["sql", "files.files"]
-      @ ["sql", "files.files", "jobs"]
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
@@ -78,9 +68,7 @@ update jobs.etl
   ~ description:
       - "Nightly ETL for sales data"
       + "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs:
-      = 1
-      @ 5
+  ~ max_concurrent_runs: 1 (remote: 5)
   - tags['owner']: "alice"
   + tags['team']: "data"
 

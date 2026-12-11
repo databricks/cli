@@ -5,7 +5,7 @@ update_file.py databricks.yml "name: sales_dev" "name: sales"
 trace $CLI bundle plan
 
 title "With -v the plan also shows the ones that change only in the state"
-trace ptytest --svg --size 200x19 -- $CLI bundle plan -v <<'TAPE'
+trace ptytest --svg --size 200x18 -- $CLI bundle plan -v <<'TAPE'
 wait "Plan: "
 snapshot verbose
 TAPE

@@ -17,13 +17,13 @@ update_file.py databricks.yml '#ADD#' ''
 # --svg draws the snapshot as an image with its colors (out.color.svg,
 # out.no_color.svg).
 title "On a terminal the plan is colored"
-trace ptytest --svg --size 100x26 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg --size 100x22 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot color
 TAPE
 
 title "With NO_COLOR it is the same text without colors"
-trace ptytest --svg --size 100x26 --env NO_COLOR=1 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg --size 100x22 --env NO_COLOR=1 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot no_color
 TAPE
