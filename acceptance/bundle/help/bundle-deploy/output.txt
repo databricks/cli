@@ -15,6 +15,7 @@ Usage:
 Flags:
       --auto-approve[=true|false]          Skip interactive approvals that might be required for deployment.
   -c, --cluster-id string                  Override cluster in the deployment with the given cluster ID.
+      --exclude strings                    Deploy all resources except the specified resource (e.g. 'my_job' or 'jobs.my_job') or resources matching a pattern (e.g. 'jobs.*' or 'etl_*'). Can be repeated or comma-separated.
       --fail-on-active-runs[=true|false]   Fail if there are running jobs or pipelines in the deployment.
       --force[=true|false]                 Force-override Git branch validation.
       --force-lock[=true|false]            Force acquisition of deployment lock.

@@ -1,0 +1,71 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+update_file.py databricks.yml 'name: prerequisite' 'name: renamed'
+title "Changing a referenced name cannot leave the deployed consumer behind"
+musterr trace $CLI bundle plan --exclude jobs.deferred
+
+title "An ID reference permits an in-place name change"
+update_file.py databricks.yml '${resources.jobs.prerequisite.name}' '${resources.jobs.prerequisite.id}'
+trace $CLI bundle deploy
+PREREQUISITE_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.prerequisite.id')
+DEFERRED_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.deferred.id')
+replace_ids.py
+update_file.py databricks.yml 'name: renamed' 'name: renamed-again'
+trace $CLI bundle deploy --exclude jobs.deferred
+DESCRIPTION=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.description')
+if [ "$DESCRIPTION" != "$PREREQUISITE_ID" ]; then
+    echo "ERROR: excluded resource's ID reference changed"
+    exit 1
+fi
+echo "OK: excluded consumer retains the stable ID"
+
+title "State-only updates preserve references to remote-only fields"
+update_file.py databricks.yml '${resources.jobs.prerequisite.id}' 'owner ${resources.jobs.prerequisite.creator_user_name}'
+trace $CLI bundle deploy
+print_requests.py //jobs > LOG.setup-requests
+update_file.py databricks.yml 'owner: identity' 'owner: ${resources.jobs.identity.name}'
+trace $CLI bundle plan --exclude jobs.deferred
+trace $CLI bundle deploy --exclude jobs.deferred
+trace print_requests.py //jobs
+
+title "Indexed references permit unrelated changes"
+update_file.py databricks.yml 'owner ${resources.jobs.prerequisite.creator_user_name}' 'copy ${resources.jobs.prerequisite.tasks[0].description}'
+trace $CLI bundle deploy
+update_file.py databricks.yml 'source description' 'unrelated description'
+trace $CLI bundle deploy --exclude jobs.deferred
+$CLI jobs get "$DEFERRED_ID" | jq -r '.settings.description' | contains.py 'copy before'
+
+title "An indexed reference blocks changes under its list"
+update_file.py databricks.yml 'description: before' 'description: after'
+musterr trace $CLI bundle plan --exclude jobs.deferred
+musterr trace $CLI bundle deploy --exclude jobs.deferred
+$CLI jobs get "$PREREQUISITE_ID" | jq -r '.settings.tasks[0].description' | contains.py before
+update_file.py databricks.yml 'description: after' 'description: before'
+
+title "Terraform-style indexed references use the same field paths"
+update_file.py databricks.yml 'prerequisite.tasks[0].description' 'prerequisite.task[0].description'
+trace $CLI bundle deploy
+update_file.py databricks.yml 'unrelated description' 'another description'
+trace $CLI bundle deploy --exclude jobs.deferred
+$CLI jobs get "$DEFERRED_ID" | jq -r '.settings.description' | contains.py 'copy before'
+update_file.py databricks.yml 'description: before' 'description: after'
+musterr trace $CLI bundle plan --exclude jobs.deferred
+musterr trace $CLI bundle deploy --exclude jobs.deferred
+$CLI jobs get "$PREREQUISITE_ID" | jq -r '.settings.tasks[0].description' | contains.py before
+update_file.py databricks.yml 'description: after' 'description: before'
+update_file.py databricks.yml 'copy ${resources.jobs.prerequisite.task[0].description}' '${resources.jobs.prerequisite.id}'
+trace $CLI bundle deploy
+
+title "Creating a missing prerequisite cannot invalidate an existing object"
+trace $CLI jobs delete "$PREREQUISITE_ID"
+trace $CLI bundle deploy --exclude jobs.deferred
+
+title "A confirmed absent excluded consumer does not block deletion"
+trace $CLI jobs delete "$DEFERRED_ID"
+grep -v REMOVE_RESOURCES databricks.yml > tmp.yml
+mv tmp.yml databricks.yml
+trace $CLI bundle deploy --exclude jobs.deferred

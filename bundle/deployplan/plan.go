@@ -33,9 +33,8 @@ type Plan struct {
 
 	Plan map[string]*PlanEntry `json:"plan,omitzero"`
 
-	// NotSelected is the number of resources removed by FilterToSelected via the
-	// --select flag. Serialized so the summary survives a deploy from a plan file
-	// (--plan); used only for summary reporting.
+	// NotSelected is the number of resources removed by --select or --exclude.
+	// Serialized so the summary survives a deploy from a plan file (--plan).
 	NotSelected int `json:"not_selected,omitempty"`
 
 	mutex   sync.Mutex `json:"-"`
@@ -151,6 +150,8 @@ type PlanEntry struct {
 	//     does not use to find a renamed resource, such as a postgres project's uid): applying it
 	//     records the ID from the remote state. It is likewise left out of the textual plan and
 	//     counted as unchanged.
+	//   - an Update that refreshes changed dependency edges while preserving deployed resource values.
+	//     It is likewise left out of the textual plan and counted as unchanged.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
@@ -168,6 +169,9 @@ type DependsOnEntry struct {
 	Node  string `json:"node"`
 	Label string `json:"label,omitempty"`
 }
+
+// LifecycleDependsOnLabel identifies dependencies that only order deployment.
+const LifecycleDependsOnLabel = "depends_on"
 
 type Changes map[string]*ChangeDesc
 
@@ -319,7 +323,7 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 	p.lockmap.RUnlock(resourceKey)
 }
 
-// ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
+// ResolveSelectors maps each resource selector to its plan keys ("resources.type.name")
 // against resourceKeys of that same form. A selector is a qualified "type.name", an
 // unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
 // on no match or, when an unqualified name, more than one. A selector containing "*" is
@@ -514,6 +518,114 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 
 	p.NotSelected = before - len(p.Plan)
 	return nil
+}
+
+// FilterToExcluded removes the named resources and their child plan nodes. It
+// rejects broken references. invalidatedDependencies contains deployed references
+// that the retained actions would invalidate, as classified by the engine.
+func (p *Plan) FilterToExcluded(excluded []string, invalidatedDependencies map[string][]DependsOnEntry) error {
+	resolved, err := ResolveSelectors(maps.Keys(p.Plan), excluded)
+	if err != nil {
+		return err
+	}
+
+	toRemove := make(map[string]struct{}, len(resolved))
+	for _, key := range resolved {
+		toRemove[key] = struct{}{}
+		for child := range p.Plan {
+			if strings.HasPrefix(child, key+".") {
+				toRemove[child] = struct{}{}
+			}
+		}
+	}
+
+	reachable := make(map[string]struct{})
+	var queue []string
+	for key := range p.Plan {
+		if _, removed := toRemove[key]; !removed && !isInternalResource(key) {
+			p.enqueueReachable(reachable, &queue, key)
+		}
+	}
+	for len(queue) > 0 {
+		key := queue[0]
+		queue = queue[1:]
+		if p.Plan[key].Action == Delete {
+			continue
+		}
+		for _, dep := range p.Plan[key].DependsOn {
+			if _, removed := toRemove[dep.Node]; !removed {
+				p.enqueueReachable(reachable, &queue, dep.Node)
+			}
+		}
+	}
+	for key, entry := range p.Plan {
+		if _, needed := reachable[key]; !needed && isInternalResource(key) && entry.Action != Delete {
+			toRemove[key] = struct{}{}
+		}
+	}
+
+	var conflicts []string
+	for key, entry := range p.Plan {
+		_, removed := toRemove[key]
+		dependencies := entry.DependsOn
+		if removed {
+			dependencies = invalidatedDependencies[key]
+		}
+		for _, dep := range dependencies {
+			dependencyEntry, exists := p.Plan[dep.Node]
+			if !exists {
+				continue
+			}
+			_, dependencyRemoved := toRemove[dep.Node]
+			if removed == dependencyRemoved {
+				continue
+			}
+			if removed && dep.Label == LifecycleDependsOnLabel {
+				continue
+			}
+			dependent := resourceSelector(key)
+			dependency := resourceSelector(dep.Node)
+			reference := ""
+			if dep.Label != "" {
+				reference = " through " + dep.Label
+			}
+			if dependencyRemoved {
+				if entry.Action == Delete {
+					continue
+				}
+				hint := "remove the dependency"
+				if !isInternalResource(key) {
+					hint = "also exclude " + dependent + " or " + hint
+				}
+				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: %s depends on it%s; %s", dependency, dependent, reference, hint))
+			} else {
+				hint := "update " + dependent + " first"
+				if !isInternalResource(dep.Node) {
+					hint = "also exclude " + dependency + " or " + hint
+				}
+				conflicts = append(conflicts, fmt.Sprintf("cannot exclude %s: deployed %s still depends on %s%s, which is planned for %s; %s", dependent, dependent, dependency, reference, dependencyEntry.Action, hint))
+			}
+		}
+	}
+	if len(conflicts) > 0 {
+		slices.Sort(conflicts)
+		return errors.New(strings.Join(conflicts, "\n"))
+	}
+
+	for key := range toRemove {
+		delete(p.Plan, key)
+	}
+	p.NotSelected = len(toRemove)
+	return nil
+}
+
+func isInternalResource(key string) bool {
+	return strings.HasPrefix(key, "resources.internal_")
+}
+
+func resourceSelector(key string) string {
+	parts := strings.SplitN(key, ".", 4)
+	return strings.Join(parts[1:3], ".")
 }
 
 // reverseEdges returns the reverse of the plan's DependsOn edges: for each node, the

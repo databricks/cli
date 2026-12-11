@@ -1,0 +1,13 @@
+bundle:
+  name: exclude-stale-dependencies
+
+resources:
+  jobs:
+    prerequisite: # REMOVE_PREREQUISITE
+      name: prerequisite # REMOVE_PREREQUISITE
+    deferred:
+      name: deferred
+      tasks:
+        - task_key: run_prerequisite
+          run_job_task:
+            job_id: 123

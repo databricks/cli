@@ -1,0 +1,68 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Deploy both jobs from the first snapshot"
+trace $CLI bundle deploy
+DEFERRED_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.deferred.id')
+ACTIVE_ID=$($CLI bundle summary -o json | jq -r '.resources.jobs.active.id')
+OLD_PATH=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+OLD_CONTENT_PATH="${OLD_PATH%/files/src/main.py}"
+METADATA_PATH="$($CLI bundle validate -o json | jq -r .workspace.state_path)/metadata.json"
+
+title "Excluding every consumer keeps the deployed snapshot and metadata"
+env -u MSYS_NO_PATHCONV update_file.py src/main.py "Hello from" "Hello again from"
+PLAN_KEYS=$($CLI bundle plan --exclude jobs.deferred --exclude jobs.active -o json | jq -r '.plan // {} | keys | join(",")')
+if [ -n "$PLAN_KEYS" ]; then
+    echo "ERROR: excluded consumers left an unused snapshot in the plan"
+    exit 1
+fi
+trace $CLI bundle deploy --exclude jobs.deferred --exclude jobs.active
+METADATA_SNAPSHOT=$($CLI workspace export "$METADATA_PATH" | jq -r .config.workspace.snapshot_content_path)
+if [ "$METADATA_SNAPSHOT" != "$OLD_CONTENT_PATH" ]; then
+    echo "ERROR: metadata moved to an unused snapshot"
+    exit 1
+fi
+echo "OK: metadata still points at the deployed snapshot"
+
+title "Selecting the active job can deploy a new snapshot"
+trace $CLI bundle deploy --select jobs.active
+SELECTED_PATH=$($CLI jobs get "$ACTIVE_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+SELECTED_CONTENT_PATH="${SELECTED_PATH%/files/src/main.py}"
+METADATA_SNAPSHOT=$($CLI workspace export "$METADATA_PATH" | jq -r .config.workspace.snapshot_content_path)
+DEFERRED_PATH=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+if [ "$DEFERRED_PATH" != "$OLD_PATH" ] || [ "$SELECTED_PATH" = "$OLD_PATH" ] || [ "$METADATA_SNAPSHOT" != "$SELECTED_CONTENT_PATH" ]; then
+    echo "ERROR: selection does not preserve partial snapshot behavior"
+    exit 1
+fi
+echo "OK: selected job and metadata use the new snapshot; deferred job retains the old one"
+
+title "Recreate the snapshot while excluding the deferred job"
+env -u MSYS_NO_PATHCONV update_file.py src/main.py "Hello again from" "Hello once more from"
+trace $CLI bundle deploy --exclude jobs.deferred
+DEFERRED_PATH=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+ACTIVE_PATH=$($CLI jobs get "$ACTIVE_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+ACTIVE_CONTENT_PATH="${ACTIVE_PATH%/files/src/main.py}"
+METADATA_SNAPSHOT=$($CLI workspace export "$METADATA_PATH" | jq -r .config.workspace.snapshot_content_path)
+if [ "$DEFERRED_PATH" != "$OLD_PATH" ] || [ "$ACTIVE_PATH" = "$SELECTED_PATH" ] || [ "$METADATA_SNAPSHOT" != "$ACTIVE_CONTENT_PATH" ]; then
+    echo "ERROR: jobs do not reference the expected snapshots"
+    exit 1
+fi
+if ! $CLI workspace get-status "$OLD_CONTENT_PATH" > LOG.old-snapshot; then
+    echo "ERROR: the excluded job's snapshot is missing"
+    exit 1
+fi
+echo "OK: excluded job keeps its existing snapshot; active job uses the new one"
+
+title "Disabling immutable sync keeps the excluded job's old snapshot"
+env -u MSYS_NO_PATHCONV update_file.py databricks.yml 'sync_mode: immutable' 'sync_mode: overwrite'
+trace $CLI bundle deploy --exclude jobs.deferred
+DEFERRED_PATH=$($CLI jobs get "$DEFERRED_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')
+if [ "$DEFERRED_PATH" != "$OLD_PATH" ]; then
+    echo "ERROR: excluded job changed when disabling immutable sync"
+    exit 1
+fi
+trace $CLI workspace get-status "$OLD_CONTENT_PATH" | jq '{object_type}'
