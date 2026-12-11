@@ -1,0 +1,3 @@
+# The test server queues a new attempt on each read of a trigger's attempts, so a retried read
+# lists one more and the ids shift.
+FaultSkip = ["GET /api/2.0/git-webhooks/webhook-triggers/[UUID]/attempts"]
