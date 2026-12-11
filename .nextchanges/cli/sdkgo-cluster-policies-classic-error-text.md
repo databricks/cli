@@ -1,0 +1,1 @@
+* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now print API errors whose body isn't a JSON message, SCIM errors, and errors in the name prompt's text as the legacy commands do. ([#8710](https://github.com/databricks/cli/pull/8710))
