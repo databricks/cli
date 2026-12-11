@@ -33,7 +33,12 @@ func buildTree(changes deployplan.Changes, withSkipped bool) (*node, error) {
 		if change.Action == deployplan.Skip && !withSkipped {
 			continue
 		}
-		segments, err := pathSegments(path)
+		segments, err := splitPath(path, func(prefix string) bool {
+			// A change to the whole list or map ("tasks") nests the changes to
+			// its elements ("tasks[task_key='a'].x") under it.
+			c, ok := changes[prefix]
+			return ok && (c.Action != deployplan.Skip || withSkipped)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -86,6 +91,12 @@ func (n *node) collapse() {
 // together with the selectors that follow it, so that "tasks[task_key='a'].x[0]"
 // becomes "tasks[task_key='a']" and "x[0]". The root path has no segments.
 func pathSegments(path string) ([]string, error) {
+	return splitPath(path, func(string) bool { return false })
+}
+
+// splitPath is pathSegments that also starts a new level at a selector when
+// isField says the path before the selector is a field of its own.
+func splitPath(path string, isField func(prefix string) bool) ([]string, error) {
 	parsed, err := structpath.ParsePath(path)
 	if err != nil {
 		return nil, fmt.Errorf("parsing change path %q: %w", path, err)
@@ -93,10 +104,10 @@ func pathSegments(path string) ([]string, error) {
 	var segments []string
 	prefix := ""
 	for _, n := range parsed.AsSlice() {
-		full := n.String()
-		part := strings.TrimPrefix(full[len(prefix):], ".")
+		before, full := prefix, n.String()
+		part := strings.TrimPrefix(full[len(before):], ".")
 		prefix = full
-		if len(segments) == 0 || !strings.HasPrefix(part, "[") {
+		if len(segments) == 0 || !strings.HasPrefix(part, "[") || isField(before) {
 			segments = append(segments, part)
 		} else {
 			segments[len(segments)-1] += part

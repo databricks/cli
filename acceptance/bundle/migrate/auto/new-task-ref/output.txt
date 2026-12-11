@@ -10,7 +10,13 @@
 >>> [CLI] bundle plan
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 update jobs.job_a
+  tasks: (remote: not set)
+    [task_key='a'].description: "" → "b"
+
 update jobs.job_b
+  tasks:
+    [{run_job_task: {job_id: 1}, task_key: "b"}] →
+    [{run_job_task: {job_id: 1}, task_key: "b"}] (remote: not set)
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
