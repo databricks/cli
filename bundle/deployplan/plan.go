@@ -512,9 +512,11 @@ func ReferenceToDeletedError(node string, dep DependsOnEntry) error {
 }
 
 // CheckReferencesToDeleted reports every reference from a resource that is not being
-// deleted to one that is, in one error. Applying such a plan would delete the target and
-// then fail to resolve the reference. Run it after FilterToSelected, so that a reference
-// outside the selection does not block it.
+// deleted to one that is, in one error. Applying such a plan would delete the target, and
+// then a changed referrer fails to resolve the reference, while an unchanged ("skip") one is
+// never resolved, so the deploy reports success and the referrer keeps pointing at the deleted
+// resource. Run it after FilterToSelected, so that a reference outside the selection does not
+// block it.
 func (p *Plan) CheckReferencesToDeleted() error {
 	var errs []string
 	for node, entry := range p.Plan {
