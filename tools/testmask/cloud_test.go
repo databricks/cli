@@ -56,7 +56,7 @@ func TestNeedsCloudRun(t *testing.T) {
 	writeFile(t, "acceptance/bundle/not-a-boolean/local/script", "")
 	writeFile(t, "acceptance/bundle/not-a-boolean/local/test.toml", "Cloud = false\n")
 
-	// A script below acceptance/internal does not make a test of the harness.
+	// Go code below acceptance/internal is the harness even in a directory that has a script.
 	writeFile(t, "acceptance/internal/fixture/script", "")
 
 	writeFile(t, "acceptance/bundle/script.prepare", "")

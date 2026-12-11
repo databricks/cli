@@ -41,8 +41,8 @@ func NeedsCloudRun(root string, files []string) bool {
 			return true
 		case strings.HasSuffix(file, ".go") && (dir == "" || strings.HasPrefix(file, "acceptance/internal/")):
 			// Go code outside the tests is the harness, which makes the selection, and the
-			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing. A script
-			// below acceptance/internal does not make a test of the harness.
+			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing. Below
+			// acceptance/internal it is the harness even in a directory that has a script.
 			return true
 		case dir != "" && !isLocalOnly(root, dir):
 			return true
