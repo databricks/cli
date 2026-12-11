@@ -46,8 +46,10 @@ func SessionSecretNames(sessionID string, serverless bool) SecretNames {
 //
 // The Secrets API accepts only letters, digits, ".", "_" and "-" in a secret name, and at most
 // maxSecretNameLength characters. A key with other characters has them replaced, and one that
-// is too long for the longest of the four names is cut. Either then ends in a hash of the
-// original key, so keys that differ only in what was replaced or cut stay different.
+// is too long for the longest of the four names is cut. Either then ends in "." and a hash of
+// the original key, so keys that differ only in what was replaced or cut stay different. A key
+// that contains "." is hashed too, so that no key kept as it is can equal a hashed one.
+// Connection names and cluster IDs never contain ".".
 func sessionKey(sessionID string, serverless bool) string {
 	key := "cluster-" + sessionID
 	if serverless {
@@ -55,11 +57,11 @@ func sessionKey(sessionID string, serverless bool) string {
 	}
 	maxLength := maxSecretNameLength - len(clientPrivateKeyName+"-")
 	safe := strings.Map(secretNameRune, key)
-	if safe == key && len(key) <= maxLength {
+	if safe == key && len(key) <= maxLength && !strings.Contains(key, ".") {
 		return key
 	}
 	sum := sha256.Sum256([]byte(key))
-	suffix := "-" + hex.EncodeToString(sum[:4])
+	suffix := "." + hex.EncodeToString(sum[:4])
 	return safe[:min(len(safe), maxLength-len(suffix))] + suffix
 }
 

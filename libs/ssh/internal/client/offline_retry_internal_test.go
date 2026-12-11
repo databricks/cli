@@ -91,7 +91,7 @@ func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
 // A ProxyCommand saved by the IDE carries --metadata, so after a CLI upgrade it can reconnect
 // to a server that the previous CLI version started, whose keys are not in the per-user scope.
 // That server authorizes only the client key it read when it started, so the reconnect fails
-// with advice instead of generating keys. The mocks are strict: a write fails the test.
+// with advice instead of generating keys. The mocks are strict: writing a secret fails the test.
 func TestRunWithMetadataFailsWithoutSessionKeys(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()

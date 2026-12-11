@@ -70,9 +70,10 @@ in the scope: `client-private-key-<session>`, `client-public-key-<session>`,
 `cluster-<cluster ID>` or `conn-<name>`. The prefix keeps a connection name that looks like a
 cluster ID apart from that cluster. A secret name allows only letters, digits, `.`, `_` and
 `-`, and at most 128 characters. A session name with other characters has them replaced by
-`_`, and one that is too long is cut. Either then ends in a hash of the original name, so
-names that differ only in what was replaced or cut keep secrets of their own. The client and
-the server derive the names the same way.
+`_`, and one that is too long is cut. Either then ends in `.` and a hash of the original
+name, so names that differ only in what was replaced or cut keep secrets of their own. A name
+with a `.` in it is hashed too, so it can't take the secrets of a name that was cut. The
+client and the server derive the names the same way.
 
 The CLI creates the scope if it is missing. It reuses an existing scope only if the scope is
 Databricks-backed and its ACL is exactly one entry, MANAGE for the current user, which is what
