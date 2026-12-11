@@ -1,0 +1,42 @@
+# The successful connects need a full SSH handshake over the tunnel, which the test server backs
+# with a real sshd. Skip when it's absent.
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>/dev/null)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+CLI_RELEASES_DIR="$PWD/releases"
+
+# Upload the committed env.yaml to the workspace for the path case.
+ENV_YAML="/Workspace/Users/$CURRENT_USER_NAME/ssh-env.yaml"
+$CLI workspace import "$ENV_YAML" --format AUTO --file env.yaml
+# Drop the setup requests so the checks below only see what ssh connect sent.
+print_requests.py //api >/dev/null
+
+# Each case uses its own --name so it starts its own server. For each, show how the CLI looked
+# the value up and the environment the bootstrap job was submitted with.
+title "A display name resolves to its resource ID"
+$CLI ssh connect --name base-env-display-name --base-environment=team-cpu --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" 2>LOG.display-name
+trace print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+trace print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
+
+title "A resource ID is passed through"
+$CLI ssh connect --name base-env-resource-id --base-environment=workspace-base-environments/cpu-env-id --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" 2>LOG.resource-id
+trace print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+trace print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
+
+title "A workspace env.yaml path is passed through"
+$CLI ssh connect --name base-env-path --base-environment="$ENV_YAML" --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" 2>LOG.path
+trace print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+trace print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
+
+title "An unknown display name"
+trace musterr $CLI ssh connect --name base-env-unknown --base-environment=no-such-env --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
+
+# No job is submitted for the unknown display name.
+title "Jobs submitted for the unknown display name"
+trace print_requests.py //api/2.2/jobs/runs/submit
