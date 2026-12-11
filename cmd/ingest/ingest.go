@@ -32,13 +32,14 @@ type ingestResult struct {
 	Table             string `json:"table"`
 	Records           int    `json:"records"`
 	Bytes             int    `json:"bytes"`
+	Batches           int    `json:"batches"`
 	CredentialsSource string `json:"credentials_source"`
 	Endpoint          string `json:"endpoint"`
 	EndpointSource    string `json:"endpoint_source"`
 	IngestMs          int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
+const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
 Endpoint: {{.Endpoint}} ({{.EndpointSource}}).
 `
 
@@ -65,10 +66,11 @@ Records are read from --json, --file, or stdin, as a JSON array or as JSON
 Lines (one object per line). Each record must be a JSON object; records are
 sent unchanged and the server validates them against the table schema.
 
-Records are sent in one request with the Zerobus SDK unary client, so they land
-completely or not at all. A request that is retried after a timeout can be
-written twice. The request is limited to about 10 MB: split larger input into
-smaller runs.
+Records are sent with the Zerobus SDK unary client, packed into batches of up
+to about 10 MB, one after another. Each batch lands completely or not at all, so
+input up to 10 MB is all-or-nothing. A batch that is retried after a timeout can be
+written twice. If a batch fails, the command stops and reports which records were
+written, which batch failed, and which records were not sent.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
@@ -97,7 +99,9 @@ Exit codes:
       credentials are set in environment variables
   13  Zerobus reports that the service principal may not write to the table
   14  the table doesn't exist (reported by Zerobus after the token was issued)
-  15  invalid input, or the server rejected a record; no records were written
+  15  invalid input, or the server rejected a record; nothing from the failed batch was written
+  16  partially written: earlier batches were written, the failed batch was not written or
+      may or may not have been written, and the rest were not sent
   17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
 
 Examples:
@@ -175,7 +179,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) er
 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	err = ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
+	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
 	// A token request that could not reach the token endpoint gets no endpoint hint:
 	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
 	if _, isTokenErr := errors.AsType[*zb.TokenError](err); err != nil && !isTokenErr && zb.IsUnavailable(err) {
@@ -192,6 +196,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) er
 		Table:             table,
 		Records:           len(rows),
 		Bytes:             zb.JSONArrayLen(rows),
+		Batches:           batches,
 		CredentialsSource: credentialsSource,
 		Endpoint:          endpoint,
 		EndpointSource:    endpointSource,
