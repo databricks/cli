@@ -59,13 +59,6 @@ func (a normalizePaths) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnost
 				return dyn.InvalidValue, err
 			}
 
-			// Keep the leading "./" the user wrote on an environment dependency: without it,
-			// a root-level "./name.with.dot" would be read as a package name.
-			if kind == paths.TranslateModeLocalRelativeWithPrefix &&
-				strings.HasPrefix(value, ".") && !strings.HasPrefix(newValue, ".") {
-				newValue = "./" + newValue
-			}
-
 			return dyn.NewValue(newValue, v.Locations()), nil
 		})
 	})

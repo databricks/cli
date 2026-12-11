@@ -14,16 +14,6 @@ resources:
             package_name: "test_package"
             entry_point: "main"
           environment_key: "test_env"
-        - task_key: "classic"
-          new_cluster:
-            spark_version: "15.4.x-scala2.12"
-            node_type_id: "i3.xlarge"
-            num_workers: 1
-          python_wheel_task:
-            package_name: "my_pkg"
-            entry_point: "main"
-          libraries:
-            - whl: "./my_pkg-*"
 
       environments:
         - environment_key: "test_env"
@@ -46,21 +36,11 @@ resources:
               - "com.databricks:spark-xml_2.12:0.17.0"
               - "org.example:lib:[1.0,2.0)"
               - "dist/*.whl"
-              - "./acme-*"
-              - "./internal.utils-1.0.tar.[gx]z"
-              - "./internal.utils"
-              - "${resources.volumes.libs.volume_path}/pkg.whl"
               - "/Workspace/Users/test@databricks.com/test-package.whl"
               - "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0"
               - "beautifulsoup4[security, tests] ~= 4.12.3"
               - "requests[security] @ https://github.com/psf/requests/archive/refs/heads/main.zip"
               - "--find-links=/Workspace/Users/test"
-
-  volumes:
-    libs:
-      catalog_name: main
-      schema_name: default
-      name: libs
 
   pipelines:
     test_pipeline:
@@ -71,6 +51,8 @@ resources:
           - "-e ./file.py"
           - "-e ./project"
           - "-e ./project[test]"
+          - " azure-communication-email==1.0.0b1"
+          - "com.databricks:spark-xml_2.12:0.17.0"
           - "-i http://myindexurl.com"
           - "--index-url http://myindexurl.com"
           - "dist/*.whl"

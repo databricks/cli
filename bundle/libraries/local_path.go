@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/libs/patchwheel"
 )
@@ -79,51 +81,39 @@ func IsLibraryLocal(dep string) bool {
 
 // IsEnvironmentDependencyLocal returns true if an environment spec dependency
 // should be interpreted as a local file rather than a package requirement or remote URI.
+// It differs from IsLibraryLocal only for a package spec with surrounding whitespace
+// and a Maven coordinate, which are not local files.
 func IsEnvironmentDependencyLocal(dep string) bool {
-	dep = strings.TrimSpace(dep)
 	if !IsLibraryLocal(dep) {
 		return false
 	}
 
-	return strings.HasPrefix(dep, ".") || looksLikePath(dep)
+	dep = strings.TrimSpace(dep)
+	return !isPackage(dep) && !isMavenCoordinate(dep)
 }
 
-// The library files and the archives pip installs from a local file.
+// mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
+// e.g. com.databricks:spark-xml_2.12:0.17.0 or a version range such as org.example:lib:[1.0,2.0).
+var mavenCoordinateRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+\[\](),]+){1,3}$`)
+})
+
+// A Maven version never ends with a library or archive extension, so a name that does is a file.
 var libraryFileExtensions = []string{
-	".whl", ".jar", ".egg", ".txt", ".zip",
-	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
+	".whl", ".jar", ".egg", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz",
+	".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
 }
 
-// hasPipExtrasSuffix reports whether dep ends with pip extras, such as "[jinja2]" in
-// "ruamel.yaml[jinja2]". A bracket class at the end of a bare name reads as extras too.
-func hasPipExtrasSuffix(dep string) bool {
-	i := strings.LastIndex(dep, "[")
-	return i >= 0 && strings.HasSuffix(dep, "]") && !strings.Contains(dep[i+1:len(dep)-1], "]")
-}
-
-// looksLikePath reports whether a dependency names a local file: it contains a path
-// separator, is a glob with no version operator, or ends with an extension in
-// libraryFileExtensions. A Maven coordinate such as com.databricks:spark-xml_2.12:0.17.0
-// or a dotted package name is not one.
-func looksLikePath(dep string) bool {
-	dep = strings.Trim(dep, `"'`)
-	if strings.ContainsAny(dep, `/\`) {
-		return true
-	}
-
-	isGlob := strings.ContainsAny(dep, "*?") || (strings.Contains(dep, "[") && !hasPipExtrasSuffix(dep))
-	if isGlob && !strings.ContainsAny(dep, "=<>~!:;") {
-		return true
+func isMavenCoordinate(dep string) bool {
+	if !mavenCoordinateRegex().MatchString(dep) {
+		return false
 	}
 
 	name, _ := patchwheel.SplitWheelExtras(dep)
-	name = strings.ToLower(name)
-	for _, ext := range libraryFileExtensions {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
+	lower := strings.ToLower(name)
+	return !slices.ContainsFunc(libraryFileExtensions, func(ext string) bool {
+		return strings.HasSuffix(lower, ext)
+	})
 }
 
 var PipFlagsWithLocalPaths = []string{

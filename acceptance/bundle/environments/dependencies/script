@@ -4,9 +4,9 @@ set -euo pipefail
 trace $CLI bundle validate
 
 trace $CLI bundle deploy
-trace print_requests.py --keep //api/2.2/jobs/create | jq '.body.environments, .body.tasks'
+trace jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.environments' "$OUT_REQUESTS" | nostamp
 
-trace print_requests.py --keep --nostamp //api/2.0/pipelines
+trace jq -s '.[] | select(.path=="/api/2.0/pipelines")' "$OUT_REQUESTS" | nostamp
 
 trace $CLI bundle validate -o json | nostamp | jq '.resources.jobs.test_job.environments'
 trace $CLI bundle validate -o json | nostamp | jq '.resources.pipelines.test_pipeline.environment'

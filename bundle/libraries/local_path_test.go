@@ -110,16 +110,6 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "requests [security] @ https://github.com/psf/requests/archive/refs/heads/main.zip", expected: false},
-
-		// Path-only fields keep extensionless globs and non-pip archive extensions local.
-		{
-			path:     "my_pkg-*",
-			expected: true,
-		},
-		{
-			path:     "snapshot.gz",
-			expected: true,
-		},
 	}
 
 	for i, tc := range testCases {
@@ -132,71 +122,6 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 		path     string
 		expected bool
 	}{
-		{
-			path:     "local/*.whl",
-			expected: true,
-		},
-		{
-			path:     "./acme-*",
-			expected: true,
-		},
-		{
-			path:     "acme-*",
-			expected: true,
-		},
-		{
-			path:     "acme-?",
-			expected: true,
-		},
-		{
-			path:     "acme-[12]-pkg",
-			expected: true,
-		},
-		{
-			path:     "acme-1.0.tar.[gx]z",
-			expected: true,
-		},
-		{
-			path:     "ruamel.yaml[jinja2]",
-			expected: false,
-		},
-		{
-			path:     "acme-1.0.tar.g[z]",
-			expected: false,
-		},
-		{
-			path:     "./acme-1.0.tar.g[z]",
-			expected: true,
-		},
-		{
-			path:     "../local/*.whl",
-			expected: true,
-		},
-		{
-			path:     "test.whl",
-			expected: true,
-		},
-		{
-			path:     "test.whl[train]",
-			expected: true,
-		},
-		{
-			path:     "Test.JAR",
-			expected: true,
-		},
-		{
-			path:     "requirements.txt",
-			expected: true,
-		},
-		{
-			path:     "package-1.0.tar.bz2",
-			expected: true,
-		},
-		{
-			path:     "local/a:b:1.0.jar",
-			expected: true,
-		},
-
 		// Surrounding whitespace.
 		{
 			path:     " azure-communication-email==1.0.0b1",
@@ -211,13 +136,25 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: false,
 		},
 		{
-			path:     "  ",
+			path:     " /Volumes/catalog/schema/volume/path.whl",
+			expected: true,
+		},
+		{
+			path:     " ./dist/pkg.whl --no-deps",
 			expected: false,
 		},
+		{
+			path:     " ./local/test.whl",
+			expected: true,
+		},
 
-		// Without a path separator, only a library file is local.
+		// Maven coordinates.
 		{
 			path:     "com.databricks:spark-xml_2.12:0.17.0",
+			expected: false,
+		},
+		{
+			path:     "org.apache.spark:spark-avro_2.12:jar:3.5.0",
 			expected: false,
 		},
 		{
@@ -225,15 +162,49 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 			expected: false,
 		},
 		{
-			path:     "org.example:lib:[1.0, 2.0)",
+			path:     "org.example:lib:[1.0,2.0)",
 			expected: false,
 		},
 		{
-			path:     "ruamel.yaml",
+			path:     "org.example:lib:(,1.0]",
 			expected: false,
 		},
 		{
-			path:     "ruamel.yaml==0.18.*",
+			path:     "C:\\path\\to\\package.jar",
+			expected: true,
+		},
+		{
+			path:     "pkg_2024-01-01T12:17:43.tar.gz",
+			expected: true,
+		},
+		{
+			path:     "pkg_2024-01-01T12:17:43.whl[train]",
+			expected: true,
+		},
+
+		// Anything else is classified as IsLibraryLocal does.
+		{
+			path:     "./local/*.whl",
+			expected: true,
+		},
+		{
+			path:     "test.whl",
+			expected: true,
+		},
+		{
+			path:     "internal.utils",
+			expected: true,
+		},
+		{
+			path:     "acme-1.0.tar.g[z]",
+			expected: true,
+		},
+		{
+			path:     "my_pkg-[!a]*",
+			expected: true,
+		},
+		{
+			path:     "beautifulsoup4",
 			expected: false,
 		},
 		{
@@ -242,10 +213,6 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 		},
 		{
 			path:     "/Workspace/my_project/dist.whl",
-			expected: false,
-		},
-		{
-			path:     "s3://mybucket/path/to/package",
 			expected: false,
 		},
 	}

@@ -126,11 +126,6 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		}
 
 		for _, match := range matches {
-			// A match is a local file, so a bare root-level name such as "name.with.dot"
-			// must not read as a package name when it is uploaded.
-			if !IsEnvironmentDependencyLocal(match) {
-				match = "./" + match
-			}
 			output = append(output, dyn.NewValue(match+extras, dep.Locations()))
 		}
 	}

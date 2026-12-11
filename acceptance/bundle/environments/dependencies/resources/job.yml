@@ -11,3 +11,4 @@ targets:
                 client: "1"
                 dependencies:
                   - "-r ../requirements.txt"
+                  - " azure-communication-email==1.0.0b1"
