@@ -156,7 +156,7 @@ func TestSelectTargetsTakesAnUnreadableCommitMessageToNameTests(t *testing.T) {
 	bin := t.TempDir()
 	wrapper := "#!/bin/sh\nif [ \"$1\" = log ]; then exit 1; fi\nexec '" + realGit + "' \"$@\"\n"
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0o700))
-	t.Setenv("PATH", bin)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH")) //nolint:forbidigo // the tools module cannot import libs/env
 
 	targets, err := selectTargets(".", "feature", "main", true)
 	require.NoError(t, err)
