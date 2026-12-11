@@ -398,7 +398,7 @@ func m2mClient(t *testing.T, routes map[string]http.HandlerFunc, tokenStatus int
 	srv, _ = newLookupServer(t, routes)
 	// The SDK needs the named profile to exist in the config file.
 	cfgFile := filepath.Join(t.TempDir(), ".databrickscfg")
-	require.NoError(t, os.WriteFile(cfgFile, []byte("[test-profile]\nhost = x\n"), 0o600))
+	require.NoError(t, os.WriteFile(cfgFile, []byte("[test-profile]\nhost = https://profile.test\n"), 0o600))
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m", Profile: "test-profile", ConfigFile: cfgFile, RetryTimeoutSeconds: 1})
 	require.NoError(t, err)
 	return w, srv
@@ -476,7 +476,7 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 	}
 }
 
-func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
+func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 	// No workspace ID in the profile, so the Me call runs; with one, the metastore call runs.
 	cases := []struct {
 		name        string
