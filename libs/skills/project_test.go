@@ -143,25 +143,35 @@ func TestScanProject(t *testing.T) {
 
 // The scan reads at most projectScanMaxEntries entries in name order, so a match
 // after that many is not found.
-func TestScanProjectStopsAtTheEntryLimit(t *testing.T) {
-	filler := func(n int) []string {
-		var files []string
-		for i := range n {
-			files = append(files, fmt.Sprintf("a%04d.txt", i))
-		}
-		return files
+// fillerFiles returns n file names that sort before "zz.sql".
+func fillerFiles(n int) []string {
+	var files []string
+	for i := range n {
+		files = append(files, fmt.Sprintf("a%04d.txt", i))
 	}
+	return files
+}
+
+func TestScanProjectStopsAtTheEntryLimit(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		filler int
 		want   []string
 	}{
-		{name: "last entry read", filler: projectScanMaxEntries - 1, want: []string{"gamma"}},
-		{name: "first entry past the limit not read", filler: projectScanMaxEntries, want: nil},
+		{
+			name:   "last entry read",
+			filler: projectScanMaxEntries - 1,
+			want:   []string{"gamma"},
+		},
+		{
+			name:   "first entry past the limit not read",
+			filler: projectScanMaxEntries,
+			want:   nil,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeProjectFiles(t, dir, filler(tc.filler)...)
+			writeProjectFiles(t, dir, fillerFiles(tc.filler)...)
 			writeProjectFiles(t, dir, "zz.sql")
 			assert.Equal(t, tc.want, ScanProject(dir, projectFixtureSkills).Skills)
 		})
@@ -172,6 +182,22 @@ func TestScanProjectOfAMissingFolderFindsNothing(t *testing.T) {
 	scan := ScanProject(filepath.Join(t.TempDir(), "missing"), projectFixtureSkills)
 	assert.Empty(t, scan.Skills)
 	assert.False(t, scan.Databricks)
+}
+
+// A subfolder that sorts before the top-level bundle file and fills the entry
+// budget must not hide the bundle file: the files of a folder are read first.
+func TestScanProjectReadsTheFilesBeforeTheSubfolders(t *testing.T) {
+	dir := t.TempDir()
+	var big []string
+	for i := range projectScanMaxEntries {
+		big = append(big, fmt.Sprintf("a_big/f%04d.txt", i))
+	}
+	writeProjectFiles(t, dir, big...)
+	writeProjectFiles(t, dir, "databricks.yml")
+
+	scan := ScanProject(dir, projectFixtureSkills)
+	assert.True(t, scan.Databricks)
+	assert.Equal(t, []string{"alpha"}, scan.MustSkills())
 }
 
 func TestLocalProjectScan(t *testing.T) {

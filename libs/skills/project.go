@@ -98,7 +98,9 @@ type projectWalk struct {
 
 // visit reads the folder dir, which sits at rel below the scanned folder ("" for
 // the scanned folder itself), and the folders below it within the depth limit.
-// It returns false once the entry limit is reached.
+// It returns false once the entry limit is reached. The files of a folder are
+// read before its subfolders, so a large subfolder that sorts first cannot use
+// up the budget before the top-level bundle file is seen.
 func (w *projectWalk) visit(dir, rel string) bool {
 	if rel != "" || w.rootFolder {
 		if fi, err := os.Stat(filepath.Join(dir, databricksFolder)); err == nil && fi.IsDir() {
@@ -109,6 +111,7 @@ func (w *projectWalk) visit(dir, rel string) bool {
 	if err != nil {
 		return true
 	}
+	var subdirs []string
 	for _, e := range entries {
 		w.entries++
 		if w.entries > projectScanMaxEntries {
@@ -116,15 +119,17 @@ func (w *projectWalk) visit(dir, rel string) bool {
 		}
 		child := path.Join(rel, e.Name())
 		if e.IsDir() {
-			if skipProjectDir(e.Name()) || depth(child) >= projectScanMaxDepth {
-				continue
-			}
-			if !w.visit(filepath.Join(dir, e.Name()), child) {
-				return false
+			if !skipProjectDir(e.Name()) && depth(child) < projectScanMaxDepth {
+				subdirs = append(subdirs, e.Name())
 			}
 			continue
 		}
 		w.match(child)
+	}
+	for _, name := range subdirs {
+		if !w.visit(filepath.Join(dir, name), path.Join(rel, name)) {
+			return false
+		}
 	}
 	return true
 }
