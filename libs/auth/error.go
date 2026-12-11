@@ -64,6 +64,10 @@ func (e *rewrittenAuthError) Unwrap() error {
 	return e.cause
 }
 
+func WithMessage(err error, message string) error {
+	return &rewrittenAuthError{message: message, cause: err}
+}
+
 // RewriteAuthError rewrites the error message for invalid refresh token error.
 // It returns whether the error was rewritten and the rewritten error.
 func RewriteAuthError(ctx context.Context, host, accountId, profile string, err error) (bool, error) {

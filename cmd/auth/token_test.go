@@ -914,7 +914,7 @@ func TestToken_loadToken(t *testing.T) {
 			got, err := loadToken(ctx, c.args)
 			if c.wantErr != "" {
 				assert.Equal(t, c.wantErr, err.Error())
-				assert.Equal(t, c.wantUnauthenticated, isUnauthenticatedTokenError(err))
+				assert.Equal(t, c.wantUnauthenticated, u2m.NeedsLogin(err))
 			} else {
 				assert.NoError(t, err)
 				c.validateToken(got)
