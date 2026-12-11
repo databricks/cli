@@ -37,6 +37,16 @@ Coding agents: run `databricks skills list` to find skills for the commands you 
 
 >>> CLAUDECODE=1 [CLI] auth --help
 
+Coding agents: run `databricks skills list` to find skills for this command.
+
+>>> CLAUDECODE=1 [CLI] auth --help
+
+Coding agents: run `databricks skills list` to find skills for this command.
+
+Coding agents: run `databricks skills list` to find skills for this command.
+
+>>> [CLI] auth --help
+
 >>> CLAUDECODE=1 closed_stdout.py [CLI] fs ls --help
 
 Coding agents: read the skills for this command group before you use it.

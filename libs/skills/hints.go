@@ -63,6 +63,10 @@ func CommandSkills(ctx context.Context, path string) []string {
 	return nil
 }
 
+// AgentHelpFallback is the help line for a coding agent on a command that no
+// skill maps.
+const AgentHelpFallback = "Coding agents: run `databricks skills list` to find skills for this command."
+
 // WriteGroupHint writes the help footer for the command at path, a command
 // group or one of its commands. The footer names each local skill that
 // CommandSkills returns for path. It writes nothing when CommandSkills is
@@ -72,6 +76,27 @@ func WriteGroupHint(ctx context.Context, w io.Writer, path string) {
 	if len(names) == 0 {
 		return
 	}
+	writeSkillFooter(w, names)
+}
+
+// WriteAgentHelpHint is WriteGroupHint for a coding agent. A path that no skill
+// maps gets AgentHelpFallback instead of nothing, so the agent learns where to
+// look. It writes nothing when skill hints are off.
+func WriteAgentHelpHint(ctx context.Context, w io.Writer, path string) {
+	if !HintsEnabled(ctx) {
+		return
+	}
+	names := CommandSkills(ctx, path)
+	if len(names) == 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, AgentHelpFallback)
+		return
+	}
+	writeSkillFooter(w, names)
+}
+
+// writeSkillFooter writes the footer that names the skills to read.
+func writeSkillFooter(w io.Writer, names []string) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Coding agents: read the skills for this command group before you use it.")
 	for _, name := range names {

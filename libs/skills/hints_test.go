@@ -43,6 +43,58 @@ func TestWriteGroupHint(t *testing.T) {
 	}
 }
 
+func TestWriteAgentHelpHint(t *testing.T) {
+	const dir = "testdata/release"
+	const footer = "\nCoding agents: read the skills for this command group before you use it.\n" +
+		"  databricks skills read alpha\n"
+	const fallback = "\n" + AgentHelpFallback + "\n"
+	cases := []struct {
+		name  string
+		hints string
+		dir   string
+		group string
+		want  string
+	}{
+		{
+			name:  "hints off",
+			hints: "0",
+			dir:   dir,
+			group: "fs",
+		},
+		{
+			name:  "no source",
+			hints: "1",
+			group: "jobs",
+			want:  fallback,
+		},
+		{
+			name:  "unmapped group",
+			hints: "1",
+			dir:   dir,
+			group: "fs",
+			want:  fallback,
+		},
+		{
+			name:  "mapped group",
+			hints: "1",
+			dir:   dir,
+			group: "jobs",
+			want:  footer,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", c.dir)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
+
+			var buf bytes.Buffer
+			WriteAgentHelpHint(ctx, &buf, c.group)
+			assert.Equal(t, c.want, buf.String())
+		})
+	}
+}
+
 func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 	dir := t.TempDir()
 	const manifest = `{"version": "1.0.0", "skills": {
