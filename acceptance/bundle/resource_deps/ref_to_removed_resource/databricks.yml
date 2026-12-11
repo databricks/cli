@@ -3,16 +3,16 @@ bundle:
 
 resources:
   jobs:
-    bar:
-      name: job bar
+    bar: # REMOVE_BAR
+      name: job bar # REMOVE_BAR
     foo:
       name: job foo
       tasks:
         - task_key: job_task
           run_job_task:
             job_id: ${resources.jobs.bar.id}
-    baz:
-      name: job baz
-      description: runs ${resources.jobs.bar.name}
+    baz: # REMOVE_BAZ
+      name: job baz # REMOVE_BAZ
+      description: runs ${resources.jobs.bar.name} # REMOVE_BAZ
     keep:
       name: job keep

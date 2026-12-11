@@ -11,7 +11,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Error: cannot plan resources.jobs.baz: ${resources.jobs.bar.name} refers to resources.jobs.bar, which is not defined in the bundle configuration
 cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resources.jobs.bar, which is not defined in the bundle configuration
 
-Files: 3 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 
 === Deploy all jobs
 
