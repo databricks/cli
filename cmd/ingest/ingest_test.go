@@ -74,7 +74,7 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// time, so the other-workspace guard only applies when the ID is known. With
 	// no ID the run must reach the input read and fail there with exit 15. The
 	// upper-case scheme also proves that the https check ignores case.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test")
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test", "")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 15, exitErr.Code)

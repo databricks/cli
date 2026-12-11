@@ -27,11 +27,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const (
-	profileKeyEndpoint = "zerobus_endpoint"
-
-	m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
-)
+const m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
 
 type ingestResult struct {
 	Table             string `json:"table"`
@@ -63,7 +59,7 @@ var Spec = root.CommandSpec{
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	var file, jsonInput, endpoint string
+	var file, jsonInput, endpoint, region string
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
@@ -92,17 +88,26 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
-The Zerobus endpoint comes from --endpoint, else from the profile key
-zerobus_endpoint. One of them is required.
+The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
+The CLI takes the first of: --endpoint, --region, the profile key
+zerobus_endpoint, the profile key zerobus_region, and the workspace's
+metastore. With --region or zerobus_region it builds the endpoint: the
+workspace ID from the profile, the cloud from the workspace's public
+configuration, and the region from the flag, the profile, or the metastore.
+The metastore lookup needs the service principal to have workspace access;
+without it, give the region. Building works for public-cloud workspaces only:
+with private networking or in a non-public cloud such as GovCloud, pass
+--endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing or invalid; the profile is an
-      account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile can't
-      be loaded
+  10  configuration error: the endpoint is missing, invalid, or can't be built;
+      the region is invalid; the workspace host is not in a public Databricks
+      cloud; the profile is an account profile or has no host; --target or
+      --environment is set; the command runs in a bundle directory without
+      --profile; or the profile can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -124,11 +129,12 @@ Examples:
 	}
 	cmd.Flags().StringVar(&file, "file", "", "Read records from this file (- for stdin)")
 	cmd.Flags().StringVar(&jsonInput, "json", "", "Records as an inline JSON object, array, or JSON Lines")
-	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key "+profileKeyEndpoint+")")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key "+zb.ProfileKeyEndpoint+"); worked out from the workspace if not set")
+	cmd.Flags().StringVar(&region, "region", "", "Cloud region of the workspace, e.g. us-west-2, used to build the Zerobus endpoint (profile key "+zb.ProfileKeyRegion+")")
 	cmd.MarkFlagsMutuallyExclusive("file", "json")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return withExitStatus(run(cmd, args, file, jsonInput, endpoint))
+		return withExitStatus(run(cmd, args, file, jsonInput, endpoint, region))
 	}
 }
 
@@ -184,7 +190,7 @@ func withExitStatus(err error) error {
 	return err
 }
 
-func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) error {
+func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region string) error {
 	ctx := cmd.Context()
 	w := cmdctx.WorkspaceClient(ctx)
 	table := args[0]
@@ -197,22 +203,38 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) er
 		return err
 	}
 
-	endpoint, endpointSource := endpointSettings(ctx, w.Config, endpoint)
+	if endpoint != "" && region != "" {
+		return zb.WithExit(zb.ExitConfig, errors.New("pass either --endpoint (the full Zerobus endpoint) or --region (the CLI builds the endpoint from it), not both"))
+	}
+	// The endpoint resolution below and the token mint both send raw requests to
+	// the workspace host, so they share one client with the profile's transport
+	// settings.
+	hc := tokenHTTPClient(w.Config)
+	var built zb.BuiltEndpoint
+	var endpointSource, regionSource string
+	endpoint, endpointSource, region, regionSource = endpointSettings(ctx, w.Config, endpoint, region)
 	if endpoint == "" {
-		return zb.WithExit(zb.ExitConfig, errors.New("pass the Zerobus endpoint with --endpoint, or set "+profileKeyEndpoint+" in the profile"))
+		if region != "" && !zb.ValidRegion(region) {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s", region, regionSource, zb.FlagEndpoint))
+		}
+		built, err = zb.ResolveEndpoint(ctx, w, hc, region, regionSource)
+		if err != nil {
+			return err
+		}
+		endpoint, endpointSource = built.Endpoint, "built, region from "+built.RegionSource
 	}
 	// The token and the records are sent over the endpoint, so a plain http endpoint
 	// would send the table-scoped token and the records in the clear.
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is not a valid URL: %w. Pass an https endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, err, profileKeyEndpoint))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is not a valid URL: %w. Pass an https endpoint with %s, or set %s in the profile", endpoint, endpointSource, err, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 	}
 	if !strings.EqualFold(u.Scheme, "https") {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) must start with https://. Pass an https endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, profileKeyEndpoint))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) must start with https://. Pass an https endpoint with %s, or set %s in the profile", endpoint, endpointSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 	}
 	workspaceID, err := zb.WorkspaceIDFromEndpoint(endpoint)
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) doesn't start with a workspace ID. Pass a full https://<workspace-id>.zerobus.<region>.<cloud domain> endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, profileKeyEndpoint))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) doesn't start with a workspace ID. Pass a full https://<workspace-id>.zerobus.<region>.<cloud domain> endpoint with %s, or set %s in the profile", endpoint, endpointSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 	}
 	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is for workspace %s, but the profile is for workspace %s. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace", endpoint, endpointSource, workspaceID, w.Config.WorkspaceID))
@@ -232,11 +254,14 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) er
 	}
 
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
 	// A token request that could not reach the token endpoint gets no endpoint hint:
 	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
 	if _, isTokenErr := errors.AsType[*zb.TokenError](err); err != nil && !isTokenErr && zb.IsUnavailable(err) {
+		if built.Endpoint != "" {
+			return zb.WithHint(err, zb.BuiltEndpointHint(built))
+		}
 		return zb.WithHint(err, fmt.Sprintf("Check the Zerobus endpoint %s (from %s). %s", endpoint, endpointSource, zb.EndpointFormatHint()))
 	}
 	if err != nil {
@@ -316,7 +341,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
 	}
 	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
-		"  " + profileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+		"  " + zb.ProfileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
 			"User logins (databricks auth login) are not supported yet. "+
@@ -342,16 +367,23 @@ func tokenHTTPClient(cfg *config.Config) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
-// endpointSettings returns the endpoint and where it came from. The flag wins
-// over the profile.
-func endpointSettings(ctx context.Context, cfg *config.Config, endpoint string) (string, string) {
-	if endpoint != "" {
-		return endpoint, "--endpoint"
+// endpointSettings returns the endpoint and region settings with where each
+// came from. Flags win over the profile, so --region overrides a
+// zerobus_endpoint in the profile.
+func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, region string) (string, string, string, string) {
+	switch {
+	case endpoint != "":
+		return endpoint, zb.FlagEndpoint, "", ""
+	case region != "":
+		return "", "", region, zb.FlagRegion
 	}
-	if v := profileValue(ctx, cfg, profileKeyEndpoint); v != "" {
-		return v, "profile key " + profileKeyEndpoint
+	if v := profileValue(ctx, cfg, zb.ProfileKeyEndpoint); v != "" {
+		return v, "profile key " + zb.ProfileKeyEndpoint, "", ""
 	}
-	return "", ""
+	if v := profileValue(ctx, cfg, zb.ProfileKeyRegion); v != "" {
+		return "", "", v, "profile key " + zb.ProfileKeyRegion
+	}
+	return "", "", "", ""
 }
 
 // profileValue returns the value of key in the current profile. The SDK config
