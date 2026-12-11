@@ -28,6 +28,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       bundledeployments.VersionTypeVersionTypeDeploy,
 		CliVersion:        "0.300.0",
+		AutoDeployAttempt: "webhook-triggers/t/attempts/b",
 		Operations: []bundledeployments.StagedOperation{
 			{ResourceKey: "jobs.foo", ActionType: bundledeployments.OperationActionTypeOperationActionTypeCreate},
 			{ResourceKey: "jobs.bar", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdate},
@@ -43,8 +44,11 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       sent.VersionType,
 		CliVersion:        "0.300.0",
+		AutoDeployAttempt: sent.AutoDeployAttempt,
 		CreateTime:        createdAfter,
 	}
+	earlierAttempt := ours
+	earlierAttempt.AutoDeployAttempt = "webhook-triggers/t/attempts/a"
 	for _, tc := range []struct {
 		name       string
 		found      bundledeployments.Version
@@ -64,6 +68,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 				PreviousVersionId: "1",
 				VersionType:       sent.VersionType,
 				CliVersion:        "0.300.0",
+				AutoDeployAttempt: sent.AutoDeployAttempt,
 				CreateTime:        sdktime.New(firstAttempt),
 			},
 			operations: sentOperations,
@@ -111,6 +116,11 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 				CliVersion:        "0.299.0",
 				CreateTime:        createdAfter,
 			},
+			operations: sentOperations,
+		},
+		{
+			name:       "another auto-deploy attempt",
+			found:      earlierAttempt,
 			operations: sentOperations,
 		},
 		{
