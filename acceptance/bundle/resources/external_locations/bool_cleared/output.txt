@@ -18,7 +18,7 @@ update external_locations.kept
 
 update external_locations.renamed
   - fallback: true
-  ~ name: "old_loc" → "new_loc"    changes ID
+  ~ name: "old_loc" → "new_loc" (changes ID)
   - read_only: true
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged

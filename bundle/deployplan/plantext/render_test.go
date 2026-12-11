@@ -16,15 +16,14 @@ import (
 )
 
 var styleNames = map[style]string{
-	styleFaint:      "faint",
-	styleDim:        "gray",
-	styleBold:       "bold",
-	styleGreen:      "green",
-	styleYellow:     "yellow",
-	styleRed:        "red",
-	styleBoldGreen:  "bold-green",
-	styleBoldYellow: "bold-yellow",
-	styleBoldRed:    "bold-red",
+	styleFaint:     "faint",
+	styleDim:       "gray",
+	styleBold:      "bold",
+	styleGreen:     "green",
+	styleYellow:    "yellow",
+	styleRed:       "red",
+	styleBoldGreen: "bold-green",
+	styleBoldRed:   "bold-red",
 }
 
 // markup prints lines with each styled run of text in a tag, <red>like this</>,
@@ -290,7 +289,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "dbfs:/pipelines/events_v2",
 				Remote: "dbfs:/pipelines/events",
 			},
-			want: "  <bold-red>~</> <faint>f:</> \"dbfs:/pipelines/events\"<faint> → </>\"dbfs:/pipelines/events<bold-green>_v2</>\"    <bold-red>forces recreate</>\n",
+			want: "  <bold-red>~</> <faint>f:</> \"dbfs:/pipelines/events\"<faint> → </>\"dbfs:/pipelines/events<bold-green>_v2</>\" <gray>(forces recreate)</>\n",
 		},
 		{
 			name: "forces recreate, with a note",
@@ -300,7 +299,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "MANAGED",
 				Remote: "EXTERNAL",
 			},
-			want: "  <bold-red>~</> <faint>f:</> \"MANAGED\"<faint> → </>\"MANAGED\" <gray>(remote: </>\"EXTERNAL\"<gray>)</>    <bold-red>forces recreate</>\n",
+			want: "  <bold-red>~</> <faint>f:</> \"MANAGED\"<faint> → </>\"MANAGED\" <gray>(remote: </>\"EXTERNAL\"<gray>, forces recreate)</>\n",
 		},
 		{
 			name: "changes the ID",
@@ -310,7 +309,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "raw_files",
 				New:    "landing_files",
 			},
-			want: "  <yellow>~</> <faint>f:</> \"<bold-red>raw</>_files\"<faint> → </>\"<bold-green>landing</>_files\"    <bold-yellow>changes ID</>\n",
+			want: "  <yellow>~</> <faint>f:</> \"<bold-red>raw</>_files\"<faint> → </>\"<bold-green>landing</>_files\" <gray>(changes ID)</>\n",
 		},
 		{
 			name: "follows a renamed parent",
@@ -411,7 +410,7 @@ func TestFieldLines(t *testing.T) {
 				Remote: "main.fspec.myspec",
 			},
 			ref:  "${resources.feature_specs.my_feature_spec.id}",
-			want: "  <yellow>~</> <faint>f:</> \"main.fspec.myspec\"<faint> → </>\"${resources.feature_specs.my_feature_spec.id}\"    <bold-yellow>changes ID</>\n",
+			want: "  <yellow>~</> <faint>f:</> \"main.fspec.myspec\"<faint> → </>\"${resources.feature_specs.my_feature_spec.id}\" <gray>(changes ID)</>\n",
 		},
 		{
 			name: "a reference inside a string",
@@ -687,7 +686,7 @@ func TestPlanLines(t *testing.T) {
 			},
 			want: `<bold-red>recreate</> <bold>pipelines.events</>
   <yellow>~</> <faint>clusters[label='default'].autoscale.max_workers:</> 4<faint> → </>8
-  <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events"    <bold-red>forces recreate</>
+  <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(forces recreate)</>
 `,
 		},
 		{
@@ -734,11 +733,11 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<yellow>update</> <bold>catalogs.sales</>
-  <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
+  <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
 <yellow>update</> <bold>schemas.orders</>
   <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
-  <yellow>~</> <faint>name:</> "orders"<faint> → </>"orders<bold-green>_v2</>"    <bold-yellow>changes ID</>
+  <yellow>~</> <faint>name:</> "orders"<faint> → </>"orders<bold-green>_v2</>" <gray>(changes ID)</>
 
 <faint>update volumes.landing</> <gray>(state only)</>
   <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
@@ -824,7 +823,7 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<yellow>update</> <bold>feature_specs.f.grants</>
-  <yellow>~</> <faint>full_name:</> "main.s.f"<faint> → </>"${resources.feature_specs.f.id}"    <bold-yellow>changes ID</>
+  <yellow>~</> <faint>full_name:</> "main.s.f"<faint> → </>"${resources.feature_specs.f.id}" <gray>(changes ID)</>
 `,
 		},
 		{
@@ -907,12 +906,12 @@ const examplePlanText = `update jobs.etl
 create jobs.new
 
 recreate pipelines.events
-  ~ storage: "dbfs:/a/events" → "dbfs:/b/events"    forces recreate
+  ~ storage: "dbfs:/a/events" → "dbfs:/b/events" (forces recreate)
 
 delete schemas.old
 
 update volumes.landing
-  ~ name: "raw" → "landing"    changes ID
+  ~ name: "raw" → "landing" (changes ID)
 `
 
 // Without colors the plan is the same text: nothing is told by color alone.
@@ -1152,7 +1151,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 <faint>    tags:</> <gray>(remote: {}, skipped: empty)</>
 
 <bold-red>recreate</> <bold>pipelines.events</>
-  <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(reason: immutable)</>    <bold-red>forces recreate</>
+  <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(reason: immutable, forces recreate)</>
 
 <yellow>update</> <bold>volumes.v</>
   <yellow>~</> <faint>catalog_name:</> "dev"<faint> → </>"prod" <gray>(parent renamed)</>

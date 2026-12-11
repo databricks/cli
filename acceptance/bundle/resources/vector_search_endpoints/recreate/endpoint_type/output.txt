@@ -16,7 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate vector_search_endpoints.my_endpoint
-  ~ endpoint_type: "STANDARD" → "STORAGE_OPTIMIZED"    forces recreate
+  ~ endpoint_type: "STANDARD" → "STORAGE_OPTIMIZED" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

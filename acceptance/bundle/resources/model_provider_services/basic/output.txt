@@ -140,7 +140,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 recreate model_provider_services.mps1
   ~ config.provider_type:
       "EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM" →
-      "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC"    forces recreate
+      "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

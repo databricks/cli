@@ -111,7 +111,7 @@ resources:
 
 >>> [CLI] bundle plan
 recreate postgres_roles.my_role
-  ~ postgres_role: "app_role_v1" → "app_role_v2"    forces recreate
+  ~ postgres_role: "app_role_v1" → "app_role_v2" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged
 

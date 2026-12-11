@@ -20,7 +20,7 @@ update schemas.consumer
   ~ comment: "refers to main.referent" → "refers to ${resources.schemas.referent.id}"
 
 recreate schemas.referent
-  ~ storage_root: "s3://my-bucket/v1" → "s3://my-bucket/v2"    forces recreate
+  ~ storage_root: "s3://my-bucket/v1" → "s3://my-bucket/v2" (forces recreate)
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 
