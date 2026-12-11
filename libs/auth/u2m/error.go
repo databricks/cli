@@ -26,6 +26,12 @@ type InvalidRefreshTokenError struct {
 	error
 }
 
+// NeedsLogin reports whether err is a U2M token failure that running
+// `databricks auth login` fixes: an invalid refresh token, no cached token
+// (including a pending device-code login), a cached token without a refresh
+// token, or an HTTP 400 or 401 `invalid_grant` response. 5xx `invalid_grant`
+// responses are excluded because a server failure does not indicate a revoked
+// grant.
 func NeedsLogin(err error) bool {
 	if _, ok := errors.AsType[*InvalidRefreshTokenError](err); ok {
 		return true

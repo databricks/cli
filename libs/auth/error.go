@@ -64,6 +64,8 @@ func (e *rewrittenAuthError) Unwrap() error {
 	return e.cause
 }
 
+// WithMessage replaces the message of err while keeping err in the unwrap chain
+// for errors.Is and errors.AsType.
 func WithMessage(err error, message string) error {
 	return &rewrittenAuthError{message: message, cause: err}
 }
@@ -81,7 +83,7 @@ func RewriteAuthError(ctx context.Context, host, accountId, profile string, err 
 		}
 		msg := `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ ` + BuildLoginCommand(ctx, profile, oauthArgument)
-		return true, &rewrittenAuthError{message: msg, cause: err}
+		return true, WithMessage(err, msg)
 	}
 	return false, err
 }
