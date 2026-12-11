@@ -92,9 +92,8 @@ func (r rejectConfiguredAppThumbnail) Name() string {
 
 func (r rejectConfiguredAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
-	// WrittenAll: a thumbnail written as "" is rejected too, as on main, where any value but
-	// null was.
-	view := b.Config.View().WrittenAll()
+	// Written, not WrittenAll: an empty thumbnail sets nothing, and main accepts it.
+	view := b.Config.View().Written()
 	for _, name := range slices.Sorted(maps.Keys(b.Config.Resources.Apps)) {
 		v := view.Lookup(structpath.NewPath(nil, "resources", "apps", name, "thumbnail"))
 		if !v.IsValid() {
