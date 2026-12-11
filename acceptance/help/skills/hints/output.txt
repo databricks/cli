@@ -19,17 +19,53 @@ Coding agents: read the skills for this command group before you use it.
 >>> [CLI] auth --help
 
 >>> [CLI] fs ls --help
-
->>> [CLI] jobs --help
-Use "databricks jobs [command] --help" for more information about a command.
+  -t, --target string        bundle target to use (if applicable)
 
 Coding agents: read the skills for this command group before you use it.
-  databricks skills read -- -foo
+  databricks skills read demo-skill
 
->>> eval databricks skills read -- -foo
----
-name: -foo
-description: A skill whose name starts with a hyphen.
----
+>>> CLAUDECODE=1 [CLI] fs --help
 
-# Foo skill
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  guide-skill — A skill with a supporting file.
+
+>>> CLAUDECODE=1 [CLI] --help
+
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+
+>>> [CLI] fs --help
+
+>>> CLAUDECODE=1 CLAUDE_CODE_SESSION_ID= [CLI] fs --help
+
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  guide-skill — A skill with a supporting file.
+
+>>> CLAUDECODE=1 [CLI] auth --help
+
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+
+>>> CLAUDECODE=1 [CLI] auth --help
+
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+
+>>> [CLI] auth --help
+
+>>> CLAUDECODE=1 [CLI] skills --help
+
+>>> CLAUDECODE=1 [CLI] skills list --help
+
+>>> CLAUDECODE=1 [CLI] version --help
+
+>>> CLAUDECODE=1 closed_stdout.py [CLI] fs ls --help
+
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+
+>>> CLAUDECODE=1 closed_stdout.py [CLI] air --help
+
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)

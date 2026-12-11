@@ -189,7 +189,7 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 			}
 			runErr := runMcpAdd(ctx, cmd, f, jsonMode, out)
 			logMcpEvent(ctx, protos.AitoolsMcpEvent{
-				CallingAgent: callingAgentType(),
+				CallingAgent: agents.CallingAgentType(),
 				Operation:    protos.AitoolsMcpOperationAdd,
 				Servers:      addServerResults(out.Servers),
 			})
@@ -413,7 +413,7 @@ func runMcpAdd(ctx context.Context, cmd *cobra.Command, f mcpAddFlags, jsonMode 
 			return err
 		}
 		if !proceed {
-			cmdio.LogString(ctx, cancelledMessage)
+			cmdio.LogString(ctx, canceledMessage)
 			return nil
 		}
 	}
@@ -1243,7 +1243,7 @@ func signInInstalled(ctx context.Context, errOut io.Writer, w *databricks.Worksp
 			server.SignIn = &addSignInOutput{State: signInStateNotRequired}
 			continue
 		}
-		// A cancelled command ends the sign-ins that have not started, rather than failing each one with the same error.
+		// A canceled command ends the sign-ins that have not started, rather than failing each one with the same error.
 		// The sign-in that the cancellation interrupted has already reported it.
 		if err := ctx.Err(); err != nil {
 			if len(errs) == 0 {

@@ -17,9 +17,10 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/oauth2"
@@ -241,12 +242,12 @@ func TestToken_loadToken(t *testing.T) {
 	}
 
 	cases := []struct {
-		name                    string
-		setupCtx                func(context.Context) context.Context
-		args                    loadTokenArgs
-		validateToken           func(*oauth2.Token)
-		wantErr                 string
-		wantInvalidRefreshToken bool
+		name                string
+		setupCtx            func(context.Context) context.Context
+		args                loadTokenArgs
+		validateToken       func(*oauth2.Token)
+		wantErr             string
+		wantUnauthenticated bool
 	}{
 		{
 			name: "prints helpful login message on refresh failure when profile is specified",
@@ -265,7 +266,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile expired`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 		{
 			name: "prints helpful login message on refresh failure when host is specified",
@@ -287,7 +288,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile expired`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 		{
 			name: "prints helpful login message on invalid response",
@@ -473,6 +474,7 @@ func TestToken_loadToken(t *testing.T) {
 			wantErr: "cache: databricks OAuth is not configured for this host. " +
 				"Try logging in again with `databricks auth login --host https://nonexistent.cloud.databricks.com` before retrying. " +
 				"If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new",
+			wantUnauthenticated: true,
 		},
 		{
 			// Regression test: when notFoundHintCache wraps ErrNotFound
@@ -502,6 +504,7 @@ func TestToken_loadToken(t *testing.T) {
 				"stored credentials from older CLI versions are no longer used; " +
 				"run `databricks auth login` to sign in again, " +
 				"or set DATABRICKS_AUTH_STORAGE=plaintext to keep using the file cache",
+			wantUnauthenticated: true,
 		},
 		{
 			name: "errors with clear message for non-host non-profile positional arg",
@@ -900,7 +903,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile valid-token`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 	}
 	for _, c := range cases {
@@ -912,8 +915,7 @@ func TestToken_loadToken(t *testing.T) {
 			got, err := loadToken(ctx, c.args)
 			if c.wantErr != "" {
 				assert.Equal(t, c.wantErr, err.Error())
-				_, isInvalidRefreshToken := errors.AsType[*u2m.InvalidRefreshTokenError](err)
-				assert.Equal(t, c.wantInvalidRefreshToken, isInvalidRefreshToken)
+				assert.Equal(t, c.wantUnauthenticated, u2m.NeedsLogin(err))
 			} else {
 				assert.NoError(t, err)
 				c.validateToken(got)
@@ -984,18 +986,18 @@ host = https://prod.cloud.databricks.test
 [hostless]
 cluster_id = abc
 `))
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, nil, storage.StorageModePlaintext, defaultTimeout)
 		return name, err
 	})
-	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
-	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type("prod" + termtest.KeyEnter)
-	tm.WaitFor(">> profile prod already exists")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("prod")) + "hostless" + termtest.KeyEnter)
-	tm.WaitFor(">> profile hostless already exists")
-	tm.Type(termtest.KeyCtrlC)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
+	tm.WaitForScreen("Databricks profile name [DEFAULT]")
+	tm.Type("prod" + termemu.KeyEnter)
+	tm.WaitForScreen(">> profile prod already exists")
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("prod")) + "hostless" + termemu.KeyEnter)
+	tm.WaitForScreen(">> profile hostless already exists")
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
 }
@@ -1025,7 +1027,7 @@ host = https://prod.cloud.databricks.test
 	}))
 	t.Cleanup(server.Close)
 
-	tm := termtest.Run(t, func(ctx context.Context) (*oauth2.Token, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (*oauth2.Token, error) {
 		return loadToken(ctx, loadTokenArgs{
 			authArguments: &auth.AuthArguments{},
 			tokenTimeout:  100 * time.Millisecond,
@@ -1034,12 +1036,12 @@ host = https://prod.cloud.databricks.test
 			mode:          storage.StorageModePlaintext,
 		})
 	})
-	tm.WaitFor(profilePickerCreateNewLabel)
-	tm.Type(termtest.KeyDown + termtest.KeyEnter)
-	tm.WaitFor("Databricks profile name [DEFAULT]")
-	tm.Type("new" + termtest.KeyEnter)
-	tm.WaitFor("Databricks host")
-	tm.Type(server.URL + termtest.KeyEnter)
+	tm.WaitForScreen(profilePickerCreateNewLabel)
+	tm.Type(termemu.KeyDown + termemu.KeyEnter)
+	tm.WaitForScreen("Databricks profile name [DEFAULT]")
+	tm.Type("new" + termemu.KeyEnter)
+	tm.WaitForScreen("Databricks host")
+	tm.Type(server.URL + termemu.KeyEnter)
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }

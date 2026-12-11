@@ -4,6 +4,7 @@
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments 500 0 1
 
 >>> [CLI] bundle deploy
+Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
@@ -31,7 +32,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> [CLI] bundle deploy
 Warn: Could not read deployment history: Fault injected by test.
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/files...
-Warn: Could not enable deployment history for this deploy: failed to create deployment: deployment [DEPLOYMENT_ID] already exists
+Warn: Could not enable deployment history for this deploy: failed to create deployment: a deployment already exists under /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/state
 Updated jobs.foo
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
@@ -51,6 +52,7 @@ Destroy: 1 deleted
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments 503 0 1
 
 >>> [CLI] bundle deploy
+Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

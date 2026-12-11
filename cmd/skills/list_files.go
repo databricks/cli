@@ -3,7 +3,6 @@ package skills
 import (
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
@@ -38,9 +37,10 @@ func runListFiles(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	skill, err := findSkill(catalog, args[0])
-	if err != nil {
-		return err
+	printProvenance(ctx, catalog)
+	skill := catalog.Find(args[0])
+	if skill == nil {
+		return libskills.UnknownSkillError(args[0])
 	}
 	if root.OutputType(cmd) != flags.OutputJSON {
 		for _, file := range skill.Files {
@@ -67,13 +67,4 @@ func runListFiles(cmd *cobra.Command, args []string) error {
 		files = append(files, entry)
 	}
 	return cmdio.Render(ctx, files)
-}
-
-// findSkill returns the catalog entry of the named skill.
-func findSkill(catalog *libskills.Catalog, name string) (libskills.Skill, error) {
-	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
-	if i < 0 {
-		return libskills.Skill{}, fmt.Errorf("%w: %q", libskills.ErrUnknownSkill, name)
-	}
-	return catalog.Skills[i], nil
 }

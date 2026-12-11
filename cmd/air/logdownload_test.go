@@ -257,7 +257,7 @@ func TestDownloadAllNodeLogsPropagatesCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	// A cancelled command must surface the cancellation, not look like a run with
+	// A canceled command must surface the cancellation, not look like a run with
 	// no logs.
 	_, _, err := downloadAllNodeLogs(ctx, w, "run1", t.TempDir(), []int{0, 1}, -1)
 	require.Error(t, err)

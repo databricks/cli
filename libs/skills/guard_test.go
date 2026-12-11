@@ -40,6 +40,54 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
+// Only a true value turns DATABRICKS_CLI_DISABLE_AGENT_FEATURES on. Unset, false
+// and an invalid value leave the feature as its own switches set it.
+func TestAgentFeaturesDisabled(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		want  bool
+	}{
+		{name: "unset", value: "", want: false},
+		{name: "true", value: "true", want: true},
+		{name: "one", value: "1", want: true},
+		{name: "false", value: "false", want: false},
+		{name: "invalid", value: "maybe", want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), AgentFeaturesDisabledEnv, c.value)
+			assert.Equal(t, c.want, AgentFeaturesDisabled(ctx))
+		})
+	}
+}
+
+// With both skills switches on, a true DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns
+// Enabled and HintsEnabled off. Any other value leaves them on.
+func TestAgentFeaturesDisabledOverridesSkillsSwitches(t *testing.T) {
+	cases := []struct {
+		name     string
+		disabled string
+		want     bool
+	}{
+		{name: "unset", want: true},
+		{name: "true", disabled: "true", want: false},
+		{name: "one", disabled: "1", want: false},
+		{name: "false", disabled: "false", want: true},
+		{name: "invalid", disabled: "maybe", want: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), AgentFeaturesDisabledEnv, c.disabled)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+			assert.Equal(t, c.want, Enabled(ctx))
+			assert.Equal(t, c.want, HintsEnabled(ctx))
+			assert.Equal(t, c.want, HintsEnabled(WithHintsMemo(ctx)))
+		})
+	}
+}
+
 // One entry applies to every CLI version, so the tests do not depend on which
 // version the test binary reports.
 const (
@@ -135,4 +183,64 @@ func writeCachedManifest(t *testing.T, ctx context.Context, manifest string, mod
 	path := clicompat.LocalManifestPath(ctx)
 	testutil.WriteFile(t, path, manifest)
 	require.NoError(t, os.Chtimes(path, modTime, modTime))
+}
+
+func TestContextualHintEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hints string
+		set   bool
+		value string
+		want  bool
+	}{
+		{
+			name:  "unset is on",
+			hints: "1",
+			want:  true,
+		},
+		{
+			name:  "true is on",
+			hints: "1",
+			set:   true,
+			value: "1",
+			want:  true,
+		},
+		{
+			name:  "false is off",
+			hints: "1",
+			set:   true,
+			value: "0",
+			want:  false,
+		},
+		{
+			name:  "empty is off",
+			hints: "1",
+			set:   true,
+			value: "",
+			want:  false,
+		},
+		{
+			name:  "invalid is off",
+			hints: "1",
+			set:   true,
+			value: "maybe",
+			want:  false,
+		},
+		{
+			name:  "hints off is off",
+			hints: "0",
+			set:   true,
+			value: "1",
+			want:  false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
+			if tc.set {
+				ctx = env.Set(ctx, contextualHintEnv, tc.value)
+			}
+			assert.Equal(t, tc.want, ContextualHintEnabled(ctx))
+		})
+	}
 }

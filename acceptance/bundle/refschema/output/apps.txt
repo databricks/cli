@@ -222,6 +222,7 @@ resources.apps.*.resources[*].uc_securable.securable_type	apps.AppResourceUcSecu
 resources.apps.*.service_principal_client_id	string	ALL
 resources.apps.*.service_principal_id	int64	ALL
 resources.apps.*.service_principal_name	string	ALL
+resources.apps.*.source_code_digest	string	INPUT	STATE
 resources.apps.*.source_code_path	string	ALL
 resources.apps.*.space	string	ALL
 resources.apps.*.telemetry_export_destinations	[]apps.TelemetryExportDestination	ALL
@@ -230,8 +231,7 @@ resources.apps.*.telemetry_export_destinations[*].unity_catalog	*apps.UnityCatal
 resources.apps.*.telemetry_export_destinations[*].unity_catalog.logs_table	string	ALL
 resources.apps.*.telemetry_export_destinations[*].unity_catalog.metrics_table	string	ALL
 resources.apps.*.telemetry_export_destinations[*].unity_catalog.traces_table	string	ALL
-resources.apps.*.thumbnail	string	STATE
-resources.apps.*.thumbnail_content	string	INPUT
+resources.apps.*.thumbnail	string	INPUT	STATE
 resources.apps.*.thumbnail_path	string	INPUT
 resources.apps.*.thumbnail_url	string	ALL
 resources.apps.*.update_time	string	ALL

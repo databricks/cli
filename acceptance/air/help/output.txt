@@ -19,6 +19,7 @@ Manage runs:
   get             Show a run's status, configuration, and timing
   list            List your active runs
   logs            Print or follow a run's logs
+  recap2026       Create your 2026 AI Runtime recap
 
 Package and deploy:
   convert-to-dabs Convert a workload YAML into a Databricks Asset Bundle
@@ -40,8 +41,8 @@ Use "databricks air [command] --help" for more information about a command.
 
 Learn more:
   YAML fields and example  databricks air run -h config
-  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart
-  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
+  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
+  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
 
 === list help
@@ -119,8 +120,10 @@ Global Flags:
 View GPU Pools provisioned for your workspace.
 
 A GPU Pool is dedicated accelerator capacity that your Databricks account team
-provisions. Pools are optional: a run uses one only when its YAML sets
-compute.accelerator_pool_id.
+provisions. Pools are optional. When the workspace has a pool for a run's
+accelerator type, a run that omits compute.accelerator_pool_id may be placed
+on it. To choose, set compute.accelerator_pool_id to a pool ID, or to
+ON_DEMAND for on-demand capacity.
 
 Usage:
   databricks air pools [flags]
@@ -168,8 +171,8 @@ Use "databricks air images [command] --help" for more information about a comman
 
 >>> [CLI] air images push --help
 For feature status and requirements, see:
-  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images
-  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images.md
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images?accept=text/markdown
 
 Push a container image to Databricks Artifact Registry under the specified Unity Catalog catalog and schema.
 
@@ -215,15 +218,15 @@ Examples:
   databricks air logs 123456789 --tail 50
   databricks air logs 123456789 --follow
   databricks air logs 123456789 --node 1 --retry 0
-  databricks air logs 123456789 --download-to ./logs
+  databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to string    Download all logs to this directory instead of printing; not combinable with --tail, --minutes, or --follow
+      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
   -f, --follow[=true|false]   Stream new lines until the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
       --node int              Fetch logs from this node
-      --retry int             View logs from a specific retry attempt; -1 means latest (default -1)
+      --retry int             View logs from a specific attempt; numbers include preemptions, -1 means latest (default -1)
       --tail int              Print the last N lines (default 10000); with --follow, before streaming new ones
 
 Global Flags:
@@ -238,10 +241,13 @@ Global Flags:
 Cancel one or more runs by job run ID, or use --all to cancel
 all active runs submitted by the current user.
 
-Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
+Canceling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
---all prompts for confirmation. Use --yes to skip the prompt.
+--all matches every active run of the user, including runs started from other
+terminals, scripts and agents. It lists the runs it matches and prompts for
+confirmation; use --yes to skip the prompt. To cancel only specific runs, pass
+their IDs.
 
 Usage:
   databricks air cancel [JOB_RUN_ID...] [flags]
@@ -250,6 +256,30 @@ Flags:
       --all[=true|false]    Cancel all of your active runs
   -h, --help[=true|false]   help for cancel
   -y, --yes[=true|false]    Skip the confirmation prompt
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== recap help
+
+>>> [CLI] air recap2026 --help
+Generate your 2026 AI Runtime recap as shareable PNG cards and save them
+to a new folder in your workspace home. Add --open to open the workspace
+folder in your browser. No workload is submitted.
+
+Usage:
+  databricks air recap2026 [flags]
+
+Examples:
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air recap2026
+
+Flags:
+  -h, --help[=true|false]   help for recap2026
+      --open[=true|false]   Open the saved recap folder in your browser
 
 Global Flags:
       --debug[=true|false]   enable debug logging

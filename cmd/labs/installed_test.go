@@ -3,7 +3,7 @@ package labs_test
 import (
 	"testing"
 
-	"github.com/databricks/cli/internal/testcli"
+	"github.com/databricks/cli/cmd/labs/internal/testcli"
 	"github.com/databricks/cli/libs/env"
 )
 

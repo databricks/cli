@@ -3,6 +3,7 @@ EnvMatrix.DMS = []
 EnvMatrix.INPUT_CONFIG = [
   "alert.yml.tmpl",
   "app.yml.tmpl",
+  "app_thumbnail.yml.tmpl",
   "catalog.yml.tmpl",
   "catalog_optional_fields.yml.tmpl",
   "cluster.yml.tmpl",
@@ -20,6 +21,7 @@ EnvMatrix.INPUT_CONFIG = [
   "external_location.yml.tmpl",
   "feature.yml.tmpl",
   "feature_spec.yml.tmpl",
+  "genie_agent.yml.tmpl",
   "genie_space.yml.tmpl",
   "instance_pool.yml.tmpl",
   "job.yml.tmpl",

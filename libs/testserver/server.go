@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -16,8 +17,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 )
 
@@ -32,8 +35,9 @@ var testPidRegex = regexp.MustCompile(testPidKey + `/(\d+)`)
 // auto-forwards every new localhost listener and probes it to decide whether it
 // speaks HTTP or HTTPS, connecting back and sending `HEAD / HTTP/1.0` with
 // `Host: localhost`. All legitimate test traffic is configured against
-// 127.0.0.1:PORT, so the Host is the reliable discriminator: a request whose
-// host is bare "localhost" never originates from the test. The method and path
+// 127.0.0.1:PORT (or [::1]:PORT, see [LoopbackHostEnvVar]), so the Host is the
+// reliable discriminator: a request whose host is bare "localhost" never
+// originates from the test. The method and path
 // checks keep the match tight so a genuinely misdirected request still surfaces.
 func IsLocalhostProbe(r *http.Request) bool {
 	host := r.Host
@@ -66,8 +70,16 @@ type Server struct {
 	fakeOidc       *FakeOidc
 	mu             sync.Mutex
 
+	// presignKeys name a token's workspace in the fake's part and download
+	// URLs (see filesapi).
+	presignKeys filesapi.PresignKeys
+
+	// hosts are the fake's other hosts, by name (see AddHost). mu guards it.
+	hosts map[string]*namedHost
+
 	kills  *killRules
 	faults *FaultRules
+	hooks  *hookRules
 
 	sqlHandler *testsql.Handler
 
@@ -229,17 +241,7 @@ func New(t testutil.TestingT) *Server {
 	kills := newKillRules()
 	faults := NewFaultRules()
 
-	// Wrap the router so kill rules fire for ALL requests, including those with
-	// no registered handler that would otherwise bypass serve() entirely.
-	killMiddleware := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := getToken(r)
-		if kills.check(t, r.Method, r.URL.Path, token, r.Header) {
-			return
-		}
-		router.ServeHTTP(w, r)
-	})
-
-	server := httptest.NewServer(killMiddleware)
+	server := NewLoopbackServer(t, withKillRules(t, kills, router, getToken))
 	t.Cleanup(server.Close)
 
 	s := &Server{
@@ -248,11 +250,15 @@ func New(t testutil.TestingT) *Server {
 		t:              t,
 		fakeWorkspaces: map[string]*FakeWorkspace{},
 		fakeOidc:       &FakeOidc{url: server.URL},
+		hosts:          map[string]*namedHost{},
 		kills:          kills,
 		faults:         faults,
+		hooks:          newHookRules(),
 		sqlHandler:     testsql.New(),
 	}
-	router.Dispatch = s.serve
+	router.Dispatch = func(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
+		s.serve(WorkspaceHost, w, r, handler, vars)
+	}
 
 	t.Cleanup(func() {
 		for _, ws := range s.fakeWorkspaces {
@@ -307,9 +313,16 @@ Response.Body = '<response body here>'
 	})
 	router.NotFound = notFoundFunc
 
-	// Register test-only endpoints for setting up kill and fault rules from scripts.
+	// Register test-only endpoints for setting up kill, fault and hook rules from scripts.
 	s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
-	s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults))
+	s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults, s.knownHost))
+	s.Handle("POST", "/__testserver/hook", hookEndpointHandler(s.hooks))
+	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
+		return req.Workspace.GenieAgentMove(req)
+	})
+	s.Handle("POST", "/__testserver/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksPush(req)
+	})
 
 	// Register a default handler for the SDK's host metadata discovery endpoint.
 	// The SDK resolves this during config initialization (as of v0.126.0) to
@@ -356,8 +369,109 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	return s.fakeWorkspaces[key]
 }
 
-func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
-	token := getToken(r)
+// WorkspaceHost names the workspace host, the one at the server's URL, in fault
+// rules (see AddHost).
+const WorkspaceHost = "workspace"
+
+// withKillRules wraps router so kill rules fire for ALL requests, including
+// those with no registered handler that would otherwise bypass serve() entirely.
+// tokenOf names the request's token, as kill rules are the token's.
+func withKillRules(t testutil.TestingT, kills *killRules, router *Router, tokenOf func(*http.Request) string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := tokenOf(r)
+		if kills.check(t, r.Method, r.URL.Path, token, r.Header) {
+			return
+		}
+		router.ServeHTTP(w, r)
+	})
+}
+
+// requestToken is the token of a request to any of the server's hosts: its
+// bearer token or, for a presigned URL, which carries none, the token its path
+// names. serve and the named hosts' kill rules find the workspace by it.
+func (s *Server) requestToken(r *http.Request) string {
+	if token := getToken(r); token != "" {
+		return token
+	}
+	return s.presignKeys.Token(r.URL.Path)
+}
+
+// knownHost reports whether name is the workspace host or one AddHost added.
+func (s *Server) knownHost(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.hosts[name]
+	return ok || name == WorkspaceHost
+}
+
+// namedHost is one of the fake's other hosts (see AddHost).
+type namedHost struct {
+	url    string
+	router *Router
+}
+
+// AddHost starts another host of the fake, such as the cloud storage behind
+// presigned URLs, on a listener of its own, and returns its URL. Its routes,
+// added with HandleOn, are served like the workspace's: by serve, with the
+// same fake workspaces, fault rules (which can name the host), kill rules,
+// hooks, callbacks and request log. A request no route matches is answered by
+// notFound, which is required: each host answers one as its own API does.
+// Adding a host that exists returns its URL.
+func (s *Server) AddHost(name string, notFound HandlerFunc) string {
+	if notFound == nil {
+		s.t.Fatalf("AddHost(%q): notFound is required", name)
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if host, ok := s.hosts[name]; ok {
+		return host.url
+	}
+	router := NewRouter()
+	router.Dispatch = func(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
+		s.serve(name, w, r, handler, vars)
+	}
+	router.NotFound = func(w http.ResponseWriter, r *http.Request) {
+		// As on the workspace host: answer a port-classification probe without
+		// recording it as a test request. See IsLocalhostProbe.
+		if IsLocalhostProbe(r) {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		s.serve(name, w, r, notFound, nil)
+	}
+	server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
+	s.t.Cleanup(server.Close)
+	s.hosts[name] = &namedHost{url: server.URL, router: router}
+	return server.URL
+}
+
+// HostURLs returns the URLs of the hosts AddHost added, by name.
+func (s *Server) HostURLs() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	urls := make(map[string]string, len(s.hosts))
+	for name, host := range s.hosts {
+		urls[name] = host.url
+	}
+	return urls
+}
+
+// HandleOn registers handler for method and path on the named host, which
+// AddHost added. First registration wins, as with Handle.
+func (s *Server) HandleOn(host, method, path string, handler HandlerFunc) {
+	s.mu.Lock()
+	h, ok := s.hosts[host]
+	s.mu.Unlock()
+	if !ok {
+		s.t.Fatalf("HandleOn: unknown host %q", host)
+		return
+	}
+	h.router.Handle(method, path, handler)
+}
+
+func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
+	token := s.requestToken(r)
 
 	// Each test uses unique DATABRICKS_TOKEN, we simulate each token having
 	// it's own fake fakeWorkspace to avoid interference between tests.
@@ -373,7 +487,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 
 	var resp EncodedResponse
 
-	fault := s.faults.Check(r.Method, r.URL.Path, token, request.Body)
+	fault := s.faults.CheckHost(host, r.Method, r.URL.Path, token, request.Body)
 
 	if fault == nil || fault.AfterHandler {
 		if bytes.Contains(request.Body, []byte("INJECT_ERROR")) {
@@ -390,7 +504,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 		}
 	}
 
-	if fault != nil {
+	if fault != nil && !fault.Truncate {
 		resp = EncodedResponse{
 			StatusCode: fault.StatusCode,
 			Body:       []byte(fault.Body),
@@ -398,7 +512,27 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 		}
 	}
 
+	// The request is handled, or failed by a fault, and not answered yet: what a hook sends now
+	// lands between this request and the client's next one.
+	if hook := s.hooks.check(r.Method, r.URL.Path, token); hook != nil {
+		s.sendHookRequest(r.Context(), token, hook)
+	}
+
 	maps.Copy(w.Header(), resp.Headers)
+
+	body := resp.Body
+	if fault != nil && fault.Truncate {
+		// The client reads no body for HEAD, 204 or 304, so cutting it would go unnoticed and use up
+		// the rule.
+		if r.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
+			s.t.Errorf("truncate fault on %s %s: the response has no body to cut", r.Method, r.URL.Path)
+		}
+		// Promise one byte more than the whole body and send half of it: net/http closes a
+		// connection whose handler wrote less than its Content-Length, so the client reads
+		// "unexpected EOF".
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)+1))
+		body = body[:len(body)/2]
+	}
 
 	w.WriteHeader(resp.StatusCode)
 
@@ -406,10 +540,23 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 		s.ResponseCallback(&request, &resp)
 	}
 
-	if _, err := w.Write(resp.Body); err != nil {
+	if _, err := w.Write(body); err != nil {
+		if clientHungUp(r, err) {
+			s.t.Logf("Client closed the connection during the response: %s", err)
+			return
+		}
 		s.t.Errorf("Failed to write response: %s", err)
 		return
 	}
+}
+
+// clientHungUp reports whether a failed write of a response body is the
+// client closing the connection before reading all of it, which a test of a
+// broken download does on purpose. Whether the write sees it depends on the
+// OS's socket buffers: Linux usually takes the whole body, macOS fails the
+// write with EPIPE.
+func clientHungUp(r *http.Request, err error) bool {
+	return r.Context().Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func getToken(r *http.Request) string {

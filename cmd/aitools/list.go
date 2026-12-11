@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -68,6 +69,11 @@ type listOutput struct {
 	Skills  []skillEntry            `json:"skills"`
 	Summary map[string]scopeSummary `json:"summary"`
 	Agents  []agentEntry            `json:"agents,omitempty"`
+
+	// scopeReleases maps each loaded scope to the release that update labels
+	// its plugin records with. It differs from Release when a compatibility pin
+	// older than the installed releases keeps each scope at its own release.
+	scopeReleases map[string]string
 }
 
 // agentEntry is one agent in `list --output json`. The JSON carries an entry for
@@ -148,19 +154,28 @@ func defaultListSkills(cmd *cobra.Command, scope string) error {
 // returns the structured listOutput. scope=="" loads both scopes; "global"
 // or "project" loads only that scope.
 func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
-	ref, explicit, err := installer.GetSkillsRef(ctx)
+	globalState, projectState := loadListScopeStates(ctx, scope)
+
+	// The listing names one release, so it resolves against the newest
+	// release of the scopes whose install state actually belongs to them.
+	var scopes []string
+	if globalState != nil {
+		scopes = append(scopes, installer.ScopeGlobal)
+	}
+	if projectState != nil {
+		scopes = append(scopes, installer.ScopeProject)
+	}
+	rel, err := installer.ResolveInstalledRelease(ctx, scopes...)
 	if err != nil {
 		return listOutput{}, err
 	}
+	installer.WarnLookupFallback(ctx, rel)
 
 	src := &installer.GitHubManifestSource{}
-	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, ref, !explicit)
+	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)
 	if err != nil {
 		return listOutput{}, fmt.Errorf("failed to fetch manifest: %w", err)
 	}
-
-	globalState := loadStateForScope(ctx, scope, installer.ScopeProject, installer.GlobalSkillsDir, "global")
-	projectState := loadStateForScope(ctx, scope, installer.ScopeGlobal, installer.ProjectSkillsDir, "project")
 
 	names := slices.Sorted(maps.Keys(manifest.Skills))
 
@@ -214,6 +229,17 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 		states[installer.ScopeProject] = projectState
 	}
 	out.Agents = buildAgentEntries(ctx, states)
+	// The command memoizes the latest-release lookup, so this repeats it only
+	// for the compatibility manifest, which is usually cached.
+	out.scopeReleases = map[string]string{}
+	for s := range states {
+		r, err := installer.ResolveInstalledRelease(ctx, s)
+		if err != nil {
+			log.Debugf(ctx, "could not resolve the %s skills release, comparing its plugins with %s: %v", s, out.Release, err)
+			continue
+		}
+		out.scopeReleases[s] = installer.DisplaySkillsVersion(r.Ref)
+	}
 
 	return out, nil
 }
@@ -273,6 +299,10 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 // agentHasSkillsInScope reports whether databricks skills are present in the
 // agent's own skills directory for the given CLI scope. It is the on-disk
 // install signal for skills installs, which have no plugin record to consult.
+// In the global scope it also counts links into the CLI's skills in a legacy
+// skills directory (see agents.Agent.LegacySkillsDirs) that point at something
+// that exists; a databricks skill another tool put there, a stale copy or a
+// dangling link does not count.
 func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) bool {
 	if scope == installer.ScopeProject {
 		if !a.SupportsProjectSkills {
@@ -284,25 +314,50 @@ func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) b
 		}
 		return agents.HasDatabricksSkillsIn(a.ProjectSkillsDir(cwd))
 	}
-	dir, err := a.SkillsDir(ctx)
+	if dir, err := a.SkillsDir(ctx); err == nil && agents.HasDatabricksSkillsIn(dir) {
+		return true
+	}
+	baseDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return false
 	}
-	return agents.HasDatabricksSkillsIn(dir)
+	for _, dir := range a.LegacySkillsDirs(ctx) {
+		if installer.HasLinkedSkillsIn(dir, baseDir) {
+			return true
+		}
+	}
+	return false
 }
 
-// loadStateForScope returns the install state for the named scope when the
-// scope filter allows it. excludeScope is the scope value that means "skip
-// loading this one" (so passing ScopeProject to the global loader skips
-// global when --scope=project).
-func loadStateForScope(ctx context.Context, scopeFilter, excludeScope string, dirFn func(context.Context) (string, error), label string) *installer.InstallState {
-	if scopeFilter == excludeScope {
-		return nil
+// loadListScopeStates loads the global and project install states allowed by
+// scope. When both directories resolve to the same directory (in the home
+// directory), the single state file is loaded once and attributed by
+// state.Scope.
+func loadListScopeStates(ctx context.Context, scope string) (globalState, projectState *installer.InstallState) {
+	globalDir, gErr := installer.GlobalSkillsDir(ctx)
+	projectDir, pErr := installer.ProjectSkillsDir(ctx)
+	if gErr == nil && pErr == nil && mcp.SamePath(globalDir, projectDir) {
+		state := loadStateForDir(ctx, globalDir, "global")
+		g, p := splitSharedState(state)
+		if scope != installer.ScopeProject {
+			globalState = g
+		}
+		if scope != installer.ScopeGlobal {
+			projectState = p
+		}
+		return globalState, projectState
 	}
-	dir, err := dirFn(ctx)
-	if err != nil {
-		return nil
+
+	if scope != installer.ScopeProject && gErr == nil {
+		globalState = loadStateForDir(ctx, globalDir, "global")
 	}
+	if scope != installer.ScopeGlobal && pErr == nil {
+		projectState = loadStateForDir(ctx, projectDir, "project")
+	}
+	return globalState, projectState
+}
+
+func loadStateForDir(ctx context.Context, dir, label string) *installer.InstallState {
 	state, err := installer.LoadState(dir)
 	if err != nil {
 		log.Debugf(ctx, "Could not load %s install state: %v", label, err)
@@ -329,7 +384,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 
 	// The text view keeps its original "Plugin installs:" section: only agents with
 	// a recorded plugin install are shown here, so an agent whose only install is
-	// raw skills isn't labelled as a plugin (its skills show in the table below).
+	// raw skills isn't labeled as a plugin (its skills show in the table below).
 	// The richer per-agent detection state (every registry agent, skills installs
 	// included) is JSON-only, for the extension.
 	var pluginInstalls []agentEntry
@@ -346,7 +401,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 		atw := tabwriter.NewWriter(&ab, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(atw, "  AGENT\tSTATUS")
 		for _, a := range pluginInstalls {
-			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release))
+			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
 		}
 		atw.Flush()
 		cmdio.LogString(ctx, ab.String())
@@ -381,10 +436,12 @@ func renderSkillTable(skills []skillEntry, bothScopes bool) string {
 // agentStatusLabel renders the text-view status for an agent, collapsing the
 // per-scope plugin records into a single line. A stale scope (version !=
 // release) is surfaced over an up-to-date one so an outdated install is never
-// hidden; project is preferred when every scope matches release. Skills installs
-// are skipped: this line reports the plugin, and their versions would otherwise
-// decide the status of an agent that also has a plugin in another scope.
-func agentStatusLabel(a agentEntry, release string) string {
+// hidden; project is preferred when every scope matches release. A scope in
+// scopeReleases is compared with its own release instead of release. Skills
+// installs are skipped: this line reports the plugin, and their versions would
+// otherwise decide the status of an agent that also has a plugin in another
+// scope.
+func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]string) string {
 	// picked is separate from version because an empty version ("version
 	// unknown") is a real pick, not "nothing picked yet".
 	version, picked, upToDate := "", false, true
@@ -393,7 +450,11 @@ func agentStatusLabel(a agentEntry, release string) string {
 		if !ok || info.Delivery != deliveryPlugin.String() {
 			continue
 		}
-		stale := info.Version != release
+		want := release
+		if r, ok := scopeReleases[scope]; ok {
+			want = r
+		}
+		stale := info.Version != want
 		if !picked || (upToDate && stale) {
 			version, picked = info.Version, true
 		}

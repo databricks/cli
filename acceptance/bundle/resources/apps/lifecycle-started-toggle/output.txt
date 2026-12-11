@@ -2,6 +2,7 @@
 === Deploy with started=false: app created without compute (no_compute=true)
 
 >>> [CLI] bundle deploy
+Bundle "lifecycle-started-toggle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-toggle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-toggle-[UNIQUE_NAME]/default/files...
 Created apps.mykey
 Files: 3 uploaded, 0 deleted
@@ -21,7 +22,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "STOPPED"
 
 === Toggle started=false -> started=true: only Start should be called, no Update
@@ -49,7 +50,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "ACTIVE"
 
 === Toggle started=true -> started=false: only Stop should be called, no Update
@@ -69,7 +70,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "STOPPED"
 
 >>> [CLI] bundle destroy --auto-approve

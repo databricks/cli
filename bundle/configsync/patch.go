@@ -10,58 +10,64 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/yamlutil"
-	"github.com/palantir/pkg/yamlpatch/gopkgv3yamlpatcher"
-	"github.com/palantir/pkg/yamlpatch/yamlpatch"
 	"go.yaml.in/yaml/v4"
 )
 
 // ApplyChangesToYAML generates YAML files for the given field changes.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
-	modifiedFiles := make(map[string][]byte)
+	docs := make(map[string]*yaml.Node)
 	fileFieldChanges := make(map[string][]FieldChange)
 
 	for _, fieldChange := range fieldChanges {
 		filePath := fieldChange.FilePath
 
-		if _, exists := modifiedFiles[filePath]; !exists {
+		if _, exists := docs[filePath]; !exists {
 			content, err := os.ReadFile(filePath)
 			if err != nil {
 				return nil, fmt.Errorf("failed to read file %s: %w", filePath, err)
 			}
 			originalFiles[filePath] = content
-			modifiedFiles[filePath] = preserveBlankLines(content)
+			doc := &yaml.Node{}
+			if err := yaml.Unmarshal(preserveBlankLines(content), doc); err != nil {
+				return nil, fmt.Errorf("failed to parse file %s: %w", filePath, err)
+			}
+			docs[filePath] = doc
 		}
 
-		modifiedContent, err := applyChange(ctx, modifiedFiles[filePath], fieldChange)
-		if err != nil {
+		if err := applyChange(ctx, docs[filePath], fieldChange); err != nil {
 			return nil, fmt.Errorf("failed to apply change to file %s for a field %s: %w", filePath, fieldChange.WritePath, err)
 		}
 
-		modifiedFiles[filePath] = modifiedContent
 		fileFieldChanges[filePath] = append(fileFieldChanges[filePath], fieldChange)
 	}
 
 	var result []FileChange
-	for filePath := range modifiedFiles {
+	for filePath, doc := range docs {
 		// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
 		// when all of their keys/items are removed, but this should be tested for edge cases.
-		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearAddedFlowStyle
-		normalized, err := clearAddedFlowStyle(modifiedFiles[filePath], fileFieldChanges[filePath])
+		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
+		for _, fieldChange := range fileFieldChanges[filePath] {
+			for _, candidate := range fieldChange.writePaths() {
+				clearFlowStyleAlongPath(doc, candidate)
+			}
+		}
+		modified, err := encodeYAML(doc)
 		if err != nil {
-			return nil, fmt.Errorf("failed to normalize YAML style in %s: %w", filePath, err)
+			return nil, fmt.Errorf("failed to encode %s: %w", filePath, err)
 		}
 		result = append(result, FileChange{
 			Path:            filePath,
 			OriginalContent: string(originalFiles[filePath]),
-			ModifiedContent: string(restoreBlankLines(normalized)),
+			ModifiedContent: string(restoreBlankLines(modified)),
 		})
 	}
 
@@ -72,245 +78,117 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 	return result, nil
 }
 
-type parentNode struct {
-	path        yamlpatch.Path
-	missingPath yamlpatch.Path
-}
+// applyChange applies a single field change to the parsed file. Each write path is tried
+// in turn; an add that none of them takes is written through the first null ancestor,
+// then the first missing one. sourceDocs.addSkipReason follows the same order to tell
+// at resolve time where an add lands, so keep the two in step.
+func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) error {
+	if len(doc.Content) != 1 {
+		return errors.New("the file holds no YAML document")
+	}
+	var paths []*structpath.PatternNode
+	for _, candidate := range fieldChange.writePaths() {
+		path, err := structpath.ParsePattern(candidate)
+		if err != nil {
+			return fmt.Errorf("failed to parse field path %q: %w", candidate, err)
+		}
+		paths = append(paths, path)
+	}
 
-// applyChange applies a single field change to YAML content.
-func applyChange(ctx context.Context, content []byte, fieldChange FieldChange) ([]byte, error) {
-	success := false
+	operation := fieldChange.Change.Operation
+	value := fieldChange.Change.Value
 	var firstErr error
-	var parentNodesToCreate []parentNode
-
-	for _, fieldPathCandidate := range fieldChange.writePaths() {
-		jsonPointer, err := strPathToJSONPointer(fieldPathCandidate)
-		if err != nil {
-			return nil, fmt.Errorf("failed to convert field path %q to JSON pointer: %w", fieldPathCandidate, err)
-		}
-
-		path, err := yamlpatch.ParsePath(jsonPointer)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse JSON Pointer %s: %w", jsonPointer, err)
-		}
-
-		source, err := moveDroppedAnchors(content, fieldPathCandidate, fieldChange.Change.Operation)
-		if err != nil {
-			return nil, err
-		}
-
-		patcher := gopkgv3yamlpatcher.New(gopkgv3yamlpatcher.IndentSpaces(2))
-		var modifiedContent []byte
-		var patchErr error
-
-		switch fieldChange.Change.Operation {
+	for _, path := range paths {
+		var err error
+		switch operation {
 		case OperationRemove:
-			modifiedContent, patchErr = patcher.Apply(source, yamlpatch.Patch{yamlpatch.Operation{
-				Type: yamlpatch.OperationRemove,
-				Path: path,
-			}})
+			err = removeYAML(doc, path)
 		case OperationReplace:
-			modifiedContent, patchErr = patcher.Apply(source, yamlpatch.Patch{yamlpatch.Operation{
-				Type:  yamlpatch.OperationReplace,
-				Path:  path,
-				Value: fieldChange.Change.Value,
-			}})
+			err = replaceYAML(doc, path, value)
 		case OperationAdd:
-			opType := yamlpatch.OperationAdd
-			// A key the file writes as null is absent from the merged config, so the change
-			// arrives as an add; it replaces the existing key, as in RFC 6902.
-			if yamlKeyReplaceable(content, fieldPathCandidate) {
-				opType = yamlpatch.OperationReplace
-			}
-			modifiedContent, patchErr = patcher.Apply(content, yamlpatch.Patch{yamlpatch.Operation{
-				Type:  opType,
-				Path:  path,
-				Value: fieldChange.Change.Value,
-			}})
-
-			// Collect parent path errors for later retry
-			if patchErr != nil && isParentPathError(patchErr) {
-				if missingPath, extractErr := extractMissingPath(patchErr); extractErr == nil {
-					parentNodesToCreate = append(parentNodesToCreate, parentNode{path, missingPath})
-				}
-			}
+			err = addYAML(doc, path, value)
 		default:
-			return nil, fmt.Errorf("unknown operation type %q", fieldChange.Change.Operation)
+			return fmt.Errorf("unknown operation type %q", operation)
 		}
-
-		if patchErr == nil {
-			content = modifiedContent
-			log.Debugf(ctx, "Applied changes to %s", jsonPointer)
-			success = true
-			firstErr = nil
-			break
+		if err == nil {
+			log.Debugf(ctx, "Applied changes to %s", path)
+			return nil
 		}
-
-		log.Debugf(ctx, "Failed to apply change to %s: %v", jsonPointer, patchErr)
+		log.Debugf(ctx, "Failed to apply change to %s: %v", path, err)
 		if firstErr == nil {
-			firstErr = patchErr
+			firstErr = err
 		}
 	}
 
-	// Reuse an existing parent at any candidate before materializing a null ancestor.
-	if !success && fieldChange.Change.Operation == OperationAdd {
-		for _, candidate := range fieldChange.writePaths() {
-			patched, err := addThroughNullAncestor(content, candidate, fieldChange.Change.Value)
+	if operation == OperationAdd {
+		for _, path := range paths {
+			added, err := addThroughNullAncestor(doc, path, value)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			if patched != nil {
-				log.Debugf(ctx, "Materialized null ancestor for %s", candidate)
-				return patched, nil
+			if added {
+				log.Debugf(ctx, "Materialized null ancestor for %s", path)
+				return nil
+			}
+		}
+		for _, path := range paths {
+			added, err := addMissingAncestors(doc, path, value)
+			if err != nil {
+				return err
+			}
+			if added {
+				log.Debugf(ctx, "Created nested structure for %s", path)
+				return nil
 			}
 		}
 	}
 
-	// If all attempts failed with parent path errors, try creating nested structures
-	if !success && len(parentNodesToCreate) > 0 {
-		for _, errInfo := range parentNodesToCreate {
-			nestedValue := buildNestedMaps(errInfo.path, errInfo.missingPath, fieldChange.Change.Value)
-
-			patcher := gopkgv3yamlpatcher.New(gopkgv3yamlpatcher.IndentSpaces(2))
-			modifiedContent, patchErr := patcher.Apply(content, yamlpatch.Patch{yamlpatch.Operation{
-				Type:  yamlpatch.OperationAdd,
-				Path:  errInfo.missingPath,
-				Value: nestedValue,
-			}})
-
-			if patchErr == nil {
-				content = modifiedContent
-				firstErr = nil
-				log.Debugf(ctx, "Created nested structure at %s", errInfo.missingPath.String())
-				break
-			}
-			if firstErr == nil {
-				firstErr = patchErr
-			}
-			log.Debugf(ctx, "Failed to create nested structure at %s: %v", errInfo.missingPath.String(), patchErr)
-		}
+	if pathErr, ok := errors.AsType[*yamlPathError](firstErr); ok && pathErr.notFound && operation != OperationAdd {
+		return fmt.Errorf("field not found in YAML configuration: %w", firstErr)
 	}
-
-	if firstErr != nil {
-		if (fieldChange.Change.Operation == OperationRemove || fieldChange.Change.Operation == OperationReplace) && isPathNotFoundError(firstErr) {
-			return nil, fmt.Errorf("field not found in YAML configuration: %w", firstErr)
-		}
-		return nil, fmt.Errorf("failed to apply change: %w", firstErr)
-	}
-
-	return content, nil
+	return fmt.Errorf("failed to apply change: %w", firstErr)
 }
 
-// addThroughNullAncestor applies an add by materializing its null ancestor.
-// It returns nil when no null ancestor can be replaced safely.
-func addThroughNullAncestor(content []byte, fieldPath string, value any) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(content, &doc); err != nil {
-		return nil, err
+// quoteWhitespaceOnlyLines double-quotes multi-line strings with whitespace-only lines or lines that
+// end in a space. yaml.v4 writes them as block scalars, where editors strip trailing spaces.
+func quoteWhitespaceOnlyLines(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str" && hasWhitespaceOnlyLine(node.Value) {
+		node.Style = yaml.DoubleQuotedStyle
 	}
-	if len(doc.Content) != 1 {
-		return nil, nil
+	for _, child := range node.Content {
+		quoteWhitespaceOnlyLines(child)
 	}
-	pattern, err := structpath.ParsePattern(fieldPath)
-	if err != nil {
-		return nil, err
-	}
-	current := doc.Content[0]
-	var keyNode *yaml.Node
-	for depth, part := range pattern.AsSlice() {
-		// Replacing anchored content could alter aliases or leave dangling references.
-		if current.Anchor != "" {
-			return nil, nil
-		}
-		if current.Kind == yaml.ScalarNode && current.ShortTag() == "!!null" {
-			for node := pattern; node.Len() > depth; node = node.Parent() {
-				key, isKey := node.StringKey()
-				index, isIndex := node.Index()
-				switch {
-				case isKey:
-					value = map[string]any{key: value}
-				case node.BracketStar(), isIndex && index == 0:
-					value = []any{value}
-				default:
-					// Only the first element can be added to an empty sequence.
-					return nil, nil
-				}
-			}
-			var replacement yaml.Node
-			if err := replacement.Encode(value); err != nil {
-				return nil, err
-			}
-			replacement.HeadComment = current.HeadComment
-			replacement.FootComment = current.FootComment
-			// Block containers cannot carry the scalar's inline comment themselves.
-			if current.LineComment != "" {
-				if keyNode != nil {
-					keyNode.LineComment = strings.TrimSpace(keyNode.LineComment + "\n" + current.LineComment)
-				} else {
-					replacement.HeadComment = strings.TrimSpace(replacement.HeadComment + "\n" + current.LineComment)
-				}
-			}
-			*current = replacement
-			return encodeYAML(&doc)
-		}
-
-		current, keyNode = yamlChild(current, (*structpath.PathNode)(part))
-		if current == nil {
-			return nil, nil
-		}
-	}
-	return nil, nil
 }
 
-// moveDroppedAnchors rewrites content so that removing or replacing the node at
-// fieldPath leaves no alias dangling. An anchor on or inside that node moves to its
-// first alias elsewhere, which becomes a copy of the old value, so the aliases after
-// it keep that value. Like the patcher, the path follows aliases into their anchors.
-func moveDroppedAnchors(content []byte, fieldPath string, operation OperationType) ([]byte, error) {
-	if operation != OperationRemove && operation != OperationReplace {
-		return content, nil
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(content, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) != 1 {
-		return content, nil
-	}
-	pattern, err := structpath.ParsePattern(fieldPath)
-	if err != nil {
-		return nil, err
-	}
+func hasWhitespaceOnlyLine(s string) bool {
+	lines := strings.Split(s, "\n")
+	return len(lines) > 1 && slices.ContainsFunc(lines, func(line string) bool {
+		return (line != "" && strings.TrimRight(line, " \t") == "") || strings.HasSuffix(line, " ")
+	})
+}
 
-	node, key := doc.Content[0], (*yaml.Node)(nil)
-	for _, part := range pattern.AsSlice() {
-		if node.Kind == yaml.AliasNode {
-			node = node.Alias
-		}
-		node, key = yamlChild(node, (*structpath.PathNode)(part))
-		if node == nil {
-			return content, nil
-		}
-	}
-	dropped := node
-
+// moveDroppedAnchors moves anchors off a node about to be removed or replaced, so no
+// alias is left dangling. An anchor on or inside dropped, or on droppedKey, moves to its
+// first alias elsewhere, which becomes a copy of the old value, so the aliases after it
+// keep that value.
+func moveDroppedAnchors(doc, dropped, droppedKey *yaml.Node) {
 	anchors := map[*yaml.Node]bool{}
 	walkYAML(dropped, func(n *yaml.Node) {
 		if n.Anchor != "" {
 			anchors[n] = true
 		}
 	})
-	if operation == OperationRemove && key != nil && key.Anchor != "" {
-		anchors[key] = true
+	if droppedKey != nil && droppedKey.Anchor != "" {
+		anchors[droppedKey] = true
 	}
 	if len(anchors) == 0 {
-		return content, nil
+		return
 	}
 
 	// A copy keeps its aliases to anchors that stay, so it still follows them, unless
 	// another anchor reuses the name and could take the alias at the copy's place.
 	names := map[string]int{}
-	walkYAML(&doc, func(n *yaml.Node) {
+	walkYAML(doc, func(n *yaml.Node) {
 		if n.Anchor != "" {
 			names[n.Anchor]++
 		}
@@ -320,7 +198,7 @@ func moveDroppedAnchors(content []byte, fieldPath string, operation OperationTyp
 		return !droppedAnchors[alias.Alias] && names[alias.Alias.Anchor] == 1
 	}
 
-	changed := false
+	moved := map[*yaml.Node]*yaml.Node{}
 	var visit func(node, key *yaml.Node)
 	visit = func(node, key *yaml.Node) {
 		if node == dropped {
@@ -333,7 +211,7 @@ func moveDroppedAnchors(content []byte, fieldPath string, operation OperationTyp
 			replacement.Anchor = anchored.Anchor
 			anchored.Anchor = ""
 			replaceYAMLNode(node, key, replacement)
-			changed = true
+			moved[anchored] = node
 			return
 		}
 		if node.Kind == yaml.MappingNode {
@@ -347,18 +225,13 @@ func moveDroppedAnchors(content []byte, fieldPath string, operation OperationTyp
 			visit(child, nil)
 		}
 	}
-	visit(&doc, nil)
-	// The patcher still parses the dropped node, so its aliases to a moved anchor become copies.
-	walkYAML(dropped, func(n *yaml.Node) {
-		if n.Kind == yaml.AliasNode && n.Alias.Anchor == "" {
-			replaceYAMLNode(n, nil, inlineYAMLNode(n.Alias, keepAlias))
-			changed = true
+	visit(doc, nil)
+	// Later changes follow the remaining aliases to where their anchor moved.
+	walkYAML(doc, func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode && moved[n.Alias] != nil {
+			n.Alias = moved[n.Alias]
 		}
 	})
-	if !changed {
-		return content, nil
-	}
-	return encodeYAML(&doc)
 }
 
 func walkYAML(node *yaml.Node, fn func(*yaml.Node)) {
@@ -406,125 +279,7 @@ func replaceYAMLNode(alias, key, replacement *yaml.Node) {
 	*alias = *replacement
 }
 
-// isParentPathError checks if error indicates missing parent path.
-func isParentPathError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "parent path") && strings.Contains(msg, "does not exist")
-}
-
-// isPathNotFoundError checks if error indicates the path itself does not exist.
-func isPathNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "does not exist")
-}
-
-// extractMissingPath extracts the missing path from error message like:
-// "op add /a/b/c/d: parent path /a/b does not exist"
-// Returns: "/a/b"
-func extractMissingPath(err error) (yamlpatch.Path, error) {
-	msg := err.Error()
-	start := strings.Index(msg, "parent path ")
-	if start == -1 {
-		return nil, errors.New("could not find 'parent path' in error message")
-	}
-	start += len("parent path ")
-
-	end := strings.Index(msg[start:], " does not exist")
-	if end == -1 {
-		return nil, errors.New("could not find 'does not exist' in error message")
-	}
-
-	pathStr := msg[start : start+end]
-	return yamlpatch.ParsePath(pathStr)
-}
-
-// buildNestedMaps creates a nested map structure from targetPath to missingPath.
-// Example:
-//
-//	targetPath: /a/b/c/d/e
-//	missingPath: /a/b
-//	leafValue: "foo"
-//
-// Returns: {c: {d: {e: "foo"}}}
-func buildNestedMaps(targetPath, missingPath yamlpatch.Path, leafValue any) any {
-	missingLen := len(missingPath)
-	targetLen := len(targetPath)
-
-	if missingLen >= targetLen {
-		// Missing path is not a parent of target path
-		return leafValue
-	}
-
-	// Build nested structure from leaf to missing parent
-	result := leafValue
-	for i := targetLen - 1; i >= missingLen; i-- {
-		result = map[string]any{
-			targetPath[i]: result,
-		}
-	}
-
-	return result
-}
-
-// strPathToJSONPointer converts a structpath string to JSON Pointer format.
-// Example: "resources.jobs.test[0].name" -> "/resources/jobs/test/0/name"
-// The path may contain [*] which is converted to "-" (JSON Pointer append syntax).
-func strPathToJSONPointer(pathStr string) (string, error) {
-	node, err := structpath.ParsePattern(pathStr)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse path %q: %w", pathStr, err)
-	}
-
-	var parts []string
-	for _, n := range node.AsSlice() {
-		if key, ok := n.StringKey(); ok {
-			parts = append(parts, key)
-			continue
-		}
-
-		if idx, ok := n.Index(); ok {
-			parts = append(parts, strconv.Itoa(idx))
-			continue
-		}
-
-		// Handle append marker: /-/ is a syntax for appending to an array in JSON Pointer
-		if n.BracketStar() {
-			parts = append(parts, "-")
-			continue
-		}
-
-		return "", fmt.Errorf("unsupported path node type in path %q", pathStr)
-	}
-
-	if len(parts) == 0 {
-		return "", nil
-	}
-	return "/" + strings.Join(parts, "/"), nil
-}
-
-// clearAddedFlowStyle clears FlowStyle on YAML nodes along the changed field paths.
-// This prevents flow-style formatting (e.g. {key: value}) that yaml.v3 introduces
-// when empty mappings are serialized as "{}" during patch operations
-func clearAddedFlowStyle(content []byte, fieldChanges []FieldChange) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(content, &doc); err != nil {
-		return content, nil //nolint:nilerr // return original content if YAML parsing fails
-	}
-	for _, fc := range fieldChanges {
-		for _, candidate := range fc.writePaths() {
-			clearFlowStyleAlongPath(&doc, candidate)
-		}
-	}
-	return encodeYAML(&doc)
-}
-
-// encodeYAML uses the same indentation as the YAML patcher.
+// encodeYAML writes the document indented by two spaces.
 func encodeYAML(doc *yaml.Node) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := yamlutil.Encode(&buf, doc); err != nil {
@@ -560,14 +315,11 @@ func yamlChild(current *yaml.Node, part *structpath.PathNode) (child, keyNode *y
 }
 
 // sourceDocs caches files parsed as nodes, which unlike the merged configuration do not
-// hold keys inherited through a merge key ('<<: *anchor'): the patcher cannot reach those.
+// hold keys inherited through a merge key ('<<: *anchor'): an edit cannot reach those.
 type sourceDocs map[string]*yaml.Node
 
-// written reports whether the key is written at either path, and the path whose mapping
-// can take the key instead: writePath, unless only altWritePath has such a mapping or
-// a key at writePath would not take effect (shadowed), which also discounts one written
-// there. An unreadable file counts as written, leaving the outcome to the patcher.
-func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+// doc returns the parsed file, or nil when it cannot be read.
+func (d sourceDocs) doc(file string) *yaml.Node {
 	doc, ok := d[file]
 	if !ok {
 		doc = &yaml.Node{}
@@ -577,6 +329,15 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 		}
 		d[file] = doc
 	}
+	return doc
+}
+
+// written reports whether the key is written at either path, and the path whose mapping
+// can take the key instead: writePath, unless only altWritePath has such a mapping or
+// a key at writePath would not take effect (shadowed), which also discounts one written
+// there. An unreadable file counts as written, leaving the outcome to the edit.
+func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+	doc := d.doc(file)
 	if doc == nil {
 		return true, ""
 	}
@@ -597,42 +358,132 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 	return key || altKey, addPath
 }
 
-// keyWrittenAt follows aliases like the patcher does, but a parent reached through one, or
+const sharedAddReason = "the mapping it would be added to is shared or inherited through a YAML anchor"
+
+// addSkipReason says why adding a key the file does not write, at writePath or
+// altWritePath, cannot change only that key, or returns "" when it can. The add lands
+// where applyChange puts it: in an existing mapping, else through a null, else in
+// ancestors it creates. A mapping an alias refers to would change everywhere the alias is
+// used, and an ancestor created next to a merge key ('<<: *anchor') that supplies it
+// would hide every key inherited under it. An add no path can take, such as one under a
+// shared null or a scalar, would fail the edit. An unreadable file gets "", leaving the
+// outcome to the edit.
+func (d sourceDocs) addSkipReason(file, writePath, altWritePath string) string {
+	doc := d.doc(file)
+	if doc == nil {
+		return ""
+	}
+	var landing yamlWalk
+	var landingPath *structpath.PatternNode
+	tier := 3
+	noLanding := sharedAddReason
+	for _, candidate := range []string{writePath, altWritePath} {
+		path, err := structpath.ParsePattern(candidate)
+		if candidate == "" || err != nil {
+			continue
+		}
+		w := walkYAMLPath(doc.Content[0], path)
+		var t int
+		switch {
+		case w.stop == yamlFound && !hasAnchor(w.node), w.stop == yamlMissing && w.depth == path.Len()-1 && w.node.Kind == yaml.MappingNode:
+			t = 0
+		case w.stop == yamlNull && !w.shared:
+			t = 1
+		case w.stop == yamlMissing:
+			t = 2
+		case w.stop == yamlScalar:
+			noLanding = "the file sets a parent of it to a scalar"
+			continue
+		default:
+			continue
+		}
+		if t < tier {
+			landing, landingPath, tier = w, path, t
+		}
+	}
+	if landingPath == nil {
+		return noLanding
+	}
+	container := landing.depth
+	if landing.stop == yamlFound {
+		container--
+	}
+	if aliasedAlong(doc.Content[0], landingPath, container) || tier == 2 && mergeSupplies(landing.node, (*structpath.PathNode)(landingPath.AsSlice()[landing.depth])) {
+		return sharedAddReason
+	}
+	return ""
+}
+
+// aliased reports whether an alias in the file refers to the node at writePath or to one
+// on its path. An unreadable file gets false, leaving the outcome to the edit.
+func (d sourceDocs) aliased(file, writePath string) bool {
+	doc := d.doc(file)
+	path, err := structpath.ParsePattern(writePath)
+	if doc == nil || err != nil {
+		return false
+	}
+	return aliasedAlong(doc.Content[0], path, path.Len())
+}
+
+// aliasedAlong reports whether an alias in root refers to a node that the first depth
+// parts of path lead through, so an add under it shows up wherever the alias is used.
+// An anchor that nothing refers to shares nothing.
+func aliasedAlong(root *yaml.Node, path *structpath.PatternNode, depth int) bool {
+	targets := map[*yaml.Node]bool{}
+	walkYAML(root, func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode {
+			targets[n.Alias] = true
+		}
+	})
+	for _, prefix := range path.AsSlice()[:depth] {
+		if node := walkYAMLPath(root, prefix).node; node.Kind == yaml.AliasNode || targets[node] {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeSupplies reports whether a merge key of mapping, or of a mapping it merges,
+// supplies part.
+func mergeSupplies(mapping *yaml.Node, part *structpath.PathNode) bool {
+	if mapping.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].ShortTag() != "!!merge" {
+			continue
+		}
+		sources := []*yaml.Node{mapping.Content[i+1]}
+		if sources[0].Kind == yaml.SequenceNode {
+			sources = sources[0].Content
+		}
+		for _, source := range sources {
+			if source.Kind == yaml.AliasNode {
+				source = source.Alias
+			}
+			if child, _ := yamlChild(source, part); child != nil || mergeSupplies(source, part) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keyWrittenAt follows aliases like an edit does, but a parent reached through one, or
 // under an anchor, is shared with whatever merges it and is no place to add the key.
 func keyWrittenAt(root *yaml.Node, fieldPath string) (key, parent bool) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return true, true
 	}
-	parts := path.AsSlice()
-	current := root
-	shared := false
-	for i, part := range parts {
-		if current.Kind == yaml.AliasNode {
-			current = current.Alias
-			shared = true
-		}
-		if current.Anchor != "" {
-			shared = true
-		}
-		if i == len(parts)-1 {
-			parent = current.Kind == yaml.MappingNode && !shared
-		}
-		current, _ = yamlChild(current, part)
-		if current == nil {
-			return false, parent
-		}
+	w := walkYAMLPath(root, (*structpath.PatternNode)(path))
+	switch {
+	case w.stop == yamlFound:
+		return true, w.parent.Kind == yaml.MappingNode && !w.shared
+	case w.stop == yamlMissing && w.depth == path.Len()-1:
+		return false, w.node.Kind == yaml.MappingNode && !w.shared
 	}
-	return true, parent
-}
-
-// yamlKeyReplaceable reports whether fieldPath ends at a mapping key the YAML writes
-// itself, with no anchor on or inside its value. Replacing a value that is or holds an
-// anchor would leave its aliases dangling; a key under an anchored mapping is replaced
-// like any other.
-func yamlKeyReplaceable(content []byte, fieldPath string) bool {
-	value := yamlKeyValue(content, fieldPath)
-	return value != nil && !hasAnchor(value)
+	return false, false
 }
 
 // yamlKeyValue returns the value of the mapping key fieldPath ends at, or nil when the
@@ -651,18 +502,11 @@ func yamlKeyValue(content []byte, fieldPath string) *yaml.Node {
 	if err := yaml.Unmarshal(content, &doc); err != nil || len(doc.Content) != 1 {
 		return nil
 	}
-	current := doc.Content[0]
-	for _, part := range pattern.AsSlice() {
-		// A patch writes through an alias into its anchor's content.
-		if current.Kind == yaml.AliasNode {
-			current = current.Alias
-		}
-		current, _ = yamlChild(current, (*structpath.PathNode)(part))
-		if current == nil {
-			return nil
-		}
+	w := walkYAMLPath(doc.Content[0], pattern)
+	if w.stop != yamlFound {
+		return nil
 	}
-	return current
+	return w.node
 }
 
 func hasAnchor(node *yaml.Node) bool {
@@ -702,28 +546,69 @@ func clearFlowStyleNodes(node *yaml.Node) {
 
 const blankLineMarker = "# __YAMLPATCH_BLANK_LINE__"
 
+// nodeProperties matches the anchor and tag a block scalar can have before its indicator.
+const nodeProperties = `(?:[&!]\S*\s+)*`
+
 // blockScalarRe matches YAML lines that start a block scalar (| or >).
+// (.*?) — what comes before the indicator, which must not start a comment
 // [-:]  — colon (mapping value) or dash (sequence item)
 // [|>]  — literal or folded block scalar indicator
 // [-+0-9]* — optional chomp (+/-) and indent indicators
 // (?:#.*)? — optional comment
-var blockScalarRe = regexp.MustCompile(`[-:]\s+[|>][-+0-9]*\s*(?:#.*)?$`)
+var blockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^(.*?)[-:]\s+` + nodeProperties + `([|>])([-+0-9]*)\s*(?:#.*)?$`)
+})
 
-// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
+// itemBlockScalarRe matches a sequence item's content that is a block scalar.
+var itemBlockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + nodeProperties + `[|>]`)
+})
+
+// hasComment reports whether a comment starts in s: a # at its start or after a space or tab, outside
+// quoted strings.
+func hasComment(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '"' && c == '\\', quote == '\'' && c == '\'' && i+1 < len(s) && s[i+1] == '\'':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
+			return true
+		case (c == '"' || c == '\'') && (i == 0 || strings.IndexByte(" \t[{,", s[i-1]) >= 0):
+			quote = c
+		}
+	}
+	return false
+}
+
+// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips, where
+// a marker leaves every parsed value as it is, and empties the other blank lines.
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
 	result := make([]string, 0, len(lines))
+	// markers are the indexes in result of the blank lines that can get a marker.
+	var markers []int
 
 	inBlockScalar := false
 	blockScalarIndent := 0
-	pendingBlanks := 0
+	// contentIndent is the block scalar's content indentation, -1 until known.
+	contentIndent := -1
+	literalBlock := false
+	keepsTabLines := false
+	keepsTrailingLines := false
+	var pendingBlanks []string
 
 	for i, line := range lines {
 		trimmed := strings.TrimRight(line, " \t")
 
 		// Buffer blank lines (except the trailing empty element from Split).
 		if trimmed == "" && i < len(lines)-1 {
-			pendingBlanks++
+			pendingBlanks = append(pendingBlanks, line)
 			continue
 		}
 
@@ -732,28 +617,160 @@ func preserveBlankLines(content []byte) []byte {
 		// Exit block scalar when indentation decreases.
 		if inBlockScalar && indent <= blockScalarIndent {
 			inBlockScalar = false
+			// Trailing lines up to the last tab line or space-only line indented past the
+			// content still belong to the scalar, and keep chomping (+) keeps all of them.
+			n := 0
+			for j, blank := range pendingBlanks {
+				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") ||
+					contentIndent >= 0 && len(blank) > contentIndent && !strings.Contains(blank, "\t") {
+					n = j + 1
+				}
+			}
+			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines, contentIndent >= 0)
+			pendingBlanks = pendingBlanks[n:]
 		}
 
-		// Flush buffered blank lines: keep literal inside block scalars,
+		// Flush buffered blank lines: keep them inside block scalars,
 		// replace with markers otherwise.
-		for range pendingBlanks {
-			if inBlockScalar {
+		if inBlockScalar {
+			// A space-only line before the first content line could set the indentation,
+			// so those are emptied unless an indicator sets it.
+			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines, contentIndent >= 0)
+			// Folding would change tab lines of folded scalars, and go-yaml rejects
+			// a tab before the first content line, so those are emptied.
+			keepsTabLines = literalBlock
+			if contentIndent < 0 {
+				contentIndent = indent
+			}
+		} else {
+			for range pendingBlanks {
+				markers = append(markers, len(result))
 				result = append(result, "")
-			} else {
-				result = append(result, blankLineMarker)
 			}
 		}
-		pendingBlanks = 0
+		pendingBlanks = nil
 
-		if !inBlockScalar && blockScalarRe.MatchString(trimmed) {
-			inBlockScalar = true
-			blockScalarIndent = indent
+		if !inBlockScalar {
+			if m := blockScalarRe().FindStringSubmatch(trimmed); m != nil && !hasComment(m[1]) {
+				inBlockScalar = true
+				blockScalarIndent = blockScalarParentIndent(line)
+				literalBlock = m[2] == "|"
+				keepsTabLines = false
+				keepsTrailingLines = strings.Contains(m[3], "+")
+				contentIndent = -1
+				if d := strings.IndexAny(m[3], "123456789"); d >= 0 {
+					contentIndent = blockScalarIndent + int(m[3][d]-'0')
+				}
+			}
 		}
 
 		result = append(result, line)
 	}
 
-	return []byte(strings.Join(result, "\n"))
+	withMarkers := func(at []int) []byte {
+		marked := slices.Clone(result)
+		for _, i := range at {
+			marked[i] = blankLineMarker
+		}
+		return []byte(strings.Join(marked, "\n"))
+	}
+	// A marker inside a multi-line quoted or plain scalar would end up in its value or end it. A file
+	// that doesn't parse gets no markers, and the caller's parse reports the error.
+	var want yaml.Node
+	if len(markers) == 0 || yaml.Unmarshal(withMarkers(nil), &want) != nil {
+		return withMarkers(nil)
+	}
+	return withMarkers(keepMarkers(nil, markerGroups(&want, markers), func(at []int) bool {
+		var got yaml.Node
+		return yaml.Unmarshal(withMarkers(at), &got) == nil && sameValues(&want, &got)
+	}))
+}
+
+// markerGroups splits markers, indexes of lines, into runs that follow the same node of doc, so the
+// markers inside a multi-line scalar are usually in one run with only those after it or after its
+// properties.
+func markerGroups(doc *yaml.Node, markers []int) [][]int {
+	var starts []int
+	walkYAML(doc, func(n *yaml.Node) { starts = append(starts, n.Line) })
+	slices.Sort(starts)
+	var groups [][]int
+	last := -1
+	for _, m := range markers {
+		// Node lines count from 1, so this is the number of nodes that start before line m.
+		nodes, _ := slices.BinarySearch(starts, m+1)
+		if nodes != last {
+			groups = append(groups, nil)
+			last = nodes
+		}
+		groups[len(groups)-1] = append(groups[len(groups)-1], m)
+	}
+	return groups
+}
+
+// keepMarkers adds to kept the groups of markers that ok accepts, halving rejected groups of
+// groups. Of a rejected group it keeps the longest tail and then the longest head that ok accepts,
+// since the markers that change a value are usually together. The result is kept itself or a set ok
+// accepted.
+func keepMarkers(kept []int, groups [][]int, ok func([]int) bool) []int {
+	if len(groups) == 0 {
+		return kept
+	}
+	if all := slices.Concat(kept, slices.Concat(groups...)); ok(all) {
+		return all
+	}
+	if len(groups) > 1 {
+		half := len(groups) / 2
+		return keepMarkers(keepMarkers(kept, groups[:half], ok), groups[half:], ok)
+	}
+	g := groups[0]
+	// Each Search returns an index ok accepted, or one that keeps nothing more.
+	i := sort.Search(len(g)-1, func(i int) bool { return ok(slices.Concat(kept, g[i+1:])) })
+	kept, head := slices.Concat(kept, g[i+1:]), g[:i]
+	j := sort.Search(len(head), func(j int) bool { return !ok(slices.Concat(kept, head[:j+1])) })
+	return slices.Concat(kept, head[:j])
+}
+
+// sameValues reports whether two parsed files hold the same nodes with the same values, whatever
+// their comments.
+func sameValues(a, b *yaml.Node) bool {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !sameValues(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
+// are kept as is when keepTabLines is set, and space-only lines when keepSpaceLines is.
+func appendBlockScalarBlanks(result, blanks []string, keepTabLines, keepSpaceLines bool) []string {
+	for _, blank := range blanks {
+		tabs := strings.Contains(blank, "\t")
+		if tabs && (!keepTabLines || !strings.HasSuffix(blank, "\t")) || !tabs && !keepSpaceLines {
+			blank = ""
+		}
+		result = append(result, blank)
+	}
+	return result
+}
+
+// blockScalarParentIndent returns the column a block scalar's content is indented past:
+// the key's for "- key: |", the dash's for "- |".
+func blockScalarParentIndent(line string) int {
+	indent := len(line) - len(strings.TrimLeft(line, " "))
+	rest := line[indent:]
+	for strings.HasPrefix(rest, "- ") {
+		item := strings.TrimLeft(rest[1:], " ")
+		if itemBlockScalarRe().MatchString(item) {
+			break
+		}
+		indent += len(rest) - len(item)
+		rest = item
+	}
+	return indent
 }
 
 // flushBlanks appends blank lines to result. When markers are present,
@@ -782,7 +799,8 @@ func restoreBlankLines(content []byte) []byte {
 			markers++
 			continue
 		}
-		if strings.TrimRight(line, " \t") == "" && i < len(lines)-1 {
+		// The encoder writes whitespace-only lines only as block scalar content, never as blank lines.
+		if line == "" && i < len(lines)-1 {
 			blanks++
 			continue
 		}

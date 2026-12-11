@@ -1,7 +1,7 @@
 name: python build
 
 on:
-  # Keep workflow triggers unrestricted so skipped jobs satisfy required checks.
+  # Keep PR and merge queue triggers unrestricted so skipped jobs satisfy required checks.
   # The change filter includes the shared fixture consumed by Python tests.
   pull_request:
     types: [opened, synchronize]
@@ -10,8 +10,19 @@ on:
   push:
     # Run relevant Python jobs on main to seed build caches that can be reused
     # by pull request and merge queue runs.
+    # Keep main history free of successful no-op runs so alerts can prove recovery.
+    # Match the in-job selector below.
     branches:
       - main
+    paths:
+      - '.github/workflows/python_push.yml'
+      - 'Taskfile.yml'
+      - 'acceptance/bundle/python/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'libs/dyn/dynvar/testdata/reference_vectors.json'
+      - 'python/**'
+      - 'tools/task/**'
 
 jobs:
   changes:
@@ -26,7 +37,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Python changes
+      - name: Select Python checks
         id: changes
         shell: bash
         env:
@@ -43,7 +54,8 @@ jobs:
             python/ \
             tools/task/ \
           )
-          if [[ -n "$changed_files" ]]; then
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables
+          if [[ "$GITHUB_EVENT_NAME" == "push" || -n "$changed_files" ]]; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -71,12 +83,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.pyVersion }}
           version: "0.6.5"
@@ -101,12 +113,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.6.5"
 
@@ -130,12 +142,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.6.5"
 

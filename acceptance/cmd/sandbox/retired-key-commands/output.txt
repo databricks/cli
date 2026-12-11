@@ -1,137 +1,13 @@
 
 === Retired commands reject requests without touching existing SSH files
-
->>> musterr [CLI] sandbox register
-Error: unknown command "register" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
-
->>> musterr [CLI] sandbox register --name test-machine
-Error: unknown flag: --name
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
-
->>> musterr [CLI] sandbox ssh-key list
-Error: unknown command "ssh-key" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
-
->>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
-Error: unknown command "ssh-key" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
 
 >>> cmp legacy-ssh/config [TEST_TMP_DIR]/.ssh/config
 
@@ -143,6 +19,14 @@ Use "databricks sandbox [command] --help" for more information about a command.
 
 >>> test ! -s [OUTPUT_DIR]/out.requests.txt
 
+=== Retired commands leave a fresh SSH directory absent
+
+=== Retired commands return the standard error exit status
+
+Exit code: 1
+
+Exit code: 1
+
 === Sandbox help describes the supported connection path
 
 >>> [CLI] sandbox --help
@@ -150,7 +34,7 @@ Manage Databricks Sandbox environments.
 
 Sandbox provides SSH-accessible development environments backed by
 microVM isolation. Each sandbox is a personal sandbox with pre-installed
-tooling (Python, Node.js, Rust, Databricks CLI) and persistent storage.
+tooling (Python, Node.js, Rust, Databricks CLI) and optional persistent storage.
 
 SSH uses workspace authentication; no separate SSH key registration is required.
 For editor Remote-SSH or native SSH tools, use databricks sandbox ssh-setup.
@@ -255,31 +139,16 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
-=== Retired commands leave a fresh SSH directory absent
-
->>> musterr [CLI] sandbox register
-Error: unknown command "register" for "databricks sandbox"
+>>> [CLI] help sandbox register
+sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
 
 Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
+  databricks sandbox register [flags]
 
 Flags:
-  -h, --help[=true|false]   help for sandbox
+  -h, --help[=true|false]   help for register
 
 Global Flags:
       --debug[=true|false]   enable debug logging
@@ -287,32 +156,18 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
-Use "databricks sandbox [command] --help" for more information about a command.
-
-
->>> musterr [CLI] sandbox ssh-key list
-Error: unknown command "ssh-key" for "databricks sandbox"
+>>> [CLI] help sandbox ssh-key
+sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
 
 Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
+  databricks sandbox ssh-key [flags]
 
 Flags:
-  -h, --help[=true|false]   help for sandbox
+  -h, --help[=true|false]   help for ssh-key
 
 Global Flags:
       --debug[=true|false]   enable debug logging
@@ -320,40 +175,49 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
-Use "databricks sandbox [command] --help" for more information about a command.
+=== Sandbox completion excludes retired commands
 
+>>> bash -c "$CLI" __complete sandbox ""
+config	Configure a Sandbox's name and auto-stop policy
+create	Create a new Sandbox environment
+default	Set the default Sandbox for SSH
+delete	Delete a Sandbox environment
+forward	Forward local ports to apps in a Sandbox environment
+fs	Filesystem related commands
+list	List your Sandbox environments
+ssh	SSH into a Sandbox environment
+ssh-setup	Configure native SSH tools for a sandbox
+start	Start a stopped Sandbox environment
+status	Show Sandbox environment status
+stop	Stop a running Sandbox environment
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
-Error: unknown command "ssh-key" for "databricks sandbox"
+>>> [CLI] __complete sandbox reg
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
+>>> [CLI] __complete sandbox ssh-
+ssh-setup	Configure native SSH tools for a sandbox
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
+>>> bash -c "$CLI" __complete sandbox register ""
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
-Flags:
-  -h, --help[=true|false]   help for sandbox
+>>> bash -c "$CLI" __complete sandbox ssh-key ""
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+=== Commands leave the fresh home and request log unchanged
 
 >>> test ! -e [TEST_TMP_DIR]/fresh-home/.ssh
+
+>>> test ! -e [TEST_TMP_DIR]/fresh-home/.databrickscfg
+
+>>> test ! -e [TEST_TMP_DIR]/fresh-home/.databricks
+
+>>> ls -A [TEST_TMP_DIR]/fresh-home
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

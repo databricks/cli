@@ -80,7 +80,7 @@ and secret is not supported.`,
 		})
 		if err != nil {
 			if cmd.Flag("output").Changed && root.OutputType(cmd) == flags.OutputJSON {
-				if _, ok := errors.AsType[*u2m.InvalidRefreshTokenError](err); ok {
+				if u2m.NeedsLogin(err) {
 					if outputErr := writeTokenErrorOutput(cmd.OutOrStdout(), err); outputErr != nil {
 						return outputErr
 					}
@@ -236,6 +236,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
+		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
 		if len(matchingProfiles) > 1 {
 			configPath, _ := args.profiler.GetPath(ctx)
 			if configPath == "" {
@@ -327,9 +328,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this issue" trailer. The hint is more specific and avoids
 			// users reporting expected post-upgrade behavior as a bug.
 			if hint := storage.HintForNotFound(err); hint != "" {
-				return nil, fmt.Errorf("cache: %s. %s", compatSubstring, hint)
+				return nil, auth.WithMessage(err, fmt.Sprintf("cache: %s. %s", compatSubstring, hint))
 			}
-			err = errors.New("cache: " + compatSubstring)
+			err = auth.WithMessage(err, "cache: "+compatSubstring)
 		}
 		if rewritten, rewrittenErr := auth.RewriteAuthError(ctx, args.authArguments.Host, args.authArguments.AccountID, args.profileName, err); rewritten {
 			return nil, rewrittenErr

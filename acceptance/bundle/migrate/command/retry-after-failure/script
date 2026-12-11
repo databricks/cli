@@ -1,0 +1,35 @@
+export DATABRICKS_BUNDLE_ENGINE=
+
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+replace_ids.py
+
+# Not yet deployed: job_a gets a task whose description uses a terraform-style reference, which the
+# migration cannot resolve.
+cp databricks.yml databricks.yml.orig
+cat >> databricks.yml <<'YAML'
+targets:
+  default:
+    resources:
+      jobs:
+        job_a:
+          tasks:
+            - task_key: a
+              description: ${databricks_job.job_b.name}
+              run_job_task: {job_id: 1}
+YAML
+
+trace musterr $CLI bundle deployment migrate
+trace find .databricks/bundle/default -name 'resources.json*' | sort
+
+title "Retry the migration after reverting the change"
+mv databricks.yml.orig databricks.yml
+
+title "A WAL left by an interrupted migration is reported"
+touch .databricks/bundle/default/resources.json.temp-migration.wal
+trace musterr $CLI bundle deployment migrate
+rm .databricks/bundle/default/resources.json.temp-migration.wal
+
+trace $CLI bundle deployment migrate
+trace find .databricks/bundle/default -name 'resources.json*' | sort
+
+rm "$OUT_REQUESTS"

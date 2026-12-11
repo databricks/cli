@@ -136,7 +136,7 @@ func recordedInstallTarget(agent *agents.Agent, rec PluginRecord) string {
 	if plugin == "" {
 		plugin = agent.Plugin.ID
 	}
-	return plugin + "@" + recordedMarketplace(agent, rec)
+	return plugin + "@" + RecordedMarketplace(agent, rec)
 }
 
 // marketplaceAddArgs builds the `plugin marketplace add <source>` argv (sans binary).
@@ -164,12 +164,12 @@ func marketplaceRemoveArgs(spec *agents.PluginSpec) []string {
 }
 
 func marketplaceRemoveArgsForRecord(agent *agents.Agent, rec PluginRecord) []string {
-	return []string{"plugin", "marketplace", "remove", recordedMarketplace(agent, rec)}
+	return []string{"plugin", "marketplace", "remove", RecordedMarketplace(agent, rec)}
 }
 
-// recordedMarketplace is the marketplace a recorded install came from, or the
+// RecordedMarketplace is the marketplace a recorded install came from, or the
 // agent's current one for records written before it was stored.
-func recordedMarketplace(agent *agents.Agent, rec PluginRecord) string {
+func RecordedMarketplace(agent *agents.Agent, rec PluginRecord) string {
 	if rec.Marketplace != "" {
 		return rec.Marketplace
 	}
@@ -213,9 +213,9 @@ func pluginInstallArgs(agent *agents.Agent, scope string) []string {
 // does not fail the update.
 func pluginRefreshArgs(agent *agents.Agent, rec PluginRecord) []string {
 	if agent.Name == agents.NameCodex {
-		return []string{"plugin", "marketplace", "upgrade", recordedMarketplace(agent, rec)}
+		return []string{"plugin", "marketplace", "upgrade", RecordedMarketplace(agent, rec)}
 	}
-	return marketplaceUpdateArgs(agent, recordedMarketplace(agent, rec))
+	return marketplaceUpdateArgs(agent, RecordedMarketplace(agent, rec))
 }
 
 // pluginUpdateArgs builds the per-agent update argv (sans binary). Codex
@@ -552,7 +552,7 @@ func RecordedPlugin(ctx context.Context, cliScope, agentName string) (rec Plugin
 	rec, ok = state.Plugins[agentName]
 	if ok {
 		if agent := agents.ByName(agentName); agent != nil && agent.Plugin != nil {
-			rec.Marketplace = recordedMarketplace(agent, rec)
+			rec.Marketplace = RecordedMarketplace(agent, rec)
 		}
 	}
 	return rec, ok

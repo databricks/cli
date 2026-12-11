@@ -146,3 +146,6 @@
 3416 resources.model_provider_services.*.grants[*].principal
 3417 resources.model_provider_services.*.grants[*].privileges
 3418 resources.model_provider_services.*.grants[*].privileges[*]
+5441 resources.model_provider_services.*.config.inference_table.disabled
+5442 resources.model_provider_services.*.config.inference_table.disabled=true
+5443 resources.model_provider_services.*.config.inference_table.disabled=false

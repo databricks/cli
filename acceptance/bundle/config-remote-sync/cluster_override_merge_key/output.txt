@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
@@ -8,6 +9,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Sync adds job_cluster_key to the tasks that inherit it
 
 >>> [CLI] bundle config-remote-sync -t dev --save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
@@ -23,24 +26,17 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -22,17 +22,20 @@
-             num_workers: 2
-       tasks:
--        - <<: *outside
-+        - !!merge <<: *outside
-           task_key: from_outside
+@@ -26,4 +26,5 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/nb
--        - <<: &inside
 +          job_cluster_key: other
-+        - !!merge <<: &inside
+         - <<: &inside
              job_cluster_key: shared
-           task_key: defines_inside
+@@ -31,8 +32,10 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/nb
--        - <<: *inside
 +          job_cluster_key: other
-+        - !!merge <<: *inside
+         - <<: *inside
            task_key: from_inside
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/nb

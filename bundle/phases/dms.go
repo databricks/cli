@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -81,24 +82,13 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 	}
 	deploymentID := db.StateDB.DeploymentID
 	if deploymentID == "" {
-		dep := metadata.Deployment()
-		dep.InitialParentPath = b.Config.Workspace.StatePath
-		created, err := w.BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+		deploymentID, err = createDeployment(ctx, b, metadata)
 		if err != nil {
-			deploymentID = recoverCreatedDeployment(ctx, b, err)
-			if deploymentID == "" {
-				return fmt.Errorf("failed to create deployment: %w", err)
-			}
-		} else {
-			// The id is the workspace node the server makes under the parent path.
-			deploymentID, err = dms.DeploymentIDFromName(created.Name)
-			if err != nil {
-				return fmt.Errorf("failed to create deployment: %w", err)
-			}
+			return err
 		}
 		db.StateDB.DeploymentID = deploymentID
 	} else if mask := metadata.StaleFields(current); mask != "" {
-		_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Deployment, error) {
+		_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Deployment, error) {
 			return w.BundleDeployments.UpdateDeployment(ctx, bundledeployments.UpdateDeploymentRequest{
 				Name:       dms.DeploymentName(deploymentID),
 				Deployment: dms.DeploymentUpdate(metadata, mask),
@@ -140,16 +130,9 @@ func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr e
 // deleteDeployment deletes the deployment record. A retry that finds it missing succeeds: the
 // earlier attempt may have deleted it before its response was lost.
 func deleteDeployment(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string) error {
-	retried := false
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
-		err := w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
-		if retried && apierr.IsMissing(err) {
-			return struct{}{}, nil
-		}
-		retried = true
-		return struct{}{}, err
+	return retry.Delete(ctx, apierr.IsMissing, func() error {
+		return w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
 	})
-	return err
 }
 
 // prepareDeploymentHistory creates history metadata and a version after approval.
@@ -202,7 +185,6 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 	if len(staged) == 0 && !db.StateDB.IsDeploymentMetadataService() {
 		return nil
 	}
-	w := b.WorkspaceClient(ctx)
 	deploymentID := db.StateDB.DeploymentID
 	// This run's version follows the one the state is anchored to, which is empty for the first.
 	// InitializeOperationBuffer moves the anchor below, so callers afterwards read the created
@@ -214,9 +196,41 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 		previousVersionID = strconv.Itoa(previous)
 	}
 
-	// The server rejects this unless the version number exceeds last_version_id and
-	// previous_version_id matches it, which is what makes claiming the number up front
-	// safe: a deploy that took it in the meantime is reported, not overwritten.
+	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previousVersionID, versionType, staged)
+	if err != nil {
+		return err
+	}
+	log.Infof(ctx, "Created deployment version: deployment=%s version=%s", deploymentID, version.VersionId)
+
+	db.StateDB.InitializeOperationBuffer(ctx, deploymentID, versionID, len(staged))
+	return nil
+}
+
+// createDeployment registers the deployment under the bundle's state path and returns its id,
+// which is the workspace node the server makes there. A create whose response was lost may still
+// have created it, so a failed create looks the deployment up before giving up.
+func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
+	dep := metadata.Deployment()
+	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
+	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+	if err != nil {
+		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
+			return deploymentID, nil
+		}
+		return "", fmt.Errorf("failed to create deployment: %w", err)
+	}
+	deploymentID, err := dms.DeploymentIDFromName(created.Name)
+	if err != nil {
+		return "", fmt.Errorf("failed to create deployment: %w", err)
+	}
+	return deploymentID, nil
+}
+
+// createHistoryVersion claims versionID under the deployment with the given staged operations.
+// The server rejects this unless the version number exceeds last_version_id and
+// previous_version_id matches it, which is what makes claiming the number up front
+// safe: a run that took it in the meantime is reported, not overwritten.
+func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID string, versionID int, previousVersionID string, versionType dms.VersionType, staged []bundledeployments.StagedOperation) (*bundledeployments.Version, error) {
 	var gitInfo *bundledeployments.GitInfo
 	if git := b.Config.Bundle.Git; git.Branch != "" || git.Commit != "" || git.OriginURL != "" {
 		gitInfo = &bundledeployments.GitInfo{
@@ -225,7 +239,8 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 			OriginUrl: git.OriginURL,
 		}
 	}
-	version, err := w.BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
+	w := b.WorkspaceClient(ctx)
+	req := bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
 		VersionId: strconv.Itoa(versionID),
 		Version: bundledeployments.Version{
@@ -235,14 +250,110 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 			GitInfo:           gitInfo,
 			Operations:        staged,
 		},
+	}
+	// A transient server or transport error (a 504, a response cut short) leaves open whether
+	// that attempt was applied.
+	mayHaveApplied := false
+	// A version created before this run first sent the create is not this run's.
+	firstAttempt := time.Now()
+	version, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		version, err := w.BundleDeployments.CreateVersion(ctx, req)
+		mayHaveApplied = mayHaveApplied || retry.IsTransientRead(ctx, err)
+		return version, err
 	})
 	if err != nil {
-		return fmt.Errorf("failed to create deployment version: %w", err)
+		// Without the deploy lock (development mode, lock disabled, --force-lock), a concurrent run
+		// may have claimed versionID with the same fields; a plain rejection is then the race the
+		// version claim exists to report, so only a lost response is worth looking up.
+		if mayHaveApplied || holdsDeployLock(ctx, b) {
+			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, firstAttempt, err); version != nil {
+				return version, nil
+			}
+		}
+		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
-	log.Infof(ctx, "Created deployment version: deployment=%s version=%s", deploymentID, version.VersionId)
+	return version, nil
+}
 
-	db.StateDB.InitializeOperationBuffer(ctx, deploymentID, versionID, len(staged))
-	return nil
+// holdsDeployLock reports whether this run holds the deploy lock without having forced it, so no
+// other run of the bundle can be creating versions under the deployment. It reads the lock back,
+// since another run may have forced it away since this run took it.
+func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
+	if b.Locker == nil || !b.Locker.Active || config.IsExplicitlyEnabled(b.Config.Bundle.Deployment.Lock.Force) {
+		return false
+	}
+	if err := b.Locker.AssertLockHeld(ctx); err != nil {
+		log.Debugf(ctx, "Not recovering the deployment version: %s", err)
+		return false
+	}
+	return true
+}
+
+// recoverCreatedVersion returns the version a failed CreateVersion may still have made, or nil.
+// As with CreateDeployment, the server can apply the create and lose the response; the retry is
+// then rejected because versionID is taken. The deploy lock, or an attempt of this run that may
+// have been applied, makes an in-progress version at versionID that continues the same chain the
+// one this run sent. Under the lock the lookup runs after any error, since the SDK retries a reset
+// connection without saying so.
+//
+// The lock alone does not rule out a version another run left behind: one that created versionID
+// and failed to complete it, or an earlier command whose create landed after it gave up. Those
+// were created before firstAttempt, or stage a different plan, so both are checked. A client clock
+// ahead of the server's makes the time check reject this run's own version, which reports the
+// create error as before. One behind it can let through another run's version created just before
+// firstAttempt; the plan check still rejects that version unless it stages the same plan.
+func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, firstAttempt time.Time, createErr error) *bundledeployments.Version {
+	name := dms.VersionName(deploymentID, versionID)
+	version, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Version, error) {
+		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not look up the deployment version after a failed create: %s", err)
+		return nil
+	}
+	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress ||
+		version.PreviousVersionId != sent.PreviousVersionId ||
+		version.VersionType != sent.VersionType ||
+		version.CliVersion != sent.CliVersion {
+		return nil
+	}
+	if version.CreateTime.AsTime().Before(firstAttempt) {
+		log.Debugf(ctx, "Not using deployment version %d: it was created before this run first sent the create", versionID)
+		return nil
+	}
+	// GetVersion never returns the staged operations; they are read back as operations.
+	operations, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Operation, error) {
+		return w.BundleDeployments.ListOperationsAll(ctx, bundledeployments.ListOperationsRequest{Parent: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not list the operations of deployment version %d after a failed create: %s", versionID, err)
+		return nil
+	}
+	if !stagesSameOperations(sent.Operations, operations) {
+		log.Debugf(ctx, "Not using deployment version %d: it stages other operations than this run sent", versionID)
+		return nil
+	}
+	log.Debugf(ctx, "Deployment version create failed (%s), but version %d exists; using it", createErr, versionID)
+	return version
+}
+
+// stagesSameOperations reports whether operations are the ones staged: the same resources with
+// the same actions.
+func stagesSameOperations(staged []bundledeployments.StagedOperation, operations []bundledeployments.Operation) bool {
+	if len(staged) != len(operations) {
+		return false
+	}
+	actions := make(map[string]bundledeployments.OperationActionType, len(staged))
+	for _, op := range staged {
+		actions[op.ResourceKey] = op.ActionType
+	}
+	for _, op := range operations {
+		action, ok := actions[op.ResourceKey]
+		if !ok || action != op.ActionType {
+			return false
+		}
+	}
+	return true
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted

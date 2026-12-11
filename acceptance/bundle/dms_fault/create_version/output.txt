@@ -2,6 +2,7 @@
 === commands: setup
 
 >>> bundle deploy --auto-approve
+  Bundle "dms-fault-create_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
   Created jobs.foo
@@ -13,6 +14,8 @@
 
 >>> bundle deploy --auto-approve
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
   Updated jobs.foo
   Updated pipelines.bar
@@ -50,6 +53,9 @@
 
 >>> bundle generate job --existing-job-id [FOO_ID] --key foo --config-dir resources --source-dir src --force --bind
   Job configuration successfully saved to resources/foo.job.yml
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: Failed to record deployment history for bind: failed to create deployment version: Fault injected by test.
   Successfully bound job with an id '[FOO_ID]'
 
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir exported --source-dir exported-src --force
@@ -69,6 +75,9 @@
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir resources --source-dir src --force --bind
   File successfully saved to src/pipeline.sql
   Pipeline configuration successfully saved to resources/bar.pipeline.yml
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: Failed to record deployment history for bind: failed to create deployment version: Fault injected by test.
   Successfully bound pipeline with an id '[BAR_ID]'
 
 >>> bundle validate
@@ -82,6 +91,8 @@
 
 >>> bundle deploy --auto-approve
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
@@ -100,6 +111,8 @@
 
 >>> bundle deploy --auto-approve
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
   Updated jobs.foo
   Updated pipelines.bar
@@ -117,12 +130,15 @@
 
   All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]
 
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not record deployment history for this destroy: failed to create deployment version: Fault injected by test.
   Destroy: 2 deleted
 
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
+  Bundle "updated-dms-fault-create_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar

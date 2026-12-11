@@ -212,7 +212,8 @@ func (db *DeploymentState) OperationBufferStats() *dms.OperationBufferStats {
 }
 
 // RecordingError reports whether recording state writes to the service has failed, so the apply
-// stops touching resources once the service is no longer keeping up. File-backed history modes
+// stops touching resources once the service is no longer keeping up. While a failed write is
+// being retried it waits for the outcome, so no resource changes while its record may be lost. File-backed history modes
 // always return nil so history recording errors do not block the deployment; resource state
 // remains recoverable from the WAL.
 func (db *DeploymentState) RecordingError() error {
@@ -224,7 +225,7 @@ func (db *DeploymentState) RecordingError() error {
 	if buf == nil {
 		return nil
 	}
-	return buf.Err()
+	return buf.WaitErr()
 }
 
 // CompleteVersion marks the recorded version done, reporting whether it completed here. A no-op
@@ -263,9 +264,13 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 		reason = bundledeployments.VersionCompleteVersionCompleteFailure
 	}
 	w := cmdctx.WorkspaceClient(ctx)
-	_, err := w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             dms.VersionName(deploymentID, versionID),
-		CompletionReason: reason,
+	// The service accepts completing a version again with the same reason, so a completion whose
+	// response was lost can be retried.
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             dms.VersionName(deploymentID, versionID),
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
 		return false, err
@@ -669,7 +674,7 @@ Run "databricks bundle destroy" first, then deploy again with deployment history
 
 		if dmsDeployment.DeploymentID != "" {
 			w := cmdctx.WorkspaceClient(ctx)
-			recorded, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Resource, error) {
+			recorded, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Resource, error) {
 				return w.BundleDeployments.ListResourcesAll(ctx, bundledeployments.ListResourcesRequest{
 					Parent: dms.DeploymentName(dmsDeployment.DeploymentID),
 				})
@@ -1047,13 +1052,13 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 
 		var etag string
 		// Extract etag for resources that use it for drift detection
-		// (dashboards and genie_spaces). Both follow the same pattern of
+		// (dashboards, genie_spaces, and genie_agents). They follow the pattern of
 		// persisting the backend-returned etag in state and comparing it
-		// against the remote on the next plan via OverrideChangeDesc.
+		// against the remote on the next plan.
 		// covered by test cases:
 		//   - bundle/deploy/dashboard/detect-change
 		//   - bundle/resources/genie_spaces/simple
-		if (resourceType == "dashboards" || resourceType == "genie_spaces") && len(entry.State) > 0 {
+		if (resourceType == "dashboards" || resourceType == "genie_spaces" || resourceType == "genie_agents") && len(entry.State) > 0 {
 			var holder struct {
 				Etag string `json:"etag"`
 			}
@@ -1074,10 +1079,22 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 			}
 		}
 
+		// Persist a postgres project's uid so read-only commands can build its URL.
+		var uid string
+		if resourceType == "postgres_projects" && len(entry.State) > 0 {
+			var holder struct {
+				Uid string `json:"uid"`
+			}
+			if err := json.Unmarshal(entry.State, &holder); err == nil {
+				uid = holder.Uid
+			}
+		}
+
 		result[key] = resourcestate.ResourceState{
 			ID:             entry.ID,
 			ETag:           etag,
 			JobID:          jobID,
+			Uid:            uid,
 			StateSizeBytes: len(entry.State),
 		}
 	}

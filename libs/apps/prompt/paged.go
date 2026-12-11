@@ -35,7 +35,7 @@ type PagedFetcher struct {
 	loadMore func(ctx context.Context) ([]ListItem, bool, error)
 }
 
-// WaitForFirstPage blocks until the first page is ready or the context is cancelled.
+// WaitForFirstPage blocks until the first page is ready or the context is canceled.
 func (p *PagedFetcher) WaitForFirstPage(ctx context.Context) error {
 	if p.done == nil {
 		return p.Err

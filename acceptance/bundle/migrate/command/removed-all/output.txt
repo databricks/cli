@@ -18,6 +18,7 @@ delete jobs.job_b
 Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy --auto-approve
+Bundle "migrate-removed-test" path: /Workspace/Users/[USERNAME]/.bundle/migrate-removed-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-removed-test/default/files...
 Deleted jobs.job_a
 Deleted jobs.job_b

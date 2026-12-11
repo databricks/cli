@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -132,7 +134,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 		if _, ok := s.DmsDeployments[strconv.FormatInt(objectID, 10)]; ok {
 			return Response{
 				StatusCode: 409,
-				Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": "deployment " + strconv.FormatInt(objectID, 10) + " already exists"},
+				Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": "a deployment already exists under " + dep.InitialParentPath},
 			}
 		}
 	} else {
@@ -375,7 +377,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		return dmsAborted("previous_version_id is outdated; the deployment's most recent version is " + d.Deployment.LastVersionId)
 	}
 
-	// Note: deployment lock not modelled. Tests kill the CLI mid-apply, leaving
+	// Note: deployment lock not modeled. Tests kill the CLI mid-apply, leaving
 	// the version in-progress forever, whereas the real service lets the lease expire.
 
 	// A version records its whole operation set up front; there is no API to add one later.
@@ -408,6 +410,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
+	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of
@@ -427,6 +430,23 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		}
 	}
 
+	return Response{Body: version}
+}
+
+func (s *FakeWorkspace) GetVersion(deploymentID, versionID string) Response {
+	defer s.LockUnlock()()
+
+	d, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	v, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+	// Staged operations are input only; they are read back through the operation endpoints.
+	version := *v
+	version.Operations = nil
 	return Response{Body: version}
 }
 
@@ -656,6 +676,25 @@ func (s *FakeWorkspace) UpdateOperation(req Request, deploymentID, versionID, re
 	d.applyOperationUpdate(deploymentID, versionID, resourceKey, existing, u)
 
 	body, err := operationBody(existing)
+	if err != nil {
+		return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
+	}
+	return Response{Body: body}
+}
+
+func (s *FakeWorkspace) GetOperation(deploymentID, versionID, resourceKey string) Response {
+	defer s.LockUnlock()()
+
+	d, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	opName := "deployments/" + deploymentID + "/versions/" + versionID + "/operations/" + resourceKey
+	op, ok := d.Operations[opName]
+	if !ok {
+		return dmsNotFound("operation " + opName)
+	}
+	body, err := operationBody(op)
 	if err != nil {
 		return Response{StatusCode: 500, Body: map[string]string{"message": err.Error()}}
 	}

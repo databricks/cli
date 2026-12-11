@@ -62,7 +62,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
-	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, reportPerResource(b))
+	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
 	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
@@ -71,6 +71,9 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if err != nil {
 		logdiag.LogError(ctx, err)
 	}
+	// A first deploy starts without a state, so the command carries no lineage yet. Report
+	// the one it saved, so this deploy can be joined with the deployment's later commands.
+	statemgmt.ReportSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
@@ -135,6 +138,16 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 	)
 }
 
+// uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
+// out of the plan, it keeps the files already uploaded, which those resources still run.
+func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
+	cleanUp := artifacts.CleanUp()
+	if plan.NotSelected > 0 {
+		cleanUp = artifacts.CleanUpKeepingFiles()
+	}
+	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
+}
+
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
 func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, dmsDeployment *bundledeployments.Deployment) {
@@ -166,15 +179,20 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDeploy))
 	}()
 
+	if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+		cmdio.LogString(ctx, fmt.Sprintf("Bundle %q path: %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
+	}
+
 	immutable := b.IsImmutableFolder()
 
 	if !immutable {
 		if plan != nil {
 			// Applying a saved plan: upload the local artifact files the plan was
-			// computed against. LocalLibraryPaths expands any library globs that
-			// haven't been processed yet and computes patched paths for
-			// dynamic_version wheels from the cache left by "bundle plan".
-			planLocalPaths, err := libraries.LocalLibraryPaths(ctx, b)
+			// computed against. PlanLocalLibraryPaths expands any library globs that
+			// haven't been processed yet, computes patched paths for dynamic_version
+			// wheels from the cache left by "bundle plan", and adds or reports any
+			// other file the plan's resources reference.
+			planLocalPaths, err := libraries.PlanLocalLibraryPaths(ctx, b, plan)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return
@@ -183,7 +201,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			for _, p := range planLocalPaths {
 				planLibs[p] = nil
 			}
-			uploadLibraries(ctx, b, planLibs)
+			uploadPlanLibraries(ctx, b, plan, planLibs)
 		} else {
 			uploadLibraries(ctx, b, libs)
 		}
@@ -263,7 +281,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			logdiag.LogError(ctx, err)
 			return
 		}
-		cmdio.LogString(ctx, "Deployment cancelled!")
+		cmdio.LogString(ctx, "Deployment canceled!")
 		return
 	}
 

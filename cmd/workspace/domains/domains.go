@@ -294,7 +294,7 @@ func newListDomains() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listDomainsLimit int
 
-	cmd.Flags().IntVar(&listDomainsReq.PageSize, "page-size", listDomainsReq.PageSize, ``)
+	cmd.Flags().IntVar(&listDomainsReq.PageSize, "page-size", listDomainsReq.PageSize, `Maximum number of domains to return in a single page.`)
 	cmd.Flags().StringVar(&listDomainsReq.ParentDomainId, "parent-domain-id", listDomainsReq.ParentDomainId, `Filter by parent domain.`)
 
 	// Limit flag for total result capping.
@@ -394,17 +394,8 @@ Update a domain.
       resource. Format: domains/{domain_id} Identifies the domain on get,
       update, and delete. Not an input on create — to choose the id, set
       CreateDomainRequest.domain_id.
-    UPDATE_MASK: The field mask must be a single string, with multiple fields separated by
-      commas (no spaces). The field path is relative to the resource object,
-      using a dot (.) to navigate sub-fields (e.g., author.given_name).
-      Specification of elements in sequence or map fields is not allowed, as
-      only the entire collection field can be specified. Field names must
-      exactly match the resource field names.
-
-      A field mask of * indicates full replacement. It’s recommended to
-      always explicitly list the fields being updated and avoid using *
-      wildcards, as it can lead to unintended results if the API changes in the
-      future.
+    UPDATE_MASK: The field mask specifying which fields of the domain to update. Must be
+      non-empty. Fields not in the mask keep their existing values.
     TAG_KEY: Governed tag key associated with this domain.`
 
 	cmd.Annotations = make(map[string]string)

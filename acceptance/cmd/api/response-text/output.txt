@@ -1,0 +1,29 @@
+
+=== An HTML response surfaces the SDK's actionable error
+
+OK: HTML detected
+
+=== A malformed body with a JSON Content-Type surfaces an unmarshal error
+
+OK: unmarshal error reported
+
+=== A CSV body is printed as is
+
+>>> [CLI] api get /api/2.0/test/csv
+a,b
+1,2
+
+=== An XML body is printed as is, not reported as HTML
+
+>>> [CLI] api get /api/2.0/test/xml
+<project><name>a</name></project>
+=== An event stream is printed as is
+
+>>> [CLI] api get /api/2.0/test/event-stream
+data: {"n": 1}
+
+data: {"n": 2}
+
+
+=== A CSV body with --output json is an error
+Error: the response is text/csv, not JSON; run without --output json to print it

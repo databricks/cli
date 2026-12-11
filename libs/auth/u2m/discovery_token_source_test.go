@@ -54,6 +54,11 @@ func TestDeriveHostFromIssuer(t *testing.T) {
 			want:   "http://127.0.0.1:12345",
 		},
 		{
+			name:   "http IPv6 localhost allowed",
+			issuer: "http://[::1]:12345/oidc",
+			want:   "http://[::1]:12345",
+		},
+		{
 			name:    "http non-local host rejected",
 			issuer:  "http://127.0.0.1.attacker.tld/oidc",
 			wantErr: true,
@@ -162,6 +167,9 @@ func TestBuildDiscoveryAuthorizeURL(t *testing.T) {
 			t.Errorf("destination_url param %q = %q, want %q", key, got, want)
 		}
 	}
+	if q.Has("accept_account_token") {
+		t.Errorf("destination_url has accept_account_token = %q, want it absent", q.Get("accept_account_token"))
+	}
 }
 
 func TestBuildDiscoveryAuthorizeURL_HostOverride(t *testing.T) {
@@ -186,7 +194,7 @@ func TestBuildDiscoveryAuthorizeURL_HostOverride(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(tc.host, "localhost:8020", "s", pkce, scopes, appClientID, "")
+			got := buildDiscoveryAuthorizeURL(tc.host, "localhost:8020", "s", pkce, scopes, appClientID, "", false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)
@@ -215,7 +223,7 @@ func TestBuildDiscoveryAuthorizeURL_Target(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, "localhost:8020", "s", pkce, scopes, appClientID, tc.target)
+			got := buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, "localhost:8020", "s", pkce, scopes, appClientID, tc.target, false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)
@@ -265,6 +273,32 @@ func TestWithDiscoveryHost_NormalizesScheme(t *testing.T) {
 }
 
 func TestDiscoveryTokenSource_Challenge(t *testing.T) {
+	arg := runDiscoveryChallenge(t, "")
+
+	if got := arg.GetTargetWorkspaceID(); got != "" {
+		t.Errorf("target workspace ID = %q, want empty for a workspace-level callback", got)
+	}
+	if got := arg.GetPerAccountURL(); got != "" {
+		t.Errorf("per-account URL = %q, want empty for a workspace-level callback", got)
+	}
+}
+
+func TestDiscoveryTokenSource_ChallengeAccountToken(t *testing.T) {
+	arg := runDiscoveryChallenge(t, "&target_workspace_id=123&per_account_url="+url.QueryEscape("https://spog.example.test"))
+
+	if got := arg.GetTargetWorkspaceID(); got != "123" {
+		t.Errorf("target workspace ID = %q, want %q", got, "123")
+	}
+	if got := arg.GetPerAccountURL(); got != "https://spog.example.test" {
+		t.Errorf("per-account URL = %q, want %q", got, "https://spog.example.test")
+	}
+}
+
+// runDiscoveryChallenge runs a discovery challenge whose callback carries code,
+// state, iss and extraCallbackQuery, checks the authorize URL and the token,
+// and returns the discovery argument.
+func runDiscoveryChallenge(t *testing.T, extraCallbackQuery string) *BasicDiscoveryOAuthArgument {
+	t.Helper()
 	// Create a mock token server that responds to POST /oidc/v1/token.
 	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -353,6 +387,9 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 		if got := dest.Query().Get("client_id"); got != "custom-client-id" {
 			t.Errorf("authorize URL: client_id = %q, want %q", got, "custom-client-id")
 		}
+		if got := dest.Query().Get("accept_account_token"); got != "true" {
+			t.Errorf("authorize URL: accept_account_token = %q, want %q", got, "true")
+		}
 		state = dest.Query().Get("state")
 		if state == "" {
 			t.Fatal("state is empty in authorize URL")
@@ -362,8 +399,8 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	}
 
 	// Fire the callback with code, state, and iss.
-	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s",
-		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer))
+	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s%s",
+		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer), extraCallbackQuery)
 	resp, err := http.Get(callbackURL)
 	if err != nil {
 		t.Fatalf("callback GET: %v", err)
@@ -404,4 +441,5 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	if returnedToken.RefreshToken != "test-refresh-token" {
 		t.Errorf("refresh token = %q, want %q", returnedToken.RefreshToken, "test-refresh-token")
 	}
+	return arg
 }

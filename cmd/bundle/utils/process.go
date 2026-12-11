@@ -75,6 +75,12 @@ type ProcessOptions struct {
 	// Implies ReadState
 	ErrorOnEmptyState bool
 
+	// EmptyStateFunc is called with ErrorOnEmptyState when the deployment state is empty,
+	// before the generic "not yet deployed" error. It returns a more specific error
+	// (for example, that the requested key is not defined in config), or nil to keep
+	// the generic one.
+	EmptyStateFunc func(ctx context.Context, b *bundle.Bundle) error
+
 	// If true, configure outputHandler for phases.Deploy
 	Verbose bool
 
@@ -252,15 +258,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	var dmsDeployment *bundledeployments.Deployment
 	var dmsDeploymentID string
 
-	// Whether a deploy or plan records history. Decided before the state pull, so an enrollment
-	// check with the service runs alongside it.
+	// Whether a deploy or plan records history. An enrollment check with the service runs in the
+	// background until the state mode is chosen below.
 	var recordsHistory <-chan bool
 
 	if shouldReadState {
-		if opts.Deploy || opts.PreDeployChecks {
-			recordsHistory = recordsDeploymentHistory(ctx, b)
-		}
-
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
 		stateDesc = statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(opts.AlwaysPull))
 		if logdiag.HasError(ctx) {
@@ -272,8 +274,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
+		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
+		// slice shared by contexts derived from the same parent, so a request made in the
+		// background on the earlier ctx can overwrite the lineage entry and drop it from every
+		// later request of this command. A DMS-only state always records history, so it needs
+		// no check.
+		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
+			recordsHistory = recordsDeploymentHistory(ctx, b)
+		}
+
 		// Record the engine the resolved state uses now, so deploy telemetry reports
-		// it even when the deploy fails or is cancelled before deployCore runs.
+		// it even when the deploy fails or is canceled before deployCore runs.
 		b.Metrics.StateEngine = stateDesc.Engine.ThisOrDefault()
 	}
 
@@ -455,12 +466,19 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		// These are not safe in plan/deploy because they insert empty config settings for deleted resources.
 		if opts.InitIDs || opts.ErrorOnEmptyState {
+			state := b.DeploymentBundle.ExportState(ctx)
 			var modes []statemgmt.LoadMode
 			if opts.ErrorOnEmptyState {
 				modes = append(modes, statemgmt.ErrorOnEmptyState)
+				if len(state) == 0 && opts.EmptyStateFunc != nil {
+					if err := opts.EmptyStateFunc(ctx, b); err != nil {
+						logdiag.LogError(ctx, err)
+						return b, stateDesc, root.ErrAlreadyPrinted
+					}
+				}
 			}
 			mutators := []bundle.Mutator{
-				statemgmt.Load(b.DeploymentBundle.ExportState(ctx), modes...),
+				statemgmt.Load(state, modes...),
 			}
 			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
@@ -543,6 +561,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// ones it recorded.
 	if !opts.SkipInitialize {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
@@ -770,7 +799,8 @@ To see an example of a supported pipelines template, create a new Pipelines CLI 
 // WithLineage tags the user agent and the command's telemetry with the hashed state
 // lineage, so requests and events from different CLI invocations against the same
 // deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
+// is added; the deploy that saves the first state tags its telemetry with
+// statemgmt.ReportSavedLineage.
 func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
 	lineage := stateDesc.LineageHash()
 	if lineage == "" {

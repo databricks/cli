@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"runtime"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
@@ -101,6 +103,7 @@ type discoveryPersistentAuth interface {
 type discoveryClient interface {
 	NewOAuthArgument(profileName string) (*u2m.BasicDiscoveryOAuthArgument, error)
 	NewPersistentAuth(ctx context.Context, opts ...u2m.PersistentAuthOption) (discoveryPersistentAuth, error)
+	HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error)
 	IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error)
 }
 
@@ -112,6 +115,49 @@ func (d *defaultDiscoveryClient) NewOAuthArgument(profileName string) (*u2m.Basi
 
 func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...u2m.PersistentAuthOption) (discoveryPersistentAuth, error) {
 	return u2m.NewPersistentAuth(ctx, opts...)
+}
+
+// spogMetadataFetchTimeout bounds the SPOG host metadata fetch, retries included.
+var spogMetadataFetchTimeout = 15 * time.Second
+
+// HostAccountID returns the account ID and discovery URL from the host's own
+// metadata. No account ID is passed in: the SDK would fill it into templated
+// discovery URLs, so they would match any account.
+//
+// A failed fetch is an error rather than empty metadata: a timeout or 5xx isn't
+// evidence that the host isn't a SPOG host. It uses the SDK's fetch rather
+// than the CLI's caching resolver, which hides the cause of a failure (a 404
+// and a 503 look the same) and skips a host that failed in the last minute,
+// so the login would fail after the browser step without trying again.
+func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string, err error) {
+	cfg := &config.Config{
+		Host:               host,
+		HTTPTimeoutSeconds: 5,
+		Loaders:            discoveryLoginHostLoaders,
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, spogMetadataFetchTimeout)
+	defer cancel()
+	var metadataErr error
+	cfg.HostMetadataResolver = func(_ context.Context, host string) (*config.HostMetadata, error) {
+		meta, err := cfg.DefaultHostMetadataResolver()(fetchCtx, host)
+		switch {
+		case err != nil && ctx.Err() == nil && errors.Is(fetchCtx.Err(), context.DeadlineExceeded):
+			metadataErr = fmt.Errorf("fetching the host's metadata timed out after %s", spogMetadataFetchTimeout)
+		case err != nil:
+			metadataErr = err
+		}
+		if metadataErr != nil {
+			return nil, nil //nolint:nilerr // the login fails on metadataErr, so the SDK mustn't log that it falls back to the user config
+		}
+		return meta, nil
+	}
+	if err := cfg.EnsureResolved(); err != nil {
+		return "", "", err
+	}
+	if metadataErr != nil {
+		return "", "", metadataErr
+	}
+	return cfg.AccountID, cfg.DiscoveryURL, nil
 }
 
 func (d *defaultDiscoveryClient) IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error) {
@@ -161,7 +207,8 @@ If no host is provided, the CLI opens login.databricks.com where you can
 authenticate and select a workspace.
 
 On a machine that cannot open a browser, use --use-device-code to approve
-the login in a browser on another device.
+the login in a browser on another device. Device code login is in Beta and
+may change without notice.
 
 The positional argument is resolved as a profile name first. If no profile
 with that name exists and the argument looks like a URL, it is used as a
@@ -206,7 +253,7 @@ a new profile is created.
 	cmd.Flags().StringArrayVar(&resources, "resource", nil,
 		"RFC 8707 resource indicator to scope the login to (repeatable). Requires --host.")
 	cmd.Flags().BoolVar(&useDeviceCode, "use-device-code", false,
-		"Log in with a device code, using a browser on another device")
+		"*Beta* Log in with a device code, using a browser on another device")
 	// The non-interactive device code login tells the user to rerun the
 	// command with these flags, which completes the login. Hidden because only
 	// that rerun uses them.
@@ -279,6 +326,8 @@ a new profile is created.
 				return errDeviceCodeNonInteractiveCluster
 			}
 		}
+		// Before the profile picker and the profile name prompt set the name.
+		asksAboutAITools := loginAsksAboutAITools(profileName, nonInteractive)
 
 		// Resolve the cache before the browser step so an unavailable
 		// keyring surfaces here rather than after OAuth. The probe also
@@ -369,6 +418,12 @@ a new profile is created.
 		if err := validateLoginProfileName(profileName); err != nil {
 			return err
 		}
+		// A login that saves the profile DATABRICKS_CONFIG_PROFILE names counts
+		// as naming it. The login itself does not read the variable, so only
+		// the profile the picker or the name prompt set is compared with it.
+		if envProfile := env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"); envProfile != "" && profileName == envProfile {
+			asksAboutAITools = false
+		}
 
 		// Load parameters from the existing profile if any.
 		existingProfile, err := loadProfileByName(ctx, profileName, profile.DefaultProfiler)
@@ -400,7 +455,7 @@ a new profile is created.
 			if err := validateDiscoveryFlagCompatibility(cmd); err != nil {
 				return err
 			}
-			return discoveryLogin(ctx, discoveryLoginInputs{
+			err = discoveryLogin(ctx, discoveryLoginInputs{
 				dc:              &defaultDiscoveryClient{},
 				profileName:     profileName,
 				timeout:         loginTimeout,
@@ -411,6 +466,14 @@ a new profile is created.
 				tokenStore:      tokenStore,
 				mode:            mode,
 			})
+			if err != nil {
+				return err
+			}
+			// discoveryLogin printed that the profile was saved.
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
+			return nil
 		}
 
 		err = setHostAndAccountId(ctx, existingProfile, authArguments, args)
@@ -579,12 +642,35 @@ a new profile is created.
 		}
 		if profileName != "" {
 			cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", profileName))
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
 		}
 
 		return nil
 	}
 
 	return cmd
+}
+
+// loginAsksAboutAITools reports whether a login asks about installing
+// Databricks AI tools after it saved the profile, given namedProfile, the
+// profile that the command named with --profile or with a positional argument
+// that resolved to one. Only a login that named no profile asks. The
+// non-interactive device code login never asks. A login that saves the
+// profile DATABRICKS_CONFIG_PROFILE names does not ask either; the caller
+// checks that once the login has its profile name.
+func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
+	return namedProfile == "" && !nonInteractive
+}
+
+// askAboutAITools asks the user about installing Databricks AI tools, where
+// that question applies. A login that showed it uploads its telemetry with
+// profile, the profile it saved (see autoinstall.AskAtLogin). It never fails.
+func askAboutAITools(cmd *cobra.Command, profile string) {
+	if autoinstall.AskAtLogin != nil {
+		autoinstall.AskAtLogin(cmd, profile)
+	}
 }
 
 // shouldPromptWorkspace reports whether the login flow should ask the user to
@@ -754,6 +840,19 @@ func needsAccountIDPrompt(host, discoveryURL string) bool {
 // .well-known/databricks-config from the host. Populates account_id and
 // workspace_id from discovery if not already set.
 func runHostDiscovery(ctx context.Context, authArguments *auth.AuthArguments) {
+	// Use only ConfigAttributes (env vars + struct tags), skip config file
+	// loading to avoid interference from existing profiles.
+	runHostDiscoveryWithLoaders(ctx, authArguments, []config.Loader{config.ConfigAttributes})
+}
+
+// discoveryLoginHostLoaders skip routing env vars such as DATABRICKS_ACCOUNT_ID
+// for hosts that came from a login.databricks.com login. The SDK fills
+// account_id from host metadata only when it is empty, so an exported account
+// ID would otherwise replace the account the user picked in the browser and
+// stay in the saved profile.
+var discoveryLoginHostLoaders = []config.Loader{databrickscfg.ResolveNonAuthFromEnv}
+
+func runHostDiscoveryWithLoaders(ctx context.Context, authArguments *auth.AuthArguments, loaders []config.Loader) {
 	if authArguments.Host == "" {
 		return
 	}
@@ -763,9 +862,7 @@ func runHostDiscovery(ctx context.Context, authArguments *auth.AuthArguments) {
 		AccountID:          authArguments.AccountID,
 		WorkspaceID:        authArguments.WorkspaceID,
 		HTTPTimeoutSeconds: 5,
-		// Use only ConfigAttributes (env vars + struct tags), skip config file
-		// loading to avoid interference from existing profiles.
-		Loaders: []config.Loader{config.ConfigAttributes},
+		Loaders:            loaders,
 	}
 
 	err := cfg.EnsureResolved()
@@ -874,8 +971,10 @@ type discoveryLoginInputs struct {
 }
 
 // discoveryLogin runs the login.databricks.com discovery flow. The user
-// authenticates in the browser, selects a workspace, and the CLI receives
-// the workspace host from the OAuth callback's iss parameter.
+// authenticates in the browser and selects a workspace. The CLI receives the
+// workspace host from the OAuth callback's iss parameter, or, for a workspace on
+// a SPOG host, an account-level token with the selected workspace in
+// target_workspace_id.
 func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	arg, err := in.dc.NewOAuthArgument(in.profileName)
 	if err != nil {
@@ -903,11 +1002,12 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		opts = append(opts, u2m.WithDiscoveryHost(discoveryHost))
 	}
 
-	// Apply timeout before creating PersistentAuth so Challenge() respects it.
-	ctx, cancel := context.WithTimeout(ctx, in.timeout)
+	// The timeout is for the browser step only, so PersistentAuth gets it and
+	// the steps after Challenge() keep the command's context.
+	challengeCtx, cancel := context.WithTimeout(ctx, in.timeout)
 	defer cancel()
 
-	persistentAuth, err := in.dc.NewPersistentAuth(ctx, opts...)
+	persistentAuth, err := in.dc.NewPersistentAuth(challengeCtx, opts...)
 	if err != nil {
 		return discoveryErr("setting up login.databricks.com", err)
 	}
@@ -928,42 +1028,66 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		return discoveryErr("login succeeded but no workspace host was discovered", nil)
 	}
 
-	// Run host metadata discovery on the discovered host to detect SPOG hosts
-	// and populate account_id/workspace_id. This ensures profiles created via
-	// login.databricks.com have the same metadata as profiles created via the
-	// regular --host login path.
-	hostArgs := &auth.AuthArguments{Host: discoveredHost}
-	runHostDiscovery(ctx, hostArgs)
-	accountID := hostArgs.AccountID
-	workspaceID := hostArgs.WorkspaceID
-
-	// Best-effort introspection as a fallback for workspace_id when host
-	// metadata discovery didn't return it (e.g. classic workspace hosts).
-	introspection, err := in.dc.IntrospectToken(ctx, discoveredHost, tok.AccessToken)
+	host := discoveredHost
+	var accountID, workspaceID string
+	var tokenArg u2m.OAuthArgument = arg
+	spogProfile, err := resolveSpogProfile(ctx, in.dc, arg)
 	if err != nil {
-		log.Debugf(ctx, "token introspection failed (non-fatal): %v", err)
+		return discoveryErr("could not save a profile for the workspace picked in the browser", err)
+	}
+	if spogProfile != nil {
+		// The login picked a workspace on a SPOG host and the token is
+		// account-level, so the profile points at the account's SPOG host
+		// rather than at the iss host.
+		host, accountID, workspaceID = spogProfile.Host, spogProfile.AccountID, spogProfile.WorkspaceID
+		// Store the token under the keys later commands look it up with.
+		spogProfile.Profile = in.profileName
+		tokenArg, err = spogProfile.ToOAuthArgument()
+		if err != nil {
+			return discoveryErr("setting up the account token", err)
+		}
 	} else {
-		if workspaceID == "" {
-			workspaceID = introspection.WorkspaceID
+		if origin, ok := httpsOrigin(discoveredHost); ok && auth.IsClassicAccountHost(origin) {
+			// The accounts host only issues account-level tokens, and without
+			// target_workspace_id there is no workspace to save them for.
+			return discoveryErr("login returned the accounts host "+discoveredHost+" without a workspace", nil)
 		}
-		if accountID == "" {
-			accountID = introspection.AccountID
-		}
+		// Run host metadata discovery on the discovered host to detect SPOG hosts
+		// and populate account_id/workspace_id. This ensures profiles created via
+		// login.databricks.com have the same metadata as profiles created via the
+		// regular --host login path.
+		hostArgs := &auth.AuthArguments{Host: discoveredHost}
+		runHostDiscoveryWithLoaders(ctx, hostArgs, discoveryLoginHostLoaders)
+		accountID = hostArgs.AccountID
+		workspaceID = hostArgs.WorkspaceID
 
-		if in.existingProfile != nil && in.existingProfile.AccountID != "" && introspection.AccountID != "" &&
-			in.existingProfile.AccountID != introspection.AccountID {
-			log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
-				introspection.AccountID, in.existingProfile.AccountID)
+		// Best-effort introspection as a fallback for workspace_id when host
+		// metadata discovery didn't return it (e.g. classic workspace hosts).
+		introspection, err := in.dc.IntrospectToken(ctx, discoveredHost, tok.AccessToken)
+		if err != nil {
+			log.Debugf(ctx, "token introspection failed (non-fatal): %v", err)
+		} else {
+			if workspaceID == "" {
+				workspaceID = introspection.WorkspaceID
+			}
+			if accountID == "" {
+				accountID = introspection.AccountID
+			}
 		}
+	}
+
+	if in.existingProfile != nil && in.existingProfile.AccountID != "" && accountID != "" &&
+		!strings.EqualFold(in.existingProfile.AccountID, accountID) {
+		log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
+			accountID, in.existingProfile.AccountID)
 	}
 
 	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
 	clearKeys := oauthLoginClearKeys()
-	// Discovery login always produces a workspace-level profile pointing at the
-	// discovered host. Any previous routing metadata (is_unified_host,
-	// cluster_id, serverless_compute_id) from a prior login to a different host
-	// type must be cleared so they don't leak into the new profile. account_id
-	// and workspace_id are re-added from discovery/introspection results.
+	// Any previous routing metadata (is_unified_host, cluster_id,
+	// serverless_compute_id) from a prior login to a different host type must
+	// be cleared so it doesn't leak into the new profile. account_id and
+	// workspace_id are re-added from the values resolved above.
 	clearKeys = append(
 		clearKeys,
 		"account_id",
@@ -974,7 +1098,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	)
 	err = databrickscfg.SaveToProfile(ctx, &config.Config{
 		Profile:     in.profileName,
-		Host:        discoveredHost,
+		Host:        host,
 		AuthType:    authTypeDatabricksCLI,
 		AccountID:   accountID,
 		WorkspaceID: workspaceID,
@@ -988,12 +1112,96 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		}
 		return fmt.Errorf("saving profile %q: %w", in.profileName, err)
 	}
-	if err := storeLoginToken(ctx, in.tokenStore, in.mode, arg, tok); err != nil {
+	if err := storeLoginToken(ctx, in.tokenStore, in.mode, tokenArg, tok); err != nil {
 		return err
 	}
 
 	cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", in.profileName))
 	return nil
+}
+
+// resolveSpogProfile returns the profile for a login that picked a workspace on
+// a SPOG host, or nil when the callback has no target_workspace_id: the token
+// is then workspace-level and the profile is for the iss host. With
+// target_workspace_id the token is account-level and only works on the SPOG
+// host, so an unusable per_account_url is an error: a profile for the iss host
+// couldn't run commands in the workspace the user picked, and saving one would
+// overwrite the profile they had.
+//
+// The account comes from the per_account_url host's own metadata, which isn't
+// checked against the token: the CLI treats access tokens as opaque, and
+// nothing it can read without sending the token says which hosts belong to an
+// account (the accounts host's metadata doesn't). So a tampered
+// per_account_url whose host serves SPOG metadata isn't caught; verifying it
+// needs an account-level token introspection endpoint. per_account_url only
+// arrives on the state-checked callback the issuer redirects the browser to.
+func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument) (*auth.AuthArguments, error) {
+	rawWorkspaceID := arg.GetTargetWorkspaceID()
+	if rawWorkspaceID == "" {
+		return nil, nil
+	}
+	workspaceID, err := strconv.ParseInt(rawWorkspaceID, 10, 64)
+	if err != nil || workspaceID <= 0 {
+		return nil, fmt.Errorf("target_workspace_id %q is not a workspace ID", rawWorkspaceID)
+	}
+	host, err := validatePerAccountURL(arg.GetPerAccountURL())
+	if err != nil {
+		return nil, err
+	}
+	accountID, discoveryURL, err := dc.HostAccountID(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("reading the metadata of %s: %w", host, err)
+	}
+	if accountID == "" || !auth.HasUnifiedHostSignal(discoveryURL) {
+		return nil, fmt.Errorf("%s is not a SPOG host", host)
+	}
+	return &auth.AuthArguments{
+		Host:         host,
+		AccountID:    accountID,
+		WorkspaceID:  strconv.FormatInt(workspaceID, 10),
+		DiscoveryURL: discoveryURL,
+	}, nil
+}
+
+// validatePerAccountURL returns the origin of a per-account URL. Tampering with
+// per_account_url doesn't stop the code from being redeemed for a real token
+// at iss, and the profile then sends that token to the per_account_url host,
+// so it must be https. An accounts host is rejected here because it isn't a
+// SPOG host, so it can't serve the workspace the user picked.
+func validatePerAccountURL(perAccountURL string) (string, error) {
+	if perAccountURL == "" {
+		return "", errors.New("per_account_url is missing")
+	}
+	host, ok := httpsOrigin(perAccountURL)
+	if !ok {
+		return "", fmt.Errorf("per_account_url %q is not an https URL", perAccountURL)
+	}
+	if auth.IsClassicAccountHost(host) {
+		return "", fmt.Errorf("per_account_url %q is an accounts host, not a SPOG host", perAccountURL)
+	}
+	return host, nil
+}
+
+// httpsOrigin returns the https origin of rawURL, lowercased and without a
+// trailing dot or the default port, so the saved profile host is spelled one
+// way and the accounts-host prefix check sees the canonical form. It returns
+// false if rawURL isn't an https URL with a host.
+func httpsOrigin(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if u.Scheme != "https" || host == "" {
+		return "", false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return "https://" + net.JoinHostPort(host, port), true
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return "https://" + host, true
 }
 
 // splitScopes splits a comma-separated scopes string into a trimmed slice.

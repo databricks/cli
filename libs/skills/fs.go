@@ -9,7 +9,10 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"sync"
 	"time"
+
+	"github.com/databricks/cli/libs/log"
 )
 
 const manifestFile = "manifest.json"
@@ -20,6 +23,40 @@ type fsSource struct {
 	// source cannot stat its files, as for a release fetched over HTTP.
 	stat  func(name string) (fs.FileInfo, error)
 	label string
+
+	// memo keeps manifests validated by catalog or file reads, so file reads
+	// can reuse each release's repo_dir mappings. Local and bundled sources
+	// leave it nil.
+	memo *manifestMemo
+}
+
+// manifestMemo holds the validated manifest of each release a command has read,
+// by release label. It lives as long as the command's source.
+type manifestMemo struct {
+	mu        sync.Mutex
+	manifests map[string]*Manifest
+}
+
+func (m *manifestMemo) get(label string) (*Manifest, bool) {
+	if m == nil {
+		return nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, ok := m.manifests[label]
+	return manifest, ok
+}
+
+func (m *manifestMemo) put(label string, manifest *Manifest) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.manifests == nil {
+		m.manifests = map[string]*Manifest{}
+	}
+	m.manifests[label] = manifest
 }
 
 // NewFSSource returns a Source over fsys, laid out like a skills release:
@@ -39,6 +76,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.memo.put(s.label, m)
 	catalog := &Catalog{Version: m.Version, Label: s.label, FetchedAt: time.Now()}
 	if m.CatalogRules != "" {
 		data, err := s.read(ctx, m.CatalogRules)
@@ -56,6 +94,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 			MinCLIVer:    meta.MinCLIVer,
 			Files:        meta.Files,
 			Commands:     meta.Commands,
+			ProjectFiles: meta.ProjectFiles,
 			Experimental: meta.IsExperimental(),
 		})
 	}
@@ -97,13 +136,18 @@ func (s *fsSource) FileSize(ctx context.Context, skill, file string) (int64, err
 // filePath returns the path of a skill file in the release. The manifest must
 // list the file for the skill.
 func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, error) {
-	m, err := s.manifest(ctx)
-	if err != nil {
-		return "", err
+	m, ok := s.memo.get(s.label)
+	if !ok {
+		var err error
+		m, err = s.manifest(ctx)
+		if err != nil {
+			return "", err
+		}
+		s.memo.put(s.label, m)
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {
-		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
+		return "", UnknownSkillError(skill)
 	}
 	if !slices.Contains(meta.Files, file) {
 		return "", fmt.Errorf("%w: %q in skill %q", ErrUnknownFile, file, skill)
@@ -112,7 +156,9 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 }
 
 // manifest reads and checks the release manifest. Every path it names, the
-// skill files, repo_dir and catalog_rules, must stay inside the release.
+// skill files, repo_dir and catalog_rules, must stay inside the release. It
+// drops the skills whose name SkillNameProblem rejects, so every reader sees the
+// same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {
@@ -126,22 +172,14 @@ func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 		return nil, fmt.Errorf("parse %s: %w", manifestFile, err)
 	}
 	NormalizeManifest(&m)
-	if err := CheckManifestPaths(&m); err != nil {
+	if err := CheckManifest(&m); err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
-		if repoDir := m.Skills[name].RepoDir; escapesDir(repoDir) {
-			return nil, fmt.Errorf("%w: skill %q has repo_dir %q", ErrUnsafeManifestPath, name, repoDir)
+		if problem := SkillNameProblem(name); problem != "" {
+			log.Debugf(ctx, "skills catalog: skipping skill %q: %s", name, problem)
+			delete(m.Skills, name)
 		}
-	}
-	if m.CatalogRules != "" {
-		// Clean the path the way skill files are cleaned by path.Join, so that
-		// "./RULES.md" and "docs/../RULES.md" are read like "RULES.md".
-		m.CatalogRules = path.Clean(m.CatalogRules)
-	}
-	// "docs/.." cleans to ".", a directory that cannot be read as rules.
-	if m.CatalogRules == "." || escapesDir(m.CatalogRules) {
-		return nil, fmt.Errorf("%w: catalog_rules %q", ErrUnsafeManifestPath, m.CatalogRules)
 	}
 	return &m, nil
 }

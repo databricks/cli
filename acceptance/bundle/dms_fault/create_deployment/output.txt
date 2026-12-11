@@ -4,6 +4,7 @@
 === commands: create_deployment fault enabled
 
 >>> bundle deploy --auto-approve
+  Bundle "updated-dms-fault-create_deployment-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]/files...
   Warn: Could not enable deployment history for this deploy: failed to create deployment: Fault injected by test.
   Created jobs.foo
@@ -42,6 +43,7 @@
 
 >>> bundle generate job --existing-job-id [FOO_ID] --key foo --config-dir resources --source-dir src --force --bind
   Job configuration successfully saved to resources/foo.job.yml
+  Warn: Failed to record deployment history for bind: failed to create deployment: Fault injected by test.
   Successfully bound job with an id '[FOO_ID]'
 
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir exported --source-dir exported-src --force
@@ -61,6 +63,7 @@
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir resources --source-dir src --force --bind
   File successfully saved to src/pipeline.sql
   Pipeline configuration successfully saved to resources/bar.pipeline.yml
+  Warn: Failed to record deployment history for bind: failed to create deployment: Fault injected by test.
   Successfully bound pipeline with an id '[BAR_ID]'
 
 >>> bundle validate
@@ -113,6 +116,7 @@
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
+  Bundle "updated-dms-fault-create_deployment-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_deployment-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar

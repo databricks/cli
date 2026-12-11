@@ -21,7 +21,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 Sandbox provides SSH-accessible development environments backed by
 microVM isolation. Each sandbox is a personal sandbox with pre-installed
-tooling (Python, Node.js, Rust, Databricks CLI) and persistent storage.
+tooling (Python, Node.js, Rust, Databricks CLI) and optional persistent storage.
 
 SSH uses workspace authentication; no separate SSH key registration is required.
 For editor Remote-SSH or native SSH tools, use databricks sandbox ssh-setup.
@@ -41,6 +41,7 @@ Common workflows:
   databricks sandbox forward -L 8080:10080  # open sandbox port 10080 at localhost:8080
 `
 
+	cmd.AddCommand(newRetiredRegisterCommand(), newRetiredSSHKeyCommand())
 	cmd.AddCommand(newSetDefaultCommand())
 	cmd.AddCommand(newForwardCommand())
 	cmd.AddCommand(newListCommand())

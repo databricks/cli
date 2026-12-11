@@ -1,5 +1,9 @@
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 
+# The session id keys the catalog of the first help page and the skills the session
+# read. Set one, so the output does not depend on the shell that runs the test.
+export CLAUDE_CODE_SESSION_ID=help-session
+
 # The root help ends with the generic hint for coding agents.
 trace $CLI --help | tail -n 3
 
@@ -12,12 +16,38 @@ trace $CLI air --help | tail -n 4
 # A group no skill covers gets no footer.
 trace $CLI auth --help | contains.py "!databricks skills" > /dev/null
 
-# A leaf command under a mapped group gets no footer of its own.
-trace $CLI fs ls --help | contains.py "!databricks skills" > /dev/null
+# A leaf command under a mapped group shows the same footer as its group.
+trace $CLI fs ls --help | tail -n 4
 
-# A skill whose name starts with "-" ends the flags before it, so the printed command runs as printed.
-databricks() { "$CLI" "$@"; }
-trace $CLI jobs --help | tail -n 4
-line="databricks skills read -- -foo"
-$CLI jobs --help | contains.py "  $line" > LOG.read
-trace eval "$line"
+# A coding agent also gets the hint on stderr; a person gets only the stdout footer.
+# The first help page of the session adds the catalog on stderr, the later ones only the MUST line.
+trace CLAUDECODE=1 $CLI fs --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI --help 2>&1 >/dev/null
+trace $CLI fs --help 2>&1 >/dev/null
+
+# Without a session id the record is kept per machine: the first help page on this machine adds the catalog on stderr.
+trace CLAUDECODE=1 CLAUDE_CODE_SESSION_ID= $CLI fs --help 2>&1 >/dev/null
+
+# A coding agent on a group no skill covers gets the MUST line on stderr and on stdout. The
+# line names the session's latest skill: the fs page above read demo-skill.
+trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI auth --help | tail -n 2
+
+# A person on the same group gets no stderr line.
+trace $CLI auth --help 2>&1 >/dev/null
+
+# An agent reading help for the skills commands already uses them, so the fallback
+# that points at skills list skips them.
+trace CLAUDECODE=1 $CLI skills --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI skills list --help 2>&1 >/dev/null
+
+# The fallback also skips the commands the first-use hint keeps quiet, such as version.
+trace CLAUDECODE=1 $CLI version --help 2>&1 >/dev/null
+
+# A reader that closes stdout before the CLI writes does not drop the stderr hint:
+# it prints before the help. On Unix the CLI then ends by SIGPIPE, as it does for
+# a person, and on Windows the write fails, so the exit code is not checked.
+trace CLAUDECODE=1 closed_stdout.py $CLI fs ls --help || true
+
+# air writes its own help, and its stderr hint also prints before it.
+trace CLAUDECODE=1 closed_stdout.py $CLI air --help || true

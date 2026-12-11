@@ -1,5 +1,6 @@
 
 >>> [CLI] pipelines deploy
+Bundle "test-pipeline-dry-run-job-key" path: /Workspace/Users/[USERNAME]/.bundle/test-pipeline-dry-run-job-key/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-dry-run-job-key/default/files...
 Created jobs.my_job
 Created pipelines.my_pipeline
@@ -17,8 +18,6 @@ If you've made local changes, run 'databricks pipelines deploy' first to ensure 
 
 Error: resource my_job is not a pipeline
 
-Exit code: 1
-
 === Completion only offers pipelines
 
 >>> [CLI] __complete pipelines dry-run ,
@@ -33,7 +32,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][1]
 
 Update ID: [UUID][1]
 

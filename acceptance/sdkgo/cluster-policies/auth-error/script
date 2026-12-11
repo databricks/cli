@@ -1,0 +1,9 @@
+title "401"
+trace musterr $CLI cluster-policies get a-policy
+
+title "403"
+trace musterr $CLI cluster-policies list
+
+# KD-1: the text of an API error that a command wraps in its own text.
+title "the name prompt of a get without an argument, whose list is answered with 403"
+trace musterr $CLI cluster-policies get &> out.prompt-403.$DATABRICKS_CLI_GO_SDK.txt

@@ -13,6 +13,9 @@ type ResourceState struct {
 	// the deployed value to restore it at load time.
 	JobID int64
 
+	// For postgres_projects: the project's uid, which its page in the workspace UI takes.
+	Uid string
+
 	// Size in bytes of the resource's serialized state blob. Populated by the
 	// direct engine (len of the JSON stored in resources.json) for deploy
 	// telemetry; left zero by the terraform path.

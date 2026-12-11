@@ -94,6 +94,7 @@ type logger struct {
 	mu               sync.Mutex
 	logs             []protos.FrontendLog
 	stateLineageHash string
+	callingAgent     protos.AitoolsAgentType
 
 	// upload is the config Upload authenticates with, as SetUploadConfig set it. Nil leaves cmdctx.ConfigUsed to it.
 	upload *config.Config
@@ -106,8 +107,9 @@ type logger struct {
 	running atomic.Int32
 }
 
-// SetStateLineageHash records the hashed lineage of the bundle state the command read, so that
-// the command's execution context can report it. Like Log, it is a no-op without a logger.
+// SetStateLineageHash records the hashed lineage of the bundle state the command read or, on a
+// first deploy, saved, so that the command's execution context can report it. Like Log, it is a
+// no-op without a logger.
 func SetStateLineageHash(ctx context.Context, hash string) {
 	if l, ok := loggerFromContext(ctx); ok {
 		l.stateLineageHash = hash
@@ -118,6 +120,22 @@ func SetStateLineageHash(ctx context.Context, hash string) {
 func StateLineageHash(ctx context.Context) string {
 	if l, ok := loggerFromContext(ctx); ok {
 		return l.stateLineageHash
+	}
+	return ""
+}
+
+// SetCallingAgent records the coding agent that ran the command, so that the command's execution context can report
+// it as calling_agent. Like Log, it is a no-op without a logger.
+func SetCallingAgent(ctx context.Context, agent protos.AitoolsAgentType) {
+	if l, ok := loggerFromContext(ctx); ok {
+		l.callingAgent = agent
+	}
+}
+
+// CallingAgent returns the value recorded by SetCallingAgent, or "" if none was.
+func CallingAgent(ctx context.Context) protos.AitoolsAgentType {
+	if l, ok := loggerFromContext(ctx); ok {
+		return l.callingAgent
 	}
 	return ""
 }
@@ -336,14 +354,18 @@ func within[T any](ctx context.Context, running *atomic.Int32, f func() (T, erro
 	resc := make(chan result, 1)
 	running.Add(1)
 	go func() {
-		defer running.Add(-1)
+		var res result
+		// The count drops before the result is sent, so that a caller that
+		// got the result sees the goroutine as done, and an Upload right
+		// after a finished one is not skipped.
 		defer func() {
 			if r := recover(); r != nil {
-				resc <- result{err: fmt.Errorf("panic: %v", r)}
+				res = result{err: fmt.Errorf("panic: %v", r)}
 			}
+			running.Add(-1)
+			resc <- res
 		}()
-		v, err := f()
-		resc <- result{v, err}
+		res.v, res.err = f()
 	}()
 	select {
 	case res := <-resc:
@@ -474,6 +496,24 @@ func marshalLogs(logs []protos.FrontendLog) ([]string, error) {
 	return protoLogs, nil
 }
 
+// errAfterDeadline marks err as a timeout when ctx's deadline has passed. The
+// SDK's rate limiter fails a request whose deadline has passed with its own
+// error, which does not wrap context.DeadlineExceeded, while ctx is not done
+// yet because its timer has not fired (cmd/air's stoppedWaiting handles the
+// same case). A server response or a context error keeps its own identity.
+func errAfterDeadline(ctx context.Context, err error) error {
+	if _, ok := errors.AsType[*apierr.APIError](err); ok {
+		return err
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
+	}
+	return err
+}
+
 func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs []string) (*ResponseBody, error) {
 	// Without the workspace routing header, telemetry on unified hosts is
 	// recorded in a central shard instead of the user's workspace.
@@ -487,7 +527,7 @@ func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs 
 		ProtoLogs: protoLogs,
 	}, resp)
 	if err != nil {
-		return nil, err
+		return nil, errAfterDeadline(ctx, err)
 	}
 
 	if len(resp.Errors) > 0 {

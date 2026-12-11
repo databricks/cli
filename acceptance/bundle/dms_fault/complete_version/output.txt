@@ -2,6 +2,7 @@
 === commands: setup
 
 >>> bundle deploy --auto-approve
+  Bundle "dms-fault-complete_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
   Created jobs.foo
@@ -18,6 +19,8 @@
   Updated pipelines.bar
   Files: 3 uploaded, 0 deleted
   Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete
   Warn: Failed to complete deployment history version: Fault injected by test.
 
 >>> bundle summary
@@ -51,6 +54,9 @@
 
 >>> bundle generate job --existing-job-id [FOO_ID] --key foo --config-dir resources --source-dir src --force --bind
   Job configuration successfully saved to resources/foo.job.yml
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete
+  Warn: Failed to complete deployment history version: Fault injected by test.
   Successfully bound job with an id '[FOO_ID]'
 
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir exported --source-dir exported-src --force
@@ -70,6 +76,9 @@
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir resources --source-dir src --force --bind
   File successfully saved to src/pipeline.sql
   Pipeline configuration successfully saved to resources/bar.pipeline.yml
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/complete
+  Warn: Failed to complete deployment history version: Fault injected by test.
   Successfully bound pipeline with an id '[BAR_ID]'
 
 >>> bundle validate
@@ -87,6 +96,8 @@
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/complete
   Warn: Failed to complete deployment history version: Fault injected by test.
 
 === deployment_history: false
@@ -107,6 +118,8 @@
   Updated pipelines.bar
   Files: 2 uploaded, 0 deleted
   Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/complete
   Warn: Failed to complete deployment history version: Fault injected by test.
 
 >>> bundle destroy --auto-approve
@@ -120,12 +133,15 @@
 
   All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]
 
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/12/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/12/complete
   Warn: Failed to complete deployment history version: Fault injected by test.
   Destroy: 2 deleted
 
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
+  Bundle "updated-dms-fault-complete_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar

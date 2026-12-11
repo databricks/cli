@@ -147,6 +147,7 @@ environments.*.variables.*.lookup.notification_destination	string	INPUT
 environments.*.variables.*.lookup.pipeline	string	INPUT
 environments.*.variables.*.lookup.query	string	INPUT
 environments.*.variables.*.lookup.service_principal	string	INPUT
+environments.*.variables.*.lookup.usage_policy	string	INPUT
 environments.*.variables.*.lookup.warehouse	string	INPUT
 environments.*.variables.*.sensitive	*bool	INPUT
 environments.*.variables.*.type	variable.VariableType	INPUT
@@ -223,6 +224,8 @@ experimental.pydabs.enabled	*bool	INPUT
 experimental.python	config.Python	INPUT
 experimental.python.mutators	[]string	INPUT
 experimental.python.mutators[*]	string	INPUT
+experimental.python.resources	[]string	INPUT
+experimental.python.resources[*]	string	INPUT
 experimental.python.venv_path	string	INPUT
 experimental.python_wheel_wrapper	*bool	INPUT
 experimental.scripts	map[config.ScriptHook]config.Command	INPUT
@@ -250,6 +253,8 @@ presets.trigger_pause_status	string	INPUT
 python	config.Python	INPUT
 python.mutators	[]string	INPUT
 python.mutators[*]	string	INPUT
+python.resources	[]string	INPUT
+python.resources[*]	string	INPUT
 python.venv_path	string	INPUT
 run_as	*jobs.JobRunAs	INPUT
 run_as.group_name	string	INPUT
@@ -364,6 +369,7 @@ targets.*.variables.*.lookup.notification_destination	string	INPUT
 targets.*.variables.*.lookup.pipeline	string	INPUT
 targets.*.variables.*.lookup.query	string	INPUT
 targets.*.variables.*.lookup.service_principal	string	INPUT
+targets.*.variables.*.lookup.usage_policy	string	INPUT
 targets.*.variables.*.lookup.warehouse	string	INPUT
 targets.*.variables.*.sensitive	*bool	INPUT
 targets.*.variables.*.type	variable.VariableType	INPUT
@@ -448,6 +454,7 @@ variables.*.lookup.notification_destination	string	INPUT
 variables.*.lookup.pipeline	string	INPUT
 variables.*.lookup.query	string	INPUT
 variables.*.lookup.service_principal	string	INPUT
+variables.*.lookup.usage_policy	string	INPUT
 variables.*.lookup.warehouse	string	INPUT
 variables.*.sensitive	*bool	INPUT
 variables.*.type	variable.VariableType	INPUT

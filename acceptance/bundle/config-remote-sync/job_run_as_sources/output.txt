@@ -1,5 +1,14 @@
 
 >>> [CLI] bundle deploy
+Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  in databricks.yml:10:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: bundle-user@example.com
+      level: CAN_VIEW
+
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.inherited_to_sp
 Created jobs.inherited_to_user
@@ -14,6 +23,14 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 === Detect and save changes
 
 >>> [CLI] bundle config-remote-sync --save
+Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  in databricks.yml:10:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: bundle-user@example.com
+      level: CAN_VIEW
+
 Detected changes in 4 resource(s):
 
 Resource: resources.jobs.inherited_to_sp
@@ -63,15 +80,39 @@ Resource: resources.jobs.variable_to_user
 === Second sync is a no-op
 
 >>> [CLI] bundle config-remote-sync
+Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  in databricks.yml:10:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: bundle-user@example.com
+      level: CAN_VIEW
+
 No changes detected.
 
 
 === Plan after sync
 
 >>> [CLI] bundle plan
+Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  in databricks.yml:10:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: bundle-user@example.com
+      level: CAN_VIEW
+
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: run_as identity "bundle-user@example.com" is not in bundle top-level permissions
+  in databricks.yml:10:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: bundle-user@example.com
+      level: CAN_VIEW
+
 The following resources will be deleted:
   delete resources.jobs.inherited_to_sp
   delete resources.jobs.inherited_to_user

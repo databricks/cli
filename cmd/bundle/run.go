@@ -29,25 +29,11 @@ import (
 )
 
 func promptRunArgument(ctx context.Context, b *bundle.Bundle) (string, error) {
-	// Compute map of "Human readable name of resource" -> "resource key".
-	inv := make(map[string]string)
-	for k, ref := range resources.Completions(b, run.IsRunnable) {
-		title := fmt.Sprintf("%s: %s", ref.Description.SingularTitle, ref.Resource.GetName())
-		inv[title] = k
-	}
-
-	// Include scripts in the prompt options
+	var scripts []cmdio.Tuple
 	for k := range b.Config.Scripts {
-		title := "Script: " + k
-		inv[title] = k
+		scripts = append(scripts, cmdio.Tuple{Name: "Script: " + k, Id: k})
 	}
-
-	key, err := cmdio.Select(ctx, inv, "Resource to run")
-	if err != nil {
-		return "", err
-	}
-
-	return key, nil
+	return utils.PromptResource(ctx, b, "Resource to run", scripts, run.IsRunnable)
 }
 
 // resolveRunArgument resolves the resource key to run.
@@ -180,6 +166,10 @@ Example usage:
 				}
 
 				return nil
+			},
+			EmptyStateFunc: func(ctx context.Context, b *bundle.Bundle) error {
+				_, err := resources.Lookup(b, key, run.IsRunnable)
+				return err
 			},
 			PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
 				ref, err := resources.Lookup(b, key, run.IsRunnable)
@@ -316,7 +306,7 @@ func executeScript(script config.Script, cmd *cobra.Command, b *bundle.Bundle) e
 	for _, name := range slices.Sorted(maps.Keys(script.Env)) {
 		env = append(env, name+"="+script.Env[name])
 	}
-	return execv.Shell(script.Content, b.BundleRootPath, env)
+	return execv.Shell(cmd.Context(), script.Content, b.BundleRootPath, env)
 }
 
 func executeInline(cmd *cobra.Command, args []string, b *bundle.Bundle) error {
@@ -325,7 +315,7 @@ func executeInline(cmd *cobra.Command, args []string, b *bundle.Bundle) error {
 		return err
 	}
 
-	return execv.Execv(execv.Options{
+	return execv.Execv(cmd.Context(), execv.Options{
 		Args: args,
 		Env:  scriptEnv(cmd, b),
 		Dir:  dir,

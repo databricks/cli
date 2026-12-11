@@ -1,0 +1,4 @@
+Cloud = false
+RunsOnDbr = false
+# Windows has ConPTY, but ptytest has no ConPTY session yet, so the test is gated off there.
+GOOS.windows = false

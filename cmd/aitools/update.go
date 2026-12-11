@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
@@ -23,7 +24,7 @@ var updateSkillsFn = func(ctx context.Context, src installer.ManifestSource, ins
 }
 
 var (
-	updateGetSkillsRefFn          = installer.GetSkillsRef
+	updateResolveReleaseFn        = installer.ResolveInstalledRelease
 	updatePluginsFn               = installer.UpdateInstalledPlugins
 	updateInstallPluginForAgentFn = installer.InstallPluginForAgent
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
@@ -80,13 +81,22 @@ type updateFlags struct {
 	// keepModified is not a flag: auto-install sets it (see
 	// installer.UpdateOptions.KeepModified). It also keeps the raw skills of
 	// agents that have, or could get, the plugin, and refuses a downgrade
-	// (installer.UpdateOptions.NoDowngrade).
+	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
+	// recorded plugins are not updated: the run has to fit installTimeout,
+	// and one plugin update alone can take longer. The login question says
+	// so, and points to `databricks aitools update` (see consentCard).
 	keepModified bool
+	// autoInstall is set by auto-install when calling runUpdate; it targets
+	// the global directory regardless of cwd.
+	autoInstall bool
 }
 
 // runUpdate is the body of `databricks aitools update`. Auto-install runs it
 // too, to update an existing installation.
 func runUpdate(ctx context.Context, f updateFlags) error {
+	// Auto-install runs this outside an aitools command, so it sets up the
+	// lookup memo itself.
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return err
@@ -104,9 +114,15 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	funnel := funnelFrom(ctx)
 	funnel.setScope(explicitScope(projectFlag, globalFlag))
 
-	scopes, err := resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir)
-	if err != nil {
-		return err
+	var scopes []string
+	if f.autoInstall {
+		// Auto-install manages only the global directory regardless of cwd.
+		scopes = []string{installer.ScopeGlobal}
+	} else {
+		scopes, err = resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir)
+		if err != nil {
+			return err
+		}
 	}
 	// The scope enum has no "both"; a run over both scopes reports none.
 	if len(scopes) == 1 {
@@ -115,11 +131,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
-	skills := splitAndTrim(f.skills)
-
-	// The plugin version recorded on update tracks the skills release.
-	// Tolerate a resolution error (skip plugin updates, still do skills).
-	ref, _, refErr := updateGetSkillsRefFn(ctx)
+	skillNames := splitAndTrim(f.skills)
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -150,8 +162,28 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			waitForTelemetryAuth(ctx)
 		}
 
+		// The plugin version recorded on update tracks the skills release,
+		// resolved against this scope's release as the skills update resolves
+		// it. When the latest release cannot be resolved, the plugins still
+		// update from the agent's marketplace and keep the version their
+		// records hold. refErr is set only when no release can be named at
+		// all; plugin updates are then skipped and the skills are still
+		// reconciled.
+		// The update of auto-install updates no plugin and migrates none, so
+		// it needs no release.
+		var rel installer.Release
+		var refErr error
+		if !f.keepModified {
+			rel, refErr = updateResolveReleaseFn(ctx, scope)
+		}
+		ref := rel.Ref
+		if rel.LookupErr != nil {
+			log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
+			ref = ""
+		}
+
 		if f.check && refErr == nil && state != nil && len(state.Plugins) > 0 {
-			printPluginCheckResults(ctx, state, installer.DisplaySkillsVersion(ref))
+			printPluginCheckResults(ctx, scope, state, installer.DisplaySkillsVersion(ref))
 			updatedAnything = true
 		}
 
@@ -177,8 +209,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
-		// Update plugin agents through their own CLI (check mode skips this).
-		if !f.check && refErr == nil {
+		// Update plugin agents through their own CLI (check mode and
+		// auto-install skip this).
+		if !f.check && !f.keepModified && refErr == nil {
 			pluginUpdates, err := updatePluginsFn(ctx, scope, ref)
 			if err != nil {
 				return err
@@ -222,7 +255,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				KeepModified: f.keepModified,
 				NoDowngrade:  f.keepModified,
 			}
-			opts.Skills = skills
+			opts.Skills = skillNames
 
 			targetAgents := installed
 			if scope == installer.ScopeProject {
@@ -234,6 +267,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			}
 
 			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
+			// The first install of auto-install gives no skill files to an
+			// agent that has the plugin, and records no plugin for it (see
+			// planTools), so an update leaves such an agent out too, unless
+			// the agent already has skill files of ours.
+			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents, state)
+			if err != nil {
+				return err
+			}
 			// Raw skills an earlier install gave an agent that now has the
 			// plugin would show every skill twice, so remove them as
 			// install does when it keeps the plugin. Auto-install leaves
@@ -251,7 +292,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// fail the update with "no agents support project-scoped skills".
 			// Without install state the reconcile still runs, for the
 			// "no skills or plugins installed" and legacy-install guidance.
-			if state != nil && len(manifestPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
+			if state != nil && len(manifestPlugins)+len(keptPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
 				return scope != installer.ScopeProject || a.SupportsProjectSkills
 			}) {
 				continue
@@ -268,7 +309,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				updatedAnything = true
 			}
 			// A check that could not fetch the manifest has nothing to report.
-			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0) {
+			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0 || len(result.SkippedHandPlaced) > 0) {
 				text := installer.FormatUpdateResult(result, f.check)
 				if text != "No changes." || len(migrationCandidates) == 0 {
 					cmdio.LogString(ctx, text)
@@ -368,17 +409,66 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 	return true, nil
 }
 
-func printPluginCheckResults(ctx context.Context, state *installer.InstallState, latest string) {
+// printPluginCheckResults prints each recorded plugin's version and how it
+// compares with the latest skills release. For an agent with a manifest
+// reader, the version is the one the agent's own manifest records for scope
+// (see manifestPluginVersion). A shared marketplace we do not own decides which
+// version the agent installs, and 'aitools update' cannot get past it, so a
+// version other than latest from it is not reported as an update.
+func printPluginCheckResults(ctx context.Context, scope string, state *installer.InstallState, latest string) {
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
-		status := "up to date"
-		if rec.Version == "" {
-			status = "update may be available"
-		} else if rec.Version != latest {
-			status = "update available"
+		if a := agents.ByName(name); a != nil && a.HasPluginManifestReader() {
+			cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", a.DisplayName, manifestPluginCheckResult(ctx, a, scope, rec, latest)))
+			continue
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), status))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
 	}
+}
+
+// pluginUpdateStatus is how a plugin version compares with the latest skills
+// release, for a marketplace that 'aitools update' can move to it.
+func pluginUpdateStatus(version, latest string) string {
+	switch {
+	case version == "":
+		return "update may be available"
+	case latest == "":
+		return "latest release unknown"
+	case version != latest:
+		return "update available"
+	}
+	return "up to date"
+}
+
+// manifestPluginCheckResult is the check result for a plugin of an agent with a
+// manifest reader: the version the agent's manifest records and its status
+// against the latest skills release. The status says the marketplace decides
+// the version only for the agent's shared marketplace (see
+// agents.PluginSpec.Shared), which 'aitools update' cannot move; a record from
+// our own marketplace gets the status of any other plugin.
+func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord, latest string) string {
+	version, found, err := manifestPluginVersion(ctx, a, scope, rec)
+	switch {
+	case err != nil:
+		log.Debugf(ctx, "could not read the %s plugin manifest: %v", a.DisplayName, err)
+		version = ""
+	case !found:
+		return notInAgentText(a)
+	}
+	marketplace := installer.RecordedMarketplace(a, rec)
+	if !a.Plugin.Shared || marketplace != a.Plugin.Marketplace {
+		return fmt.Sprintf("%s (%s)", versionToken(version), pluginUpdateStatus(version, latest))
+	}
+	var status string
+	switch {
+	case latest == "":
+		status = "latest release unknown"
+	case version != "" && version == latest:
+		status = "up to date"
+	default:
+		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), marketplace, a.DisplayName)
+	}
+	return fmt.Sprintf("%s (%s)", versionToken(version), status)
 }
 
 // projectUpdateAgents returns the agents a project-scope update reconciles skill
@@ -444,6 +534,31 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 		fileAgents = append(fileAgents, a)
 	}
 	return fileAgents, manifestPlugins
+}
+
+// excludeUnrecordedPluginAgents splits off the agents that have the plugin in
+// this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
+// an update writes no skill files next to a plugin. An agent with skill files
+// of ours keeps them up to date, and so does an agent the user put on raw
+// skills (install --skills-only), even when an edited skill means none of its
+// skill files count as ours. kept lists the agents split off.
+func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
+	rest = make([]*agents.Agent, 0, len(fileAgents))
+	for _, a := range fileAgents {
+		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
+		if a.Plugin != nil && !skillsOnly && pluginAlreadyInstalledFn(ctx, a, scope) {
+			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !hasRawSkills {
+				kept = append(kept, a)
+				continue
+			}
+		}
+		rest = append(rest, a)
+	}
+	return rest, kept, nil
 }
 
 // hasKnownPluginRecord reports whether state records a plugin for an agent this

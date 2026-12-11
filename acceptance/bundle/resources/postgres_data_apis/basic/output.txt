@@ -27,6 +27,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Data API
+      URL:  (not deployed)
   Postgres roles:
     owner:
       Name: 
@@ -43,6 +44,7 @@ Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 === Deploy enables the Data API
 
 >>> [CLI] bundle deploy
+Bundle "deploy-pg-data-api-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default/files...
 Created postgres_branches.production
 Created postgres_data_apis.my_data_api
@@ -86,6 +88,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Data API
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/roles/app-owner
