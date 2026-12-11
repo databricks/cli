@@ -55,11 +55,11 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	}
 	printProvenance(ctx, catalog)
 
-	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
-	if i < 0 {
+	found := catalog.Find(name)
+	if found == nil {
 		return libskills.UnknownSkillError(name)
 	}
-	skill := catalog.Skills[i]
+	skill := *found
 
 	content, err := src.ReadFile(ctx, name, skillFile)
 	printReadProvenance(ctx, src, catalog)
@@ -101,7 +101,7 @@ func otherFiles(files []string) []string {
 }
 
 // writeReadText writes SKILL.md, with a trailing newline added if it is missing,
-// then the other files with the command that reads each one. The name is a
+// then the other files with the command that reads each one, then linksFooter. The name is a
 // skill name the catalog lists, so it is printed as it is. The file is quoted
 // for the shell of goos. A file that no quoting keeps literal is listed without
 // its command. Nothing else goes to stdout.
@@ -127,6 +127,12 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 			fmt.Fprintf(&b, "  databricks skills read-file %s%s %s\n", endOfFlags, name, quotedFile)
 		}
 	}
+	b.WriteString(linksFooter)
 	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+// linksFooter explains once how to follow the links in a skill, so the skill
+// text itself never has to name the command.
+const linksFooter = "\nLinks in this skill are relative to the skill root, or to the file that holds them: read one with `databricks skills read-file <skill> <path>`.\n" +
+	"A reference marked (skill X, file Y) is in another skill: read it with `databricks skills read-file X Y`, or the whole skill with `databricks skills read X`.\n"

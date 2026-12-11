@@ -25,3 +25,11 @@ musterr trace $CLI skills read no-such-skill
 
 title "A skill that needs a newer CLI: the warning goes to stderr, the skill to stdout"
 trace $CLI skills read future-skill > out.stdout.txt
+
+title "Paths as skills link them: anchors, other skills, and a file name without its folder"
+trace $CLI skills read-file guide-skill 'references/guide.md#top' | head -n 1
+trace $CLI skills read-file guide-skill ../demo-skill/SKILL.md | head -n 1
+trace $CLI skills read-file guide-skill demo-skill/SKILL.md | head -n 1
+musterr trace $CLI skills read-file guide-skill guide.md
+musterr trace $CLI skills read-file guide-skill ../no-such-skill/SKILL.md
+musterr trace $CLI skills read-file guide-skill ../../etc/passwd
