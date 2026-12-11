@@ -38,6 +38,7 @@ require (
 	github.com/databricks/sdk-go/sharing v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.10.0 // Apache-2.0
+	github.com/databricks/zerobus-sdk/purego v0.1.1-0.20261216180739-2cc9be318979 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
