@@ -119,8 +119,8 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 	counts := plan.CountActions()
 	summary := fmt.Sprintf("Resources: %d created, %d changed, %d deleted, %d unchanged", counts.Create, counts.Change, counts.Delete, counts.Unchanged)
 	// Gate on the plan's own NotSelected (not b.Select) so the suffix survives a
-	// deploy from a --plan file, where --select was applied at plan time and
-	// b.Select is empty here. NotSelected is only ever set by FilterToSelected.
+	// deploy from a --plan file, where --select may have been applied only at plan
+	// time. NotSelected is only ever set by FilterToSelected.
 	if plan.NotSelected > 0 {
 		summary += fmt.Sprintf(", %d not selected", plan.NotSelected)
 	}

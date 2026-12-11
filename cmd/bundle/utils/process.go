@@ -509,6 +509,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// --select narrows a saved plan the same way it narrows a fresh one.
+			if len(b.Select) > 0 {
+				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
@@ -516,8 +524,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
 		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil);
-		// for a fresh plan, FilterToSelected re-validates and filters it.
+		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
 				logdiag.LogError(ctx, err)
