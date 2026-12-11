@@ -1493,6 +1493,37 @@ func compileSuppressLines(t *testing.T, config internal.TestConfig) []*regexp.Re
 	return result
 }
 
+// replaceAndSuppress applies repls to output and removes the lines that then match a suppressLines
+// pattern, returning those lines as replaced. The kept lines are replaced again on their own, since
+// distinct values are numbered by first appearance ([UUID][0], [UUID][1]): a suppressed retry
+// warning that names a UUID would otherwise take a number and shift the numbers of the rest.
+func replaceAndSuppress(repls testdiff.ReplacementsContext, output string, suppressLines []*regexp.Regexp) (string, []string) {
+	replaced := repls.Replace(output)
+	if !slices.ContainsFunc(suppressLines, func(re *regexp.Regexp) bool { return matchesAnyLine(re, replaced) }) {
+		return replaced, nil
+	}
+	var kept, removed []string
+	for line := range strings.SplitSeq(output, "\n") {
+		// Replaced alone, a line has its distinct values unnumbered, which no pattern depends on.
+		replacedLine := repls.Replace(line)
+		if slices.ContainsFunc(suppressLines, func(re *regexp.Regexp) bool { return re.MatchString(replacedLine) }) {
+			removed = append(removed, replacedLine)
+		} else {
+			kept = append(kept, line)
+		}
+	}
+	return repls.Replace(strings.Join(kept, "\n")), removed
+}
+
+func matchesAnyLine(re *regexp.Regexp, s string) bool {
+	for line := range strings.SplitSeq(s, "\n") {
+		if re.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
 func doComparison(t *testing.T, repls testdiff.ReplacementsContext, sortLines, suppressLines []*regexp.Regexp, dirRef, dirNew, relPath string, printedRepls *bool) {
 	pathRef := filepath.Join(dirRef, relPath)
 	pathNew := filepath.Join(dirNew, relPath)
@@ -1509,7 +1540,11 @@ func doComparison(t *testing.T, repls testdiff.ReplacementsContext, sortLines, s
 	// Apply replacements to the new value only.
 	// The reference value is stored after applying replacements.
 	if !NoRepl {
-		valueNew = repls.Replace(valueNew)
+		var removed []string
+		valueNew, removed = replaceAndSuppress(repls, valueNew, suppressLines)
+		if len(removed) > 0 {
+			t.Logf("Suppressed from %s:\n%s", relPath, strings.Join(removed, "\n"))
+		}
 	}
 
 	// Move lines the test does not pin (e.g. retry warnings) from the compared output to the log.
