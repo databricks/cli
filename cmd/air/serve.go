@@ -379,7 +379,7 @@ func waitingNotice(name string, current *servingEndpoint) string {
 	if pending := pendingEntities(current); len(pending) > 0 {
 		other = "is being updated to serve " + describeEntities(pending)
 	}
-	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", stripControl(name), other)
+	return fmt.Sprintf("Endpoint %s %s. An endpoint takes one update at a time, so air serve waits for that one to end before it sends its own. Nothing is changed until then, and if --timeout passes first, air serve stops without changing the endpoint.", textutil.EscapeControlOneLine(name), other)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,

@@ -623,3 +623,37 @@ func TestRecapGenerationID(t *testing.T) {
 func TestWorkspaceFolderURL(t *testing.T) {
 	assert.Equal(t, "https://adb-1.test/browse/folders/42?o=7", workspaceFolderURL("https://adb-1.test/", 42, 7))
 }
+
+func TestRecapSummaryEscapesControlCharactersInServerValues(t *testing.T) {
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, io.Discard, cmdio.TestOptions{}))
+	s := defaultRecapStatsFixture()
+	s.UserDisplayName = "Ada\x1b]0;title\x07\nEve"
+	s.FavoriteGPU.GPUType = "H100\x1b[2J"
+	s.LongestRun.Name = "sft\rfinal\tv2"
+	printRecapSummary(ctx, &out, &recapResult{
+		Stats:           &s,
+		Persona:         classifyPersona(&s),
+		WorkspaceFolder: recapWorkspaceFolder{URL: "https://workspace.test/browse/folders/42?o=7"},
+	})
+	assert.Contains(t, out.String(), "Your 2026 recap, Ada\\u001b]0;title\\u0007\\nEve\n")
+	assert.Contains(t, out.String(), "H100\\u001b[2J (62% of GPU hours)")
+	assert.Contains(t, out.String(), ", sft\\rfinal\\tv2 on 64 × H100\n")
+	assert.NotContains(t, out.String(), "\x1b")
+	assert.NotContains(t, out.String(), "\r")
+	assert.NotContains(t, out.String(), "\t")
+}
+
+func TestRecapSaveErrorEscapesControlCharactersInTheFolder(t *testing.T) {
+	w := recapWorkspace(t, func(s *testserver.Server) {
+		s.Handle("POST", "/api/2.0/workspace/mkdirs", func(testserver.Request) any {
+			return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "no access"}}
+		})
+	})
+	t.Setenv(airio.UserWorkspaceDirEnv, "/Workspace/Users/ada\x1b[2J\nError: forged")
+	statsFile := writeConfigFile(t, "stats.json", `{"year": 2026, "user_display_name": "Ada", "total_runs": 1}`)
+	_, _, err := runRecapCmd(t, w, flags.OutputText, statsFile)
+	require.ErrorContains(t, err, "failed to create workspace folder /Workspace/Users/ada\\u001b[2J\\nError: forged/air-recap-2026/")
+	assert.NotContains(t, err.Error(), "\x1b")
+	assert.NotContains(t, err.Error(), "\nError: forged")
+}

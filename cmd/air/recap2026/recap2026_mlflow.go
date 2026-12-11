@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -579,12 +580,12 @@ func (m *recapConfigMatcher) readConfig(ctx context.Context, configPath string) 
 	}
 	r, err := f.Read(ctx, path.Base(configPath))
 	if err != nil {
-		return fmt.Errorf("failed to read %s: %w", configPath, err)
+		return fmt.Errorf("failed to read %s: %w", textutil.EscapeControlOneLine(configPath), err)
 	}
 	defer r.Close()
 	data, err := io.ReadAll(io.LimitReader(r, airio.MaxConfigYAMLBytes+1))
 	if err != nil {
-		return fmt.Errorf("failed to read %s: %w", configPath, err)
+		return fmt.Errorf("failed to read %s: %w", textutil.EscapeControlOneLine(configPath), err)
 	}
 	var cfg *recapRunConfig
 	if len(data) <= airio.MaxConfigYAMLBytes {
