@@ -50,9 +50,8 @@ type TokenSource struct {
 	// Cached reports whether the current token came from the store.
 	Cached bool
 
-	token         string
-	invalidated   bool
-	pendingDelete bool
+	token       string
+	invalidated bool
 }
 
 // Cached tokens need enough lifetime to avoid expiring during a command.
@@ -66,10 +65,6 @@ func (s *TokenSource) cacheKey() string {
 func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	if s.token != "" {
 		return s.token, nil
-	}
-	if s.Store != nil && s.pendingDelete {
-		_ = s.Store.Delete(s.cacheKey())
-		s.pendingDelete = false
 	}
 	if s.Store != nil && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
@@ -131,7 +126,7 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	}
 	s.token, s.Cached = r.AccessToken, false
 	var seconds int64
-	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 && seconds <= int64((1<<63-1)/time.Second) {
+	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 {
 		// Cache failures do not change the result of the token request.
 		_ = s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
 			AccessToken: r.AccessToken,
@@ -153,12 +148,14 @@ func (s *TokenSource) GetHeaders(ctx context.Context, tableName string) (map[str
 }
 
 // Invalidate implements the SDK HeadersProvider: the server rejected the token,
-// so the next GetHeaders deletes it from the store and mints again.
+// so it is deleted from memory and the store, and the next GetHeaders mints again.
 func (s *TokenSource) Invalidate(context.Context, string) {
 	s.token, s.Cached = "", false
-	// Never read a rejected token again, even if deletion fails. Delete on the
-	// next Token call because the SDK invokes Invalidate on its receive path.
-	s.invalidated, s.pendingDelete = true, true
+	// Never read a rejected token from the store again, even if deletion fails.
+	s.invalidated = true
+	if s.Store != nil {
+		_ = s.Store.Delete(s.cacheKey())
+	}
 }
 
 // ValidateTable checks that table has the catalog.schema.table form.
