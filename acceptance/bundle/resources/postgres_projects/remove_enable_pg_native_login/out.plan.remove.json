@@ -19,6 +19,12 @@
       "reason": "spec:input_only",
       "old": 16,
       "new": 16
+    },
+    "uid": {
+      "action": "skip",
+      "reason": "internal_id",
+      "old": "[UUID]",
+      "remote": "[UUID]"
     }
   }
 }
