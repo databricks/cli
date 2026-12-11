@@ -26,7 +26,6 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   host             = https://<workspace-url>
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 

@@ -242,11 +242,12 @@ func TestBuiltEndpointHintNamesTheRegionSource(t *testing.T) {
 }
 
 func TestRejectedCredentialsTextIsShared(t *testing.T) {
-	lookup := rejectedCredentials(&config.Config{Profile: "P"})
+	lookup := rejectedCredentials(&config.Config{Profile: "P"}, apierr.ErrUnauthenticated)
 	exit, ok := errors.AsType[*ExitError](lookup)
 	require.True(t, ok)
 	assert.Equal(t, 12, exit.Code)
-	assert.Equal(t, rejectedCredentialsMessage("profile P", ""), exit.Err.Error())
+	// The cause stays visible after the shared text, so a 401 for another reason shows it.
+	assert.Equal(t, rejectedCredentialsMessage("profile P", "")+" ("+apierr.ErrUnauthenticated.Error()+")", exit.Err.Error())
 
 	mint := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
 	mint.oauth.Code = oauthInvalidClient
@@ -284,9 +285,10 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 
 func TestLookupUnavailable(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		err  error
-		want bool
+		name     string
+		err      error
+		canceled bool
+		want     bool
 	}{
 		{
 			name: "API 503",
@@ -334,13 +336,29 @@ func TestLookupUnavailable(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "SDK gave up on the token endpoint, our context alive",
+			err:  fmt.Errorf("waiting for token refresh: %w", context.Canceled),
+			want: true,
+		},
+		{
+			name:     "user canceled",
+			err:      fmt.Errorf("waiting for token refresh: %w", context.Canceled),
+			canceled: true,
+			want:     false,
+		},
+		{
 			name: "plain error",
 			err:  errors.New("lookup failed"),
 			want: false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, lookupUnavailable(tc.err))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.canceled {
+				cancel()
+			}
+			assert.Equal(t, tc.want, lookupUnavailable(ctx, tc.err))
 		})
 	}
 }
@@ -497,7 +515,8 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 			tokenStatus: http.StatusUnauthorized,
 			tokenBody:   `{"error":"invalid_client"}`,
 			wantExit:    12,
-			wantErr:     "the service principal credentials from profile test-profile were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile test-profile",
+			// The server's text follows the shared message, in parentheses.
+			wantMsg: "the service principal credentials from profile test-profile were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile test-profile (",
 		},
 		{
 			name:        "token 401 invalid_client, Summary path",

@@ -248,6 +248,22 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
 }
 
+func TestResolveClientDefaultsM2MProfileToOAuthM2M(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for profile, want := range map[string]string{"P": "oauth-m2m", "T": "pat"} {
+		cmd := &cobra.Command{Use: "ingest"}
+		cmd.Flags().String("profile", "", "")
+		require.NoError(t, cmd.Flags().Set("profile", profile))
+		cmd.SetContext(t.Context())
+
+		require.NoError(t, resolveClient(cmd))
+		assert.Equal(t, want, cmdctx.WorkspaceClient(cmd.Context()).Config.AuthType, profile)
+	}
+}
+
 // newRunCommand returns an ingest command with a service principal client and
 // the records set as --json.
 func newRunCommand(t *testing.T, records string) *cobra.Command {
