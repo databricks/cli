@@ -252,9 +252,9 @@ func WithoutRefresh() PersistentAuthOption {
 // of directly to a workspace OIDC endpoint.
 //
 // This option is only valid with [DiscoveryOAuthArgument], which is a
-// bootstrap-only argument type for discovery login. Once the workspace host
-// has been discovered, callers should construct the usual host-based
-// OAuthArgument for future PersistentAuth instances.
+// bootstrap-only argument type for discovery login. Once the host has been
+// discovered, callers should construct the usual host-based OAuthArgument for
+// future PersistentAuth instances (see [DiscoveryOAuthArgument]).
 func WithDiscoveryLogin() PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.discoveryMode = true
@@ -612,7 +612,7 @@ func (a *PersistentAuth) validateArg() error {
 		return fmt.Errorf("unsupported OAuthArgument type: %T, must implement WorkspaceOAuthArgument, AccountOAuthArgument, UnifiedOAuthArgument, or DiscoveryOAuthArgument", a.oAuthArgument)
 	}
 	if isDiscoveryArg && !a.discoveryMode {
-		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	}
 	if a.discoveryMode && !isDiscoveryArg {
 		return fmt.Errorf("discovery login requires DiscoveryOAuthArgument, got %T", a.oAuthArgument)
@@ -650,7 +650,7 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	case UnifiedOAuthArgument:
 		endpoints, err = a.endpointSupplier.GetUnifiedOAuthEndpoints(ctx, argg.GetHost(), argg.GetAccountId())
 	case DiscoveryOAuthArgument:
-		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	default:
 		return nil, fmt.Errorf("unsupported OAuthArgument type: %T, must implement either WorkspaceOAuthArgument, AccountOAuthArgument or UnifiedOAuthArgument interface", a.oAuthArgument)
 	}

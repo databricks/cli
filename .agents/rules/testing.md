@@ -11,6 +11,8 @@ paths:
 
 **RULE: For user-visible CLI output and changes to the bundle mutator pipeline, reach for acceptance tests first.** They exercise the full pipeline and capture the exact output the user sees. When the coverage overlaps with an existing test, extend the existing acceptance directory instead of creating a new one. Unit tests are the right tool for pure functions and helpers you can test without mocking the whole world; don't add a unit test that only duplicates what an acceptance test already covers.
 
+Interactive terminal behavior (prompts, pickers, spinners, TUIs, anything that needs isatty) is tested with ptytest tapes in acceptance tests: see [acceptance/internal/ptytest/README.md](../../acceptance/internal/ptytest/README.md) for how, and [libs/termemu/README.md](../../libs/termemu/README.md) for the terminal library. Go tests drive a program in process through `libs/termemu/termtest` on a `pipeterm` terminal; for cmdio prompts, `cmdiotest.StartOnPipeterm` sets that up.
+
 **RULE: When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.**
 
 In unit tests, use `require` for preconditions that make the rest of the test meaningless and `assert` for the rest.
@@ -43,6 +45,8 @@ Tests live in `acceptance/`, one directory per test, with sources (`script`, `te
 - Run on cloud: `deco env run -i -n aws-prod-ucws -- <go test command>`.
 
 **RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
+
+**RULE: Cover a behavior in one test directory with `Cloud = true`; never split it across two directories such as `foo` and `foo_cloud`.** Both runs must print the same output. Take values that differ per environment, such as fixtures the test environments provision, from environment variables whose local default matches what the local test server returns (the `libs/testserver` handler, or the test's `[[Server]]` stub where the route isn't modeled), and mask them with `add_repl`. The test environments are managed outside this repo: when one lacks a fixture the test needs, keep the single directory with that fallback and say in the PR description which fixture needs provisioning; don't weaken the test to what the cloud can do today. Precedent: `acceptance/bundle/variables/lookup` (`TEST_SP_DISPLAY_NAME`).
 
 **RULE: Never edit generated output files directly; regenerate them with `-update` (or `./task test-update`).** Exception: a predictable mass string replacement that is much cheaper than re-running the suite. After regenerating, run `./task fmt` and `./task lint`; if they modify files in `acceptance/`, fix the source and regenerate.
 

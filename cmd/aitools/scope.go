@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -69,6 +70,23 @@ func resolveScopeWithPrompt(ctx context.Context, interactive bool) (string, erro
 	return installer.ScopeGlobal, nil
 }
 
+func isHomeScopeCollision(ctx context.Context) (bool, error) {
+	homeDir, err := env.UserHomeDir(ctx)
+	if err != nil {
+		return false, err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return false, err
+	}
+	if mcp.SamePath(cwd, homeDir) {
+		return true, nil
+	}
+	globalPath := filepath.Join(homeDir, ".databricks", "aitools", "skills")
+	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
+	return sameTargetPath(globalPath, projectPath), nil
+}
+
 func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 	homeDir, err := env.UserHomeDir(ctx)
 	if err != nil {
@@ -81,6 +99,12 @@ func defaultPromptScopeSelection(ctx context.Context) (string, error) {
 		return "", err
 	}
 	projectPath := filepath.Join(cwd, ".databricks", "aitools", "skills")
+	// In the home directory (or when any parent under cwd symlinks to the
+	// global skills tree), the project skills directory resolves to the global
+	// one, so a project scope would not be distinct.
+	if mcp.SamePath(cwd, homeDir) || sameTargetPath(globalPath, projectPath) {
+		return installer.ScopeGlobal, nil
+	}
 
 	globalLabel := "User global (" + globalPath + "/)\n    Available to you across all projects."
 	projectLabel := "Project (" + projectPath + "/)\n    Checked into the repo, shared with everyone on the project."
@@ -149,11 +173,54 @@ func parseScopeFlag(scopeFlag string, projectFlag, globalFlag, allowBoth bool) (
 	}
 }
 
+// sameTargetPath reports whether a and b resolve to the same directory even
+// when trailing directories do not exist yet, by walking up matching path
+// components until both ancestors exist.
+func sameTargetPath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	for {
+		infoA, errA := os.Stat(a)
+		infoB, errB := os.Stat(b)
+		if errA == nil && errB == nil {
+			return os.SameFile(infoA, infoB)
+		}
+		if filepath.Base(a) != filepath.Base(b) {
+			return false
+		}
+		parentA, parentB := filepath.Dir(a), filepath.Dir(b)
+		if parentA == a || parentB == b {
+			return false
+		}
+		a, b = parentA, parentB
+	}
+}
+
+// splitSharedState splits a state loaded from a directory shared by global and
+// project scopes: it belongs to project only when state.Scope is ScopeProject,
+// and to global otherwise (including legacy state files without Scope).
+func splitSharedState(state *installer.InstallState) (globalState, projectState *installer.InstallState) {
+	if state == nil {
+		return nil, nil
+	}
+	if state.Scope == installer.ScopeProject {
+		return nil, state
+	}
+	return state, nil
+}
+
 // detectInstalledScopes checks which scopes have a .state.json file present.
+// When the project and global directories resolve to the same directory (such
+// as running from the home directory), the single state file counts only under
+// the scope recorded in it (defaulting to global for legacy state files).
 func detectInstalledScopes(globalDir, projectDir string) (global, project bool, err error) {
 	globalState, err := installer.LoadState(globalDir)
 	if err != nil {
 		return false, false, err
+	}
+
+	if mcp.SamePath(globalDir, projectDir) {
+		g, p := splitSharedState(globalState)
+		return g != nil, p != nil, nil
 	}
 
 	projectState, err := installer.LoadState(projectDir)
@@ -201,11 +268,10 @@ func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, gl
 		return scopes, nil
 	}
 	if projectFlag {
-		return withExplicitScopeCheck(projectDir, installer.ScopeProject, "update", projectDir, hasGlobal, hasProject)
+		return checkExplicitProjectScope("update", projectDir, hasGlobal, hasProject)
 	}
 	if globalFlag {
-		// Always pass through to the installer layer, which handles legacy installs.
-		return []string{installer.ScopeGlobal}, nil
+		return checkExplicitGlobalScope("update", globalDir, projectDir, hasGlobal, hasProject)
 	}
 
 	// No flags: auto-detect.
@@ -248,15 +314,18 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 	}
 
 	if projectFlag {
-		scopes, err := withExplicitScopeCheck(projectDir, installer.ScopeProject, "uninstall", projectDir, hasGlobal, hasProject)
+		scopes, err := checkExplicitProjectScope("uninstall", projectDir, hasGlobal, hasProject)
 		if err != nil {
 			return "", err
 		}
 		return scopes[0], nil
 	}
 	if globalFlag {
-		// Always pass through to the installer layer, which handles legacy installs.
-		return installer.ScopeGlobal, nil
+		scopes, err := checkExplicitGlobalScope("uninstall", globalDir, projectDir, hasGlobal, hasProject)
+		if err != nil {
+			return "", err
+		}
+		return scopes[0], nil
 	}
 
 	// No flags: auto-detect.
@@ -286,19 +355,25 @@ func resolveScopeForUninstall(ctx context.Context, projectFlag, globalFlag bool,
 	}
 }
 
-// withExplicitScopeCheck validates that the explicitly requested scope has an installation.
-// Returns a helpful error with CWD guidance for project scope and cross-scope hints.
-// The verb parameter (e.g. "update", "uninstall") is used in cross-scope hint messages.
-func withExplicitScopeCheck(dir, scope, verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
-	state, err := installer.LoadState(dir)
-	if err != nil {
-		return nil, err
+// checkExplicitGlobalScope rejects --scope=global when globalDir and
+// projectDir share one project-recorded state, while preserving the passthrough
+// for legacy installs without .state.json.
+func checkExplicitGlobalScope(verb, globalDir, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
+	if mcp.SamePath(globalDir, projectDir) && !hasGlobal && hasProject {
+		return nil, scopeNotInstalledError(installer.ScopeGlobal, verb, projectDir, hasGlobal, hasProject)
 	}
-	if state == nil {
-		return nil, scopeNotInstalledError(scope, verb, projectDir, hasGlobal, hasProject)
-	}
+	// Always pass through to the installer layer, which handles legacy installs.
+	return []string{installer.ScopeGlobal}, nil
+}
 
-	return []string{scope}, nil
+// checkExplicitProjectScope validates that the project scope has an installation.
+// Returns a helpful error with CWD guidance and cross-scope hints.
+// The verb parameter (e.g. "update", "uninstall") is used in cross-scope hint messages.
+func checkExplicitProjectScope(verb, projectDir string, hasGlobal, hasProject bool) ([]string, error) {
+	if !hasProject {
+		return nil, scopeNotInstalledError(installer.ScopeProject, verb, projectDir, hasGlobal, hasProject)
+	}
+	return []string{installer.ScopeProject}, nil
 }
 
 // scopeNotInstalledError builds a detailed error for when the requested scope has no installation.

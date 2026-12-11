@@ -23,3 +23,42 @@ Coding agents: read the skills for this command group before you use it.
 
 Coding agents: read the skills for this command group before you use it.
   databricks skills read demo-skill
+
+>>> CLAUDECODE=1 [CLI] fs --help
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill
+
+>>> CLAUDECODE=1 [CLI] --help
+
+Coding agents: run `databricks skills list` to find skills for the commands you use.
+
+>>> [CLI] fs --help
+
+>>> CLAUDECODE=1 [CLI] auth --help
+
+Coding agents: run `databricks skills list` to find skills for this command.
+
+>>> CLAUDECODE=1 [CLI] auth --help
+
+Coding agents: run `databricks skills list` to find skills for this command.
+
+Coding agents: run `databricks skills list` to find skills for this command.
+
+>>> [CLI] auth --help
+
+>>> CLAUDECODE=1 [CLI] skills --help
+
+>>> CLAUDECODE=1 [CLI] skills list --help
+
+>>> CLAUDECODE=1 [CLI] version --help
+
+>>> CLAUDECODE=1 closed_stdout.py [CLI] fs ls --help
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill
+
+>>> CLAUDECODE=1 closed_stdout.py [CLI] air --help
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill

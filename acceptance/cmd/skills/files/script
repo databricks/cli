@@ -16,7 +16,7 @@ trace $CLI skills read-file demo-skill assets/logo.png --output json
 
 title "paths outside the skill, and files the manifest does not list, are refused"
 musterr trace $CLI skills read-file demo-skill ../manifest.json
-musterr trace $CLI skills read-file demo-skill ../../demo-skill/SKILL.md
+musterr trace $CLI skills read-file demo-skill ../../manifest.json
 musterr trace $CLI skills read-file demo-skill private.md
 
 title "an unknown skill is named"

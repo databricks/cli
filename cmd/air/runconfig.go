@@ -712,6 +712,7 @@ func schemaHelp(schema func() configField, commandPath string, agentSkill bool, 
 		if computeOptions != nil {
 			options = computeOptions(c, args, field)
 		}
+		root.WriteSkillsHintToStderr(c)
 		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
 		root.WriteSkillsHint(c)
 	}

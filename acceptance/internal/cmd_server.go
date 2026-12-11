@@ -1,12 +1,13 @@
 package internal
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/internal/testcli"
+	"github.com/databricks/cli/cmd"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
 )
@@ -26,9 +27,11 @@ func StartCmdServer(t *testing.T) *testserver.Server {
 		// Change current working directory to match the callsite.
 		defer chdir(t, q.Get("cwd"))()
 
-		c := testcli.NewRunner(t, t.Context(), args...)
-		c.Verbose = false
-		stdout, stderr, err := c.Run()
+		var stdout, stderr bytes.Buffer
+		cli := cmd.New(t.Context())
+		cli.SetOut(&stdout)
+		cli.SetErr(&stderr)
+		err := cli.Execute(t.Context(), args)
 		result := map[string]any{
 			"stdout": stdout.String(),
 			"stderr": stderr.String(),
