@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
@@ -68,11 +69,22 @@ func writeSkillsHintTo(ctx context.Context, c *cobra.Command, w io.Writer) {
 		return
 	}
 	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
-	if isCodingAgent() {
+	if isCodingAgent() && !isSkillsGroup(group) {
 		skills.WriteAgentHelpHint(ctx, w, group)
 		return
 	}
 	skills.WriteGroupHint(ctx, w, group)
+}
+
+// skillsGroupPath is the `databricks skills` command group. Its help already
+// names the skills, so the agent fallback, which points at `skills list`, skips
+// it.
+const skillsGroupPath = "skills"
+
+// isSkillsGroup reports whether group is the skills group or one of its
+// subcommands.
+func isSkillsGroup(group string) bool {
+	return group == skillsGroupPath || strings.HasPrefix(group, skillsGroupPath+" ")
 }
 
 // skillsHintOnStderr reports whether the help of c writes its skill hint to
