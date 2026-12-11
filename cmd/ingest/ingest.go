@@ -50,6 +50,9 @@ const GroupID = "ingestion"
 // ingestUnary is a variable so tests can replace the write to Zerobus.
 var ingestUnary = zb.IngestUnary
 
+// resolveEndpoint is a variable so tests can replace the endpoint lookups.
+var resolveEndpoint = zb.ResolveEndpoint
+
 // Spec declares the ingest command.
 var Spec = root.CommandSpec{
 	Use:     "ingest TABLE",
@@ -217,7 +220,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		if region != "" && !zb.ValidRegion(region) {
 			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s", region, regionSource, zb.FlagEndpoint))
 		}
-		built, err = zb.ResolveEndpoint(ctx, w, hc, region, regionSource)
+		built, err = resolveEndpoint(ctx, w, hc, region, regionSource)
 		if err != nil {
 			return err
 		}
