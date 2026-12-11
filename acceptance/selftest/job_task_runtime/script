@@ -1,3 +1,8 @@
+if ! command -v bwrap > /dev/null; then
+  echo "SKIP_TEST bwrap (bubblewrap) not installed"
+  exit 0
+fi
+
 cli_wheel.py dist host "$CLI"
 trace $CLI bundle deploy
 replace_ids.py
