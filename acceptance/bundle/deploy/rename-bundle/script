@@ -1,0 +1,76 @@
+# Reproduces https://github.com/databricks/cli/issues/4582: renaming a bundle while keeping its uuid.
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Projects each create and update to its name and metadata path, which keeps the golden short and
+# leaves out the job ID that the schema comment carries.
+requests() {
+    print_requests.py //jobs //unity-catalog | jq -c '{method, path, name: (.body.name // .body.new_settings.name), metadata_file_path: (.body.deployment // .body.new_settings.deployment).metadata_file_path}'
+}
+
+job_count() {
+    $CLI jobs list -o json | jq --arg name "rename-bundle-job-$UNIQUE_NAME" '[.[] | select(.settings.name == $name)] | length'
+}
+
+# The bundle name prefix databricks.yml has now: a, b or c.
+current=a
+rename_to() {
+    trace update_file.py databricks.yml "rename-$current-" "rename-$1-"
+    current=$1
+}
+
+# Resource IDs in the remote state under the first name and in the renamed deployment's state.
+state_ids() {
+    echo "first name: $(MSYS_NO_PATHCONV=1 $CLI workspace export "$first_state_path/resources.json" | jq -c '.state | map_values(.__id__)')"
+    echo "renamed:    $(jq -c '.state | map_values(.__id__)' .databricks/bundle/default/resources.json)"
+}
+
+# Destroys the deployment at one bundle name from its remote state; best effort, so a failed step
+# earlier in the script still cleans up the other names.
+destroy_at() {
+    [ "$current" = "$1" ] || update_file.py databricks.yml "rename-$current-" "rename-$1-"
+    current=$1
+    rm -rf .databricks
+    trace $CLI bundle destroy --auto-approve || true
+}
+
+cleanup() {
+    title "Cleanup: destroy each deployment from its own remote state"
+    destroy_at c
+    destroy_at b
+    # The deployment at the first name shares its resource IDs with the second one, which was
+    # destroyed above; only its files and state are left.
+    destroy_at a
+    print_requests.py //jobs //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy under the first name"
+trace $CLI bundle deploy
+first_state_path=$($CLI bundle validate -o json | jq -r .workspace.state_path)
+replace_ids.py
+rm "$OUT_REQUESTS"
+
+title "Rename the bundle, keeping the uuid and the local .databricks cache"
+rename_to b
+# The local state is used and pushed to the new root path, so the renamed deployment updates the
+# same job and schema instead of creating new ones.
+trace $CLI bundle deploy
+trace requests
+trace job_count
+# Undefined: the remote state under the first name is left in place and holds the same job and
+# schema IDs, so a destroy from a checkout that still has the first name would delete the
+# resources the renamed bundle now deploys. Whether deploy should remove, mark or warn about the
+# old state is not decided.
+trace state_ids
+
+title "Rename again, without the local cache (a CI runner that does not keep .databricks)"
+rename_to c
+trace rm -rf .databricks
+# Intended (maintainer reply on the issue above): bundle.uuid is for telemetry only, and a new
+# bundle.name means a new root path with no state, so deploy starts a fresh deployment.
+# The job is created a second time and the schema create fails with "already exists".
+# Undefined: whether deploy should warn that the deployment's root path has no state while its
+# resources already exist, or name the earlier root path; today it says neither.
+trace musterr $CLI bundle deploy
+trace requests
+trace job_count
