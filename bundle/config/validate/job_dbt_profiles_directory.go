@@ -49,7 +49,7 @@ func (v *jobDbtProfilesDirectory) Apply(_ context.Context, b *bundle.Bundle) dia
 }
 
 func checkDbtProfilesDirectory(b *bundle.Bundle, task *jobs.DbtTask, taskPath *structpath.PathNode) diag.Diagnostics {
-	if task == nil || !strings.HasPrefix(task.ProfilesDirectory, "/") {
+	if task == nil || !path.IsAbs(task.ProfilesDirectory) {
 		return nil
 	}
 
