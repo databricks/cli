@@ -18,7 +18,9 @@ tag is initial
 create jobs.new_job
 
 update jobs.reader
-  ~ description: "tag is initial" → "tag is ${resources.experiments.e.tags[0].value}"
+  ~ description:
+      - "tag is initial"
+      + "tag is ${resources.experiments.e.tags[0].value}"
 
 Plan: 1 to add, 1 to change, 0 to delete, 1 unchanged
 

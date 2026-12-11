@@ -33,7 +33,8 @@ false
 
 >>> [CLI] bundle plan
 update apps.mykey
-  - thumbnail: "sha256:[HASH]"
+  - thumbnail:
+      - "sha256:[HASH]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
