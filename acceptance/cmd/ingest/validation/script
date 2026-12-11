@@ -22,8 +22,40 @@ title "a service principal profile without a host is refused"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile NO_HOST --endpoint "$ENDPOINT"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
+title "a missing endpoint is refused on a non-public host; DATABRICKS_ZEROBUS_ENDPOINT is not read"
 DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the endpoint can't be built for a host outside the public clouds"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --region us-west-2
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--region beats the profile key zerobus_endpoint"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --region us-west-2
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a malformed region from the profile"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_REGION
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a malformed region from the flag"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --region "US West 2"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--endpoint and --region together"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" --region us-west-2
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the profile keys zerobus_endpoint and zerobus_region: the endpoint wins"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_BOTH
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--endpoint beats the profile key zerobus_region"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_REGION --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the credentials are checked before the endpoint and region"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile U2M --endpoint "$ENDPOINT" --region us-west-2
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "the profile endpoint is used"

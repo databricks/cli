@@ -26,6 +26,19 @@ client_id        = client_id
 client_secret    = service-principal-secret
 zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
 
+[SERVICE_PRINCIPAL_WITH_REGION]
+host           = $DATABRICKS_HOST
+client_id      = client_id
+client_secret  = service-principal-secret
+zerobus_region = US West 2
+
+[SERVICE_PRINCIPAL_WITH_BOTH]
+host             = $DATABRICKS_HOST
+client_id        = client_id
+client_secret    = service-principal-secret
+zerobus_endpoint = https://900800700600.zerobus.us-west-2.cloud.databricks.test
+zerobus_region   = us-west-2
+
 [CLIENT_ID_ONLY]
 host      = $DATABRICKS_HOST
 client_id = client_id

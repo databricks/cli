@@ -1,0 +1,1 @@
+* `databricks ingest` can build the Zerobus endpoint from the workspace: pass the region with `--region` or the profile key `zerobus_region`, or leave the endpoint out entirely to look it up in the workspace's metastore.
