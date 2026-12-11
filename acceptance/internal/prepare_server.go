@@ -592,9 +592,9 @@ func (r *requestRecorder) notePoll(path string, succeeded, done bool) {
 
 // removeLast returns entries without the last occurrence of entry.
 func removeLast(entries []string, entry string) []string {
-	for i := len(entries) - 1; i >= 0; i-- {
-		if entries[i] == entry {
-			return append(entries[:i:i], entries[i+1:]...)
+	for i, e := range slices.Backward(entries) {
+		if e == entry {
+			return slices.Delete(entries, i, i+1)
 		}
 	}
 	return entries
