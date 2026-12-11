@@ -410,7 +410,11 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	// Unlike a first session, a failed connect cancels nothing: the run was started for the user
 	// and stays up until its time limit, so it can be reconnected to.
 	err = tunnel.Connect(ctx, w, server)
-	reportRunStillUp(ctx, w, runID)
+	// The hints are for a run a session reached; a reconnect that never connected (no key on this
+	// machine, a refused check) ends with its error alone.
+	if err == nil || !tunnel.NotConnected(err) {
+		reportRunStillUp(ctx, w, runID)
+	}
 	return err
 }
 

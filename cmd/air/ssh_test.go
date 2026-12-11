@@ -772,6 +772,47 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.Empty(t, canceled)
 }
 
+func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-1"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	tunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return errors.New("no SSH key") },
+		NotConnected: func(error) bool { return true },
+	}
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", ""))
+
+	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
+
+	assert.EqualError(t, err, "no SSH key")
+	assert.NotContains(t, out.String(), "keeps its compute")
+	assert.NotContains(t, out.String(), "To reconnect")
+	assert.Empty(t, canceled)
+}
+
+func TestReconnectRunHintsAfterASession(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-1"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	tunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		NotConnected: func(error) bool { return false },
+	}
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", ""))
+
+	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{}))
+
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+}
+
 func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	var calls sessionCalls
 	w, tunnel := sessionFixture(t, &calls, nil, false)
