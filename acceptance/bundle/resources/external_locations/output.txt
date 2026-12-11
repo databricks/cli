@@ -72,7 +72,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update external_locations.test_location
-  ~ comment: "Test external location from DABs" → "Updated external location from DABs"
+  ~ comment:
+      - "Test external location from DABs"
+      + "Updated external location from DABs"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
@@ -96,7 +98,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
 update catalogs.test_catalog
-  ~ comment: "Test catalog for external locations" → "Updated catalog for external locations"
+  ~ comment:
+      - "Test catalog for external locations"
+      + "Updated catalog for external locations"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 

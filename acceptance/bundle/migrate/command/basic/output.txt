@@ -68,7 +68,9 @@ update jobs.test_job
 update pipelines.test_pipeline
   ~ name: "Test Migration Pipeline" → "Test Migrated Pipeline"
   ~ tags['myjob_name']: "Test Migration Job" → "Test Migrated Job"
-  ~ tags['myjob_timeout']: "0" → "${resources.jobs.test_job.timeout_seconds}"
+  ~ tags['myjob_timeout']:
+      - "0"
+      + "${resources.jobs.test_job.timeout_seconds}"
 
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 

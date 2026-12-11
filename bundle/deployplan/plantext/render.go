@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	// DefaultWidth is the width above which the old and the new value of a field
-	// go on lines of their own, when the output is not a terminal: it is fixed
-	// so that a pipe and a CI log get the same output everywhere.
-	DefaultWidth = 100
-
-	// MinWidth is the narrowest width a terminal is laid out for.
-	MinWidth = 60
+	// A field is shown on one line, "name: old → new", only when each of its
+	// values is at most maxInlineValue columns wide and the line at most
+	// maxLineWidth. Longer values are easier to compare one below the other.
+	// The limits do not depend on the terminal, so that a terminal, a pipe and
+	// a CI log show the same plan.
+	maxInlineValue = 30
+	maxLineWidth   = 100
 
 	// maxValueWidth limits a value that is shown whole, and maxChangedPart one
 	// differing part of a value. They keep a large value (a dashboard, a query)
@@ -79,9 +79,6 @@ func (l line) width() int {
 // Options say how Render lays out the plan.
 type Options struct {
 	Detail Detail
-	// Width is the width of the output: the terminal's, or DefaultWidth when
-	// zero.
-	Width int
 }
 
 // Detail is how much of each changing resource Render shows.
@@ -100,11 +97,7 @@ const (
 // Render writes the resources of the plan that change to w, with their changed
 // fields when opts.Detail is Fields. It reports whether it wrote anything.
 func Render(ctx context.Context, w io.Writer, plan *deployplan.Plan, opts Options) (bool, error) {
-	width := DefaultWidth
-	if opts.Width > 0 {
-		width = max(opts.Width, MinWidth)
-	}
-	lines, err := planLines(plan, opts.Detail, width)
+	lines, err := planLines(plan, opts.Detail)
 	if err != nil {
 		return false, err
 	}
@@ -152,7 +145,7 @@ func paint(ctx context.Context, s span) string {
 	}
 }
 
-func planLines(plan *deployplan.Plan, detail Detail, width int) ([]line, error) {
+func planLines(plan *deployplan.Plan, detail Detail) ([]line, error) {
 	var lines []line
 	previousHadFields := false
 	for _, action := range plan.GetActions() {
@@ -163,7 +156,7 @@ func planLines(plan *deployplan.Plan, detail Detail, width int) ([]line, error) 
 		var fields []line
 		if detail != Resources && (showsFields(entry.Action) || entry.Action == deployplan.Skip) {
 			var err error
-			fields, err = entryFieldLines(entry, width, detail == SkippedFields)
+			fields, err = entryFieldLines(entry, detail == SkippedFields)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 			}
@@ -195,7 +188,7 @@ func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 
 // entryFieldLines renders the changed fields of an entry, below its header.
 // verbose adds the skipped changes and the planner's reasons.
-func entryFieldLines(entry *deployplan.PlanEntry, width int, verbose bool) ([]line, error) {
+func entryFieldLines(entry *deployplan.PlanEntry, verbose bool) ([]line, error) {
 	tree, err := buildTree(entry.Changes, verbose)
 	if err != nil {
 		return nil, err
@@ -206,12 +199,12 @@ func entryFieldLines(entry *deployplan.PlanEntry, width int, verbose bool) ([]li
 	}
 	var lines []line
 	if tree.change != nil {
-		lines, err = fieldLines("  ", "", tree.change, fieldOptions{ref: refs[tree.path], hasFieldsBelow: len(tree.children) > 0, width: width, verbose: verbose})
+		lines, err = fieldLines("  ", "", tree.change, fieldOptions{ref: refs[tree.path], hasFieldsBelow: len(tree.children) > 0, verbose: verbose})
 		if err != nil {
 			return nil, err
 		}
 	}
-	below, err := nodeLines(tree, 1, refs, width, verbose)
+	below, err := nodeLines(tree, 1, refs, verbose)
 	if err != nil {
 		return nil, err
 	}
@@ -261,20 +254,20 @@ func verbStyle(action deployplan.ActionType) style {
 
 // nodeLines renders the nodes below n. refs holds, by change path, the
 // references in the new value that are resolved only during deploy.
-func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bool) ([]line, error) {
+func nodeLines(n *node, depth int, refs map[string]string, verbose bool) ([]line, error) {
 	var lines []line
 	indent := strings.Repeat("  ", depth)
 	for _, c := range n.children {
 		if c.change == nil {
 			lines = append(lines, append(signSpans(indent, groupSign(c), false), span{c.label + ":", styleFaint}))
 		} else {
-			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0, width: width, verbose: verbose})
+			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0, verbose: verbose})
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.label, err)
 			}
 			lines = append(lines, field...)
 		}
-		below, err := nodeLines(c, depth+1, refs, width, verbose)
+		below, err := nodeLines(c, depth+1, refs, verbose)
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +432,8 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
 	// An unchanged config value goes on a line of its own, above the remote
 	// value, so that it is clear that only the workspace changed it.
-	separate := (unchanged && showRemote && !hidden) || single.width() > opts.width
+	wide := oldSpans.width() > maxInlineValue || newSpans.width() > maxInlineValue || remote.width() > maxInlineValue
+	separate := (unchanged && showRemote && !hidden) || wide || single.width() > maxLineWidth
 	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}
@@ -553,8 +547,6 @@ type fieldOptions struct {
 	// the config does not. The block's own values are then left to those fields
 	// and only its notes are shown.
 	hasFieldsBelow bool
-	// width is the width above which the values go on lines of their own.
-	width int
 	// verbose adds the planner's reason for the action of a change.
 	verbose bool
 }

@@ -108,7 +108,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "Nightly ETL for sales data",
 				New:    "Hourly ETL for sales and returns data",
 			},
-			want: "  <yellow>~</> <faint>f:</> \"<bold-red>Night</>ly ETL for sales data\"<faint> → </>\"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data\"\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> \"<bold-red>Night</>ly ETL for sales data\"\n      <green>+</> \"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data\"\n",
 		},
 		{
 			name: "unrelated strings are shown whole, not colored",
@@ -196,7 +196,7 @@ func TestFieldLines(t *testing.T) {
 				Action: deployplan.Update,
 				New:    map[string]any{"level": "CAN_VIEW", "group_name": "data-team"},
 			},
-			want: "  <green>+</> <faint>f:</> {group_name: \"data-team\", level: \"CAN_VIEW\"}\n",
+			want: "  <green>+</> <faint>f:</>\n      <green>+</> {group_name: \"data-team\", level: \"CAN_VIEW\"}\n",
 		},
 		{
 			name: "removed",
@@ -430,7 +430,7 @@ func TestFieldLines(t *testing.T) {
 				Remote: "main.fspec.myspec",
 			},
 			ref:  "${resources.feature_specs.my_feature_spec.id}",
-			want: "  <yellow>~</> <faint>f:</> \"main.fspec.myspec\"<faint> → </>\"${resources.feature_specs.my_feature_spec.id}\" <gray>(changes ID)</>\n",
+			want: "  <yellow>~</> <faint>f:</> <gray>(changes ID)</>\n      <red>-</> \"main.fspec.myspec\"\n      <green>+</> \"${resources.feature_specs.my_feature_spec.id}\"\n",
 		},
 		{
 			name: "a reference inside a string",
@@ -440,7 +440,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "refers to ${resources.schemas.referent.id}",
 			},
 			ref:  "refers to ${resources.schemas.referent.id}",
-			want: "  <yellow>~</> <faint>f:</> \"refers to main.referent\"<faint> → </>\"refers to ${resources.schemas.referent.id}\"\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> \"refers to main.referent\"\n      <green>+</> \"refers to ${resources.schemas.referent.id}\"\n",
 		},
 		{
 			name: "a remote digest of the content is not a remote change",
@@ -450,7 +450,7 @@ func TestFieldLines(t *testing.T) {
 				New:    `{"pages":[{"displayName":"Page One"}]}`,
 				Remote: "sha256:" + strings.Repeat("0123456789abcdef", 4),
 			},
-			want: "  <yellow>~</> <faint>f:</> \"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-red>1</>\\\"}]}\"<faint> → </>\"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-green>One</>\\\"}]}\"\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> \"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-red>1</>\\\"}]}\"\n      <green>+</> \"{\\\"pages\\\":[{\\\"displayName\\\":\\\"Page <bold-green>One</>\\\"}]}\"\n",
 		},
 		{
 			name: "a value that only looks like a digest is still a remote change",
@@ -543,7 +543,7 @@ func TestFieldLines(t *testing.T) {
 			case "-":
 				name = ""
 			}
-			lines, err := fieldLines("  ", name, &c.change, fieldOptions{ref: c.ref, hasFieldsBelow: c.hasFieldsBelow, width: DefaultWidth})
+			lines, err := fieldLines("  ", name, &c.change, fieldOptions{ref: c.ref, hasFieldsBelow: c.hasFieldsBelow})
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -551,22 +551,36 @@ func TestFieldLines(t *testing.T) {
 }
 
 func TestFieldLinesWidth(t *testing.T) {
-	change := &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 2}
-	// "~ name: 1 → 2" is the name and 9 more characters.
-	fits := strings.Repeat("n", DefaultWidth-9)
-
-	lines, err := fieldLines("", fits, change, fieldOptions{width: DefaultWidth})
-	require.NoError(t, err)
-	require.Len(t, lines, 1)
-	assert.Equal(t, DefaultWidth, lines[0].width())
-
-	lines, err = fieldLines("", fits+"n", change, fieldOptions{width: DefaultWidth})
-	require.NoError(t, err)
-	assert.Len(t, lines, 3)
+	values := func(n int) *deployplan.ChangeDesc {
+		// A string of n columns, quotes included.
+		return &deployplan.ChangeDesc{Action: deployplan.Update, Old: strings.Repeat("a", n-2), New: strings.Repeat("b", n-2)}
+	}
+	cases := []struct {
+		name   string
+		field  string
+		change *deployplan.ChangeDesc
+		lines  int
+	}{
+		{name: "values of maxInlineValue columns stay on one line", field: "f", change: values(maxInlineValue), lines: 1},
+		{name: "a value one column wider goes below the name", field: "f", change: values(maxInlineValue + 1), lines: 3},
+		// "~ name: 1 → 2" is the name and 9 more columns.
+		{name: "a line of maxLineWidth columns stays one line", field: strings.Repeat("n", maxLineWidth-9), change: &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 2}, lines: 1},
+		{name: "a longer name puts the values below it", field: strings.Repeat("n", maxLineWidth-8), change: &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 2}, lines: 3},
+		// A wide character takes two columns: 14 of them and the quotes are 30.
+		{name: "wide characters count two columns", field: "f", change: &deployplan.ChangeDesc{Action: deployplan.Update, Old: strings.Repeat("日", 14), New: strings.Repeat("月", 14)}, lines: 1},
+		{name: "wide characters over the limit", field: "f", change: &deployplan.ChangeDesc{Action: deployplan.Update, Old: strings.Repeat("日", 15), New: strings.Repeat("月", 15)}, lines: 3},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines, err := fieldLines("", c.field, c.change, fieldOptions{})
+			require.NoError(t, err)
+			assert.Len(t, lines, c.lines)
+		})
+	}
 }
 
 func TestFieldLinesError(t *testing.T) {
-	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, fieldOptions{width: DefaultWidth})
+	_, err := fieldLines("", "f", &deployplan.ChangeDesc{Action: deployplan.Update, New: make(chan int)}, fieldOptions{})
 	assert.Error(t, err)
 }
 
@@ -795,7 +809,8 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<bold>update</> <bold>jobs.etl.permissions</>
-  <green>+</> <faint>[group_name='data-team']:</> {group_name: "data-team", level: "CAN_VIEW"}
+  <green>+</> <faint>[group_name='data-team']:</>
+      <green>+</> {group_name: "data-team", level: "CAN_VIEW"}
   <yellow>~</> <faint>[user_name='a@example.test'].level:</> "CAN_<bold-red>VIEW</>"<faint> → </>"CAN_<bold-green>MANAGE</>"
 `,
 		},
@@ -842,7 +857,9 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<bold>update</> <bold>feature_specs.f.grants</>
-  <yellow>~</> <faint>full_name:</> "main.s.f"<faint> → </>"${resources.feature_specs.f.id}" <gray>(changes ID)</>
+  <yellow>~</> <faint>full_name:</> <gray>(changes ID)</>
+      <red>-</> "main.s.f"
+      <green>+</> "${resources.feature_specs.f.id}"
 `,
 		},
 		{
@@ -868,7 +885,7 @@ func TestPlanLines(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			lines, err := planLines(&deployplan.Plan{Plan: c.plan}, Fields, DefaultWidth)
+			lines, err := planLines(&deployplan.Plan{Plan: c.plan}, Fields)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})
@@ -883,7 +900,7 @@ func TestPlanLinesError(t *testing.T) {
 		},
 	}}
 
-	_, err := planLines(plan, Fields, DefaultWidth)
+	_, err := planLines(plan, Fields)
 
 	assert.ErrorContains(t, err, "resources.jobs.a: tasks[task_key='t'].x: ")
 }
@@ -967,7 +984,7 @@ func ansiToTags(t *testing.T, output string) string {
 func TestRenderWithColor(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	require.NotEqual(t, "x", cmdio.Red(ctx, "x"))
-	lines, err := planLines(examplePlan(), Fields, DefaultWidth)
+	lines, err := planLines(examplePlan(), Fields)
 	require.NoError(t, err)
 	var out bytes.Buffer
 
@@ -1033,94 +1050,6 @@ update volumes.landing
 `, out.String())
 }
 
-// On a terminal, the plan is laid out for its width.
-func TestRenderWidth(t *testing.T) {
-	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
-	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.a": {
-			Action: deployplan.Update,
-			Changes: deployplan.Changes{
-				"description": {Action: deployplan.Update, Old: strings.Repeat("a", 40), New: strings.Repeat("b", 40)},
-			},
-		},
-	}}
-	one := "update jobs.a\n  ~ description: \"" + strings.Repeat("a", 40) + "\" → \"" + strings.Repeat("b", 40) + "\"\n"
-	stacked := "update jobs.a\n  ~ description:\n      - \"" + strings.Repeat("a", 40) + "\"\n      + \"" + strings.Repeat("b", 40) + "\"\n"
-
-	cases := []struct {
-		width int
-		want  string
-	}{
-		// The line is 104 characters wide.
-		{width: 0, want: stacked},
-		{width: 120, want: one},
-		{width: 104, want: one},
-		{width: 103, want: stacked},
-	}
-	for _, c := range cases {
-		var out bytes.Buffer
-		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: c.width})
-		require.NoError(t, err)
-		assert.Equal(t, c.want, out.String(), "width %d", c.width)
-	}
-}
-
-// Wide characters take two terminal cells, so a line of CJK text is laid out
-// by its cells, not its characters.
-func TestRenderWidthWideCharacters(t *testing.T) {
-	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
-	was, now := strings.Repeat("日", 20), strings.Repeat("月", 20)
-	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.a": {
-			Action: deployplan.Update,
-			Changes: deployplan.Changes{
-				"description": {Action: deployplan.Update, Old: was, New: now},
-			},
-		},
-	}}
-	one := "update jobs.a\n  ~ description: \"" + was + "\" → \"" + now + "\"\n"
-	stacked := "update jobs.a\n  ~ description:\n      - \"" + was + "\"\n      + \"" + now + "\"\n"
-
-	cases := []struct {
-		width int
-		want  string
-	}{
-		// The line has 64 characters and takes 104 cells.
-		{width: 80, want: stacked},
-		{width: 103, want: stacked},
-		{width: 104, want: one},
-	}
-	for _, c := range cases {
-		var out bytes.Buffer
-		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: c.width})
-		require.NoError(t, err)
-		assert.Equal(t, c.want, out.String(), "width %d", c.width)
-	}
-}
-
-// A terminal narrower than MinWidth is laid out as one of MinWidth: a field
-// that fits in MinWidth columns stays on one line, however narrow the terminal.
-func TestRenderMinWidth(t *testing.T) {
-	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
-	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.a": {
-			Action: deployplan.Update,
-			Changes: deployplan.Changes{
-				"description": {Action: deployplan.Update, Old: strings.Repeat("a", 18), New: strings.Repeat("b", 18)},
-			},
-		},
-	}}
-	one := "update jobs.a\n  ~ description: \"" + strings.Repeat("a", 18) + "\" → \"" + strings.Repeat("b", 18) + "\"\n"
-	require.Len(t, []rune(strings.Split(one, "\n")[1]), MinWidth)
-
-	for _, width := range []int{1, 10, 57, MinWidth} {
-		var out bytes.Buffer
-		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: width})
-		require.NoError(t, err)
-		assert.Equal(t, one, out.String(), "width %d", width)
-	}
-}
-
 // With -v, the plan also shows the changes it skips and the reason for each
 // action, including resources that do not change.
 func TestPlanLinesSkippedFields(t *testing.T) {
@@ -1164,7 +1093,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 		},
 	}}
 
-	lines, err := planLines(plan, SkippedFields, DefaultWidth)
+	lines, err := planLines(plan, SkippedFields)
 
 	require.NoError(t, err)
 	assert.Equal(t, `<bold>update</> <bold>jobs.etl</>
@@ -1187,7 +1116,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 `, markup(lines))
 
 	// Without -v, none of it is shown.
-	lines, err = planLines(plan, Fields, DefaultWidth)
+	lines, err = planLines(plan, Fields)
 	require.NoError(t, err)
 	assert.NotContains(t, markup(lines), "skip")
 	assert.NotContains(t, markup(lines), "reason")
@@ -1223,7 +1152,10 @@ func TestFieldLinesConfigAndRemoteChanged(t *testing.T) {
 			old:    base,
 			new:    hourly,
 			remote: strings.Replace(base, "every night at 02:00 UTC", "every day", 1),
-			want: `  <yellow>~</> <faint>f:</> "<gray>…</> table every <bold-red>night at 02:00 UTC</>."<faint> → </>"<gray>…</> table every <bold-green>hour</>." <gray>(remote: </>"<gray>…</> table every <bold-red>day</>."<gray>)</>
+			want: `  <yellow>~</> <faint>f:</>
+      <red>-</> "<gray>…</> table every <bold-red>night at 02:00 UTC</>."
+      <green>+</> "<gray>…</> table every <bold-green>hour</>."
+      <gray>@</> "<gray>…</> table every <bold-red>day</>."
 `,
 		},
 		{
@@ -1260,7 +1192,7 @@ func TestFieldLinesConfigAndRemoteChanged(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			change := &deployplan.ChangeDesc{Action: deployplan.Update, Old: c.old, New: c.new, Remote: c.remote}
-			lines, err := fieldLines("  ", "f", change, fieldOptions{width: DefaultWidth})
+			lines, err := fieldLines("  ", "f", change, fieldOptions{})
 			require.NoError(t, err)
 			assert.Equal(t, c.want, markup(lines))
 		})

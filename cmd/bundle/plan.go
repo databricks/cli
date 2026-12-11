@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
@@ -13,11 +11,9 @@ import (
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 func newPlanCommand() *cobra.Command {
@@ -93,7 +89,7 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 			// Each -q drops one more part: the fields (-q), the resource lines
 			// (-qq), then the summary line (-qqq).
 			if quiet < 2 {
-				opts := plantext.Options{Detail: plantext.Fields, Width: terminalWidth(out)}
+				opts := plantext.Options{Detail: plantext.Fields}
 				switch {
 				case quiet == 1:
 					opts.Detail = plantext.Resources
@@ -137,20 +133,4 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 	}
 
 	return cmd
-}
-
-// terminalWidth returns the width of the terminal out writes to, or
-// plantext.DefaultWidth when out is not a terminal, so that piped output and
-// CI logs do not depend on the machine. It follows detectWidth in
-// cmd/pipelines/show_render.go.
-func terminalWidth(out io.Writer) int {
-	f, ok := out.(*os.File)
-	if !ok || !cmdio.IsOutputTTY(f) {
-		return plantext.DefaultWidth
-	}
-	width, _, err := term.GetSize(int(f.Fd()))
-	if err != nil || width <= 0 {
-		return plantext.DefaultWidth
-	}
-	return width
 }
