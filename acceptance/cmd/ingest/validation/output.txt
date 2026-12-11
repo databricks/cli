@@ -50,8 +50,9 @@ Exit codes:
       --endpoint and --region are both set; the region is invalid; the
       workspace host is not in a public Databricks cloud; the profile is an
       account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile
-      can't be loaded
+      command runs in a bundle directory without --profile; the profile
+      can't be loaded; DATABRICKS_AUTH_STORAGE is invalid; or the CLI token
+      cache file can't be read
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
