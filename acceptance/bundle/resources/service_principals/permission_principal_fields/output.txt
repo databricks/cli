@@ -1,0 +1,47 @@
+
+>>> musterr [CLI] bundle validate
+Error: user_name cannot reference a service principal defined in this bundle
+  at permissions[1]
+  in databricks.yml:7:5
+
+Use service_principal_name to reference a service principal defined in this bundle.
+
+Error: user_name cannot reference a service principal defined in this bundle
+  at resources.jobs.job1.permissions[0]
+  in databricks.yml:21:11
+
+Use service_principal_name to reference a service principal defined in this bundle.
+
+Error: group_name cannot reference a service principal defined in this bundle
+  at resources.service_principals.sp1.permissions[0]
+  in databricks.yml:15:11
+
+Use service_principal_name to reference a service principal defined in this bundle.
+
+Name: test-principal-permission-fields
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-principal-permission-fields/default
+
+Found 3 errors
+
+>>> musterr [CLI] bundle deploy
+Error: user_name cannot reference a service principal defined in this bundle
+  at permissions[1]
+  in databricks.yml:7:5
+
+Use service_principal_name to reference a service principal defined in this bundle.
+
+Error: user_name cannot reference a service principal defined in this bundle
+  at resources.jobs.job1.permissions[0]
+  in databricks.yml:21:11
+
+Use service_principal_name to reference a service principal defined in this bundle.
+
+Error: group_name cannot reference a service principal defined in this bundle
+  at resources.service_principals.sp1.permissions[0]
+  in databricks.yml:15:11
+
+Use service_principal_name to reference a service principal defined in this bundle.
+

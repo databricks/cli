@@ -1,6 +1,7 @@
 package permissions_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -270,4 +271,72 @@ func TestImmutablePrincipalPermissionError(t *testing.T) {
 	require.Equal(t, "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled", diags[0].Summary)
 	require.Equal(t, "Use an existing service principal's application ID, or grant folder access outside the bundle.", diags[0].Detail)
 	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+}
+
+func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		field   string
+		value   string
+		wantErr bool
+	}{
+		{
+			name:    "user reference",
+			field:   "user_name",
+			value:   "${resources.service_principals.sp1.application_id}",
+			wantErr: true,
+		},
+		{
+			name:    "group reference",
+			field:   "group_name",
+			value:   "${resources.service_principals.sp1.application_id}",
+			wantErr: true,
+		},
+		{
+			name:  "service principal reference",
+			field: "service_principal_name",
+			value: "${resources.service_principals.sp1.application_id}",
+		},
+		{
+			name:  "literal user",
+			field: "user_name",
+			value: "user@example.test",
+		},
+		{
+			name:  "interpolated user",
+			field: "user_name",
+			value: "prefix-${resources.service_principals.sp1.application_id}",
+		},
+		{
+			name:  "other resource reference",
+			field: "user_name",
+			value: "${resources.jobs.job1.name}",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, err := yamlloader.LoadYAML("bundle.yml", strings.NewReader(fmt.Sprintf(`permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+  - %s: %s
+    level: CAN_VIEW
+`, tc.field, tc.value)))
+			require.NoError(t, err)
+			entries, err := dyn.Get(parsed, "permissions")
+			require.NoError(t, err)
+			deployment := mockBundle(nil)
+			require.NoError(t, deployment.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
+				return dyn.Set(root, "permissions", entries)
+			}))
+			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+			if tc.wantErr {
+				require.Len(t, diags, 1)
+				require.Equal(t, diag.Error, diags[0].Severity)
+				require.Contains(t, diags[0].Summary, tc.field)
+				require.Contains(t, diags[0].Detail, "Use service_principal_name")
+				require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+			} else {
+				require.Empty(t, diags)
+			}
+		})
+	}
 }
