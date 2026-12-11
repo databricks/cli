@@ -1,0 +1,77 @@
+name: Report main failure
+
+# Reconcile current main health instead of reporting individual attempts.
+# The merge queue runs most of the same checks before a commit lands, but not
+# all of them: the Windows and macOS test cells skip the merge queue, and the
+# changelog preview is not a merge-queue check. Integration tests run in
+# another repository and are not expected to be green at all times, so they
+# are not covered.
+on:
+  workflow_run:
+    workflows:
+      - build
+      - check
+      - python build
+      - Changelog Preview
+      - conftest
+      - release-build
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Read current health without changing the tracking issue
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  report:
+    # The "branches" filter matches the head branch of the triggering run, so
+    # it also admits a pull request from a fork's main branch; the event check
+    # narrows this to runs of main itself (push and the nightly schedule).
+    if: >-
+      github.repository == 'databricks/cli' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')))
+    # Skipped events must not replace pending reconciliations. GitHub replaces
+    # pending jobs in a concurrency group, so every admitted job reads all
+    # workflows and the schedule repairs missed callbacks or failed writes.
+    # https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency
+    concurrency:
+      group: report-main-failure-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry-run' || 'apply' }}
+      cancel-in-progress: false
+
+    # This group is allowed to call the organization's GitHub API.
+    runs-on:
+      group: databricks-deco-testing-runner-group
+      labels: ubuntu-latest-deco
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Reconcile main health
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |-
+          if [[ "$DRY_RUN" == "true" ]]; then
+            python3 .github/scripts/report_main_failure.py
+          else
+            python3 .github/scripts/report_main_failure.py --apply
+          fi
