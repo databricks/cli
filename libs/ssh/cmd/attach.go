@@ -25,7 +25,7 @@ const scopeCleanupTimeout = 30 * time.Second
 
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
-	// Must be new: the first server found under the name is used.
+	// The first server found under the name is used, so a name is reused only to reconnect to its own session.
 	ConnectionName string
 	// Returns an error once the server can no longer come up, for example when its run ended.
 	Check func(ctx context.Context) error

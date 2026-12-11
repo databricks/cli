@@ -333,6 +333,11 @@ func TestRunStillUp(t *testing.T) {
 			name:  "ended",
 			state: jobs.RunLifeCycleStateTerminated,
 		},
+		// A terminating run is on its way out, so it is not up.
+		{
+			name:  "terminating",
+			state: jobs.RunLifeCycleStateTerminating,
+		},
 		// A failed read doesn't say the run is up, so no hint is printed.
 		{
 			name: "read fails",
@@ -722,6 +727,12 @@ func TestReconnectTarget(t *testing.T) {
 			wantErr: "run 42 is not an AI Runtime run",
 		},
 		{
+			name:    "terminating",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateTerminating),
+			staged:  stagedEnv(t, session...),
+			wantErr: "cannot reconnect: run 42 is terminating",
+		},
+		{
 			name:    "started by someone else",
 			run:     sshRunOf("other@example.com", jobs.RunLifeCycleStateRunning),
 			staged:  stagedEnv(t, session...),
@@ -820,6 +831,11 @@ func TestReconnectFlags(t *testing.T) {
 			name:    "zero run",
 			args:    []string{"--run", "0"},
 			wantErr: "--run must be a positive run ID, got 0",
+		},
+		{
+			name:    "zero startup timeout",
+			args:    []string{"--run", "42", "--startup-timeout", "0"},
+			wantErr: "--startup-timeout must be positive, got 0s",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -920,9 +936,13 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
 		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
 	), &canceled)
+	connected := false
 	tunnel := SSHTunnel{
-		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
-		Connect:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+			connected = true
+			return nil
+		},
 		NotConnected: func(error) bool { return false },
 	}
 	var out bytes.Buffer
@@ -930,6 +950,9 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 
 	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{}))
 
+	// The reconnect connected, and says how to stop the run and reconnect again.
+	assert.True(t, connected)
+	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 }
 

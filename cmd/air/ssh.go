@@ -224,7 +224,7 @@ The session ends at the time limit; cancel it sooner with:
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))
 		}
 		if cmd.Flags().Changed("run") {
-			if err := checkReconnectFlags(cmd, runID); err != nil {
+			if err := checkReconnectFlags(cmd, runID, startupTimeout); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 			}
 			// As for a first session: a Ctrl-C ends the attach, and the run is left up.
@@ -374,10 +374,13 @@ func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID 
 }
 
 // checkReconnectFlags rejects the flags that shape a new run, which --run starts none of, and an
-// ID that is no run.
-func checkReconnectFlags(cmd *cobra.Command, runID int64) error {
+// ID that is no run. The startup timeout is checked as makeInteractive checks it for a new session.
+func checkReconnectFlags(cmd *cobra.Command, runID int64, startupTimeout time.Duration) error {
 	if runID <= 0 {
 		return fmt.Errorf("--run must be a positive run ID, got %d", runID)
+	}
+	if startupTimeout <= 0 {
+		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
 	for _, rejected := range []struct{ flag, reason string }{
 		{"time-limit", "the session's time limit was set when it started"},
@@ -447,6 +450,10 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	}
 	if err := runEndedError(run); err != nil {
 		return "", "", fmt.Errorf("cannot reconnect: %w", err)
+	}
+	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
+	if runTerminating(run) {
+		return "", "", fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	return sshSessionOfRun(ctx, w, run)
 }
@@ -618,12 +625,18 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 
 // runStillUp reports whether the run is known to be still running. It reads the run on its own
 // bounded context, since a session ended by Ctrl-C leaves ctx canceled, and a failed read
-// counts as not known.
+// counts as not known. A terminating run is not still up.
 func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
 	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
-	return err == nil && runEndedError(run) == nil
+	return err == nil && runEndedError(run) == nil && !runTerminating(run)
+}
+
+// runTerminating reports whether the run is shutting down. It is not yet terminal, so
+// runEndedError does not report it.
+func runTerminating(run *jobs.Run) bool {
+	return run.State != nil && run.State.LifeCycleState == jobs.RunLifeCycleStateTerminating
 }
 
 // cancelUnusedRun cancels a run no session connected to. Best effort: the error or interrupt that

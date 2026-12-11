@@ -46,19 +46,20 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 // ExistingKeysSecretScope returns the session's keys scope, which must already exist and pass the
 // checks CreateKeysSecretScope applies to a scope it adopts. It never creates one: the server
 // authorized the key pair the session started with, and a scope made now would hold a new pair.
-func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string, serverless bool) (string, error) {
+// Its refusals suggest no other --name: an air ssh session has no name to change.
+func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
 	secretScopeName, userName, err := sessionKeysScope(ctx, client, sessionID)
 	if err != nil {
 		return "", err
 	}
 	_, err = client.Secrets.ListSecretsByScope(ctx, secretScopeName)
 	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
-		return "", fmt.Errorf("secret scope %s does not exist: the session's SSH keys are gone, so its server cannot be reconnected to", secretScopeName)
+		return "", fmt.Errorf("secret scope %s does not exist: the session's SSH keys are gone, so its server has no keys to authorize", secretScopeName)
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to check if secret scope %s exists: %w", secretScopeName, err)
 	}
-	return secretScopeName, checkKeysScope(ctx, client, secretScopeName, userName, serverless)
+	return secretScopeName, checkKeysScope(ctx, client, secretScopeName, userName, false)
 }
 
 // checkKeysScope returns an error unless the existing keys scope is Databricks-backed and owned by

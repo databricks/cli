@@ -2,6 +2,7 @@ package keys_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net"
 	"testing"
@@ -294,7 +295,7 @@ func TestExistingKeysSecretScopeAdoptsOwnScope(t *testing.T) {
 		{Principal: testUserName, Permission: workspace.AclPermissionManage},
 	}, nil)
 
-	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	require.NoError(t, err)
 	assert.Equal(t, testScopeName, scope)
 }
@@ -304,7 +305,7 @@ func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
 	m := newScopeMock(t)
 	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, apierr.ErrResourceDoesNotExist)
 
-	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	assert.ErrorContains(t, err, "secret scope "+testScopeName+" does not exist")
 }
 
@@ -316,8 +317,23 @@ func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 		{Principal: "other@example.test", Permission: workspace.AclPermissionRead},
 	}, nil)
 
-	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	assertScopeNotOwnedError(t, err)
+}
+
+// A reconnect reads the pair the session stored, and generates and writes nothing.
+func TestExistingSSHKeyPairFromSecretsReadsStoredPair(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("stored-private"))}, nil)
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-public-key"}).
+		Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("stored-public"))}, nil)
+
+	privateKey, publicKey, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("stored-private"), privateKey)
+	assert.Equal(t, []byte("stored-public"), publicKey)
 }
 
 // A reconnect fails when the stored pair is missing, and never generates one.

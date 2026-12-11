@@ -173,7 +173,8 @@ type ClientOptions struct {
 	KeepDetachedProcesses bool
 	// ExternalServerCheck makes the client wait for a server it did not start (an AIR interactive
 	// run) instead of submitting one; an error means that server will never come up. The first
-	// metadata under the connection name is accepted, so the name must be new. Serverless only.
+	// metadata under the connection name is accepted, so a name is reused only to reconnect to
+	// its own session. Serverless only.
 	ExternalServerCheck func(ctx context.Context) error
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
@@ -515,7 +516,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		// An external server authorized the pair its session stored, so its run adopts the scope
 		// and reads that pair: a scope or pair made here would be refused by the server.
 		if opts.ExternalServerCheck != nil {
-			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID)
 		} else {
 			secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
 		}
@@ -523,7 +524,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
-		return fmt.Errorf("failed to set up the secret scope for SSH keys: %w", err)
+		if opts.ExternalServerCheck != nil {
+			return fmt.Errorf("failed to read the session's secret scope: %w", err)
+		}
+		return fmt.Errorf("failed to create secret scope: %w", err)
 	}
 
 	var privateKeyBytes, publicKeyBytes []byte
