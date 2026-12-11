@@ -2,11 +2,11 @@ package skills
 
 import (
 	"bytes"
-	"io/fs"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
@@ -274,122 +274,158 @@ func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
 	assert.Nil(t, CommandSkills(ctx, "jobs list"), "no source")
 }
 
-func TestReadHintSkill(t *testing.T) {
-	dir := t.TempDir()
-	const manifest = `{"version": "1.0.0", "skills": {
-		"dabs": {"version": "1.0.0", "description": "Bundles.", "files": ["SKILL.md"], "commands": ["bundle"]},
-		"dabs-bind": {"version": "1.0.0", "description": "Binding.", "files": ["SKILL.md"], "commands": ["bundle deployment bind"]},
-		"one": {"version": "1.0.0", "description": "One.", "files": ["SKILL.md"], "commands": ["jobs"]},
-		"two": {"version": "1.0.0", "description": "Two.", "files": ["SKILL.md"], "commands": ["jobs"]}}}`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
-
-	for _, tc := range []struct {
-		name       string
-		contextual string
-		path       string
-		want       string
-	}{
-		{
-			name:       "mapped group",
-			contextual: "1",
-			path:       "bundle",
-			want:       "dabs",
-		},
-		{
-			name:       "leaf inherits its group",
-			contextual: "1",
-			path:       "bundle deploy",
-			want:       "dabs",
-		},
-		{
-			name:       "more specific mapping wins",
-			contextual: "1",
-			path:       "bundle deployment bind",
-			want:       "dabs-bind",
-		},
-		{
-			name:       "unmapped",
-			contextual: "1",
-			path:       "fs ls",
-			want:       "",
-		},
-		{
-			name:       "ambiguous",
-			contextual: "1",
-			path:       "jobs list",
-			want:       "",
-		},
-		{
-			name:       "empty path",
-			contextual: "1",
-			path:       "",
-			want:       "",
-		},
-		{
-			name:       "switch unset",
-			contextual: "",
-			path:       "bundle",
-			want:       "",
-		},
-		{
-			name:       "switch false",
-			contextual: "0",
-			path:       "bundle",
-			want:       "",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", tc.contextual)
-			assert.Equal(t, tc.want, ReadHintSkill(ctx, tc.path))
-		})
-	}
-}
-
-func TestReadHintSkillNeedsHints(t *testing.T) {
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "testdata/release")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
-	assert.Empty(t, ReadHintSkill(ctx, "pipelines"))
-}
-
-func TestReadHintSkillWithoutSkillsDir(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		bundled fs.FS
-		want    string
-	}{
-		{
-			name:    "bundled copy with a mapped skill",
-			bundled: os.DirFS("testdata/release"),
-			want:    "alpha",
-		},
-		{
-			// A fresh machine with no cache and an empty bundled copy has no
-			// catalog on first use, so the hint stays generic.
-			name:    "nothing cached or bundled",
-			bundled: fstest.MapFS{},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(SetBundledFSForTest(tc.bundled))
-			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_REF", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
-			ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
-			ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
-			assert.Equal(t, tc.want, ReadHintSkill(ctx, "pipelines"))
-		})
-	}
-}
-
 func TestGroupPath(t *testing.T) {
 	assert.Equal(t, "bundle deploy", GroupPath("databricks bundle deploy", "databricks"))
 	assert.Equal(t, "bundle", GroupPath("pipelines bundle", "pipelines"))
+}
+
+func TestTeaserOf(t *testing.T) {
+	assert.Empty(t, teaserOf("", teaserMaxLen))
+	assert.Equal(t, "Short one.", teaserOf("  Short\n one. ", teaserMaxLen))
+	long := strings.Repeat("word ", 40)
+	got := teaserOf(long, teaserMaxLen)
+	assert.LessOrEqual(t, len([]rune(got)), teaserMaxLen)
+	assert.True(t, strings.HasSuffix(got, "word..."), got)
+	// One word longer than the limit is cut mid-word.
+	assert.Equal(t, strings.Repeat("x", teaserMaxLen-3)+"...", teaserOf(strings.Repeat("x", 200), teaserMaxLen))
+	assert.Empty(t, teaserOf("text", 3), "a limit too short for any text gives nothing")
+	// The space sits at byte 20 of the 27-rune cut, which is past the rune half (15) but
+	// within the byte half (26): the cut stays at the limit, as for ASCII.
+	assert.Equal(t, "Приветмирр абвгдеёжзийклмно...", teaserOf("Приветмирр абвгдеёжзийклмнопрстуф", 30))
+}
+
+func TestSkillTeasersFor(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs"]},
+		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"], "commands": ["jobs"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	// The order of the names is kept, and a name the catalog does not list is left out.
+	assert.Equal(t, []SkillTeaser{{Name: "beta"}, {Name: "alpha", Teaser: "Alpha skill for jobs."}},
+		SkillTeasersFor(ctx, []string{"beta", "ghost", "alpha"}))
+	assert.Nil(t, SkillTeasersFor(ctx, []string{"ghost"}))
+}
+
+func TestFormatSkillRead(t *testing.T) {
+	assert.Equal(t, "databricks skills read alpha", FormatSkillRead(SkillTeaser{Name: "alpha"}))
+	assert.Equal(t, "databricks skills read alpha (Alpha skill.)", FormatSkillRead(SkillTeaser{Name: "alpha", Teaser: "Alpha skill."}))
+}
+
+func TestCompactCatalog(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs", "pipelines"]},
+		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	assert.Equal(t, compactCatalogHeader+"\n"+
+		"  alpha — Alpha skill for jobs. (commands: jobs, pipelines)\n"+
+		"  beta", CompactCatalog(ctx))
+
+	off := env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
+	assert.Empty(t, CompactCatalog(off), "hints off")
+}
+
+func TestCompactCatalogCapsBytesAndKeepsEveryName(t *testing.T) {
+	dir := t.TempDir()
+	var entries []string
+	for i := range 100 {
+		entries = append(entries, fmt.Sprintf(`"skill-%03d": {"version": "1.0.0", "description": "%s", "files": ["SKILL.md"], "commands": ["g%d"]}`,
+			i, strings.Repeat("long words here ", 20), i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.LessOrEqual(t, len(got), compactCatalogMaxBytes)
+	lines := strings.Split(got, "\n")
+	require.Len(t, lines, 101, "every name is kept")
+	assert.Equal(t, compactCatalogHeader, lines[0])
+	assert.True(t, strings.HasPrefix(lines[1], "  skill-000"), lines[1])
+	assert.Contains(t, lines[1], "...", "the teasers are cut to fit")
+
+	// Names alone longer than the cap are all kept, with no teasers.
+	var long []string
+	for i := range 100 {
+		long = append(long, fmt.Sprintf(`"%s%03d": {"version": "1.0.0", "description": "Ignored.", "files": ["SKILL.md"]}`, strings.Repeat("n", 50), i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(long, ",")+`}}`), 0o644))
+	got = CompactCatalog(ctx)
+	assert.Len(t, strings.Split(got, "\n"), 101)
+	assert.NotContains(t, got, "—")
+}
+
+// The catalog a hint reads leaves out the experimental skills, which `skills list`
+// hides, and the skills that need a newer CLI, which the agent cannot follow.
+func TestCompactCatalogLeavesOutSkillsTheAgentCannotUse(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha.", "files": ["SKILL.md"], "repo_dir": "experimental"},
+		"beta": {"version": "1.0.0", "description": "Beta.", "files": ["SKILL.md"], "min_cli_version": "99.0.0"},
+		"gamma": {"version": "1.0.0", "description": "Gamma.", "files": ["SKILL.md"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.Contains(t, got, "gamma")
+	assert.NotContains(t, got, "alpha")
+	assert.NotContains(t, got, "beta")
+}
+
+// Command groups are left out before a name is: 100 skills whose command groups do
+// not fit the budget keep every name and lose their groups.
+func TestCompactCatalogDropsCommandGroupsBeforeNames(t *testing.T) {
+	dir := t.TempDir()
+	var entries []string
+	for i := range 100 {
+		entries = append(entries, fmt.Sprintf(`"skill-%03d": {"version": "1.0.0", "description": "", "files": ["SKILL.md"], "commands": ["group-a-%03d-long-name", "group-b-%03d-long-name", "group-c-%03d-long-name", "group-d-%03d-long-name", "group-e-%03d-long-name", "group-f-%03d-long-name"]}`,
+			i, i, i, i, i, i, i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.LessOrEqual(t, len(got), compactCatalogMaxBytes)
+	lines := strings.Split(got, "\n")
+	require.Len(t, lines, 101, "every name is kept")
+	assert.True(t, strings.HasPrefix(lines[100], "  skill-099"), lines[100])
+	assert.NotContains(t, got, "(commands:")
+}
+
+// A run reads the local catalog once: a hint later in the run keeps the catalog the
+// run read first, while a context without the run's memo reads it again.
+func TestHintCatalogIsReadOncePerRun(t *testing.T) {
+	dir := t.TempDir()
+	writeOneSkillCatalog(t, dir, "alpha")
+	base := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	base = env.Set(base, "DATABRICKS_SKILLS_HINTS", "1")
+	base = env.Set(base, "DATABRICKS_SKILLS_DIR", dir)
+	run := WithHintsMemo(base)
+
+	first := CompactCatalog(run)
+	assert.Contains(t, first, "alpha")
+
+	writeOneSkillCatalog(t, dir, "beta")
+	assert.Equal(t, first, CompactCatalog(run))
+	assert.Contains(t, CompactCatalog(base), "beta")
+}
+
+// writeOneSkillCatalog writes a manifest that lists one skill and nothing else.
+func writeOneSkillCatalog(t *testing.T, dir, skill string) {
+	t.Helper()
+	manifest := fmt.Sprintf(`{"version": "1.0.0", "skills": {"%s": {"version": "1.0.0", "description": "Skill %s.", "files": ["SKILL.md"]}}}`, skill, skill)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 }
