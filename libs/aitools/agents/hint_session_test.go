@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -168,12 +170,33 @@ func TestMaybeHint_SkillsHintAgainAfterAFailure(t *testing.T) {
 		failed bool
 		want   string
 	}{
-		{name: "first command prints", want: firstLine(readSkillLine("alpha"))},
-		{name: "success prints nothing", want: ""},
-		{name: "first failure prints", failed: true, want: readSkillLine("alpha")},
-		{name: "the next failure of the streak prints nothing", failed: true, want: ""},
-		{name: "a success ends the streak and prints nothing", want: ""},
-		{name: "a new failure prints again", failed: true, want: readSkillLine("alpha")},
+		{
+			name: "first command prints",
+			want: firstLine(readSkillLine("alpha")),
+		},
+		{
+			name: "success prints nothing",
+			want: "",
+		},
+		{
+			name:   "first failure prints",
+			failed: true,
+			want:   readSkillLine("alpha"),
+		},
+		{
+			name:   "the next failure of the streak prints nothing",
+			failed: true,
+			want:   "",
+		},
+		{
+			name: "a success ends the streak and prints nothing",
+			want: "",
+		},
+		{
+			name:   "a new failure prints again",
+			failed: true,
+			want:   readSkillLine("alpha"),
+		},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			stderr.Reset()
@@ -355,10 +378,12 @@ func mustAll(names ...string) string {
 	return fmt.Sprintf(mustManyHint, strings.Join(reads, "; "))
 }
 
+// likelyLine is the Likely block that names one skill of projectHintManifest.
+func likelyLine(name string) string {
+	return likelyHead + "\n  databricks skills read " + name + " (Skill " + name + ".)"
+}
+
 func TestMaybeHint_ProjectFilesRankTheFirstHint(t *testing.T) {
-	likely := func(name string) string {
-		return likelyHead + "\n  databricks skills read " + name + " (Skill " + name + ".)"
-	}
 	for _, tc := range []struct {
 		name  string
 		files []string
@@ -375,13 +400,13 @@ func TestMaybeHint_ProjectFilesRankTheFirstHint(t *testing.T) {
 			name:  "app.yaml alone ranks the App Engine skill and names none",
 			files: []string{"app.yaml"},
 			path:  "clusters list",
-			want:  mustGenericHint + "\n" + likely("beta"),
+			want:  mustGenericHint + "\n" + likelyLine("beta"),
 		},
 		{
 			name:  "SQL alone ranks the SQL skill and names none, as in any SQL project",
 			files: []string{"models/orders.sql"},
 			path:  "clusters list",
-			want:  mustGenericHint + "\n" + likely("gamma"),
+			want:  mustGenericHint + "\n" + likelyLine("gamma"),
 		},
 		{
 			name:  "a weak file joins the MUST line once a bundle file is there",
@@ -481,31 +506,28 @@ func TestSkillsHelp(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
 	ctx, _ := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
-	mustFor := func(name string) string {
-		return mustOneHint + "databricks skills read " + name + " (Skill " + name + ".)"
-	}
 
 	// The first help page adds the catalog to stderr; the footer on stdout is the MUST line alone.
 	footer, stderr, ok := SkillsHelp(ctx, commandAt("jobs list"))
 	require.True(t, ok)
-	assert.Equal(t, mustFor("alpha"), footer)
-	assert.Equal(t, mustFor("alpha")+"\n"+hintSessionCatalog, stderr)
+	assert.Equal(t, mustOne("alpha"), footer)
+	assert.Equal(t, mustOne("alpha")+"\n"+hintSessionCatalog, stderr)
 
 	// A later page is the MUST line alone, and an unmapped command names the
 	// session's latest skill.
 	footer, stderr, ok = SkillsHelp(ctx, commandAt("pipelines list"))
 	require.True(t, ok)
-	assert.Equal(t, mustFor("beta"), footer)
-	assert.Equal(t, mustFor("beta"), stderr)
+	assert.Equal(t, mustOne("beta"), footer)
+	assert.Equal(t, mustOne("beta"), stderr)
 	footer, _, ok = SkillsHelp(ctx, commandAt("auth profiles"))
 	require.True(t, ok)
-	assert.Equal(t, mustFor("beta"), footer)
+	assert.Equal(t, mustOne("beta"), footer)
 
 	// A probe's own skill never reaches the session's history.
 	_, _, ok = SkillsHelp(ctx, commandAt("catalogs list"))
 	require.True(t, ok)
 	footer, _, _ = SkillsHelp(ctx, commandAt("auth profiles"))
-	assert.Equal(t, mustFor("beta"), footer)
+	assert.Equal(t, mustOne("beta"), footer)
 
 	// Off: the control arm keeps the generic help lines, and so does a caller
 	// that is not an agent.
@@ -514,4 +536,72 @@ func TestSkillsHelp(t *testing.T) {
 	assert.False(t, ok, "contextual hint off")
 	_, _, ok = SkillsHelp(env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1"), commandAt("jobs list"))
 	assert.False(t, ok, "not an agent")
+}
+
+// The catalog is printed once a session: a help page that printed it, or the first
+// hint, keeps the later ones from printing it again.
+func TestMaybeHint_CatalogOncePerSession(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	home, cacheDir := t.TempDir(), t.TempDir()
+
+	// A help page first prints the catalog on stderr. The first command then prints
+	// its MUST line alone, and a later help page too.
+	ctx, stderr := hintSessionEnv(t, dir, home, cacheDir, "session-1")
+	_, helpStderr, ok := SkillsHelp(ctx, commandAt("jobs list"))
+	require.True(t, ok)
+	assert.Contains(t, helpStderr, hintSessionCatalog)
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, readSkillLine("alpha"), stderr.String())
+	_, helpStderr, ok = SkillsHelp(ctx, commandAt("pipelines list"))
+	require.True(t, ok)
+	assert.Equal(t, mustOne("beta"), helpStderr)
+
+	// The first hint of another session prints the catalog, so a help page after it
+	// prints the MUST line alone.
+	ctx2, stderr2 := hintSessionEnv(t, dir, home, cacheDir, "session-2")
+	hintAfter(ctx2, commandAt("jobs list"), false)
+	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr2.String())
+	_, helpStderr, ok = SkillsHelp(ctx2, commandAt("jobs list"))
+	require.True(t, ok)
+	assert.Equal(t, mustOne("alpha"), helpStderr)
+}
+
+// Without a session id the record is kept per machine, so the hint is not repeated
+// on every command, as if each command began a new session.
+func TestMaybeHint_WithoutASessionIdTheRecordIsPerMachine(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	ctx, stderr := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "")
+
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr.String())
+	stderr.Reset()
+
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Empty(t, stderr.String())
+}
+
+// The cap and the failure streak count within one 24 h window from the record's
+// start, so a record that is older than the window no longer counts.
+func TestMaybeHint_SessionWindowStartsOver(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	home, cacheDir := t.TempDir(), t.TempDir()
+	ctx, stderr := hintSessionEnv(t, dir, home, cacheDir, "session-1")
+	markers := sessionHintThrottle.markers(ctx)
+
+	// A full record that started within the window: no hint.
+	cache.Put(ctx, markers, "session-1", sessionRecord{Count: sessionHintMax, Skills: []string{"alpha"}, Started: time.Now()})
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Empty(t, stderr.String())
+
+	// The same record from more than a day ago: the window has passed, so the hint is
+	// due again.
+	cache.Put(ctx, markers, "session-1", sessionRecord{Count: sessionHintMax, Skills: []string{"alpha"}, Started: time.Now().Add(-25 * time.Hour)})
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr.String())
 }

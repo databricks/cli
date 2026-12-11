@@ -71,8 +71,14 @@ type sessionRecord struct {
 	// recent first.
 	History []string `json:"history,omitempty"`
 
-	// HelpCatalog reports that a help page of the session printed the catalog.
-	HelpCatalog bool `json:"help_catalog,omitempty"`
+	// CatalogShown reports that the session already printed the catalog, on a help
+	// page or on its first hint, so it is not printed again.
+	CatalogShown bool `json:"catalog_shown,omitempty"`
+
+	// Started is when the record's window began. The window does not slide with
+	// the writes, so the hints of a session, or of a machine without a session id
+	// (see recordKey), are capped per sessionHintWindow.
+	Started time.Time `json:"started,omitempty"`
 }
 
 // due reports whether a command that maps to named gets the hint: the first
@@ -119,9 +125,13 @@ func (r sessionRecord) withHistory(named []string) sessionRecord {
 	return out
 }
 
-// printed returns the record after a hint printed, naming shown.
+// printed returns the record after a hint printed, naming shown. The first hint
+// of a session carries the catalog, so the catalog counts as shown from then on.
 func (r sessionRecord) printed(shown []string) sessionRecord {
 	out := r
+	if r.Count == 0 {
+		out.CatalogShown = true
+	}
 	out.Count++
 	out.Skills = slices.Clone(r.Skills)
 	for _, name := range shown {
@@ -165,23 +175,26 @@ func skillsHint(ctx context.Context, named []string, before sessionRecord) (stri
 	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
 	if before.Count == 0 {
-		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+		if intro := introLines(ctx, lead, scan, before.History, !before.CatalogShown); intro != "" {
 			text += "\n" + intro
 		}
 	}
 	return text, lead
 }
 
-// introLines returns what a session's first hint adds to its MUST line: the
-// Likely block, and the catalog so the agent can pick a skill without a `skills
-// list` call. It is "" when neither has anything to show.
-func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string) string {
+// introLines returns what a session's first hint, or its first help page, adds
+// to its MUST line: the Likely block, and with withCatalog the catalog, so the
+// agent can pick a skill without a `skills list` call. It is "" when there is
+// nothing to show.
+func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string, withCatalog bool) string {
 	var lines []string
 	if block := likelyBlock(ctx, lead, scan.Skills, history); block != "" {
 		lines = append(lines, block)
 	}
-	if catalog := skills.CompactCatalog(ctx); catalog != "" {
-		lines = append(lines, catalog)
+	if withCatalog {
+		if catalog := skills.CompactCatalog(ctx); catalog != "" {
+			lines = append(lines, catalog)
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -206,20 +219,20 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	if hint == nil {
 		return "", "", false
 	}
-	key := hint.throttleKey(ctx)
+	key := hint.recordKey(ctx)
 	before := loadSession(ctx, key)
 	named := hintedSkills(ctx, cmd)
 	scan := projectScan(ctx)
 	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
 	footer = mustLine(ctx, lead)
 	stderr = footer
-	if !before.HelpCatalog {
-		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+	if !before.CatalogShown {
+		if intro := introLines(ctx, lead, scan, before.History, true); intro != "" {
 			stderr += "\n" + intro
 		}
 	}
 	after := before.withHistory(named)
-	after.HelpCatalog = true
+	after.CatalogShown = true
 	hint.storeSession(ctx, key, before, after)
 	return footer, stderr, true
 }
@@ -299,6 +312,11 @@ func loadSession(ctx context.Context, key string) sessionRecord {
 		return sessionRecord{}
 	}
 	record, _ := cache.Get[sessionRecord](ctx, sessionHintThrottle.markers(ctx), key)
+	// The cap and the failure streak count within one window of sessionHintThrottle.ttl
+	// from its start. Each write restarts the cache's ttl, but not the window.
+	if !record.Started.IsZero() && time.Since(record.Started) >= sessionHintThrottle.ttl {
+		return sessionRecord{}
+	}
 	return record
 }
 
@@ -308,6 +326,9 @@ func loadSession(ctx context.Context, key string) sessionRecord {
 func (h *agentHint) storeSession(ctx context.Context, key string, before, after sessionRecord) bool {
 	if key == "" || reflect.DeepEqual(before, after) {
 		return true
+	}
+	if after.Started.IsZero() {
+		after.Started = time.Now()
 	}
 	markers := sessionHintThrottle.markers(ctx)
 	cache.Put(ctx, markers, key, after)
@@ -324,12 +345,19 @@ func (h *agentHint) storeSession(ctx context.Context, key string, before, after 
 // sessionHintMax times. The record of each command is kept even when nothing
 // prints, so a failure is seen whether or not the hint was due.
 func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed bool) {
+	// An agent that already has the tooling gets neither line. The check comes
+	// before the record, the catalog and the scan, so an installed agent pays for
+	// none of them.
+	if h.installed(ctx) || autoInstallOptedOut(ctx) {
+		return
+	}
 	key := h.throttleKey(ctx)
+	recordKey := h.recordKey(ctx)
 	native := h.nativeLine(ctx)
 	if native != "" && nativeHintThrottle.seen(ctx, key) {
 		native = ""
 	}
-	before := loadSession(ctx, key)
+	before := loadSession(ctx, recordKey)
 	named := hintedSkills(ctx, cmd)
 	textDue := before.due(named, failed)
 	after := before.next(named, failed)
@@ -340,15 +368,22 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 		after = after.printed(shown)
 	}
 	if native == "" && !textDue {
-		h.storeSession(ctx, key, before, after)
+		h.storeSession(ctx, recordKey, before, after)
 		return
 	}
-	// An agent that already has the tooling gets neither line.
-	if h.installed(ctx) || autoInstallOptedOut(ctx) {
-		return
-	}
-	if !h.storeSession(ctx, key, before, after) && textDue {
+	if !h.storeSession(ctx, recordKey, before, after) && textDue {
 		return
 	}
 	h.show(ctx, key, native, textDue, msg)
+}
+
+// recordKey returns the key of the session's record. An agent that sends no
+// session id has no throttle key (see throttleKey), so its record is kept per
+// machine under the agent's name. Without that, every command would be the
+// first of its session and the hint would repeat on each one.
+func (h *agentHint) recordKey(ctx context.Context) string {
+	if key := h.throttleKey(ctx); key != "" {
+		return key
+	}
+	return h.agentName + ":machine"
 }

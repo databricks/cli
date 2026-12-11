@@ -621,8 +621,6 @@ func TestMaybeHint_SkillsTextWithNativeLine(t *testing.T) {
 	assert.Equal(t, wantNativeHint+"\n"+mustGenericHint+"\n", stderr.String())
 }
 
-// commandAt builds a command tree under a "databricks" root and returns the
-// command at the space-separated path, e.g. "current-user me".
 // runHint runs MaybeHint on cmd and then the hint it defers, as the root
 // command does once a command that did not fail has ended.
 func runHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) {
@@ -631,6 +629,8 @@ func runHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecor
 	}
 }
 
+// commandAt builds a command tree under a "databricks" root and returns the
+// command at the space-separated path, e.g. "current-user me".
 func commandAt(path string) *cobra.Command {
 	cmd := &cobra.Command{Use: "databricks"}
 	for name := range strings.FieldsSeq(path) {

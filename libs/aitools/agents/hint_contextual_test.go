@@ -234,8 +234,8 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	assert.Equal(t, firstHint(mustRead("databricks-dabs", "Bundles.")), stderr.String())
 }
 
-// A probe names no skill, so its generic line must not use up the throttle that
-// keeps the next command's skill read from printing.
+// A probe names no skill. Its generic line must not stop the next command's skill
+// read from printing.
 func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
@@ -249,7 +249,7 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	assert.Equal(t, firstHint(mustGenericHint), stderr.String())
 	stderr.Reset()
 
-	// The probe's line has its own marker, so a second probe stays silent.
+	// The session has hinted once, and a second probe names no new skill, so it stays silent.
 	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 
@@ -257,7 +257,7 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
 	stderr.Reset()
 
-	// The skill read is now the shared marker, so the command after it is silent.
+	// The skill read is in the session record, so the same command is silent again.
 	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }

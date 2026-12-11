@@ -5,18 +5,11 @@
 Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
   demo-skill — A skill for tests. (commands: fs, air)
-  future-skill — A skill that needs a newer CLI.
   guide-skill — A skill with a supporting file.
-  preview-skill — An experimental skill for tests.
 
 >>> CLAUDECODE=1 [CLI] fs --help
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
-You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
-  demo-skill — A skill for tests. (commands: fs, air)
-  future-skill — A skill that needs a newer CLI.
-  guide-skill — A skill with a supporting file.
-  preview-skill — An experimental skill for tests.
 Use "databricks fs [command] --help" for more information about a command.
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
@@ -50,9 +43,7 @@ Coding agent: you MUST read and follow this skill before you continue or finish:
 Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
   demo-skill — A skill for tests. (commands: fs, air)
-  future-skill — A skill that needs a newer CLI.
   guide-skill — A skill with a supporting file.
-  preview-skill — An experimental skill for tests.
 
 === With the variable set, the help has no skills footer
 
@@ -81,6 +72,4 @@ DATABRICKS_NOT_AN_AGENT still stops it in this environment; unset it to let it r
 Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
   demo-skill — A skill for tests. (commands: fs, air)
-  future-skill — A skill that needs a newer CLI.
   guide-skill — A skill with a supporting file.
-  preview-skill — An experimental skill for tests.
