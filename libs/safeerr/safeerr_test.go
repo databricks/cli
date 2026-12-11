@@ -253,7 +253,7 @@ func TestErrorf(t *testing.T) {
 		},
 		{
 			// A typed error with no safe message of its own falls back to its
-			// stand-in, which is how libs/filer reports a classification.
+			// stand-in, as a typed error reporting only its classification would.
 			name:            "typed error stand-in under w verb",
 			format:          "writing state: %w",
 			args:            []any{standInOnlyErr{}},
@@ -553,7 +553,7 @@ type safeStringerKey string
 func (k safeStringerKey) SafeString() string { return "jobs.*" }
 
 // standInOnlyErr is a typed error carrying user data in its message and a
-// PII-free classification as its stand-in, modeled on libs/filer's errors.
+// PII-free classification as its stand-in.
 type standInOnlyErr struct{}
 
 func (standInOnlyErr) Error() string      { return "access denied: /Workspace/Users/a@b.com/x" }

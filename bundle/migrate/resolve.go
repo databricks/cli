@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -100,7 +101,7 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	if missingA, ok := errors.AsType[*missingFieldError](errA); ok && missingA.listElement {
 		_, missingB := errors.AsType[*missingFieldError](errB)
 		if missingB || (errB == nil && hasNullB) {
-			return nil, false, safeerr.Errorf("%s.%s field %s: %w", safeerr.Safe(srcGroup), srcName, fieldPath, ErrFieldNotDeployed)
+			return nil, false, safeerr.Errorf("%s.%s field %s: %w", config.ResourceGroupName(srcGroup), srcName, fieldPath, ErrFieldNotDeployed)
 		}
 	}
 
@@ -125,6 +126,6 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 		return valueB, false, nil
 	default:
 		return nil, false, safeerr.Errorf("%s.%s field %s: method A: %w; method B: %w",
-			safeerr.Safe(srcGroup), srcName, fieldPath, errA, errB)
+			config.ResourceGroupName(srcGroup), srcName, fieldPath, errA, errB)
 	}
 }

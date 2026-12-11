@@ -2,8 +2,9 @@
 // - the usual, accessible via Error()
 // - "safe", accessible via SafeError()
 //
-// The format string is considered safe. The arguments to format strings are unsafe by default
-// unless wrapped with safeerr.Safe() or implement SafeStringer() interface.
+// The format string is considered safe, so it must be a string literal, never built from
+// values. The arguments to format strings are unsafe by default unless wrapped with
+// safeerr.Safe() or implement SafeStringer() interface.
 package safeerr
 
 import (
@@ -121,7 +122,7 @@ func SafeError(err error) string {
 	}
 
 	// Not raised through this package, but a typed error can still describe
-	// itself — libs/filer's errors do. That covers the call sites not converted.
+	// itself.
 	if ss, ok := err.(SafeStringer); ok {
 		return ss.SafeString()
 	}
@@ -261,8 +262,8 @@ func safeValueFor(arg any) (any, bool) {
 		return safeErrProxy{msg: se.safeErr}, true
 	}
 
-	// Failing that, a typed error can still describe itself, which is how
-	// libs/filer reports a classification without the path it carries.
+	// Failing that, a value can still describe itself, such as a resource key
+	// that reports its type without the name.
 	if ss, ok := arg.(SafeStringer); ok {
 		return standIn(ss), true
 	}

@@ -46,3 +46,20 @@ func (k ResourceKey) SafeString() string {
 	}
 	return group + ".*"
 }
+
+// ResourceGroupName wraps a resource group (e.g. "jobs") taken from user input, such
+// as a ${resources.<group>...} reference, for use as an error argument. It
+// formats as itself but reports only a group this package defines to telemetry.
+type ResourceGroupName string
+
+func (g ResourceGroupName) String() string {
+	return string(g)
+}
+
+// SafeString implements safeerr.SafeStringer.
+func (g ResourceGroupName) SafeString() string {
+	if _, ok := SupportedResources()[string(g)]; !ok {
+		return "*"
+	}
+	return string(g)
+}

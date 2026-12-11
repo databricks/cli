@@ -93,3 +93,9 @@ func TestResourceKeyInSafeerr(t *testing.T) {
 	assert.Equal(t, "jobs.*: SaveState: disk full", safeerr.SafeError(err))
 	assert.NotContains(t, safeerr.SafeError(err), "my_job")
 }
+
+func TestResourceGroupNameSafeString(t *testing.T) {
+	assert.Equal(t, "jobs", ResourceGroupName("jobs").SafeString())
+	assert.Equal(t, "my_secret", ResourceGroupName("my_secret").String())
+	assert.Equal(t, "*", ResourceGroupName("my_secret").SafeString())
+}

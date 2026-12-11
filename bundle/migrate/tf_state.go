@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deploy/terraform"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/safeerr"
@@ -93,7 +94,7 @@ func parseTFStateAttrsFromRaw(s *rawTFState) TFStateAttrs {
 func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath.PathNode) (any, error) {
 	tfType, ok := terraform.GroupToTerraformName[group]
 	if !ok {
-		return nil, safeerr.Errorf("unknown resource group %q", safeerr.Safe(group))
+		return nil, safeerr.Errorf("unknown resource group %q", config.ResourceGroupName(group))
 	}
 
 	// Translate field path to TF naming.
