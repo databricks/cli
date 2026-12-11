@@ -9,8 +9,6 @@ package hostmetadata
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"time"
 
@@ -97,10 +95,10 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		// the response is complete is still cached, so the next commands don't wait
 		// on it again, but such a failure says nothing about the host's config
 		// and the SDK falls back to the user config, so it is logged at Debug
-		// too. isClosedConnection covers a dropped connection or HTTP/2 stream;
+		// too. IsClosedConnection covers a dropped connection or HTTP/2 stream;
 		// retry.IsTransientRead adds the SDK inactivity timeout and a connection
 		// closed by the HTTP/2 health check.
-		if retry.IsTransientRead(ctx, err) || isTransientHTTPError(err) || isClosedConnection(err) {
+		if retry.IsTransientRead(ctx, err) || isTransientHTTPError(err) || httptransport.IsClosedConnection(err) {
 			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		} else {
 			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
@@ -151,7 +149,7 @@ func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host
 }
 
 func shouldRetryFetch(err error) bool {
-	if isClosedConnection(err) {
+	if httptransport.IsClosedConnection(err) {
 		return true
 	}
 	// A 429 asks the client to back off, so an immediate retry would not help.
@@ -159,18 +157,6 @@ func shouldRetryFetch(err error) bool {
 		return false
 	}
 	return isTransientHTTPError(err)
-}
-
-// isClosedConnection reports whether the connection closed or was reset, or
-// its HTTP/2 stream was reset, before the whole response arrived. The SDK
-// client retries a reset only before the response starts, and returns a failed
-// body read as is.
-func isClosedConnection(err error) bool {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || httptransport.IsStreamError(err) {
-		return true
-	}
-	opErr, ok := errors.AsType[*net.OpError](err)
-	return ok && opErr.Op == "read"
 }
 
 // transientAPIErrors are the sentinels the SDK's refresh client unwraps a

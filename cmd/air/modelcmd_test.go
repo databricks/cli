@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -153,6 +156,25 @@ func TestTransientModelRequest(t *testing.T) {
 			name:      "response cut off mid-body",
 			err:       fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
 			transient: true,
+		},
+		{
+			name:      "stream reset mid-body",
+			err:       fmt.Errorf("response body: %w", errors.New("stream error: stream ID 3; INTERNAL_ERROR; received from peer")),
+			transient: true,
+		},
+		{
+			name:      "connection reset mid-body",
+			err:       fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}),
+			transient: true,
+		},
+		{
+			// The SDK has already repeated it for its whole retry timeout.
+			name: "connection reset during the round trip",
+			err:  &url.Error{Op: "Post", URL: "https://example.test", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}},
+		},
+		{
+			name: "connection closed during the round trip",
+			err:  &url.Error{Op: "Post", URL: "https://example.test", Err: io.EOF},
 		},
 		{
 			name: "not implemented",

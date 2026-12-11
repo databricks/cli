@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sync"
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -121,13 +122,20 @@ func modelErrorCode(err error) (code string, retryable bool) {
 // transientModelRequest reports whether a request that is safe to repeat failed in
 // a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
 // isn't repeated: the server sends it where it doesn't implement the API. A
-// response cut off mid-body is: the SDK reads the body after the round trip, so
-// the error isn't the *url.Error that predicate looks for.
+// response whose connection or HTTP/2 stream closes while its body is read is:
+// the SDK reads the body after the round trip, so the error isn't the *url.Error
+// that predicate looks for.
 func transientModelRequest(ctx context.Context, err error) bool {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
 		return false
 	}
-	return retry.IsTransientRead(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF)
+	if retry.IsTransientRead(ctx, err) {
+		return true
+	}
+	// A failed round trip is a *url.Error. The SDK has already repeated the ones it
+	// recognizes for its whole retry timeout, so those are left to IsTransientRead.
+	_, roundTrip := errors.AsType[*url.Error](err)
+	return !roundTrip && httptransport.IsClosedConnection(err)
 }
 
 // serveCommandPath is the command air models register's output points to for serving
