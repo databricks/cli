@@ -22,11 +22,13 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
+	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/files"
@@ -122,6 +124,14 @@ func TestValidateClusterAccessClusterNotFound(t *testing.T) {
 	err := ValidateClusterAccess(ctx, m.WorkspaceClient, "nonexistent")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get cluster information for cluster ID 'nonexistent'")
+}
+
+// assertServerStartFailure asserts that err is tagged with the server start step want.
+func assertServerStartFailure(t *testing.T, err error, want protos.SshTunnelServerStartFailure) {
+	t.Helper()
+	startErr, ok := errors.AsType[*serverStartError](err)
+	require.True(t, ok, "error is not a *serverStartError: %v", err)
+	assert.Equal(t, want, startErr.reason)
 }
 
 // terminatedRun builds a job run whose SSH server task has terminated, for the failure-surfacing tests.
@@ -389,6 +399,21 @@ func TestEnsureSSHServerIsRunningValidatesBaseEnvironmentFirst(t *testing.T) {
 	_, _, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `base environment "gpu-env" is a GPU environment; pass --accelerator`)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureBaseEnvironmentFailed)
+}
+
+// A failure preparing the bootstrap job, before anything is submitted, is tagged SUBMIT_FAILED.
+// Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestSubmitSSHTunnelJobReportsSubmitFailure(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m.GetMockWorkspaceAPI().EXPECT().MkdirsByPath(mock.Anything, mock.Anything).Return(errors.New("permission denied"))
+
+	_, err := submitSSHTunnelJob(ctx, m.WorkspaceClient, "1.0.0", "scope", "", ClientOptions{ClusterID: "cluster-123"})
+	require.Error(t, err)
+	assert.Equal(t, "failed to create directory in the remote workspace: permission denied", err.Error())
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureSubmitFailed)
 }
 
 func TestDescribeRunFailureIncludesMessageTraceAndURL(t *testing.T) {
@@ -507,6 +532,249 @@ func TestWaitForJobToStartSurfacesFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ssh server bootstrap job failed")
 	assert.Contains(t, err.Error(), "Could not reach driver of cluster 0605-x.")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunFailedBeforeStart)
+}
+
+func TestWaitForJobToStartReportsStatusFailure(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(nil, errors.New("boom"))
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: 30 * time.Second})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to get job run status: boom")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunStatusFailed)
+}
+
+// A task that never leaves PENDING is compute that is slow to start or has no capacity, which is
+// what TASK_START_TIMEOUT separates from the other server start failures.
+func TestWaitForJobToStartReportsStartTimeout(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(&jobs.Run{
+		RunId: 1,
+		Tasks: []jobs.RunTask{{
+			TaskKey: sshServerTaskKey,
+			Status:  &jobs.RunStatus{State: jobs.RunLifecycleStateV2StatePending},
+		}},
+	}, nil)
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: time.Millisecond})
+	require.Error(t, err)
+	_, timedOut := errors.AsType[*retries.ErrTimedOut](err)
+	assert.True(t, timedOut)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureTaskStartTimeout)
+}
+
+// The bootstrap run died after its task reached RUNNING, before the server published metadata.
+func TestWaitForSubmittedServerReportsRunFailedAfterStart(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockJobsAPI()
+	api.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(
+		terminatedRun(1, 99, "Could not reach driver of cluster 0605-x.", "https://example.test/run/1"), nil)
+	api.EXPECT().GetRunOutput(mock.Anything, jobs.GetRunOutputRequest{RunId: 99}).Return(&jobs.RunOutput{}, nil)
+
+	lookup := func() (serverMetadata, error) {
+		return serverMetadata{}, errServerMetadata
+	}
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 1, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ssh server bootstrap job failed")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunFailedAfterStart)
+}
+
+// The task is running but the server never answers before the metadata timeout.
+func TestWaitForSubmittedServerReportsServerNotReady(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 3*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		calls++
+		return serverMetadata{}, errServerMetadata
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to start the ssh server")
+	assert.Equal(t, 3, calls)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureServerNotReady)
+}
+
+// When the last lookup after the submit could not read the server's state, the step is the
+// lookup, not a server that never became ready. Only the lookup's own error counts: a server
+// rejected for its usage policy was read fine and is still not ready.
+func TestWaitForSubmittedServerReportsLookupFailure(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 3*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	for _, tc := range []struct {
+		name   string
+		meta   serverMetadata
+		err    error
+		reason protos.SshTunnelServerStartFailure
+	}{
+		{"auth error", serverMetadata{}, &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "unauthorized"}, protos.SshTunnelServerStartFailureLookupFailed},
+		{"offline", serverMetadata{}, errors.Join(errServerMetadata, refusedDialError(t)), protos.SshTunnelServerStartFailureLookupFailed},
+		{"deadline", serverMetadata{}, errors.Join(errServerMetadata, context.DeadlineExceeded), protos.SshTunnelServerStartFailureLookupFailed},
+		{"workspace auth error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to get current user: %w", &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "unauthorized"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"workspace server error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to download metadata file: %w", &apierr.APIError{StatusCode: http.StatusInternalServerError, Message: "internal error"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"metadata file missing", serverMetadata{}, errors.Join(errServerMetadata, &sshWorkspace.MetadataNotFoundError{Err: fmt.Errorf("failed to download metadata file: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})}), protos.SshTunnelServerStartFailureServerNotReady},
+		{"workspace not found error", serverMetadata{}, errors.Join(errServerMetadata, fmt.Errorf("failed to get current user: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "not found"})), protos.SshTunnelServerStartFailureLookupFailed},
+		{"server not ok", serverMetadata{}, metadataResponseError(http.StatusBadGateway, nil), protos.SshTunnelServerStartFailureServerNotReady},
+		{"other usage policy", serverMetadata{UsagePolicyID: "other-policy"}, nil, protos.SshTunnelServerStartFailureServerNotReady},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			lookup := func() (serverMetadata, error) {
+				return tc.meta, tc.err
+			}
+
+			// Run ID 0 skips the run status checks, so the test needs no jobs API.
+			opts := ClientOptions{ClusterID: "cluster-123", UsagePolicyID: "my-policy"}
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "failed to start the ssh server")
+			assertServerStartFailure(t, err, tc.reason)
+		})
+	}
+}
+
+// The same classification through getServerMetadata itself, which reports every workspace API
+// error as errServerMetadata: a failed auth is a failed lookup, a missing metadata file is a
+// server that is not up yet.
+func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
+	timeout, interval := serverMetadataTimeout, serverMetadataPollInterval
+	serverMetadataTimeout, serverMetadataPollInterval = 2*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
+
+	for _, tc := range []struct {
+		name   string
+		setup  func(m *mocks.MockWorkspaceClient)
+		reason protos.SshTunnelServerStartFailure
+	}{
+		{
+			name: "auth error",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusUnauthorized, ErrorCode: "UNAUTHENTICATED", Message: "unauthorized"})
+			},
+			reason: protos.SshTunnelServerStartFailureLookupFailed,
+		},
+		{
+			// A not found current user is a failed lookup, even though a missing metadata
+			// file is also a 404.
+			name: "current user not found",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "not found"})
+			},
+			reason: protos.SshTunnelServerStartFailureLookupFailed,
+		},
+		{
+			name: "metadata file missing",
+			setup: func(m *mocks.MockWorkspaceClient) {
+				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
+					Return(&iam.User{UserName: "me@example.test"}, nil)
+				m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})
+			},
+			reason: protos.SshTunnelServerStartFailureServerNotReady,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			tc.setup(m)
+			lookup := func() (serverMetadata, error) {
+				return getServerMetadata(ctx, m.WorkspaceClient, "cluster-123", "cluster-123", "0.1.0", "")
+			}
+
+			// Run ID 0 skips the run status checks, so the test needs no jobs API.
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+			require.Error(t, err)
+			require.ErrorIs(t, err, errServerMetadata)
+			assertServerStartFailure(t, err, tc.reason)
+		})
+	}
+}
+
+// The connection runs out of time while the server is still not ready: the step is a server
+// that never became ready. A cancellation instead is the user giving up and carries no step.
+func TestWaitForSubmittedServerReportsOuterContextEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ctx      func(t *testing.T) context.Context
+		want     error
+		reason   protos.SshTunnelServerStartFailure
+		category protos.SshTunnelErrorCategory
+	}{
+		{
+			name: "deadline",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+				t.Cleanup(cancel)
+				return ctx
+			},
+			want:     context.DeadlineExceeded,
+			reason:   protos.SshTunnelServerStartFailureServerNotReady,
+			category: protos.SshTunnelErrorCategoryServerStartTimeout,
+		},
+		{
+			name: "canceled",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				return ctx
+			},
+			want:     context.Canceled,
+			category: protos.SshTunnelErrorCategoryUserAborted,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(tc.ctx(t))
+			m := mocks.NewMockWorkspaceClient(t)
+			lookup := func() (serverMetadata, error) {
+				t.Fatal("lookup must not run after the context ended")
+				return serverMetadata{}, nil
+			}
+
+			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+			require.ErrorIs(t, err, tc.want)
+			assert.Equal(t, tc.want.Error(), err.Error())
+			var reason protos.SshTunnelServerStartFailure
+			if startErr, ok := errors.AsType[*serverStartError](err); ok {
+				reason = startErr.reason
+			}
+			assert.Equal(t, tc.reason, reason)
+
+			// Run sets this category for any error from starting the server.
+			outcome := connectOutcome{err: err, ctxErr: ctx.Err(), errorCategory: protos.SshTunnelErrorCategoryServerStartTimeout}
+			assert.Equal(t, tc.category, outcome.category())
+		})
+	}
+}
+
+// A 403 from the driver proxy has its own category, so it carries no server start step.
+func TestWaitForSubmittedServerForbiddenIsNotTagged(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().CancelRun(mock.Anything, jobs.CancelRun{RunId: 1}).Return(nil, nil)
+
+	lookup := func() (serverMetadata, error) {
+		return serverMetadata{}, errDriverProxyForbidden
+	}
+	_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 1, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
+	require.ErrorIs(t, err, errDriverProxyForbidden)
+	_, tagged := errors.AsType[*serverStartError](err)
+	assert.False(t, tagged)
 }
 
 // No server was running, so a new one was submitted. Until it overwrites metadata.json, the
@@ -1065,6 +1333,57 @@ func TestBuildSshTunnelEventReportsExtensionInstallFailure(t *testing.T) {
 			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn", IDE: "vscode"}, tt.outcome)
 			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
 			assert.Equal(t, tt.wantReason, got.SshExtensionInstallFailure)
+		})
+	}
+}
+
+// The server start step is reported only on a SERVER_START_TIMEOUT event. A start the user
+// interrupted reports USER_ABORTED, where the step that observed the interruption explains nothing.
+func TestBuildSshTunnelEventReportsServerStartFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantReason   protos.SshTunnelServerStartFailure
+	}{
+		{
+			name: "server start failed",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryServerStartTimeout,
+				serverStartFailure: protos.SshTunnelServerStartFailureTaskStartTimeout,
+				err:                errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+			wantReason:   protos.SshTunnelServerStartFailureTaskStartTimeout,
+		},
+		{
+			name: "server start interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryServerStartTimeout,
+				serverStartFailure: protos.SshTunnelServerStartFailureTaskStartTimeout,
+				err:                errors.New("failed"),
+				ctxErr:             context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+			wantReason:   "",
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory:      protos.SshTunnelErrorCategoryDriverProxyForbidden,
+				serverStartFailure: protos.SshTunnelServerStartFailureLookupFailed,
+				err:                errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryDriverProxyForbidden,
+			wantReason:   "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantReason, got.ServerStartFailure)
 		})
 	}
 }
