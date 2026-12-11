@@ -24,8 +24,11 @@ const (
 	// the token was issued.
 	ExitTableNotFound = 14
 	// ExitInvalidInput is invalid input, or a record the server rejected. Nothing from
-	// the request was written.
+	// the failed batch was written.
 	ExitInvalidInput = 15
+	// ExitPartiallyWritten is a failure after earlier batches were written. The failed
+	// batch was not written or may or may not have been written, and the rest were not sent.
+	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
 	// throttled or unreachable after retries.
 	ExitUnavailable = 17
@@ -50,7 +53,7 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// ingestExitCode maps a failed request to an exit code from the token error or
+// ingestExitCode maps a failed batch to an exit code from the token error or
 // the gRPC status that the SDK unary client returned.
 func ingestExitCode(err error) int {
 	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
@@ -70,7 +73,7 @@ func ingestExitCode(err error) int {
 	}
 }
 
-// serverHint returns the next step for a request the server rejected with a gRPC
+// serverHint returns the next step for a batch the server rejected with a gRPC
 // error, by exit code. The server's gRPC errors say only what failed, not what to do.
 func serverHint(code int) string {
 	switch code {
