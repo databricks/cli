@@ -121,7 +121,7 @@ func TestAgentCtxIgnoresProjectSkillsAroundTheTest(t *testing.T) {
 
 	setAgentEnv(t, agentDetectEnv[NameGemini])
 	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Equal(t, agentInstallHint(gemini, noPluginRecorded).text+"\n", stderr.String())
 }
 
@@ -145,7 +145,7 @@ func TestMaybeHint_PerAgent(t *testing.T) {
 			t.Run("not installed hints", func(t *testing.T) {
 				ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
 				ctx = telemetry.WithNewLogger(ctx)
-				MaybeHint(ctx, regularCmd(), noPluginRecorded)
+				runHint(ctx, regularCmd(), noPluginRecorded)
 				assert.Equal(t, agentInstallHint(a, noPluginRecorded).text+"\n", stderr.String())
 
 				events := telemetry.BufferedEvents(ctx)
@@ -160,7 +160,7 @@ func TestMaybeHint_PerAgent(t *testing.T) {
 				ctx, stderr := agentCtx(t, home, t.TempDir())
 				ctx = telemetry.WithNewLogger(ctx)
 				writeAgentSkill(t, ctx, home, a)
-				MaybeHint(ctx, regularCmd(), noPluginRecorded)
+				runHint(ctx, regularCmd(), noPluginRecorded)
 				assert.Empty(t, stderr.String())
 				assert.Empty(t, telemetry.BufferedEvents(ctx))
 			})
@@ -171,18 +171,18 @@ func TestMaybeHint_PerAgent(t *testing.T) {
 				home := t.TempDir()
 				ctx, stderr := agentCtx(t, home, t.TempDir())
 				writeCanonicalSkill(t, home, "databricks")
-				MaybeHint(ctx, regularCmd(), noPluginRecorded)
+				runHint(ctx, regularCmd(), noPluginRecorded)
 				assert.Equal(t, agentInstallHint(a, noPluginRecorded).text+"\n", stderr.String())
 			})
 
 			t.Run("throttled per machine without session id", func(t *testing.T) {
 				home, cacheDir := t.TempDir(), t.TempDir()
 				ctx1, stderr1 := agentCtx(t, home, cacheDir)
-				MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+				runHint(ctx1, regularCmd(), noPluginRecorded)
 				assert.NotEmpty(t, stderr1.String())
 
 				ctx2, stderr2 := agentCtx(t, home, cacheDir)
-				MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+				runHint(ctx2, regularCmd(), noPluginRecorded)
 				assert.Empty(t, stderr2.String())
 			})
 		})
@@ -208,7 +208,7 @@ func TestMaybeHint_RecordedPluginDoesNotHideHintFromAgentWithoutPlugin(t *testin
 			ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
 			ctx = env.Set(ctx, agentHomeEnv(name), t.TempDir())
 			ctx = telemetry.WithNewLogger(ctx)
-			MaybeHint(ctx, regularCmd(), recorded)
+			runHint(ctx, regularCmd(), recorded)
 			assert.Equal(t, agentInstallHint(ByName(name), recorded).text+"\n", stderr.String())
 			assert.Empty(t, asked, "the record is not consulted when the agent's own records are readable")
 		})
@@ -222,7 +222,7 @@ func TestMaybeHint_PluginInActiveAgentHomeSilent(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins.\"databricks@databricks-agent-skills\"]\n"), 0o600))
 	require.NoError(t, os.MkdirAll(filepath.Join(codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.50"), 0o755))
 	ctx = env.Set(ctx, "CODEX_HOME", codexHome)
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -236,7 +236,7 @@ func TestMaybeHint_UnreadableAgentConfigFallsBackToRecord(t *testing.T) {
 			codexHome := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins\n"), 0o600))
 			ctx = env.Set(ctx, "CODEX_HOME", codexHome)
-			MaybeHint(ctx, regularCmd(), func(context.Context, string) bool { return recordedPlugin })
+			runHint(ctx, regularCmd(), func(context.Context, string) bool { return recordedPlugin })
 			if recordedPlugin {
 				assert.Empty(t, stderr.String())
 			} else {
@@ -259,7 +259,7 @@ func TestMaybeHint_CodexThrottledPerThread(t *testing.T) {
 	run := func(thread string) string {
 		ctx, stderr := agentCtx(t, home, cacheDir)
 		ctx = env.Set(ctx, "CODEX_THREAD_ID", thread)
-		MaybeHint(ctx, regularCmd(), noPluginRecorded)
+		runHint(ctx, regularCmd(), noPluginRecorded)
 		return stderr.String()
 	}
 
@@ -274,7 +274,7 @@ func TestMaybeHint_NoInstallTargetSilent(t *testing.T) {
 		t.Run(envVar, func(t *testing.T) {
 			setAgentEnv(t, envVar)
 			ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Empty(t, stderr.String())
 		})
 	}
@@ -284,7 +284,7 @@ func TestMaybeHint_MultipleAgentsSilent(t *testing.T) {
 	setAgentEnv(t, "CODEX_CI")
 	t.Setenv("CURSOR_AGENT", "1")
 	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -294,14 +294,14 @@ func TestMaybeHint_AgentAuthTokenSilent(t *testing.T) {
 	parent := &cobra.Command{Use: authCommandName}
 	child := &cobra.Command{Use: tokenCommandName}
 	parent.AddCommand(child)
-	MaybeHint(ctx, child, noPluginRecorded)
+	runHint(ctx, child, noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
 func TestMaybeHint_AgentAIToolsCommandSilent(t *testing.T) {
 	setAgentEnv(t, "CODEX_CI")
 	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-	MaybeHint(ctx, commandAt("aitools install"), noPluginRecorded)
+	runHint(ctx, commandAt("aitools install"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -313,13 +313,13 @@ func TestMaybeHint_SessionMarkersAreIsolatedPerAgent(t *testing.T) {
 	setClaudeAgent(t)
 	ctx, stderr := agentCtx(t, home, cacheDir)
 	ctx = env.Set(ctx, claudeSessionEnv, "shared-id")
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	require.Contains(t, stderr.String(), hintText)
 
 	setAgentEnv(t, "CODEX_CI")
 	ctx, stderr = agentCtx(t, home, cacheDir)
 	ctx = env.Set(ctx, "CODEX_THREAD_ID", "shared-id")
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Equal(t, agentInstallHint(ByName(NameCodex), noPluginRecorded).text+"\n", stderr.String())
 }
 
@@ -343,7 +343,7 @@ func TestMaybeHint_UnwritableCacheSkipsHint(t *testing.T) {
 		ctx, stderr := agentCtx(t, t.TempDir(), readOnly)
 		ctx = telemetry.WithNewLogger(ctx)
 		ctx = env.Set(ctx, "CODEX_THREAD_ID", "thread-1")
-		MaybeHint(ctx, regularCmd(), noPluginRecorded)
+		runHint(ctx, regularCmd(), noPluginRecorded)
 		assert.Empty(t, stderr.String())
 		assert.Empty(t, telemetry.BufferedEvents(ctx))
 	}
@@ -363,7 +363,7 @@ func TestMaybeHint_DisabledCacheSkipsHint(t *testing.T) {
 		ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")
 		ctx = telemetry.WithNewLogger(ctx)
 		ctx = env.Set(ctx, "CODEX_THREAD_ID", "thread-1")
-		MaybeHint(ctx, regularCmd(), noPluginRecorded)
+		runHint(ctx, regularCmd(), noPluginRecorded)
 		assert.Empty(t, stderr.String())
 		assert.Empty(t, telemetry.BufferedEvents(ctx))
 	}
