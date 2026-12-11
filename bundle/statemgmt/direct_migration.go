@@ -38,6 +38,22 @@ const migrationFailedHint = `
 
 The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com`
 
+// withMigrationFailedHint appends migrationFailedHint to the message of err but not to its safe
+// message: the hint is the same on every migration failure, so telemetry has no use for it.
+func withMigrationFailedHint(err error) error {
+	return safeerr.WithMessageSuffix(err, migrationFailedHint)
+}
+
+// withFirstErrorSafe adds the safe message of the first error logged to ctx to err's safe message.
+// The conversion and the plan check report why a resource failed through ctx and return a generic
+// error, and ctx is isolated, so the reason would otherwise not reach telemetry.
+func withFirstErrorSafe(ctx context.Context, err error) error {
+	if first := logdiag.GetFirstErrorSafe(ctx); first != "" {
+		return safeerr.WithDetail(err, first)
+	}
+	return err
+}
+
 // Migrate converts the bundle's terraform state to a direct-engine state and opens
 // b.DeploymentBundle.StateDB with it in memory. It is only called when the pulled state is a
 // terraform state, which the pull leaves on disk, so a missing local terraform state means it
@@ -56,7 +72,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	tfState, err := migrate.ParseTFStateFull(ctx, localTerraformPath)
 	if err != nil {
 		b.Telemetry.DirectMigrateError = true
-		return safeerr.Errorf("parsing terraform state: %w%s", err, migrationFailedHint)
+		return withMigrationFailedHint(safeerr.Errorf("parsing terraform state: %w", err))
 	}
 	if tfState == nil {
 		b.Telemetry.DirectMigrateStateMissing = true
@@ -79,7 +95,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	}
 	if err != nil {
 		b.Telemetry.DirectMigrateError = true
-		return safeerr.Errorf("converting terraform state to the direct engine: %w%s", err, migrationFailedHint)
+		return withMigrationFailedHint(safeerr.Errorf("converting terraform state to the direct engine: %w", err))
 	}
 
 	// Plan-check the converted state: validate it can be planned before committing to it, and
@@ -87,7 +103,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	plan, err := checkPlanOnTempState(ctx, b, tempStatePath, cfg)
 	if err != nil {
 		b.Telemetry.DirectMigratePlanError = true
-		return safeerr.Errorf("the migrated state failed its plan check: %w%s", err, migrationFailedHint)
+		return withMigrationFailedHint(safeerr.Errorf("the migrated state failed its plan check: %w", err))
 	}
 
 	// Record when the migrated state's first plan would recreate a resource, but still migrate:
@@ -209,10 +225,7 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 	if err != nil {
 		// The plan reports why a resource failed through planCtx and returns only "planning
 		// failed"; keep the first reason in the safe message, which is what telemetry gets.
-		if first := logdiag.GetFirstErrorSafe(planCtx); first != "" {
-			err = safeerr.WithDetail(err, first)
-		}
-		return nil, err
+		return nil, withFirstErrorSafe(planCtx, err)
 	}
 	return plan, nil
 }
@@ -278,7 +291,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	// the migrated state and config agree on .permissions entries.
 	bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 	if logdiag.HasError(ctx) {
-		return tempStatePath, false, nil, safeerr.New("failed to apply secret scope fixups")
+		return tempStatePath, false, nil, withFirstErrorSafe(ctx, safeerr.New("failed to apply secret scope fixups"))
 	}
 
 	// The config may use terraform-style references (${databricks_pipeline.x.id}).
@@ -321,7 +334,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 
 	// BuildStateFromTF reports some failures via logdiag instead of returning an error.
 	if logdiag.HasError(ctx) {
-		return tempStatePath, hasWarnings, nil, safeerr.New("state conversion failed")
+		return tempStatePath, hasWarnings, nil, withFirstErrorSafe(ctx, safeerr.New("state conversion failed"))
 	}
 
 	return tempStatePath, hasWarnings, &uninterpolatedConfig, nil

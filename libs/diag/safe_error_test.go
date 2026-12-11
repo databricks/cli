@@ -111,9 +111,13 @@ func (standInErr) SafeString() string { return "access denied" }
 func TestSafeErrorUsesStandInWithoutSafeerr(t *testing.T) {
 	assert.Equal(t, "access denied", SafeError(standInErr{}))
 
-	// Combined with an API error at the end of the chain.
+	// Wrapped by a safeerr template, the stand-in fills the %w.
 	err := safeerr.Errorf("pushing state: %w", standInErr{})
 	assert.Equal(t, "pushing state: access denied", SafeError(err))
+
+	// With an API error further down the chain, its status and code follow.
+	err = safeerr.Errorf("pushing state: %w: %w", standInErr{}, apiError("PERMISSION_DENIED", 403))
+	assert.Equal(t, "pushing state: access denied: %w [403 PERMISSION_DENIED]", SafeError(err))
 
 	// A stand-in never displaces a real template.
 	assert.Equal(t, "cannot update %s: %w",

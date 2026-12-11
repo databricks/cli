@@ -645,3 +645,14 @@ func TestWithDetail(t *testing.T) {
 	assert.Equal(t, unsafeValue, err.Error())
 	assert.Equal(t, "cannot plan jobs.*", SafeError(err))
 }
+
+func TestWithMessageSuffix(t *testing.T) {
+	inner := Errorf("parsing %s: %w", unsafeValue, fs.ErrNotExist)
+	err := WithMessageSuffix(inner, "\n\nhint")
+	assert.Equal(t, "parsing "+unsafeValue+": file does not exist\n\nhint", err.Error())
+	assert.Equal(t, "parsing %s: %w", SafeError(err))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+
+	// Wrapped again, it still contributes its safe message.
+	assert.Equal(t, "migrating: parsing %s: %w", SafeError(Errorf("migrating: %w", err)))
+}
