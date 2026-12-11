@@ -6,6 +6,8 @@ from databricks.bundles.materialization_sets import (
     MaterializationSet,
     MaterializedFeature,
     OfflineStoreConfig,
+    OnlineStoreConfig,
+    StreamingMode,
     TableTrigger,
 )
 
@@ -35,5 +37,23 @@ def load_resources() -> Resources:
                 ],
             ),
         )
+
+    resources.add_materialization_set(
+        "streaming_mode",
+        MaterializationSet(
+            materialized_features=[
+                MaterializedFeature(
+                    feature_name="main.default.streaming_mode_feature",
+                    online_store_config=OnlineStoreConfig(
+                        online_store_name="my_online_store",
+                        catalog_name="main",
+                        schema_name="default",
+                        table_name_prefix="streaming_mode_on",
+                    ),
+                    streaming_mode=StreamingMode() if WITH_TRIGGERS else None,
+                ),
+            ],
+        ),
+    )
 
     return resources

@@ -1,10 +1,12 @@
 
-=== Deploy without the triggers, as v1.30.0 sends TableTrigger() and ExternalTrigger()
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
-{"feature_name":"main.default.external_trigger_feature","external_trigger":null,"table_trigger":null}
-{"feature_name":"main.default.table_trigger_feature","external_trigger":null,"table_trigger":null}
+=== Deploy without the triggers, as v1.30.0 sends TableTrigger(), ExternalTrigger() and StreamingMode()
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+{"feature_name":"main.default.external_trigger_feature","external_trigger":null,"table_trigger":null,"streaming_mode":null}
+{"feature_name":"main.default.streaming_mode_feature","external_trigger":null,"table_trigger":null,"streaming_mode":null}
+{"feature_name":"main.default.table_trigger_feature","external_trigger":null,"table_trigger":null,"streaming_mode":null}
 
 === The same sets with the triggers: plan
+Warn: planning resources.materialization_sets.streaming_mode: the member for feature "main.default.streaming_mode_feature" is not in the deployed set, and members cannot be added to an existing set, so the whole set will be recreated: every member is dropped and recomputed
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -50,23 +52,89 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         }
       }
     },
-    "resources.materialization_sets.table_trigger": {
-      "action": "skip",
+    "resources.materialization_sets.streaming_mode": {
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "materialized_features": [
+            {
+              "feature_name": "main.default.streaming_mode_feature",
+              "online_store_config": {
+                "catalog_name": "main",
+                "online_store_name": "my_online_store",
+                "schema_name": "default",
+                "table_name_prefix": "streaming_mode_on"
+              },
+              "streaming_mode": {}
+            }
+          ]
+        }
+      },
       "changes": {
         "materialization_set_id": {
           "action": "skip",
           "reason": "immutable_backend_value",
           "remote": "[UUID][3]"
         },
+        "materialized_features[member='feature_name=main.default.streaming_mode_feature|online_store_name=my_online_store|is_streaming_mode=false']": {
+          "action": "update",
+          "reason": "custom",
+          "old": {
+            "feature_name": "main.default.streaming_mode_feature",
+            "online_store_config": {
+              "catalog_name": "main",
+              "online_store_name": "my_online_store",
+              "schema_name": "default",
+              "table_name_prefix": "streaming_mode_on"
+            }
+          },
+          "remote": {
+            "feature_name": "main.default.streaming_mode_feature",
+            "is_online": true,
+            "materialization_set_id": "[UUID][3]",
+            "materialized_feature_id": "[UUID][4]",
+            "online_store_config": {
+              "catalog_name": "",
+              "online_store_name": "my_online_store",
+              "schema_name": "",
+              "table_name_prefix": ""
+            },
+            "pipeline_schedule_state": "ACTIVE"
+          }
+        },
+        "materialized_features[member='feature_name=main.default.streaming_mode_feature|online_store_name=my_online_store|is_streaming_mode=true']": {
+          "action": "recreate",
+          "reason": "member_added",
+          "new": {
+            "feature_name": "main.default.streaming_mode_feature",
+            "online_store_config": {
+              "catalog_name": "main",
+              "online_store_name": "my_online_store",
+              "schema_name": "default",
+              "table_name_prefix": "streaming_mode_on"
+            },
+            "streaming_mode": {}
+          }
+        }
+      }
+    },
+    "resources.materialization_sets.table_trigger": {
+      "action": "skip",
+      "changes": {
+        "materialization_set_id": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "[UUID][5]"
+        },
         "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].materialization_set_id": {
           "action": "skip",
           "reason": "spec:output_only",
-          "remote": "[UUID][3]"
+          "remote": "[UUID][5]"
         },
         "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].materialized_feature_id": {
           "action": "skip",
           "reason": "immutable_backend_value",
-          "remote": "[UUID][4]"
+          "remote": "[UUID][6]"
         },
         "materialized_features[member='feature_name=main.default.table_trigger_feature|is_streaming_mode=false'].offline_store_config": {
           "action": "skip",
@@ -93,4 +161,4 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === The same sets with the triggers: deploy
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
