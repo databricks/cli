@@ -14,6 +14,14 @@ title "a profile that is not OAuth M2M is refused"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile my-workspace
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "a profile with only a client ID is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile CLIENT_ID_ONLY
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a service principal profile without a host is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile NO_HOST --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
 DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
@@ -50,8 +58,49 @@ title "an empty --file value does not read stdin"
 musterr trace $CLI ingest main.default.events --file '' --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" <<<"$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "DATABRICKS_CONFIG_PROFILE selects the profile"
+DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL musterr trace $CLI ingest main.default.events --json "$ROW" --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the default profile in [__settings__] is used"
+musterr trace $CLI ingest main.default.events --json "$ROW" --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--profile beats DATABRICKS_CONFIG_PROFILE"
+DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL musterr trace $CLI ingest main.default.events --json "$ROW" --profile NO_HOST --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a profile that uses a user login is refused, not a login error"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile U2M --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "credentials from the environment are refused"
 DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI ingest main.default.events --json "$ROW" --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--profile M2M beats credentials from the environment"
+DATABRICKS_CLIENT_ID=env-client musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an account-level profile needs a workspace profile"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile ACCOUNT --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a bundle directory without --profile is refused"
+withdir bundle musterr trace $CLI ingest main.default.events --json "$ROW" --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a bundle directory with --profile rejects the secret without loading the bundle"
+withdir bundle musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+# Check the mint failure, not the unrelated SDK telemetry request.
+withdir bundle musterr $CLI ingest main.default.events --debug --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" > debug.log 2>&1
+contains.py "were rejected" "!service-principal-secret" "!Y2xpZW50X2lkOnNlcnZpY2UtcHJpbmNpcGFsLXNlY3JldA==" < debug.log > /dev/null
+rm debug.log
+
+title "a bundle target is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --target dev --endpoint "$ENDPOINT"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a table that is not catalog.schema.table is refused before the input is read"

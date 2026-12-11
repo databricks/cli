@@ -59,11 +59,11 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				// A token error already says what to do, so it gets no second hint.
 				err = WithHint(err, hint)
 			}
-			// A token error means no request reached the endpoint, and codes 13 to
+			// A token error means no request reached the endpoint, and codes 12 to
 			// 15 are definite rejections, so the batch was not written. Any other
 			// failure, such as an unavailable endpoint or a canceled context, may
 			// have applied the batch before it failed.
-			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
+			rejected := isTokenErr || code == ExitCredentialsRejected || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
 			if written == 0 && rejected {
 				return i, WithExit(code, fmt.Errorf("no records written (batch 1 of %d failed): %w", len(batches), err))
 			}

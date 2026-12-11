@@ -89,22 +89,16 @@ func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
-	var srv *httptest.Server
-	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"token_endpoint":%q}`, srv.URL+"/oidc/v1/token")
-	})
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
 	})
-	srv = httptest.NewServer(mux)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
 	testutil.CleanupEnvironment(t)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL), 0o600))
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	for name, tc := range map[string]struct {
 		writeErr error
@@ -192,6 +186,22 @@ func TestRunIngestResult(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestResolveClientSetsConfigUsed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(t.Context())
+
+	require.NoError(t, resolveClient(cmd))
+	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
+	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
+	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
 }
 
 // newRunCommand returns an ingest command with a service principal client and
