@@ -1,0 +1,311 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/log"
+	zb "github.com/databricks/cli/libs/zerobus"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/spf13/cobra"
+)
+
+const (
+	profileKeyEndpoint = "zerobus_endpoint"
+
+	m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
+)
+
+type ingestResult struct {
+	Table             string `json:"table"`
+	Records           int    `json:"records"`
+	Bytes             int    `json:"bytes"`
+	CredentialsSource string `json:"credentials_source"`
+	Endpoint          string `json:"endpoint"`
+	EndpointSource    string `json:"endpoint_source"`
+	IngestMs          int64  `json:"ingest_ms"`
+}
+
+const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
+Endpoint: {{.Endpoint}} ({{.EndpointSource}}).
+`
+
+// GroupID is the root help group the ingest command is listed in.
+const GroupID = "ingestion"
+
+// ingestUnary is a variable so tests can replace the write to Zerobus.
+var ingestUnary = zb.IngestUnary
+
+// Spec declares the ingest command.
+var Spec = root.CommandSpec{
+	Use:     "ingest TABLE",
+	Short:   "Load JSON records or a file into a Unity Catalog table, with no SQL warehouse",
+	GroupID: GroupID,
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	var file, jsonInput, endpoint string
+	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
+warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
+
+Records are read from --json, --file, or stdin, as a JSON array or as JSON
+Lines (one object per line). Each record must be a JSON object; records are
+sent unchanged and the server validates them against the table schema.
+
+Records are sent in one request with the Zerobus SDK unary client, so they land
+completely or not at all. A request that is retried after a timeout can be
+written twice. The request is limited to about 10 MB: split larger input into
+smaller runs.
+
+This command supports only OAuth machine-to-machine (M2M) profiles for now:
+a profile in ~/.databrickscfg with the client ID and secret of a service
+principal. User logins (databricks auth login) are not supported yet.
+The client ID and secret are not read from environment variables; DATABRICKS_HOST
+behaves as in other commands.
+The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
+
+  [SERVICE_PRINCIPAL]
+  host             = https://<workspace-url>
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+  databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
+
+The Zerobus endpoint comes from --endpoint, else from the profile key
+zerobus_endpoint. One of them is required.
+
+Exit codes:
+
+  0   all records written
+  1   unexpected error
+  10  configuration error: the endpoint is missing or invalid
+  11  the profile is not an OAuth M2M (service principal) profile, or the
+      credentials are set in environment variables
+  13  Zerobus reports that the service principal may not write to the table
+  14  the table doesn't exist (reported by Zerobus after the token was issued)
+  15  invalid input, or the server rejected a record; no records were written
+  17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
+
+Examples:
+
+  databricks ingest main.default.events --json '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
+  databricks ingest main.default.events --file events.jsonl -p SERVICE_PRINCIPAL
+  cat events.jsonl | databricks ingest main.default.events -p SERVICE_PRINCIPAL`
+	cmd.Args = cobra.ExactArgs(1)
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.Flags().StringVar(&file, "file", "", "Read records from this file (- for stdin)")
+	cmd.Flags().StringVar(&jsonInput, "json", "", "Records as an inline JSON object, array, or JSON Lines")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key "+profileKeyEndpoint+")")
+	cmd.MarkFlagsMutuallyExclusive("file", "json")
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		return withExitStatus(run(cmd, args, file, jsonInput, endpoint))
+	}
+}
+
+// withExitStatus gives err the exit code that the zerobus package chose, so the
+// process exits with it.
+func withExitStatus(err error) error {
+	if exit, ok := errors.AsType[*zb.ExitError](err); ok {
+		return &root.ExitStatusError{Status: exit.Code, Err: err}
+	}
+	return err
+}
+
+func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint string) error {
+	ctx := cmd.Context()
+	w := cmdctx.WorkspaceClient(ctx)
+	table := args[0]
+	if err := zb.ValidateTable(table); err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
+
+	creds, credentialsSource, err := profileCredentials(w)
+	if err != nil {
+		return err
+	}
+
+	endpoint, endpointSource := endpointSettings(ctx, w.Config, endpoint)
+	if endpoint == "" {
+		return zb.WithExit(zb.ExitConfig, errors.New("pass the Zerobus endpoint with --endpoint, or set "+profileKeyEndpoint+" in the profile"))
+	}
+	// The token and the records are sent over the endpoint, so a plain http endpoint
+	// would send the table-scoped token and the records in the clear.
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is not a valid URL: %w. Pass an https endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, err, profileKeyEndpoint))
+	}
+	if !strings.EqualFold(u.Scheme, "https") {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) must start with https://. Pass an https endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, profileKeyEndpoint))
+	}
+	workspaceID, err := zb.WorkspaceIDFromEndpoint(endpoint)
+	if err != nil {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) doesn't start with a workspace ID. Pass a full https://<workspace-id>.zerobus.<region>.<cloud domain> endpoint with --endpoint, or set %s in the profile", endpoint, endpointSource, profileKeyEndpoint))
+	}
+	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is for workspace %s, but the profile is for workspace %s. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace", endpoint, endpointSource, workspaceID, w.Config.WorkspaceID))
+	}
+
+	in, err := openInput(cmd, file, jsonInput)
+	if err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
+	defer in.Close()
+	rows, err := zb.ReadRecords(in)
+	if err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
+	if len(rows) == 0 {
+		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
+	}
+
+	start := time.Now()
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
+	err = ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
+	// A token request that could not reach the token endpoint gets no endpoint hint:
+	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
+	if _, isTokenErr := errors.AsType[*zb.TokenError](err); err != nil && !isTokenErr && zb.IsUnavailable(err) {
+		return zb.WithHint(err, fmt.Sprintf("Check the Zerobus endpoint %s (from %s). %s", endpoint, endpointSource, zb.EndpointFormatHint()))
+	}
+	if err != nil {
+		return err
+	}
+
+	// The records are already written, so say so: a user who reads only "failed"
+	// would re-run the command and duplicate them. Exit 1 is kept, since the
+	// failure is not an input or server error.
+	err = cmdio.RenderWithTemplate(ctx, ingestResult{
+		Table:             table,
+		Records:           len(rows),
+		Bytes:             zb.JSONArrayLen(rows),
+		CredentialsSource: credentialsSource,
+		Endpoint:          endpoint,
+		EndpointSource:    endpointSource,
+		IngestMs:          time.Since(start).Milliseconds(),
+	}, "", ingestTemplate)
+	if err != nil {
+		return fmt.Errorf("the records were written to %s, but printing the result failed: %w", table, err)
+	}
+	return nil
+}
+
+// profileCredentials returns the service principal of the current OAuth M2M
+// profile, and where it came from. It refuses credentials set in environment
+// variables and profiles that are not OAuth M2M (exit 11): Zerobus needs a token
+// scoped to the table, and only the client-credentials grant can issue one today.
+func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, error) {
+	cfg := w.Config
+	if cfg.ClientID != "" && cfg.ClientSecret != "" {
+		// Credentials from the environment are refused: the command reads the
+		// service principal from the profile, so a stray variable can't pick it.
+		details := cfg.GetAuthDetails().Configuration
+		var fromEnv []string
+		for _, name := range []string{"client_id", "client_secret"} {
+			if attr, ok := details[name]; ok && attr.Source.Type == config.SourceEnv {
+				fromEnv = append(fromEnv, attr.Source.String())
+			}
+		}
+		if len(fromEnv) > 0 {
+			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
+				"databricks ingest reads the service principal from a profile, but the environment sets %s. "+
+					"Unset the variables, and pass the profile with --profile", strings.Join(fromEnv, ", ")))
+		}
+		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
+	}
+
+	name := "the current configuration"
+	if cfg.Profile != "" {
+		name = "profile " + cfg.Profile
+	}
+	authType := cfg.AuthType
+	if authType == "" {
+		authType = "an unknown auth type"
+	}
+	example := "  [SERVICE_PRINCIPAL]\n  host             = " + cfg.Host + "\n"
+	if cfg.WorkspaceID != "" {
+		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
+	}
+	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
+		"  " + profileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
+		"databricks ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
+			"User logins (databricks auth login) are not supported yet. "+
+			"Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, "+
+			"and pass it with --profile SERVICE_PRINCIPAL:\n\n%s\nSee %s",
+		name, authType, example, m2mDocsURL))
+}
+
+// tokenHTTPClient returns the client for the token request. It takes the profile's
+// transport settings, as the SDK does for its own clients, but not the authenticated
+// workspace client, so the request carries only the Basic auth header.
+func tokenHTTPClient(cfg *config.Config) *http.Client {
+	timeout := time.Duration(cfg.HTTPTimeoutSeconds) * time.Second
+	if timeout == 0 {
+		// Unset in the config, so the SDK default applies: defaultHTTPTimeout in
+		// databricks-sdk-go httpclient/api_client.go. Zero would mean no timeout.
+		timeout = 60 * time.Second
+	}
+	transport := cfg.HTTPTransport
+	if transport == nil {
+		transport = httptransport.NewDefault(cfg.InsecureSkipVerify)
+	}
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
+
+// endpointSettings returns the endpoint and where it came from. The flag wins
+// over the profile.
+func endpointSettings(ctx context.Context, cfg *config.Config, endpoint string) (string, string) {
+	if endpoint != "" {
+		return endpoint, "--endpoint"
+	}
+	if v := profileValue(ctx, cfg, profileKeyEndpoint); v != "" {
+		return v, "profile key " + profileKeyEndpoint
+	}
+	return "", ""
+}
+
+// profileValue returns the value of key in the current profile. The SDK config
+// only knows its own keys, so the file is read again for the Zerobus key.
+func profileValue(ctx context.Context, cfg *config.Config, key string) string {
+	if cfg.Profile == "" {
+		return ""
+	}
+	file, err := config.LoadFile(cfg.ConfigFile)
+	if err != nil {
+		log.Debugf(ctx, "reading %s: %v", cfg.ConfigFile, err)
+		return ""
+	}
+	return file.Section(cfg.Profile).Key(key).String()
+}
+
+// openInput returns the records source. An empty flag value is an error, not
+// a request for stdin: `--json "$VAR"` with an unset VAR would otherwise read
+// stdin without the user noticing.
+func openInput(cmd *cobra.Command, file, jsonInput string) (io.ReadCloser, error) {
+	switch {
+	case cmd.Flags().Changed("json") && jsonInput == "":
+		return nil, errors.New("the --json value is empty. Pass records with --json, or omit --json to read them from stdin")
+	case cmd.Flags().Changed("json"):
+		return io.NopCloser(strings.NewReader(jsonInput)), nil
+	case cmd.Flags().Changed("file") && file == "":
+		return nil, errors.New("the --file value is empty. Pass a file path, - for stdin, or omit --file to read from stdin")
+	case file == "" || file == "-":
+		return io.NopCloser(cmd.InOrStdin()), nil
+	default:
+		return os.Open(file)
+	}
+}

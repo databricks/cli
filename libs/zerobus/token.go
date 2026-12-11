@@ -1,0 +1,200 @@
+// Package zerobus implements `databricks ingest`: records are sent in one request
+// with the Zerobus SDK unary client, with a table-scoped OAuth token.
+package zerobus
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/databricks-sdk-go/useragent"
+)
+
+// Credentials identify the service principal used to mint Zerobus tokens.
+type Credentials struct {
+	ClientID     string
+	ClientSecret string
+}
+
+// TokenSource mints table-scoped Zerobus tokens with the OAuth client-credentials
+// grant. The token is kept in memory for the current command.
+//
+// Zerobus only accepts tokens that carry the Zerobus audience and UC
+// authorization_details for the target table. Those can only be requested when
+// a token is first issued, so a normal user login token cannot be used.
+type TokenSource struct {
+	// Host is the workspace URL, for example https://<workspace-url>.
+	Host string
+	// WorkspaceID routes the token request to the workspace.
+	WorkspaceID string
+	// Table is the full table name, catalog.schema.table.
+	Table string
+	// Creds are the service principal's client ID and secret.
+	Creds Credentials
+	// Source says where Creds came from, for error messages.
+	Source string
+	// HTTPClient is required. It sends the token request without the workspace
+	// authentication, so the request carries only the Basic auth header.
+	HTTPClient *http.Client
+
+	token string
+}
+
+// Token returns the current token or mints a new one.
+func (s *TokenSource) Token(ctx context.Context) (string, error) {
+	if s.token != "" {
+		return s.token, nil
+	}
+	return s.Refresh(ctx)
+}
+
+// Refresh mints a new token and keeps it in memory.
+func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
+	details, err := authorizationDetails(s.Table)
+	if err != nil {
+		return "", err
+	}
+	form := url.Values{
+		"grant_type":            {"client_credentials"},
+		"scope":                 {"all-apis"},
+		"resource":              {fmt.Sprintf("api://databricks/workspaces/%s/zerobusDirectWriteApi", s.WorkspaceID)},
+		"authorization_details": {details},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(s.Host, "/")+"/oidc/v1/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", useragent.FromContext(ctx))
+	// On a unified host the token endpoint is account-scoped unless the request
+	// is routed to a workspace, and an account-scoped mint rejects the UC
+	// authorization_details.
+	req.Header.Set(auth.WorkspaceIDHeader, s.WorkspaceID)
+	// The client ID and secret are form-encoded before Basic auth, as golang.org/x/oauth2
+	// does (internal/token.go), so an ID with a ':' or '+' is sent as the server reads it.
+	req.SetBasicAuth(url.QueryEscape(s.Creds.ClientID), url.QueryEscape(s.Creds.ClientSecret))
+	resp, err := s.HTTPClient.Do(req)
+	if err != nil {
+		return "", &TokenError{Source: s.Source, Table: s.Table, Err: err}
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Err: err}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+	}
+	var r struct {
+		AccessToken string `json:"access_token"`
+	}
+	decodeErr := json.Unmarshal(body, &r)
+	if decodeErr != nil || r.AccessToken == "" {
+		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, decodeErr: decodeErr}
+	}
+	s.token = r.AccessToken
+	return s.token, nil
+}
+
+// GetHeaders implements the SDK HeadersProvider, so the unary client reuses this
+// token instead of minting its own.
+func (s *TokenSource) GetHeaders(ctx context.Context, tableName string) (map[string]string, error) {
+	tok, err := s.Token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"authorization": "Bearer " + tok, "x-databricks-zerobus-table-name": tableName}, nil
+}
+
+// Invalidate implements the SDK HeadersProvider: the server rejected the token,
+// so it is dropped from memory, and the next GetHeaders mints again.
+func (s *TokenSource) Invalidate(context.Context, string) {
+	s.token = ""
+}
+
+// ValidateTable checks that table has the catalog.schema.table form.
+func ValidateTable(table string) error {
+	parts := strings.Split(table, ".")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return fmt.Errorf("table must be in catalog.schema.table form, got %q", table)
+	}
+	return nil
+}
+
+// authorizationDetails mirrors the request the Zerobus SDKs send (RFC 9396).
+func authorizationDetails(table string) (string, error) {
+	if err := ValidateTable(table); err != nil {
+		return "", err
+	}
+	parts := strings.Split(table, ".")
+	details := []map[string]any{
+		{"type": "unity_catalog_privileges", "privileges": []string{"USE CATALOG"}, "object_type": "CATALOG", "object_full_path": parts[0]},
+		{"type": "unity_catalog_privileges", "privileges": []string{"USE SCHEMA"}, "object_type": "SCHEMA", "object_full_path": parts[0] + "." + parts[1]},
+		{"type": "unity_catalog_privileges", "privileges": []string{"SELECT", "MODIFY"}, "object_type": "TABLE", "object_full_path": table, "operations": []string{"zerobuswrite"}},
+	}
+	b, err := json.Marshal(details)
+	return string(b), err
+}
+
+// TokenError is a failed Zerobus token request. The server answered with an HTTP
+// status, or no complete response was read.
+type TokenError struct {
+	// Source says where the credentials came from, for error messages.
+	Source string
+	// Table is the table that the token was requested for.
+	Table string
+	// StatusCode is the HTTP status, 0 when no response was read.
+	StatusCode int
+	// Body is the trimmed response body, empty when none was read.
+	Body string
+	// Err is set when no complete response was read, so it also covers a body read error.
+	Err error
+	// decodeErr is the error of a 200 response whose body has no usable access_token.
+	// It is kept out of the message, since it could echo the body.
+	decodeErr error
+}
+
+func (e *TokenError) Unwrap() error { return cmp.Or(e.Err, e.decodeErr) }
+
+// tableGrantsHint is the next step when the service principal may not write to the table.
+const tableGrantsHint = "ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY"
+
+// IsRetryable tells the SDK whether to retry the token request. The SDK's headers
+// provider contract (zerobus/token.go and zerobus/unary.go in the purego SDK)
+// retries an error that reports IsRetryable() as true, and the unary path reads
+// it in internal/stream/supervisor.go. A rejected secret or grant fails the same
+// way on every try, so it is final, even when its body could not be read and Err
+// is set. A throttled, failing or unreachable token endpoint may recover.
+func (e *TokenError) IsRetryable() bool {
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return false
+	}
+	return e.Err != nil || e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= http.StatusInternalServerError
+}
+
+func (e *TokenError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("minting Zerobus token: %v. Check the host in %s and run again", e.Err, e.Source)
+	}
+	if e.IsRetryable() {
+		return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. The token endpoint is throttled or failing; wait and run again", e.StatusCode, e.Body)
+	}
+	if e.StatusCode == http.StatusOK {
+		return "minting Zerobus token: response has no access_token. Check the host and the credentials in " + e.Source + " and run again"
+	}
+	return fmt.Sprintf("minting Zerobus token: HTTP %d: %s. Check the host and the credentials in %s, or the service principal may not write to %s: %s", e.StatusCode, e.Body, e.Source, e.Table, tableGrantsHint)
+}
+
+// exitCode returns the exit code of the ingest command for this failed request.
+func (e *TokenError) exitCode() int {
+	if e.IsRetryable() {
+		return ExitUnavailable
+	}
+	return 1
+}
