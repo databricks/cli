@@ -18,12 +18,18 @@ import (
 // manifest, and the folder the session runs in. The test writes the project files
 // into that folder as it goes.
 func projectFilesCtx(t *testing.T, manifest string) (context.Context, *bytes.Buffer, string) {
+	return projectFilesCtxFor(t, manifest, "session-1")
+}
+
+// projectFilesCtxFor is projectFilesCtx for a session with the id session. An empty
+// id is a session without one, which shares the record of its machine.
+func projectFilesCtxFor(t *testing.T, manifest, session string) (context.Context, *bytes.Buffer, string) {
 	setClaudeAgent(t)
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 	project := t.TempDir()
 	t.Chdir(project)
-	ctx, stderr := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
+	ctx, stderr := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), session)
 	return ctx, stderr, project
 }
 
@@ -189,8 +195,8 @@ func TestMaybeHint_EditStopsAtTheSessionLimit(t *testing.T) {
 	assert.Empty(t, stderr.String())
 }
 
-// The edit clock is the agent's start plus the margin when the start is known; else
-// the record's start, the session's first hinted command; else the command's start.
+// The edit clock is the agent's start plus the margin when a start is known; else the
+// record's start, the session's first hinted command; else the command's start.
 func TestEditSince(t *testing.T) {
 	start := time.Now()
 	agentStarted := start.Add(-2 * time.Hour)
@@ -218,14 +224,50 @@ func TestEditSince(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.agentStart.IsZero() {
-				noAgentStart(t)
-			} else {
-				fakeAgentStart(t, tc.agentStart)
-			}
-			assert.Equal(t, tc.want, editSince(t.Context(), tc.record, start))
+			assert.Equal(t, tc.want, editSince(tc.agentStart, tc.record, start))
 		})
 	}
+}
+
+// The agent's start counts only for a session with a session id. A session without
+// one shares its machine's record, so the edit clock stays on the first CLI call.
+func TestMaybeHint_EditClockNeedsASessionID(t *testing.T) {
+	agentStart := time.Now().Add(-time.Hour)
+	editOut := withCatalog(editLine("databricks.yml", "bundle validate", "alpha")+"\n", projectHintCatalog)
+	noEditOut := withCatalog(mustOne("alpha")+"\n", projectHintCatalog)
+	for _, tc := range []struct {
+		name    string
+		session string
+		want    string
+	}{
+		{
+			name:    "with a session id, a change after the agent start counts",
+			session: "session-1",
+			want:    editOut,
+		},
+		{
+			name:    "without a session id, the first CLI call starts the clock",
+			session: "",
+			want:    noEditOut,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeAgentStart(t, agentStart)
+			ctx, stderr, project := projectFilesCtxFor(t, projectHintManifest, tc.session)
+			writeAt(t, project, "databricks.yml", agentStart.Add(time.Minute))
+			hintAfter(ctx, commandAt("bundle validate"), false)
+			assert.Equal(t, tc.want, stderr.String())
+		})
+	}
+}
+
+// The agent's start is read once for a session and kept in its record.
+func TestMaybeHint_AgentStartIsKeptInTheRecord(t *testing.T) {
+	agentStart := time.Now().Add(-time.Hour)
+	fakeAgentStart(t, agentStart)
+	ctx, _, _ := projectFilesCtx(t, projectHintManifest)
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.True(t, loadSession(ctx, "session-1").AgentStart.Equal(agentStart))
 }
 
 // An edit hint is due on any later command, unless the session's hint limit is

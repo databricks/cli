@@ -1,0 +1,1 @@
+* Name the skill of a project file that changed in the session, and point `skills read` at a project skill the session has not read, for coding agents. ([#8712](https://github.com/databricks/cli/pull/8712))

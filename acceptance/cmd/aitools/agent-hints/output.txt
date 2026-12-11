@@ -107,4 +107,4 @@ You MUST read and follow the skill that matches your TASK (not only this command
   guide-skill — A skill with a supporting file.
 
 >>> DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-13 [CLI] jobs list -o json
-You changed databricks.yml. `jobs list` does not check all Databricks rules. You MUST read and follow: databricks skills read demo-skill (A skill for tests.) before you finish.
+databricks.yml changed in this session. `jobs list` does not check all Databricks rules. You MUST read and follow: databricks skills read demo-skill (A skill for tests.) before you finish.

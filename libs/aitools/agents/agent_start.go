@@ -14,8 +14,9 @@ import (
 	"github.com/databricks/cli/libs/env"
 )
 
-// claudePIDEnv holds the calling agent's process id. Claude Code sets it in the
-// shells it spawns; no other agent is known to.
+// claudePIDEnv names the env var that Claude Code sets for its child processes, holding
+// the agent's process id. The experiment trajectories showed it. Where it is missing,
+// the edit clock falls back to the first CLI call.
 const claudePIDEnv = "CLAUDE_PID"
 
 // agentEditMargin is how long after the agent's start a file must change to

@@ -71,7 +71,7 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%q in skill %q is not text (%s); use --output json to read it base64-encoded with its media type", file, name, mediaType)
 	}
 	pointer := agents.SkillsReadPointer(ctx, name)
-	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {
+	if err := writePointer(cmd.ErrOrStderr(), pointer); err != nil {
 		return err
 	}
 	if _, err = cmd.OutOrStdout().Write(data); err != nil {

@@ -155,6 +155,8 @@ Error: unknown skill file: "../../etc/passwd" in skill "guide-skill"
 This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
 
 ---
+name: guide-skill
+description: A skill with a supporting file.
 
 === Once the session reads the pointed skill, the pointer stops
 
@@ -175,4 +177,13 @@ This folder is a bundle (databricks.yml). You MUST also read and follow: databri
 
 # Guide
 
+More detail for guide-skill.
+
 >>> CODEX_CI=1 CODEX_THREAD_ID=read-3 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill -o json
+
+=== read-file redirected to a file: the file starts with its own first line, and the pointer stays on stderr
+
+>>> CODEX_CI=1 CODEX_THREAD_ID=read-4 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read-file guide-skill references/guide.md
+This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
+
+# Guide

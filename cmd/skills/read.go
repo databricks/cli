@@ -115,7 +115,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return nil
 	}
 	pointer := agents.SkillsReadPointer(ctx, name)
-	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {
+	if err := writePointer(cmd.ErrOrStderr(), pointer); err != nil {
 		return err
 	}
 	if err := writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files); err != nil {
@@ -126,7 +126,8 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 }
 
 // writePointer writes the read-time pointer (see agents.SkillsReadPointer) and a
-// blank line after it. It writes nothing when pointer is empty.
+// blank line after it, to stderr: stdout stays the skill's content, so a redirect of
+// it to a file keeps the file clean. It writes nothing when pointer is empty.
 func writePointer(w io.Writer, pointer string) error {
 	if pointer == "" {
 		return nil

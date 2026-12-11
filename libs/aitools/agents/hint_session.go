@@ -54,9 +54,10 @@ const (
 	mustGenericHint = "Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish."
 	likelyHead      = "Likely for your task:"
 
-	// editHint replaces the MUST line when the session changed a project file. The
-	// agent has already edited, so the line says why the skill still applies.
-	editHint = "You changed %s. `%s` does not check all Databricks rules. You MUST read and follow: %s before you finish."
+	// editHint replaces the MUST line when a project file changed in the session. The
+	// change may come from the CLI or from git, not from the agent, so the line states
+	// the change and does not claim an agent's edit.
+	editHint = "%s changed in this session. `%s` does not check all Databricks rules. You MUST read and follow: %s before you finish."
 
 	// pointerProjectHint starts the output of `skills read` with a project skill the
 	// session has not read. pointerContextHint does the same for the session's
@@ -95,6 +96,10 @@ type sessionRecord struct {
 
 	// Read are the skills the session read with `skills read` or read-file.
 	Read []string `json:"read,omitempty"`
+
+	// AgentStart is when the calling agent's process started. A session with a session
+	// id keeps it after the first lookup, since it is fixed (see agentStartOf).
+	AgentStart time.Time `json:"agent_start,omitempty"`
 
 	// Started is when the record's window began. The window does not slide with
 	// the writes, so the hints of a session, or of a machine without a session id
@@ -447,13 +452,31 @@ func projectScan(ctx context.Context, since time.Time) skills.ProjectScan {
 	return skills.LocalProjectScan(ctx, dir, since)
 }
 
+// agentStartOf returns when the calling agent's process started, for a session with
+// a session id, and zero otherwise. A record without a session id is shared by every
+// session on the machine, so no single agent start applies to it. The start is fixed
+// for the session, so the record keeps it after the first lookup.
+func agentStartOf(ctx context.Context, record sessionRecord, hasSession bool) time.Time {
+	if !hasSession {
+		return time.Time{}
+	}
+	if !record.AgentStart.IsZero() {
+		return record.AgentStart
+	}
+	start, ok := agentStartTime(ctx)
+	if !ok {
+		return time.Time{}
+	}
+	return start
+}
+
 // editSince returns when a project file starts to count as edited in the session.
-// With the agent's start time known it is that start plus agentEditMargin, which
+// With an agent start (see agentStartOf) it is that start plus agentEditMargin, which
 // also catches an edit made before the first CLI call. Else it is the start of the
 // record, the session's first hinted command, or start, the command's own start,
 // when the record is new.
-func editSince(ctx context.Context, record sessionRecord, start time.Time) time.Time {
-	if agentStart, ok := agentStartTime(ctx); ok {
+func editSince(agentStart time.Time, record sessionRecord, start time.Time) time.Time {
+	if !agentStart.IsZero() {
 		return agentStart.Add(agentEditMargin)
 	}
 	if !record.Started.IsZero() {
@@ -519,8 +542,10 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	// agent start lookup are skipped.
 	var scan skills.ProjectScan
 	var edit *sessionEdit
+	var agentStart time.Time
 	if before.Count < sessionHintMax {
-		scan = projectScan(ctx, editSince(ctx, before, start))
+		agentStart = agentStartOf(ctx, before, h.throttleKey(ctx) != "")
+		scan = projectScan(ctx, editSince(agentStart, before, start))
 		edit = newestEdit(ctx, scan, before.EditHinted)
 	}
 	textDue := before.due(named, failed, edit != nil)
@@ -529,6 +554,9 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	// count for the next command.
 	if after.Started.IsZero() {
 		after.Started = start
+	}
+	if after.AgentStart.IsZero() {
+		after.AgentStart = agentStart
 	}
 	msg := hintMessage{kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
 	if textDue {
