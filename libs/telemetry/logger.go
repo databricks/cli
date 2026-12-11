@@ -107,8 +107,9 @@ type logger struct {
 	running atomic.Int32
 }
 
-// SetStateLineageHash records the hashed lineage of the bundle state the command read, so that
-// the command's execution context can report it. Like Log, it is a no-op without a logger.
+// SetStateLineageHash records the hashed lineage of the bundle state the command read or, on a
+// first deploy, saved, so that the command's execution context can report it. Like Log, it is a
+// no-op without a logger.
 func SetStateLineageHash(ctx context.Context, hash string) {
 	if l, ok := loggerFromContext(ctx); ok {
 		l.stateLineageHash = hash
