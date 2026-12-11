@@ -51,7 +51,8 @@ func Replay(rec *driver.Recording, th Theme, failure string) (string, error) {
 	if th < 0 || int(th) >= len(themePalettes) {
 		return "", fmt.Errorf("unknown theme %d", int(th))
 	}
-	frames, exit, duration := replayTimeline(rec)
+	tl := replayTimeline(rec)
+	frames := tl.frames
 	cols := replayMinColumns
 	for _, f := range frames {
 		cols = max(cols, f.snap.Cols)
@@ -59,17 +60,30 @@ func Replay(rec *driver.Recording, th Theme, failure string) (string, error) {
 	p := &themePalettes[th]
 	var body strings.Builder
 	y := svgPad
-	y = writeReplayLine(&body, y, p.fg, "total duration "+formatSeconds(duration))
-	if exit != nil {
-		y = writeReplayLine(&body, y, svgExitFill, exit.String())
+	header := "total duration " + formatSeconds(tl.duration)
+	if tl.paced != tl.duration {
+		// The viewer is told the clock is not the run's, and the captions keep the real one.
+		header += ", replay paced to " + formatSeconds(tl.paced) + "; captions show real times"
+	}
+	y = writeReplayLine(&body, y, p.fg, header)
+	if tl.exit != nil {
+		y = writeReplayLine(&body, y, svgExitFill, tl.exit.String())
 	}
 	if failure != "" {
 		y = writeReplayLine(&body, y, svgFailFill, "FAILED: "+failure)
 	}
 
-	loop := replayLoopMs(duration, frames)
+	loop := replayLoopMs(tl.paced, frames)
 	shown := firstShown(frames, loop)
 	top := y + svgSectionGap
+	if len(tl.actions) > 0 {
+		// The actions have a line of their own above the frames, so a frame's caption
+		// and screen are at the same place with or without them.
+		for _, c := range actionCaptions(tl.actions, loop) {
+			writeReplayCaption(&body, top, p.fg, c, loop)
+		}
+		top += svgLineH
+	}
 	bottom := top
 	for i := range frames {
 		bottom = max(bottom, writeReplayFrame(&body, p, top, frames, i, shown, loop))
@@ -77,38 +91,129 @@ func Replay(rec *driver.Recording, th Theme, failure string) (string, error) {
 	return svgDocument(p, cols, bottom+svgSectionGap, body.String()), nil
 }
 
-// replayFrame is one frame of the timeline: the screen, when it appeared, and the
-// snapshot names the run gave it.
+// replayFrame is one frame of the timeline: the screen, when it appeared, when the
+// replay shows it, and the snapshot names the run gave it.
 type replayFrame struct {
 	at    time.Duration
+	show  time.Duration
 	names []string
 	snap  *termemu.Snapshot
 }
 
-// replayTimeline returns the frames of rec, the program's exit if it exited, and the
-// run's length: the exit when there was one, and the end of the recording otherwise.
-// A mark names the frame the run showed before it.
-func replayTimeline(rec *driver.Recording) (frames []replayFrame, exit *termemu.ExitStatus, duration time.Duration) {
-	duration = rec.Duration
-	for _, ev := range rec.Events {
+// replayAction is an action of the run: when the replay shows it, its caption, and
+// the burst it belongs to. A burst is the actions between two frames.
+type replayAction struct {
+	show  time.Duration
+	label string
+	burst int
+}
+
+// timeline is what a replay draws of a recording. duration is the run's real length:
+// the exit when there was one, and the end of the recording otherwise. paced is the
+// same point on the replay's clock (pacedTimes).
+type timeline struct {
+	frames   []replayFrame
+	actions  []replayAction
+	exit     *termemu.ExitStatus
+	duration time.Duration
+	paced    time.Duration
+}
+
+// replayTimeline returns the timeline of rec. A mark names the frame the run showed
+// before it.
+func replayTimeline(rec *driver.Recording) timeline {
+	paced := pacedTimes(rec.Events)
+	tl := timeline{duration: rec.Duration, paced: rec.Duration}
+	if n := len(rec.Events); n > 0 {
+		last := rec.Events[n-1].At
+		tl.paced = paced[n-1] + min(max(rec.Duration-last, 0), paceMaxIdle)
+	}
+	burst := 0
+	for i, ev := range rec.Events {
 		switch ev.Kind {
 		case driver.EventFrame:
-			frames = append(frames, replayFrame{at: ev.At, snap: ev.Frame})
+			tl.frames = append(tl.frames, replayFrame{at: ev.At, show: paced[i], snap: ev.Frame})
+			burst++
 		case driver.EventMark:
-			if n := len(frames); n > 0 {
-				frames[n-1].names = append(frames[n-1].names, ev.Label)
+			if n := len(tl.frames); n > 0 {
+				tl.frames[n-1].names = append(tl.frames[n-1].names, ev.Label)
 			}
 		case driver.EventInput, driver.EventResize, driver.EventSignal:
-			// The replay shows the screen the run drew, not what was sent to it.
+			tl.actions = append(tl.actions, replayAction{show: paced[i], label: actionLabel(ev), burst: burst})
 		case driver.EventExit:
-			if exit == nil {
+			if tl.exit == nil {
 				status := ev.Exit
-				exit = &status
-				duration = ev.At
+				tl.exit = &status
+				tl.duration, tl.paced = ev.At, paced[i]
 			}
 		}
 	}
-	return frames, exit, duration
+	return tl
+}
+
+// actionLabel names an action as the tape would: a key by its name, typed text
+// quoted, and a resize or signal by what it gave the program.
+func actionLabel(ev driver.Event) string {
+	switch {
+	case ev.Kind == driver.EventResize:
+		return fmt.Sprintf("resize %dx%d", ev.Cols, ev.Rows)
+	case ev.Kind == driver.EventSignal:
+		return fmt.Sprintf("signal %v", ev.Signal)
+	case ev.Key != "":
+		return ev.Key
+	default:
+		return strconv.Quote(string(ev.Input))
+	}
+}
+
+// paceActionLinger is how long the actions of a burst stay on screen after its last
+// action, so the screen that answers them is seen beside them.
+const paceActionLinger = 1500 * time.Millisecond
+
+// replayCaption is a line of text the replay shows from start to end, in milliseconds
+// of the loop.
+type replayCaption struct {
+	start, end int64
+	text       string
+}
+
+// actionCaptions returns the caption line of the actions. Each action adds its label to
+// the line of its burst, so a burst is read one action at a time. The line is shown
+// until the next action, and after the last action of a burst for paceActionLinger at
+// most.
+func actionCaptions(actions []replayAction, loop int64) []replayCaption {
+	var captions []replayCaption
+	var line strings.Builder
+	for i, a := range actions {
+		if i > 0 && actions[i-1].burst != a.burst {
+			line.Reset()
+		}
+		if line.Len() > 0 {
+			line.WriteString("  ")
+		}
+		line.WriteString(a.label)
+		end := a.show + paceActionLinger
+		if i+1 < len(actions) && (actions[i+1].burst == a.burst || actions[i+1].show < end) {
+			end = actions[i+1].show
+		}
+		c := replayCaption{start: a.show.Milliseconds(), end: min(end.Milliseconds(), loop), text: "input  " + line.String()}
+		if c.end > c.start {
+			captions = append(captions, c)
+		}
+	}
+	return captions
+}
+
+// writeReplayCaption writes c at y, hidden except during its span.
+func writeReplayCaption(b *strings.Builder, y int, color uint32, c replayCaption, loop int64) {
+	opacity := "0"
+	if c.start == 0 {
+		opacity = "1"
+	}
+	fmt.Fprintf(b, `<g opacity="%s">`+"\n", opacity)
+	writeReplayLine(b, y, color, c.text)
+	b.WriteString(spanAnimate(c.start, c.end, loop) + "\n")
+	b.WriteString("</g>\n")
 }
 
 // replayLoopMs is the length of the loop in milliseconds: the run, then the hold on
@@ -117,7 +222,7 @@ func replayTimeline(rec *driver.Recording) (frames []replayFrame, exit *termemu.
 func replayLoopMs(duration time.Duration, frames []replayFrame) int64 {
 	end := duration
 	if n := len(frames); n > 0 {
-		end = max(end, frames[n-1].at)
+		end = max(end, frames[n-1].show)
 	}
 	return (end + replayHold).Milliseconds()
 }
@@ -152,22 +257,22 @@ func writeReplayFrame(b *strings.Builder, p *palette, top int, frames []replayFr
 	bottom := writeReplayScreen(b, p, f.snap)
 	b.WriteString("</g>\n")
 
-	if anim := replayAnimate(frames, i, loop); anim != "" {
-		b.WriteString(anim + "\n")
+	if start, end, ok := frameSpan(frames, i, loop); ok {
+		b.WriteString(spanAnimate(start, end, loop) + "\n")
 	}
 	b.WriteString("</g>\n")
 	return screenTop + bottom
 }
 
 // frameSpan returns the span of the loop in which frame i is on screen, in
-// milliseconds: from its time to the next frame's, and for the last frame to the
+// milliseconds: from its paced time to the next frame's, and for the last frame to the
 // loop's end. ok is false for an empty span, a frame replaced in the millisecond it
 // appeared, which is never on screen at this resolution.
 func frameSpan(frames []replayFrame, i int, loop int64) (start, end int64, ok bool) {
-	start = frames[i].at.Milliseconds()
+	start = frames[i].show.Milliseconds()
 	end = loop
 	if i+1 < len(frames) {
-		end = frames[i+1].at.Milliseconds()
+		end = frames[i+1].show.Milliseconds()
 	}
 	return start, end, end > start
 }
@@ -183,16 +288,12 @@ func firstShown(frames []replayFrame, loop int64) int {
 	return -1
 }
 
-// replayAnimate returns the discrete opacity animation of frame i, or "" when the
-// frame has no span. Its keyTimes are only the frame's own start and end, so the size
-// of the file grows with the number of frames, not with their square. The last key
-// closes the loop with the value the loop starts with, so the loop restarts without
-// a jump.
-func replayAnimate(frames []replayFrame, i int, loop int64) string {
-	start, end, ok := frameSpan(frames, i, loop)
-	if !ok {
-		return ""
-	}
+// spanAnimate returns the discrete opacity animation that shows an element from start
+// to end of the loop, a non-empty span. Its keyTimes are only the span's own start and
+// end, so the size of the file grows with the number of elements, not with their
+// square. The last key closes the loop with the value the loop starts with, so the
+// loop restarts without a jump.
+func spanAnimate(start, end, loop int64) string {
 	var keys, values []string
 	if start > 0 {
 		keys = append(keys, replayKeyTime(0, loop))
