@@ -19,6 +19,9 @@ const responderPoll = 5 * time.Millisecond
 type responder struct {
 	cfg *Responder
 	pt  *pipeterm.Session
+	// returned is closed when the program returns; with cfg.AfterReturn the replies
+	// wait for it.
+	returned <-chan struct{}
 
 	// mu guards answered, last and the scheduling of a batch.
 	mu sync.Mutex
@@ -30,8 +33,8 @@ type responder struct {
 	pending sync.WaitGroup
 }
 
-func newResponder(pt *pipeterm.Session, cfg *Responder) *responder {
-	return &responder{cfg: cfg, pt: pt}
+func newResponder(pt *pipeterm.Session, cfg *Responder, returned <-chan struct{}) *responder {
+	return &responder{cfg: cfg, pt: pt, returned: returned}
 }
 
 // run schedules replies for the queries the program writes until stop is closed.
@@ -70,14 +73,23 @@ func (r *responder) schedule() {
 	r.last = done
 	r.pending.Add(1)
 	reply := batch.String()
-	time.AfterFunc(r.cfg.Delay, func() {
+	write := func() {
 		defer r.pending.Done()
 		defer close(done)
 		if prev != nil {
 			<-prev
 		}
 		_, _ = r.pt.Write([]byte(reply))
-	})
+	}
+	if !r.cfg.AfterReturn {
+		time.AfterFunc(r.cfg.Delay, write)
+		return
+	}
+	go func() {
+		<-r.returned
+		time.Sleep(r.cfg.Delay)
+		write()
+	}()
 }
 
 // waitAnswered blocks until every query written so far has been answered, and its

@@ -15,6 +15,11 @@ import (
 // time to quit, the way a terminal over a slow link does.
 var slowTerminal = &cmdiotest.Responder{Delay: 300 * time.Millisecond}
 
+// terminalAfterQuit answers only once the program has returned, so the replies are
+// unread when it quits however long the test's own steps take. A program that
+// waits for the replies before it returns cannot use it.
+var terminalAfterQuit = &cmdiotest.Responder{AfterReturn: true}
+
 func skipLeftoverOnWindows(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -30,7 +35,7 @@ func skipLeftoverOnWindows(t *testing.T) {
 func TestQueriesPin_PromptQuitBeforeReplies(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: terminalAfterQuit, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
 		return cmdio.RunPrompt(ctx, cmdio.PromptOptions{Label: "Value"})
 	})
 	tm.WaitForScreen("Value")
@@ -72,7 +77,7 @@ func TestQueriesPin_PromptQuitBeforeRepliesTTY(t *testing.T) {
 func TestQueriesPin_SelectQuitBeforeReplies(t *testing.T) {
 	t.Parallel()
 	skipLeftoverOnWindows(t)
-	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: slowTerminal, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Responder: terminalAfterQuit, CaptureLeftover: true}, func(ctx context.Context) (string, error) {
 		return cmdio.SelectOrdered(ctx, pinItems(), "Pick one")
 	})
 	tm.WaitForScreen("gamma")

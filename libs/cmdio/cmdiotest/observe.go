@@ -351,8 +351,17 @@ func queriesOf(raw []byte) []string {
 // reverse, strikethrough), and colors keep the form the program sent: `4` (16-color
 // index, bright colors as 8-15), `@208` (256-color) or `#8fb3dc` (truecolor). A
 // screen without styles renders the same as its text.
+//
+// The screen is a copy built from the raw output and flushed, not the live screen's
+// preview: a preview draws a held trailing character with the default pen, so the
+// last character of a run whose style is still open would show unstyled.
 func (p *Program[T]) SnapshotStyled() string {
-	return styledString(p.Snapshot())
+	cols, rows := p.pt.Screen().Size()
+	screen := termemu.NewScreen(cols, rows, p.screenOpts...)
+	defer func() { _ = screen.Close() }()
+	_, _ = screen.Write([]byte(p.Raw()))
+	screen.Flush()
+	return styledString(screen.Snapshot())
 }
 
 // SnapshotModes returns the terminal mode changes the program has written so far

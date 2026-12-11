@@ -38,6 +38,20 @@ func TestLeftover_AnswersOSC11(t *testing.T) {
 	assert.Equal(t, "\x1b]11;rgb:0000/0000/0000\x1b\\", string(leftover))
 }
 
+// A run whose style is still open at the end of the output keeps that style on its
+// last character, which the screen holds back for a mark that may follow.
+func TestSnapshotStyledKeepsTheStyleOfAHeldCharacter(t *testing.T) {
+	t.Parallel()
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
+		in, out := cmdiotest.Streams(ctx)
+		_, _ = io.WriteString(out, "ab\x1b[31mxy")
+		_, err := io.ReadAll(in)
+		return struct{}{}, err
+	})
+	tm.WaitForScreen("abxy")
+	assert.Equal(t, "ab{fg=1}xy{/}", tm.SnapshotStyled())
+}
+
 func TestWaitForScreenMatchesRenderedText(t *testing.T) {
 	t.Parallel()
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
@@ -123,9 +137,20 @@ func TestScreenRows(t *testing.T) {
 		rows int
 		want int
 	}{
-		{"zero", 0, cmdio.TestTerminalHeight},
-		{"negative", -1, cmdio.TestTerminalHeight},
-		{"positive", 200, 200},
+		{
+			name: "zero",
+			want: cmdio.TestTerminalHeight,
+		},
+		{
+			name: "negative",
+			rows: -1,
+			want: cmdio.TestTerminalHeight,
+		},
+		{
+			name: "positive",
+			rows: 200,
+			want: 200,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -39,6 +39,9 @@ type Program[T any] struct {
 	*termtest.Session
 	t  *testing.T
 	pt *pipeterm.Session
+	// screenOpts are the options the screen was built with, so a copy of it built
+	// from the raw output draws the same way.
+	screenOpts []termemu.ScreenOption
 	// resp answers the program's terminal queries, when Options.Responder is set.
 	resp *responder
 	// value and err are written by the command before it returns, so they are
@@ -113,6 +116,13 @@ type Options struct {
 type Responder struct {
 	Delay time.Duration
 
+	// AfterReturn holds every reply until the program has returned, then writes it
+	// Delay later, as a terminal over a link slower than the program does. A test
+	// whose program quits before its terminal answers uses it, so the replies are
+	// unread when it returns however long the test's own steps take. A program that
+	// waits for the replies before it returns would wait forever.
+	AfterReturn bool
+
 	// Replies overrides the reply for a query name. Queries without an entry get
 	// the reply a typical xterm-compatible terminal sends.
 	Replies map[string]string
@@ -163,7 +173,7 @@ func StartOnPipetermWith[T any](t *testing.T, opts Options, fn func(ctx context.
 	pt, err := pipeterm.New(cmdio.TestTerminalWidth, rows, screenOpts...)
 	require.NoError(t, err, "open input pipe")
 
-	p := &Program[T]{t: t, pt: pt, captureLeftover: opts.CaptureLeftover, returned: make(chan struct{})}
+	p := &Program[T]{t: t, pt: pt, screenOpts: screenOpts, captureLeftover: opts.CaptureLeftover, returned: make(chan struct{})}
 	// The test's context is canceled before cleanup runs, so the command's context
 	// does not derive its cancellation from it: cleanup cancels it, after the input
 	// has closed.
@@ -200,7 +210,7 @@ func StartOnPipetermWith[T any](t *testing.T, opts Options, fn func(ctx context.
 
 	stop := make(chan struct{})
 	if opts.Responder != nil {
-		p.resp = newResponder(pt, opts.Responder)
+		p.resp = newResponder(pt, opts.Responder, p.returned)
 		go p.resp.run(stop)
 	}
 	pt.Run(func() error {
@@ -291,6 +301,13 @@ func (p *Program[T]) Type(text string) {
 	if err == nil {
 		return
 	}
+	// The program has returned before pipeterm reports it done: the leftover is
+	// read in between, with the input closed, so returned decides.
+	select {
+	case <-p.returned:
+		return
+	default:
+	}
 	if _, exited, _ := p.pt.Exited(); exited {
 		return
 	}
@@ -319,13 +336,13 @@ func (p *Program[T]) WaitForExit(grace time.Duration) bool {
 	}
 }
 
-// WaitForOrExit waits until text is written to the program's output, and reports
-// true. It reports false if the program returns first, e.g. a prompt that is not
-// supported in the current environment.
+// WaitForOrExit waits until the screen shows text, and reports true. It reports
+// false if the program returns first, e.g. a prompt that is not supported in the
+// current environment.
 func (p *Program[T]) WaitForOrExit(text string) bool {
 	p.t.Helper()
-	_, err := p.Driver().WaitFunc(p.t.Context(), func(*termemu.Snapshot) bool {
-		return strings.Contains(p.Raw(), text)
+	_, err := p.Driver().WaitFunc(p.t.Context(), func(snap *termemu.Snapshot) bool {
+		return strings.Contains(snap.Text(), text)
 	}, driver.WaitOptions{})
 	if _, ok := errors.AsType[driver.ProgramExitedError](err); ok {
 		return false
