@@ -173,7 +173,7 @@ func navigateTFState(data map[string]any, path *structpath.PathNode) (any, error
 			switch v := current.(type) {
 			case []any:
 				if idx < 0 || idx >= len(v) {
-					return nil, &missingFieldError{err: safeerr.Errorf("index %d out of range (len %d)", safeerr.Safe(idx), safeerr.Safe(len(v))), listElement: true}
+					return nil, &missingFieldError{err: safeerr.Errorf("index %d out of range (len %d)", idx, len(v)), listElement: true}
 				}
 				current = v[idx]
 			default:
@@ -181,7 +181,7 @@ func navigateTFState(data map[string]any, path *structpath.PathNode) (any, error
 				if idx == 0 {
 					continue
 				}
-				return nil, safeerr.Errorf("index %d: not a slice (%T)", safeerr.Safe(idx), current)
+				return nil, safeerr.Errorf("index %d: not a slice (%T)", idx, current)
 			}
 		}
 	}

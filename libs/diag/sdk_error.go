@@ -4,10 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -72,14 +70,32 @@ func FormatAPIErrorEndpoint(apiErr *apierr.APIError) string {
 	return req.Method + " " + req.URL.Path
 }
 
-// safeErrorCode matches the shape of a platform error code: SCREAMING_SNAKE_CASE
-// and nothing else. The code is documented as a closed enum
-// (RESOURCE_DOES_NOT_EXIST, PERMISSION_DENIED, ...) but whichever service handled
-// the request fills it in, so the shape check is what keeps a path, a principal
-// or free text from reaching telemetry through it.
-var safeErrorCode = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
-})
+// safeErrorCodes are the canonical platform error codes, as mapped by the SDK's
+// apierr package (error_mapping.go). Any service can set error_code, so only
+// these are reported to telemetry; for any other code only the status is.
+var safeErrorCodes = map[string]bool{
+	"BAD_REQUEST":             true,
+	"UNAUTHENTICATED":         true,
+	"PERMISSION_DENIED":       true,
+	"NOT_FOUND":               true,
+	"RESOURCE_CONFLICT":       true,
+	"TOO_MANY_REQUESTS":       true,
+	"CANCELLED":               true,
+	"INTERNAL_ERROR":          true,
+	"NOT_IMPLEMENTED":         true,
+	"TEMPORARILY_UNAVAILABLE": true,
+	"DEADLINE_EXCEEDED":       true,
+	"INVALID_STATE":           true,
+	"INVALID_PARAMETER_VALUE": true,
+	"RESOURCE_DOES_NOT_EXIST": true,
+	"ABORTED":                 true,
+	"ALREADY_EXISTS":          true,
+	"RESOURCE_ALREADY_EXISTS": true,
+	"RESOURCE_EXHAUSTED":      true,
+	"REQUEST_LIMIT_EXCEEDED":  true,
+	"UNKNOWN":                 true,
+	"DATA_LOSS":               true,
+}
 
 // SafeAPIErrorDescription returns the HTTP status and error code of the API error
 // in err's chain (e.g. "403 PERMISSION_DENIED"), or "" when there is none. The
@@ -95,7 +111,7 @@ func SafeAPIErrorDescription(err error) string {
 	if apiErr.StatusCode != 0 {
 		parts = append(parts, strconv.Itoa(apiErr.StatusCode))
 	}
-	if safeErrorCode().MatchString(apiErr.ErrorCode) {
+	if safeErrorCodes[apiErr.ErrorCode] {
 		parts = append(parts, apiErr.ErrorCode)
 	}
 	return strings.Join(parts, " ")
