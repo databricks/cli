@@ -1,0 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# The two jobs are created in parallel; sort the lines that report them.
+musterr $CLI bundle deploy > LOG.deploy 2>&1
+title "Deploy fails for the job cluster only"
+grep -E '^(Created|Error:)' LOG.deploy | sort_lines.py
+
+title "Worker settings the CLI sends in jobs/create"
+print_requests.py //jobs/create --sort | jq -S '{name: .body.name,
+  new_cluster: ((.body.job_clusters // [])[0].new_cluster // .body.tasks[0].new_cluster) | {num_workers, autoscale}}'
+
+title "The task-level cluster gets its autoscale from the policy"
+$CLI jobs get "$(read_id.py task_cluster_job)" | jq -S '.settings.tasks[0].new_cluster | {num_workers, autoscale}'

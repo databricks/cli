@@ -191,6 +191,15 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		return ""
 	}
 
+	// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
+	// cluster: the backend then does not fill autoscale from the policy, and a fixed
+	// autoscale element fails as missing. Pinned against a real workspace by
+	// acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy.
+	_, hasNumWorkers := doc["num_workers"]
+	_, hasAutoscale := doc["autoscale"]
+	skipAutoscale := hasNumWorkers && !hasAutoscale
+	missing := map[string]bool{}
+
 	// Collect only the attributes the request omitted, then unmarshal just those back onto
 	// the spec. Unmarshaling the whole document instead would rebuild ForceSendFields from
 	// every key present, which makes fields the backend omits (e.g. the Jobs API dropping
@@ -200,6 +209,12 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		element := definition[path]
 		value := element.EffectiveValue(applyDefaults)
 		if value == nil {
+			continue
+		}
+		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
+			if element.Type == "fixed" {
+				missing[path] = true
+			}
 			continue
 		}
 		segments := strings.Split(path, ".")
@@ -216,6 +231,16 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			continue
 		}
 		setPatch(patch, segments, value)
+	}
+	if len(missing) > 0 {
+		// The backend lists min_workers before max_workers whatever the definition order.
+		var failures []string
+		for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
+			if missing[path] {
+				failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
+			}
+		}
+		return "Cluster validation error: " + strings.Join(failures, "; ")
 	}
 	if len(patch) == 0 {
 		return ""

@@ -1,0 +1,39 @@
+
+=== Deploy fails for the job cluster only
+Created cluster_policies.my_policy
+Created jobs.task_cluster_job
+Error: cannot create resources.jobs.job_cluster_job: Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present (400 INVALID_PARAMETER_VALUE)
+
+=== Worker settings the CLI sends in jobs/create
+{
+  "name": "test-job-jc-[UNIQUE_NAME]",
+  "new_cluster": {
+    "autoscale": null,
+    "num_workers": 0
+  }
+}
+{
+  "name": "test-job-tc-[UNIQUE_NAME]",
+  "new_cluster": {
+    "autoscale": null,
+    "num_workers": null
+  }
+}
+
+=== The task-level cluster gets its autoscale from the policy
+{
+  "autoscale": {
+    "max_workers": 4,
+    "min_workers": 1
+  },
+  "num_workers": null
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.my_policy
+  delete resources.jobs.task_cluster_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

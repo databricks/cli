@@ -18,9 +18,16 @@ const testPolicyDefinition = `{
 	"node_type_id": {"type": "unlimited", "defaultValue": "policy-node"}
 }`
 
+// Listed max before min to show the error order does not follow the definition.
+const testAutoscalePolicyDefinition = `{
+	"autoscale.max_workers": {"type": "fixed", "value": 4},
+	"autoscale.min_workers": {"type": "fixed", "value": 1}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
-		"p1": {PolicyId: "p1", Definition: testPolicyDefinition},
+		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
+		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
 	}}
 }
 
@@ -72,6 +79,24 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", CustomTags: map[string]string{"Fixed": "mine"}},
 			wantErr:  `Cluster validation error: Validation failed for custom_tags, Fixed must be f (is "mine")`,
+		},
+		{
+			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
+			policyID: "autoscale",
+			spec:     compute.ClusterSpec{PolicyId: "autoscale"},
+			want:     `{"autoscale":{"max_workers":4,"min_workers":1},"policy_id":"autoscale"}`,
+		},
+		{
+			name:     "fixed autoscale is missing when the spec sets num_workers 0",
+			policyID: "autoscale",
+			spec:     compute.ClusterSpec{PolicyId: "autoscale", ForceSendFields: []string{"NumWorkers"}},
+			wantErr:  "Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
+		},
+		{
+			name:     "fixed autoscale is missing when the spec sets num_workers",
+			policyID: "autoscale",
+			spec:     compute.ClusterSpec{PolicyId: "autoscale", NumWorkers: 2},
+			wantErr:  "Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
 		},
 		{
 			name:     "no policy attached leaves the spec untouched",
