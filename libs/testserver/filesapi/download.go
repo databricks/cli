@@ -25,14 +25,27 @@ import (
 // filesCreateDownloadURL implements POST /api/2.0/fs/create-download-url. Like
 // the Files API, it does not check that the file exists: a GET of the URL
 // reports a missing file.
-func filesCreateDownloadURL(s Store, key string, query url.Values) Response {
+func filesCreateDownloadURL(s Store, storageURL, key string, query url.Values) Response {
 	filePath := query.Get("path")
 	if !strings.HasPrefix(filePath, "/") {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "path must be absolute")
 	}
-	return Response{Body: map[string]any{
-		"url": fmt.Sprintf("%s%s/%s%s", s.URL(), presignedDownloadPath, key, (&url.URL{Path: filePath}).EscapedPath()),
-	}}
+	// The URL is for the cleaned path, as every other Files path is: an
+	// unclean one, such as //, would be redirected by the mux to the cleaned
+	// path, which no URL was recorded for.
+	filePath = CleanFilesPath(filePath)
+	expires, ok := parseExpireTime(query.Get("expire_time"), time.Now())
+	if !ok {
+		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
+	}
+	prefix := presignedDownloadPath + "/" + key
+	defer s.LockUnlock()()
+	presignedURL, headers := mintURL(s.FilesAPIState(), storageURL, prefix+filePath, prefix+(&url.URL{Path: filePath}).EscapedPath(), expires, time.Now())
+	resp := map[string]any{"url": presignedURL}
+	if headers != nil {
+		resp["headers"] = headers
+	}
+	return Response{Body: resp}
 }
 
 // filesHead implements HEAD /api/2.0/fs/files/{path}.
