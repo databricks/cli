@@ -87,6 +87,8 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
+	// The endpoint that resolveEndpoint returns when the profile gives zerobus_region.
+	builtEndpoint := zb.BuiltEndpoint{Endpoint: endpoint, WorkspaceID: "1", Cloud: "aws", Region: "us-west-2", RegionSource: "profile key " + zb.ProfileKeyRegion}
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -98,12 +100,13 @@ func TestRunIngestResult(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL), 0o600))
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_region = us-west-2\n", srv.URL), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	for name, tc := range map[string]struct {
 		writeErr error
 		exitCode int
 		hint     bool
+		built    bool // the endpoint is built from zerobus_region, not given with --endpoint
 		json     bool
 		printErr bool
 	}{
@@ -120,9 +123,29 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
 			exitCode: 17,
 		},
+		"unavailable built endpoint gets the built hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 17,
+			hint:     true,
+			built:    true,
+		},
+		"not found from a built endpoint gets no hint": {
+			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
+			exitCode: 14,
+			built:    true,
+		},
+		"token error from a built endpoint gets no hint": {
+			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
+			exitCode: 17,
+			built:    true,
+		},
 		"text success": {},
 		"JSON success": {
 			json: true,
+		},
+		"JSON success from a built endpoint": {
+			json:  true,
+			built: true,
 		},
 		"printing fails after the write": {
 			exitCode: 1,
@@ -132,6 +155,15 @@ func TestRunIngestResult(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
+			originalResolve := resolveEndpoint
+			t.Cleanup(func() { resolveEndpoint = originalResolve })
+			resolved := false
+			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, region, regionSource string) (zb.BuiltEndpoint, error) {
+				resolved = true
+				assert.Equal(t, "us-west-2", region)
+				assert.Equal(t, "profile key zerobus_region", regionSource)
+				return builtEndpoint, nil
+			}
 			called := false
 			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage) (int, error) {
 				called = true
@@ -153,18 +185,29 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
-			args := []string{"ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
+			args := []string{"ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`}
+			if !tc.built {
+				args = append(args, "--endpoint", endpoint)
+			}
 			if tc.json {
 				args = append(args, "-o", "json")
 			}
 			err := cli.Execute(t.Context(), args)
 			require.True(t, called, "%v", err)
+			assert.Equal(t, tc.built, resolved)
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			endpointSource := "--endpoint"
+			if tc.built {
+				endpointSource = "built, region from " + builtEndpoint.RegionSource
+			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
-				if tc.hint {
+				switch {
+				case tc.hint && tc.built:
+					assert.ErrorContains(t, err, zb.BuiltEndpointHint(builtEndpoint))
+				case tc.hint:
 					assert.ErrorContains(t, err, "Check the Zerobus endpoint "+endpoint+" (from --endpoint). "+zb.EndpointFormatHint())
-				} else {
+				default:
 					assert.EqualError(t, err, tc.writeErr.Error())
 				}
 			} else if tc.printErr {
@@ -179,7 +222,7 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": "--endpoint"}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": endpointSource}, result)
 				} else {
 					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
 				}
