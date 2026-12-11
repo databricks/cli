@@ -528,8 +528,10 @@ func TestRunIngestStorageErrors(t *testing.T) {
 			if tc.exitCode == 0 {
 				require.NoError(t, err)
 				if tc.corrupt {
-					assert.Contains(t, stderr, "Warning: the CLI token cache can't be opened (")
-					assert.Contains(t, stderr, "). The command continues without the token cache.")
+					// The warning is printed once and names the store error.
+					assert.Equal(t, 1, strings.Count(stderr, "Warning: the CLI token cache can't be opened"))
+					assert.Contains(t, stderr, "(open file token cache: ")
+					assert.Contains(t, stderr, "The command continues without the token cache.")
 					data, err := os.ReadFile(filepath.Join(home, ".databricks", "token-cache.json"))
 					require.NoError(t, err)
 					assert.Equal(t, "not json", string(data))

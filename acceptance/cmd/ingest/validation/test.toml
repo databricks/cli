@@ -1,9 +1,9 @@
-# The fake server has no Zerobus gRPC endpoint, so these cases cover everything
-# that fails before a write: the profile check, the endpoint rules,
-# and input validation. The token stub makes the mint fail with invalid_client.
 # Plaintext keeps the token cache in the test HOME; the default mode would use the OS keyring.
 Env.DATABRICKS_AUTH_STORAGE = "plaintext"
 
+# The fake server has no Zerobus gRPC endpoint, so these cases cover everything
+# that fails before a write: the profile check, the endpoint rules,
+# and input validation. The token stub makes the mint fail with invalid_client.
 Ignore = [
     "home",
 ]
