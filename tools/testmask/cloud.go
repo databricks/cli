@@ -35,13 +35,16 @@ func NeedsCloudRun(root string, files []string) bool {
 		if !strings.HasPrefix(file, "acceptance/") {
 			continue
 		}
-		if dir := testDir(root, file); dir != "" {
-			if !isLocalOnly(root, dir) {
-				return true
-			}
-		} else if strings.HasSuffix(file, ".go") {
+		dir, err := testDir(root, file)
+		switch {
+		case err != nil:
+			return true
+		case strings.HasSuffix(file, ".go") && (dir == "" || strings.HasPrefix(file, "acceptance/internal/")):
 			// Go code outside the tests is the harness, which makes the selection, and the
-			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing.
+			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing. A script
+			// below acceptance/internal does not make a test of the harness.
+			return true
+		case dir != "" && !isLocalOnly(root, dir):
 			return true
 		}
 	}
@@ -59,19 +62,24 @@ func isCloudRunPlumbing(file string) bool {
 }
 
 // testDir returns the acceptance test that file belongs to, as a repo-relative directory, or ""
-// if it belongs to none. Like the selection, it is the innermost directory with a script.
-func testDir(root, file string) string {
+// if it belongs to none. Like the selection, it is the innermost directory with a script. It
+// fails if it cannot tell whether a directory has one.
+func testDir(root, file string) (string, error) {
 	for dir := path.Dir(file); strings.HasPrefix(dir, "acceptance/"); dir = path.Dir(dir) {
 		// Lstat, because the selection counts a script that is a broken symlink too.
 		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(dir), "script"))
-		// Only a missing script, or a directory of that name, rules a directory out. Where the
-		// script cannot be inspected, neither can the test.toml next to it, which means cloud.
-		if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return "", err
+		case info.IsDir():
+			// The selection does not count a directory of that name.
 			continue
 		}
-		return dir
+		return dir, nil
 	}
-	return ""
+	return "", nil
 }
 
 // isLocalOnly reports whether the test.toml files that apply to the test in dir keep it off

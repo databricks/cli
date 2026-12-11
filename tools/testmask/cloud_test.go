@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -56,6 +55,9 @@ func TestNeedsCloudRun(t *testing.T) {
 	writeFile(t, "acceptance/bundle/not-a-boolean/test.toml", "Cloud = \"false\"\n")
 	writeFile(t, "acceptance/bundle/not-a-boolean/local/script", "")
 	writeFile(t, "acceptance/bundle/not-a-boolean/local/test.toml", "Cloud = false\n")
+
+	// A script below acceptance/internal does not make a test of the harness.
+	writeFile(t, "acceptance/internal/fixture/script", "")
 
 	writeFile(t, "acceptance/bundle/script.prepare", "")
 	writeFile(t, "acceptance/bin/helper.py", "")
@@ -158,6 +160,11 @@ func TestNeedsCloudRun(t *testing.T) {
 		{
 			name:  "package of the test harness",
 			files: []string{"acceptance/internal/selection/selection.go"},
+			want:  true,
+		},
+		{
+			name:  "package of the test harness that has a script",
+			files: []string{"acceptance/internal/fixture/helper.go"},
 			want:  true,
 		},
 		{
@@ -275,7 +282,8 @@ func TestWorkflowReadsCloudSelectTarget(t *testing.T) {
 		Jobs map[string]struct {
 			If    string `yaml:"if"`
 			Steps []struct {
-				If string `yaml:"if"`
+				Name string `yaml:"name"`
+				If   string `yaml:"if"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
@@ -285,11 +293,10 @@ func TestWorkflowReadsCloudSelectTarget(t *testing.T) {
 	assert.Contains(t, workflow.Jobs["trigger-tests"].If, "&& "+selected, "the job that starts the cloud run")
 
 	// Without the cloud run, one step gets a token and another reports the check with it.
-	steps := 0
+	conditions := map[string]string{}
 	for _, step := range workflow.Jobs["integration-trigger"].Steps {
-		if strings.Contains(step.If, "&& !"+selected) {
-			steps++
-		}
+		conditions[step.Name] = step.If
 	}
-	assert.Equal(t, 2, steps, "the steps that report the check without a cloud run")
+	assert.Contains(t, conditions["Generate GitHub App Token (check runs)"], "&& !"+selected)
+	assert.Contains(t, conditions["Skip integration tests (pull request)"], "&& !"+selected)
 }

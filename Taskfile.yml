@@ -506,6 +506,7 @@ tasks:
       - ../Taskfile.yml
       # testmask/cloud_test.go reads the workflow and the settings of every acceptance test
       - ../.github/workflows/push.yml
+      - ../acceptance/**/script
       - ../acceptance/**/test.toml
       - ../acceptance/**/out.test.toml
     generates:
