@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	skillscmd "github.com/databricks/cli/cmd/skills"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -17,4 +18,10 @@ func TestRootCommandNamesAreUnique(t *testing.T) {
 		assert.False(t, seen[spec.Name()], "duplicate top-level command %q", spec.Name())
 		seen[spec.Name()] = true
 	}
+}
+
+func TestInsertGroupBeforePanicsWithoutGroup(t *testing.T) {
+	groups := []cobra.Group{{ID: "main"}}
+	assert.Panics(t, func() { insertGroupBefore(groups, workspaceGroupID, cobra.Group{ID: "ingestion"}) })
+	assert.Equal(t, []cobra.Group{{ID: "ingestion"}, {ID: "main"}}, insertGroupBefore(groups, "main", cobra.Group{ID: "ingestion"}))
 }
