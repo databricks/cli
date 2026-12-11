@@ -180,15 +180,15 @@ func planLines(plan *deployplan.Plan, detail Detail, width int) ([]line, error) 
 }
 
 // isShown reports whether the entry is part of the text plan. An entry that
-// changes nothing in the workspace is left out, except, with the fields, for a
-// resource that moves to a new ID with its renamed parent: the user did change
-// its config, and without it the plan would seem to ignore that change.
+// changes nothing in the workspace is shown only with -v: a skip that has
+// changes, and a resource that moves to a new ID with its renamed parent, whose
+// config the user did change.
 func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
 		return detail == SkippedFields && len(entry.Changes) > 0
 	}
 	if entry.IsStateOnly() {
-		return detail != Resources && isRekey(entry)
+		return detail == SkippedFields && isRekey(entry)
 	}
 	return true
 }
@@ -242,16 +242,16 @@ func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
 }
 
-// verbStyle colors the actions that add or delete a resource, so that they
-// stand out among the updates.
+// verbStyle shows every action in bold, and colors the ones that add or
+// delete a resource, so that they stand out among the updates.
 func verbStyle(action deployplan.ActionType) style {
 	switch action {
 	case deployplan.Create:
 		return styleBoldGreen
-	case deployplan.Delete:
-		return styleRed
-	case deployplan.Recreate:
+	case deployplan.Delete, deployplan.Recreate:
 		return styleBoldRed
+	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize:
+		return styleBold
 	case deployplan.Skip:
 		return styleFaint
 	default:

@@ -8,17 +8,29 @@ Created volumes.landing
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Rename the catalog: the schema and the volume move with it, with no request of their own
+=== Rename the catalog: the schema and the volume move with it, with no request of their own, so the plan leaves them out
 
 >>> [CLI] bundle plan
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+=== With -v the plan also shows the ones that change only in the state
+
+>>> [CLI] bundle plan -v
+update catalogs.sales
+    isolation_mode: (remote: "OPEN", skipped: backend_default)
+  ~ name: "sales_dev" → "sales" (reason: id_changes, changes ID)
+
 update schemas.orders (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
+    schema_id: "[UUID][0]" (skipped: internal_id)
 
 update volumes.landing (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
+    storage_location: (remote: "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]", skipped: immutable_backend_value)
+    volume_id: "[UUID][2]" (skipped: internal_id)
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
@@ -27,9 +39,6 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 >>> [CLI] bundle plan
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
-
-update schemas.orders (state only)
-  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
 
 update volumes.landing
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
