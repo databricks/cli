@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -50,6 +51,12 @@ func contextualHintOutput(t *testing.T, path string, override ...string) (string
 	return stderr.String(), hintKinds(t, ctx)
 }
 
+// mustRead is the MUST line that names one skill of contextualManifest, with
+// the skill's teaser.
+func mustRead(name, teaser string) string {
+	return mustOneHint + "databricks skills read " + name + " (" + teaser + ")"
+}
+
 func TestMaybeHint_ContextualNamesTheReadCommand(t *testing.T) {
 	skillsList := []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}
 	for _, tc := range []struct {
@@ -60,27 +67,27 @@ func TestMaybeHint_ContextualNamesTheReadCommand(t *testing.T) {
 		{
 			name: "mapped group",
 			path: "bundle",
-			want: "Before you work with Databricks, run: databricks skills read databricks-dabs\n",
+			want: mustRead("databricks-dabs", "Bundles.") + "\n",
 		},
 		{
 			name: "leaf inherits its group",
 			path: "bundle deploy",
-			want: "Before you work with Databricks, run: databricks skills read databricks-dabs\n",
+			want: mustRead("databricks-dabs", "Bundles.") + "\n",
 		},
 		{
 			name: "more specific mapping wins",
 			path: "bundle deployment bind",
-			want: "Before you work with Databricks, run: databricks skills read databricks-dabs-bind\n",
+			want: mustRead("databricks-dabs-bind", "Binding.") + "\n",
 		},
 		{
-			name: "unmapped command keeps the generic line",
+			name: "unmapped command gets the generic MUST line",
 			path: "clusters list",
-			want: skillsHintText + "\n",
+			want: mustGenericHint + "\n",
 		},
 		{
-			name: "ambiguous group keeps the generic line",
+			name: "ambiguous group names both skills",
 			path: "jobs list",
-			want: skillsHintText + "\n",
+			want: fmt.Sprintf(mustManyHint, "databricks skills read databricks-jobs (Jobs.); databricks skills read databricks-lakeflow (Pipelines and jobs.)") + "\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,10 +196,10 @@ func TestMaybeHint_ContextualHintAgainForANewSkill(t *testing.T) {
 	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
 	ctx = withContextualSkills(ctx, dir)
 	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
-	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
 	stderr.Reset()
 	runHint(ctx, commandAt("bundle deployment bind"), noPluginRecorded)
-	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs-bind\n", stderr.String())
+	assert.Equal(t, mustRead("databricks-dabs-bind", "Binding.")+"\n", stderr.String())
 	stderr.Reset()
 	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
@@ -210,7 +217,7 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	require.NotNil(t, deferred)
 	assert.Empty(t, stderr.String())
 	deferred(false)
-	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
 }
 
 // A probe names no skill, so its generic line must not use up the throttle that
@@ -225,7 +232,7 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	ctx = withContextualSkills(ctx, dir)
 
 	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
-	assert.Equal(t, skillsHintText+"\n", stderr.String())
+	assert.Equal(t, mustGenericHint+"\n", stderr.String())
 	stderr.Reset()
 
 	// The probe's line has its own marker, so a second probe stays silent.
@@ -233,7 +240,7 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	assert.Empty(t, stderr.String())
 
 	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
-	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
 	stderr.Reset()
 
 	// The skill read is now the shared marker, so the command after it is silent.
@@ -252,7 +259,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	ctx1 = withContextualSkills(ctx1, dir)
 	runHint(ctx1, commandAt("current-user me"), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr1.String())
+	assert.Equal(t, wantNativeHint+"\n"+mustGenericHint+"\n", stderr1.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
 		protos.AitoolsHintKindSkillsListText,
@@ -263,7 +270,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
 	ctx2 = withContextualSkills(ctx2, dir)
 	runHint(ctx2, commandAt("bundle deploy"), noPluginRecorded)
-	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr2.String())
+	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr2.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, hintKinds(t, ctx2))
 
 	// Past the native TTL but inside the hour: only the native line prints, and

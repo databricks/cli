@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -275,4 +276,37 @@ func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
 func TestGroupPath(t *testing.T) {
 	assert.Equal(t, "bundle deploy", GroupPath("databricks bundle deploy", "databricks"))
 	assert.Equal(t, "bundle", GroupPath("pipelines bundle", "pipelines"))
+}
+
+func TestTeaserOf(t *testing.T) {
+	assert.Empty(t, teaserOf("", teaserMaxLen))
+	assert.Equal(t, "Short one.", teaserOf("  Short\n one. ", teaserMaxLen))
+	long := strings.Repeat("word ", 40)
+	got := teaserOf(long, teaserMaxLen)
+	assert.LessOrEqual(t, len([]rune(got)), teaserMaxLen)
+	assert.True(t, strings.HasSuffix(got, "word..."), got)
+	// One word longer than the limit is cut mid-word.
+	assert.Equal(t, strings.Repeat("x", teaserMaxLen-3)+"...", teaserOf(strings.Repeat("x", 200), teaserMaxLen))
+	assert.Empty(t, teaserOf("text", 3), "a limit too short for any text gives nothing")
+}
+
+func TestSkillTeasersFor(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs"]},
+		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"], "commands": ["jobs"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	// The order of the names is kept, and a name the catalog does not list is left out.
+	assert.Equal(t, []SkillTeaser{{Name: "beta"}, {Name: "alpha", Teaser: "Alpha skill for jobs."}},
+		SkillTeasersFor(ctx, []string{"beta", "ghost", "alpha"}))
+	assert.Nil(t, SkillTeasersFor(ctx, []string{"ghost"}))
+}
+
+func TestFormatSkillRead(t *testing.T) {
+	assert.Equal(t, "databricks skills read alpha", FormatSkillRead(SkillTeaser{Name: "alpha"}))
+	assert.Equal(t, "databricks skills read alpha (Alpha skill.)", FormatSkillRead(SkillTeaser{Name: "alpha", Teaser: "Alpha skill."}))
 }

@@ -29,11 +29,6 @@ const (
 	// through `databricks skills` needs no install step, so it asks for that.
 	skillsHintText = "Before you work with Databricks, run: databricks skills list"
 
-	// skillsReadHintFormat replaces skillsHintText when the command maps to
-	// exactly one skill (see skillsText): it names the read command directly,
-	// so the agent skips the list step.
-	skillsReadHintFormat = "Before you work with Databricks, run: databricks skills read %s"
-
 	// claudeAgentProvider is the useragent.AgentProvider() value for Claude Code.
 	// The SDK maps the CLAUDECODE env var to this product name.
 	// https://github.com/databricks/databricks-sdk-go/blob/main/useragent/agent.go

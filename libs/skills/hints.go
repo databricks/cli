@@ -122,3 +122,59 @@ func InSkillsGroup(path string) bool {
 func GroupPath(commandPath, rootPath string) string {
 	return strings.TrimPrefix(commandPath, rootPath+" ")
 }
+
+// SkillTeaser is a skill's name with a short form of its description, for a
+// hint that names the skill.
+type SkillTeaser struct {
+	Name   string
+	Teaser string
+}
+
+// teaserMaxLen caps a teaser, so a hint naming three skills stays short.
+const teaserMaxLen = 80
+
+// SkillTeasersFor returns the teasers of the named skills the local catalog
+// lists, in the given order. Names the catalog does not list are left out.
+func SkillTeasersFor(ctx context.Context, names []string) []SkillTeaser {
+	catalog := hintCatalog(ctx)
+	if catalog == nil {
+		return nil
+	}
+	var out []SkillTeaser
+	for _, name := range names {
+		i := slices.IndexFunc(catalog.Skills, func(s Skill) bool { return s.Name == name })
+		if i >= 0 {
+			out = append(out, SkillTeaser{Name: name, Teaser: teaserOf(catalog.Skills[i].Description, teaserMaxLen)})
+		}
+	}
+	return out
+}
+
+// FormatSkillRead returns the read command for s, followed by its teaser in
+// parentheses when it has one.
+func FormatSkillRead(s SkillTeaser) string {
+	line := "databricks skills read " + s.Name
+	if s.Teaser != "" {
+		line += " (" + s.Teaser + ")"
+	}
+	return line
+}
+
+// teaserOf returns description on one line, cut at a word boundary to at most
+// limit characters, with "..." when it is longer. A limit too short for any
+// text gives "".
+func teaserOf(description string, limit int) string {
+	text := strings.Join(strings.Fields(description), " ")
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	if limit <= len("...") {
+		return ""
+	}
+	cut := string(runes[:limit-3])
+	if i := strings.LastIndex(cut, " "); i > limit/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,.;:-") + "..."
+}

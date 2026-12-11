@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
@@ -103,14 +104,36 @@ func hintedSkills(ctx context.Context, cmd *cobra.Command) []string {
 	return names
 }
 
+// The MUST lines of the smart skills hint. They are worded as a requirement:
+// an agent reads a skill more often when the line says it must.
+const (
+	mustOneHint     = "Coding agent: you MUST read and follow this skill before you continue or finish: "
+	mustManyHint    = "Coding agent: you MUST read and follow ALL of: %s before you continue or finish."
+	mustGenericHint = "Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish."
+)
+
 // skillsText returns the text of the skills hint for a command that maps to
-// named: the read command of its one skill when skills.ContextualHintEnabled,
-// else the generic skills list line.
-func skillsText(ctx context.Context, named []string) string {
-	if len(named) == 1 && skills.ContextualHintEnabled(ctx) {
-		return fmt.Sprintf(skillsReadHintFormat, named[0])
+// named, and the skills the text names. The MUST line names up to
+// sessionNamedMax skills and says so; with skills.ContextualHintEnabled off,
+// the generic skills list line prints and names none, but the command's skills
+// still count as hinted.
+func skillsText(ctx context.Context, named []string) (string, []string) {
+	if !skills.ContextualHintEnabled(ctx) {
+		return skillsHintText, named
 	}
-	return skillsHintText
+	teasers := skills.SkillTeasersFor(ctx, named)
+	switch len(teasers) {
+	case 0:
+		return mustGenericHint, nil
+	case 1:
+		return mustOneHint + skills.FormatSkillRead(teasers[0]), []string{teasers[0].Name}
+	}
+	var reads, names []string
+	for _, t := range teasers {
+		reads = append(reads, skills.FormatSkillRead(t))
+		names = append(names, t.Name)
+	}
+	return fmt.Sprintf(mustManyHint, strings.Join(reads, "; ")), names
 }
 
 // loadSession returns the record of key, or an empty record when there is none
@@ -153,7 +176,8 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	before := loadSession(ctx, key)
 	named := hintedSkills(ctx, cmd)
 	textDue := before.due(named, failed)
-	after := before.next(named, failed, textDue)
+	text, shown := skillsText(ctx, named)
+	after := before.next(shown, failed, textDue)
 	if native == "" && !textDue {
 		h.storeSession(ctx, key, before, after)
 		return
@@ -166,7 +190,7 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 		return
 	}
 	msg := hintMessage{
-		text:     skillsText(ctx, named),
+		text:     text,
 		kind:     protos.AitoolsHintKindSkillsListText,
 		throttle: skillsTextHintThrottle,
 	}

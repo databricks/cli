@@ -19,19 +19,21 @@ import (
 // group with four skills, which gets the generic line. zeta maps the catalogs
 // probe.
 const hintSessionManifest = `{"version": "1.0.0", "skills": {
-	"alpha": {"version": "1.0.0", "description": "Alpha.", "files": ["SKILL.md"], "commands": ["jobs"]},
-	"beta": {"version": "1.0.0", "description": "Beta.", "files": ["SKILL.md"], "commands": ["pipelines"]},
-	"gamma": {"version": "1.0.0", "description": "Gamma.", "files": ["SKILL.md"], "commands": ["clusters"]},
-	"zeta": {"version": "1.0.0", "description": "Zeta.", "files": ["SKILL.md"], "commands": ["catalogs"]},
-	"many-1": {"version": "1.0.0", "description": "Many.", "files": ["SKILL.md"], "commands": ["many"]},
-	"many-2": {"version": "1.0.0", "description": "Many.", "files": ["SKILL.md"], "commands": ["many"]},
-	"many-3": {"version": "1.0.0", "description": "Many.", "files": ["SKILL.md"], "commands": ["many"]},
-	"many-4": {"version": "1.0.0", "description": "Many.", "files": ["SKILL.md"], "commands": ["many"]}}}`
+	"alpha": {"version": "1.0.0", "description": "Skill alpha.", "files": ["SKILL.md"], "commands": ["jobs"]},
+	"beta": {"version": "1.0.0", "description": "Skill beta.", "files": ["SKILL.md"], "commands": ["pipelines"]},
+	"gamma": {"version": "1.0.0", "description": "Skill gamma.", "files": ["SKILL.md"], "commands": ["clusters"]},
+	"zeta": {"version": "1.0.0", "description": "Skill zeta.", "files": ["SKILL.md"], "commands": ["catalogs"]},
+	"many-1": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]},
+	"many-2": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]},
+	"many-3": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]},
+	"many-4": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]}}}`
 
-const genericSkillsLine = skillsHintText + "\n"
+// genericSkillsLine is the MUST line for a command that maps to no skill.
+const genericSkillsLine = mustGenericHint + "\n"
 
+// readSkillLine is the MUST line that names one skill of hintSessionManifest.
 func readSkillLine(name string) string {
-	return fmt.Sprintf(skillsReadHintFormat, name) + "\n"
+	return mustOneHint + "databricks skills read " + name + " (Skill " + name + ".)\n"
 }
 
 // hintSessionEnv returns a Claude Code context for session with skills hints on
@@ -157,7 +159,7 @@ func TestMaybeHint_SkillsHintAtMostSessionHintMax(t *testing.T) {
 	// One skill per group, so each command is a new skill for the session.
 	var entries []string
 	for i := range sessionHintMax + 1 {
-		entries = append(entries, fmt.Sprintf(`"s%d": {"version": "1.0.0", "description": "S.", "files": ["SKILL.md"], "commands": ["g%d"]}`, i, i))
+		entries = append(entries, fmt.Sprintf(`"s%d": {"version": "1.0.0", "description": "Skill s%d.", "files": ["SKILL.md"], "commands": ["g%d"]}`, i, i, i))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
 	home, cacheDir := t.TempDir(), t.TempDir()
@@ -221,4 +223,62 @@ func TestMaybeHint_SkillsHintPerSession(t *testing.T) {
 	ctx2, stderr2 := hintSessionEnv(t, dir, home, cacheDir, "session-2")
 	hintAfter(ctx2, commandAt("jobs list"), false)
 	assert.Equal(t, readSkillLine("alpha"), stderr2.String())
+}
+
+func TestSkillsText(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	base := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
+	base = env.Set(base, "DATABRICKS_SKILLS_PREVIEW", "1")
+	base = env.Set(base, "DATABRICKS_SKILLS_HINTS", "1")
+	control := env.Set(base, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
+
+	for _, tc := range []struct {
+		name      string
+		ctx       context.Context
+		named     []string
+		wantText  string
+		wantNames []string
+	}{
+		{
+			name:      "control arm keeps the generic skills list line and counts the command's skills",
+			ctx:       control,
+			named:     []string{"alpha"},
+			wantText:  skillsHintText,
+			wantNames: []string{"alpha"},
+		},
+		{
+			name:     "no skill maps: the MUST line tells the agent to list them",
+			ctx:      base,
+			wantText: mustGenericHint,
+		},
+		{
+			name:      "one skill: the MUST line names its read command and teaser",
+			ctx:       base,
+			named:     []string{"alpha"},
+			wantText:  mustOneHint + "databricks skills read alpha (Skill alpha.)",
+			wantNames: []string{"alpha"},
+		},
+		{
+			name:  "several skills: the MUST line lists each one",
+			ctx:   base,
+			named: []string{"alpha", "beta"},
+			wantText: fmt.Sprintf(mustManyHint,
+				"databricks skills read alpha (Skill alpha.); databricks skills read beta (Skill beta.)"),
+			wantNames: []string{"alpha", "beta"},
+		},
+		{
+			name:      "a name the catalog does not list is left out",
+			ctx:       base,
+			named:     []string{"ghost", "gamma"},
+			wantText:  mustOneHint + "databricks skills read gamma (Skill gamma.)",
+			wantNames: []string{"gamma"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text, names := skillsText(tc.ctx, tc.named)
+			assert.Equal(t, tc.wantText, text)
+			assert.Equal(t, tc.wantNames, names)
+		})
+	}
 }

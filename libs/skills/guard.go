@@ -19,10 +19,10 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
-	// contextualHintEnv makes the first-use hint name the exact skill to read
-	// for an unambiguously mapped command, instead of the generic skills list
-	// line. It only has an effect while skill hints are on. It is a separate
-	// switch so evals can run the generic and contextual hints as two arms.
+	// contextualHintEnv turns the smart first-use hint off when set to a false
+	// value: the generic skills list line prints instead. Unset, the smart hint
+	// names the skills to read. It only has an effect while skill hints are on,
+	// and it lets evals run the two lines as two arms.
 	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
@@ -89,11 +89,17 @@ func HintsEnabled(ctx context.Context) bool {
 	return memo.on
 }
 
-// ContextualHintEnabled reports whether the first-use hint may name a concrete
-// skill to read. It needs skill hints on and DATABRICKS_SKILLS_HINTS_CONTEXTUAL
-// set to a true value; unset, the hint stays the generic skills list line.
+// ContextualHintEnabled reports whether the first-use hint is the smart one: a
+// MUST line that names the skills for the command, and a session's later
+// commands are hinted again when they reach a new skill. It needs skill hints
+// on. It is on by default, and DATABRICKS_SKILLS_HINTS_CONTEXTUAL set to a
+// false value turns it off.
 func ContextualHintEnabled(ctx context.Context) bool {
-	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
+	if !HintsEnabled(ctx) {
+		return false
+	}
+	on, set := env.GetBool(ctx, contextualHintEnv)
+	return on || !set
 }
 
 // resolveHints reads the hints value with the feature on: the environment
