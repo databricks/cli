@@ -1,5 +1,10 @@
 Cloud = false
+RecordRequests = true
 
 Ignore = [
     ".databricks/"
 ]
+
+[[Repls]]
+Old = '\b\d{19}\b'
+New = '[FOO_JOB_ID]'

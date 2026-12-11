@@ -240,8 +240,8 @@ type Bundle struct {
 	AllowTerraformEngineConfig bool
 
 	// AllowStarInResourceKey reports a resource key containing "*" as a warning instead
-	// of an error. Set by bundle destroy and bundle deployment unbind so a bundle that
-	// already has such a resource can still be removed or unbound.
+	// of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// a bundle that already has such a resource can still be removed, unbound or inspected.
 	AllowStarInResourceKey bool
 
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is

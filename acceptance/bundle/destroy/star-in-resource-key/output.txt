@@ -7,54 +7,71 @@ Created jobs.foo_job
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Deploy rejects the keys
+=== Deploy rejects the keys and sets the telemetry bit
 
 >>> [CLI] bundle deploy
 Error: resource key "bar*job" contains "*", which is not allowed
   at resources.jobs.bar*job
   in databricks.yml:9:7
 
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
 Error: resource key "foo*job" contains "*", which is not allowed
   at resources.jobs.foo*job
   in databricks.yml:7:7
 
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
 
-=== Unbind and destroy only warn
+=== Summary only warns, so it can show the ID to bind again with
+Warning: resource key "bar*job" contains "*", which is not allowed
+  at resources.jobs.bar*job
+  in databricks.yml:9:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "foo*job" contains "*", which is not allowed
+  at resources.jobs.foo*job
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+=== Keep foo*job: unbind it, rename both keys, bind it again under the new key
 
 >>> [CLI] bundle deployment unbind foo*job
 Warning: resource key "bar*job" contains "*", which is not allowed
   at resources.jobs.bar*job
   in databricks.yml:9:7
 
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
 Warning: resource key "foo*job" contains "*", which is not allowed
   at resources.jobs.foo*job
   in databricks.yml:7:7
 
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
+
+>>> [CLI] bundle deployment bind foo_job [FOO_JOB_ID] --auto-approve
+Successfully bound job with an id '[FOO_JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== Deploy keeps foo_job and recreates bar*job as bar_job
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/star-in-resource-key/default/files...
+Created jobs.bar_job
+Deleted jobs.bar*job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+["resources.jobs.bar_job","resources.jobs.foo_job"]
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: resource key "bar*job" contains "*", which is not allowed
-  at resources.jobs.bar*job
-  in databricks.yml:9:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
-
-Warning: resource key "foo*job" contains "*", which is not allowed
-  at resources.jobs.foo*job
-  in databricks.yml:7:7
-
-Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.
-
 The following resources will be deleted:
-  delete resources.jobs.bar*job
+  delete resources.jobs.bar_job
+  delete resources.jobs.foo_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/star-in-resource-key/default
 
-Destroy: 1 deleted
+Destroy: 2 deleted

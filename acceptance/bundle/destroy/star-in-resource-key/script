@@ -6,10 +6,25 @@ trace $CLI bundle deploy
 jq '.state |= with_entries(.key |= sub("_job$"; "*job"))' "$state_file" > state.tmp && mv state.tmp "$state_file"
 update_file.py databricks.yml foo_job 'foo*job'
 update_file.py databricks.yml bar_job 'bar*job'
+print_requests.py //telemetry-ext > /dev/null
 
-title "Deploy rejects the keys"
+title "Deploy rejects the keys and sets the telemetry bit"
 musterr trace $CLI bundle deploy
+print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' > LOG.bitmap
+$CLI bundle bitmap decode < LOG.bitmap | contains.py telemetry.resource_key_has_star > LOG.decode
+rm LOG.bitmap
 
-title "Unbind and destroy only warn"
+title "Summary only warns, so it can show the ID to bind again with"
+foo_id=$($CLI bundle summary -o json | jq -r '.resources.jobs["foo*job"].id')
+
+title "Keep foo*job: unbind it, rename both keys, bind it again under the new key"
 trace $CLI bundle deployment unbind 'foo*job'
+update_file.py databricks.yml 'foo*job' foo_job
+update_file.py databricks.yml 'bar*job' bar_job
+trace $CLI bundle deployment bind foo_job "$foo_id" --auto-approve
+
+title "Deploy keeps foo_job and recreates bar*job as bar_job"
+trace $CLI bundle deploy
+jq -c '.state | keys' "$state_file"
+
 trace $CLI bundle destroy --auto-approve

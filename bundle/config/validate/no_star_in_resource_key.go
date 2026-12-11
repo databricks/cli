@@ -44,7 +44,7 @@ func (m *noStarInResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Di
 			diags = append(diags, diag.Diagnostic{
 				Severity:  severity,
 				Summary:   fmt.Sprintf("resource key %q contains \"*\", which is not allowed", key),
-				Detail:    "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key.",
+				Detail:    "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})
