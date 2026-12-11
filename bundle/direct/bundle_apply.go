@@ -74,10 +74,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		defer plan.WriteUnlockEntry(resourceKey)
 
 		action := entry.Action
-		errorPrefix := safeerr.Sprintf("cannot %s %s", safeerr.Safe(action), config.ResourceKey(resourceKey))
+		errorPrefix := safeerr.Sprintf("cannot %s %s", action, config.ResourceKey(resourceKey))
 
 		if action == deployplan.Undefined {
-			logdiag.LogError(ctx, safeerr.Errorf("cannot deploy %s: unknown action %q", config.ResourceKey(resourceKey), safeerr.Safe(action)))
+			logdiag.LogError(ctx, safeerr.Errorf("cannot deploy %s: unknown action %q", config.ResourceKey(resourceKey), action))
 			return false
 		}
 
