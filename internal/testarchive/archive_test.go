@@ -45,14 +45,16 @@ func TestArchive(t *testing.T) {
 
 	// Read the entry names instead of extracting the archive: extracted, it takes
 	// about 800 MB (two Go and two Python trees), which filled the CI runner's disk
-	// while the acceptance tests ran next to this test.
+	// while the acceptance tests ran next to this test. binDir holds the same
+	// trees and is no longer needed.
+	require.NoError(t, os.RemoveAll(binDir))
 	entries := archiveEntries(t, filepath.Join(archiveDir, "archive.tar.gz"))
 
+	// arm64 tool binaries are bundled alongside amd64 because the serverless
+	// driver's CPU architecture is chosen at runtime (see CreateArchive).
 	for _, arch := range []string{"amd64", "arm64"} {
 		// Go installation is a directory because it includes the
 		// standard library source code along with the Go binary.
-		// arm64 tool binaries are bundled alongside amd64 because the serverless
-		// driver's CPU architecture is chosen at runtime (see CreateArchive).
 		for _, name := range []string{"go/bin/go", "uv", "jq", "ruff", "python/bin/python3.10"} {
 			path := "bin/" + arch + "/" + name
 			assert.True(t, entries[path], "missing from archive: %s", path)
@@ -83,8 +85,11 @@ func archiveEntries(t *testing.T, archivePath string) map[string]bool {
 		}
 		require.NoError(t, err)
 		if header.Typeflag == tar.TypeReg {
-			entries[filepath.ToSlash(header.Name)] = true
+			entries[header.Name] = true
 		}
 	}
+	// The tar end marker comes before the gzip trailer; read to EOF so the CRC is checked.
+	_, err = io.Copy(io.Discard, gz)
+	require.NoError(t, err)
 	return entries
 }
