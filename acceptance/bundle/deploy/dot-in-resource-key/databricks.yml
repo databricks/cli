@@ -3,7 +3,7 @@ bundle:
 
 resources:
   jobs:
+    #ADD_DOTTED#a.b:
+    #ADD_DOTTED#  name: dotted job
     my_job:
       name: job v1
-      #ADD_DOTTED#a.b:
-      #ADD_DOTTED#  name: dotted job
