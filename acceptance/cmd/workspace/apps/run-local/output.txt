@@ -12,6 +12,11 @@ Running command: python -c print('Hello, world')
 >>> grep -x Hello, world ../LOG.entry-point
 Hello, world
 
+=== Entry point given as an absolute path
+
+>>> musterr [CLI] apps run-local --entry-point [TEST_TMP_DIR]/app/test.yml --port [ENTRY_POINT_PORT]
+Error: no python file found
+
 === Proxy forwards to the app and injects the identity headers
 
 >>> retry --until X-Forwarded-Email curl -sS http://127.0.0.1:[PROXY_PORT]

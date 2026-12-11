@@ -13,6 +13,10 @@ Old = 'http://(127\.0\.0\.1|localhost):\d+'
 New = 'http://$1:[PROXY_PORT]'
 
 [[Repls]]
+Old = '--port \d+'
+New = '--port [ENTRY_POINT_PORT]'
+
+[[Repls]]
 Old = '"Host": "127\.0\.0\.1:\d+"'
 New = '"Host": "127.0.0.1:[APP_PORT]"'
 
