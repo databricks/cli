@@ -8,7 +8,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Someone edits the job in the workspace; the config is as deployed
 
->>> [CLI] bundle plan
+>>> ptytest --svg --size 80x23 -- [CLI] bundle plan
+--- snapshot: workspace (80x23) ---
 update jobs.etl
   ~ description:
       = "… deduplicates them by order_id, joins them with …"
@@ -31,10 +32,13 @@ update jobs.etl
       @ 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+--- end snapshot ---
+exit code: 0
 
 === The config changes fields that also changed in the workspace
 
->>> [CLI] bundle plan
+>>> ptytest --svg --size 120x18 -- [CLI] bundle plan
+--- snapshot: config_and_workspace (120x18) ---
 update jobs.etl
   ~ description:
       - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
@@ -52,13 +56,15 @@ update jobs.etl
       @ 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+--- end snapshot ---
+exit code: 0
 
 === The deploy brings the job back to the config
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-remote/default/files...
 Updated jobs.etl
-Files: 1 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan

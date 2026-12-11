@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="584px" height="369px" viewBox="0 0 5840 3690" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="5840px" height="3690px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="5600px" height="3450px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">jobs.etl</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">description:</span></div>
+<div style="height:150px;white-space:pre">      = "<span style="color:#808080">…</span> deduplicates them by <span style="color:#0dbc79;font-weight:bold">ord</span>er_id, joins them with <span style="color:#808080">…</span>"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> "<span style="color:#808080">…</span> deduplicates them by <span style="color:#cd3131;font-weight:bold">custom</span>er_id, joins them with <span style="color:#808080">…</span>"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">max_concurrent_runs:</span></div>
+<div style="height:150px;white-space:pre">      = 1</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> 5</div>
+<div style="height:150px;white-space:pre">  <span style="color:#cd3131">-</span> <span style="color:#8b8b8b">tags['added_in_workspace']:</span> <span style="color:#808080">(remote: </span>"yes"<span style="color:#808080">)</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#0dbc79">+</span> <span style="color:#8b8b8b">tags['env']:</span></div>
+<div style="height:150px;white-space:pre">      = "dev"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> <span style="color:#808080">not set</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">tags['owner']:</span></div>
+<div style="height:150px;white-space:pre">      = "alice"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> "bob"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">tasks[task_key='ingest'].timeout_seconds:</span></div>
+<div style="height:150px;white-space:pre">      = 600</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> 50</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">trigger.periodic.interval:</span></div>
+<div style="height:150px;white-space:pre">      = 6</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> 4</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged</div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

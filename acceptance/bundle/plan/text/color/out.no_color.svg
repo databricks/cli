@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="474px" viewBox="0 0 7240 4740" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="7240px" height="4740px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="7000px" height="4500px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="414px" viewBox="0 0 7240 4140" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="4140px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="3900px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre">update apps.portal</div>
 <div style="height:150px;white-space:pre">  ~ user_api_scopes:</div>
 <div style="height:150px;white-space:pre">      = ["sql", "files.files"]</div>
@@ -10,7 +10,9 @@
 <div style="height:150px;white-space:pre">  ~ name: "sales_dev" → "sales" (changes ID)</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">update jobs.etl</div>
-<div style="height:150px;white-space:pre">  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"</div>
+<div style="height:150px;white-space:pre">  ~ description:</div>
+<div style="height:150px;white-space:pre">      - "Nightly ETL for sales data"</div>
+<div style="height:150px;white-space:pre">      + "Hourly ETL for sales and returns data"</div>
 <div style="height:150px;white-space:pre">  ~ max_concurrent_runs:</div>
 <div style="height:150px;white-space:pre">      = 1</div>
 <div style="height:150px;white-space:pre">      @ 5</div>
@@ -24,12 +26,6 @@
 <div style="height:150px;white-space:pre">  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged</div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 </div></foreignObject>
 </svg>

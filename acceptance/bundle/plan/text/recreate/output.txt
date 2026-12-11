@@ -17,7 +17,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update jobs.report
-  ~ description: "Reads main.staging" → "Reads ${resources.schemas.staging.id}"
+  ~ description:
+      - "Reads main.staging"
+      + "Reads ${resources.schemas.staging.id}"
 
 recreate pipelines.events
   ~ channel: "CURRENT" → "PREVIEW"
@@ -25,10 +27,14 @@ recreate pipelines.events
 
 recreate schemas.staging
   ~ catalog_name: "main" → "sandbox" (forces recreate)
-  ~ comment: "Staging tables" → "Staging tables of the sandbox"
+  ~ comment:
+      - "Staging tables"
+      + "Staging tables of the sandbox"
 
 update schemas.staging.grants
-  ~ full_name: "main.staging" → "${resources.schemas.staging.id}" (changes ID)
+  ~ full_name: (changes ID)
+      - "main.staging"
+      + "${resources.schemas.staging.id}"
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 
@@ -36,7 +42,9 @@ Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -v
 update jobs.report
-  ~ description: "Reads main.staging" → "Reads ${resources.schemas.staging.id}"
+  ~ description:
+      - "Reads main.staging"
+      + "Reads ${resources.schemas.staging.id}"
     email_notifications: (remote: {}, skipped: empty)
     timeout_seconds: (remote: 0, skipped: empty)
     webhook_notifications: (remote: {}, skipped: empty)
@@ -49,10 +57,15 @@ recreate pipelines.events
 
 recreate schemas.staging
   ~ catalog_name: "main" → "sandbox" (reason: parent, forces recreate)
-  ~ comment: "Staging tables" → "Staging tables of the sandbox"
-    schema_id: "[UUID]" (skipped: internal_id)
+  ~ comment:
+      - "Staging tables"
+      + "Staging tables of the sandbox"
+    schema_id: (skipped: internal_id)
+      - "[UUID]"
 
 update schemas.staging.grants
-  ~ full_name: "main.staging" → "${resources.schemas.staging.id}" (reason: id_changes, changes ID)
+  ~ full_name: (reason: id_changes, changes ID)
+      - "main.staging"
+      + "${resources.schemas.staging.id}"
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
