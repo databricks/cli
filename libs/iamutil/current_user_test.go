@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
@@ -16,19 +17,47 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-// A 500 is retried by the transport (see the tests with a real client below), not here: the SDK
-// returns it after the transport gave up, or after the SDK's own loop for the 500s it retries.
-func TestGetCurrentUserReturnsA500WithoutRetrying(t *testing.T) {
+func TestGetCurrentUserRetriesOn500(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockCurrentUserAPI()
+	// Separate expectations: a second Return on the same call would replace the first.
+	api.EXPECT().Me(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "TEMPORARILY_UNAVAILABLE"}).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).Return(&iam.User{UserName: "test-user"}, nil).Once()
+
+	user, err := GetCurrentUser(testContext(t), m.WorkspaceClient)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", user.UserName)
+}
+
+// The SDK returns ErrTimedOut after retrying an error for its whole RetryTimeout, as it does for
+// SCIM's 500 REQUEST_LIMIT_EXCEEDED; that loop must not be started again (Once enforces it).
+func TestGetCurrentUserDoesNotRetryWhenTheSDKTimedOut(t *testing.T) {
+	limit := &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "SCIM_500", Message: "REQUEST_LIMIT_EXCEEDED"}
+	_, timedOut := retries.Poll[iam.User](t.Context(), time.Millisecond, func() (*iam.User, *retries.Err) {
+		return nil, retries.Continue(limit)
+	})
+	require.ErrorAs(t, timedOut, new(*retries.ErrTimedOut))
+
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, mock.Anything).Return(nil, timedOut).Once()
+
+	_, err := GetCurrentUser(testContext(t), m.WorkspaceClient)
+	assert.ErrorIs(t, err, limit)
+}
+
+// The SDK retries a 500 whose message matches its transient errors itself; its last answer is final.
+func TestGetCurrentUserDoesNotRetryA500TheSDKRetries(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
 	m.GetMockCurrentUserAPI().EXPECT().
 		Me(mock.Anything, mock.Anything).
-		Return(nil, &apierr.APIError{StatusCode: http.StatusInternalServerError, ErrorCode: "TEMPORARILY_UNAVAILABLE"}).
+		Return(nil, &apierr.APIError{StatusCode: http.StatusInternalServerError, Message: "deadline exceeded"}).
 		Once()
 
 	_, err := GetCurrentUser(testContext(t), m.WorkspaceClient)
@@ -153,8 +182,25 @@ func TestGetCurrentUserRecoversFromATruncated500InTheTransport(t *testing.T) {
 	assert.Equal(t, int32(2), received.Load())
 }
 
-// A /Me that keeps answering 500 is sent MaxRetries+1 times by the transport and not retried again here.
-func TestGetCurrentUserStopsAfterTheTransportRetries(t *testing.T) {
+// A 500 that outlasts the transport's retries (3 sends, 1s and 2s apart) gets another round of
+// them after a pause, as a SCIM 500 TEMPORARILY_UNAVAILABLE can last for several seconds.
+func TestGetCurrentUserRecoversFromA500OutlastingTheTransportRetries(t *testing.T) {
+	w, received := newRetryReadsClient(t, func(w http.ResponseWriter, n int32) {
+		if n <= 4 {
+			write500(w)
+			return
+		}
+		writeUser(w)
+	})
+
+	user, err := GetCurrentUser(testContext(t), w)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", user.UserName)
+	assert.Equal(t, int32(5), received.Load())
+}
+
+// A /Me that keeps answering 500 gets MaxRetries+1 rounds of the transport's 3 sends.
+func TestGetCurrentUserStopsAfterMaxRetries500(t *testing.T) {
 	w, received := newRetryReadsClient(t, func(w http.ResponseWriter, n int32) {
 		write500(w)
 	})
@@ -163,7 +209,7 @@ func TestGetCurrentUserStopsAfterTheTransportRetries(t *testing.T) {
 	var apiErr *apierr.APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
-	assert.Equal(t, int32(retry.MaxRetries+1), received.Load())
+	assert.Equal(t, int32((retry.MaxRetries+1)*(retry.MaxRetries+1)), received.Load())
 }
 
 type noEnvLoader struct{}
