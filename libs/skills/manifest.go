@@ -76,6 +76,11 @@ type SkillMeta struct {
 	// "fs" or "bundle deployment". Subcommands inherit it (see CommandSkills).
 	Commands []string `json:"commands,omitempty"`
 
+	// ProjectFiles are globs (path.Match syntax) for files in the working folder
+	// that show the skill applies to the project (manifest field project_files).
+	// See ScanProject.
+	ProjectFiles []string `json:"project_files,omitempty"`
+
 	// SourceName is the upstream skill directory name within RepoDir.
 	// Set during normalization, not from JSON.
 	SourceName string `json:"-"`

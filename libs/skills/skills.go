@@ -48,6 +48,10 @@ type Skill struct {
 	// a skill lists "bundle deployment" itself.
 	Commands []string
 
+	// ProjectFiles are the globs of the project files that show the skill
+	// applies (see ScanProject). Empty when the release declares none.
+	ProjectFiles []string
+
 	Experimental bool
 }
 

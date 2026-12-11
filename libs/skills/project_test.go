@@ -1,0 +1,174 @@
+package skills
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// projectFixtureSkills declare project files the way a release manifest does:
+// alpha for bundles, beta for App Engine style app.yaml files and gamma for SQL.
+var projectFixtureSkills = []Skill{
+	{
+		Name:         "alpha",
+		ProjectFiles: []string{"databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml", "resources/*.yml", "resources/*.yaml"},
+	},
+	{
+		Name:         "beta",
+		ProjectFiles: []string{"app.yaml", "app.yml", "*/app.yaml", "*/app.yml"},
+	},
+	{
+		Name:         "gamma",
+		ProjectFiles: []string{"*.sql", "*/*.sql"},
+	},
+}
+
+// writeProjectFiles creates each path under dir. A path ending in "/" is a folder.
+func writeProjectFiles(t *testing.T, dir string, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if strings.HasSuffix(p, "/") {
+			require.NoError(t, os.MkdirAll(full, 0o755))
+			continue
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("x"), 0o644))
+	}
+}
+
+func TestScanProject(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		skills         []Skill
+		files          []string
+		wantSkills     []string
+		wantDatabricks bool
+		wantMust       []string
+	}{
+		{
+			name:           "bundle file in the folder",
+			skills:         projectFixtureSkills,
+			files:          []string{"databricks.yml"},
+			wantSkills:     []string{"alpha"},
+			wantDatabricks: true,
+			wantMust:       []string{"alpha"},
+		},
+		{
+			name:           "bundle file one folder down is a Databricks signal, though the globs name no skill for it",
+			skills:         projectFixtureSkills,
+			files:          []string{"bundle/databricks.yml"},
+			wantDatabricks: true,
+		},
+		{
+			name:   "bundle file two folders down is not read",
+			skills: projectFixtureSkills,
+			files:  []string{"a/b/databricks.yml"},
+		},
+		{
+			name:       "app file one folder down matches a glob one level down",
+			skills:     projectFixtureSkills,
+			files:      []string{"backend/app.yaml"},
+			wantSkills: []string{"beta"},
+		},
+		{
+			name:       "app.yaml alone only ranks, as App Engine uses it too",
+			skills:     projectFixtureSkills,
+			files:      []string{"app.yaml"},
+			wantSkills: []string{"beta"},
+		},
+		{
+			name:       "sql alone only ranks, as any SQL project has it",
+			skills:     projectFixtureSkills,
+			files:      []string{"models/orders.sql", "dbt_project.yml"},
+			wantSkills: []string{"gamma"},
+		},
+		{
+			name:       "resources alone only ranks",
+			skills:     projectFixtureSkills,
+			files:      []string{"resources/job.yml"},
+			wantSkills: []string{"alpha"},
+		},
+		{
+			name:           "weak matches join a folder with a bundle file",
+			skills:         projectFixtureSkills,
+			files:          []string{"databricks.yml", "app.yaml", "x.sql"},
+			wantSkills:     []string{"alpha", "beta", "gamma"},
+			wantDatabricks: true,
+			wantMust:       []string{"alpha", "beta", "gamma"},
+		},
+		{
+			name:           "a .databricks folder makes a Databricks project",
+			skills:         projectFixtureSkills,
+			files:          []string{".databricks/", "x.sql"},
+			wantSkills:     []string{"gamma"},
+			wantDatabricks: true,
+			wantMust:       []string{"gamma"},
+		},
+		{
+			name:   "hidden and vendored folders are not read",
+			skills: projectFixtureSkills,
+			files:  []string{".git/databricks.yml", ".venv/app.yaml", "node_modules/x/app.yaml", "__pycache__/a.sql"},
+		},
+		{
+			name:   "no skill declares project files",
+			skills: []Skill{{Name: "delta"}},
+			files:  []string{"databricks.yml"},
+		},
+		{
+			name:           "a malformed pattern matches nothing and the others still apply",
+			skills:         []Skill{{Name: "alpha", ProjectFiles: []string{"[", "databricks.yml"}}},
+			files:          []string{"databricks.yml"},
+			wantSkills:     []string{"alpha"},
+			wantDatabricks: true,
+			wantMust:       []string{"alpha"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeProjectFiles(t, dir, tc.files...)
+			scan := ScanProject(dir, tc.skills)
+			assert.Equal(t, tc.wantSkills, scan.Skills)
+			assert.Equal(t, tc.wantDatabricks, scan.Databricks)
+			assert.Equal(t, tc.wantMust, scan.MustSkills())
+		})
+	}
+}
+
+// The scan reads at most projectScanMaxEntries entries in name order, so a match
+// after that many is not found.
+func TestScanProjectStopsAtTheEntryLimit(t *testing.T) {
+	filler := func(n int) []string {
+		var files []string
+		for i := range n {
+			files = append(files, fmt.Sprintf("a%04d.txt", i))
+		}
+		return files
+	}
+	for _, tc := range []struct {
+		name   string
+		filler int
+		want   []string
+	}{
+		{name: "last entry read", filler: projectScanMaxEntries - 1, want: []string{"gamma"}},
+		{name: "first entry past the limit not read", filler: projectScanMaxEntries, want: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeProjectFiles(t, dir, filler(tc.filler)...)
+			writeProjectFiles(t, dir, "zz.sql")
+			assert.Equal(t, tc.want, ScanProject(dir, projectFixtureSkills).Skills)
+		})
+	}
+}
+
+func TestScanProjectOfAMissingFolderFindsNothing(t *testing.T) {
+	scan := ScanProject(filepath.Join(t.TempDir(), "missing"), projectFixtureSkills)
+	assert.Empty(t, scan.Skills)
+	assert.False(t, scan.Databricks)
+}
