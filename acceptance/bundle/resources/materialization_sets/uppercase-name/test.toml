@@ -1,3 +1,0 @@
-
-# A poll answered after the test server applied it advances the operation again, which mints new ids.
-FaultSkip = ["GET /api/2.0/feature-engineering/operations/[UUID] *-after"]
