@@ -118,7 +118,10 @@ def main():
             continue
         for nf in NAME_FIELDS:
             if attrs.get(nf):
-                name_to_attrs[str(attrs[nf])] = attrs
+                # Keyed lowercased: UC lowercases names (a schema created as MySchema is stored as
+                # myschema), so the tfstate may hold the lowercased form of the name the create
+                # request sent.
+                name_to_attrs[str(attrs[nf]).lower()] = attrs
 
     id_map = {}
     for req in requests:
@@ -142,10 +145,10 @@ def main():
         # map its recorded id to the freshly minted one.
         create_name = None
         if isinstance(body, dict):
-            create_name = next((str(body[nf]) for nf in NAME_FIELDS if body.get(nf)), None)
+            create_name = next((str(body[nf]).lower() for nf in NAME_FIELDS if body.get(nf)), None)
         if req["method"] == "POST" and create_name in name_to_attrs:
             attrs = name_to_attrs[create_name]
-            if str(attrs["id"]) != create_name:
+            if str(attrs["id"]).lower() != create_name:
                 # Backend-minted primary id (jobs, pipelines, volumes): map recorded -> minted.
                 new_id = next((str(resp[f]) for f in ID_FIELDS if f in resp), None)
                 if new_id is None:
