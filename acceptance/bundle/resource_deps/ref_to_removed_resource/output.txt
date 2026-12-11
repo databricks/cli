@@ -7,6 +7,7 @@ cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resources.job
 
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot plan resources.jobs.baz: ${resources.jobs.bar.name} refers to resources.jobs.bar, which is not defined in the bundle configuration
 cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resources.jobs.bar, which is not defined in the bundle configuration
