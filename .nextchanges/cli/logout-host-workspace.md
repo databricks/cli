@@ -1,1 +1,0 @@
-* `databricks auth logout <URL>` and `databricks auth describe --host <URL>` select the profile of the workspace that the URL names with `?o=`, instead of the default profile of the host, and skip profiles of other accounts when the URL has `?a=`. ([#8539](https://github.com/databricks/cli/pull/8539))

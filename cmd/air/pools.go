@@ -188,8 +188,10 @@ func newPoolsCommand() *cobra.Command {
 		Long: `View GPU Pools provisioned for your workspace.
 
 A GPU Pool is dedicated accelerator capacity that your Databricks account team
-provisions. Pools are optional: a run uses one only when its YAML sets
-compute.accelerator_pool_id.`,
+provisions. Pools are optional. When the workspace has a pool for a run's
+accelerator type, a run that omits compute.accelerator_pool_id may be placed
+on it. To choose, set compute.accelerator_pool_id to a pool ID, or to
+ON_DEMAND for on-demand capacity.`,
 		RunE: root.ReportUnknownSubcommand,
 	}
 

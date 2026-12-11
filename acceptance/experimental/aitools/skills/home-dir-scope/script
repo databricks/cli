@@ -38,8 +38,12 @@ testdir=$(pwd)
 cd "${USERPROFILE:-$HOME}"
 
 title "interactive install in HOME skips the scope prompt and opens the global agent picker"
-trace pty_run.py --wait-for "Select agents to set up (global scope)" --timeout 20 -- $CLI aitools install
-mv pty.log "$testdir/LOG.pty"
-contains.py "!Where should skills be installed?" < "$testdir/LOG.pty" > /dev/null
+trace ptytest --timeout 20s -- $CLI aitools install <<'TAPE'
+wait "Select agents to set up (global scope)"
+wait-not "Where should skills be installed?"
+snapshot global-agent-picker
+signal KILL
+expect-signal KILL
+TAPE
 
 cd "$testdir"

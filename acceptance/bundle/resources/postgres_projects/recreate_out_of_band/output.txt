@@ -1,0 +1,49 @@
+
+=== Deploy a project
+
+>>> [CLI] bundle deploy
+Bundle "recreate-postgres-project-out-of-band-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default/files...
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Out of band, delete the project and create another one with the same project_id
+
+>>> [CLI] postgres delete-project --purge projects/test-pg-proj-[UNIQUE_NAME]
+
+=== The plan records the new project's uid without an API call, so the summary links to the new project
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_state.py
+[NEW_UID]
+
+>>> [CLI] bundle summary
+Name: recreate-postgres-project-out-of-band-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default
+Resources:
+  Postgres projects:
+    my_project:
+      Name: Test Postgres Project
+      URL:  [DATABRICKS_URL]/lakebase/projects/[NEW_UID]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

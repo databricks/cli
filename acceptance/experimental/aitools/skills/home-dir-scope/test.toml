@@ -1,4 +1,4 @@
-# pty_run.py gives the CLI a terminal with Python's pty module, which Windows lacks.
+# ptytest has no Windows ConPTY session yet.
 GOOS.windows = false
 Ignore = ["home"]
 

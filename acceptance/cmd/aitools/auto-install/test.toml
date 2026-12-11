@@ -52,3 +52,9 @@ Response.StatusCode = 500
 [[Repls]]
 Old = '"install_state_digest": "[0-9a-f]{64}"'
 New = '"install_state_digest": "[INSTALL_STATE_DIGEST]"'
+
+# The profile name is the host's first dotted part, "http://127", which the harness does not replace: it replaces the
+# full URL only. The loopback host is stable here because these tests run against 127.0.0.1, not on DBR.
+[[Repls]]
+Old = 'http://127\b'
+New = '[LOOPBACK_PROFILE]'
