@@ -58,7 +58,8 @@ Exit codes:
   15  invalid input, or the server rejected a record; nothing from the failed batch was written
   16  partially written: earlier batches were written, the failed batch was not written or
       may or may not have been written, and the rest were not sent
-  17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
+  17  the service, the token endpoint, or a workspace lookup stayed unavailable,
+      throttled or unreachable after retries
 
 Examples:
 

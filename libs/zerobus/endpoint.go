@@ -152,6 +152,9 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
 				return b, rejectedCredentials(w.Config, retrieveErr)
 			}
+			if lookupUnavailable(err) {
+				return b, unavailableLookupError("workspace ID", err)
+			}
 			return b, WithExit(ExitConfig, fmt.Errorf("can't find the workspace ID, which the Zerobus endpoint starts with (%w). Set workspace_id = <id> in the profile (the number after ?o= in the workspace URL), or pass the full endpoint with %s, or set %s in the profile",
 				err, FlagEndpoint, ProfileKeyEndpoint))
 		}
@@ -167,6 +170,9 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 		if err != nil {
 			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
 				return b, rejectedCredentials(w.Config, retrieveErr)
+			}
+			if lookupUnavailable(err) {
+				return b, unavailableLookupError("metastore", err)
 			}
 			return b, WithExit(ExitConfig, regionLookupError(err, b.Region != ""))
 		}
@@ -189,6 +195,37 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	}
 	b.Endpoint = endpoint
 	return b, nil
+}
+
+// unavailableLookupError is the exit 17 error for a workspace lookup that stayed
+// unavailable. The workspace may recover, so the next step is to run again.
+func unavailableLookupError(what string, err error) error {
+	return WithExit(ExitUnavailable, fmt.Errorf("the workspace stayed unavailable while the CLI looked up its %s for the Zerobus endpoint (%w). Run the command again; if it keeps failing, check the workspace host in the profile", what, err))
+}
+
+// lookupUnavailable reports whether a workspace lookup failed because the
+// workspace was throttled, failing or unreachable, which a retry may fix. The
+// statuses are the ones the SDK retries, plus any other server error, as
+// TokenError.IsRetryable treats them.
+func lookupUnavailable(err error) bool {
+	if retrieveErr, ok := errors.AsType[*oauth2.RetrieveError](err); ok && retrieveErr.Response != nil {
+		return unavailableStatus(retrieveErr.Response.StatusCode)
+	}
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return unavailableStatus(apiErr.StatusCode)
+	}
+	// The SDK's HTTP client gives up with a timeout error, which IsUnavailable
+	// doesn't see.
+	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Timeout() {
+		return true
+	}
+	return IsUnavailable(err)
+}
+
+// unavailableStatus reports whether an HTTP status means the service is
+// throttled or failing.
+func unavailableStatus(code int) bool {
+	return code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
 }
 
 // regionLookupError lists every way to give the part the CLI couldn't look up.
