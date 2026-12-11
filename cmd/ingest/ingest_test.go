@@ -1,0 +1,209 @@
+package ingest
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/cmdctx"
+	zb "github.com/databricks/cli/libs/zerobus"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
+	for seconds, want := range map[int]time.Duration{
+		// Unset uses the SDK default.
+		0:  60 * time.Second,
+		30: 30 * time.Second,
+	} {
+		var seen *http.Request
+		cfg := &config.Config{
+			HTTPTimeoutSeconds: seconds,
+			HTTPTransport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				seen = r
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"access_token":"tok"}`))}, nil
+			}),
+		}
+		hc := tokenHTTPClient(cfg)
+		assert.Equal(t, want, hc.Timeout)
+
+		s := &zb.TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: hc}
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		require.NotNil(t, seen)
+		assert.Equal(t, "https://ws.test/oidc/v1/token", seen.URL.String())
+		// The authenticated workspace client would add a bearer token; the mint must not.
+		assert.Equal(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("id:secret")), seen.Header.Get("Authorization"))
+	}
+}
+
+func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
+	hc := tokenHTTPClient(&config.Config{InsecureSkipVerify: true})
+	transport, ok := hc.Transport.(*http.Transport)
+	require.True(t, ok)
+	require.NotNil(t, transport.TLSClientConfig)
+	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
+}
+
+func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
+	// A profile without workspace_id gets the ID from the host at authentication
+	// time, so the other-workspace guard only applies when the ID is known. With
+	// no ID the run must reach the input read and fail there with exit 15. The
+	// upper-case scheme also proves that the https check ignores case.
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test")
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 15, exitErr.Code)
+	assert.ErrorContains(t, err, "no records to ingest")
+}
+
+type failingOutput struct{ err error }
+
+func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
+
+func TestRunIngestResult(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
+	printErr := errors.New("output closed")
+	mux := http.NewServeMux()
+	var srv *httptest.Server
+	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"token_endpoint":%q}`, srv.URL+"/oidc/v1/token")
+	})
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	for name, tc := range map[string]struct {
+		writeErr error
+		exitCode int
+		hint     bool
+		json     bool
+		printErr bool
+	}{
+		"not found passes through without a hint": {
+			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
+			exitCode: 14,
+		},
+		"unavailable endpoint gets a hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 17,
+			hint:     true,
+		},
+		"token error gets no endpoint hint": {
+			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
+			exitCode: 17,
+		},
+		"text success": {},
+		"JSON success": {
+			json: true,
+		},
+		"printing fails after the write": {
+			exitCode: 1,
+			printErr: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			original := ingestUnary
+			t.Cleanup(func() { ingestUnary = original })
+			called := false
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage) error {
+				called = true
+				assert.Equal(t, endpoint, gotEndpoint)
+				assert.Equal(t, srv.URL, host)
+				assert.Equal(t, "main.default.events", tokens.Table)
+				token, err := tokens.Token(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, "tok", token)
+				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
+				return tc.writeErr
+			}
+			var out bytes.Buffer
+			cli := root.NewTree(t.Context())
+			cli.Add(Spec)
+			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+			cli.SetOut(&out)
+			cli.SetErr(io.Discard)
+			if tc.printErr {
+				cli.SetOut(failingOutput{err: printErr})
+			}
+			args := []string{"ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
+			if tc.json {
+				args = append(args, "-o", "json")
+			}
+			err := cli.Execute(t.Context(), args)
+			require.True(t, called, "%v", err)
+			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			if tc.writeErr != nil {
+				assert.ErrorIs(t, err, tc.writeErr)
+				if tc.hint {
+					assert.ErrorContains(t, err, "Check the Zerobus endpoint "+endpoint+" (from --endpoint). "+zb.EndpointFormatHint())
+				} else {
+					assert.EqualError(t, err, tc.writeErr.Error())
+				}
+			} else if tc.printErr {
+				assert.ErrorIs(t, err, printErr)
+				assert.ErrorContains(t, err, "records were written")
+			} else {
+				require.NoError(t, err)
+				if tc.json {
+					var result map[string]any
+					require.NoError(t, json.Unmarshal(out.Bytes(), &result))
+					ms, ok := result["ingest_ms"].(float64)
+					require.True(t, ok)
+					assert.GreaterOrEqual(t, ms, float64(0))
+					delete(result, "ingest_ms")
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": "--endpoint"}, result)
+				} else {
+					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
+				}
+			}
+		})
+	}
+}
+
+// newRunCommand returns an ingest command with a service principal client and
+// the records set as --json.
+func newRunCommand(t *testing.T, records string) *cobra.Command {
+	w := &databricks.WorkspaceClient{Config: &config.Config{
+		Host:         "https://ws.test",
+		ClientID:     "id",
+		ClientSecret: "secret",
+	}}
+	cmd := &cobra.Command{Use: "ingest"}
+	Spec.Build(t.Context(), cmd)
+	require.NoError(t, cmd.Flags().Set("json", records))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
+	return cmd
+}

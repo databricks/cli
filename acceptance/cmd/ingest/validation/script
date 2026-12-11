@@ -1,0 +1,63 @@
+sethome "./home"
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
+# Credentials come only from the profiles.
+FAKE_HOST="$DATABRICKS_HOST"
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+
+ENDPOINT="https://900800700600.zerobus.us-west-2.cloud.databricks.test"
+ROW='{"id": 1, "name": "alice"}'
+
+title "help"
+trace $CLI ingest --help
+
+title "a profile that is not OAuth M2M is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile my-workspace
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
+DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the profile endpoint is used"
+musterr trace $CLI ingest main.default.events --json '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the endpoint flag overrides the profile"
+musterr trace $CLI ingest main.default.events --json '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --endpoint https://1234.zerobus.us-west-2.cloud.databricks.test
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint without a workspace ID"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint https://zerobus.test
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint of another workspace"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint https://1234.zerobus.us-west-2.cloud.databricks.test
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a record that is not a JSON object"
+musterr trace $CLI ingest main.default.events --json '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "no records"
+musterr trace $CLI ingest main.default.events --json '[]' --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an empty --json value does not read stdin"
+musterr trace $CLI ingest main.default.events --json '' --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" <<<"$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an empty --file value does not read stdin"
+musterr trace $CLI ingest main.default.events --file '' --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" <<<"$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "credentials from the environment are refused"
+DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI ingest main.default.events --json "$ROW" --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a table that is not catalog.schema.table is refused before the input is read"
+musterr trace $CLI ingest main.events --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" <<<'{"id": 1'
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an endpoint that is not https is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint http://900800700600.zerobus.us-west-2.cloud.databricks.test
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

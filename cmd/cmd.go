@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	aircmd "github.com/databricks/cli/cmd/air"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/cli/cmd/experimental"
 	"github.com/databricks/cli/cmd/feedback"
 	"github.com/databricks/cli/cmd/fs"
+	"github.com/databricks/cli/cmd/ingest"
 	"github.com/databricks/cli/cmd/labs"
 	"github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/cmd/quickstart"
@@ -89,12 +91,32 @@ func New(ctx context.Context) *root.Tree {
 	}
 
 	// Add workspace command groups, filtering out empty groups or groups with only hidden commands.
-	cli.AddGroups(append(workspace.Groups(), cobra.Group{
+	groups := insertGroupBefore(workspace.Groups(), workspaceGroupID, cobra.Group{
+		ID:    ingest.GroupID,
+		Title: "Data Ingestion",
+	})
+	cli.AddGroups(append(groups, cobra.Group{
 		ID:    "development",
 		Title: "Developer Tools",
 	})...)
 
 	return cli
+}
+
+// workspaceGroupID is the help group that lists fs, the first command agents
+// find for loading files into a workspace.
+const workspaceGroupID = "workspace"
+
+// insertGroupBefore returns groups with g inserted right before the group with
+// ID before. The ingestion group is placed this way so agents that read --help
+// from the top find ingest before fs, volumes or SQL warehouses. It panics if
+// there is no group with ID before, since the CLI defines that group itself.
+func insertGroupBefore(groups []cobra.Group, before string, g cobra.Group) []cobra.Group {
+	i := slices.IndexFunc(groups, func(x cobra.Group) bool { return x.ID == before })
+	if i < 0 {
+		panic("help group " + before + " is missing")
+	}
+	return slices.Insert(groups, i, g)
 }
 
 func sandboxSpec() root.CommandSpec {
@@ -127,6 +149,7 @@ func topLevelSpecs() []root.CommandSpec {
 		sandboxSpec(),
 		sync.Spec,
 		version.Spec,
+		ingest.Spec,
 		quickstart.Spec,
 		selftest.Spec,
 		ssh.Spec,
