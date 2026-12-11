@@ -1,1 +1,0 @@
-* `air ssh` prints the backend's termination message when its run ends before a session connects, for example the install steps for an image without an OpenSSH server. ([#8529](https://github.com/databricks/cli/pull/8529))

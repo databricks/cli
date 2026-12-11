@@ -225,6 +225,24 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 	assert.NoError(t, runAliveCheck(w, 42)(t.Context()))
 }
 
+func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.T) {
+	// A run that ends before a session connects fails the wait with the backend's termination
+	// message. The client wraps that error as not connected, since no session started.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{
+			RunId:  42,
+			State:  &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed, StateMessage: "Task failed"},
+			Status: &jobs.RunStatus{TerminationDetails: &jobs.TerminationDetails{Message: "USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd"}},
+		}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	assert.EqualError(t, runAliveCheck(w, 42)(t.Context()), "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
+}
+
 func TestRunStillUp(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

@@ -263,24 +263,6 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
-=== recap help
-
->>> [CLI] air recap2026 --help
-Generate your 2026 AI Runtime recap as shareable PNG cards and save them
-to a new folder in your workspace home. Add --open to open the workspace
-folder in your browser. No workload is submitted.
-
-Usage:
-  databricks air recap2026 [flags]
-
-Examples:
-  # See your 2026 on AI Runtime as shareable cards
-  databricks air recap2026
-
-Flags:
-  -h, --help[=true|false]   help for recap2026
-      --open[=true|false]   Open the saved recap folder in your browser
-
 === ssh help: hidden from air --help, documented and marked experimental here
 
 >>> [CLI] air ssh --help
@@ -327,6 +309,30 @@ Flags:
       --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect
       --startup-timeout duration           How long to wait for compute and the SSH server to start (default 1h0m0s)
       --time-limit duration                How long the session may run, e.g. 2h (default: set by the server)
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== recap help
+
+>>> [CLI] air recap2026 --help
+Generate your 2026 AI Runtime recap as shareable PNG cards and save them
+to a new folder in your workspace home. Add --open to open the workspace
+folder in your browser. No workload is submitted.
+
+Usage:
+  databricks air recap2026 [flags]
+
+Examples:
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air recap2026
+
+Flags:
+  -h, --help[=true|false]   help for recap2026
+      --open[=true|false]   Open the saved recap folder in your browser
 
 Global Flags:
       --debug[=true|false]   enable debug logging
