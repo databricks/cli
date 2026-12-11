@@ -1,4 +1,4 @@
-// Package zerobus implements `databricks ingest`: records are sent in one request
+// Package zerobus implements `databricks ingest`: records are sent in batches
 // with the Zerobus SDK unary client, with a table-scoped OAuth token.
 package zerobus
 
