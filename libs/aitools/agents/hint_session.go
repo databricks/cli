@@ -174,13 +174,8 @@ func leadFor(ctx context.Context, named []string, many bool, project, history []
 //
 // The MUST line names the command's skills, then the skills of the project
 // files, up to sessionNamedMax. Without either, it names the session's latest
-// skill. With skills.ContextualHintEnabled off, the generic skills list line
-// prints and names the command's skills, so the control arm still counts them
-// as hinted.
+// skill.
 func skillsHint(ctx context.Context, named []string, many bool, before sessionRecord) (string, []string) {
-	if !skills.ContextualHintEnabled(ctx) {
-		return skillsHintText, named
-	}
 	scan := projectScan(ctx)
 	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
@@ -230,8 +225,15 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	key := hint.recordKey(ctx)
 	before := loadSession(ctx, key)
 	named, many := hintedSkills(ctx, cmd)
+	if many {
+		// The footer of the group lists all its skills, as it did before the smart
+		// hint: the MUST line names three at most.
+		return "", "", false
+	}
 	scan := projectScan(ctx)
-	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
+	// A help page names no skill from the session's history: that skill is only
+	// shown in the Likely block, on the first page (see introLines).
+	lead := leadSkills(ctx, named, scan.MustSkills(), nil)
 	footer = mustLine(ctx, lead)
 	stderr = footer
 	if !before.CatalogShown {

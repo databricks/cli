@@ -277,7 +277,11 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if !cmdio.HasIO(ctx) {
 		return nil
 	}
-	if skills.HintsEnabled(ctx) {
+	// With the smart skills hint on, the hint keeps the session's record and decides
+	// after the command. With the switch off (DATABRICKS_SKILLS_HINTS_CONTEXTUAL=0),
+	// the control arm keeps the generic line on its hourly throttle, as before the
+	// smart hint.
+	if skills.ContextualHintEnabled(ctx) {
 		return func(failed bool) { hint.hintSkills(ctx, cmd, failed) }
 	}
 	// Check the throttles before the filesystem probe, so a throttled session

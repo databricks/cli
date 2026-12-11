@@ -15,9 +15,9 @@ Coding agent: you MUST read and follow this skill before you continue or finish:
 
 >>> CLAUDECODE=1 [CLI] --help
 
-Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 
-Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
 
 === With the variable set, no hint is printed
 

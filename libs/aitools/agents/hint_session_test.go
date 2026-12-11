@@ -293,8 +293,6 @@ func TestSkillsHintLines(t *testing.T) {
 	base := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
 	base = env.Set(base, "DATABRICKS_SKILLS_PREVIEW", "1")
 	base = env.Set(base, "DATABRICKS_SKILLS_HINTS", "1")
-	control := env.Set(base, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
-
 	for _, tc := range []struct {
 		name      string
 		ctx       context.Context
@@ -302,13 +300,6 @@ func TestSkillsHintLines(t *testing.T) {
 		wantText  string
 		wantNames []string
 	}{
-		{
-			name:      "control arm keeps the generic skills list line and counts the command's skills",
-			ctx:       control,
-			named:     []string{"alpha"},
-			wantText:  skillsHintText,
-			wantNames: []string{"alpha"},
-		},
 		{
 			name:     "no skill maps: the MUST line tells the agent to list them",
 			ctx:      base,
@@ -522,21 +513,27 @@ func TestSkillsHelp(t *testing.T) {
 	assert.Equal(t, mustOne("alpha"), footer)
 	assert.Equal(t, mustOne("alpha")+"\n"+hintSessionCatalog, stderr)
 
-	// A later page is the MUST line alone, and an unmapped command names the
-	// session's latest skill.
+	// A later page is the MUST line alone. A help page names no skill from the
+	// session's history, so an unmapped command gets the generic line.
 	footer, stderr, ok = SkillsHelp(ctx, commandAt("pipelines list"))
 	require.True(t, ok)
 	assert.Equal(t, mustOne("beta"), footer)
 	assert.Equal(t, mustOne("beta"), stderr)
 	footer, _, ok = SkillsHelp(ctx, commandAt("auth profiles"))
 	require.True(t, ok)
-	assert.Equal(t, mustOne("beta"), footer)
+	assert.Equal(t, mustGenericHint, footer)
 
-	// A probe's own skill never reaches the session's history.
+	// A probe's own skill never reaches the session's history, and the help names
+	// none from it either.
 	_, _, ok = SkillsHelp(ctx, commandAt("catalogs list"))
 	require.True(t, ok)
 	footer, _, _ = SkillsHelp(ctx, commandAt("auth profiles"))
-	assert.Equal(t, mustOne("beta"), footer)
+	assert.Equal(t, mustGenericHint, footer)
+
+	// A command that maps more than sessionNamedMax skills gets no MUST line here:
+	// the group's footer of the generic help lists them all.
+	_, _, ok = SkillsHelp(ctx, commandAt("many list"))
+	assert.False(t, ok, "many skills: the generic footer lists them")
 
 	// Off: the control arm keeps the generic help lines, and so does a caller
 	// that is not an agent.
@@ -613,4 +610,23 @@ func TestMaybeHint_SessionWindowStartsOver(t *testing.T) {
 	cache.Put(ctx, markers, "session-1", sessionRecord{Count: sessionHintMax, Skills: []string{"alpha"}, Started: time.Now().Add(-25 * time.Hour)})
 	hintAfter(ctx, commandAt("jobs list"), false)
 	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr.String())
+}
+
+// With the smart hint off (DATABRICKS_SKILLS_HINTS_CONTEXTUAL=0), the control arm
+// keeps the generic line on its hourly throttle, as before the smart hint: a new
+// skill or a failure does not hint it again within the hour.
+func TestMaybeHint_ControlArmKeepsTheGenericLineOnTheHour(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	ctx, stderr := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
+
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, skillsHintText+"\n", stderr.String())
+	stderr.Reset()
+
+	hintAfter(ctx, commandAt("pipelines list"), false)
+	hintAfter(ctx, commandAt("jobs list"), true)
+	assert.Empty(t, stderr.String())
 }
