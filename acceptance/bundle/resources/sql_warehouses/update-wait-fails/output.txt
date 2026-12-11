@@ -23,7 +23,7 @@ API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
 
->>> print_requests.py //sql/warehouses --get
+>>> print_requests.py //sql/warehouses --get --summary
 4 GET /api/2.0/sql/warehouses/[MYWAREHOUSE_ID]
 1 POST /api/2.0/sql/warehouses/[MYWAREHOUSE_ID]/start
 

@@ -20,8 +20,8 @@ type StateSaver struct {
 }
 
 // CreateWaitSkipped reports whether the max wait skipped or cut short the wait in DoCreate. A
-// create whose wait applies what the state describes (an app's deployment) leaves it out of the
-// state it returns when this is true, so the next plan applies it again.
+// create whose wait applies what the state describes (an app's deployment) clears it on newState
+// when this is true, so the next plan applies it again.
 func (s *StateSaver) CreateWaitSkipped() bool {
 	return s != nil && s.createWaitSkipped
 }
@@ -40,15 +40,4 @@ func (s *StateSaver) SaveState(ctx context.Context, id string, state any) error 
 		return nil
 	}
 	return s.save(ctx, id, state)
-}
-
-// SaveStateWith saves state with *field set to value, then restores *field. Use it to record a
-// field the operation has not applied yet at its current remote value (for example
-// published=false before a publish), so the next plan sees the difference when the operation
-// does not finish.
-func SaveStateWith[F any](ctx context.Context, s *StateSaver, id string, state any, field *F, value F) error {
-	saved := *field
-	*field = value
-	defer func() { *field = saved }()
-	return s.SaveState(ctx, id, state)
 }

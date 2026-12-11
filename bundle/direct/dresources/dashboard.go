@@ -385,7 +385,9 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, saver *StateSaver, id 
 		// The update changed the draft, so record its etag before publishing, as unpublished: if
 		// the publish fails, the next deploy republishes instead of reporting the update's own
 		// etag change as a remote modification.
-		if err := SaveStateWith(ctx, saver, id, config, &config.Published, false); err != nil {
+		pending := *config
+		pending.Published = false
+		if err := saver.SaveState(ctx, id, &pending); err != nil {
 			return nil, err
 		}
 		publishResp, err = r.publishDashboard(ctx, id, config)

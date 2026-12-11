@@ -25,9 +25,20 @@ func TestWaitAfterCreateRecordsWhetherItWaited(t *testing.T) {
 		maxWait     time.Duration
 		wantSkipped bool
 	}{
-		{name: "no max wait", maxWait: MaxWaitUnset},
-		{name: "max wait skips the wait", maxWait: 0, wantSkipped: true},
-		{name: "max wait cuts the wait short", maxWait: time.Millisecond, wantSkipped: true},
+		{
+			name:    "no max wait",
+			maxWait: MaxWaitUnset,
+		},
+		{
+			name:        "max wait skips the wait",
+			maxWait:     0,
+			wantSkipped: true,
+		},
+		{
+			name:        "max wait cuts the wait short",
+			maxWait:     time.Millisecond,
+			wantSkipped: true,
+		},
 	}
 
 	for _, tc := range tests {

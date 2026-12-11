@@ -14,5 +14,5 @@ rm -f "$OUT_REQUESTS"
 title "The next deploy uses the project instead of creating it again"
 trace $CLI bundle plan
 trace $CLI bundle deploy
-trace print_requests.py --get //postgres/projects | jq -r '.method + " " + .path'
+trace print_requests.py --get --summary //postgres/projects
 trace $CLI bundle plan
