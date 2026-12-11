@@ -14,8 +14,16 @@ title "a profile that is not OAuth M2M is refused"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile my-workspace
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "a profile with only a client ID is refused"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile CLIENT_ID_ONLY
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a service principal profile without a host is refused"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_HOST
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
-DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile MISSING_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an endpoint without a workspace ID"
@@ -42,6 +50,22 @@ title "an empty --path value does not read stdin"
 musterr trace $CLI zerobus ingest main.default.events --path '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "DATABRICKS_CONFIG_PROFILE selects the profile"
+DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL musterr trace $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "the default profile in [__settings__] is used"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--profile beats DATABRICKS_CONFIG_PROFILE"
+DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_HOST
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a profile that uses a user login is refused, not a login error"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile U2M
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "credentials from the environment are refused"
 DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
@@ -53,6 +77,31 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 title "with --profile, the variables do not replace a complete profile"
 # The run gets past the credential check and stops at the empty input (exit 15).
 DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--profile M2M beats credentials from the environment"
+DATABRICKS_CLIENT_ID=env-client musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an account-level profile needs a workspace profile"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile ACCOUNT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a bundle directory without --profile is refused"
+withdir bundle musterr trace $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a bundle directory with --profile rejects the secret without loading the bundle"
+withdir bundle musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+# Check the mint failure, not the unrelated SDK telemetry request.
+withdir bundle musterr $CLI zerobus ingest main.default.events --debug --records "$ROW" --profile SERVICE_PRINCIPAL > debug.log 2>&1
+contains.py "were rejected" "!service-principal-secret" "!Y2xpZW50X2lkOnNlcnZpY2UtcHJpbmNpcGFsLXNlY3JldA==" < debug.log > /dev/null
+rm debug.log
+
+title "a bundle target is refused"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL --target dev
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a table that is not catalog.schema.table is refused before the input is read"
