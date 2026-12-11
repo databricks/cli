@@ -202,29 +202,28 @@ func uploadReleases(ctx context.Context, workspaceFiler filer.Filer, getRelease 
 // folder, so the folder name can't tell builds apart. The sha256 of the archive can: the binary
 // is skipped when the hash recorded beside it matches and the binary is still there.
 //
-// The archive is downloaded or read first, because its hash decides whether to upload it. The
-// recorded hash is deleted before the upload and written only after it succeeds, so a failed
-// upload leaves no hash that matches. Concurrent launches of different development builds still
-// overwrite each other's folder as they did before. A launch that dies between its binary upload
-// and its hash write can leave a hash that doesn't match the binary, which costs a wrong skip
-// on a later launch of that build.
+// The archive is read twice: once to hash it, and once more for the upload, which hashes the bytes
+// it sends so the recorded value describes what was actually uploaded. Neither read keeps a copy of
+// the archive here. The recorded hash is deleted before the upload and written only after it
+// succeeds, so a failed upload leaves no hash that matches.
+//
+// Known limit, development builds only: every development build of an architecture shares one
+// binary slot. Two overlapping launches of different development builds can interleave, so the
+// last binary import and the last hash write may come from different launches, and a later launch
+// of either can then skip with a binary that isn't its own. This is accepted for now because only
+// developers run development builds; released CLIs avoid it with a folder per version. The hash is
+// read before the binary is stat'ed, so the two checks aren't atomic either, which is the same
+// overlap.
 func uploadDevelopmentArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, arch, version, releasesDir string, onUpload func()) error {
 	fileName := getReleaseName(arch, version)
 	remoteFolder := strings.TrimSuffix(fileName, ".zip")
 	remoteBinaryPath := filepath.ToSlash(filepath.Join(remoteFolder, "databricks"))
 	remoteHashPath := filepath.ToSlash(filepath.Join(remoteFolder, binaryHashFileName))
 
-	releaseReader, err := getRelease(ctx, arch, version, releasesDir)
+	hash, err := hashArchive(ctx, getRelease, arch, version, releasesDir)
 	if err != nil {
-		return fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)
+		return err
 	}
-	archive, err := io.ReadAll(releaseReader)
-	releaseReader.Close()
-	if err != nil {
-		return fmt.Errorf("failed to read archive for architecture %s: %w", arch, err)
-	}
-
-	hash := archiveSHA256(archive)
 	if recorded := readRecordedHash(ctx, workspaceFiler, remoteHashPath); recorded == hash {
 		if _, err := workspaceFiler.Stat(ctx, remoteBinaryPath); err == nil {
 			log.Infof(ctx, "Server binaries for %s already uploaded; skipping %s", version, remoteFolder)
@@ -236,14 +235,45 @@ func uploadDevelopmentArchive(ctx context.Context, workspaceFiler filer.Filer, g
 	if err := deleteRecordedHash(ctx, workspaceFiler, remoteHashPath); err != nil {
 		return err
 	}
-	if err := writeArchive(ctx, workspaceFiler, fileName, bytes.NewReader(archive)); err != nil {
+	uploadedHash, err := uploadArchive(ctx, workspaceFiler, getRelease, arch, version, releasesDir, fileName)
+	if err != nil {
 		return err
 	}
-	if err := workspaceFiler.Write(ctx, remoteHashPath, strings.NewReader(hash+"\n"), filer.OverwriteIfExists); err != nil {
+	if err := workspaceFiler.Write(ctx, remoteHashPath, strings.NewReader(uploadedHash+"\n"), filer.OverwriteIfExists); err != nil {
 		// Without the hash the next launch uploads the binary again, which is what happened before.
 		log.Warnf(ctx, "Failed to record the uploaded binary's hash in %s: %v", remoteHashPath, err)
 	}
 	return nil
+}
+
+// hashArchive returns the hex sha256 of the release archive for arch. It streams the archive, so
+// this function holds no copy of it; a download is already buffered once inside the provider.
+func hashArchive(ctx context.Context, getRelease releaseProvider, arch, version, releasesDir string) (string, error) {
+	archive, err := getRelease(ctx, arch, version, releasesDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)
+	}
+	defer archive.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, archive); err != nil {
+		return "", fmt.Errorf("failed to read archive for architecture %s: %w", arch, err)
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// uploadArchive gets the release archive for arch again and uploads it, returning the hex sha256
+// of the bytes it sent.
+func uploadArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, arch, version, releasesDir, fileName string) (string, error) {
+	archive, err := getRelease(ctx, arch, version, releasesDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)
+	}
+	defer archive.Close()
+	sum := sha256.New()
+	if err := writeArchive(ctx, workspaceFiler, fileName, io.TeeReader(archive, sum)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
 // writeArchive uploads one release archive into its own folder. The import unpacks it, which
@@ -303,11 +333,6 @@ func deleteRecordedHash(ctx context.Context, workspaceFiler filer.Filer, path st
 	return nil
 }
 
-func archiveSHA256(archive []byte) string {
-	sum := sha256.Sum256(archive)
-	return hex.EncodeToString(sum[:])
-}
-
 // isProxyUploadError reports whether err looks like the binary upload was rejected
 // or severed by a network intermediary (corporate proxy / VPN / firewall / WAF)
 // rather than by Databricks — typically an enforced request-body size limit. Because
@@ -357,8 +382,23 @@ func getGithubRelease(ctx context.Context, architecture, version, releasesDir st
 // while the network is unreachable until deadline (a zero deadline means one attempt). The spinner
 // runs only while an upload is actually going on, so a skipped upload prints just its log line.
 func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string, deadline time.Time) error {
+	startUpload, stopSpinner := uploadProgress(ctx)
+	err := RetryWhileOffline(ctx, deadline, func(ctx context.Context) error {
+		return UploadTunnelReleases(ctx, client, version, releasesDir, startUpload)
+	})
+	stopSpinner()
+	if err != nil {
+		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+	}
+	return nil
+}
+
+// uploadProgress returns the onUpload callback for UploadTunnelReleases and a stop function. The
+// first call to onUpload prints "Uploading binaries..." and starts a spinner; later calls do
+// nothing. A run where nothing is uploaded prints nothing, and stop is then a no-op.
+func uploadProgress(ctx context.Context) (startUpload, stop func()) {
 	var stopSpinner func()
-	startUpload := func() {
+	startUpload = func() {
 		if stopSpinner != nil {
 			return
 		}
@@ -367,14 +407,10 @@ func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.Wo
 		sp.Update("Uploading binaries...")
 		stopSpinner = sp.Close
 	}
-	err := RetryWhileOffline(ctx, deadline, func(ctx context.Context) error {
-		return UploadTunnelReleases(ctx, client, version, releasesDir, startUpload)
-	})
-	if stopSpinner != nil {
-		stopSpinner()
+	stop = func() {
+		if stopSpinner != nil {
+			stopSpinner()
+		}
 	}
-	if err != nil {
-		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
-	}
-	return nil
+	return startUpload, stop
 }

@@ -1,13 +1,17 @@
 package client
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"path"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,6 +47,67 @@ func readHashFile(t *testing.T, workspaceFiler filer.Filer, arch, version string
 	b, err := io.ReadAll(r)
 	require.NoError(t, err)
 	return strings.TrimSpace(string(b))
+}
+
+func archiveSHA256(archive []byte) string {
+	sum := sha256.Sum256(archive)
+	return hex.EncodeToString(sum[:])
+}
+
+// TestUploadDevReleaseProgress checks the "Uploading binaries..." line through the real upload flow:
+// it appears when an archive is uploaded and not when the upload is skipped.
+func TestUploadDevReleaseProgress(t *testing.T) {
+	const version = "1.12.1-dev+abcdef123456"
+	archive := releaseArchive(t)
+	getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(archive)), nil
+	}
+
+	run := func(t *testing.T, recordHash bool) string {
+		local, err := filer.NewLocalClient(t.TempDir())
+		require.NoError(t, err)
+		for _, arch := range []string{"amd64", "arm64"} {
+			folder := strings.TrimSuffix(getReleaseName(arch, version), ".zip")
+			if recordHash {
+				require.NoError(t, local.Write(t.Context(), path.Join(folder, "databricks"), strings.NewReader("old"), filer.CreateParentDirectories))
+				require.NoError(t, local.Write(t.Context(), path.Join(folder, binaryHashFileName), strings.NewReader(archiveSHA256(archive)+"\n"), filer.CreateParentDirectories))
+			}
+		}
+
+		var out bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), "text", io.NopCloser(strings.NewReader("")), &out, &out, "", ""))
+		startUpload, stop := uploadProgress(ctx)
+		require.NoError(t, uploadReleases(ctx, local, getRelease, version, "", startUpload))
+		stop()
+		return out.String()
+	}
+
+	t.Run("skipped upload shows no progress", func(t *testing.T) {
+		assert.NotContains(t, run(t, true), "Uploading binaries...")
+	})
+	t.Run("upload shows progress once", func(t *testing.T) {
+		assert.Equal(t, 1, strings.Count(run(t, false), "Uploading binaries..."))
+	})
+}
+
+// TestUploadDevReleaseRecordsHashOfUploadedBytes checks that the recorded hash describes the bytes
+// that were uploaded, even when the archive changed between the hash read and the upload.
+func TestUploadDevReleaseRecordsHashOfUploadedBytes(t *testing.T) {
+	const version = "1.12.1-dev+abcdef123456"
+	local, err := filer.NewLocalClient(t.TempDir())
+	require.NoError(t, err)
+	reads := 0
+	getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		reads++
+		body := "first"
+		if reads > 1 {
+			body = "second"
+		}
+		return io.NopCloser(strings.NewReader(body)), nil
+	}
+
+	require.NoError(t, uploadReleases(t.Context(), local, getRelease, version, "", func() {}))
+	assert.Equal(t, archiveSHA256([]byte("second")), readHashFile(t, local, "amd64", version))
 }
 
 func TestUploadDevReleaseHash(t *testing.T) {

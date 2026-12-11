@@ -136,14 +136,23 @@ func TestUploadReleasesWithExistingBinary(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			var uploaded []string
+			// A development archive is read twice, once to hash it and once to upload it, so the
+			// uploads are counted from the archive writes rather than the provider calls.
+			recorder := &recordingFiler{Filer: workspaceFiler}
 			getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
-				uploaded = append(uploaded, architecture)
 				return io.NopCloser(strings.NewReader("new")), nil
 			}
 
-			err = uploadReleases(ctx, workspaceFiler, getRelease, tt.version, "", func() {})
+			err = uploadReleases(ctx, recorder, getRelease, tt.version, "", func() {})
 			require.NoError(t, err)
+			var uploaded []string
+			for _, arch := range []string{"amd64", "arm64"} {
+				for _, name := range recorder.archiveWrites {
+					if strings.Contains(name, "_linux_"+arch+"/") {
+						uploaded = append(uploaded, arch)
+					}
+				}
+			}
 			assert.Equal(t, tt.wantUploaded, uploaded)
 		})
 	}
