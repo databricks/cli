@@ -31,6 +31,28 @@ func TestSshTunnelEventEncodesFailureExplicitly(t *testing.T) {
 	}
 }
 
+// The binary upload fields are sent only with a BINARY_UPLOAD_FAILED event, so any other event
+// leaves them out rather than sending empty strings.
+func TestSshTunnelEventEncodesBinaryUploadFailure(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.NotContains(t, got, "binary_upload_step")
+	assert.NotContains(t, got, "binary_upload_error")
+
+	b, err = json.Marshal(SshTunnelEvent{
+		ErrorCategory:     SshTunnelErrorCategoryBinaryUploadFailed,
+		BinaryUploadStep:  SshTunnelBinaryUploadStepUpload,
+		BinaryUploadError: SshTunnelBinaryUploadErrorPermissionDenied,
+	})
+	require.NoError(t, err)
+	got = nil
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.Equal(t, "UPLOAD", got["binary_upload_step"])
+	assert.Equal(t, "PERMISSION_DENIED", got["binary_upload_error"])
+}
+
 // The teardown event's whole purpose is counting how often detached work is destroyed, so a
 // "nothing was left behind" teardown has to arrive as false rather than as an absent field.
 func TestSshTunnelTeardownEventEncodesFalseExplicitly(t *testing.T) {
