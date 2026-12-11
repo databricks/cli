@@ -584,7 +584,7 @@ func TestPlanLines(t *testing.T) {
 					Action: deployplan.Skip,
 				},
 			},
-			want: `<green>create</> <bold>jobs.new</>
+			want: `create <bold>jobs.new</>
 <red>delete</> <bold>schemas.old</>
 `,
 		},
@@ -615,16 +615,16 @@ func TestPlanLines(t *testing.T) {
 					Action: deployplan.Create,
 				},
 			},
-			want: `<green>create</> <bold>jobs.a</>
+			want: `create <bold>jobs.a</>
 
-<yellow>update</> <bold>jobs.b</>
+update <bold>jobs.b</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
 
-<yellow>update</> <bold>jobs.c</>
+update <bold>jobs.c</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
 
 <red>delete</> <bold>jobs.d</>
-<green>create</> <bold>jobs.e</>
+create <bold>jobs.e</>
 `,
 		},
 		{
@@ -637,7 +637,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: "<yellow>update</> <bold>jobs.a</>\n",
+			want: "update <bold>jobs.a</>\n",
 		},
 		{
 			name: "nested fields",
@@ -656,7 +656,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>jobs.etl</>
+			want: `update <bold>jobs.etl</>
   <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>4
   <yellow>~</> <faint>tags:</>
     <red>-</> <faint>owner:</> "alice"
@@ -700,7 +700,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>resize</> <bold>clusters.c</>
+			want: `resize <bold>clusters.c</>
   <yellow>~</> <faint>autoscale:</>
     <yellow>~</> <faint>max_workers:</> 5<faint> → </>6
     <yellow>~</> <faint>min_workers:</> 3<faint> → </>4
@@ -732,10 +732,10 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>catalogs.sales</>
+			want: `update <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
-<yellow>update</> <bold>schemas.orders</>
+update <bold>schemas.orders</>
   <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
   <yellow>~</> <faint>name:</> "orders"<faint> → </>"orders<bold-green>_v2</>" <gray>(changes ID)</>
 
@@ -776,7 +776,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>jobs.etl.permissions</>
+			want: `update <bold>jobs.etl.permissions</>
   <green>+</> <faint>[group_name='data-team']:</> {group_name: "data-team", level: "CAN_VIEW"}
   <yellow>~</> <faint>[user_name='a@example.test'].level:</> "CAN_<bold-red>VIEW</>"<faint> → </>"CAN_<bold-green>MANAGE</>"
 `,
@@ -792,7 +792,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>jobs.a</>
+			want: `update <bold>jobs.a</>
   <yellow>~</> <faint>schedule:</> <gray>(remote: not set)</>
     <yellow>~</> <faint>timezone_id:</> "UTC"<faint> → </>"Europe/Paris"
 `,
@@ -807,7 +807,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>schemas.s.grants</>
+			want: `update <bold>schemas.s.grants</>
   <yellow>~</> ["a"]<faint> → </>["a"] <gray>(remote: </>[]<gray>)</>
 `,
 		},
@@ -822,7 +822,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>feature_specs.f.grants</>
+			want: `update <bold>feature_specs.f.grants</>
   <yellow>~</> <faint>full_name:</> "main.s.f"<faint> → </>"${resources.feature_specs.f.id}" <gray>(changes ID)</>
 `,
 		},
@@ -841,7 +841,7 @@ func TestPlanLines(t *testing.T) {
 					},
 				},
 			},
-			want: `<yellow>update</> <bold>jobs.a</>
+			want: `update <bold>jobs.a</>
   <yellow>~</> <faint>tasks:</> <gray>(remote: not set)</>
     <yellow>~</> <faint>[task_key='a'].description:</> ""<faint> → </>"b"
 `,
@@ -1141,7 +1141,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 	lines, err := planLines(plan, SkippedFields, DefaultWidth)
 
 	require.NoError(t, err)
-	assert.Equal(t, `<yellow>update</> <bold>jobs.etl</>
+	assert.Equal(t, `update <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "a"<faint> → </>"b"
 <faint>    email_notifications:</> <gray>(remote: {}, skipped: empty)</>
 <faint>    name:</> <faint>"old" → "new"</> <gray>(remote: "new", skipped: remote_already_set)</>
@@ -1153,7 +1153,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 <bold-red>recreate</> <bold>pipelines.events</>
   <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(reason: immutable, forces recreate)</>
 
-<yellow>update</> <bold>volumes.v</>
+update <bold>volumes.v</>
   <yellow>~</> <faint>catalog_name:</> "dev"<faint> → </>"prod" <gray>(parent renamed)</>
 `, markup(lines))
 

@@ -3,16 +3,16 @@
 
 >>> ptytest --raw LOG.color -- [CLI] bundle plan
 exit code: 0
-<yellow>update</> <bold>catalogs.sales</>
+update <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
-<yellow>update</> <bold>jobs.etl</>
+update <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
   <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: </>5<gray>)</>
   <red>-</> <faint>tags['owner']:</> "alice"
   <green>+</> <faint>tags['team']:</> "data"
 
-<green>create</> <bold>jobs.nightly</>
+create <bold>jobs.nightly</>
 <red>delete</> <bold>jobs.retired</>
 
 <bold-red>recreate</> <bold>pipelines.events</>
