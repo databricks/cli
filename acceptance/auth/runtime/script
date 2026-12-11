@@ -1,0 +1,16 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+if [ -n "${CLOUD_ENV:-}" ]; then
+  # Serverless compute is linux/amd64.
+  cli_wheel.py dist amd64 "$CLI_RELEASES_DIR/databricks_cli_linux_amd64.zip"
+else
+  # The test server runs the task on this machine.
+  cli_wheel.py dist host "$CLI"
+fi
+
+trap "trace '$CLI' bundle destroy --auto-approve" EXIT
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The CLI in a job task authenticates as the run's user, with no configuration"
+trace $CLI bundle run runtime_auth

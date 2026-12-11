@@ -1,0 +1,22 @@
+bundle:
+  name: runtime-auth
+
+workspace:
+  root_path: "~/.bundle/$UNIQUE_NAME"
+
+resources:
+  jobs:
+    runtime_auth:
+      name: "runtime auth $UNIQUE_NAME"
+      tasks:
+        - task_key: cli
+          spark_python_task:
+            python_file: ./cli_in_task.py
+          environment_key: cli
+      environments:
+        - environment_key: cli
+          spec:
+            environment_version: "2"
+            dependencies:
+              # The wheel the script builds, with the CLI under test.
+              - ./dist/*.whl
