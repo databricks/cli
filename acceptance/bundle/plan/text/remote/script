@@ -12,7 +12,7 @@ r["tasks"][0]["timeout_seconds"] = 50
 r["trigger"]["periodic"]["interval"] = 4
 EOF
 
-trace ptytest --svg --size 80x23 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg --size 80x13 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot workspace
 TAPE
@@ -23,7 +23,7 @@ update_file.py databricks.yml "owner: alice" "owner: carol"
 update_file.py databricks.yml "timeout_seconds: 600" "timeout_seconds: 3600"
 update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
 
-trace ptytest --svg --size 120x18 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg --size 120x14 -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot config_and_workspace
 TAPE

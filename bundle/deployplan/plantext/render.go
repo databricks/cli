@@ -279,8 +279,8 @@ func nodeLines(n *node, depth int, refs map[string]string, verbose bool) ([]line
 // fieldLines renders one changed field. On one line, "~ name: old → new (notes)":
 // the arrow goes from the value of the last deploy to the value in the config,
 // and the remote value is the first note, shown when it differs from the last
-// deploy. A field that does not fit on one line, or whose config value did not
-// change, has a line for each value instead: "-" old, "+" new ("=" unchanged)
+// deploy. A field that does not fit on one line has a line for each value
+// instead: "-" old, "+" new ("=" unchanged)
 // and "@" remote. The last note says when the change does more than update the
 // field, and the sign whether deploy sets, removes or changes it.
 //
@@ -430,10 +430,8 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 	single = appendNotes(single, inlineNotes)
 	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
-	// An unchanged config value goes on a line of its own, above the remote
-	// value, so that it is clear that only the workspace changed it.
 	wide := oldSpans.width() > maxInlineValue || newSpans.width() > maxInlineValue || remote.width() > maxInlineValue
-	separate := (unchanged && showRemote && !hidden) || wide || single.width() > maxLineWidth
+	separate := wide || single.width() > maxLineWidth
 	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}

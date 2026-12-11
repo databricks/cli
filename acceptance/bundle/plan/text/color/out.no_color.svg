@@ -1,10 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="414px" viewBox="0 0 7240 4140" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="7240px" height="4140px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="7000px" height="3900px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="354px" viewBox="0 0 7240 3540" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="3540px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="3300px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre">update apps.portal</div>
-<div style="height:150px;white-space:pre">  ~ user_api_scopes:</div>
-<div style="height:150px;white-space:pre">      = ["sql", "files.files"]</div>
-<div style="height:150px;white-space:pre">      @ ["sql", "files.files", "jobs"]</div>
+<div style="height:150px;white-space:pre">  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">update catalogs.sales</div>
 <div style="height:150px;white-space:pre">  ~ name: "sales_dev" → "sales" (changes ID)</div>
@@ -13,9 +11,7 @@
 <div style="height:150px;white-space:pre">  ~ description:</div>
 <div style="height:150px;white-space:pre">      - "Nightly ETL for sales data"</div>
 <div style="height:150px;white-space:pre">      + "Hourly ETL for sales and returns data"</div>
-<div style="height:150px;white-space:pre">  ~ max_concurrent_runs:</div>
-<div style="height:150px;white-space:pre">      = 1</div>
-<div style="height:150px;white-space:pre">      @ 5</div>
+<div style="height:150px;white-space:pre">  ~ max_concurrent_runs: 1 (remote: 5)</div>
 <div style="height:150px;white-space:pre">  - tags['owner']: "alice"</div>
 <div style="height:150px;white-space:pre">  + tags['team']: "data"</div>
 <div style="height:150px;white-space:pre"></div>

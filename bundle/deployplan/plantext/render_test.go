@@ -240,7 +240,7 @@ func TestFieldLines(t *testing.T) {
 				New:    3600,
 				Remote: 0,
 			},
-			want: "  <yellow>~</> <faint>f:</>\n      = 3600\n      <gray>@</> 0\n",
+			want: "  <yellow>~</> <faint>f:</> 3600 <gray>(remote: </>0<gray>)</>\n",
 		},
 		{
 			name: "config unchanged, removed in the remote",
@@ -249,7 +249,7 @@ func TestFieldLines(t *testing.T) {
 				Old:    "UTC",
 				New:    "UTC",
 			},
-			want: "  <green>+</> <faint>f:</>\n      = \"UTC\"\n      <gray>@</> <gray>not set</>\n",
+			want: "  <green>+</> <faint>f:</> \"UTC\" <gray>(remote: not set)</>\n",
 		},
 		{
 			name: "config changed and remote changed",
@@ -288,7 +288,7 @@ func TestFieldLines(t *testing.T) {
 				New:    []any{"sql", "files.files"},
 				Remote: []any{"sql", "files.files", "jobs"},
 			},
-			want: "  <yellow>~</> <faint>f:</>\n      = [\"sql\", \"files.files\"]\n      <gray>@</> [\"sql\", \"files.files\"<bold-red>, \"jobs\"</>]\n",
+			want: "  <yellow>~</> <faint>f:</> [\"sql\", \"files.files\"] <gray>(remote: </>[\"sql\", \"files.files\"<bold-red>, \"jobs\"</>]<gray>)</>\n",
 		},
 		{
 			name: "a long list is cut around the item that differs",
@@ -319,7 +319,7 @@ func TestFieldLines(t *testing.T) {
 				New:    "MANAGED",
 				Remote: "EXTERNAL",
 			},
-			want: "  <bold-red>~</> <faint>f:</> <gray>(forces recreate)</>\n      = \"MANAGED\"\n      <gray>@</> \"EXTERNAL\"\n",
+			want: "  <bold-red>~</> <faint>f:</> \"MANAGED\" <gray>(remote: </>\"EXTERNAL\"<gray>, forces recreate)</>\n",
 		},
 		{
 			name: "changes the ID",
@@ -701,9 +701,7 @@ func TestPlanLines(t *testing.T) {
       <yellow>~</> <faint>task.new_cluster:</>
         <yellow>~</> <faint>autoscale.max_workers:</> 4<faint> → </>8
         <yellow>~</> <faint>spark_conf['spark.executor.memory']:</> "4g"<faint> → </>"8g"
-    <yellow>~</> <faint>timeout_seconds:</>
-        = 3600
-        <gray>@</> 0
+    <yellow>~</> <faint>timeout_seconds:</> 3600 <gray>(remote: </>0<gray>)</>
   <yellow>~</> <faint>tasks[task_key='transform'].libraries[0].whl:</>
       <red>-</> "dist/etl-0.<bold-red>1</>.0-py3-none-any.whl"
       <green>+</> "dist/etl-0.<bold-green>2</>.0-py3-none-any.whl"
@@ -841,8 +839,7 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<bold>update</> <bold>schemas.s.grants</>
-  = ["a"]
-  <gray>@</> []
+  <yellow>~</> ["a"] <gray>(remote: </>[]<gray>)</>
 `,
 		},
 		{

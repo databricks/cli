@@ -18,8 +18,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === With -v the plan also shows the ones that change only in the state
 
->>> ptytest --svg --size 200x19 -- [CLI] bundle plan -v
---- snapshot: verbose (200x19) ---
+>>> ptytest --svg --size 200x18 -- [CLI] bundle plan -v
+--- snapshot: verbose (200x18) ---
 update catalogs.sales
     isolation_mode: (remote: "OPEN", skipped: backend_default)
   ~ name: "sales_dev" → "sales" (reason: id_changes, changes ID)
