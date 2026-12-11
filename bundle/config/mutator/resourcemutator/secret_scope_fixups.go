@@ -137,6 +137,7 @@ func (m *secretScopeFixups) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 				{
 					Severity:  diag.Error,
 					Summary:   "Failed to collapse permissions for secret scope",
+					Safe:      "Failed to collapse permissions for secret scope",
 					Detail:    err.Error(),
 					Paths:     structpath.NewPathSlice("resources", "secret_scopes", key),
 					Locations: []diag.Location{b.Config.GetLocationOf(structpath.NewPath(nil, "resources", "secret_scopes", key))},
