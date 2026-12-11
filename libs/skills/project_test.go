@@ -61,10 +61,17 @@ func TestScanProject(t *testing.T) {
 			wantMust:       []string{"alpha"},
 		},
 		{
-			name:           "bundle file one folder down is a Databricks signal, though the globs name no skill for it",
+			name:   "a bundle file one folder down that no glob names is no signal",
+			skills: projectFixtureSkills,
+			files:  []string{"bundle/databricks.yml"},
+		},
+		{
+			name:           "a nested bundle file that a glob names is a signal",
 			skills:         projectFixtureSkills,
-			files:          []string{"bundle/databricks.yml"},
+			files:          []string{"resources/databricks.yml"},
+			wantSkills:     []string{"alpha"},
 			wantDatabricks: true,
+			wantMust:       []string{"alpha"},
 		},
 		{
 			name:   "bundle file two folders down is not read",
@@ -238,4 +245,24 @@ func TestLocalProjectScanOfTheHomeFolder(t *testing.T) {
 
 	writeProjectFiles(t, home, "proj/.databricks/")
 	assert.True(t, LocalProjectScan(ctx, home).Databricks, "a .databricks folder one level down is a project")
+}
+
+// A bundle root above the working folder makes the folder part of a Databricks
+// project: a scan from src/ finds the bundle's own databricks.yml and the signal.
+func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "A.", "files": ["SKILL.md"], "project_files": ["databricks.yml"]},
+		"beta": {"version": "1.0.0", "description": "B.", "files": ["SKILL.md"], "project_files": ["app.yaml", "*/app.yaml"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	bundle := t.TempDir()
+	writeProjectFiles(t, bundle, "databricks.yml", "src/app.yaml")
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
+	scan := LocalProjectScan(ctx, filepath.Join(bundle, "src"))
+	assert.True(t, scan.Databricks)
+	assert.Equal(t, []string{"alpha", "beta"}, scan.MustSkills(), "inside a bundle, a weak match may join the MUST line")
 }

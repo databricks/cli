@@ -8,7 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/folders"
 )
 
 const (
@@ -24,11 +27,6 @@ const (
 	// hidden folders, so it checks for this one directly.
 	databricksFolder = ".databricks"
 )
-
-// databricksFiles are the bundle file names. A folder with one is a Databricks
-// project. app.yaml (Google App Engine also uses it) and *.sql (any SQL
-// project) are not: their matches only rank skills (see ProjectScan.MustSkills).
-var databricksFiles = []string{"databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"}
 
 // ProjectScan is what ScanProject found in a folder.
 type ProjectScan struct {
@@ -137,10 +135,12 @@ func (w *projectWalk) visit(dir, rel string) bool {
 // match records the skills whose globs match the file at rel. A file with a
 // bundle file name is a Databricks signal, so the skills it matches are strong.
 func (w *projectWalk) match(rel string) {
-	bundle := slices.Contains(databricksFiles, path.Base(rel))
-	if bundle {
-		w.databricks = true
-	}
+	// The bundle file names are the bundle commands' own (config.FileNames). A
+	// bundle file is a Databricks signal only where a skill's glob names it, so a
+	// nested bundle that no glob names gets no project skill. app.yaml (Google App
+	// Engine also uses it) and *.sql (any SQL project) are never a signal: their
+	// matches only rank skills (see ProjectScan.MustSkills).
+	bundle := slices.Contains(config.FileNames, path.Base(rel))
 	for _, g := range w.globs {
 		// A malformed pattern matches nothing, and the other patterns still apply.
 		if ok, err := path.Match(g.pattern, rel); err != nil || !ok {
@@ -149,6 +149,7 @@ func (w *projectWalk) match(rel string) {
 		w.matched[g.skill] = true
 		if bundle {
 			w.strong[g.skill] = true
+			w.databricks = true
 		}
 	}
 }
@@ -181,17 +182,42 @@ func skipProjectDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__"
 }
 
-// LocalProjectScan scans dir for the project files of the local catalog's skills
-// (see ScanProject). It finds nothing when hints are off or no local catalog is
-// set. The home folder holds the CLI's own .databricks folder, the shared skills
-// store, so there that folder is no Databricks signal. Otherwise every home folder
-// would make its app.yaml and *.sql files name skills.
+// LocalProjectScan scans the project of dir for the project files of the local
+// catalog's skills (see ScanProject). The project is the bundle root above dir when
+// there is one (see bundleRoot), since a subfolder such as src/ is part of that
+// bundle; a bundle root is a Databricks signal. It finds nothing when hints are off
+// or no local catalog is set. The home folder holds the CLI's own .databricks
+// folder, the shared skills store, so there that folder is no Databricks signal.
+// Otherwise every home folder would make its app.yaml and *.sql files name skills.
 func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 	catalog := hintCatalog(ctx)
 	if catalog == nil {
 		return ProjectScan{}
 	}
-	return scanProject(dir, catalog.Skills, !isHomeFolder(ctx, dir))
+	root, found := bundleRoot(ctx, dir)
+	scan := scanProject(root, catalog.Skills, !isHomeFolder(ctx, root))
+	if found {
+		scan.Databricks = true
+	}
+	return scan
+}
+
+// bundleRoot returns the bundle root that the bundle commands use for dir: the
+// DATABRICKS_BUNDLE_ROOT folder when it is set, else the nearest folder at or above
+// dir that holds a bundle file (config.FileNames, in the same order as the bundle
+// commands). It reports false when there is none, and then the root is dir.
+func bundleRoot(ctx context.Context, dir string) (string, bool) {
+	if root, ok := bundleenv.Root(ctx); ok {
+		if fi, err := os.Stat(root); err == nil && fi.IsDir() {
+			return root, true
+		}
+	}
+	for _, name := range config.FileNames {
+		if root, err := folders.FindDirWithLeaf(dir, name); err == nil {
+			return root, true
+		}
+	}
+	return dir, false
 }
 
 // isHomeFolder reports whether dir is the user's home folder. It is false when the
