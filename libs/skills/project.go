@@ -199,7 +199,24 @@ func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 	if found {
 		scan.Databricks = true
 	}
+	// The working folder may sit below the root's second level, where the root scan
+	// does not reach: its own files count too.
+	if root != dir {
+		scan = mergeScans(scan, scanProject(dir, catalog.Skills, !isHomeFolder(ctx, dir)))
+	}
 	return scan
+}
+
+// mergeScans joins two scans of one project: the skills of both, a's first, and a
+// Databricks signal from either.
+func mergeScans(a, b ProjectScan) ProjectScan {
+	out := ProjectScan{Databricks: a.Databricks || b.Databricks, Skills: slices.Clone(a.Skills)}
+	for _, name := range b.Skills {
+		if !slices.Contains(out.Skills, name) {
+			out.Skills = append(out.Skills, name)
+		}
+	}
+	return out
 }
 
 // bundleRoot returns the bundle root that the bundle commands use for dir: the
@@ -207,8 +224,10 @@ func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 // dir that holds a bundle file (config.FileNames, in the same order as the bundle
 // commands). It reports false when there is none, and then the root is dir.
 func bundleRoot(ctx context.Context, dir string) (string, bool) {
+	// As the bundle commands do, DATABRICKS_BUNDLE_ROOT counts only when it holds a
+	// bundle file; otherwise the search goes on from dir.
 	if root, ok := bundleenv.Root(ctx); ok {
-		if fi, err := os.Stat(root); err == nil && fi.IsDir() {
+		if _, err := config.FileNames.FindInPath(root); err == nil {
 			return root, true
 		}
 	}

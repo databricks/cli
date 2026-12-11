@@ -218,6 +218,7 @@ func TestLocalProjectScan(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	assert.Equal(t, []string{"alpha"}, LocalProjectScan(ctx, project).Skills)
 
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
@@ -236,6 +237,7 @@ func TestLocalProjectScanOfTheHomeFolder(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
 	ctx = env.Set(ctx, env.HomeEnvVar(), home)
 
 	writeProjectFiles(t, home, ".databricks/", "app.yaml")
@@ -256,7 +258,7 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	catalogDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
 	bundle := t.TempDir()
-	writeProjectFiles(t, bundle, "databricks.yml", "src/app.yaml")
+	writeProjectFiles(t, bundle, "databricks.yml", "src/app.yaml", "src/app/app.yaml")
 
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
@@ -265,4 +267,8 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	scan := LocalProjectScan(ctx, filepath.Join(bundle, "src"))
 	assert.True(t, scan.Databricks)
 	assert.Equal(t, []string{"alpha", "beta"}, scan.MustSkills(), "inside a bundle, a weak match may join the MUST line")
+
+	// A working folder below the root's second level still counts its own files.
+	deep := LocalProjectScan(ctx, filepath.Join(bundle, "src", "app"))
+	assert.Equal(t, []string{"alpha", "beta"}, deep.MustSkills())
 }
