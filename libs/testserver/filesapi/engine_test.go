@@ -182,7 +182,8 @@ func assertCredentials(t *testing.T, requests []engineRequest) {
 }
 
 // Each endpoint on its own serves a whole file, as fs cat reads it, and
-// parallel ranges, as fs cp downloads it.
+// parallel ranges, as fs cp downloads it. The file has no repeating pattern, so
+// a range served from the wrong offset doesn't compare equal.
 func TestEngineDownloadFromEachEndpoint(t *testing.T) {
 	for _, tc := range []struct {
 		endpoint string
@@ -205,7 +206,7 @@ func TestEngineDownloadFromEachEndpoint(t *testing.T) {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			f := newEngineFixture(t)
 			f.endpoints(tc.endpoint)
-			data := largeFile()
+			data := distinctLargeFile(0)
 			f.put("big", data)
 
 			got, err := f.download("big")
