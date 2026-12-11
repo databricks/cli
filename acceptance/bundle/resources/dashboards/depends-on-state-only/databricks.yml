@@ -14,6 +14,9 @@ resources:
     dash1:
       display_name: dashboard-depends-on-state-only
       warehouse_id: warehouse-1234
+      #ADD_DEPENDS_ON#lifecycle:
+      #ADD_DEPENDS_ON#  depends_on:
+      #ADD_DEPENDS_ON#    - resource: jobs.job1
       serialized_dashboard:
         pages:
           - name: page1

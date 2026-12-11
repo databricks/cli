@@ -7,7 +7,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-a
 Created pipelines.load
 Created schemas.src
 Created schemas.src.grants
-Files: 3 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json

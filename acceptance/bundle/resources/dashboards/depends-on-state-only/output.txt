@@ -6,7 +6,7 @@ Bundle "dashboard-depends-on-state-only" path: /Workspace/Users/[USERNAME]/.bund
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default/files...
 Created dashboards.dash1
 Created jobs.job1
-Files: 3 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_state.py

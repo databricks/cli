@@ -9,7 +9,7 @@ add_repl "$ETAG_1" ETAG_1
 trace print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
 
 title "Add lifecycle.depends_on to the dashboard, with no other change"
-cp with_depends_on.yml databricks.yml
+update_file.py databricks.yml '#ADD_DEPENDS_ON#' ''
 trace $CLI bundle deploy
 # The recorded etag is kept: the state-only update changes only the edges.
 trace print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
