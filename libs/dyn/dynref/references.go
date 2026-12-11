@@ -45,6 +45,10 @@ type References struct {
 // A resolved value keeps the location of the string it replaced, and carries it
 // through later merging and reordering. A path noted at this point would not
 // survive that.
+//
+// The location is all that ties a value to its expression. A value rebuilt
+// without its location is not reported, and entries of a list that changes
+// length through the typed configuration take each other's locations.
 type Snapshot map[diag.Location]string
 
 // NewSnapshot returns the strings in v that contain variable references.

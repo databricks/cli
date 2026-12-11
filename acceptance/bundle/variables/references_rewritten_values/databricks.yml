@@ -1,0 +1,29 @@
+bundle:
+  name: references_rewritten_values
+
+variables:
+  first:
+    default: a/*.py
+  second:
+    default: b/*.py
+  policy:
+    type: complex
+    default:
+      spark_version:
+        type: fixed
+        value: 15.4.x-scala2.12
+
+resources:
+  pipelines:
+    globs:
+      name: globs
+      libraries:
+        - file:
+            path: ${var.first}
+        - file:
+            path: ${var.second}
+
+  cluster_policies:
+    policy:
+      name: policy
+      definition: ${var.policy}
