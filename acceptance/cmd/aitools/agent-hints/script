@@ -49,7 +49,10 @@ title "With skill hints on, the probes an agent runs first get the skills list h
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 $CLI current-user me > /dev/null
 # The test home has no ~/.databrickscfg, so auth profiles fails; the hint still follows its error.
 # An empty DATABRICKS_CONFIG_FILE stops a value from the host shell from supplying a profile file.
-musterr trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-11 DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > /dev/null
+# The error names a path that differs by OS, so only the hint line reaches the output.
+title "With skill hints on, auth profiles fails without a config file and the hint follows the error"
+musterr trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-11 DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > /dev/null 2> LOG.auth-profiles-stderr
+grep "Before you work" LOG.auth-profiles-stderr
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-12 $CLI version > /dev/null
 
 # With skill hints on, the hint prints once the command has ended, after its
