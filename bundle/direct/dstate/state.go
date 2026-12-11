@@ -266,7 +266,7 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 	w := cmdctx.WorkspaceClient(ctx)
 	// The service accepts completing a version again with the same reason, so a completion whose
 	// response was lost can be retried.
-	_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
 		return w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
 			Name:             dms.VersionName(deploymentID, versionID),
 			CompletionReason: reason,

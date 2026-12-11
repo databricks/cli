@@ -256,7 +256,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 	mayHaveApplied := false
 	// A version created before this run first sent the create is not this run's.
 	firstAttempt := time.Now()
-	version, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
+	version, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
 		version, err := w.BundleDeployments.CreateVersion(ctx, req)
 		mayHaveApplied = mayHaveApplied || retry.IsTransientRead(ctx, err)
 		return version, err
@@ -304,7 +304,7 @@ func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
 // firstAttempt; the plan check still rejects that version unless it stages the same plan.
 func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, firstAttempt time.Time, createErr error) *bundledeployments.Version {
 	name := dms.VersionName(deploymentID, versionID)
-	version, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Version, error) {
+	version, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Version, error) {
 		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: name})
 	})
 	if err != nil {
@@ -322,7 +322,7 @@ func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, d
 		return nil
 	}
 	// GetVersion never returns the staged operations; they are read back as operations.
-	operations, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Operation, error) {
+	operations, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Operation, error) {
 		return w.BundleDeployments.ListOperationsAll(ctx, bundledeployments.ListOperationsRequest{Parent: name})
 	})
 	if err != nil {

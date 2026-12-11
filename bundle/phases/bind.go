@@ -150,7 +150,7 @@ func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bind
 	if success {
 		reason = bundledeployments.VersionCompleteVersionCompleteSuccess
 	}
-	_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
 		return b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
 			Name:             history.name,
 			CompletionReason: reason,

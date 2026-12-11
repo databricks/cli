@@ -281,7 +281,7 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 		// never be sent: Drain would cancel it and report its deadline instead of the API error.
 		check, readCheck = neverRetry, neverRetry
 	}
-	result, err := retry.With(ctx, check, func() (*bundledeployments.Operation, error) {
+	result, err := retry.With(ctx, check, func(context.Context) (*bundledeployments.Operation, error) {
 		operation, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
 			Name:       name,
 			Operation:  entry.update.operation(sequenceID),
@@ -345,7 +345,7 @@ func mayHaveApplied(ctx context.Context, err error) bool {
 // operation one past sequenceID with the status sent holds this update. The read retries while
 // check allows: after an outdated rejection the caller's loop makes no further attempt.
 func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
-	operation, err := retry.With(ctx, check, func() (*bundledeployments.Operation, error) {
+	operation, err := retry.With(ctx, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
 		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
 	})
 	if err != nil {
