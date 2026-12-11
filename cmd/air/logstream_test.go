@@ -623,6 +623,29 @@ func TestStreamBricklensKeepsTerminalPollsWhenEarlierAttemptSummaryArrivesWithPr
 	assert.Equal(t, 2+(bricklensTerminalEmptyPolls-1)+bricklensTerminalEmptyPolls, logRequests)
 }
 
+func TestStreamBricklensKeepsTerminalPollsWhenEarlierAttemptSummaryArrivesAfterRetry(t *testing.T) {
+	var logRequests int
+	// Attempt 1 is first listed on poll 2, and attempt 0's summary is indexed
+	// late and first emitted on poll 3. Three quiet RUNNING polls follow, so
+	// the summary looks settled at the first terminal poll, but it is not
+	// attempt 1's.
+	pages := []string{
+		`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`,
+		`{"log_records":[]}`,
+		summaryRecords,
+	}
+	runningPolls := len(pages) + bricklensTerminalEmptyPolls
+	srv := summaryStreamServer(t,
+		requeuedRun(`{"life_cycle_state":"TERMINATED","result_state":"FAILED"}`, runningPolls-1),
+		pages, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Contains(t, out, "Completed at")
+	assert.Equal(t, runningPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
 func TestSummaryTrackerEndsOnSuccessSummary(t *testing.T) {
 	var s summaryTracker
 	for _, line := range []string{"Execution Summary", "Time in container: 1.2s", "Completed at Thu Nov 19 06:43:15 UTC 2026", "================================"} {
