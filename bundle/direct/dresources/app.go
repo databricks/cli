@@ -78,7 +78,7 @@ func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 		App:              input.App,
 		Config:           input.Config,
 		Lifecycle:        nil,
-		Thumbnail:        input.ThumbnailContent,
+		Thumbnail:        input.Thumbnail,
 		SourceCodeDigest: input.SourceCodeDigest,
 	}
 	if input.Lifecycle != nil && input.Lifecycle.Started != nil {

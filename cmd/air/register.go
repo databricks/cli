@@ -306,11 +306,19 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if errors.Is(err, errStagingFailed) {
 		retry := opts
 		retry.retryFailedStaging = true
-		retryCommand := registerResumeCommand(w.Config.Profile, retry, key, !show)
+		command := registerResumeCommand(w.Config.Profile, retry, key, !show)
 		if cfg.isLoggedModel() {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("staging version %s of %s from %s failed. Check that the logged model's requirements can be installed, then run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, cfg.ModelSource, retryCommand))
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("staging version %s of %s from %s failed. Check that the logged model's requirements can be installed, then run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, cfg.ModelSource, command))
 		}
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("copying the weights in %s into version %s of %s failed. Check that you can read every file, then run:\n  %s", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel, retryCommand))
+		failed := fmt.Sprintf("copying the weights in %s into version %s of %s failed", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel)
+		// The server doesn't say why a copy failed, and it can fail for reasons that
+		// aren't the files, so the files are what to check once a retry failed too.
+		// The flag is the only sign of a retry: the server's answer doesn't say whether
+		// the copy had failed before this request, so the error doesn't say "again".
+		if opts.retryFailedStaging {
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read every file in %s, then run:\n  %s", failed, cfg.ModelSource, command))
+		}
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read every file in %s", failed, command, cfg.ModelSource))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""

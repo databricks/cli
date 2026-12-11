@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/labs/github"
-	"github.com/databricks/cli/internal/testcli"
+	"github.com/databricks/cli/cmd/labs/internal/testcli"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

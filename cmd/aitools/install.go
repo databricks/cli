@@ -297,6 +297,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				if err != nil {
 					return withCategory(err, protos.AitoolsErrorCategoryInvalidFlags)
 				}
+				if scope == installer.ScopeProject {
+					if inHome, homeErr := isHomeScopeCollision(ctx); homeErr == nil && inHome {
+						return withCategory(errors.New("cannot use --scope=project in the home directory because it shares the global skills directory; use --scope=global or run from a project directory"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 
 			// Recovery steps repeat this run with the choices made so far, so a
@@ -346,6 +351,13 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 					return withRecovery(ctx, rerun, err)
 				}
 				rerun.scope = scope
+			}
+			if scope == installer.ScopeGlobal {
+				if globalDir, dirErr := installer.GlobalSkillsDir(ctx); dirErr == nil {
+					if existing, loadErr := installer.LoadState(globalDir); loadErr == nil && existing != nil && existing.Scope == installer.ScopeProject {
+						return withCategory(errors.New("project-scoped skills are already installed in the home directory; run 'databricks aitools uninstall --scope=project' before installing globally"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 			opts.Scope = scope
 			funnel.setScope(scope)

@@ -84,6 +84,13 @@ func ResourceTypes() []string {
 	return names
 }
 
+// PostgresProjectURL returns the workspace URL for a Postgres project: <host>/lakebase/projects/<uid>.
+// The page takes the project's uid, not its projects/<project_id> name.
+func PostgresProjectURL(baseURL url.URL, uid string) string {
+	baseURL.Path = "lakebase/projects/" + uid
+	return baseURL.String()
+}
+
 // DeploymentURL returns the workspace URL for a bundle deployment:
 // <host>/deployments/<deploymentID>?version=<version>. Version pins the page to the deploy that produced it.
 func DeploymentURL(baseURL url.URL, deploymentID string, version int) string {

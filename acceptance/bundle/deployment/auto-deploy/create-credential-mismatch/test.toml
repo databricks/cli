@@ -1,0 +1,17 @@
+[[Server]]
+Pattern = "PUT /api/2.0/git-webhooks"
+Response.StatusCode = 400
+Response.Body = '''
+{
+  "error_code": "BAD_REQUEST",
+  "message": "Cannot set up auto-deploy for https://github.com/acme/repo: no Git credential for gitHub.",
+  "details": [
+    {
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      "reason": "GIT_CREDENTIAL_PROVIDER_MISMATCHED",
+      "domain": "projects.databricks.com",
+      "metadata": {"repositoryGitProvider": "gitHub"}
+    }
+  ]
+}
+'''
