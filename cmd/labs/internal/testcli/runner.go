@@ -127,7 +127,10 @@ func (r *Runner) waitForText(text string, timeout time.Duration) error {
 			if strings.Contains(r.stdout.String(), text) {
 				return nil
 			}
-			return fmt.Errorf("command exited without printing %q: %w\nstdout: %s\nstderr: %s", text, r.err, r.stdout.String(), r.stderr.String())
+			if r.err != nil {
+				return fmt.Errorf("command exited without printing %q: %w\nstdout: %s\nstderr: %s", text, r.err, r.stdout.String(), r.stderr.String())
+			}
+			return fmt.Errorf("command exited without printing %q\nstdout: %s\nstderr: %s", text, r.stdout.String(), r.stderr.String())
 		case <-timer.C:
 			return fmt.Errorf("command did not print %q within %s\nstdout: %s\nstderr: %s", text, timeout, r.stdout.String(), r.stderr.String())
 		case <-ticker.C:
