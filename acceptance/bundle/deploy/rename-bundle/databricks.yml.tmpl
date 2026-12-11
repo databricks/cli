@@ -12,5 +12,6 @@ resources:
     schema1:
       catalog_name: main
       name: rename-bundle-schema-$UNIQUE_NAME
-      # Orders the creates: the job first, then the schema, so the output is deterministic.
+      # Makes the schema wait for the job, so the job is created before the schema create fails in
+      # the last deploy, on every run.
       comment: for job ${resources.jobs.job1.id}
