@@ -159,9 +159,10 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 }
 
 // applyClusterPolicy fills in attributes the request omitted from the policy attached via
-// policyID. It returns the backend's validation message when a supplied value contradicts a
-// "fixed" element, or "" when the spec is acceptable; callers must hold the workspace lock and
-// surface a non-empty message as a 400.
+// policyID. It returns the backend's validation message when the spec breaks a "fixed"
+// element, or "" when the spec is acceptable; callers must hold the workspace lock and
+// surface a non-empty message as a 400. The message is the Clusters API's; the Jobs API
+// prefixes it (applyClusterSpecPolicy).
 //
 // spec is a pointer to any struct with cluster-spec JSON tags (compute.ClusterDetails or
 // compute.ClusterSpec); the policy's attribute paths are applied against its JSON shape so
@@ -193,8 +194,8 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 
 	// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
 	// cluster: the backend then does not fill autoscale from the policy, and a fixed
-	// autoscale element fails as missing. Pinned against a real workspace by
-	// acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy.
+	// autoscale element fails as missing. Pinned against a real workspace, for jobs and
+	// clusters, by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy.
 	_, hasNumWorkers := doc["num_workers"]
 	_, hasAutoscale := doc["autoscale"]
 	skipAutoscale := hasNumWorkers && !hasAutoscale
@@ -212,9 +213,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			continue
 		}
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
-			if element.Type == "fixed" {
-				missing[path] = true
-			}
+			missing[path] = element.Type == "fixed"
 			continue
 		}
 		segments := strings.Split(path, ".")
@@ -225,22 +224,22 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 				// Message shape copied from the real backend for a nested attribute
 				// ("custom_tags, CostCenter must be ..."); the wording for a top-level
 				// attribute has not been observed, so it is only approximated here.
-				return fmt.Sprintf("Cluster validation error: Validation failed for %s must be %v (is %q)",
+				return fmt.Sprintf("Validation failed for %s must be %v (is %q)",
 					strings.Join(segments, ", "), value, existing)
 			}
 			continue
 		}
 		setPatch(patch, segments, value)
 	}
-	if len(missing) > 0 {
-		// The backend lists min_workers before max_workers whatever the definition order.
-		var failures []string
-		for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
-			if missing[path] {
-				failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
-			}
+	// The backend lists min_workers before max_workers whatever the definition order.
+	var failures []string
+	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
+		if missing[path] {
+			failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
 		}
-		return "Cluster validation error: " + strings.Join(failures, "; ")
+	}
+	if len(failures) > 0 {
+		return strings.Join(failures, "; ")
 	}
 	if len(patch) == 0 {
 		return ""
@@ -319,5 +318,8 @@ func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string
 	if spec == nil {
 		return ""
 	}
-	return s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues)
+	if msg := s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues); msg != "" {
+		return "Cluster validation error: " + msg
+	}
+	return ""
 }

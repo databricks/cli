@@ -1,23 +1,26 @@
 
-=== Deploy fails for the job cluster only
+=== Deploy fails for the job cluster and the standalone cluster
 Created cluster_policies.my_policy
 Created jobs.task_cluster_job
+Error: cannot create resources.clusters.standalone_cluster: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present (400 INVALID_PARAMETER_VALUE)
 Error: cannot create resources.jobs.job_cluster_job: Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present (400 INVALID_PARAMETER_VALUE)
 
-=== Worker settings the CLI sends in jobs/create
+=== Worker settings the CLI sends; fields it omits are not printed
 {
-  "name": "test-job-jc-[UNIQUE_NAME]",
-  "new_cluster": {
-    "autoscale": null,
+  "cluster": {
     "num_workers": 0
-  }
+  },
+  "name": "test-cluster-[UNIQUE_NAME]"
 }
 {
-  "name": "test-job-tc-[UNIQUE_NAME]",
-  "new_cluster": {
-    "autoscale": null,
-    "num_workers": null
-  }
+  "cluster": {
+    "num_workers": 0
+  },
+  "name": "test-job-jc-[UNIQUE_NAME]"
+}
+{
+  "cluster": {},
+  "name": "test-job-tc-[UNIQUE_NAME]"
 }
 
 === The task-level cluster gets its autoscale from the policy

@@ -18,7 +18,7 @@ const testPolicyDefinition = `{
 	"node_type_id": {"type": "unlimited", "defaultValue": "policy-node"}
 }`
 
-// Listed max before min to show the error order does not follow the definition.
+// Keys sort max before min, but the backend reports min first.
 const testAutoscalePolicyDefinition = `{
 	"autoscale.max_workers": {"type": "fixed", "value": 4},
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
@@ -72,13 +72,13 @@ func TestApplyClusterPolicy(t *testing.T) {
 			name:     "a value contradicting a fixed element is rejected",
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", SparkVersion: "user-version"},
-			wantErr:  `Cluster validation error: Validation failed for spark_version must be policy-version (is "user-version")`,
+			wantErr:  `Validation failed for spark_version must be policy-version (is "user-version")`,
 		},
 		{
 			name:     "a tag contradicting a fixed element is rejected",
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", CustomTags: map[string]string{"Fixed": "mine"}},
-			wantErr:  `Cluster validation error: Validation failed for custom_tags, Fixed must be f (is "mine")`,
+			wantErr:  `Validation failed for custom_tags, Fixed must be f (is "mine")`,
 		},
 		{
 			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
@@ -90,13 +90,13 @@ func TestApplyClusterPolicy(t *testing.T) {
 			name:     "fixed autoscale is missing when the spec sets num_workers 0",
 			policyID: "autoscale",
 			spec:     compute.ClusterSpec{PolicyId: "autoscale", ForceSendFields: []string{"NumWorkers"}},
-			wantErr:  "Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
+			wantErr:  "Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
 		},
 		{
 			name:     "fixed autoscale is missing when the spec sets num_workers",
 			policyID: "autoscale",
 			spec:     compute.ClusterSpec{PolicyId: "autoscale", NumWorkers: 2},
-			wantErr:  "Cluster validation error: Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
+			wantErr:  "Validation failed for autoscale.min_workers, the value must be present; Validation failed for autoscale.max_workers, the value must be present",
 		},
 		{
 			name:     "no policy attached leaves the spec untouched",
