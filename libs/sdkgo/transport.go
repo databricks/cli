@@ -92,15 +92,20 @@ type exchange struct {
 	// classic client sends request data on these methods as a query, so copyRequest sets it.
 	queryMethodBody []byte
 
+	// asksForJSON reports whether request asks for JSON or names no media type, as sdk-go's
+	// requests do unless they stream a download. The classic client asks for JSON, as a
+	// classic call does, and reads the response in full.
+	asksForJSON bool
+
 	// sent reports whether the classic client handed a request to its transport.
 	sent bool
 
 	// response is the response to the classic client's latest attempt.
 	response *http.Response
 
-	// errorBody holds the body of response as the classic client read it, when response has
-	// an error status.
-	errorBody bytes.Buffer
+	// body holds the body of response as the classic client read it, when request asks for
+	// JSON or response has an error status.
+	body bytes.Buffer
 }
 
 type exchangeKey struct{}
@@ -131,7 +136,8 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.otherHosts.RoundTrip(req)
 	}
 
-	ex := &exchange{request: req}
+	accept := req.Header.Get("Accept")
+	ex := &exchange{request: req, asksForJSON: accept == "" || accept == "application/json"}
 	opts, err := requestOptions(ex)
 	if err != nil {
 		return nil, err
@@ -140,17 +146,29 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
-	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
-	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	// The classic client decodes the response to a request for JSON, as it decodes that of a
+	// classic call, so that a body that isn't JSON fails with the classic error; sdk-go then
+	// decodes the bytes it read. Any other response it hands back undecoded: the unread
+	// stream, or a reader over the bytes of a JSON response.
 	var body io.ReadCloser
-	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
-	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
+	if ex.asksForJSON {
+		opts = append(opts, httpclient.WithResponseUnmarshal(new(json.RawMessage)))
+	} else {
+		opts = append(opts, httpclient.WithResponseUnmarshal(&body))
+	}
+	// A classic call passes a path, so the classic client's request leaves its Host empty,
+	// which the classic request log shows.
+	err = t.api.Do(ctx, req.Method, req.URL.RequestURI(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
 	if ex.stream != nil && !ex.sent {
 		_ = ex.stream.Close()
 	}
-	if err == nil {
+	// sdk-go also gets an HTML body, such as a login page, and fails on it with its own error.
+	if err == nil || errors.Is(err, httpclient.ErrHTMLContent) {
+		if ex.asksForJSON {
+			body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
+		}
 		ex.response.Body = body
 		return ex.response, nil
 	}
@@ -160,7 +178,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if _, ok := errors.AsType[*apierr.APIError](err); ok && ex.response != nil && ex.response.StatusCode >= http.StatusBadRequest {
 		// The classic client reads an error body it streams without closing it.
 		_ = ex.response.Body.Close()
-		ex.response.Body = io.NopCloser(bytes.NewReader(ex.errorBody.Bytes()))
+		ex.response.Body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
 		return ex.response, nil
 	}
 
@@ -265,10 +283,9 @@ func copyRequest(r *http.Request) error {
 			r.Header.Add(key, value)
 		}
 	}
-	// Classic calls ask for JSON unless they stream a download, as sdk-go's downloads ask for
-	// a stream. The classic client reads a response to a request for JSON in full and shows it
-	// in its debug log.
-	if r.Header.Get("Accept") == "" {
+	// The classic client reads the response to a request for JSON in full and shows it in its
+	// debug log.
+	if ex.asksForJSON {
 		r.Header.Set("Accept", "application/json")
 	}
 	return nil
@@ -288,14 +305,15 @@ func (t sendTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// the request for this attempt alone and logs its headers after sending it.
 	req.Header.Set("User-Agent", userAgent(req.Header.Get("User-Agent"), ex.request.Header.Get("User-Agent")))
 	ex.response = nil
-	ex.errorBody.Reset()
+	ex.body.Reset()
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode >= http.StatusBadRequest {
-		// The classic client reads an error body to make an error of it; keep a copy for sdk-go.
-		resp.Body = readCloser{Reader: io.TeeReader(resp.Body, &ex.errorBody), Closer: resp.Body}
+	if ex.asksForJSON || resp.StatusCode >= http.StatusBadRequest {
+		// The classic client reads the body in full, to decode it or to make an error of it;
+		// keep a copy for sdk-go.
+		resp.Body = readCloser{Reader: io.TeeReader(resp.Body, &ex.body), Closer: resp.Body}
 	}
 	ex.response = resp
 	return resp, nil

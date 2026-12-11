@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies list
-Error: failed to unmarshal response body: invalid character 'o' looking for beginning of value

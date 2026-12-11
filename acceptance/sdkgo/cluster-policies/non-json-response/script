@@ -1,6 +1,12 @@
 title "an HTML body"
 trace musterr $CLI cluster-policies get a-policy
 
-# KD-11: a 2xx response whose body isn't valid JSON.
 title "a body that isn't valid JSON"
-trace musterr $CLI cluster-policies list &> out.invalid-json.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI cluster-policies list
+
+title "a body that isn't valid JSON, with --debug"
+trace musterr $CLI cluster-policies list --debug
+
+# KD-12: a body that isn't valid JSON inside a command's own text.
+title "the name prompt of a get without an argument, whose list body isn't valid JSON"
+trace musterr $CLI cluster-policies get &> out.prompt.$DATABRICKS_CLI_GO_SDK.txt
