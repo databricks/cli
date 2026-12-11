@@ -599,12 +599,14 @@ func TestIngestTemplateRecordCount(t *testing.T) {
 	}
 }
 
-func TestRunIngestCachesToken(t *testing.T) {
+// setIngestProfile sets HOME to a temp dir with an M2M profile and a plaintext token cache, and returns the home dir and the mint count.
+func setIngestProfile(t *testing.T) (string, *int) {
+	t.Helper()
 	mints := 0
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
 		mints++
-		_, _ = fmt.Fprint(w, `{"access_token":"private-token","expires_in":3600}`)
+		_, _ = fmt.Fprintf(w, `{"access_token":"private-token-%d","expires_in":3600}`, mints)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -613,10 +615,82 @@ func TestRunIngestCachesToken(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	// The default storage mode uses the OS keyring; tests never touch it.
 	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
 	path := filepath.Join(home, "databrickscfg")
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = https://1.zerobus.us-west-2.cloud.databricks.test\n", srv.URL), 0o600))
+	return home, &mints
+}
+
+// runIngest runs the ingest command for one record with the test endpoint and returns its stdout.
+func runIngest(t *testing.T, extra ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&out)
+	cli.SetErr(io.Discard)
+	args := append([]string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`}, extra...)
+	err := cli.Execute(t.Context(), args)
+	return out.String(), err
+}
+
+func TestRunIngestCachesToken(t *testing.T) {
+	_, mints := setIngestProfile(t)
+	reject := false
+	var got string
+	var stored storage.Entry
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage) (int, error) {
+		tok, err := tokens.Token(ctx)
+		if reject {
+			// The server rejects the cached token, as the SDK reports through Invalidate.
+			tokens.Invalidate(ctx, "main.default.events")
+			tok, err = tokens.Token(ctx)
+		}
+		got = tok
+		if err != nil {
+			return 1, err
+		}
+		stored, err = tokens.Store.Lookup("zerobus|" + tokens.Host + "|1|id|main.default.events")
+		return 1, err
+	}
+	// The rows run in order: each row reads the token that the earlier rows left in the cache.
+	for _, tc := range []struct {
+		name   string
+		json   bool
+		reject bool
+		// The token the command used, and the total mints after the run.
+		token string
+		mints int
+	}{
+		{name: "new", token: "private-token-1", mints: 1},
+		{name: "cached text", token: "private-token-1", mints: 1},
+		{name: "cached json", json: true, token: "private-token-1", mints: 1},
+		{name: "rejected token is replaced", reject: true, token: "private-token-2", mints: 2},
+		{name: "replaced token is cached", token: "private-token-2", mints: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reject = tc.reject
+			var extra []string
+			if tc.json {
+				extra = []string{"-o", "json"}
+			}
+			out, err := runIngest(t, extra...)
+			require.NoError(t, err)
+			require.NotNil(t, stored.Token)
+			assert.Equal(t, tc.token, stored.Token.AccessToken)
+			assert.NotContains(t, out, "private-token")
+			assert.Equal(t, tc.token, got)
+			assert.Equal(t, tc.mints, *mints)
+		})
+	}
+}
+
+func TestRunIngestStorageErrors(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
 	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
@@ -624,33 +698,35 @@ func TestRunIngestCachesToken(t *testing.T) {
 		return 1, err
 	}
 	for _, tc := range []struct {
-		name string
-		json bool
+		name    string
+		storage string
+		corrupt bool
+		// The exit code and message text of a failed run, and the mints the run makes.
+		exitCode int
+		want     string
+		mints    int
 	}{
-		{name: "new"},
-		{name: "cached text"},
-		{name: "cached json", json: true},
+		{name: "unknown storage mode", storage: "bogus", exitCode: 10, want: "DATABRICKS_AUTH_STORAGE", mints: 0},
+		{name: "corrupt token cache", storage: "plaintext", corrupt: true, exitCode: 10, want: ".databricks/token-cache.json", mints: 0},
+		{name: "plaintext cache mints", storage: "plaintext", mints: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var out bytes.Buffer
-			cli := root.NewTree(t.Context())
-			cli.Add(Spec)
-			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
-			cli.SetOut(&out)
-			cli.SetErr(io.Discard)
-			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`}
-			if tc.json {
-				args = append(args, "-o", "json")
+			home, mints := setIngestProfile(t)
+			t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
+			if tc.corrupt {
+				require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks"), 0o700))
+				require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks", "token-cache.json"), []byte("not json"), 0o600))
 			}
-			require.NoError(t, cli.Execute(t.Context(), args))
-			store, _, err := storage.ResolveStore(t.Context(), "")
-			require.NoError(t, err)
-			entry, err := store.Lookup("zerobus|" + srv.URL + "|1|id|main.default.events")
-			require.NoError(t, err)
-			require.NotNil(t, entry.Token)
-			assert.Equal(t, "private-token", entry.Token.AccessToken)
-			assert.NotContains(t, out.String(), "private-token")
-			assert.Equal(t, 1, mints)
+			_, err := runIngest(t)
+			assert.Equal(t, tc.mints, *mints)
+			if tc.exitCode == 0 {
+				require.NoError(t, err)
+				return
+			}
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, tc.exitCode, exitErr.Code)
+			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }

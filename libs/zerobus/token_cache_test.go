@@ -2,6 +2,7 @@ package zerobus
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -55,37 +56,159 @@ func TestTokenSourceCachesPerTable(t *testing.T) {
 	assert.Equal(t, 3, mints)
 }
 
-func TestTokenSourceSkipsNearlyExpiredToken(t *testing.T) {
+// newMintServer serves token requests. Request n gets status(n) and access token "tok<n>". It returns the server and the request count.
+func newMintServer(t *testing.T, status func(n int) int) (*httptest.Server, *int) {
+	t.Helper()
 	mints := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		mints++
-		_, _ = w.Write([]byte(`{"access_token":"fresh","expires_in":3600}`))
+		w.WriteHeader(status(mints))
+		_, _ = fmt.Fprintf(w, `{"access_token":"tok%d","expires_in":3600}`, mints)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv, &mints
+}
+
+// okMint answers every token request with 200 OK.
+func okMint(int) int { return http.StatusOK }
+
+// newCacheSource returns a TokenSource for table c.s.t that mints at srv and caches in store.
+func newCacheSource(srv *httptest.Server, store storage.Store) *TokenSource {
+	return &TokenSource{Host: srv.URL, WorkspaceID: "1", Table: "c.s.t", Creds: Credentials{ClientID: "id", ClientSecret: "s"}, Store: store, HTTPClient: srv.Client()}
+}
+
+func TestTokenSourceReusesOnlyLongLivedToken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token  *oauth2.Token
+		cached bool
+	}{
+		"six minutes left is reused": {
+			token:  &oauth2.Token{AccessToken: "stored", Expiry: time.Now().Add(6 * time.Minute)},
+			cached: true,
+		},
+		"five minutes less a second is minted": {
+			token: &oauth2.Token{AccessToken: "stored", Expiry: time.Now().Add(5*time.Minute - time.Second)},
+		},
+		"expired token is minted": {
+			token: &oauth2.Token{AccessToken: "stored", Expiry: time.Now().Add(-time.Minute)},
+		},
+		"zero expiry is minted": {
+			token: &oauth2.Token{AccessToken: "stored"},
+		},
+		"empty access token is minted": {
+			token: &oauth2.Token{Expiry: time.Now().Add(time.Hour)},
+		},
+		"nil token is minted": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, mints := newMintServer(t, okMint)
+			store := storage.NewMemoryStore()
+			s := newCacheSource(srv, store)
+			require.NoError(t, store.Put(s.cacheKey(), storage.Entry{Token: tc.token}))
+			tok, err := s.Token(t.Context())
+			require.NoError(t, err)
+			if tc.cached {
+				assert.Equal(t, "stored", tok)
+				assert.True(t, s.Cached)
+				assert.Equal(t, 0, *mints)
+				return
+			}
+			assert.Equal(t, "tok1", tok)
+			assert.False(t, s.Cached)
+			assert.Equal(t, 1, *mints)
+		})
+	}
+}
+
+func TestTokenSourceStoresMintedToken(t *testing.T) {
+	srv, _ := newMintServer(t, okMint)
 	store := storage.NewMemoryStore()
-	s := &TokenSource{Host: srv.URL, WorkspaceID: "1", Table: "c.s.t", Creds: Credentials{ClientID: "id"}, Store: store, HTTPClient: srv.Client()}
-	require.NoError(t, store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{AccessToken: "old", Expiry: time.Now().Add(time.Minute)}}))
-	tok, err := s.Token(t.Context())
+	s := newCacheSource(srv, store)
+	before := time.Now()
+	_, err := s.Token(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "fresh", tok)
-	assert.Equal(t, 1, mints)
+	e, err := store.Lookup(s.cacheKey())
+	require.NoError(t, err)
+	assert.Equal(t, "tok1", e.Token.AccessToken)
+	assert.Equal(t, "Bearer", e.Token.TokenType)
+	assert.WithinDuration(t, before.Add(time.Hour), e.Token.Expiry, 5*time.Second)
+}
+
+func TestTokenSourceKeepsStaleEntryOnFailedMint(t *testing.T) {
+	srv, mints := newMintServer(t, func(int) int { return http.StatusUnauthorized })
+	store := storage.NewMemoryStore()
+	s := newCacheSource(srv, store)
+	require.NoError(t, store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{AccessToken: "stale", Expiry: time.Now().Add(time.Minute)}}))
+	tok, err := s.Token(t.Context())
+	_, ok := errors.AsType[*TokenError](err)
+	require.True(t, ok, "%v", err)
+	assert.Empty(t, tok)
+	assert.False(t, s.Cached)
+	assert.Equal(t, 1, *mints)
+	e, err := store.Lookup(s.cacheKey())
+	require.NoError(t, err)
+	assert.Equal(t, "stale", e.Token.AccessToken)
 }
 
 func TestTokenSourceCacheKey(t *testing.T) {
 	s := &TokenSource{Host: "https://ws.test/", WorkspaceID: "1", Table: "c.s.t", Creds: Credentials{ClientID: "id"}}
 	assert.Equal(t, "zerobus|https://ws.test|1|id|c.s.t", s.cacheKey())
-	for _, other := range []*TokenSource{
-		{Host: "https://other.test", WorkspaceID: "1", Table: "c.s.t", Creds: s.Creds},
-		{Host: s.Host, WorkspaceID: "2", Table: "c.s.t", Creds: s.Creds},
-		{Host: s.Host, WorkspaceID: "1", Table: "c.s.t", Creds: Credentials{ClientID: "other"}},
-		{Host: s.Host, WorkspaceID: "1", Table: "c.s.other", Creds: s.Creds},
+
+	srv, mints := newMintServer(t, okMint)
+	other, _ := newMintServer(t, okMint)
+	store := storage.NewMemoryStore()
+	seed := newCacheSource(srv, store)
+	_, err := seed.Token(t.Context())
+	require.NoError(t, err)
+	for name, tc := range map[string]struct {
+		mutate func(*TokenSource)
+		cached bool
+	}{
+		"trailing slash on the host is the same entry": {mutate: func(s *TokenSource) { s.Host += "/" }, cached: true},
+		"other host":      {mutate: func(s *TokenSource) { s.Host = other.URL }},
+		"other workspace": {mutate: func(s *TokenSource) { s.WorkspaceID = "2" }},
+		"other client ID": {mutate: func(s *TokenSource) { s.Creds.ClientID = "other" }},
+		"other table":     {mutate: func(s *TokenSource) { s.Table = "c.s.other" }},
 	} {
-		assert.NotEqual(t, s.cacheKey(), other.cacheKey())
+		t.Run(name, func(t *testing.T) {
+			b := newCacheSource(srv, store)
+			tc.mutate(b)
+			_, err := b.Token(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.cached, b.Cached)
+		})
 	}
+	// The seed and the workspace, client ID and table rows mint at srv; the trailing slash row and the other host row do not.
+	assert.Equal(t, 4, *mints)
+}
+
+func TestTokenSourceInvalidateKeepsOtherTables(t *testing.T) {
+	srv, mints := newMintServer(t, okMint)
+	store := storage.NewMemoryStore()
+	a := newCacheSource(srv, store)
+	other := newCacheSource(srv, store)
+	other.Table = "c.s.other"
+	ctx := t.Context()
+	_, err := a.Token(ctx)
+	require.NoError(t, err)
+	_, err = other.Token(ctx)
+	require.NoError(t, err)
+
+	a.Invalidate(ctx, "c.s.t")
+	_, err = a.Token(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 3, *mints)
+
+	reader := newCacheSource(srv, store)
+	reader.Table = "c.s.other"
+	_, err = reader.Token(ctx)
+	require.NoError(t, err)
+	assert.True(t, reader.Cached)
+	assert.Equal(t, 3, *mints)
 }
 
 func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
-	for _, expiry := range []string{``, `,"expires_in":"3600"`, `,"expires_in":null`, `,"expires_in":0`, `,"expires_in":-1`, `,"expires_in":1.5`} {
+	for _, expiry := range []string{``, `,"expires_in":"3600"`, `,"expires_in":null`, `,"expires_in":0`, `,"expires_in":-1`, `,"expires_in":1.5`, `,"expires_in":true`} {
 		t.Run(expiry, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"access_token":"tok"` + expiry + `}`))
@@ -96,6 +219,7 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 			tok, err := s.Token(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, "tok", tok)
+			assert.False(t, s.Cached)
 			_, err = store.Lookup(s.cacheKey())
 			assert.ErrorIs(t, err, storage.ErrNotFound)
 		})
@@ -104,40 +228,200 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 
 var errCache = errors.New("cache failure")
 
-type failingCacheStore struct {
+// countingStore counts the store calls and fails them on request. It keeps the entries in an inner MemoryStore.
+type countingStore struct {
 	storage.Store
-	lookups int
-	deletes int
+	lookups, puts, deletes          int
+	failLookup, failPut, failDelete bool
 }
 
-func (s *failingCacheStore) Lookup(string) (storage.Entry, error) {
+// newCountingStore returns a countingStore with an empty MemoryStore.
+func newCountingStore() *countingStore {
+	return &countingStore{Store: storage.NewMemoryStore()}
+}
+
+func (s *countingStore) Lookup(key string) (storage.Entry, error) {
 	s.lookups++
-	return storage.Entry{}, errCache
+	if s.failLookup {
+		return storage.Entry{}, errCache
+	}
+	return s.Store.Lookup(key)
 }
 
-func (s *failingCacheStore) Put(string, storage.Entry) error { return errCache }
-func (s *failingCacheStore) Delete(string) error {
+func (s *countingStore) Put(key string, e storage.Entry) error {
+	s.puts++
+	if s.failPut {
+		return errCache
+	}
+	return s.Store.Put(key, e)
+}
+
+func (s *countingStore) Delete(key string) error {
 	s.deletes++
-	return errCache
+	if s.failDelete {
+		return errCache
+	}
+	return s.Store.Delete(key)
 }
 
-func TestTokenSourceCacheFailures(t *testing.T) {
-	mints := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		mints++
-		_, _ = w.Write([]byte(`{"access_token":"tok","expires_in":3600}`))
-	}))
-	defer srv.Close()
-	store := &failingCacheStore{}
-	s := &TokenSource{Host: srv.URL, WorkspaceID: "1", Table: "c.s.t", Store: store, HTTPClient: srv.Client()}
-	_, err := s.Token(t.Context())
+func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
+	t.Run("lookup error mints", func(t *testing.T) {
+		srv, mints := newMintServer(t, okMint)
+		store := newCountingStore()
+		store.failLookup = true
+		s := newCacheSource(srv, store)
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", tok)
+		assert.False(t, s.Cached)
+		assert.Equal(t, 1, store.lookups)
+		assert.Equal(t, 1, *mints)
+	})
+
+	t.Run("put error keeps the token uncached", func(t *testing.T) {
+		srv, _ := newMintServer(t, okMint)
+		store := newCountingStore()
+		store.failPut = true
+		s := newCacheSource(srv, store)
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", tok)
+		assert.False(t, s.Cached)
+		assert.Equal(t, 1, store.puts)
+	})
+
+	t.Run("invalidate makes no store call", func(t *testing.T) {
+		srv, _ := newMintServer(t, okMint)
+		store := newCountingStore()
+		s := newCacheSource(srv, store)
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		calls := store.lookups + store.puts + store.deletes
+		s.Invalidate(t.Context(), "c.s.t")
+		assert.Equal(t, calls, store.lookups+store.puts+store.deletes)
+	})
+
+	t.Run("invalidate then token deletes the entry and mints", func(t *testing.T) {
+		srv, mints := newMintServer(t, okMint)
+		store := newCountingStore()
+		s := newCacheSource(srv, store)
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		lookups := store.lookups
+		s.Invalidate(t.Context(), "c.s.t")
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok2", tok)
+		assert.False(t, s.Cached)
+		assert.Equal(t, 1, store.deletes)
+		assert.Equal(t, lookups, store.lookups)
+		assert.Equal(t, 2, *mints)
+		e, err := store.Store.Lookup(s.cacheKey())
+		require.NoError(t, err)
+		assert.Equal(t, "tok2", e.Token.AccessToken)
+	})
+
+	t.Run("failed delete still mints a new token", func(t *testing.T) {
+		srv, _ := newMintServer(t, okMint)
+		store := newCountingStore()
+		s := newCacheSource(srv, store)
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		lookups := store.lookups
+		store.failDelete = true
+		s.Invalidate(t.Context(), "c.s.t")
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok2", tok)
+		assert.Equal(t, 1, store.deletes)
+		assert.Equal(t, lookups, store.lookups)
+	})
+
+	t.Run("failed mint after invalidate leaves no entry", func(t *testing.T) {
+		srv, mints := newMintServer(t, func(n int) int {
+			if n == 1 {
+				return http.StatusServiceUnavailable
+			}
+			return http.StatusOK
+		})
+		store := newCountingStore()
+		s := newCacheSource(srv, store)
+		s.Invalidate(t.Context(), "c.s.t")
+		_, err := s.Token(t.Context())
+		tokenErr, ok := errors.AsType[*TokenError](err)
+		require.True(t, ok, "%v", err)
+		assert.True(t, tokenErr.IsRetryable())
+		_, err = store.Store.Lookup(s.cacheKey())
+		assert.ErrorIs(t, err, storage.ErrNotFound)
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok2", tok)
+		assert.Equal(t, 0, store.lookups)
+		assert.Equal(t, 2, *mints)
+	})
+
+	t.Run("invalidate twice deletes once", func(t *testing.T) {
+		srv, mints := newMintServer(t, okMint)
+		store := newCountingStore()
+		s := newCacheSource(srv, store)
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		lookups := store.lookups
+		s.Invalidate(t.Context(), "c.s.t")
+		s.Invalidate(t.Context(), "c.s.t")
+		_, err = s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, 1, store.deletes)
+		assert.Equal(t, lookups, store.lookups)
+		assert.Equal(t, 2, *mints)
+	})
+}
+
+func TestTokenSourceKeepsTokenInMemory(t *testing.T) {
+	srv, mints := newMintServer(t, okMint)
+	store := newCountingStore()
+	s := newCacheSource(srv, store)
+	require.NoError(t, store.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{AccessToken: "stored", Expiry: time.Now().Add(time.Hour)}}))
+	tok, err := s.Token(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, 1, store.lookups)
-	s.Invalidate(t.Context(), s.Table)
-	assert.Equal(t, 0, store.deletes)
-	_, err = s.Token(t.Context())
+	assert.Equal(t, "stored", tok)
+	assert.True(t, s.Cached)
+
+	require.NoError(t, store.Store.Delete(s.cacheKey()))
+	lookups := store.lookups
+	tok, err = s.Token(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, 1, store.deletes)
-	assert.Equal(t, 1, store.lookups)
-	assert.Equal(t, 2, mints)
+	assert.Equal(t, "stored", tok)
+	assert.True(t, s.Cached)
+	assert.Equal(t, lookups, store.lookups)
+	assert.Equal(t, 0, *mints)
+}
+
+func TestTokenSourceLeavesLoginEntries(t *testing.T) {
+	t.Run("invalidate and mint keep the login entry", func(t *testing.T) {
+		srv, _ := newMintServer(t, okMint)
+		store := storage.NewMemoryStore()
+		require.NoError(t, store.Put(srv.URL, storage.Entry{Token: &oauth2.Token{AccessToken: "login", Expiry: time.Now().Add(time.Hour)}}))
+		s := newCacheSource(srv, store)
+		_, err := s.Token(t.Context())
+		require.NoError(t, err)
+		s.Invalidate(t.Context(), "c.s.t")
+		_, err = s.Token(t.Context())
+		require.NoError(t, err)
+		e, err := store.Lookup(srv.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "login", e.Token.AccessToken)
+	})
+
+	t.Run("login entry is not reused", func(t *testing.T) {
+		srv, mints := newMintServer(t, okMint)
+		store := storage.NewMemoryStore()
+		require.NoError(t, store.Put(srv.URL, storage.Entry{Token: &oauth2.Token{AccessToken: "login", Expiry: time.Now().Add(time.Hour)}}))
+		s := newCacheSource(srv, store)
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", tok)
+		assert.False(t, s.Cached)
+		assert.Equal(t, 1, *mints)
+	})
 }
