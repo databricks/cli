@@ -1,7 +1,28 @@
 
 === On a terminal the plan is colored
 
->>> ptytest --raw LOG.color -- [CLI] bundle plan
+>>> ptytest --raw LOG.color --svg --size 100x24 -- [CLI] bundle plan
+--- snapshot: color (100x24) ---
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
+
+update jobs.etl
+  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
+
+update schemas.orders (state only)
+  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
+
+Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+--- end snapshot ---
 exit code: 0
 update <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
@@ -12,7 +33,7 @@ update <bold>jobs.etl</>
   <red>-</> <faint>tags['owner']:</> "alice"
   <green>+</> <faint>tags['team']:</> "data"
 
-create <bold>jobs.nightly</>
+<bold-green>create</> <bold>jobs.nightly</>
 <red>delete</> <bold>jobs.retired</>
 
 <bold-red>recreate</> <bold>pipelines.events</>
@@ -25,7 +46,28 @@ Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
 === With NO_COLOR it is the same text without colors
 
->>> ptytest --raw LOG.no_color --env NO_COLOR=1 -- [CLI] bundle plan
+>>> ptytest --raw LOG.no_color --svg --size 100x24 --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (100x24) ---
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
+
+update jobs.etl
+  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
+
+update schemas.orders (state only)
+  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
+
+Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+--- end snapshot ---
 exit code: 0
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)

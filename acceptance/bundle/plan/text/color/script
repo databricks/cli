@@ -11,15 +11,21 @@ grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD#' ''
 
 # ptytest gives the CLI a terminal and a fixed environment (TERM set, CI and
-# color variables removed). With an empty tape it waits for the CLI to exit and
-# prints its exit code. --raw keeps the bytes it received, which ansi_tags.py
-# prints with the colors as tags.
+# color variables removed), waits for the CLI to exit and prints its exit code.
+# --raw keeps the bytes it received, which ansi_tags.py prints with the colors as
+# tags; --svg draws the snapshot as an image (out.color.svg, out.no_color.svg).
 title "On a terminal the plan is colored"
-trace ptytest --raw LOG.color -- $CLI bundle plan < /dev/null
+trace ptytest --raw LOG.color --svg --size 100x24 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot color
+TAPE
 ansi_tags.py LOG.color
 
 title "With NO_COLOR it is the same text without colors"
-trace ptytest --raw LOG.no_color --env NO_COLOR=1 -- $CLI bundle plan < /dev/null
+trace ptytest --raw LOG.no_color --svg --size 100x24 --env NO_COLOR=1 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot no_color
+TAPE
 ansi_tags.py LOG.no_color
 
 title "Redirected, it has no colors either"
