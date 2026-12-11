@@ -340,3 +340,60 @@ func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestServicePrincipalPermissionDiagnosticsBundleCopies(t *testing.T) {
+	const reference = "${resources.service_principals.sp1.application_id}"
+	for _, tc := range []struct {
+		name       string
+		top        resources.Permission
+		resource   resources.JobPermission
+		wantErrors int
+	}{
+		{
+			name:       "copied user",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", UserName: reference},
+			wantErrors: 1,
+		},
+		{
+			name:       "copied group with converted level",
+			top:        resources.Permission{Level: "CAN_RUN", GroupName: reference},
+			resource:   resources.JobPermission{Level: "CAN_MANAGE_RUN", GroupName: reference},
+			wantErrors: 1,
+		},
+		{
+			name:       "different level without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_MANAGE", UserName: reference},
+			wantErrors: 2,
+		},
+		{
+			name:       "different principal without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", UserName: "${resources.service_principals.sp2.application_id}"},
+			wantErrors: 2,
+		},
+		{
+			name:       "different field without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", GroupName: reference},
+			wantErrors: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deployment := mockBundle([]resources.Permission{
+				{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
+				tc.top,
+			})
+			deployment.Config.Resources.Jobs = map[string]*resources.Job{
+				"job1": {Permissions: []resources.JobPermission{tc.resource}},
+			}
+			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+			require.Len(t, diags, tc.wantErrors)
+			for _, diagnostic := range diags {
+				require.Equal(t, diag.Error, diagnostic.Severity)
+				require.Empty(t, diagnostic.Locations)
+			}
+		})
+	}
+}

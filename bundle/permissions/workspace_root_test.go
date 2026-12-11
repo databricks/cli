@@ -282,6 +282,7 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 		initial      error
 		fallbackErr  error
 		lookupErr    error
+		stateClosed  bool
 		present      bool
 		keepSecond   bool
 		wantRetry    bool
@@ -309,6 +310,12 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 			initial:    &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
 			keepSecond: true,
 			wantRetry:  true,
+		},
+		{
+			name:         "closed state returns original error",
+			initial:      &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
+			stateClosed:  true,
+			wantOriginal: true,
 		},
 		{
 			name:         "principal lookup failure returns original error",
@@ -361,10 +368,12 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 				Workspace:   config.Workspace{RootPath: "/Workspace/team"},
 				Permissions: declared,
 			}}
-			b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{State: map[string]dstate.ResourceEntry{
-				"resources.service_principals.sp1": {ID: "scim1", State: json.RawMessage(`{"application_id":"principal"}`)},
-				"resources.service_principals.sp2": {ID: "scim2", State: json.RawMessage(`{"application_id":"principal2"}`)},
-			}})
+			if !tc.stateClosed {
+				b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{State: map[string]dstate.ResourceEntry{
+					"resources.service_principals.sp1": {ID: "scim1", State: json.RawMessage(`{"application_id":"principal"}`)},
+					"resources.service_principals.sp2": {ID: "scim2", State: json.RawMessage(`{"application_id":"principal2"}`)},
+				}})
+			}
 			m := mocks.NewMockWorkspaceClient(t)
 			b.SetWorkpaceClient(m.WorkspaceClient)
 			api := m.GetMockWorkspaceAPI()

@@ -56,7 +56,7 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 		declared = *m.applied
 	}
 	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
-	if m.applied != nil && isRejectedGrant(err) {
+	if m.applied != nil && b.DeploymentBundle.StateDB.IsOpen() && isRejectedGrant(err) {
 		var fallback []resources.Permission
 		for _, p := range b.Config.Permissions {
 			if path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName); ok {
@@ -67,6 +67,7 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 				}
 				exists, lookupErr := new(resources.ServicePrincipal).Exists(ctx, b.WorkspaceClient(ctx), id)
 				if lookupErr != nil {
+					// Keep the grant error: without the lookup it is unknown which principal is gone.
 					return diag.FromErr(err)
 				}
 				if !exists {

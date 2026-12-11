@@ -131,6 +131,9 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 	}
 	for _, pattern := range patterns {
 		_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			if len(p) == 5 && isBundlePermissionCopy(b.Config.Permissions, p[1].Key(), v) {
+				return v, nil
+			}
 			for _, field := range []string{"user_name", "group_name"} {
 				identity, _ := v.Get(field).AsString()
 				if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
@@ -150,6 +153,21 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 		}
 	}
 	return diags
+}
+
+// ApplyBundlePermissions copies top-level grants before permission diagnostics run.
+func isBundlePermissionCopy(topLevel []resources.Permission, resourceType string, value dyn.Value) bool {
+	level, _ := value.Get("level").AsString()
+	user, _ := value.Get("user_name").AsString()
+	group, _ := value.Get("group_name").AsString()
+	principal, _ := value.Get("service_principal_name").AsString()
+	for _, permission := range topLevel {
+		convertedLevel, ok := ResourcePermissionLevels[resourceType][string(permission.Level)]
+		if ok && convertedLevel == level && permission.UserName == user && permission.GroupName == group && permission.ServicePrincipalName == principal {
+			return true
+		}
+	}
+	return false
 }
 
 func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics {
