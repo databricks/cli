@@ -1813,8 +1813,10 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
 	// update that changes the ID, whose remote state predates its parent's rename). The resource
-	// being bound is not one: bind sets that action on it after planning it as usual, and its
-	// dependents, which the bind plan drops, are planned as for that usual action.
+	// being bound is excluded: bind forces that action on it while planning, so its dependents
+	// see an update here and in the checks above even where a deploy would skip or recreate it.
+	// Only this remote read is turned off for it, which delays their references as for an
+	// ordinary update; the bind plan drops those dependents anyway.
 	canReadRemoteCache := targetAction == deployplan.Skip ||
 		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID && targetResourceKey != b.bindResourceKey) ||
 		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
