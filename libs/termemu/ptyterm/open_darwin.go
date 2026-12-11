@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -15,10 +16,23 @@ import (
 // The request number encodes it: (0x40807453 >> 16) & 0x1fff is 128.
 const ptsNameLen = 128
 
+// errRedriveOpen is XNU's kernel-private EREDRIVEOPEN. ptmx_clone picks a free
+// minor without holding the lock that ptmx_get_ioctl takes, so of two opens of
+// /dev/ptmx that pick the same minor, one fails with this errno. Another open
+// picks a free minor again, so the race costs a retry, not a failed Start.
+// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/errno.h
+// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty_ptmx.c
+const errRedriveOpen = syscall.Errno(^uintptr(5)) // -6
+
+// ptmxOpenAttempts bounds the retries on errRedriveOpen. Each lost race means
+// another open took a slot, so this many in a row would take a pile-up of
+// concurrent opens far beyond what tests start.
+const ptmxOpenAttempts = 10
+
 // openPair opens a PTY through /dev/ptmx, and the slave by the name the master
 // reports.
 func openPair() (master, slave *os.File, err error) {
-	master, err = os.OpenFile("/dev/ptmx", unix.O_RDWR|unix.O_CLOEXEC, 0)
+	master, err = openMaster(openPtmx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -33,6 +47,20 @@ func openPair() (master, slave *os.File, err error) {
 		return nil, nil, err
 	}
 	return master, slave, nil
+}
+
+func openPtmx() (*os.File, error) {
+	return os.OpenFile("/dev/ptmx", unix.O_RDWR|unix.O_CLOEXEC, 0)
+}
+
+// openMaster calls open again while it fails with errRedriveOpen.
+func openMaster(open func() (*os.File, error)) (*os.File, error) {
+	for attempt := 1; ; attempt++ {
+		f, err := open()
+		if attempt == ptmxOpenAttempts || !errors.Is(err, errRedriveOpen) {
+			return f, err
+		}
+	}
 }
 
 // slaveName grants and unlocks the slave, then returns its path. Darwin has no
