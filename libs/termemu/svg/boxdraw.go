@@ -50,9 +50,10 @@ type boxX struct{ eighths, off int }
 
 var boxLeft, boxRight = boxX{0, 0}, boxX{8, 0}
 
-// at orders positions in a cell. Offsets are at most a stroke from the center, less
-// than an eighth of any monospace font's column, so a nominal 7 px column orders them
-// as every font does.
+// at orders positions in a cell for merging. Merged pieces are near the center, so it
+// compares two offsets from the center, which order the same in any column, or an
+// offset with an edge. Offsets stay under half of any monospace font's column, so a
+// nominal 7 px column orders them as every font does.
 func (x boxX) at() int { return x.eighths*svgCellW/8 + x.off }
 
 func minX(a, b boxX) boxX {

@@ -16,7 +16,8 @@ import (
 //
 // A run is a maximal stretch of cells with one effective style. Text in the default
 // style is written bare, and any other run is one span, so a value the program drew
-// in one style is one contiguous piece of the file. A value that crosses a style
+// in one style is one contiguous piece of the file. Inside a run, a wide glyph and a
+// box-drawing or block character get spans of their own. A value that crosses a style
 // change is split, and the harness does not replace it.
 //
 // A snapshot image is the size of its screen, blank rows included: the canvas allots

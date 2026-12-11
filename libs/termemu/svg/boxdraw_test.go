@@ -15,7 +15,7 @@ import (
 // boxSample has a rounded box with a heavy bar, a double box, blocks, a style run, and
 // characters drawn from the font: a dashed line, a shade, a mixed single and double
 // corner, a double tee, and a line followed by a combining mark.
-const boxSample = "╭──╮ ╔═╗ █▌▀▟ ┄░╒╦\r\n" +
+const boxSample = "╭──╮ ╔═╗ ██▌▌▀▟ ┄░╒╦\r\n" +
 	"┃ab│ ║x║ \x1b[44;4m├─┤\x1b[0m ─́\r\n" +
 	"╰──╯ ╚═╝"
 
@@ -34,7 +34,7 @@ func TestBoxCharactersAreDrawnAsShapes(t *testing.T) {
 	assert.Contains(t, doc, `<span class="bx u256d">╭</span><span class="bx u2500" style="width:2ch">──</span><span class="bx u256e">╮</span>`)
 	assert.Contains(t, doc, `<span class="bx u2503">┃</span>ab<span class="bx u2502">│</span>`)
 	// A run of one character whose shape spans the cell is one span; a half block is not.
-	assert.Contains(t, doc, `<span class="bx u2588">█</span><span class="bx u258c">▌</span>`)
+	assert.Contains(t, doc, `<span class="bx u2588" style="width:2ch">██</span><span class="bx u258c">▌</span><span class="bx u258c">▌</span>`)
 	// Inside a styled run the shapes take the run's color and decoration.
 	assert.Regexp(t, `<span style="[^"]*text-decoration:underline[^"]*"><span class="bx u251c">├</span>`, doc)
 	// Drawn from the font: a dashed line, a shade, a mixed corner, and a line with a mark.
@@ -126,8 +126,8 @@ func TestBoxShapesStayInTheirCell(t *testing.T) {
 		}
 	}
 	// Of 160 runes, these are drawn from the font: dashes (12), lines mixing single and
-	// double strokes (18), diagonals (3), shades (3), junctions mixing light and heavy
-	// arms (28), and the double tees and cross (5), which need more than two pieces.
+	// double strokes (18), diagonals (3), shades (3), junctions whose arms on one
+	// axis differ in weight (28), and the double tees and cross (5), which need more than two pieces.
 	assert.Equal(t, 160-12-18-3-3-28-5, covered)
 }
 
