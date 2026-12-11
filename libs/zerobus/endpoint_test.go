@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -260,14 +262,23 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 			calls++
 			return nil, errors.New("unexpected request")
 		})
-		w := &databricks.WorkspaceClient{Config: &config.Config{Host: host, WorkspaceID: "1"}}
-		_, err := ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "us-gov-west-1", FlagRegion)
+		// Counts the requests the workspace client would send.
+		sdkCalls := 0
+		sdkCounting := roundTripFunc(func(*http.Request) (*http.Response, error) {
+			sdkCalls++
+			return nil, errors.New("unexpected request")
+		})
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: host, Token: "t", WorkspaceID: "1", HTTPTransport: sdkCounting})
+		require.NoError(t, err, host)
+		sdkCalls = 0
+		_, err = ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "us-gov-west-1", FlagRegion)
 		require.Error(t, err, host)
 		assert.Contains(t, err.Error(), "--region and zerobus_region don't help: pass the full endpoint with --endpoint", host)
 		exit, ok := errors.AsType[*ExitError](err)
 		require.True(t, ok, host)
 		assert.Equal(t, 10, exit.Code)
 		assert.Zero(t, calls, host)
+		assert.Zero(t, sdkCalls, host)
 	}
 }
 
@@ -385,14 +396,18 @@ func m2mClient(t *testing.T, routes map[string]http.HandlerFunc, tokenStatus int
 	}
 	routes["POST /oidc/v1/token"] = replyWith(tokenStatus, tokenBody)
 	srv, _ = newLookupServer(t, routes)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m", RetryTimeoutSeconds: 1})
+	// The SDK needs the named profile to exist in the config file.
+	cfgFile := filepath.Join(t.TempDir(), ".databrickscfg")
+	require.NoError(t, os.WriteFile(cfgFile, []byte("[test-profile]\nhost = x\n"), 0o600))
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m", Profile: "test-profile", ConfigFile: cfgFile, RetryTimeoutSeconds: 1})
 	require.NoError(t, err)
 	return w, srv
 }
 
-// replyWith answers every request with status and body.
+// replyWith answers every request with status and the JSON body.
 func replyWith(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_, _ = fmt.Fprint(w, body)
 	}
@@ -468,9 +483,13 @@ func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
 		workspaceID string
 		tokenStatus int
 		tokenBody   string
-		wantExit    int
+		// apiStatus, when set, is the status of the Me lookup that follows the token call.
+		apiStatus int
+		wantExit  int
 		// wantErr, when set, is the full user-facing error text.
 		wantErr string
+		// wantMsg, when set, is a fragment of the error text.
+		wantMsg string
 	}{
 		{
 			name:        "token 401 invalid_client, Me path",
@@ -478,7 +497,7 @@ func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
 			tokenStatus: http.StatusUnauthorized,
 			tokenBody:   `{"error":"invalid_client"}`,
 			wantExit:    12,
-			wantErr:     "the service principal credentials from profile  were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile ",
+			wantErr:     "the service principal credentials from profile test-profile were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile test-profile",
 		},
 		{
 			name:        "token 401 invalid_client, Summary path",
@@ -494,6 +513,21 @@ func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
 			wantExit:    17,
 		},
 		{
+			name:        "token 429, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusTooManyRequests,
+			wantExit:    17,
+		},
+		{
+			name:        "token ok, API 503, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusOK,
+			tokenBody:   `{"access_token":"x","token_type":"Bearer","expires_in":3600}`,
+			apiStatus:   http.StatusServiceUnavailable,
+			wantExit:    17,
+			wantMsg:     "stayed unavailable while the CLI looked up its workspace ID",
+		},
+		{
 			name:        "token 400 invalid_grant",
 			workspaceID: "",
 			tokenStatus: http.StatusBadRequest,
@@ -503,11 +537,18 @@ func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			w, srv := m2mClient(t, map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}, c.tokenStatus, c.tokenBody, c.workspaceID)
+			routes := map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}
+			if c.apiStatus != 0 {
+				routes[pathMe] = replyWith(c.apiStatus, `{}`)
+			}
+			w, srv := m2mClient(t, routes, c.tokenStatus, c.tokenBody, c.workspaceID)
 			_, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.EqualError(t, err, c.wantErr)
+			}
+			if c.wantMsg != "" {
+				assert.ErrorContains(t, err, c.wantMsg)
 			}
 		})
 	}
