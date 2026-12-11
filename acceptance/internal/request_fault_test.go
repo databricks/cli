@@ -89,7 +89,7 @@ func TestDrawFaults(t *testing.T) {
 	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(names))), len(names))
 	assert.Contains(t, names, "GET /a #2 "+testserver.FaultInternalError)
 
-	// A smaller count takes a prefix, so fault=k is the same fault whatever the count.
+	// A smaller count takes a prefix, so fault_k is the same fault whatever the count.
 	assert.Equal(t, names[:3], faultNames(drawFaults("seed", "TestAccept/x", requests, nil, 3)))
 
 	// The order of the requests doesn't matter, as long as each key's occurrences stay the same.

@@ -90,7 +90,7 @@ The default number of runs in benchmark.py depends on BENCHMARK\_PARAMS variable
 
 ## Fault injection
 
-Fault mode checks that the CLI and the tests survive a single backend error. With `-faultcount N`, each test that passes runs again `N` times, as subtests `fault=1` to `fault=N`, each time with one request failed, and must produce the same outputs:
+Fault mode checks that the CLI and the tests survive a single backend error. With `-faultcount N`, each test that passes runs again `N` times, as subtests `fault_1` to `fault_N`, each time with one request failed, and must produce the same outputs:
 
 ```sh
 go test ./acceptance -run TestAccept/bundle/deploy -faultcount 3
@@ -102,7 +102,7 @@ A fault is an HTTP status (429, 500, 502, 503, 504), a 504 after the backend app
 
 The faults are drawn from the requests of the test's clean run, named by method, path and the query values that name the object (`path`, `name`, `id`, `*_id`, `*_name`), with the test's replacements applied, e.g. `GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3`. The draw depends on `-faultseed` (default: the current git commit) and the test name, not on the order of the requests. Each fault run logs its fault and a command that reruns exactly that fault with `-fault`, e.g. `-fault 'GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3 504'`. A `-fault` that matches no request fails the test, so a rerun can't pass without reproducing the fault.
 
-CI runs fault mode in the Linux cells of the `test` job: one fault per test on each push to main, and ten for each test a pull request changes, up to the 50 changed tests the selection keeps (the rest get no fault runs, which the log says). Tests named in the last commit message for a cloud run don't get the extra fault runs. Each failing fault run logs a rerun command that ends in `/^fault=1$`, so it leaves out the test dirs nested in the failing one. The flags default to `TESTS_FAULT_COUNT`, `TESTS_FAULT_COUNT_CHANGED` and `TESTS_FAULT_SEED`, which CI sets.
+CI runs fault mode in the Linux cells of the `test` job: one fault per test on each push to main, and ten for each test a pull request changes, up to the 50 changed tests the selection keeps (the rest get no fault runs, which the log says). Tests named in the last commit message for a cloud run don't get the extra fault runs. Each failing fault run logs a rerun command that ends in `/^fault_1$`, so it leaves out the test dirs nested in the failing one. The flags default to `TESTS_FAULT_COUNT`, `TESTS_FAULT_COUNT_CHANGED` and `TESTS_FAULT_SEED`, which CI sets.
 
 Tests on the shared testserver are told apart by their token, so their requests without one, such as host metadata or OAuth endpoints, are never failed. Tests with a testserver of their own (`[[Server]]` stubs or `RecordRequests`) can have any request failed.
 

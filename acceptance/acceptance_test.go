@@ -971,13 +971,13 @@ func runTest(t *testing.T,
 	}
 	require.NoError(t, err)
 	for i, fault := range faults {
-		t.Run(fmt.Sprintf("fault=%d", i+1), func(t *testing.T) {
+		t.Run(fmt.Sprintf("fault_%d", i+1), func(t *testing.T) {
 			if runParallel {
 				t.Parallel()
 			}
-			// With -fault, the only fault run is fault=1. Naming it leaves out the test dirs nested in
+			// With -fault, the only fault run is fault_1. Naming it leaves out the test dirs nested in
 			// this one, which -run would select too, while the clean run still runs first.
-			rerun := t.Name()[:strings.LastIndex(t.Name(), "/")] + "/fault=1"
+			rerun := t.Name()[:strings.LastIndex(t.Name(), "/")] + "/fault_1"
 			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run %s -fault %s",
 				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(rerun)), shellQuote(internal.FormatFault(fault)))
 			// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it

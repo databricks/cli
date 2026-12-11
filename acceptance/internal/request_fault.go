@@ -21,15 +21,15 @@ import (
 
 // Fault mode (-faultcount, -faultcountchanged, -fault) checks that the CLI and the tests survive a single backend error. Each
 // test first runs as usual: its outputs must match and its requests are recorded. Then it runs again
-// as subtests fault=1, fault=2, ..., each with one request failed (see testserver.RequestFaults),
+// as subtests fault_1, fault_2, ..., each with one request failed (see testserver.RequestFaults),
 // and must produce the same outputs. Retry warnings are suppressed by SuppressLines.warn_retry, and
 // the failed attempt is dropped from out.requests.txt.
 //
 // A fault is a pair of a request and a kind (testserver.RequestFaultKinds). A request is named by
 // its key (RequestKey) and its occurrence among the requests with that key. All pairs of the clean
-// run are sorted by a hash of the seed, the test name and the pair, and fault=k gets the k-th. So
+// run are sorted by a hash of the seed, the test name and the pair, and fault_k gets the k-th. So
 // the faults of a test are distinct, they don't depend on the order the test made its requests in,
-// and fault=k is the same fault whatever the count. Requests with the same key are told apart only
+// and fault_k is the same fault whatever the count. Requests with the same key are told apart only
 // by their occurrence, so with concurrent requests to one key (several jobs/create at once), #n
 // can be a different one of them on each run.
 
