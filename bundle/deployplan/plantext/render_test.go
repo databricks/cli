@@ -584,7 +584,7 @@ func TestPlanLines(t *testing.T) {
 					Action: deployplan.Skip,
 				},
 			},
-			want: `create <bold>jobs.new</>
+			want: `<bold-green>create</> <bold>jobs.new</>
 <red>delete</> <bold>schemas.old</>
 `,
 		},
@@ -615,7 +615,7 @@ func TestPlanLines(t *testing.T) {
 					Action: deployplan.Create,
 				},
 			},
-			want: `create <bold>jobs.a</>
+			want: `<bold-green>create</> <bold>jobs.a</>
 
 update <bold>jobs.b</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
@@ -624,7 +624,7 @@ update <bold>jobs.c</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
 
 <red>delete</> <bold>jobs.d</>
-create <bold>jobs.e</>
+<bold-green>create</> <bold>jobs.e</>
 `,
 		},
 		{
