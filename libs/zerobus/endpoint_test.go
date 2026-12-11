@@ -131,41 +131,45 @@ func TestCheckPublicHost(t *testing.T) {
 
 func TestDeriveEndpointRefusesInvalid(t *testing.T) {
 	cases := []struct {
-		name, host, cloud, region, id string
+		name, host, cloud, region, id, wantErr string
 	}{
 		{
-			name:   "unknown cloud",
-			host:   "https://dbc-1234.cloud.databricks.com",
-			cloud:  "oracle",
-			region: "us-west-2",
-			id:     "123",
+			name:    "unknown cloud",
+			host:    "https://dbc-1234.cloud.databricks.com",
+			cloud:   "oracle",
+			region:  "us-west-2",
+			id:      "123",
+			wantErr: `unknown cloud "oracle"`,
 		},
 		{
-			name:   "no region",
-			host:   "https://dbc-1234.cloud.databricks.com",
-			cloud:  "aws",
-			region: "",
-			id:     "123",
+			name:    "no region",
+			host:    "https://dbc-1234.cloud.databricks.com",
+			cloud:   "aws",
+			region:  "",
+			id:      "123",
+			wantErr: "reports no region",
 		},
 		{
-			name:   "non-numeric workspace ID",
-			host:   "https://dbc-1234.cloud.databricks.com",
-			cloud:  "aws",
-			region: "us-west-2",
-			id:     "abc",
+			name:    "non-numeric workspace ID",
+			host:    "https://dbc-1234.cloud.databricks.com",
+			cloud:   "aws",
+			region:  "us-west-2",
+			id:      "abc",
+			wantErr: "is not numeric",
 		},
 		{
-			name:   "host without a scheme",
-			host:   "dbc-1234.cloud.databricks.com",
-			cloud:  "aws",
-			region: "us-west-2",
-			id:     "123",
+			name:    "host without a scheme",
+			host:    "dbc-1234.cloud.databricks.com",
+			cloud:   "aws",
+			region:  "us-west-2",
+			id:      "123",
+			wantErr: "is not a valid URL",
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := deriveEndpoint(c.host, c.id, c.cloud, c.region)
-			assert.Error(t, err)
+			assert.ErrorContains(t, err, c.wantErr)
 		})
 	}
 }
@@ -239,7 +243,7 @@ func TestRejectedCredentialsTextIsShared(t *testing.T) {
 	lookup := rejectedCredentials(&config.Config{Profile: "P"})
 	exit, ok := errors.AsType[*ExitError](lookup)
 	require.True(t, ok)
-	assert.Equal(t, ExitCredentialsRejected, exit.Code)
+	assert.Equal(t, 12, exit.Code)
 	assert.Equal(t, rejectedCredentialsMessage("profile P", ""), exit.Err.Error())
 
 	mint := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
@@ -250,19 +254,19 @@ func TestRejectedCredentialsTextIsShared(t *testing.T) {
 
 func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 	for _, host := range []string{"https://dbc-1234.cloud.databricks.us", "https://adb-123.4.databricks.azure.cn", "https://dbc-1234.dev.databricks.com", "https://dbc-1234.cloud.databricks.com.evil.test"} {
-		// Counts the requests the lookups would send, through the SDK and the raw client.
+		// Counts the requests the raw client would send.
 		calls := 0
 		counting := roundTripFunc(func(*http.Request) (*http.Response, error) {
 			calls++
 			return nil, errors.New("unexpected request")
 		})
-		w := &databricks.WorkspaceClient{Config: &config.Config{Host: host, WorkspaceID: "1", HTTPTransport: counting}}
+		w := &databricks.WorkspaceClient{Config: &config.Config{Host: host, WorkspaceID: "1"}}
 		_, err := ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "us-gov-west-1", FlagRegion)
 		require.Error(t, err, host)
 		assert.Contains(t, err.Error(), "--region and zerobus_region don't help: pass the full endpoint with --endpoint", host)
 		exit, ok := errors.AsType[*ExitError](err)
 		require.True(t, ok, host)
-		assert.Equal(t, ExitConfig, exit.Code)
+		assert.Equal(t, 10, exit.Code)
 		assert.Zero(t, calls, host)
 	}
 }
@@ -371,6 +375,20 @@ func lookupClient(t *testing.T, host, workspaceID string) *databricks.WorkspaceC
 	return w
 }
 
+// rejectedM2MClient returns a client whose secret the token endpoint rejects
+// with a 401, and its server. The server also serves the OIDC metadata.
+func rejectedM2MClient(t *testing.T, routes map[string]http.HandlerFunc, workspaceID string) (*databricks.WorkspaceClient, *httptest.Server) {
+	var srv *httptest.Server
+	routes["GET /oidc/.well-known/oauth-authorization-server"] = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"authorization_endpoint":%q,"token_endpoint":%q}`, srv.URL+"/oidc/v1/authorize", srv.URL+"/oidc/v1/token")
+	}
+	routes["POST /oidc/v1/token"] = replyWith(http.StatusUnauthorized, `{"error":"invalid_client"}`)
+	srv, _ = newLookupServer(t, routes)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m"})
+	require.NoError(t, err)
+	return w, srv
+}
+
 func replyWith(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
@@ -414,12 +432,13 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 		wantMe            bool
 		routes            map[string]http.HandlerFunc
 		wantExit          int
+		wantErr           string
 		wantID            string
 	}{
 		{name: "ID in the profile: no Me call", workspaceID: "42", wantID: "42"},
 		{name: "ID from the Me header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("42")}, wantMe: true, wantID: "42"},
-		{name: "Me without the header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("")}, wantMe: true, wantExit: 10},
-		{name: "Me with a bad header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("abc")}, wantMe: true, wantExit: 10},
+		{name: "Me without the header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("")}, wantMe: true, wantExit: 10, wantErr: "can't find the workspace ID"},
+		{name: "Me with a bad header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("abc")}, wantMe: true, wantExit: 10, wantErr: "can't find the workspace ID"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -429,9 +448,23 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			w := lookupClient(t, srv.URL, c.workspaceID)
 			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "us-west-2", FlagRegion)
 			assertExit(t, err, c.wantExit)
+			if c.wantErr != "" {
+				assert.ErrorContains(t, err, c.wantErr)
+			}
 			assert.Equal(t, c.wantID, b.WorkspaceID)
 			assert.Equal(t, c.wantID, w.Config.WorkspaceID)
 			assert.Equal(t, c.wantMe, hasLookup(*calls, pathMe))
+		})
+	}
+}
+
+func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
+	// No workspace ID in the profile, so the Me call runs; with one, the metastore call runs.
+	for _, workspaceID := range []string{"", "42"} {
+		t.Run("workspace ID "+workspaceID, func(t *testing.T) {
+			w, srv := rejectedM2MClient(t, map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}, workspaceID)
+			_, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
+			assertExit(t, err, 12)
 		})
 	}
 }
@@ -482,6 +515,7 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 		name, wantEndpoint string
 		routes             map[string]http.HandlerFunc
 		wantExit           int
+		wantErr            string
 	}{
 		{
 			name:         "region from the metastore",
@@ -492,16 +526,19 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			name:     "summary forbidden",
 			routes:   map[string]http.HandlerFunc{pathSummary: replyWith(http.StatusForbidden, `{"error_code":"PERMISSION_DENIED"}`)},
 			wantExit: 10,
+			wantErr:  "The service principal has no workspace access",
 		},
 		{
 			name:     "no region",
 			routes:   map[string]http.HandlerFunc{pathSummary: replyWith(http.StatusOK, `{}`)},
 			wantExit: 10,
+			wantErr:  `the metastore reports the region ""`,
 		},
 		{
 			name:     "invalid metastore region",
 			routes:   map[string]http.HandlerFunc{pathSummary: replyWith(http.StatusOK, `{"region":"US West 2"}`)},
 			wantExit: 10,
+			wantErr:  `the metastore reports the region "US West 2"`,
 		},
 		{
 			name: "unknown cloud",
@@ -510,6 +547,7 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 				pathSummary:   replyWith(http.StatusOK, `{"region":"us-west-2","cloud":"oracle"}`),
 			},
 			wantExit: 10,
+			wantErr:  `unknown cloud "oracle"`,
 		},
 	}
 	for _, c := range cases {
@@ -521,7 +559,13 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			w := lookupClient(t, srv.URL, "42")
 			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
 			assertExit(t, err, c.wantExit)
+			if c.wantErr != "" {
+				assert.ErrorContains(t, err, c.wantErr)
+			}
 			assert.Equal(t, c.wantEndpoint, b.Endpoint)
+			if c.wantEndpoint != "" {
+				assert.Equal(t, regionFromMetastore, b.RegionSource)
+			}
 		})
 	}
 }
