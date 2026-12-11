@@ -80,6 +80,15 @@ func testContext(t *testing.T) context.Context {
 	return env.Set(t.Context(), IntervalMsVariable, "1")
 }
 
+func TestOAuthTokenStatus(t *testing.T) {
+	status, ok := OAuthTokenStatus(fmt.Errorf("refresh: %w", apierr.ErrTemporarilyUnavailable))
+	assert.True(t, ok)
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+
+	_, ok = OAuthTokenStatus(errors.New("boom"))
+	assert.False(t, ok)
+}
+
 func TestInterval(t *testing.T) {
 	ctx := t.Context()
 	assert.Equal(t, 15*time.Second, interval(ctx))

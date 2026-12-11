@@ -200,6 +200,7 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 	if err != nil {
 		return err
 	}
+	db.CreatedVersionID = versionID
 	log.Infof(ctx, "Created deployment version: deployment=%s version=%s", deploymentID, version.VersionId)
 
 	db.StateDB.InitializeOperationBuffer(ctx, deploymentID, versionID, len(staged))

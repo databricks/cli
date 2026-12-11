@@ -54,6 +54,9 @@ type DeploymentBundle struct {
 	RemoteStateCache sync.Map
 	StateCache       structvar.Cache
 
+	// CreatedVersionID is the history version created by this run, if any.
+	CreatedVersionID int
+
 	// refTypes maps a resource key to the type of the resource each of its pure-reference
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map

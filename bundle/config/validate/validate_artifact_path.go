@@ -80,11 +80,12 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 		return nil
 	}
 
-	wrapErrorMsg := func(s string) diag.Diagnostics {
+	wrapErrorMsg := func(s string, cause error) diag.Diagnostics {
 		return diag.Diagnostics{
 			{
 				Summary:   s,
 				Severity:  diag.Error,
+				Cause:     cause,
 				Locations: b.Config.GetLocations("workspace.artifact_path"),
 				Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
 			},
@@ -93,19 +94,19 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 
 	catalogName, schemaName, volumeName, err := extractVolumeFromPath(b.Config.Workspace.ArtifactPath)
 	if err != nil {
-		return wrapErrorMsg(err.Error())
+		return wrapErrorMsg(err.Error(), nil)
 	}
 	volumeFullName := fmt.Sprintf("%s.%s.%s", catalogName, schemaName, volumeName)
 	w := b.WorkspaceClient(ctx)
 	_, err = w.Volumes.ReadByName(ctx, volumeFullName)
 
 	if errors.Is(err, apierr.ErrPermissionDenied) {
-		return wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err))
+		return wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err), err)
 	}
 	if errors.Is(err, apierr.ErrNotFound) {
 		path, locations, ok := findVolumeInBundle(b.Config, catalogName, schemaName, volumeName)
 		if !ok {
-			return wrapErrorMsg(fmt.Sprintf("volume %s does not exist", volumeFullName))
+			return wrapErrorMsg(fmt.Sprintf("volume %s does not exist", volumeFullName), err)
 		}
 
 		// If the volume is defined in the bundle, provide a more helpful error diagnostic,
@@ -113,6 +114,7 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 		return diag.Diagnostics{{
 			Summary:  fmt.Sprintf("volume %s does not exist", volumeFullName),
 			Severity: diag.Error,
+			Cause:    err,
 			Detail: `You are using a volume in your artifact_path that is managed by
 this bundle but which has not been deployed yet. Please first deploy
 the volume using 'bundle deploy' and then switch over to using it in
@@ -123,7 +125,7 @@ the artifact_path.`,
 
 	}
 	if err != nil {
-		return wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err))
+		return wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err), err)
 	}
 	return nil
 }

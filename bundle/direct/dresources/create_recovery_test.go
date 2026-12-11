@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -104,6 +105,8 @@ func TestCreateRecoveryRejectsResourceThatPredatesRequest(t *testing.T) {
 	// appends the status code and details from the wrapped error.
 	require.EqualError(t, err, "feature main.default.feat exists but was not created by this deployment")
 	requireStatus(t, err, 504)
+	_, ok := errors.AsType[logdiag.UserError](err)
+	assert.True(t, ok)
 }
 
 func TestCreateRecoveryAllowsClockSkew(t *testing.T) {
@@ -125,6 +128,8 @@ func TestCreateRecoveryRejectsResourceWithoutCreateTime(t *testing.T) {
 	_, _, err := createTestFeature(t, s, t.Context())
 	require.EqualError(t, err, "feature main.default.feat exists but has no create time, so it is not known to be created by this deployment")
 	requireStatus(t, err, 504)
+	_, ok := errors.AsType[logdiag.UserError](err)
+	assert.True(t, ok)
 }
 
 func TestCreateRecoveryRepeatsCreateWhileMissing(t *testing.T) {
