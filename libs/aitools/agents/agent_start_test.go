@@ -61,7 +61,7 @@ func TestParseUptime(t *testing.T) {
 
 func TestProcessStartTimeOfThisProcess(t *testing.T) {
 	skipUnlessStartTimeKnown(t)
-	start, err := processStartTime(os.Getpid())
+	start, err := processStartTime(t.Context(), os.Getpid())
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), start, time.Hour)
 	assert.False(t, start.After(time.Now().Add(time.Second)))

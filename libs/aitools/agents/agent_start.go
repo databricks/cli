@@ -24,6 +24,9 @@ const claudePIDEnv = "CLAUDE_PID"
 // and a harness writes the task's files just before it starts the agent.
 const agentEditMargin = 2 * time.Second
 
+// psTimeout bounds the ps call that reads a macOS process's start time.
+const psTimeout = 5 * time.Second
+
 // linuxClockTicks is USER_HZ, the unit of the start time in /proc/<pid>/stat.
 // It is 100 on every Linux architecture Go supports.
 const linuxClockTicks = 100
@@ -40,7 +43,7 @@ var agentStartTime = func(ctx context.Context) (time.Time, bool) {
 	if err != nil || pid <= 0 {
 		return time.Time{}, false
 	}
-	start, err := processStartTime(pid)
+	start, err := processStartTime(ctx, pid)
 	if err != nil {
 		return time.Time{}, false
 	}
@@ -49,7 +52,7 @@ var agentStartTime = func(ctx context.Context) (time.Time, bool) {
 
 // processStartTime returns when process pid started: from /proc on Linux, from
 // ps on macOS, and an error elsewhere.
-func processStartTime(pid int) (time.Time, error) {
+func processStartTime(ctx context.Context, pid int) (time.Time, error) {
 	switch runtime.GOOS {
 	case "linux":
 		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
@@ -62,8 +65,11 @@ func processStartTime(pid int) (time.Time, error) {
 		}
 		return linuxStartTime(string(stat), string(uptime), time.Now())
 	case "darwin":
-		// LC_ALL=C keeps the date in the English layout that the parse below expects.
-		cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+		// A bounded ps call: a hung lookup must not hold up the CLI's exit. LC_ALL=C keeps
+		// the date in the English layout that the parse below expects.
+		psCtx, cancel := context.WithTimeout(ctx, psTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(psCtx, "ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
 		out, err := cmd.Output()
 		if err != nil {

@@ -452,8 +452,15 @@ func projectScan(ctx context.Context, since time.Time) skills.ProjectScan {
 	return skills.LocalProjectScan(ctx, dir, since)
 }
 
-// agentStartOf returns when the calling agent's process started, for a session with
-// a session id, and zero otherwise. A record without a session id is shared by every
+// hasAgentStart reports whether the calling agent's process start applies to this
+// session: CLAUDE_PID names Claude Code's process only, and a session keeps one agent's
+// start only when it has a session id.
+func (h *agentHint) hasAgentStart(ctx context.Context) bool {
+	return h.agentName == NameClaudeCode && sessionID(ctx, h.sessionEnv) != ""
+}
+
+// agentStartOf returns when the calling agent's process started, for a session that
+// hasAgentStart admits, and zero otherwise. A record without a session id is shared by every
 // session on the machine, so no single agent start applies to it. The start is fixed
 // for the session, so the record keeps it after the first lookup.
 func agentStartOf(ctx context.Context, record sessionRecord, hasSession bool) time.Time {
@@ -544,7 +551,7 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	var edit *sessionEdit
 	var agentStart time.Time
 	if before.Count < sessionHintMax {
-		agentStart = agentStartOf(ctx, before, h.throttleKey(ctx) != "")
+		agentStart = agentStartOf(ctx, before, h.hasAgentStart(ctx))
 		scan = projectScan(ctx, editSince(agentStart, before, start))
 		edit = newestEdit(ctx, scan, before.EditHinted)
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -307,4 +308,43 @@ func TestMaybeHintAt_FirstCommandEditsCountFromItsStart(t *testing.T) {
 	writeAt(t, project, "databricks.yml", start.Add(time.Millisecond))
 	deferred(false)
 	assert.Equal(t, withCatalog(editLine("databricks.yml", "bundle validate", "alpha")+"\n", projectHintCatalog), stderr.String())
+}
+
+// The agent's start applies to Claude Code's session only: CLAUDE_PID names Claude
+// Code's process, so another agent that inherits it must not take it.
+func TestAgentHint_HasAgentStart(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		agentName  string
+		sessionEnv string
+		session    string
+		want       bool
+	}{
+		{
+			name:       "Claude Code with a session id",
+			agentName:  NameClaudeCode,
+			sessionEnv: claudeSessionEnv,
+			session:    "session-1",
+			want:       true,
+		},
+		{
+			name:       "Claude Code without a session id",
+			agentName:  NameClaudeCode,
+			sessionEnv: claudeSessionEnv,
+			want:       false,
+		},
+		{
+			name:       "another agent with a session id",
+			agentName:  "codex",
+			sessionEnv: "CODEX_THREAD_ID",
+			session:    "thread-1",
+			want:       false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), tc.sessionEnv, tc.session)
+			h := &agentHint{agentName: tc.agentName, sessionEnv: tc.sessionEnv}
+			assert.Equal(t, tc.want, h.hasAgentStart(ctx))
+		})
+	}
 }
