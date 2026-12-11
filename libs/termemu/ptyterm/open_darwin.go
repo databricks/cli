@@ -5,8 +5,9 @@ package ptyterm
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
-	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -22,7 +23,7 @@ const ptsNameLen = 128
 // picks a free minor again, so the race costs a retry, not a failed Start.
 // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/errno.h
 // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty_ptmx.c
-const errRedriveOpen = syscall.Errno(^uintptr(5)) // -6
+const errRedriveOpen = unix.Errno(^uintptr(5)) // -6
 
 // ptmxOpenAttempts bounds the retries on errRedriveOpen. Each lost race means
 // another open took a slot, so this many in a row would take a pile-up of
@@ -53,13 +54,18 @@ func openPtmx() (*os.File, error) {
 	return os.OpenFile("/dev/ptmx", unix.O_RDWR|unix.O_CLOEXEC, 0)
 }
 
-// openMaster calls open again while it fails with errRedriveOpen.
+// openMaster calls open again while it fails with errRedriveOpen. The pause
+// grows with each attempt so that opens that collided do not collide again.
 func openMaster(open func() (*os.File, error)) (*os.File, error) {
 	for attempt := 1; ; attempt++ {
 		f, err := open()
-		if attempt == ptmxOpenAttempts || !errors.Is(err, errRedriveOpen) {
+		if !errors.Is(err, errRedriveOpen) {
 			return f, err
 		}
+		if attempt == ptmxOpenAttempts {
+			return nil, fmt.Errorf("ptyterm: %d opens of /dev/ptmx lost the kernel's slot race: %w", ptmxOpenAttempts, err)
+		}
+		time.Sleep(time.Duration(attempt) * time.Millisecond)
 	}
 }
 
