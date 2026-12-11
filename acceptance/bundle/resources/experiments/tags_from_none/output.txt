@@ -5,6 +5,8 @@
 
 === add a tag to the existing resource
 
+>>> update_file.py databricks.yml #ADD_TAGS# 
+
 >>> [CLI] bundle plan
 update experiments.e
 
@@ -27,20 +29,22 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === remove all tags from the config
 
 >>> [CLI] bundle plan
-Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: deploy does not delete tags
+Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none: deploy does not delete tags
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py //mlflow
 
 >>> [CLI] bundle plan
-Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: deploy does not delete tags
+Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none: deploy does not delete tags
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === an empty tags list plans no change
 
+>>> update_file.py databricks.yml #EMPTY_TAGS# 
+
 >>> [CLI] bundle plan
-Warning: Tag "team" was removed from the config but stays on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: deploy does not delete tags
+Warning: Tag "team" was removed from the config but stays on experiment /Users/[USERNAME]/tags-from-none: deploy does not delete tags
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

@@ -1,8 +1,4 @@
 
->>> export MODEL_NAME=original-name-[UNIQUE_NAME]
-
->>> export MODEL_DESCRIPTION=original-description-[UNIQUE_NAME]
-
 === create a model
 
 >>> [CLI] bundle plan
@@ -24,9 +20,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
   ]
 }
 
->>> export MODEL_DESCRIPTION=new-description-[UNIQUE_NAME]
-
 === update the description, this should update the description remotely as well
+
+>>> update_file.py databricks.yml original-description- new-description-
 
 >>> [CLI] bundle plan
 update models.my_model
@@ -47,9 +43,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   ]
 }
 
->>> export MODEL_NAME=new-name-[UNIQUE_NAME]
-
 === update the name, this should recreate the model with the new name
+
+>>> update_file.py databricks.yml original-name- new-name-
 
 >>> [CLI] bundle plan
 recreate models.my_model
@@ -71,6 +67,8 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 }
 
 === add a new tag, this sets it on the existing model
+
+>>> update_file.py databricks.yml #ADD_KEY2# 
 
 >>> [CLI] bundle plan
 

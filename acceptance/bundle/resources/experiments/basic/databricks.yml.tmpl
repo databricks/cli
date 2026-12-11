@@ -1,0 +1,13 @@
+bundle:
+  name: experiment-basic-$UNIQUE_NAME
+
+resources:
+  experiments:
+    my_experiment:
+      artifact_location: s3://original-$UNIQUE_NAME
+      name: /Users/${workspace.current_user.userName}/original-$UNIQUE_NAME
+      tags:
+        #ADD_K2#- key: "k2" # REMOVE_K2
+        #ADD_K2#  value: "v2" # REMOVE_K2
+        - key: "k1"
+          value: "v1"

@@ -3,37 +3,36 @@ cleanup() {
 }
 trap cleanup EXIT
 
-trace export MODEL_NAME=original-name-$UNIQUE_NAME
-trace export MODEL_DESCRIPTION=original-description-$UNIQUE_NAME
-envsubst < templates/one_tag.tmpl > databricks.yml
+envsubst < databricks.yml.tmpl > databricks.yml
+MODEL_NAME=original-name-$UNIQUE_NAME
+
 title "create a model"
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 trace $CLI model-registry get-model $MODEL_NAME | jq '.registered_model_databricks | {name, description, tags}'
 
-trace export MODEL_DESCRIPTION=new-description-$UNIQUE_NAME
-envsubst < templates/one_tag.tmpl > databricks.yml
 title "update the description, this should update the description remotely as well"
+trace update_file.py databricks.yml "original-description-" "new-description-"
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 trace $CLI model-registry get-model $MODEL_NAME | jq '.registered_model_databricks | {name, description, tags}'
 
-trace export MODEL_NAME=new-name-$UNIQUE_NAME
-envsubst < templates/one_tag.tmpl > databricks.yml
 title "update the name, this should recreate the model with the new name"
+trace update_file.py databricks.yml "original-name-" "new-name-"
+MODEL_NAME=new-name-$UNIQUE_NAME
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 trace $CLI model-registry get-model $MODEL_NAME | jq '.registered_model_databricks | {name, description, tags}'
 
 title "add a new tag, this sets it on the existing model"
-envsubst < templates/two_tag.tmpl > databricks.yml
+trace update_file.py databricks.yml "#ADD_KEY2#" ""
 trace $CLI bundle plan > out.plan_update_tag.txt
 trace $CLI bundle deploy -qq
 trace $CLI model-registry get-model $MODEL_NAME | jq '.registered_model_databricks | {name, description, tags}'
 trace $CLI bundle plan
 
 title "remove a tag from the config, this leaves it on the model"
-envsubst < templates/one_tag.tmpl > databricks.yml
+grep -v REMOVE_KEY2 databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 trace $CLI model-registry get-model $MODEL_NAME | jq '.registered_model_databricks | {name, description, tags}'
