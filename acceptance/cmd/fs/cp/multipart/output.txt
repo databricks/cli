@@ -130,6 +130,7 @@ small file
 === A directory of large and small files is uploaded whole
 
 >>> [CLI] fs cp -r tree dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree
+Copied 13 files.
 tree/big1.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big1.bin
 tree/big2.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big2.bin
 tree/big3.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/tree/big3.bin

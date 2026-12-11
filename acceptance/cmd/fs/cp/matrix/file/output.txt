@@ -1,3 +1,5 @@
+Copied 2 files.
+Copied 4 files.
 
 === Copy a file to a new file
 
