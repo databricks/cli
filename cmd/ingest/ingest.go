@@ -281,9 +281,11 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
 		return zb.WithExit(zb.ExitConfig, err)
 	}
+	// With a valid storage mode, only the token cache file can fail here,
+	// for example when it is corrupt or written by an incompatible CLI version.
 	store, _, err := storage.ResolveStore(ctx, "")
 	if err != nil {
-		log.Debugf(ctx, "Zerobus token cache unavailable, minting a new token: %v", err)
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("cannot use the CLI token cache ~/.databricks/token-cache.json: %w. Fix the file or remove it, then run the command again", err))
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc, Store: store}
