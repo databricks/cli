@@ -218,9 +218,9 @@ func (s *FakeOidc) OidcToken(req Request) Response {
 		}
 	}
 	return Response{
-		Body: map[string]string{
+		Body: map[string]any{
 			"access_token": "oauth-token",
-			"expires_in":   "3600",
+			"expires_in":   3600,
 			"scope":        "all-apis",
 			"token_type":   "Bearer",
 		},
