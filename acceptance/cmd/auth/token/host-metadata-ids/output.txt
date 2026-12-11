@@ -58,7 +58,7 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
-=== profile without IDs next to a profile for another workspace, which the user names
+=== profile without IDs next to a profile for another workspace, with a third workspace named by the user
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text --workspace-id 1003
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
@@ -73,7 +73,62 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
+=== profile whose host URL names another workspace with a trailing slash
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile whose host URL names the host's workspace with a trailing slash
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile without IDs next to a profile whose host URL names the host's workspace with a trailing slash
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile whose host URL has a workspace ID with invalid escaping
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile whose host URL has a workspace ID that is not a number
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
 === profile whose host URL names the host's workspace
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile without IDs next to a profile that records the host's workspace
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile without IDs next to a profile whose host URL names the host's workspace
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== two profiles that record the host's workspace
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile whose workspace_id and host URL name different workspaces
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile whose account_id and host URL name different accounts
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile without IDs next to an M2M profile that records the host's workspace
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
@@ -88,16 +143,22 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
-=== account profile for the host
+=== account profile for the host: account_id and workspace_id = none
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+=== account profile for the host: account_id without workspace_id
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== account profile for the host: workspace_id = none without account_id
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== account profile for the host: ?w=none in its host URL
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in

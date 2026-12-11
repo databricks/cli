@@ -1,4 +1,4 @@
-Badness = "auth token --host does not find the one workspace profile for the host that records no conflicting IDs when the host reports account_id and workspace_id: expected legacy-token for a profile without IDs, alone (also when the user names the host's own IDs) or next to a profile for another workspace or an account profile, and ws1-token for a profile whose host URL has ?o=1001"
+Badness = "auth token --host does not find the one workspace profile for the host that records no conflicting IDs when the host reports account_id and workspace_id: expected legacy-token for a profile without IDs, alone (also when the user names the host's own IDs) or next to a profile for another workspace, an account profile or an M2M profile, and ws1-token for a profile that records the host's workspace (workspace_id, or ?o=1001 in its host, also with a trailing slash), also next to a profile without IDs"
 
 # Real hosts report account_id and workspace_id in host metadata; the
 # testserver's default handler reports only workspace_id.
@@ -6,7 +6,7 @@ Badness = "auth token --host does not find the one workspace profile for the hos
 Pattern = "GET /.well-known/databricks-config"
 Response.Body = '''
 {
-  "oidc_endpoint": "$DATABRICKS_HOST/oidc",
+  "oidc_endpoint": "localhost/oidc",
   "account_id": "acc-123",
   "workspace_id": "1001"
 }
