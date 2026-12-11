@@ -274,7 +274,7 @@ TAPE
 background='stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat'
 # --svg writes each snapshot as an image too, so the background shows in the golden.
 trace ptytest --background dark --svg -- sh -c "$background" <<'TAPE'
-wait "rgb:0000/0000/0000^G"
+wait "rgb:1e1e/1e1e/1e1e^G"
 snapshot background-dark
 eof
 expect-exit 0

@@ -62,8 +62,11 @@ type Event struct {
 //
 // The recorder subscribes to the terminal's screen once, for the whole run, rather
 // than during each wait. Frames are sampled: a frame is recorded where a wait
-// would accept one, so a screen that keeps changing without a FrameGap pause has
-// no frame until it pauses, and a frame that repeats the last one is dropped. The
+// would accept one at the default FrameGap (20ms), whatever the Driver's
+// Options.FrameGap is, so a screen that keeps changing without a 20ms pause has
+// no frame until it pauses, and a frame that repeats the last one is dropped. A
+// copy that is older than the last frame recorded is dropped too, since the
+// driver and the sampler read the screen on their own. The
 // frame is copied from the screen (Preview) under its lock and is never rendered
 // there, so a slow consumer of the Recording does not hold up the program.
 //
@@ -156,29 +159,46 @@ func (r *Recorder) stop() *Recording {
 	return &Recording{Duration: time.Since(r.start), Events: r.events}
 }
 
-// Mark names the frame the run showed last, as a snapshot's name does in a tape.
-// Call it right after the capture it names.
-func (r *Recorder) Mark(label string) {
+// Mark names snap, the screen a capture showed, as a snapshot's name does in a
+// tape. The screen is recorded as a frame first unless it is the last frame, under
+// the same lock, so the label is on the screen the capture showed even when the
+// sampler has recorded a newer one since. A nil snap names the last frame.
+func (r *Recorder) Mark(label string, snap *termemu.Snapshot) {
 	if r == nil {
 		return
 	}
-	r.append(Event{Kind: EventMark, Label: label})
+	snap = withoutScrollback(snap)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if snap != nil && (r.last == nil || !sameFrame(r.last, snap)) {
+		r.last = snap
+		r.appendLocked(Event{Kind: EventFrame, Frame: snap})
+	}
+	r.appendLocked(Event{Kind: EventMark, Label: label})
 }
 
-// frame records snap as a frame, unless it shows what the last frame showed. The
-// scrollback is left out, since a frame is what the screen shows.
+// withoutScrollback returns snap without its scrollback, since a frame is what the
+// screen shows.
+func withoutScrollback(snap *termemu.Snapshot) *termemu.Snapshot {
+	if snap == nil || snap.Scrollback == nil {
+		return snap
+	}
+	visible := *snap
+	visible.Scrollback = nil
+	return &visible
+}
+
+// frame records snap as a frame, unless it shows what the last frame showed or is
+// older than it: the sampler and the driver read the screen before taking the lock,
+// so an older copy can arrive after a newer one. The scrollback is left out.
 func (r *Recorder) frame(snap *termemu.Snapshot) {
 	if r == nil {
 		return
 	}
-	if snap.Scrollback != nil {
-		visible := *snap
-		visible.Scrollback = nil
-		snap = &visible
-	}
+	snap = withoutScrollback(snap)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.stopped || (r.last != nil && sameFrame(r.last, snap)) {
+	if r.stopped || (r.last != nil && (sameFrame(r.last, snap) || snap.Generation < r.last.Generation)) {
 		return
 	}
 	r.last = snap

@@ -19,9 +19,12 @@ import (
 // in one style is one contiguous piece of the file. A value that crosses a style
 // change is split, and the harness does not replace it.
 //
-// A snapshot image is the size of its screen, blank rows included, and a cell is svgCellW wide and svgRowH
-// high in the font the viewer has. A replay is as wide as its widest screen, at the
-// same cell size (replay.go).
+// A snapshot image is the size of its screen, blank rows included: the canvas allots
+// svgCellW per column and svgRowH per row. Text advances by the viewer's monospace
+// font, which is close to svgCellW but not exact, so a wide glyph is given the width
+// of two of the font's characters (2ch) rather than two canvas cells, and the text
+// after it stays on the same columns as the rows without one. A replay is as wide as
+// its widest screen, and places every character on its cell (replay.go).
 //
 // Coordinates are in tenths of a pixel, and the root's viewBox maps them to the
 // declared pixel size. That keeps the 11.5 px font free of a decimal point: a
@@ -67,8 +70,8 @@ func writeScreen(b *strings.Builder, p *palette, top, cols int, rows [][]termemu
 }
 
 // writeRun writes one run. Text in the default style is written bare. Any other
-// run is one span, and a wide glyph also gets the width of its two cells, so the row
-// keeps its cell grid whatever the font makes of the glyph.
+// run is one span, and a wide glyph also gets the width of two of the font's
+// characters, so the row keeps the font's grid whatever the font makes of the glyph.
 func writeRun(b *strings.Builder, p *palette, r svgRun) {
 	if r.plain(p) {
 		b.WriteString(svgText(r.text))
@@ -76,7 +79,7 @@ func writeRun(b *strings.Builder, p *palette, r svgRun) {
 	}
 	decl := cssDeclarations(r)
 	if r.wide {
-		decl += ";display:inline-block;width:" + px(r.cells*svgCellW)
+		decl += ";display:inline-block;width:" + strconv.Itoa(r.cells) + "ch"
 	}
 	fmt.Fprintf(b, `<span style="%s">%s</span>`, decl, svgText(r.text))
 }
@@ -298,7 +301,7 @@ func Snapshot(snap *termemu.Snapshot, th Theme) (string, error) {
 	p := &themePalettes[th]
 	var body strings.Builder
 	bottom := writeScreen(&body, p, svgPad, snap.Cols, snap.Cells)
-	return svgDocument(p, snap.Cols, bottom+svgPad, body.String()), nil
+	return svgDocument(p, snap.Cols, bottom, body.String()), nil
 }
 
 // px writes a length in user units with its unit. The suffix ends a number with a

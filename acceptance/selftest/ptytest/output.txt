@@ -296,7 +296,7 @@ exit code: 0
 
 >>> ptytest --background dark --svg -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
 --- snapshot: background-dark (120x40) ---
-^[]11;rgb:0000/0000/0000^G
+^[]11;rgb:1e1e/1e1e/1e1e^G
 --- end snapshot ---
 exit code: 0
 

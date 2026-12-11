@@ -130,12 +130,14 @@ func TestSVGNumbersCarryUnits(t *testing.T) {
 	markup = regexp.MustCompile(`http://www\.w3\.org/[^"]*`).ReplaceAllString(markup, "")
 	markup = regexp.MustCompile(`#[0-9a-f]{6}`).ReplaceAllString(markup, "")
 	markup = regexp.MustCompile(`>[^<]*<`).ReplaceAllString(markup, "><")
-	assert.NotRegexp(t, `\d(?:[^\dp]|$)`, markup)
+	assert.NotRegexp(t, `\d(?:[^\da-z]|$)`, markup)
 }
 
+// A wide glyph takes two of the font's characters, so the text after it keeps the
+// columns of a row without one, whatever the font's advance is.
 func TestSVGWideGlyphTakesTwoCells(t *testing.T) {
 	doc := svgDoc(t, svgScreen(t, 20, 2, "世"), ThemeDark)
-	assert.Contains(t, doc, `<span style="color:#d4d4d4;display:inline-block;width:140px">世</span>`)
+	assert.Contains(t, doc, `<span style="color:#d4d4d4;display:inline-block;width:2ch">世</span>`)
 }
 
 // The cursor is not drawn, so a cursor inside a path changes none of the text: the

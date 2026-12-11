@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"net/http"
@@ -43,6 +44,7 @@ import (
 
 var (
 	KeepTmp          bool
+	Replay           bool
 	NoRepl           bool
 	VerboseTest      bool = os.Getenv("VERBOSE_TEST") != ""
 	Tail             bool
@@ -76,6 +78,7 @@ var benchmarkMode = os.Getenv("BENCHMARK_PARAMS") != ""
 func init() {
 	flag.BoolVar(&InprocessMode, "inprocess", false, "Run CLI in the same process as test (for debugging)")
 	flag.BoolVar(&KeepTmp, "keeptmp", false, "Do not delete TMP directory after run")
+	flag.BoolVar(&Replay, "replay", false, "Write an animated replay of each ptytest run under acceptance/build/ptytest")
 	flag.BoolVar(&NoRepl, "norepl", false, "Do not apply any replacements (for debugging)")
 	flag.BoolVar(&Tail, "tail", false, "Log output of script in real time. Use with -v to see the logs: -tail -v")
 	flag.BoolVar(&Forcerun, "forcerun", false, "Force running the specified tests, ignore all reasons to skip")
@@ -1048,22 +1051,9 @@ func runTest(t *testing.T,
 	replsPath := filepath.Join(t.TempDir(), ReplsEnvVar)
 	cmd.Env = append(cmd.Env, ReplsEnvVar+"="+replsPath)
 
-	// ptytest writes its replay of a terminal run here, for a person to watch (not compared).
-	// The replay files directly in it are cleared before the test, so they are this run's.
-	// Nested tests have their own directories below this one, so only files are removed.
-	// Variants get their own directory, the same way their coverage does.
-	cwd, err := os.Getwd()
-	require.NoError(t, err)
-	replayDir := filepath.Join(getBuildDirRoot(cwd), "ptytest", dir)
-	if variant != 0 {
-		replayDir += strconv.Itoa(variant)
+	if Replay {
+		cmd.Env = append(cmd.Env, "ACC_REPLAY_DIR="+replayDirOf(t, dir, variant))
 	}
-	stale, err := filepath.Glob(filepath.Join(replayDir, "*replay.svg"))
-	require.NoError(t, err)
-	for _, name := range stale {
-		require.NoError(t, os.Remove(name))
-	}
-	cmd.Env = append(cmd.Env, "ACC_REPLAY_DIR="+replayDir)
 
 	// populate CLOUD_ENV_BASE
 	envBase := getCloudEnvBase(cloudEnv)
@@ -2317,4 +2307,30 @@ func TestUsesTerminal(t *testing.T) {
 	assert.True(t, usesTerminal("trace ptytest --wait-timeout 20s -- $CLI auth login <<'TAPE'\n"))
 	assert.False(t, usesTerminal("trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'\n"))
 	assert.False(t, usesTerminal("trace $CLI auth login --host $DATABRICKS_HOST\n"))
+}
+
+// replayDirOf returns the directory ptytest writes its replays of the test's
+// terminal runs to, for a person to watch (not compared), and clears the replays
+// directly in it, so the files are this run's. Nested tests have their own
+// directories below it, so only files are removed. A variant's directory is the
+// test's with "~N" appended; no test directory has a "~" in its name, so it cannot
+// collide with a sibling test's.
+func replayDirOf(t *testing.T, dir string, variant int) string {
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	replayDir := filepath.Join(getBuildDirRoot(cwd), "ptytest", dir)
+	if variant != 0 {
+		replayDir += "~" + strconv.Itoa(variant)
+	}
+	entries, err := os.ReadDir(replayDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return replayDir
+	}
+	require.NoError(t, err)
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), "replay.svg") {
+			require.NoError(t, os.Remove(filepath.Join(replayDir, e.Name())))
+		}
+	}
+	return replayDir
 }

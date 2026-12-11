@@ -61,13 +61,12 @@ func (s *svgSink) Note(string) error { return nil }
 // is written, so a failure adds nothing here.
 func (s *svgSink) Failure(error, *termemu.Snapshot, []byte, bool) error { return nil }
 
-// markSink names each capture in the recording, so the replay labels the frame the
-// snapshot showed. The recorder already holds that frame: it records what the
-// driver accepts, and a snapshot is taken from an accepted frame.
+// markSink names each capture in the recording with the screen it showed, so the
+// replay labels that screen and not a newer one the recorder sampled since.
 type markSink struct{ rec *driver.Recorder }
 
 func (m markSink) Snapshot(f tape.Frame) error {
-	m.rec.Mark(f.Name)
+	m.rec.Mark(f.Name, f.Snapshot)
 	return nil
 }
 

@@ -1,5 +1,7 @@
 package svg
 
+import "image/color"
+
 // Theme is the page a screen is drawn on. ptytest sets it from --background, so
 // an image shows the screen the way the program was told to expect it.
 type Theme int
@@ -10,6 +12,18 @@ const (
 	// ThemeLight is black text on white.
 	ThemeLight
 )
+
+// Colors returns the default text and page colors the theme draws with. A terminal
+// reports them to the program (OSC 10 and 11), so a program that paints the reported
+// background draws the same color as the page.
+func (t Theme) Colors() (fg, bg color.Color) {
+	p := themePalettes[t]
+	return rgb(p.fg), rgb(p.bg)
+}
+
+func rgb(v uint32) color.Color {
+	return color.RGBA{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v), A: 0xff}
+}
 
 // palette is what a theme draws with: the page, the default text and the ANSI
 // colors 0 to 15 as 0xRRGGBB. The 256-color cube and gray ramp are the same in

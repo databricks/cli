@@ -82,12 +82,13 @@ func TestChildEnvironmentAppliesEnvLast(t *testing.T) {
 	assert.Equal(t, []string{"HOME=/home/u", "NO_COLOR=0", "TERM=dumb"}, got)
 }
 
-// The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
-// termenv never reads it, and the harness removes it from its own environment.
+// The replay directory is the harness's instruction to ptytest, not to the program.
 func TestCanonicalEnvDropsReplayDir(t *testing.T) {
 	assert.Equal(t, []string{"HOME=/home/u"}, canonicalEnv([]string{replayDirEnv + "=/tmp/replay", "HOME=/home/u"}))
 }
 
+// The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
+// termenv never reads it, and the harness removes it from its own environment.
 func TestCanonicalEnvKeepsForceColor(t *testing.T) {
 	assert.Equal(t, []string{"FORCE_COLOR=1"}, canonicalEnv([]string{"FORCE_COLOR=1"}))
 }

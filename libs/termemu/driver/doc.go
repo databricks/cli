@@ -77,7 +77,8 @@
 // Recording: the frames the screen showed at the points a wait would accept, and the
 // input, resizes, signals, exit and marks of the run in full. The Driver writes its
 // own steps to the Recorder in Options, and a Go caller or the tape runner stops it
-// after the output has drained. A frame is sampled, so a screen that changes
-// without a FrameGap pause has no frame until it pauses; the recording never
+// after the output has drained. A frame is sampled at the default FrameGap (20ms),
+// whatever Options.FrameGap is, so a screen that changes without a 20ms pause has
+// no frame until it pauses; the recording never
 // renders, and the frames are copies taken under the screen's lock.
 package driver

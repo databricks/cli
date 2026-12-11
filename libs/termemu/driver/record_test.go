@@ -3,6 +3,7 @@ package driver
 import (
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,7 +142,7 @@ func TestRecorderStopEndsRecording(t *testing.T) {
 
 	first := rec.Stop()
 	require.NoError(t, d.Type(t.Context(), "late"))
-	rec.Mark("late")
+	rec.Mark("late", nil)
 
 	assert.Same(t, first, rec.Stop())
 	assert.Empty(t, eventsOf(first, EventInput))
@@ -158,7 +159,7 @@ func TestRecorderMarksTheLastFrame(t *testing.T) {
 
 	term.Emit("now\r\n")
 	snap := d.Snapshot(false)
-	rec.Mark("here")
+	rec.Mark("here", snap)
 	got := rec.Stop()
 
 	assert.Contains(t, snap.Text(), "now")
@@ -196,4 +197,61 @@ func TestRecorderOnPipeterm(t *testing.T) {
 	assert.NotContains(t, texts[0], "Name:")
 	assert.Contains(t, texts[1], "Name:")
 	require.Len(t, eventsOf(got, EventExit), 1)
+}
+
+// frameBefore returns the text of the frame recorded right before the mark named
+// label, or fails the test if there is none.
+func frameBefore(t *testing.T, rec *Recording, label string) string {
+	t.Helper()
+	for i, ev := range rec.Events {
+		if ev.Kind == EventMark && ev.Label == label {
+			require.Positive(t, i, "mark %q has no frame before it", label)
+			require.Equal(t, EventFrame, rec.Events[i-1].Kind, "mark %q follows a %v", label, rec.Events[i-1].Kind)
+			return rec.Events[i-1].Frame.Text()
+		}
+	}
+	require.Failf(t, "no mark", "no mark %q", label)
+	return ""
+}
+
+// A mark names the screen its snapshot showed, even when a newer screen was
+// recorded between the snapshot and the mark, as the sampler can do.
+func TestRecorderMarkNamesTheScreenItsSnapshotShowed(t *testing.T) {
+	term := termfake.New(t, 20, 3)
+	rec := Record(t.Context(), term)
+	term.Emit("first")
+	shown := term.Screen().Snapshot()
+	term.Emit("\r\nsecond")
+	rec.frame(term.Screen().Snapshot())
+
+	rec.Mark("first", shown)
+
+	text := frameBefore(t, rec.Stop(), "first")
+	assert.Contains(t, text, "first")
+	assert.NotContains(t, text, "second")
+}
+
+// A copy read before a newer one but recorded after it is dropped, so the recording
+// never goes back to an older screen on its own.
+func TestRecorderDropsAnOlderCopy(t *testing.T) {
+	term := termfake.New(t, 20, 3)
+	rec := Record(t.Context(), term)
+	term.Emit("old")
+	older := term.Screen().Snapshot()
+	term.Emit("\r\nnew")
+	rec.frame(term.Screen().Snapshot())
+
+	rec.frame(older)
+
+	// Stop records the final screen, so the check is on every frame after the first
+	// one that showed the newer screen, not only on the last.
+	seen := false
+	for _, text := range frameTexts(rec.Stop()) {
+		if strings.Contains(text, "new") {
+			seen = true
+		} else {
+			assert.False(t, seen, "an older screen was recorded after a newer one")
+		}
+	}
+	assert.True(t, seen)
 }

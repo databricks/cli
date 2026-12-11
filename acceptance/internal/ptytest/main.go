@@ -98,7 +98,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	size := fs.String("size", "", "terminal size as COLSxROWS (default: ptyterm's, 120x40)")
 	termType := fs.String("term", "xterm-256color", "TERM for the program")
-	background := fs.String("background", "dark", "background the screen reports to OSC 10 and 11 queries: dark (white on black) or light (black on white)")
+	background := fs.String("background", "dark", "background the screen reports to OSC 10 and 11 queries, as the SVG images draw it: dark (light gray on near-black) or light (black on white)")
 	timeout := fs.Duration("timeout", 60*time.Second, "bound on the whole run")
 	waitTimeout := fs.Duration("wait-timeout", 10*time.Second, "bound on each wait, and on waiting for the exit")
 	settle := fs.Duration("settle", 300*time.Millisecond, "how long the screen must stay unchanged for a snapshot")
@@ -349,15 +349,15 @@ var pinnedEnvVars = map[string]bool{
 	"TFC_RUN_ID":             true,
 }
 
-// backgroundColors returns the colors the screen reports for --background. A
-// program that asks for the background then takes the mode's brightness, so a
-// test can cover light mode without a terminal of its own.
+// backgroundColors returns the colors the screen reports for --background: the
+// ones the image draws, so a program that paints the reported background matches
+// the page. A program that asks for the background then takes the mode's
+// brightness, so a test can cover light mode without a terminal of its own.
 func backgroundColors(mode string) (fg, bg color.Color, err error) {
 	switch mode {
-	case "dark":
-		return color.White, color.Black, nil
-	case "light":
-		return color.Black, color.White, nil
+	case "dark", "light":
+		fg, bg = backgroundTheme(mode).Colors()
+		return fg, bg, nil
 	}
 	return nil, nil, fmt.Errorf("--background %q: want dark or light", mode)
 }
