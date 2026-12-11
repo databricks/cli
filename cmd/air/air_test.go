@@ -147,6 +147,9 @@ func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
 	// This test does not isolate the host environment, so an exported switch would turn the footer off.
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
 	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
+	// These tests assert the generic footer, which the smart hint replaces by
+	// default: the switch off keeps them independent of the agent running them.
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	// Under a databricks root, the group key is "air pools", as in the CLI.
@@ -179,6 +182,7 @@ func TestRunFieldHelpHasSkillsFooter(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
 	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	databricks := &cobra.Command{Use: "databricks"}
