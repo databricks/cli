@@ -47,7 +47,7 @@ func diffThree(before, after, remote value) (beforeSpans, afterSpans, remoteSpan
 	}
 
 	beforeSpans = renderAgainst(a, blocksA, b, runs, quoted, styleBoldRed, styleNone)
-	remoteSpans = renderAgainst(c, blocksC, b, runs, quoted, styleNone, styleNone).restyled(styleNone)
+	remoteSpans = renderAgainst(c, blocksC, b, runs, quoted, styleBoldRed, styleNone)
 	afterSpans = renderNew(b, inA, runs, quoted)
 	return beforeSpans, afterSpans, remoteSpans, true
 }

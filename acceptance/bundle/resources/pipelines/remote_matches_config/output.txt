@@ -13,7 +13,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update pipelines.my_pipeline
   ~ run_as.user_name:
-      "original@example.test" →
-      "changed@example.test" (remote: "changed@example.test")
+      - "original@example.test"
+      + "changed@example.test"
+      @ "changed@example.test"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

@@ -29,7 +29,8 @@ update schemas.orders (state only)
 
 update volumes.landing (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-    storage_location: (remote: "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]", skipped: immutable_backend_value)
+    storage_location: (skipped: immutable_backend_value)
+      @ "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]"
     volume_id: "[UUID][2]" (skipped: internal_id)
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged

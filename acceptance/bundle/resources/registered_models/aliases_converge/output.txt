@@ -19,9 +19,9 @@ Files: 2 uploaded, 0 deleted
 
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
-  ~ aliases:
-      [{alias_name: "champion", version_num: 1}] →
-      [{alias_name: "champion", version_num: 1}] (remote: not set)
+  + aliases:
+      = [{alias_name: "champion", version_num: 1}]
+      @ not set
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

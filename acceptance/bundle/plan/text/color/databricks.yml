@@ -23,6 +23,12 @@ resources:
         - notebook:
             path: /Workspace/Shared/events
 
+  apps:
+    portal:
+      name: portal
+      source_code_path: ./app
+      user_api_scopes: [sql, files.files]
+
   catalogs:
     sales:
       name: sales_dev

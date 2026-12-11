@@ -43,9 +43,9 @@ update jobs.report
 
 recreate pipelines.events
   ~ channel: "CURRENT" → "PREVIEW"
-  ~ storage:
-      "dbfs:/pipelines/events" →
-      "dbfs:/pipelines/events_v2" (reason: immutable, forces recreate)
+  ~ storage: (reason: immutable, forces recreate)
+      - "dbfs:/pipelines/events"
+      + "dbfs:/pipelines/events_v2"
 
 recreate schemas.staging
   ~ catalog_name: "main" → "sandbox" (reason: parent, forces recreate)

@@ -11,15 +11,24 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update jobs.etl
   ~ description:
-      "… deduplicates them by order_id, joins them with …" →
-      "… deduplicates them by order_id, joins them with …"
-      (remote: "… deduplicates them by customer_id, joins them with …")
-  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+      = "… deduplicates them by order_id, joins them with …"
+      @ "… deduplicates them by customer_id, joins them with …"
+  ~ max_concurrent_runs:
+      = 1
+      @ 5
   - tags['added_in_workspace']: (remote: "yes")
-  ~ tags['env']: "dev" → "dev" (remote: not set)
-  ~ tags['owner']: "alice" → "alice" (remote: "bob")
-  ~ tasks[task_key='ingest'].timeout_seconds: 600 → 600 (remote: 50)
-  ~ trigger.periodic.interval: 6 → 6 (remote: 4)
+  + tags['env']:
+      = "dev"
+      @ not set
+  ~ tags['owner']:
+      = "alice"
+      @ "bob"
+  ~ tasks[task_key='ingest'].timeout_seconds:
+      = 600
+      @ 50
+  ~ trigger.periodic.interval:
+      = 6
+      @ 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -28,15 +37,19 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan
 update jobs.etl
   ~ description:
-      "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …" →
-      "… deduplicates them by order_id, joins them with … table every hour. Owned by the data …"
-      (remote: "… deduplicates them by customer_id, joins them with … table every night at 02:00 UTC. Owned by the data …")
+      - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
+      + "… deduplicates them by order_id, joins them with … table every hour. Owned by the data …"
+      @ "… deduplicates them by customer_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
   ~ max_concurrent_runs: 1 → 2 (remote: 5)
   - tags['added_in_workspace']: (remote: "yes")
-  ~ tags['env']: "dev" → "dev" (remote: not set)
+  + tags['env']:
+      = "dev"
+      @ not set
   ~ tags['owner']: "alice" → "carol" (remote: "bob")
   ~ tasks[task_key='ingest'].timeout_seconds: 600 → 3600 (remote: 50)
-  ~ trigger.periodic.interval: 6 → 6 (remote: 4)
+  ~ trigger.periodic.interval:
+      = 6
+      @ 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

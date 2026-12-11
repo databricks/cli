@@ -1,0 +1,24 @@
+
+=== An item inserted in the middle of a long list: the items far from it are cut
+
+>>> [CLI] bundle plan
+update jobs.etl
+  ~ email_notifications:
+    ~ on_failure:
+        - … "team-legal@example.com", …
+        + … "team-compliance@example.com", "team-legal@example.com", …
+    ~ on_success:
+        - … "team-legal@example.com", …
+        + … "team-compliance@example.com", "team-legal@example.com", …
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== The workspace has one more item and the config is unchanged: the list is shown once, then the workspace's
+
+>>> [CLI] bundle plan
+update jobs.etl
+  ~ email_notifications.on_success:
+      = …"team-infra@example.com"]
+      @ …"team-infra@example.com", "team-oncall@example.com"]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
