@@ -141,8 +141,6 @@ func TestScanProject(t *testing.T) {
 	}
 }
 
-// The scan reads at most projectScanMaxEntries entries in name order, so a match
-// after that many is not found.
 // fillerFiles returns n file names that sort before "zz.sql".
 func fillerFiles(n int) []string {
 	var files []string
@@ -152,6 +150,8 @@ func fillerFiles(n int) []string {
 	return files
 }
 
+// The scan reads at most projectScanMaxEntries entries in name order, so a match
+// after that many is not found.
 func TestScanProjectStopsAtTheEntryLimit(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

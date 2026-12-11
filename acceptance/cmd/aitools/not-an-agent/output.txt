@@ -10,7 +10,6 @@ You MUST read and follow the skill that matches your TASK (not only this command
 >>> CLAUDECODE=1 [CLI] fs --help
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
-Use "databricks fs [command] --help" for more information about a command.
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 
