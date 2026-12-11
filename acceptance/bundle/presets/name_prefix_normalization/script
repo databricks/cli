@@ -1,12 +1,11 @@
 # Schemas, registered models and model serving endpoints get the prefix through
-# normalizePrefix (bundle/config/mutator/resourcemutator/apply_presets.go), which
-# trims "_" from both ends and collapses runs of "_". Jobs get the prefix as written.
+# normalizePrefix (bundle/config/mutator/resourcemutator/apply_presets.go): it drops "[",
+# trims spaces, lowercases, replaces every non-letter/digit with "_", collapses runs of "_"
+# and trims "_" from both ends. Jobs get the prefix as written.
 # A prefix ending in "]" is the known workaround: normalizePrefix appends "_" to it.
 names() {
-  jq -c '[.resources.jobs.my_job.name, .resources.schemas.my_schema.name, .resources.registered_models.my_model.name, .resources.model_serving_endpoints.my_endpoint.name]'
+  gron.py | grep -E '\.(my_job|my_schema|my_model|my_endpoint)\.name = '
 }
-
-echo "Each line: [job, schema, registered model, model serving endpoint]"
 
 for prefix in "my_user_" "my__user__" "_my_user" "my-user-" "[my user]"; do
   title "name_prefix: '$prefix'"

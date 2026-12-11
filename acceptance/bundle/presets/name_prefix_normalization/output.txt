@@ -1,21 +1,38 @@
-Each line: [job, schema, registered model, model serving endpoint]
 
 === name_prefix: 'my_user_'
-["my_user_qc","my_userqc","my_userqc","my_userqc"]
+json.resources.jobs.my_job.name = "my_user_qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
 
 === name_prefix: 'my__user__'
-["my__user__qc","my_userqc","my_userqc","my_userqc"]
+json.resources.jobs.my_job.name = "my__user__qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
 
 === name_prefix: '_my_user'
-["_my_userqc","my_userqc","my_userqc","my_userqc"]
+json.resources.jobs.my_job.name = "_my_userqc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
 
 === name_prefix: 'my-user-'
-["my-user-qc","my_userqc","my_userqc","my_userqc"]
+json.resources.jobs.my_job.name = "my-user-qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
 
 === name_prefix: '[my user]'
-["[my user]qc","my_user_qc","my_user_qc","my_user_qc"]
+json.resources.jobs.my_job.name = "[my user]qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_user_qc";
+json.resources.registered_models.my_model.name = "my_user_qc";
+json.resources.schemas.my_schema.name = "my_user_qc";
 
 === name_prefix: ${workspace.current_user.short_name}_
 
 >>> [CLI] bundle validate -o json -t short_name
-["[USERNAME]_qc","[USERNAME]qc","[USERNAME]qc","[USERNAME]qc"]
+json.resources.jobs.my_job.name = "[USERNAME]_qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "[USERNAME]qc";
+json.resources.registered_models.my_model.name = "[USERNAME]qc";
+json.resources.schemas.my_schema.name = "[USERNAME]qc";
