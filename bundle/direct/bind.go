@@ -277,8 +277,8 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 	if err != nil {
 		return err
 	}
-	// The plan was made against this state: not a leftover write-ahead log in the temp state, or a
-	// state file that changed or vanished while the user was deciding.
+	// The plan was made against this state, which may have changed or vanished while the user was
+	// deciding.
 	if err := ValidatePlanAgainstState(&b.StateDB, bindPlan); err != nil {
 		_, _ = b.StateDB.Finalize(ctx)
 		return err
