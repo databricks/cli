@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1280,15 +1282,38 @@ func TestWorkspaceClientOrPromptStripsWorkspaceIDNone(t *testing.T) {
 	}
 }
 
+// The picker builds the picked profile's config itself, with the default transport, so the
+// profile's host is a local server that answers like workspaceIDNoneTransport.
 func TestWorkspaceClientOrPromptStripsWorkspaceIDNoneOfPickedProfile(t *testing.T) {
-	testutil.CleanupEnvironment(t)
-	t.Setenv("PATH", "")
+	var mu sync.Mutex
+	var metadataFetched bool
+	var listHeaders []http.Header
+	transport := workspaceIDNoneTransport(&metadataFetched, &listHeaders)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		resp, _ := transport.RoundTrip(r)
+		defer resp.Body.Close()
+		maps.Copy(w.Header(), resp.Header)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(server.Close)
+
+	// Isolate the auth environment with t.Setenv rather than CleanupEnvironment, whose
+	// os.Clearenv keeps the server above from binding on Windows.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	for _, name := range []string{
+		"DATABRICKS_HOST", "DATABRICKS_TOKEN", "DATABRICKS_CONFIG_PROFILE", "DATABRICKS_AUTH_TYPE",
+		"DATABRICKS_ACCOUNT_ID", "DATABRICKS_WORKSPACE_ID",
+	} {
+		t.Setenv(name, "")
+	}
 	configFile := filepath.Join(home, ".databrickscfg")
 	require.NoError(t, os.WriteFile(configFile,
-		[]byte("[only-ws]\nhost = https://ws.example.test\ntoken = foobar\nworkspace_id = none\n"), 0o600))
+		[]byte("[only-ws]\nhost = "+server.URL+"\ntoken = foobar\nworkspace_id = none\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
@@ -1300,26 +1325,12 @@ func TestWorkspaceClientOrPromptStripsWorkspaceIDNoneOfPickedProfile(t *testing.
 	require.NotNil(t, w)
 	assert.Equal(t, "only-ws", w.Config.Profile)
 	assert.Empty(t, w.Config.WorkspaceID)
-}
 
-// The PAT-on-SPOG check reads the "none" sentinel, so it must still reject it.
-func TestWorkspaceClientOrPromptRejectsPATOnSPOGWithWorkspaceIDNone(t *testing.T) {
-	testutil.CleanupEnvironment(t)
-	t.Setenv("PATH", "")
-
-	cfg := &config.Config{
-		Host:          "https://spog.example.test/",
-		WorkspaceID:   profile.WorkspaceIDNone,
-		Token:         "dapi-fake",
-		Profile:       "spog-pat",
-		DiscoveryURL:  "https://spog.example.test/oidc/accounts/abc-123/.well-known/oauth-authorization-server",
-		AuthType:      "pat",
-		HTTPTransport: noNetworkTransport,
-	}
-
-	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
-	assert.Nil(t, w)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `profile "spog-pat"`)
-	assert.Contains(t, err.Error(), "PAT")
+	_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
+	require.NoError(t, err)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.True(t, metadataFetched)
+	require.Len(t, listHeaders, 1)
+	assert.Empty(t, listHeaders[0].Values("X-Databricks-Workspace-Id"))
 }

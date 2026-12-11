@@ -301,10 +301,9 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 
 // stripWorkspaceIDNone clears the CLI-only "none" sentinel, which means no workspace, so the
 // classic SDK's generated methods, which send any non-empty WorkspaceID, omit
-// X-Databricks-Workspace-Id. It runs after NewWorkspaceClient, since a non-empty value keeps
-// host metadata from back-filling workspace_id, and after the account-only and PAT-on-SPOG
-// checks, which read the sentinel. It runs before Authenticate, which reads cfg.WorkspaceID
-// through CLICredentials.
+// X-Databricks-Workspace-Id. It must run after NewWorkspaceClient: host metadata resolution
+// there back-fills an empty workspace_id, and "none" is what prevents that. Authenticate reads
+// WorkspaceID only through CLICredentials, whose ToOAuthArgument already drops "none".
 func stripWorkspaceIDNone(cfg *config.Config) {
 	if cfg.WorkspaceID == profile.WorkspaceIDNone {
 		cfg.WorkspaceID = ""
