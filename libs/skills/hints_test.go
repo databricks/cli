@@ -95,6 +95,42 @@ func TestWriteAgentHelpHint(t *testing.T) {
 	}
 }
 
+func TestInSkillsGroup(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{
+			name: "the group",
+			path: "skills",
+			want: true,
+		},
+		{
+			name: "a subcommand",
+			path: "skills list",
+			want: true,
+		},
+		{
+			name: "a name that only starts with skills",
+			path: "skillsfoo",
+		},
+		{
+			name: "another group",
+			path: "fs",
+		},
+		{
+			name: "the root",
+			path: "databricks",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, InSkillsGroup(c.path))
+		})
+	}
+}
+
 func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 	dir := t.TempDir()
 	const manifest = `{"version": "1.0.0", "skills": {

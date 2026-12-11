@@ -663,6 +663,45 @@ func TestIsHintExemptCommand(t *testing.T) {
 	}
 }
 
+func TestHelpFallbackExempt(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{
+			name: "aitools is quiet",
+			path: "aitools install",
+			want: true,
+		},
+		{
+			name: "version is quiet",
+			path: "version",
+			want: true,
+		},
+		{
+			name: "completion is quiet",
+			path: "completion bash",
+			want: true,
+		},
+		{
+			name: "auth keeps the fallback",
+			path: "auth login",
+			want: false,
+		},
+		{
+			name: "a regular group keeps the fallback",
+			path: "fs",
+			want: false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, HelpFallbackExempt(commandAt(c.path)))
+		})
+	}
+}
+
 func TestMaybeHint_NoIONoPanic(t *testing.T) {
 	setClaudeAgent(t)
 	// Bare context without cmdio installed: cobra resolves --help and bare

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
@@ -62,29 +61,21 @@ func skillsHintEnabled(c *cobra.Command) bool {
 	return skills.HintsEnabled(ctx) && !agent.NotAnAgent(ctx)
 }
 
-// writeSkillsHintTo writes the skill hint for the help of c to w.
+// writeSkillsHintTo writes the skill hint for the help of c to w. A coding agent
+// gets the fallback line for a command no skill maps, except the commands the
+// first-use hint keeps quiet and the skills group: they already use the skills
+// commands, so `skills list` would only repeat what they do.
 func writeSkillsHintTo(ctx context.Context, c *cobra.Command, w io.Writer) {
 	if !c.HasParent() {
 		fmt.Fprintf(w, "\n%s\n", rootSkillsHint)
 		return
 	}
 	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
-	if isCodingAgent() && !isSkillsGroup(group) {
+	if isCodingAgent() && !skills.InSkillsGroup(group) && !helpFallbackExempt(c) {
 		skills.WriteAgentHelpHint(ctx, w, group)
 		return
 	}
 	skills.WriteGroupHint(ctx, w, group)
-}
-
-// skillsGroupPath is the `databricks skills` command group. Its help already
-// names the skills, so the agent fallback, which points at `skills list`, skips
-// it.
-const skillsGroupPath = "skills"
-
-// isSkillsGroup reports whether group is the skills group or one of its
-// subcommands.
-func isSkillsGroup(group string) bool {
-	return group == skillsGroupPath || strings.HasPrefix(group, skillsGroupPath+" ")
 }
 
 // skillsHintOnStderr reports whether the help of c writes its skill hint to

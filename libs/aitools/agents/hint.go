@@ -106,6 +106,13 @@ var (
 	// skills text when skill hints are turned on, and the reverse.
 	skillsTextHintThrottle = hintThrottle{component: "aitools-skills-hint", ttl: time.Hour}
 
+	// skillsProbeTextThrottle throttles the generic skills list text of a probe
+	// in skillsHintedCommands on its own marker bucket. Under
+	// skills.ContextualHintEnabled a probe names no skill, so its line must not
+	// use up skillsTextHintThrottle: the next command's skill read would then
+	// stay silent for the hour.
+	skillsProbeTextThrottle = hintThrottle{component: "aitools-skills-probe-hint", ttl: time.Hour}
+
 	// nativeHintThrottle throttles the agent-native line on its own, shorter
 	// clock. The session id doesn't tell the main loop from a subagent or a
 	// hook (a subagent's commands carry the parent's session id and the
@@ -268,8 +275,9 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 		return nil
 	}
 	// Only with skill hints on: with them off, the skills commands keep the
-	// install hint they had before the skills list hint existed.
-	if skills.HintsEnabled(ctx) && isUnder(cmd, skillsCommandPath) {
+	// install hint they had before the skills list hint existed. Reading a skill
+	// is the task itself, so the skills list hint would only repeat it.
+	if skills.HintsEnabled(ctx) && skills.InSkillsGroup(skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())) {
 		return nil
 	}
 	if IsCredentialHelperCommand(cmd) {
@@ -290,7 +298,8 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if native != "" && nativeHintThrottle.seen(ctx, key) {
 		native = ""
 	}
-	textDue := !hint.message(ctx).throttle.seen(ctx, key)
+	throttle := hint.textThrottle(ctx, cmd)
+	textDue := !throttle.seen(ctx, key)
 	if native == "" && !textDue {
 		return nil
 	}
@@ -307,6 +316,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	msg := hint.message(ctx)
 	if textDue {
 		msg = hint.contextualMessage(ctx, cmd)
+		msg.throttle = throttle
 	}
 	// The auto-install after this command prints its own notice. The install
 	// text must not ask for an install that run already makes, so both texts
@@ -403,6 +413,16 @@ func (h *agentHint) contextualMessage(ctx context.Context, cmd *cobra.Command) h
 	return msg
 }
 
+// textThrottle returns the throttle of the text MaybeHint may print for cmd. A
+// probe in skillsHintedCommands has its own under skills.ContextualHintEnabled
+// (see skillsProbeTextThrottle).
+func (h *agentHint) textThrottle(ctx context.Context, cmd *cobra.Command) hintThrottle {
+	if skills.ContextualHintEnabled(ctx) && isSkillsHintedCommand(ctx, cmd) {
+		return skillsProbeTextThrottle
+	}
+	return h.message(ctx).throttle
+}
+
 // claim records the text's throttle key and reports whether the text may
 // print. A durable throttle allows it only once the marker has persisted.
 func (h *agentHint) claim(ctx context.Context, throttle hintThrottle, key string) bool {
@@ -461,11 +481,6 @@ func IsCredentialHelperCommand(cmd *cobra.Command) bool {
 	return parent != nil && parent.Name() == authCommandName
 }
 
-// skillsCommandPath is the `databricks skills` command group. Its commands are
-// hint-exempt only when skills.HintsEnabled is true (see MaybeHint): reading a
-// skill is the task itself, so the skills list hint would only repeat it.
-const skillsCommandPath = "skills"
-
 // hintExemptCommands are the commands, with their subcommands, on which no
 // tooling hint prints. Paths are relative to the root command. The aitools
 // trees are exempt because telling the agent to run aitools while it already
@@ -496,6 +511,14 @@ func isHintExemptCommand(cmd *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+// HelpFallbackExempt reports whether help for cmd gets no coding-agent fallback
+// line. It is the first-use exempt list, so help for the commands that list
+// keeps quiet stays quiet too. The auth tree is the exception: this change hints
+// its auth profiles probe, so its help keeps the fallback.
+func HelpFallbackExempt(cmd *cobra.Command) bool {
+	return isHintExemptCommand(cmd) && !isUnder(cmd, authCommandName)
 }
 
 // skillsHintedCommands are exempt probes that get the first-use hint when

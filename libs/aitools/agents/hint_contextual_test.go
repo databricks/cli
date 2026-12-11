@@ -208,3 +208,31 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	deferred()
 	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
 }
+
+// A probe names no skill, so its generic line must not use up the throttle that
+// keeps the next command's skill read from printing.
+func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+	setClaudeAgent(t)
+	ctx, stderr := claudeCtx(t, t.TempDir())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
+	ctx = withContextualSkills(ctx, dir)
+
+	MaybeHint(ctx, commandAt("current-user me"), noPluginRecorded)
+	assert.Equal(t, skillsHintText+"\n", stderr.String())
+	stderr.Reset()
+
+	// The probe's line has its own marker, so a second probe stays silent.
+	MaybeHint(ctx, commandAt("current-user me"), noPluginRecorded)
+	assert.Empty(t, stderr.String())
+
+	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
+	stderr.Reset()
+
+	// The skill read is now the shared marker, so the command after it is silent.
+	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Empty(t, stderr.String())
+}

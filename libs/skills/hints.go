@@ -104,6 +104,18 @@ func writeSkillFooter(w io.Writer, names []string) {
 	}
 }
 
+// SkillsGroupPath is the `databricks skills` command group, in the form
+// GroupPath returns.
+const SkillsGroupPath = "skills"
+
+// InSkillsGroup reports whether path, a command path as GroupPath returns it, is
+// the skills group or one of its subcommands. An agent that reads help for these
+// commands already uses them, so the hints that point it at skills list leave
+// them out.
+func InSkillsGroup(path string) bool {
+	return path == SkillsGroupPath || strings.HasPrefix(path, SkillsGroupPath+" ")
+}
+
 // GroupPath returns commandPath below rootPath, such as "bundle deploy" for
 // "databricks bundle deploy", the form CommandSkills takes. The help footer
 // and the first-use hint both use it, so they map a command to skills alike.

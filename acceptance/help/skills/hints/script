@@ -27,9 +27,13 @@ trace CLAUDECODE=1 $CLI auth --help | tail -n 2
 # A person on the same group gets no stderr line.
 trace $CLI auth --help 2>&1 >/dev/null
 
-# The skills group gets no fallback for an agent: its help already names the skills.
+# An agent reading help for the skills commands already uses them, so the fallback
+# that points at skills list skips them.
 trace CLAUDECODE=1 $CLI skills --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI skills list --help 2>&1 >/dev/null
+
+# The fallback also skips the commands the first-use hint keeps quiet, such as version.
+trace CLAUDECODE=1 $CLI version --help 2>&1 >/dev/null
 
 # A reader that closes stdout before the CLI writes does not drop the stderr hint:
 # it prints before the help. On Unix the CLI then ends by SIGPIPE, as it does for
