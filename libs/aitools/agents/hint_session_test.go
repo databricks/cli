@@ -260,6 +260,15 @@ func TestMaybeHint_ManySkillsGetTheGenericLine(t *testing.T) {
 	// generic line.
 	hintAfter(ctx, commandAt("many list"), false)
 	assert.Equal(t, firstLine(genericSkillsLine), stderr.String())
+
+	// The session's history holds a skill now, but a failing command that maps many
+	// skills still gets the generic line: the history skill does not fit it.
+	stderr.Reset()
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, readSkillLine("alpha"), stderr.String())
+	stderr.Reset()
+	hintAfter(ctx, commandAt("many list"), true)
+	assert.Equal(t, genericSkillsLine, stderr.String())
 }
 
 func TestMaybeHint_SkillsHintPerSession(t *testing.T) {
@@ -329,7 +338,7 @@ func TestSkillsHintLines(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, names := skillsHint(tc.ctx, tc.named, sessionRecord{Count: 1})
+			text, names := skillsHint(tc.ctx, tc.named, false, sessionRecord{Count: 1})
 			assert.Equal(t, tc.wantText, text)
 			assert.Equal(t, tc.wantNames, names)
 		})

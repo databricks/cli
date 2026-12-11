@@ -77,7 +77,7 @@ type sessionRecord struct {
 
 	// Started is when the record's window began. The window does not slide with
 	// the writes, so the hints of a session, or of a machine without a session id
-	// (see recordKey), are capped per sessionHintWindow.
+	// (see recordKey), are capped per window of sessionHintThrottle.ttl (24 h).
 	Started time.Time `json:"started,omitempty"`
 }
 
@@ -142,20 +142,30 @@ func (r sessionRecord) printed(shown []string) sessionRecord {
 	return out
 }
 
-// hintedSkills returns the skills cmd maps to, which the skills hint may name.
-// A probe maps to none, and so does a command that more than sessionNamedMax
-// skills map.
-func hintedSkills(ctx context.Context, cmd *cobra.Command) []string {
+// hintedSkills returns the skills cmd maps to, which the skills hint may name, and
+// whether cmd maps more than sessionNamedMax skills. A probe maps to none. A
+// command that maps more gets no names, and its hint is the generic line.
+func hintedSkills(ctx context.Context, cmd *cobra.Command) (names []string, many bool) {
 	for _, path := range sessionProbeCommands {
 		if isUnder(cmd, path) {
-			return nil
+			return nil, false
 		}
 	}
-	names := skills.CommandSkills(ctx, skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath()))
+	names = skills.CommandSkills(ctx, skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath()))
 	if len(names) > sessionNamedMax {
+		return nil, true
+	}
+	return names, false
+}
+
+// leadFor returns the skills a MUST line names (see leadSkills). A command that
+// maps more than sessionNamedMax skills names none: the project's or the session's
+// skills would not fit that command, so it gets the generic line.
+func leadFor(ctx context.Context, named []string, many bool, project, history []string) []string {
+	if many {
 		return nil
 	}
-	return names
+	return leadSkills(ctx, named, project, history)
 }
 
 // skillsHint returns the text of the skills hint for a command that maps to
@@ -167,34 +177,32 @@ func hintedSkills(ctx context.Context, cmd *cobra.Command) []string {
 // skill. With skills.ContextualHintEnabled off, the generic skills list line
 // prints and names the command's skills, so the control arm still counts them
 // as hinted.
-func skillsHint(ctx context.Context, named []string, before sessionRecord) (string, []string) {
+func skillsHint(ctx context.Context, named []string, many bool, before sessionRecord) (string, []string) {
 	if !skills.ContextualHintEnabled(ctx) {
 		return skillsHintText, named
 	}
 	scan := projectScan(ctx)
-	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
+	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
-	if before.Count == 0 {
-		if intro := introLines(ctx, lead, scan, before.History, !before.CatalogShown); intro != "" {
+	if before.Count == 0 && !before.CatalogShown {
+		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
 			text += "\n" + intro
 		}
 	}
 	return text, lead
 }
 
-// introLines returns what a session's first hint, or its first help page, adds
-// to its MUST line: the Likely block, and with withCatalog the catalog, so the
-// agent can pick a skill without a `skills list` call. It is "" when there is
-// nothing to show.
-func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string, withCatalog bool) string {
+// introLines returns what a session's first hint, or its first help page, adds to
+// its MUST line: the Likely block, and the catalog so the agent can pick a skill
+// without a `skills list` call. Both print once per session (see CatalogShown). It
+// is "" when there is nothing to show.
+func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string) string {
 	var lines []string
 	if block := likelyBlock(ctx, lead, scan.Skills, history); block != "" {
 		lines = append(lines, block)
 	}
-	if withCatalog {
-		if catalog := skills.CompactCatalog(ctx); catalog != "" {
-			lines = append(lines, catalog)
-		}
+	if catalog := skills.CompactCatalog(ctx); catalog != "" {
+		lines = append(lines, catalog)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -221,13 +229,13 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	}
 	key := hint.recordKey(ctx)
 	before := loadSession(ctx, key)
-	named := hintedSkills(ctx, cmd)
+	named, many := hintedSkills(ctx, cmd)
 	scan := projectScan(ctx)
-	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
+	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
 	footer = mustLine(ctx, lead)
 	stderr = footer
 	if !before.CatalogShown {
-		if intro := introLines(ctx, lead, scan, before.History, true); intro != "" {
+		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
 			stderr += "\n" + intro
 		}
 	}
@@ -308,9 +316,6 @@ func projectScan(ctx context.Context) skills.ProjectScan {
 // loadSession returns the record of key, or an empty record when there is none
 // or key is "".
 func loadSession(ctx context.Context, key string) sessionRecord {
-	if key == "" {
-		return sessionRecord{}
-	}
 	record, _ := cache.Get[sessionRecord](ctx, sessionHintThrottle.markers(ctx), key)
 	// The cap and the failure streak count within one window of sessionHintThrottle.ttl
 	// from its start. Each write restarts the cache's ttl, but not the window.
@@ -322,9 +327,11 @@ func loadSession(ctx context.Context, key string) sessionRecord {
 
 // storeSession writes after as the record of key when it differs from before. A
 // durable throttle reports whether the write reads back, so the caller prints
-// nothing an unwritable cache could repeat on every command.
+// nothing an unwritable cache could repeat on every command. The record is not
+// locked: commands of one session that run at once may all read it before one
+// writes it, so the cap can admit a few more hints. That is accepted.
 func (h *agentHint) storeSession(ctx context.Context, key string, before, after sessionRecord) bool {
-	if key == "" || reflect.DeepEqual(before, after) {
+	if reflect.DeepEqual(before, after) {
 		return true
 	}
 	if after.Started.IsZero() {
@@ -358,13 +365,13 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 		native = ""
 	}
 	before := loadSession(ctx, recordKey)
-	named := hintedSkills(ctx, cmd)
+	named, many := hintedSkills(ctx, cmd)
 	textDue := before.due(named, failed)
 	after := before.next(named, failed)
 	msg := hintMessage{kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
 	if textDue {
 		var shown []string
-		msg.text, shown = skillsHint(ctx, named, before)
+		msg.text, shown = skillsHint(ctx, named, many, before)
 		after = after.printed(shown)
 	}
 	if native == "" && !textDue {
