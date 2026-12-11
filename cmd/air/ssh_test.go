@@ -791,12 +791,36 @@ func TestReconnectFlags(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{name: "file and run", args: []string{"--run", "42", "-f", "session.yaml"}, wantErr: "if any flags in the group [file run] are set none of the others can be"},
-		{name: "neither", args: []string{}, wantErr: "at least one of the flags in the group [file run] is required"},
-		{name: "time limit", args: []string{"--run", "42", "--time-limit", "1h"}, wantErr: "--time-limit cannot be used with --run: the session's time limit was set when it started"},
-		{name: "override", args: []string{"--run", "42", "--override", "compute.num_accelerators=8"}, wantErr: "--override cannot be used with --run"},
-		{name: "releases dir", args: []string{"--run", "42", "--releases-dir", "/tmp/dist"}, wantErr: "--releases-dir cannot be used with --run"},
-		{name: "zero run", args: []string{"--run", "0"}, wantErr: "--run must be a positive run ID, got 0"},
+		{
+			name:    "file and run",
+			args:    []string{"--run", "42", "-f", "session.yaml"},
+			wantErr: "if any flags in the group [file run] are set none of the others can be",
+		},
+		{
+			name:    "neither",
+			args:    []string{},
+			wantErr: "at least one of the flags in the group [file run] is required",
+		},
+		{
+			name:    "time limit",
+			args:    []string{"--run", "42", "--time-limit", "1h"},
+			wantErr: "--time-limit cannot be used with --run: the session's time limit was set when it started",
+		},
+		{
+			name:    "override",
+			args:    []string{"--run", "42", "--override", "compute.num_accelerators=8"},
+			wantErr: "--override cannot be used with --run",
+		},
+		{
+			name:    "releases dir",
+			args:    []string{"--run", "42", "--releases-dir", "/tmp/dist"},
+			wantErr: "--releases-dir cannot be used with --run",
+		},
+		{
+			name:    "zero run",
+			args:    []string{"--run", "0"},
+			wantErr: "--run must be a positive run ID, got 0",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := newSSHCommand(SSHTunnel{})
@@ -837,9 +861,34 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.EqualError(t, err, "no session")
 	assert.Equal(t, "air-ssh-0123456789abcdef", got.Session)
 	assert.Equal(t, "0.290.0", got.Version)
-	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
 	// A failed reconnect leaves the run up for the next one.
+	assert.Empty(t, canceled)
+}
+
+func TestReconnectRunInterruptedBeforeConnecting(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	ctx, interrupt := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	tunnel := SSHTunnel{
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+			interrupt()
+			return errors.New("connect interrupted")
+		},
+		NotConnected: func(error) bool { return true },
+	}
+	var out bytes.Buffer
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIO(nil, &out, &out))
+
+	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
+
+	// The run is left up, and the interrupt is reported as one, not as a connect error.
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Contains(t, out.String(), interruptedBeforeConnect)
 	assert.Empty(t, canceled)
 }
 
@@ -855,7 +904,7 @@ func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {
 		NotConnected: func(error) bool { return true },
 	}
 	var out bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
 
 	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
 
@@ -877,7 +926,7 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 		NotConnected: func(error) bool { return false },
 	}
 	var out bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
 
 	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{}))
 
@@ -888,7 +937,7 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	var calls sessionCalls
 	w, tunnel := sessionFixture(t, &calls, nil, false)
 	var out bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
 
 	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil)))
 

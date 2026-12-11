@@ -31,13 +31,7 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	}
 
 	if scope != nil && err == nil {
-		if err := checkScopeBackend(ctx, client, secretScopeName, serverless); err != nil {
-			return "", err
-		}
-		if err := checkScopeOwnership(ctx, client, secretScopeName, userName, serverless); err != nil {
-			return "", err
-		}
-		return secretScopeName, nil
+		return secretScopeName, checkKeysScope(ctx, client, secretScopeName, userName, serverless)
 	}
 
 	err = client.Secrets.CreateScope(ctx, workspace.CreateScope{
@@ -47,6 +41,33 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 		return "", fmt.Errorf("failed to create secrets scope: %w", err)
 	}
 	return secretScopeName, nil
+}
+
+// ExistingKeysSecretScope returns the session's keys scope, which must already exist and pass the
+// checks CreateKeysSecretScope applies to a scope it adopts. It never creates one: the server
+// authorized the key pair the session started with, and a scope made now would hold a new pair.
+func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string, serverless bool) (string, error) {
+	secretScopeName, userName, err := sessionKeysScope(ctx, client, sessionID)
+	if err != nil {
+		return "", err
+	}
+	_, err = client.Secrets.ListSecretsByScope(ctx, secretScopeName)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return "", fmt.Errorf("secret scope %s does not exist: the session's SSH keys are gone, so its server cannot be reconnected to", secretScopeName)
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to check if secret scope %s exists: %w", secretScopeName, err)
+	}
+	return secretScopeName, checkKeysScope(ctx, client, secretScopeName, userName, serverless)
+}
+
+// checkKeysScope returns an error unless the existing keys scope is Databricks-backed and owned by
+// userName alone.
+func checkKeysScope(ctx context.Context, client *databricks.WorkspaceClient, scope, userName string, serverless bool) error {
+	if err := checkScopeBackend(ctx, client, scope, serverless); err != nil {
+		return err
+	}
+	return checkScopeOwnership(ctx, client, scope, userName, serverless)
 }
 
 // checkScopeBackend returns an error unless the existing scope is Databricks-backed. The ACL
@@ -141,13 +162,6 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 		return fmt.Errorf("failed to store secret %s in scope %s: %w", key, scope, err)
 	}
 	return nil
-}
-
-// SessionKeysScopeName returns the name of the session's keys scope, as CreateKeysSecretScope
-// names it, without creating or checking the scope.
-func SessionKeysScopeName(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	name, _, err := sessionKeysScope(ctx, client, sessionID)
-	return name, err
 }
 
 // CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a

@@ -38,10 +38,9 @@ type AttachOptions struct {
 	// As `ssh connect --auto-approve` and `--skip-settings-check`.
 	AutoApprove       bool
 	SkipSettingsCheck bool
-	// Reconnect to a server already running under ConnectionName: its CLI version is ServerVersion,
-	// and this machine's saved key pair is the one it authorized. See client.ClientOptions.
+	// The CLI version a server already running under ConnectionName runs. Empty means this CLI's
+	// version. See client.ClientOptions.
 	ServerVersion string
-	Reconnect     bool
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -139,7 +138,6 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		ExternalServerCheck:   a.Check,
 		ExternalServerTimeout: a.Timeout,
 		ServerVersion:         a.ServerVersion,
-		ReuseKeys:             a.Reconnect,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

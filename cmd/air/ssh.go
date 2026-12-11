@@ -92,9 +92,8 @@ type SSHServer struct {
 	AutoApprove bool
 	// Don't check or update the IDE's settings, as `ssh connect --skip-settings-check`.
 	SkipSettingsCheck bool
-	// The CLI version the server runs, and whether to reconnect to the server a run already started.
-	Version   string
-	Reconnect bool
+	// The CLI version the server runs, for a reconnect to a server a run already started.
+	Version string
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -127,7 +126,6 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		AutoApprove:       s.AutoApprove,
 		SkipSettingsCheck: s.SkipSettingsCheck,
 		ServerVersion:     s.Version,
-		Reconnect:         s.Reconnect,
 	}
 }
 
@@ -164,7 +162,7 @@ after the ssh client exits. Arguments after -- are passed to the ssh client.
 
 To reconnect to a session whose run is still up, pass its run ID with --run. This
 starts no run, so --time-limit, --override and --releases-dir do not apply. The
-reconnect works only from the machine that started the session, which holds its key.
+reconnect works from any machine logged in as the user who started the run.
 
 Examples:
   # Open a terminal on the session's node.
@@ -179,7 +177,7 @@ Examples:
   # Change a config field for this session only.
   databricks air ssh -f session.yaml --override compute.num_accelerators=8
 
-  # Reconnect to a session whose run is still up, from the machine that started it.
+  # Reconnect to a session whose run is still up.
   databricks air ssh --run RUN_ID
 
 The session ends at the time limit; cancel it sooner with:
@@ -394,7 +392,7 @@ func checkReconnectFlags(cmd *cobra.Command, runID int64) error {
 }
 
 // reconnectRun attaches to the session of run runID, which is still up, and starts no run. The
-// key pair is the one this machine saved when the session started.
+// session's stored key pair is the one the server authorized, which this machine reads.
 func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, runID int64, server SSHServer) error {
 	session, version, err := reconnectTarget(ctx, w, runID)
 	if err != nil {
@@ -402,15 +400,23 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	server.Session = session
 	server.Version = version
-	server.Reconnect = true
 	server.Check = runAliveCheck(w, runID)
 	cmdio.LogString(ctx, fmt.Sprintf("Reconnecting to run %d...", runID))
 	if err := tunnel.Check(ctx, w, server); err != nil {
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeConnect)
+			return root.ErrAlreadyPrinted
+		}
 		return err
 	}
 	// Unlike a first session, a failed connect cancels nothing: the run was started for the user
 	// and stays up until its time limit, so it can be reconnected to.
 	err = tunnel.Connect(ctx, w, server)
+	// As in runSSHSession, an interrupt before anything connected is reported as such.
+	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {
+		cmdio.LogString(ctx, interruptedBeforeConnect)
+		return root.ErrAlreadyPrinted
+	}
 	// The hints are for a run a session reached; a reconnect that never connected (no key on this
 	// machine, a refused check) ends with its error alone.
 	if err == nil || !tunnel.NotConnected(err) {

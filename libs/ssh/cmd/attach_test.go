@@ -32,12 +32,11 @@ func TestAttachOptions(t *testing.T) {
 }
 
 func TestAttachOptionsReconnect(t *testing.T) {
-	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, ServerVersion: "0.290.0", Reconnect: true})
+	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, ServerVersion: "0.290.0"})
 
 	require.NoError(t, err)
-	// The server runs the version that submitted it, and its client key is the one saved here.
+	// The server runs the version that submitted it.
 	assert.Equal(t, "0.290.0", opts.ServerVersion)
-	assert.True(t, opts.ReuseKeys)
 }
 
 func TestAttachOptionsRejects(t *testing.T) {

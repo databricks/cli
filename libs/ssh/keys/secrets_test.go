@@ -286,3 +286,46 @@ func TestCheckAndGenerateSSHKeyPairFromSecretsKeepsPairOnReadFailure(t *testing.
 	_, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
 	assert.ErrorIs(t, err, readErr)
 }
+
+// A reconnect adopts the session's scope: the scope checks run, and nothing is created.
+func TestExistingKeysSecretScopeAdoptsOwnScope(t *testing.T) {
+	m := newScopeMock(t)
+	expectExistingScope(t, m, []workspace.AclItem{
+		{Principal: testUserName, Permission: workspace.AclPermissionManage},
+	}, nil)
+
+	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	require.NoError(t, err)
+	assert.Equal(t, testScopeName, scope)
+}
+
+// A reconnect never creates a scope: the server authorized the pair the missing scope held.
+func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
+	m := newScopeMock(t)
+	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, apierr.ErrResourceDoesNotExist)
+
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	assert.ErrorContains(t, err, "secret scope "+testScopeName+" does not exist")
+}
+
+// The scope checks CreateKeysSecretScope applies to an adopted scope apply to a reconnect too.
+func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
+	m := newScopeMock(t)
+	expectExistingScope(t, m, []workspace.AclItem{
+		{Principal: testUserName, Permission: workspace.AclPermissionManage},
+		{Principal: "other@example.test", Permission: workspace.AclPermissionRead},
+	}, nil)
+
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+	assertScopeNotOwnedError(t, err)
+}
+
+// A reconnect fails when the stored pair is missing, and never generates one.
+func TestExistingSSHKeyPairFromSecretsFailsWithoutGenerating(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, apierr.ErrResourceDoesNotExist)
+
+	_, _, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	assert.ErrorContains(t, err, "holds no SSH key pair")
+}

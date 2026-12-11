@@ -180,10 +180,6 @@ type ClientOptions struct {
 	// The CLI version the external server runs, which names its metadata folder. Empty means this
 	// CLI's version. A reconnect's server runs the version that submitted it, so it sets this.
 	ServerVersion string
-	// Use the key pair this machine saved for the session, instead of creating or generating one.
-	// The external server authorized the key it read at start, so a pair generated now is refused.
-	// Fails when the saved pair is missing. Only with ExternalServerCheck.
-	ReuseKeys bool
 	// In proxy mode, the time until which startup steps that fail because the network is
 	// unreachable are retried. Zero disables the retries. Not part of the ProxyCommand.
 	StartupDeadline time.Time
@@ -207,11 +203,6 @@ func (o *ClientOptions) validateExternalServer() error {
 }
 
 func (o *ClientOptions) Validate() error {
-	// The saved pair is the one an externally started server authorized. A job this client
-	// submits authorizes the pair it generates, so the saved pair must not be used for it.
-	if o.ReuseKeys && o.ExternalServerCheck == nil {
-		return errors.New("ReuseKeys needs ExternalServerCheck: only an externally started SSH server keeps the saved key pair")
-	}
 	if o.ExternalServerCheck != nil {
 		return o.validateExternalServer()
 	}
@@ -521,8 +512,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var secretScopeName string
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		if opts.ReuseKeys {
-			secretScopeName, err = keys.SessionKeysScopeName(ctx, client, sessionID)
+		// An external server authorized the pair its session stored, so its run adopts the scope
+		// and reads that pair: a scope or pair made here would be refused by the server.
+		if opts.ExternalServerCheck != nil {
+			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
 		} else {
 			secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
 		}
@@ -530,7 +523,22 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
-		return fmt.Errorf("failed to create secret scope: %w", err)
+		return fmt.Errorf("failed to set up the secret scope for SSH keys: %w", err)
+	}
+
+	var privateKeyBytes, publicKeyBytes []byte
+	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
+		var err error
+		if opts.ExternalServerCheck != nil {
+			privateKeyBytes, publicKeyBytes, err = keys.ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		} else {
+			privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		}
+		return err
+	})
+	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
+		return fmt.Errorf("failed to get or generate SSH key pair from secrets: %w", err)
 	}
 
 	keyPath, err := keys.GetLocalSSHKeyPath(ctx, sessionID, opts.SSHKeysDir)
@@ -539,29 +547,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return fmt.Errorf("failed to get local keys folder: %w", err)
 	}
 
-	var privateKeyBytes, publicKeyBytes []byte
-	if opts.ReuseKeys {
-		privateKeyBytes, publicKeyBytes, err = readSavedKeyPair(sessionID, keyPath)
-		if err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
-			return err
-		}
-	} else {
-		err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
-			var err error
-			privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
-			return err
-		})
-		if err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
-			return fmt.Errorf("failed to get or generate SSH key pair from secrets: %w", err)
-		}
-
-		err = keys.SaveSSHKeyPair(keyPath, privateKeyBytes, publicKeyBytes)
-		if err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
-			return fmt.Errorf("failed to save SSH key pair locally: %w", err)
-		}
+	err = keys.SaveSSHKeyPair(keyPath, privateKeyBytes, publicKeyBytes)
+	if err != nil {
+		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
+		return fmt.Errorf("failed to save SSH key pair locally: %w", err)
 	}
 	log.Infof(ctx, "Using SSH key: %s", keyPath)
 	log.Infof(ctx, "Secrets scope: %s, key name: %s", secretScopeName, opts.ClientPublicKeyName)
@@ -839,24 +828,6 @@ type serverMetadata struct {
 	// EnvironmentRecorded reports whether the server recorded the three fields above. When it
 	// did not, their empty values say nothing about the server's environment.
 	EnvironmentRecorded bool
-}
-
-// readSavedKeyPair reads the pair a reconnect uses. It never generates one: see reusedKeyError.
-func readSavedKeyPair(sessionID, keyPath string) ([]byte, []byte, error) {
-	privateKeyBytes, publicKeyBytes, err := keys.ReadSSHKeyPair(keyPath)
-	if err != nil {
-		return nil, nil, reusedKeyError(sessionID, keyPath, err)
-	}
-	return privateKeyBytes, publicKeyBytes, nil
-}
-
-// reusedKeyError explains a missing saved key pair. A new pair could not connect to a server that
-// authorized the saved one, so the reconnect has to run where the session started.
-func reusedKeyError(sessionID, keyPath string, err error) error {
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("no SSH key for %s at %s: reconnect from the machine that started the session", sessionID, keyPath)
-	}
-	return fmt.Errorf("failed to read the SSH key for %s: %w", sessionID, err)
 }
 
 // getServerMetadata retrieves the server metadata from the workspace and validates it via Driver Proxy.

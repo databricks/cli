@@ -50,20 +50,6 @@ func generateSSHKeyPair() ([]byte, []byte, error) {
 	return privateKeyPEM, publicKeyBytes, nil
 }
 
-// ReadSSHKeyPair reads the key pair SaveSSHKeyPair wrote for a session. A reconnect must use the
-// pair the server authorized, which only this machine saved, so a missing file is an error.
-func ReadSSHKeyPair(keyPath string) ([]byte, []byte, error) {
-	privateKeyBytes, err := os.ReadFile(keyPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	publicKeyBytes, err := os.ReadFile(keyPath + ".pub")
-	if err != nil {
-		return nil, nil, err
-	}
-	return privateKeyBytes, publicKeyBytes, nil
-}
-
 func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) error {
 	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
 		return fmt.Errorf("failed to create directory for key: %w", err)
@@ -75,6 +61,30 @@ func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) erro
 		return fmt.Errorf("failed to write public key to file: %w", err)
 	}
 	return nil
+}
+
+// ExistingSSHKeyPairFromSecrets reads the key pair a session already stored in its scope, and
+// never generates one: the server authorized the pair it started with, so a new pair is refused.
+func ExistingSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
+	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, missingKeyPairError(secretScopeName)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
+	}
+	publicKeyBytes, err := GetSecret(ctx, client, secretScopeName, publicKeyName)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, missingKeyPairError(secretScopeName)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get public key from secrets scope: %w", err)
+	}
+	return privateKeyBytes, publicKeyBytes, nil
+}
+
+func missingKeyPairError(secretScopeName string) error {
+	return fmt.Errorf("secret scope %s holds no SSH key pair: the session's SSH keys are gone, so its server cannot be reconnected to", secretScopeName)
 }
 
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
