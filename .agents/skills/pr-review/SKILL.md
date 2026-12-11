@@ -202,10 +202,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    When a comment or `Badness` note says something is disabled until a bug
    is fixed ("Re-enable once", "known issue, see #N"), check that the bug
    still exists. Find the commit that added the disabling line with
-   `git blame -s -L '/^Cloud.* = false/,+1' "$TARGET" -- <file>` (or `-L`
-   on the commented-out step). That finds the first `Cloud = false` or
-   `CloudEnvs.<cloud> = false` line; when several clouds are off, put the
-   note's cloud in the pattern (`/^CloudEnvs.gcp = false/`). Blame follows
+   `git blame -s -L '/^<key> = /,+1' "$TARGET" -- <file>` (or `-L` on the
+   commented-out step), where `<key>` is the setting the note is about:
+   `Cloud`, `CloudEnvs\.<cloud>` or `EnvMatrixExclude\.<name>`. The space
+   after `Cloud` stops it matching `CloudSlow` or `CloudEnvs`. Blame follows
    renames and the anchored pattern skips comments that mention the
    setting; `git log -S` can return a later rewording or a rename instead.
    Blame returns the line's last edit: if that commit only changed a
