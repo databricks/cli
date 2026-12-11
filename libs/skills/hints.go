@@ -11,18 +11,47 @@ import (
 )
 
 // hintCatalog returns the local catalog for a help hint, or nil when hints are
-// off, no catalog is set or it cannot be read.
+// off, no catalog is set or it cannot be read. A run reads the catalog once, as
+// its memo holds the hints value (see WithHintsMemo): a hint maps a command, scans
+// the project and names skills from the catalog, and each of those would read it.
 func hintCatalog(ctx context.Context) *Catalog {
 	if !HintsEnabled(ctx) {
 		return nil
 	}
+	memo, _ := ctx.Value(hintsMemoKey{}).(*hintsMemo)
+	if memo == nil {
+		return loadHintCatalog(ctx)
+	}
+	memo.mu.Lock()
+	catalog, read := memo.catalog, memo.catalogRead
+	memo.mu.Unlock()
+	if read {
+		return catalog
+	}
+	catalog = loadHintCatalog(ctx)
+	memo.mu.Lock()
+	memo.catalog, memo.catalogRead = catalog, true
+	memo.mu.Unlock()
+	return catalog
+}
 
+// loadHintCatalog reads the local catalog and leaves out the skills a hint must
+// not name. Experimental skills stay hidden, as `skills list` hides them unless
+// asked, and a skill that needs a newer CLI would send the agent to a skill this
+// CLI cannot follow.
+func loadHintCatalog(ctx context.Context) *Catalog {
 	// A folder that cannot be read leaves help without a footer. Help must still print.
 	catalog, err := LocalCatalog(ctx)
 	if err != nil {
 		log.Debugf(ctx, "skills hint: %s", err)
 		return nil
 	}
+	if catalog == nil {
+		return nil
+	}
+	catalog.Skills = slices.DeleteFunc(slices.Clone(catalog.Skills), func(s Skill) bool {
+		return s.Experimental || s.NeedsNewerCLI()
+	})
 	return catalog
 }
 
@@ -173,7 +202,8 @@ func teaserOf(description string, limit int) string {
 		return ""
 	}
 	cut := string(runes[:limit-3])
-	if i := strings.LastIndex(cut, " "); i > limit/2 {
+	// strings.LastIndex returns a byte offset, so compare it with the byte length.
+	if i := strings.LastIndex(cut, " "); i > len(cut)/2 {
 		cut = cut[:i]
 	}
 	return strings.TrimRight(cut, " ,.;:-") + "..."
@@ -183,8 +213,8 @@ func teaserOf(description string, limit int) string {
 // matches the task, since the command the agent just ran may be only a probe.
 const compactCatalogHeader = "You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>"
 
-// compactCatalogMaxBytes caps the compact catalog. Teasers are cut shorter to
-// fit; names are never dropped.
+// compactCatalogMaxBytes caps the compact catalog. Teasers are cut shorter, and
+// then the command groups are left out, to fit; names are never dropped.
 const compactCatalogMaxBytes = 4096
 
 // CompactCatalog returns the local catalog as a header and one line per skill,
@@ -197,22 +227,30 @@ func CompactCatalog(ctx context.Context) string {
 		return ""
 	}
 	var out string
-	for limit := teaserMaxLen; limit >= 0; limit -= 5 {
-		lines := []string{compactCatalogHeader}
-		for _, s := range catalog.Skills {
-			line := "  " + s.Name
-			if teaser := teaserOf(s.Description, limit); teaser != "" {
-				line += " — " + teaser
+	for _, withCommands := range []bool{true, false} {
+		for limit := teaserMaxLen; limit >= 0; limit -= 5 {
+			out = compactCatalogText(catalog.Skills, limit, withCommands)
+			if len(out) <= compactCatalogMaxBytes {
+				return out
 			}
-			if len(s.Commands) > 0 {
-				line += " (commands: " + strings.Join(s.Commands, ", ") + ")"
-			}
-			lines = append(lines, line)
-		}
-		out = strings.Join(lines, "\n")
-		if len(out) <= compactCatalogMaxBytes {
-			break
 		}
 	}
 	return out
+}
+
+// compactCatalogText renders the compact catalog: each teaser is cut to limit
+// characters, and the command groups are written when withCommands is set.
+func compactCatalogText(list []Skill, limit int, withCommands bool) string {
+	lines := []string{compactCatalogHeader}
+	for _, s := range list {
+		line := "  " + s.Name
+		if teaser := teaserOf(s.Description, limit); teaser != "" {
+			line += " — " + teaser
+		}
+		if withCommands && len(s.Commands) > 0 {
+			line += " (commands: " + strings.Join(s.Commands, ", ") + ")"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
 }

@@ -33,11 +33,15 @@ const (
 // hintsMemoKey is the context key of the *hintsMemo that WithHintsMemo sets.
 type hintsMemoKey struct{}
 
-// hintsMemo holds the hints value resolved for one command run.
+// hintsMemo holds the hints value resolved for one command run, and the local
+// catalog that the hints of the run read (see hintCatalog).
 type hintsMemo struct {
 	mu       sync.Mutex
 	resolved bool
 	on       bool
+
+	catalogRead bool
+	catalog     *Catalog
 }
 
 // AgentFeaturesDisabled reports whether DATABRICKS_CLI_DISABLE_AGENT_FEATURES is

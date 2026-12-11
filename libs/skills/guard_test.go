@@ -193,12 +193,46 @@ func TestContextualHintEnabled(t *testing.T) {
 		value string
 		want  bool
 	}{
-		{name: "unset is on", hints: "1", want: true},
-		{name: "true is on", hints: "1", set: true, value: "1", want: true},
-		{name: "false is off", hints: "1", set: true, value: "0", want: false},
-		{name: "empty is off", hints: "1", set: true, value: "", want: false},
-		{name: "invalid is off", hints: "1", set: true, value: "maybe", want: false},
-		{name: "hints off is off", hints: "0", set: true, value: "1", want: false},
+		{
+			name:  "unset is on",
+			hints: "1",
+			want:  true,
+		},
+		{
+			name:  "true is on",
+			hints: "1",
+			set:   true,
+			value: "1",
+			want:  true,
+		},
+		{
+			name:  "false is off",
+			hints: "1",
+			set:   true,
+			value: "0",
+			want:  false,
+		},
+		{
+			name:  "empty is off",
+			hints: "1",
+			set:   true,
+			value: "",
+			want:  false,
+		},
+		{
+			name:  "invalid is off",
+			hints: "1",
+			set:   true,
+			value: "maybe",
+			want:  false,
+		},
+		{
+			name:  "hints off is off",
+			hints: "0",
+			set:   true,
+			value: "1",
+			want:  false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")

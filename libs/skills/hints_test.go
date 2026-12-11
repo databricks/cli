@@ -289,6 +289,9 @@ func TestTeaserOf(t *testing.T) {
 	// One word longer than the limit is cut mid-word.
 	assert.Equal(t, strings.Repeat("x", teaserMaxLen-3)+"...", teaserOf(strings.Repeat("x", 200), teaserMaxLen))
 	assert.Empty(t, teaserOf("text", 3), "a limit too short for any text gives nothing")
+	// The space sits at byte 20 of the 27-rune cut, which is past the rune half (15) but
+	// within the byte half (26): the cut stays at the limit, as for ASCII.
+	assert.Equal(t, "Приветмирр абвгдеёжзийклмно...", teaserOf("Приветмирр абвгдеёжзийклмнопрстуф", 30))
 }
 
 func TestSkillTeasersFor(t *testing.T) {
@@ -359,4 +362,70 @@ func TestCompactCatalogCapsBytesAndKeepsEveryName(t *testing.T) {
 	got = CompactCatalog(ctx)
 	assert.Len(t, strings.Split(got, "\n"), 101)
 	assert.NotContains(t, got, "—")
+}
+
+// The catalog a hint reads leaves out the experimental skills, which `skills list`
+// hides, and the skills that need a newer CLI, which the agent cannot follow.
+func TestCompactCatalogLeavesOutSkillsTheAgentCannotUse(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha.", "files": ["SKILL.md"], "repo_dir": "experimental"},
+		"beta": {"version": "1.0.0", "description": "Beta.", "files": ["SKILL.md"], "min_cli_version": "99.0.0"},
+		"gamma": {"version": "1.0.0", "description": "Gamma.", "files": ["SKILL.md"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.Contains(t, got, "gamma")
+	assert.NotContains(t, got, "alpha")
+	assert.NotContains(t, got, "beta")
+}
+
+// Command groups are left out before a name is: 100 skills whose command groups do
+// not fit the budget keep every name and lose their groups.
+func TestCompactCatalogDropsCommandGroupsBeforeNames(t *testing.T) {
+	dir := t.TempDir()
+	var entries []string
+	for i := range 100 {
+		entries = append(entries, fmt.Sprintf(`"skill-%03d": {"version": "1.0.0", "description": "", "files": ["SKILL.md"], "commands": ["group-a-%03d-long-name", "group-b-%03d-long-name", "group-c-%03d-long-name", "group-d-%03d-long-name", "group-e-%03d-long-name", "group-f-%03d-long-name"]}`,
+			i, i, i, i, i, i, i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.LessOrEqual(t, len(got), compactCatalogMaxBytes)
+	lines := strings.Split(got, "\n")
+	require.Len(t, lines, 101, "every name is kept")
+	assert.True(t, strings.HasPrefix(lines[100], "  skill-099"), lines[100])
+	assert.NotContains(t, got, "(commands:")
+}
+
+// A run reads the local catalog once: a hint later in the run keeps the catalog the
+// run read first, while a context without the run's memo reads it again.
+func TestHintCatalogIsReadOncePerRun(t *testing.T) {
+	dir := t.TempDir()
+	writeOneSkillCatalog(t, dir, "alpha")
+	base := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	base = env.Set(base, "DATABRICKS_SKILLS_HINTS", "1")
+	base = env.Set(base, "DATABRICKS_SKILLS_DIR", dir)
+	run := WithHintsMemo(base)
+
+	first := CompactCatalog(run)
+	assert.Contains(t, first, "alpha")
+
+	writeOneSkillCatalog(t, dir, "beta")
+	assert.Equal(t, first, CompactCatalog(run))
+	assert.Contains(t, CompactCatalog(base), "beta")
+}
+
+// writeOneSkillCatalog writes a manifest that lists one skill and nothing else.
+func writeOneSkillCatalog(t *testing.T, dir, skill string) {
+	t.Helper()
+	manifest := fmt.Sprintf(`{"version": "1.0.0", "skills": {"%s": {"version": "1.0.0", "description": "Skill %s.", "files": ["SKILL.md"]}}}`, skill, skill)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 }

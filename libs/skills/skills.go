@@ -15,6 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/databricks/cli/internal/build"
+	"golang.org/x/mod/semver"
 )
 
 var (
@@ -53,6 +56,13 @@ type Skill struct {
 	ProjectFiles []string
 
 	Experimental bool
+}
+
+// NeedsNewerCLI reports whether the running CLI is older than the skill's
+// min_cli_version. A development build compares below the release it builds
+// toward, so it counts as older than a skill that needs that release.
+func (s Skill) NeedsNewerCLI() bool {
+	return s.MinCLIVer != "" && semver.Compare("v"+build.GetInfo().Version, "v"+s.MinCLIVer) < 0
 }
 
 // FileSizer is implemented by a source that can size a skill file without
