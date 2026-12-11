@@ -1,0 +1,49 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Name and deployment metadata path of each create and update; deployment_id is not stable across runs.
+requests() {
+    print_requests.py //jobs //unity-catalog --sort | jq -c '{method, path, name: (.body.name // .body.new_settings.name), metadata_file_path: (.body.deployment // .body.new_settings.deployment).metadata_file_path}'
+}
+
+job_count() {
+    $CLI jobs list -o json | jq --arg name "rename-bundle-job-$UNIQUE_NAME" '[.[] | select(.settings.name == $name)] | length'
+}
+
+cleanup() {
+    title "Cleanup: destroy each deployment from its own remote state"
+    rm -rf .databricks
+    trace $CLI bundle destroy --auto-approve
+    update_file.py databricks.yml rename-c- rename-b-
+    rm -rf .databricks
+    trace $CLI bundle destroy --auto-approve
+    # The deployment at the first name shares its resource IDs with the second one, which was
+    # destroyed above; only its files and state are left.
+    update_file.py databricks.yml rename-b- rename-a-
+    rm -rf .databricks
+    trace $CLI bundle destroy --auto-approve
+    print_requests.py //jobs //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy under the first name"
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "Rename the bundle, keeping the uuid and the local .databricks cache"
+trace update_file.py databricks.yml rename-a- rename-b-
+# The local state is used and pushed to the new root path, so the resources are kept.
+trace $CLI bundle deploy
+trace requests
+trace job_count
+
+title "Rename again, without the local cache (a CI runner that does not keep .databricks)"
+trace update_file.py databricks.yml rename-b- rename-c-
+trace rm -rf .databricks
+# Intended (maintainer reply on the issue): bundle.uuid is for telemetry only, and a new
+# bundle.name means a new root path with no state, so deploy starts a fresh deployment.
+# The job is created a second time and the schema create fails with "already exists".
+# Undefined: whether deploy should warn that the deployment's root path has no state while its
+# resources already exist, or name the earlier root path; today it says neither.
+trace musterr $CLI bundle deploy
+trace requests
+trace job_count
