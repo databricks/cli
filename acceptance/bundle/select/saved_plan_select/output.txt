@@ -1,0 +1,31 @@
+
+=== --select can't pick a resource the saved plan left out
+
+>>> [CLI] bundle deploy --plan plan.json --select baz
+Error: plan.json: no such resource: baz
+
+
+=== --select narrows the saved plan further
+
+>>> [CLI] bundle deploy --plan plan.json --select bar
+Bundle "saved-plan-select" path: /Workspace/Users/[USERNAME]/.bundle/saved-plan-select/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/saved-plan-select/default/files...
+Created jobs.bar
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+
+=== Only bar was deployed
+
+>>> [CLI] bundle plan
+create jobs.baz
+create jobs.foo
+
+Plan: 2 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.bar
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/saved-plan-select/default
+
+Destroy: 1 deleted

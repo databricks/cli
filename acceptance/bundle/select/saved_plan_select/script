@@ -1,0 +1,13 @@
+# A plan made with --select foo,bar leaves baz out (1 not selected).
+$CLI bundle plan --select foo,bar -o json > plan.json
+
+title "--select can't pick a resource the saved plan left out"
+musterr trace $CLI bundle deploy --plan plan.json --select baz
+
+title "--select narrows the saved plan further"
+trace $CLI bundle deploy --plan plan.json --select bar
+
+title "Only bar was deployed"
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
