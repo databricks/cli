@@ -52,8 +52,9 @@ Exit codes:
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set, or the
-      command runs in a bundle directory without --profile
+      DATABRICKS_HOST is not set); --target or --environment is set; the command
+      runs in a bundle directory without --profile; the token cache cannot be
+      read or DATABRICKS_AUTH_STORAGE is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
