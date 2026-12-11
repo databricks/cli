@@ -5,7 +5,7 @@
 # downloads there.
 GOOS.windows = false
 RecordRequests = true
-# The download engine is off by default until it is turned on for everyone.
-Env.DATABRICKS_FILES_DOWNLOAD_ENGINE = "true"
 IncludeRequestHeaders = ["Range"]
 Ignore = ["big.bin", "local", "tree"]
+# The progress lines fs cp prints for an upload to a Volume depend on timing.
+SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '
