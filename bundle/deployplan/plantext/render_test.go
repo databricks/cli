@@ -1027,6 +1027,39 @@ func TestRenderWidth(t *testing.T) {
 	}
 }
 
+// Wide characters take two terminal cells, so a line of CJK text is laid out
+// by its cells, not its characters.
+func TestRenderWidthWideCharacters(t *testing.T) {
+	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
+	was, now := strings.Repeat("日", 20), strings.Repeat("月", 20)
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.a": {
+			Action: deployplan.Update,
+			Changes: deployplan.Changes{
+				"description": {Action: deployplan.Update, Old: was, New: now},
+			},
+		},
+	}}
+	one := "update jobs.a\n  description: \"" + was + "\" → \"" + now + "\"\n"
+	stacked := "update jobs.a\n  description:\n    \"" + was + "\" →\n    \"" + now + "\"\n"
+
+	cases := []struct {
+		width int
+		want  string
+	}{
+		// The line has 62 characters and takes 102 cells.
+		{width: 80, want: stacked},
+		{width: 101, want: stacked},
+		{width: 102, want: one},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		_, err := Render(ctx, &out, plan, Options{Detail: Fields, Width: c.width})
+		require.NoError(t, err)
+		assert.Equal(t, c.want, out.String(), "width %d", c.width)
+	}
+}
+
 // A terminal narrower than MinWidth is laid out as one of MinWidth: a field
 // that fits in MinWidth columns stays on one line, however narrow the terminal.
 func TestRenderMinWidth(t *testing.T) {
