@@ -2,6 +2,7 @@
 
 === Deploy
 Bundle "resource-key-special-chars" path: /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default/files...
 Created jobs.a"b
 Created jobs.a'b
 Created jobs.a,b
@@ -10,7 +11,6 @@ Created jobs.x]
 Created jobs.ünï
 Files: 2 uploaded, 0 deleted
 Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-key-special-chars/default/files...
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged

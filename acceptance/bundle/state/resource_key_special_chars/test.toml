@@ -1,1 +1,4 @@
 EnvMatrix.READPLAN = ["", "1"]
+
+# Jobs are created in parallel. The inherited pattern (\S+) does not match a key with a space.
+SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) .+$'

@@ -38,3 +38,27 @@ Error: cannot plan resources.jobs.daily job.permissions: cannot parse "/jobs/${r
 
 Error: planning failed
 
+
+>>> [CLI] bundle plan -t permissions_quote
+Error: cannot plan resources.jobs.a'b.permissions: cannot parse "/jobs/${resources.jobs.a'b.id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_dquote
+Error: cannot plan resources.jobs.a"b.permissions: cannot parse "/jobs/${resources.jobs.a\"b.id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_close_bracket
+Error: cannot plan resources.jobs.x].permissions: cannot parse "/jobs/${resources.jobs.x].id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_comma
+Error: cannot plan resources.jobs.a,b.permissions: cannot parse "/jobs/${resources.jobs.a,b.id}"
+
+Error: planning failed
+
