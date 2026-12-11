@@ -151,7 +151,7 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) (int, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
@@ -161,7 +161,7 @@ func TestRunIngestResult(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "tok", token)
 				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
-				return tc.writeErr
+				return 1, tc.writeErr
 			}
 			var out bytes.Buffer
 			cli := root.NewTree(t.Context())
@@ -198,9 +198,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10)}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})
@@ -354,11 +354,11 @@ func TestIngestTemplateRecordCount(t *testing.T) {
 	}{
 		{
 			count: 1,
-			want:  "Ingested 1 record (0 bytes) into t in 0 ms.\n",
+			want:  "Ingested 1 record (0 bytes) into t in 0 unary batch(es) in 0 ms.\n",
 		},
 		{
 			count: 2,
-			want:  "Ingested 2 records (0 bytes) into t in 0 ms.\n",
+			want:  "Ingested 2 records (0 bytes) into t in 0 unary batch(es) in 0 ms.\n",
 		},
 	} {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
