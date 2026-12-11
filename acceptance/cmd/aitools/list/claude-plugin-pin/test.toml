@@ -3,3 +3,5 @@
 Env.DATABRICKS_SKILLS_REF = "v0.2.62"
 # Read Claude Code's manifest under the test's HOME, even if the shell moves it.
 Env.CLAUDE_CONFIG_DIR = ""
+
+Badness = '''aitools list reports the Claude Code plugin at v0.2.62, the version the CLI recorded in .state.json at install time, while aitools version and update --check report v0.2.28, the version in Claude Code's installed_plugins.json. list should show the version Claude Code installed, as version does (https://github.com/databricks/cli/issues/6755).'''

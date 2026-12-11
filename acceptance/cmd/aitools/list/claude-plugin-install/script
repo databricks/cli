@@ -1,0 +1,25 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+home="${USERPROFILE:-$HOME}"
+mkdir -p "$home/.claude"
+# The compatibility manifest pins this CLI to skills 0.2.10.
+use_compat_manifest
+# The claude stand-in installs the plugin at the version its marketplace
+# resolves, newer than the pin.
+export FAKE_CLAUDE_PLUGIN_VERSION=0.2.18
+
+title "install delegates to Claude Code, which installs 0.2.18"
+trace $CLI aitools install --agents=claude-code --scope=global
+# No version is passed to claude plugin install.
+trace cat agent-calls.log
+
+title "the CLI records the pinned 0.2.10, not the version Claude Code installed"
+testdir=$(pwd)
+cd "$home"
+trace jq '.plugins' .claude/plugins/installed_plugins.json
+trace jq '{release, plugins}' .databricks/aitools/skills/.state.json
+cd "$testdir"
+
+title "version reads Claude Code's manifest; list reports the recorded version"
+trace $CLI aitools version
+trace $CLI aitools list --output json | claude_plugin_installed
