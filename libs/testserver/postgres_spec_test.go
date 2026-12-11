@@ -140,14 +140,43 @@ func TestValidateDatabaseUpdate(t *testing.T) {
 		mask, body string
 		wantErr    string
 	}{
-		{"spec", roleOnly, ""},
-		{"spec", dbOnly, "Field 'spec.role' is required"},
-		{"*", dbOnly, "Field 'spec.role' is required"},
-		{"*", roleOnly, "Field 'spec.postgres_database' is in update_mask but not provided"},
-		{"*", both, ""},
-		{"spec.postgres_database", roleOnly, "Field 'spec.postgres_database' is in update_mask but not provided"},
-		{"spec.postgres_database", dbOnly, ""},
-		{"spec.role", dbOnly, "Field 'spec.role' is required"},
+		{
+			mask: "spec",
+			body: roleOnly,
+		},
+		{
+			mask:    "spec",
+			body:    dbOnly,
+			wantErr: "Field 'spec.role' is required",
+		},
+		{
+			mask:    "*",
+			body:    dbOnly,
+			wantErr: "Field 'spec.role' is required",
+		},
+		{
+			mask:    "*",
+			body:    roleOnly,
+			wantErr: "Field 'spec.postgres_database' is in update_mask but not provided",
+		},
+		{
+			mask: "*",
+			body: both,
+		},
+		{
+			mask:    "spec.postgres_database",
+			body:    roleOnly,
+			wantErr: "Field 'spec.postgres_database' is in update_mask but not provided",
+		},
+		{
+			mask: "spec.postgres_database",
+			body: dbOnly,
+		},
+		{
+			mask:    "spec.role",
+			body:    dbOnly,
+			wantErr: "Field 'spec.role' is required",
+		},
 	} {
 		resp := validateDatabaseUpdate(maskedRequest(tc.mask, tc.body))
 		if tc.wantErr == "" {
