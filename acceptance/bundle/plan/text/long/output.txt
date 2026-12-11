@@ -26,8 +26,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 === On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output
 
->>> ptytest --size 120x40 -- [CLI] bundle plan
---- snapshot: terminal (120x40) ---
+>>> ptytest --svg --size 120x12 -- [CLI] bundle plan
+--- snapshot: terminal (120x12) ---
 update jobs.my_job
   ~ description: "… table every night at 02:00 UTC. Owned by the data …" → "… table every hour. Owned by the data …"
   ~ tags['cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot']:
