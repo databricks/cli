@@ -25,5 +25,5 @@ rm -f "$OUT_REQUESTS"
 trace $CLI postgres get-branch "projects/test-pg-proj-${UNIQUE_NAME}/branches/main" | jq '.status | {is_protected}'
 
 title "Remove is_protected: true"
-update_file.py databricks.yml "$(printf '      is_protected: true\n')" ""
+grep -v REMOVE_PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove

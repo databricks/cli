@@ -22,4 +22,6 @@ resources:
     my_role:
       parent: ${resources.postgres_branches.main.id}
       role_id: test-role
+      #ADD_ATTRIBUTES#attributes:
+      #ADD_ATTRIBUTES#  createdb: true
       postgres_role: app_role

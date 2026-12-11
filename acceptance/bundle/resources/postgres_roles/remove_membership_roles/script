@@ -24,5 +24,5 @@ rm -f "$OUT_REQUESTS"
 trace $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role" | jq '.status | {membership_roles}'
 
 title "Remove membership_roles"
-update_file.py databricks.yml "$(printf '      membership_roles:\n        - DATABRICKS_SUPERUSER\n')" ""
+grep -v REMOVE_MEMBERSHIP databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove

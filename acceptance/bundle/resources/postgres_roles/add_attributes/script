@@ -25,5 +25,5 @@ rm -f "$OUT_REQUESTS"
 trace $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role" | jq '.status | {attributes}'
 
 title "Add attributes with createdb: true to a role that has none"
-update_file.py databricks.yml "$(printf '      postgres_role: app_role\n')" "$(printf '      postgres_role: app_role\n      attributes:\n        createdb: true\n')"
+update_file.py databricks.yml '#ADD_ATTRIBUTES#' ''
 step add musterr

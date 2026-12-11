@@ -11,8 +11,8 @@ resources:
       display_name: "Test Project for Custom Tags Removal"
       pg_version: 16
       history_retention_duration: 604800s
-      custom_tags:
-        - key: env
-          value: test
-        - key: team
-          value: data
+      custom_tags: # REMOVE_ALL_TAGS
+        - key: env # REMOVE_ALL_TAGS
+          value: test # REMOVE_ALL_TAGS
+        - key: team # REMOVE_ONE_TAG
+          value: data # REMOVE_ONE_TAG

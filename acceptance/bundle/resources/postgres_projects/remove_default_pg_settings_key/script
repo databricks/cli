@@ -24,9 +24,9 @@ rm -f "$OUT_REQUESTS"
 trace $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.status | {pg_settings: .default_endpoint_settings.pg_settings}'
 
 title "Remove one of two default_endpoint_settings.pg_settings keys"
-update_file.py databricks.yml "$(printf '          lock_timeout: "5000"\n')" ""
+grep -v REMOVE_ONE_KEY databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove
 
 title "Remove the whole default_endpoint_settings.pg_settings map"
-update_file.py databricks.yml "$(printf '        pg_settings:\n          statement_timeout: "8000"\n')" ""
+grep -v REMOVE_MAP databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 step remove_map
