@@ -89,7 +89,13 @@ func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
 	if !ok {
 		return err
 	}
-	if apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden {
+	return EnrichAuthStatusError(ctx, cfg, apiErr.StatusCode, err)
+}
+
+// EnrichAuthStatusError appends identity context and remediation steps to err when
+// statusCode is 401 or 403. For other status codes, err is returned unchanged.
+func EnrichAuthStatusError(ctx context.Context, cfg *config.Config, statusCode int, err error) error {
+	if statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden {
 		return err
 	}
 
@@ -108,7 +114,7 @@ func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
 
 	fmt.Fprint(&b, "\n\nNext steps:")
 
-	if apiErr.StatusCode == http.StatusUnauthorized {
+	if statusCode == http.StatusUnauthorized {
 		writeReauthSteps(ctx, cfg, &b)
 	} else {
 		fmt.Fprint(&b, "\n  - Verify you have the required permissions for this operation")

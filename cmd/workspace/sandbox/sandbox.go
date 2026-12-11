@@ -83,24 +83,23 @@ func newCreateDirectory() *cobra.Command {
 
 	cmd.Flags().Var(&createDirectoryJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().BoolVar(&createDirectoryReq.Parents, "parents", createDirectoryReq.Parents, `Defaults to true, which also succeeds when the directory already exists.`)
+	cmd.Flags().BoolVar(&createDirectoryReq.Parents, "parents", createDirectoryReq.Parents, `Whether to create missing parent directories.`)
 
 	cmd.Use = "create-directory PARENT PATH"
-	cmd.Short = `.`
-	cmd.Long = `.
+	cmd.Short = `*Beta* Create a directory.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Creates a directory in a sandbox, including missing parents by default.
+Create a directory.
+
+  Creates a directory, including missing parent directories by default.
 
   Arguments:
     PARENT:
     PATH: Absolute UTF-8 path of the directory.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -267,22 +266,21 @@ func newDeletePath() *cobra.Command {
 	cmd.Flags().BoolVar(&deletePathReq.Recursive, "recursive", deletePathReq.Recursive, `Required for a non-empty directory.`)
 
 	cmd.Use = "delete-path PARENT PATH"
-	cmd.Short = `.`
-	cmd.Long = `.
+	cmd.Short = `*Beta* Delete a file or directory.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Deletes a file, symlink, or empty directory, with an option for recursive
-  deletion. Succeeds if the path is already absent.
+Delete a file or directory.
+
+  Deletes a file or directory. Set recursive to delete a non-empty directory.
+  Succeeds if the file or directory does not exist.
 
   Arguments:
     PARENT:
     PATH: Absolute UTF-8 path of the entry to delete.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -424,38 +422,22 @@ func newDownloadFile() *cobra.Command {
 	cmd.Flags().StringVar(&downloadFileReq.IfUnmodifiedSince, "if-unmodified-since", downloadFileReq.IfUnmodifiedSince, `An HTTP-date.`)
 
 	cmd.Use = "download-file PARENT PATH"
-	cmd.Short = `Download a sandbox file.`
-	cmd.Long = `Download a sandbox file.
+	cmd.Short = `*Beta* Download a file.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Downloads a regular file from a sandbox as an application/octet-stream body.
-  The sandbox starts automatically if it is stopped. Filesystem access uses the
-  sandbox user's permissions and follows symbolic links.
+Download a file.
 
-  A full download returns 200 OK. A satisfiable single byte range returns 206
-  Partial Content. Multiple byte ranges are unsupported and return 400. Invalid
-  ranges are ignored; an unsatisfiable range returns 416 with Content-Range
-  describing the file length. Range is ignored for empty files.
-
-  Conditional requests can return 304 Not Modified or 412 Precondition Failed.
-  If-Range selects a partial response only when its strong entity tag matches;
-  otherwise, the entire file is returned. HTTP-date validators in If-Range cause
-  a full download. Reads are not snapshots: concurrent in-place writes can
-  affect the returned bytes. HEAD is unsupported.
-
-  Range and conditional options may be supplied as query parameters or HTTP
-  headers. A parameter and one header may both be supplied when their values
-  match exactly. Conflicting values or repeated parameters return 400.
+  Downloads a file as raw bytes. Supports byte ranges and conditional requests.
+  Stopped sandboxes with persistence enabled start automatically. Symbolic links
+  are followed.
 
   Arguments:
     PARENT: The sandbox resource name, in the form sandboxes/{sandbox_id}.
     PATH: The absolute UTF-8 path of the file inside the sandbox.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)
@@ -511,7 +493,7 @@ func newExecuteCommandSync() *cobra.Command {
 	// TODO: array: args
 	// TODO: map via StringToStringVar: envs
 	var executionTimeoutParam string
-	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum time to wait for the command to finish.`)
+	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum time to wait for the command to finish; expiration returns TIMED_OUT.`)
 
 	cmd.Use = "execute-command-sync NAME CMD"
 	cmd.Short = `*Beta* Run a command in a sandbox and wait for its result.`
@@ -521,6 +503,10 @@ Run a command in a sandbox and wait for its result.
 
   Runs a command in the sandbox and blocks until it exits, returning the
   captured stdout, stderr and exit code in a single response.
+
+  Captures the first 512 KiB of stdout and stderr independently, measured as raw
+  bytes before UTF-8 conversion. Excess output is discarded and truncated is set
+  without stopping the command. See execution_timeout for time limits.
 
   Arguments:
     NAME: Resource name of the sandbox to run the command in, in the form
@@ -610,21 +596,21 @@ func newGetMetadata() *cobra.Command {
 	var getMetadataReq sandbox.GetMetadataRequest
 
 	cmd.Use = "get-metadata PARENT PATH"
-	cmd.Short = `.`
-	cmd.Long = `.
+	cmd.Short = `*Beta* Get file or directory metadata.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Returns metadata for a path without following its final symlink.
+Get file or directory metadata.
+
+  Gets file or directory metadata. For a symbolic link, returns the link's own
+  metadata.
 
   Arguments:
     PARENT:
     PATH: Absolute UTF-8 path of the entry to inspect.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)
@@ -744,7 +730,8 @@ func newListCommands() *cobra.Command {
 
 List the tracked command executions in a sandbox.
 
-  Lists the tracked command executions (running and completed) in a sandbox.
+  Lists the tracked command executions (running and completed) in a sandbox,
+  newest first.
 
   Arguments:
     PARENT: The sandbox whose commands to list, in the form sandboxes/{sandbox_id}.`
@@ -813,8 +800,10 @@ func newListDirectoryContents() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-directory-contents PARENT PATH"
-	cmd.Short = `.`
-	cmd.Long = `.
+	cmd.Short = `*Beta* List directory contents.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List directory contents.
 
   Lists a directory's immediate children in UTF-8 name order. Later pages may
   reflect concurrent changes.
@@ -823,12 +812,9 @@ func newListDirectoryContents() *cobra.Command {
     PARENT:
     PATH: Absolute UTF-8 path of the directory.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)
@@ -957,10 +943,12 @@ func newRenamePath() *cobra.Command {
 	cmd.Flags().Var(&renamePathJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "rename-path PARENT SOURCE DESTINATION"
-	cmd.Short = `.`
-	cmd.Long = `.
+	cmd.Short = `*Beta* Rename a file or directory.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Renames a path within a sandbox. The destination must be absent and on the
+Rename a file or directory.
+
+  Renames a file or directory. The destination must not exist and must be on the
   same filesystem.
 
   Arguments:
@@ -968,12 +956,9 @@ func newRenamePath() *cobra.Command {
     SOURCE: Absolute UTF-8 path to move.
     DESTINATION: Exact absolute UTF-8 destination; it must not already exist.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -1052,12 +1037,9 @@ func newStartSandbox() *cobra.Command {
 
 Start a sandbox.
 
-  Starts a previously stopped sandbox under the same sandbox name, with the data
-  in its home directory intact. Starting is asynchronous: the response usually
-  shows the sandbox in SANDBOX_STATE_PENDING, so poll GetSandbox until the
-  state is SANDBOX_STATE_RUNNING. Returns NOT_FOUND if the sandbox does not
-  exist, FAILED_PRECONDITION if it is pending or running, and ABORTED while it
-  is still stopping.
+  Starts a stopped sandbox with persistence enabled, restoring its home
+  directory. Call GetSandbox until the state is SANDBOX_STATE_RUNNING or, if
+  startup fails, SANDBOX_STATE_STOPPED.
 
   Arguments:
     NAME: Resource name of the sandbox to start, in the form
@@ -1119,12 +1101,10 @@ func newStopSandbox() *cobra.Command {
 
 Stop a sandbox.
 
-  Stops a running sandbox, preserving it so it can later be restarted with a
-  Start request. Stopping is asynchronous: the response usually shows the
-  sandbox in SANDBOX_STATE_STOPPING, and it settles to SANDBOX_STATE_STOPPED
-  once the shutdown completes. The data in the home directory is kept; other
-  local changes are discarded. Stopping a sandbox that is already stopped or
-  stopping succeeds without changes.
+  Stops a sandbox with persistence enabled, preserving its home directory for
+  the next start. Other local changes are discarded. Call GetSandbox until the
+  state is SANDBOX_STATE_STOPPED. Succeeds if the sandbox is already stopped
+  or stopping.
 
   Arguments:
     NAME: Resource name of the sandbox to stop, in the form

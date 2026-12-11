@@ -1,0 +1,3 @@
+# Each command runs with DATABRICKS_CLI_GO_SDK=bogus, which replaces the matrix value,
+# so a second variant would repeat the first.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = []

@@ -147,6 +147,9 @@ func newHTTP11Transport(src *config.Config) *http.Transport {
 	if src.InsecureSkipVerify {
 		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
+	// The upload runs under RetryWhileOffline, which needs the proxy's CONNECT status to tell an
+	// outage from a refusal.
+	reportProxyConnectStatus(t)
 	return t
 }
 

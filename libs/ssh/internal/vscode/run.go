@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/tailwriter"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"golang.org/x/mod/semver"
 )
 
@@ -180,6 +183,100 @@ func consentErrorf(sentinel error, format string, args ...any) error {
 	return &consentError{msg: fmt.Sprintf(format, args...), sentinel: sentinel}
 }
 
+// InstallError is returned when the command installing the Remote SSH extension failed: it
+// could not be started, or the IDE exited non-zero. It matches ErrSSHExtensionInstallFailed
+// and carries a coarse reason for telemetry. Its message is the same as a plain wrap of the
+// sentinel and the exec error, so the reason never reaches the user.
+type InstallError struct {
+	IDEName string
+	Reason  protos.SshTunnelExtensionInstallFailure
+	Err     error
+}
+
+func (e *InstallError) Error() string {
+	return fmt.Sprintf("%s in %s: %s", ErrSSHExtensionInstallFailed, e.IDEName, e.Err)
+}
+
+func (e *InstallError) Unwrap() []error { return []error{ErrSSHExtensionInstallFailed, e.Err} }
+
+// installFailureNeedles maps text the IDE CLI prints on a failed install to the reason it
+// indicates. The order matters: the first match wins, so the specific cases come before the
+// generic ones (a TLS-inspecting proxy can also reset connections, and the certificate is the
+// cause). The extension-not-found message is matched separately because it names the extension.
+//
+// The messages come from VS Code's extension management, which Cursor shares:
+//   - https://github.com/microsoft/vscode/blob/1.150.0/src/vs/platform/extensionManagement/common/extensionManagementCLI.ts
+//   - https://github.com/microsoft/vscode/blob/1.150.0/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
+//
+// The error codes are Node's:
+//   - https://nodejs.org/api/tls.html#x509-certificate-error-codes
+//   - https://nodejs.org/api/errors.html#common-system-errors
+var installFailureNeedles = []struct {
+	reason  protos.SshTunnelExtensionInstallFailure
+	needles []string
+}{
+	{protos.SshTunnelExtensionInstallFailureMarketplaceDisabled, []string{"Marketplace is not enabled"}},
+	{protos.SshTunnelExtensionInstallFailureNotAllowed, []string{"cannot be installed because"}},
+	{protos.SshTunnelExtensionInstallFailureIncompatible, []string{
+		"is not compatible with the current version of",
+		"is not available in",
+	}},
+	{protos.SshTunnelExtensionInstallFailureTLSCertificate, []string{
+		"UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+		"UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+		"SELF_SIGNED_CERT_IN_CHAIN",
+		"DEPTH_ZERO_SELF_SIGNED_CERT",
+		"CERT_HAS_EXPIRED",
+		"unable to get local issuer certificate",
+		"self signed certificate",
+		"self-signed certificate",
+	}},
+	{protos.SshTunnelExtensionInstallFailureNetwork, []string{
+		"ENOTFOUND",
+		"EAI_AGAIN",
+		"ETIMEDOUT",
+		"ECONNREFUSED",
+		"ECONNRESET",
+		"ENETUNREACH",
+		"EHOSTUNREACH",
+		"socket hang up",
+		"XHR failed",
+		"XHR timeout",
+	}},
+	{protos.SshTunnelExtensionInstallFailurePermissionDenied, []string{"EACCES", "EPERM"}},
+}
+
+// installOutputTailBytes bounds how much of each install output stream is kept for
+// classifyInstallFailure. The IDE prints why the install failed as it exits, so the tail holds
+// it, and the bound keeps a chatty or stuck install from growing memory without limit.
+const installOutputTailBytes = 16 * 1024
+
+// classifyInstallFailure says why the command installing extensionID failed, from the error it
+// returned and the tail of the output it printed.
+//
+// Matching on text is deliberate here. The output comes from an external process that has no
+// typed errors and exits 1 for every failure, so its text is the only signal there is. The
+// result feeds only telemetry, never control flow or what the user is told, so a miss costs no
+// more than an OTHER. VS Code localizes its own messages but not Node's error codes, so with a
+// non-English display language the marketplace, policy and compatibility cases fall through to
+// OTHER while the TLS, network and permission cases are still recognized.
+func classifyInstallFailure(runErr error, output, extensionID string) protos.SshTunnelExtensionInstallFailure {
+	if _, ok := errors.AsType[*exec.ExitError](runErr); !ok {
+		return protos.SshTunnelExtensionInstallFailureNotStarted
+	}
+	if strings.Contains(output, "Extension '"+extensionID+"' not found") {
+		return protos.SshTunnelExtensionInstallFailureNotFound
+	}
+	for _, entry := range installFailureNeedles {
+		for _, needle := range entry.needles {
+			if strings.Contains(output, needle) {
+				return entry.reason
+			}
+		}
+	}
+	return protos.SshTunnelExtensionInstallFailureOther
+}
+
 // CheckIDESSHExtension verifies that the required Remote SSH extension is installed
 // with a compatible version, and offers to install/update it if not.
 // When autoApprove is true, the extension is installed without asking.
@@ -231,10 +328,16 @@ func CheckIDESSHExtension(ctx context.Context, option string, autoApprove bool) 
 
 	cmdio.LogString(ctx, fmt.Sprintf("Installing %q...", ide.SSHExtensionName))
 	installCmd := exec.CommandContext(ctx, command, "--install-extension", ide.SSHExtensionID, "--force")
-	installCmd.Stdout = os.Stdout
-	installCmd.Stderr = os.Stderr
+	// The user keeps seeing the IDE's output as it is printed; the tail of it is kept to classify
+	// a failure. One tail per stream: os/exec copies each from its own goroutine.
+	stdoutTail := &tailwriter.Writer{MaxBytes: installOutputTailBytes}
+	stderrTail := &tailwriter.Writer{MaxBytes: installOutputTailBytes}
+	installCmd.Stdout = io.MultiWriter(os.Stdout, stdoutTail)
+	installCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 	if err := installCmd.Run(); err != nil {
-		return fmt.Errorf("%w in %s: %w", ErrSSHExtensionInstallFailed, ide.Name, err)
+		reason := classifyInstallFailure(err, stdoutTail.String()+stderrTail.String(), ide.SSHExtensionID)
+		log.Debugf(ctx, "Install of the Remote SSH extension in %s failed, reason: %s", ide.Name, reason)
+		return &InstallError{IDEName: ide.Name, Reason: reason, Err: err}
 	}
 	return nil
 }

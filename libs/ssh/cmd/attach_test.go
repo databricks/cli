@@ -86,7 +86,7 @@ func TestCreateSessionKeysDeletesTheScopeWhenTheKeyFails(t *testing.T) {
 	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
-	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, errors.New("not found"))
+	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
 	secrets.EXPECT().PutSecret(mock.Anything, mock.Anything).Return(errors.New("quota exceeded"))
 	// The scope is new and holds no usable key, so nothing may be left behind.
 	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: scope}).Return(nil)
@@ -104,7 +104,7 @@ func TestCreateSessionKeys(t *testing.T) {
 	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
-	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, errors.New("not found"))
+	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
 	secrets.EXPECT().PutSecret(mock.Anything, mock.MatchedBy(func(p workspace.PutSecret) bool { return p.Scope == scope })).Return(nil).Twice()
 
 	got, err := CreateSessionKeys(ctx, m.WorkspaceClient, AttachOptions{ConnectionName: "air-ssh-1"})
