@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/storage"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"golang.org/x/oauth2"
 )
@@ -70,11 +72,16 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 		return s.token, nil
 	}
 	if s.Store != nil && s.pendingDelete {
-		_ = s.Store.Delete(s.cacheKey())
+		if err := s.Store.Delete(s.cacheKey()); err != nil {
+			log.Debugf(ctx, "zerobus token cache: delete: %v", err)
+		}
 		s.pendingDelete = false
 	}
 	if s.Store != nil && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			log.Debugf(ctx, "zerobus token cache: lookup: %v", err)
+		}
 		if err == nil && e.Token != nil && e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
 			s.token, s.Cached = e.Token.AccessToken, true
 			return s.token, nil
@@ -123,6 +130,8 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 		_ = json.Unmarshal(body, &tokenErr.oauth)
 		return "", tokenErr
 	}
+	// expires_in is decoded on its own: a non-integer value must not fail the
+	// mint. The token is then used but not cached.
 	var r struct {
 		AccessToken string          `json:"access_token"`
 		ExpiresIn   json.RawMessage `json:"expires_in"`
@@ -135,11 +144,14 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	var seconds int64
 	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 {
 		// Cache failures do not change the result of the token request.
-		_ = s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
+		err := s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
 			AccessToken: r.AccessToken,
 			TokenType:   "Bearer",
 			Expiry:      requestedAt.Add(time.Duration(seconds) * time.Second),
 		}})
+		if err != nil {
+			log.Debugf(ctx, "zerobus token cache: put: %v", err)
+		}
 	}
 	return s.token, nil
 }

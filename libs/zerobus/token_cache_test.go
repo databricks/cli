@@ -226,6 +226,7 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 	}
 }
 
+// errCache is the error countingStore returns for a failing call.
 var errCache = errors.New("cache failure")
 
 // countingStore counts the store calls and fails them on request. It keeps the entries in an inner MemoryStore.
