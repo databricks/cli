@@ -4,7 +4,7 @@ bundle:
 variables:
   usage_policy_id:
     lookup:
-      usage_policy: team-a
+      usage_policy: "$TEST_USAGE_POLICY_NAME"
 
 resources:
   pipelines:
@@ -21,4 +21,4 @@ targets:
     variables:
       usage_policy_id:
         lookup:
-          usage_policy: team
+          usage_policy: "$TEST_USAGE_POLICY_PREFIX"

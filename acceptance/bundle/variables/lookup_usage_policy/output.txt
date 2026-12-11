@@ -1,21 +1,19 @@
 
 >>> [CLI] bundle validate -o json
 {
-  "variables": {
-    "usage_policy_id": {
-      "lookup": {
-        "usage_policy": "team-a"
-      },
-      "value": "team-a-policy-id"
-    }
+  "variable": {
+    "lookup": {
+      "usage_policy": "[TEST_USAGE_POLICY_NAME]"
+    },
+    "value": "[TEST_USAGE_POLICY_ID]"
   },
-  "usage_policy_id": "team-a-policy-id"
+  "usage_policy_id": "[TEST_USAGE_POLICY_ID]"
 }
 
-=== A name that only matches as a substring is not found
+=== A prefix of the policy name is not found
 
 >>> musterr [CLI] bundle validate -t not_found
-Error: failed to resolve usage-policy: team, err: no usage policy named "team" was found in this workspace. Did you mean one of: "team-a", "team-a-staging"?
+Error: failed to resolve usage-policy: [TEST_USAGE_POLICY_PREFIX], err: no usage policy named "[TEST_USAGE_POLICY_PREFIX]" was found in this workspace. Did you mean one of: "[TEST_USAGE_POLICY_NAME]"?
 
 Name: lookup-usage-policy
 Target: not_found
