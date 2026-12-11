@@ -197,6 +197,21 @@ func TestTokenErrorMessages(t *testing.T) {
 	}
 }
 
+func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
+	transportErr := errors.New("connection failed")
+	s := &TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", HTTPClient: &http.Client{
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return nil, transportErr
+		}),
+	}}
+	_, err := s.Token(t.Context())
+	tokenErr, ok := errors.AsType[*TokenError](err)
+	require.True(t, ok, "%v", err)
+	assert.ErrorIs(t, err, transportErr)
+	assert.True(t, tokenErr.IsRetryable())
+	assert.Equal(t, 17, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
+}
+
 func TestTokenSourceBodyReadError(t *testing.T) {
 	for name, tc := range map[string]struct {
 		status    int
