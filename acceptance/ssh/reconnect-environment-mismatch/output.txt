@@ -10,14 +10,12 @@ Error: failed to ensure that ssh server is running: the running SSH server canno
 
 >>> musterr [CLI] ssh connect --name env-mismatch --accelerator=GPU_1xA10 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
 Connecting to env-mismatch...
-Uploading binaries...
 Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "env-mismatch" was started with no accelerator (CPU), but --accelerator=GPU_1xA10 was requested, and a server keeps its environment for its lifetime. Connect with a different --name to start a server with accelerator "GPU_1xA10", or connect without --accelerator to use the running server. The running server shuts down --shutdown-delay after its last client disconnects
 
 === An accelerator on a server that did not record its environment
 
 >>> musterr [CLI] ssh connect --name env-legacy --accelerator=GPU_1xA10 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
 Connecting to env-legacy...
-Uploading binaries...
 Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "env-legacy" did not record its environment, so it cannot be verified that it has the accelerator "GPU_1xA10" that --accelerator=GPU_1xA10 requests. Connect with a different --name to start a server with accelerator "GPU_1xA10", or connect without --accelerator to use the running server. The running server shuts down --shutdown-delay after its last client disconnects
 
 === Reported error category

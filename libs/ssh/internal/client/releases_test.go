@@ -119,7 +119,7 @@ func TestUploadReleasesWithExistingBinary(t *testing.T) {
 			wantUploaded: nil,
 		},
 		{
-			name:         "dev version overwrites the binary",
+			name:         "dev version without a recorded hash uploads the binary",
 			version:      "1.12.1-dev+abcdef123456",
 			wantUploaded: []string{"amd64", "arm64"},
 		},
@@ -136,14 +136,23 @@ func TestUploadReleasesWithExistingBinary(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			var uploaded []string
+			// A development archive is read twice, once to hash it and once to upload it, so the
+			// uploads are counted from the archive writes rather than the provider calls.
+			recorder := &recordingFiler{Filer: workspaceFiler}
 			getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
-				uploaded = append(uploaded, architecture)
 				return io.NopCloser(strings.NewReader("new")), nil
 			}
 
-			err = uploadReleases(ctx, workspaceFiler, getRelease, tt.version, "")
+			err = uploadReleases(ctx, recorder, getRelease, tt.version, "", func() {})
 			require.NoError(t, err)
+			var uploaded []string
+			for _, arch := range []string{"amd64", "arm64"} {
+				for _, name := range recorder.archiveWrites {
+					if strings.Contains(name, "_linux_"+arch+"/") {
+						uploaded = append(uploaded, arch)
+					}
+				}
+			}
 			assert.Equal(t, tt.wantUploaded, uploaded)
 		})
 	}
@@ -177,12 +186,10 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 			},
 		},
 		{
-			name:    "dev version again into existing folders",
+			name:    "dev version again into existing folders skips the same archive",
 			version: "1.12.1-dev+abcdef123456",
 			uploads: 2,
 			want: []string{
-				"databricks_cli_linux_amd64 200",
-				"databricks_cli_linux_arm64 200",
 				"databricks_cli_linux_amd64 200",
 				"databricks_cli_linux_arm64 200",
 			},
@@ -196,7 +203,8 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 			var mu sync.Mutex
 			var imports []string
 			server.ResponseCallback = func(req *testserver.Request, resp *testserver.EncodedResponse) {
-				if !strings.HasPrefix(req.URL.Path, "/api/2.0/workspace-files/import-file/") {
+				// Only the archives: the hash file beside each binary is imported too.
+				if !strings.HasPrefix(req.URL.Path, "/api/2.0/workspace-files/import-file/") || !strings.HasSuffix(req.URL.Path, ".zip") {
 					return
 				}
 				mu.Lock()
@@ -216,7 +224,7 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 				return io.NopCloser(bytes.NewReader(archive)), nil
 			}
 			for range tt.uploads {
-				err = uploadReleases(t.Context(), workspaceFiler, getRelease, tt.version, "")
+				err = uploadReleases(t.Context(), workspaceFiler, getRelease, tt.version, "", func() {})
 				require.NoError(t, err)
 			}
 
@@ -391,7 +399,7 @@ func TestUploadReleasesFromPyPI(t *testing.T) {
 	githubReleaseProvider = func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 		return nil, errors.New("failed to download: HTTP 403")
 	}
-	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, ""))
+	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, "", func() {}))
 
 	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, testWheelVersion)
 	require.NoError(t, err)
