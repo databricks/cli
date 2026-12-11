@@ -2,7 +2,14 @@
 === Without the flag there is no __references
 
 >>> [CLI] bundle validate -o json --var from_cli=cli-value
-false
+
+=== The flag needs JSON output
+
+>>> musterr [CLI] bundle validate --include-references --var from_cli=cli-value
+Error: --include-references requires --output json
+
+>>> musterr [CLI] bundle summary --include-references --var from_cli=cli-value
+Error: --include-references requires --output json
 
 === References of the default target
 
@@ -117,6 +124,19 @@ false
   "variables.schema.default": "${var.catalog}_prod",
   "variables.schema.value": "${var.catalog}_prod"
 }
+
+=== A value from --var replaces the default, so only the default keeps its expression
+
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value --var schema=other
+[
+  "variables.schema.default"
+]
+
+=== After an error during initialization, __locations and __references are still printed
+
+>>> musterr [CLI] bundle validate -o json --include-locations --include-references
+Error: no value assigned to required variable from_cli. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_from_cli environment variable, or .databricks/bundle/<target>/variable-overrides.json
+
 
 === Paths join with __locations
 

@@ -232,9 +232,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
 			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
-			if logdiag.HasError(ctx) {
-				return b, nil, root.ErrAlreadyPrinted
-			}
 		}
 
 		// Include reference information in the output if the flag is set.

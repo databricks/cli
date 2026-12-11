@@ -95,7 +95,8 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	Locations *dynloc.Locations `json:"__locations,omitempty" bundle:"internal"`
 
 	// References is an output-only field that holds, for every path whose value
-	// came from a variable reference, the expression it held before resolution.
+	// was written with a ${...} reference, the string as written (left out for
+	// sensitive paths), indexed by what it references.
 	References *dynref.References `json:"__references,omitempty" bundle:"internal"`
 
 	Scripts map[string]Script `json:"scripts,omitempty"`

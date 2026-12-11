@@ -26,8 +26,8 @@ type References struct {
 	// it were resolved, for example "${var.catalog}.sales".
 	Expressions map[string]string `json:"expressions"`
 
-	// Variables maps a variable name to the paths whose expression references
-	// it, as ${var.<name>} or ${variables.<name>.value}, or a field within it.
+	// Variables maps a variable name to the paths whose expression holds any
+	// reference under var.<name> or variables.<name>.
 	Variables map[string][]string `json:"variables"`
 
 	// Resources maps a resource, as "resources.<type>.<key>", to the paths
@@ -105,17 +105,20 @@ func Build(v dyn.Value, s Snapshot, sensitive func(dyn.Path) bool) References {
 
 // add files path under what the reference key, such as "var.foo", points to.
 func (r *References) add(key, path string) {
+	if name, ok := dynvar.VariableName(key); ok {
+		r.Variables[name] = append(r.Variables[name], path)
+		return
+	}
+
 	// Only an invalid path fails to parse, and it has no components.
 	p, _ := dyn.NewPathFromString(key)
-	switch {
-	case len(p) >= 2 && (p[0].Key() == "var" || p[0].Key() == "variables"):
-		r.Variables[p[1].Key()] = append(r.Variables[p[1].Key()], path)
-	case len(p) >= 3 && p[0].Key() == "resources":
+	if len(p) >= 3 && p[0].Key() == "resources" {
 		resource := p[:3].String()
 		r.Resources[resource] = append(r.Resources[resource], path)
-	default:
-		r.Other[key] = append(r.Other[key], path)
+		return
 	}
+
+	r.Other[key] = append(r.Other[key], path)
 }
 
 // sortPaths sorts the paths of every entry and drops the duplicates that an

@@ -25,10 +25,14 @@ Useful after deployment to see what was created and where to find it.`,
 	cmd.Flags().BoolVar(&forcePull, "force-pull", false, "Skip local cache and load the state from the remote workspace")
 	cmd.Flags().BoolVar(&includeLocations, "include-locations", false, "Include location information in the output")
 	cmd.Flags().MarkHidden("include-locations")
-	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include variable reference information in the output")
+	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include information about ${...} references in the JSON output")
 	cmd.Flags().MarkHidden("include-references")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := checkIncludeReferences(cmd, includeReferences); err != nil {
+			return err
+		}
+
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
 			ReadState:         true,
 			AlwaysPull:        forcePull,

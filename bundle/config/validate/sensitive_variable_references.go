@@ -86,7 +86,7 @@ func variableReferences(root dyn.Value) []variableReference {
 			return nil
 		}
 		for _, r := range ref.References() {
-			name, ok := referencedVariable(r)
+			name, ok := dynvar.VariableName(r)
 			if !ok {
 				continue
 			}
@@ -121,21 +121,6 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	v, ok := b.Config.Variables[name]
 	return ok && config.IsExplicitlyEnabled(v.Sensitive)
-}
-
-// referencedVariable returns the variable a reference like "var.foo" or
-// "variables.foo.value" points to.
-func referencedVariable(ref string) (string, bool) {
-	p, err := dyn.NewPathFromString(ref)
-	if err != nil || len(p) < 2 {
-		return "", false
-	}
-	switch p[0].Key() {
-	case "var", "variables":
-		return p[1].Key(), true
-	default:
-		return "", false
-	}
 }
 
 // IsSensitiveLocation reports whether a value at path p may hold a secret: it is part

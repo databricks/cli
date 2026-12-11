@@ -1,5 +1,9 @@
 title "Without the flag there is no __references"
-trace $CLI bundle validate -o json --var from_cli=cli-value | jq 'has("__references")'
+trace $CLI bundle validate -o json --var from_cli=cli-value | contains.py '!__references' > /dev/null
+
+title "The flag needs JSON output"
+trace musterr $CLI bundle validate --include-references --var from_cli=cli-value
+trace musterr $CLI bundle summary --include-references --var from_cli=cli-value
 
 title "References of the default target"
 trace $CLI bundle validate -o json --include-references --var from_cli=cli-value | jq '.__references'
@@ -9,6 +13,12 @@ trace $CLI bundle validate -o json --include-references --var from_cli=cli-value
 
 title "Another target: the job name and the schema variable come from other expressions"
 trace $CLI bundle validate -o json --include-references --var from_cli=cli-value -t prod | jq '.__references.expressions | with_entries(select(.key | test("etl\\.(name|tasks)|variables\\.schema")))'
+
+title "A value from --var replaces the default, so only the default keeps its expression"
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value --var schema=other | jq '.__references.variables.catalog | map(select(startswith("variables")))'
+
+title "After an error during initialization, __locations and __references are still printed"
+trace musterr $CLI bundle validate -o json --include-locations --include-references | contains.py '"__locations"' '"__references"' > /dev/null
 
 title "Paths join with __locations"
 trace $CLI bundle validate -o json --include-references --include-locations --var from_cli=cli-value | jq '.__locations as $l | .__references.resources | with_entries(.key as $k | .value = {defined: ($l.locations[$k] | map("\($l.files[.[0]]):\(.[1]):\(.[2])")), used: .value})'
