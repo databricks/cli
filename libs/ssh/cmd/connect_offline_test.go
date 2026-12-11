@@ -253,9 +253,9 @@ func TestConnectProxyModeRetriesU2MTokenRefreshBehindProxyOutage(t *testing.T) {
 	// workspace, whatever host it names: the workspace's name must not be a loopback address,
 	// which net/http never sends through a proxy. The network is back once a CONNECT comes
 	// recoveryGap after the last one that got 502. The first attempt of MustWorkspaceClient sends
-	// its CONNECTs back to back, and its retry waits a second after the attempt fails, so the
-	// outage covers the whole first attempt, unless the machine stalls for most of a second
-	// between two of its CONNECTs, and ends at the retry.
+	// its CONNECTs back to back, so they all get 502, however long the setup before it took.
+	// RetryWhileOffline waits offlineRetryInitialBackoff (1s, longer than recoveryGap) before the
+	// retry, so the retry's first CONNECT ends the outage.
 	const recoveryGap = 900 * time.Millisecond
 	var mu sync.Mutex
 	var lastOutageConnect time.Time
