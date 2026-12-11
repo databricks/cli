@@ -1,4 +1,4 @@
-package termtest
+package cmdiotest
 
 import (
 	"strings"
@@ -266,11 +266,11 @@ func TestQueries_QueriesDoNotChangeText(t *testing.T) {
 }
 
 func TestDefaultReply(t *testing.T) {
-	assert.Equal(t, "\x1b[?2026;2$y", DefaultReply("DECRQM ?2026"))
-	assert.Equal(t, "\x1b[?0u", DefaultReply("kitty-keyboard-flags"))
-	assert.Equal(t, "\x1b]11;rgb:0000/0000/0000\x1b\\", DefaultReply("OSC 11"))
-	assert.Equal(t, "\x1b[1;1R", DefaultReply("CPR"))
-	assert.Empty(t, DefaultReply("XTVERSION"))
+	assert.Equal(t, "\x1b[?2026;2$y", defaultReply("DECRQM ?2026"))
+	assert.Equal(t, "\x1b[?0u", defaultReply("kitty-keyboard-flags"))
+	assert.Equal(t, "\x1b]11;rgb:0000/0000/0000\x1b\\", defaultReply("OSC 11"))
+	assert.Equal(t, "\x1b[1;1R", defaultReply("CPR"))
+	assert.Empty(t, defaultReply("XTVERSION"))
 }
 
 func TestModes_RISResetsObservedModes(t *testing.T) {

@@ -1,4 +1,4 @@
-package termtest
+package cmdiotest
 
 import (
 	"fmt"
@@ -116,7 +116,7 @@ func (m modeEvent) String() string {
 	return m.name + " " + m.value
 }
 
-// observer records what the termtest goldens pin beyond the screen text: the
+// observer records what the cmdio goldens pin beyond the screen text: the
 // mode changes, the queries, and the styles of the cells on the screen. It
 // parses the output stream on its own, so the modes and queries it records
 // are the ones the program wrote, not what the screen shows. Styles come from
@@ -334,4 +334,51 @@ func setWord(set bool) string {
 		return "set"
 	}
 	return "reset"
+}
+
+// queriesOf returns the terminal queries written in raw, in order.
+func queriesOf(raw []byte) []string {
+	o := newObserver()
+	o.Write(raw)
+	return o.queries
+}
+
+// SnapshotStyled returns the screen as text with the cell styles as inline
+// markers: `{fg=4 bold}text{/}`. `{attrs}` opens a styled span and `{/}` returns
+// to the default style; a change between two styles emits just the new opening
+// marker. Spans never cross a newline, and a literal `{` is written as `{{`.
+// Attributes come in a fixed order (fg, bg, bold, faint, italic, underline, blink,
+// reverse, strikethrough), and colors keep the form the program sent: `4` (16-color
+// index, bright colors as 8-15), `@208` (256-color) or `#8fb3dc` (truecolor). A
+// screen without styles renders the same as its text.
+//
+// The screen is a copy built from the raw output and flushed, not the live screen's
+// preview: a preview draws a held trailing character with the default pen, so the
+// last character of a run whose style is still open would show unstyled.
+func (p *Program[T]) SnapshotStyled() string {
+	cols, rows := p.pt.Screen().Size()
+	screen := termemu.NewScreen(cols, rows, p.screenOpts...)
+	defer func() { _ = screen.Close() }()
+	_, _ = screen.Write([]byte(p.Raw()))
+	screen.Flush()
+	return styledString(screen.Snapshot())
+}
+
+// SnapshotModes returns the terminal mode changes the program has written so far
+// (DEC private modes, kitty keyboard protocol pushes and pops, modifyOtherKeys,
+// tab-stop resets), followed by the modes still active relative to a terminal's
+// default state.
+func (p *Program[T]) SnapshotModes() string {
+	o := newObserver()
+	o.Write([]byte(p.Raw()))
+	return strings.TrimSuffix(o.modesString(), "\n")
+}
+
+// SnapshotQueries returns the terminal queries the program has written, one per
+// line: "DECRQM ?<mode>", "kitty-keyboard-flags", "OSC <n>" (e.g. OSC 11, the
+// background color), "CPR" (cursor position), "DA1", "DA2", "XTVERSION".
+func (p *Program[T]) SnapshotQueries() string {
+	o := newObserver()
+	o.Write([]byte(p.Raw()))
+	return strings.TrimSuffix(o.queriesString(), "\n")
 }

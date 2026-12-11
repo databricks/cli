@@ -1,4 +1,4 @@
-package termtest
+package cmdiotest
 
 import (
 	"os"
@@ -417,7 +417,7 @@ func TestScreenPin_PrefixedCSIsAreIgnored(t *testing.T) {
 // TestScreenPin_RendersCapturedV2Stream replays bytes bubbletea v2 wrote and
 // checks the screen against the golden v1 produces for the same step.
 func TestScreenPin_RendersCapturedV2Stream(t *testing.T) {
-	golden, err := os.ReadFile("../testdata/TestSelectBaseline_VimNavOutsideSearch/04-after-l-pagedown.golden")
+	golden, err := os.ReadFile("testdata/TestSelectBaseline_VimNavOutsideSearch/04-after-l-pagedown.golden")
 	require.NoError(t, err)
 
 	s := pinRender(v2SelectPageDownStream)
