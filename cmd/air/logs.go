@@ -138,6 +138,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			windowMinutes:    minutes,
 			tailLines:        tailLines,
 			boundInitialLogs: minutes == 0,
+			printNodeScope:   true,
 			downloadTo:       downloadTo,
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
@@ -171,11 +172,10 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	}
 	status := projectRunStatus(run)
 
-	if req.nodeSet {
-		if numNodes, err := nodeCountForRetry(run, req.attempt); err == nil {
-			if err := validateNodeIndex(req.node, numNodes); err != nil {
-				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
-			}
+	numNodes, nodeCountErr := nodeCountForRetry(run, req.attempt)
+	if req.nodeSet && nodeCountErr == nil {
+		if err := validateNodeIndex(req.node, numNodes); err != nil {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 	}
 
@@ -211,8 +211,16 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		req.staticView = true
 	}
 
+	streaming := !req.staticView && !status.terminal()
 	out := cmd.OutOrStdout()
-	if !req.jsonOutput && !req.staticView && !status.terminal() {
+	if req.printNodeScope && !req.jsonOutput && nodeCountErr == nil && numNodes > 1 {
+		action := "Showing"
+		if streaming {
+			action = "Streaming"
+		}
+		fmt.Fprintf(out, "%s logs from node %d of %d...\n", action, req.node, numNodes)
+	}
+	if !req.jsonOutput && streaming {
 		runURL := req.runURL
 		if runURL == "" {
 			workspaceID, _ := strconv.ParseInt(w.Config.WorkspaceID, 10, 64)

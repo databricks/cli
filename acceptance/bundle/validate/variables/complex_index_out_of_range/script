@@ -1,0 +1,2 @@
+trace $CLI bundle validate
+$CLI bundle validate -o json | gron.py | grep my_job.description

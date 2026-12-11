@@ -1,14 +1,18 @@
 package vscode
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -288,20 +292,30 @@ func createFailingIDEExecutable(t *testing.T, dir, command string) {
 
 // createIDEExecutableFailingInstall writes a fake IDE command that lists extensions
 // successfully but rejects "--install-extension", as a marketplace or policy block would.
-func createIDEExecutableFailingInstall(t *testing.T, dir, command, output string) {
+// Before exiting it writes installOutput to stderr, the way the IDE CLI reports why.
+func createIDEExecutableFailingInstall(t *testing.T, dir, command, listOutput, installOutput string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		payloadPath := filepath.Join(dir, command+"-payload.txt")
-		err := os.WriteFile(payloadPath, []byte(output), 0o644)
+		err := os.WriteFile(payloadPath, []byte(listOutput), 0o644)
 		require.NoError(t, err)
-		script := fmt.Sprintf("@echo off\nif \"%%1\"==\"--install-extension\" exit /b 3\ntype \"%s\"\n", payloadPath)
+		installPayloadPath := filepath.Join(dir, command+"-install-payload.txt")
+		err = os.WriteFile(installPayloadPath, []byte(installOutput), 0o644)
+		require.NoError(t, err)
+		script := fmt.Sprintf("@echo off\nif \"%%1\"==\"--install-extension\" (\n  type \"%s\" 1>&2\n  exit /b 3\n)\ntype \"%s\"\n", installPayloadPath, payloadPath)
 		err = os.WriteFile(filepath.Join(dir, command+".cmd"), []byte(script), 0o755)
 		require.NoError(t, err)
 	} else {
-		script := fmt.Sprintf("#!/bin/sh\nfor a in \"$@\"; do\n  [ \"$a\" = \"--install-extension\" ] && exit 3\ndone\nprintf '%%s' '%s'\n", output)
+		script := fmt.Sprintf("#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = \"--install-extension\" ]; then printf '%%s' '%s' >&2; exit 3; fi\ndone\nprintf '%%s' '%s'\n",
+			shSingleQuoted(installOutput), shSingleQuoted(listOutput))
 		err := os.WriteFile(filepath.Join(dir, command), []byte(script), 0o755)
 		require.NoError(t, err)
 	}
+}
+
+// shSingleQuoted escapes s for use inside a single-quoted sh string.
+func shSingleQuoted(s string) string {
+	return strings.ReplaceAll(s, "'", `'\''`)
 }
 
 func TestCheckIDESSHExtension_UpToDate(t *testing.T) {
@@ -522,10 +536,245 @@ func TestCheckIDESSHExtension_AutoApprove_InstallFails(t *testing.T) {
 	t.Setenv("PATH", tmpDir)
 	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
 
-	createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n")
+	createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n", "")
 
 	err := CheckIDESSHExtension(ctx, VSCodeOption, true)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrSSHExtensionInstallFailed)
 	assert.NotErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
+
+	installErr, ok := errors.AsType[*InstallError](err)
+	require.True(t, ok, "expected an *InstallError, got %T", err)
+	assert.Equal(t, protos.SshTunnelExtensionInstallFailureOther, installErr.Reason)
+
+	// The message users see is unchanged by the reason being recorded.
+	exitErr, ok := errors.AsType[*exec.ExitError](err)
+	require.True(t, ok, "expected the IDE's exit status to be wrapped, got %T", err)
+	assert.Equal(t, "could not install the Remote SSH extension in VS Code: "+exitErr.Error(), err.Error())
+}
+
+// The reason is classified from what the IDE printed, so drive the real install through a fake
+// IDE that prints each kind of failure, and check the classifier saw that output.
+func TestCheckIDESSHExtension_InstallFailureReason(t *testing.T) {
+	tests := []struct {
+		name          string
+		installOutput string
+		want          protos.SshTunnelExtensionInstallFailure
+	}{
+		{
+			name:          "extension not found",
+			installOutput: "Extension 'ms-vscode-remote.remote-ssh' not found.\nMake sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp\n",
+			want:          protos.SshTunnelExtensionInstallFailureNotFound,
+		},
+		{
+			name: "TLS-inspecting proxy",
+			installOutput: "Error while installing extension ms-vscode-remote.remote-ssh: unable to get local issuer certificate\n" +
+				"Failed Installing Extensions: ms-vscode-remote.remote-ssh\n",
+			want: protos.SshTunnelExtensionInstallFailureTLSCertificate,
+		},
+		{
+			name:          "marketplace unreachable",
+			installOutput: "Error while installing extension ms-vscode-remote.remote-ssh: getaddrinfo ENOTFOUND marketplace.visualstudio.com\n",
+			want:          protos.SshTunnelExtensionInstallFailureNetwork,
+		},
+		{
+			name:          "extensions directory not writable",
+			installOutput: "Error while installing extension ms-vscode-remote.remote-ssh: EACCES: permission denied, mkdir '/x/.vscode/extensions/ms-vscode-remote.remote-ssh'\n",
+			want:          protos.SshTunnelExtensionInstallFailurePermissionDenied,
+		},
+		{
+			name:          "no recognizable reason",
+			installOutput: "Failed Installing Extensions: ms-vscode-remote.remote-ssh\n",
+			want:          protos.SshTunnelExtensionInstallFailureOther,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			t.Setenv("PATH", tmpDir)
+			ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+			createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n", tt.installOutput)
+
+			err := CheckIDESSHExtension(ctx, VSCodeOption, true)
+			require.ErrorIs(t, err, ErrSSHExtensionInstallFailed)
+			installErr, ok := errors.AsType[*InstallError](err)
+			require.True(t, ok, "expected an *InstallError, got %T", err)
+			assert.Equal(t, tt.want, installErr.Reason)
+		})
+	}
+}
+
+// Capturing the install output for the classifier must not hide it from the user: the IDE's
+// own message is the only explanation they get. Not parallel, since it swaps os.Stderr.
+func TestCheckIDESSHExtension_InstallOutputStillShown(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("PATH", tmpDir)
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	const installOutput = "Error while installing extension ms-vscode-remote.remote-ssh: socket hang up\n"
+	createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n", installOutput)
+
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr.txt"))
+	require.NoError(t, err)
+	origStderr := os.Stderr
+	os.Stderr = stderr
+	t.Cleanup(func() {
+		os.Stderr = origStderr
+		stderr.Close()
+	})
+
+	err = CheckIDESSHExtension(ctx, VSCodeOption, true)
+	require.ErrorIs(t, err, ErrSSHExtensionInstallFailed)
+
+	shown, readErr := os.ReadFile(stderr.Name())
+	require.NoError(t, readErr)
+	assert.Contains(t, string(shown), "socket hang up")
+}
+
+// An install that prints far more than the retained tail is still classified from the end of
+// its output, where the IDE reports why it failed. The output opens with a network error code,
+// so a PERMISSION_DENIED result also shows that the early output was dropped rather than kept.
+// Not parallel, since it swaps os.Stderr to keep the noise out of the test log.
+func TestCheckIDESSHExtension_LargeInstallOutput(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("PATH", tmpDir)
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	noise := strings.Repeat("Downloading extension ms-vscode-remote.remote-ssh...\n", (1<<20)/53)
+	installOutput := "ECONNRESET\n" + noise +
+		"Error while installing extension ms-vscode-remote.remote-ssh: EACCES: permission denied\n"
+	require.Greater(t, len(installOutput), 16*installOutputTailBytes)
+	createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n", installOutput)
+
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr.txt"))
+	require.NoError(t, err)
+	origStderr := os.Stderr
+	os.Stderr = stderr
+	t.Cleanup(func() {
+		os.Stderr = origStderr
+		stderr.Close()
+	})
+
+	err = CheckIDESSHExtension(ctx, VSCodeOption, true)
+	installErr, ok := errors.AsType[*InstallError](err)
+	require.True(t, ok, "expected an *InstallError, got %T", err)
+	assert.Equal(t, protos.SshTunnelExtensionInstallFailurePermissionDenied, installErr.Reason)
+
+	shown, readErr := os.ReadFile(stderr.Name())
+	require.NoError(t, readErr)
+	assert.Len(t, shown, len(installOutput), "the user still sees all of the IDE's output")
+}
+
+// exitError returns a real *exec.ExitError, the error an IDE that ran and rejected the install
+// produces, by running a fake command that exits non-zero.
+func exitError(t *testing.T) error {
+	t.Helper()
+	dir := t.TempDir()
+	createFailingIDEExecutable(t, dir, "code")
+	err := exec.Command(fakeIDECommandPath(dir, "code")).Run()
+	_, ok := errors.AsType[*exec.ExitError](err)
+	require.True(t, ok, "expected an *exec.ExitError, got %T: %v", err, err)
+	return err
+}
+
+func TestClassifyInstallFailure(t *testing.T) {
+	const extensionID = "ms-vscode-remote.remote-ssh"
+	exited := exitError(t)
+
+	tests := []struct {
+		name   string
+		runErr error
+		output string
+		want   protos.SshTunnelExtensionInstallFailure
+	}{
+		{
+			name:   "not found",
+			runErr: exited,
+			output: "Extension 'ms-vscode-remote.remote-ssh' not found.",
+			want:   protos.SshTunnelExtensionInstallFailureNotFound,
+		},
+		{
+			// A different extension not being found (a dependency, say) is not this case.
+			name:   "another extension not found",
+			runErr: exited,
+			output: "Extension 'other.extension' not found.",
+			want:   protos.SshTunnelExtensionInstallFailureOther,
+		},
+		{
+			name:   "marketplace disabled",
+			runErr: exited,
+			output: "Error while installing extension ms-vscode-remote.remote-ssh: Marketplace is not enabled",
+			want:   protos.SshTunnelExtensionInstallFailureMarketplaceDisabled,
+		},
+		{
+			name:   "not allowed",
+			runErr: exited,
+			output: "Error while installing extension ms-vscode-remote.remote-ssh: This extension cannot be installed because it is not in the allowed list",
+			want:   protos.SshTunnelExtensionInstallFailureNotAllowed,
+		},
+		{
+			name:   "incompatible with the IDE version",
+			runErr: exited,
+			output: "Error while installing extension ms-vscode-remote.remote-ssh: Can't install 'Remote - SSH' extension because it is not compatible with the current version of Visual Studio Code (version 1.80.0).",
+			want:   protos.SshTunnelExtensionInstallFailureIncompatible,
+		},
+		{
+			name:   "not available for the platform",
+			runErr: exited,
+			output: "Error while installing extension ms-vscode-remote.remote-ssh: The 'Remote - SSH' extension is not available in Visual Studio Code for linux-armhf.",
+			want:   protos.SshTunnelExtensionInstallFailureIncompatible,
+		},
+		{
+			name:   "self-signed certificate in chain",
+			runErr: exited,
+			output: "Error: SELF_SIGNED_CERT_IN_CHAIN",
+			want:   protos.SshTunnelExtensionInstallFailureTLSCertificate,
+		},
+		{
+			// A proxy that breaks TLS also tends to reset connections; the certificate is the cause.
+			name:   "certificate wins over a reset",
+			runErr: exited,
+			output: "read ECONNRESET\nunable to get local issuer certificate",
+			want:   protos.SshTunnelExtensionInstallFailureTLSCertificate,
+		},
+		{
+			name:   "connection timed out",
+			runErr: exited,
+			output: "connect ETIMEDOUT 13.107.42.18:443",
+			want:   protos.SshTunnelExtensionInstallFailureNetwork,
+		},
+		{
+			name:   "XHR failed",
+			runErr: exited,
+			output: "Error while installing extension ms-vscode-remote.remote-ssh: XHR failed",
+			want:   protos.SshTunnelExtensionInstallFailureNetwork,
+		},
+		{
+			name:   "permission denied",
+			runErr: exited,
+			output: "EPERM: operation not permitted, rename",
+			want:   protos.SshTunnelExtensionInstallFailurePermissionDenied,
+		},
+		{
+			name:   "no output",
+			runErr: exited,
+			output: "",
+			want:   protos.SshTunnelExtensionInstallFailureOther,
+		},
+		{
+			// The output is ignored: nothing ran, so nothing the IDE said explains it.
+			name:   "command could not be started",
+			runErr: exec.ErrNotFound,
+			output: "getaddrinfo ENOTFOUND marketplace.visualstudio.com",
+			want:   protos.SshTunnelExtensionInstallFailureNotStarted,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, classifyInstallFailure(tt.runErr, tt.output, extensionID))
+		})
+	}
 }
