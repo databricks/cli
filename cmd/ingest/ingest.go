@@ -92,25 +92,25 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
-The CLI takes the first of: --endpoint, --region, the profile key
-zerobus_endpoint, the profile key zerobus_region, and the workspace's
-metastore. With --region or zerobus_region it builds the endpoint: the
-workspace ID from the profile, the cloud from the workspace's public
-configuration, and the region from the flag, the profile, or the metastore.
-The metastore lookup needs the service principal to have workspace access;
-without it, give the region. Building works for public-cloud workspaces only:
-with private networking or in a non-public cloud such as GovCloud, pass
---endpoint.
+Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
+--region together are an error. Without an endpoint, the CLI builds it: the
+workspace ID from the profile or the API, the cloud from the workspace, and
+the region from --region, the profile key zerobus_region, or the workspace's
+metastore. The API lookups need the service principal to have workspace
+access; without it, set workspace_id in the profile and pass the region.
+Building works for public-cloud workspaces only: with private networking or
+in a non-public cloud such as GovCloud, pass --endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing, invalid, or can't be built;
-      the region is invalid; the workspace host is not in a public Databricks
-      cloud; the profile is an account profile or has no host; --target or
-      --environment is set; the command runs in a bundle directory without
-      --profile; or the profile can't be loaded
+  10  configuration error: the endpoint is invalid or can't be built;
+      --endpoint and --region are both set; the region is invalid; the
+      workspace host is not in a public Databricks cloud; the profile is an
+      account profile or has no host; --target or --environment is set; the
+      command runs in a bundle directory without --profile; or the profile
+      can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -206,19 +206,19 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		return err
 	}
 
+	// Checked here, not with MarkFlagsMutuallyExclusive: cobra's error exits 1, not 10.
 	if endpoint != "" && region != "" {
-		return zb.WithExit(zb.ExitConfig, errors.New("pass either --endpoint (the full Zerobus endpoint) or --region (the CLI builds the endpoint from it), not both"))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("pass either %s (the full Zerobus endpoint) or %s (the CLI builds the endpoint from it), not both", zb.FlagEndpoint, zb.FlagRegion))
 	}
-	// The endpoint resolution below and the token mint both send raw requests to
-	// the workspace host, so they share one client with the profile's transport
-	// settings.
-	hc := tokenHTTPClient(w.Config)
+	// The public well-known lookup and the token mint send raw requests to the
+	// workspace host, so they share one client with the profile's transport settings.
+	hc := rawHTTPClient(w.Config)
 	var built zb.BuiltEndpoint
 	var endpointSource, regionSource string
 	endpoint, endpointSource, region, regionSource = endpointSettings(ctx, w.Config, endpoint, region)
 	if endpoint == "" {
 		if region != "" && !zb.ValidRegion(region) {
-			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s", region, regionSource, zb.FlagEndpoint))
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s, or set %s in the profile", region, regionSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 		}
 		built, err = resolveEndpoint(ctx, w, hc, region, regionSource)
 		if err != nil {
@@ -353,10 +353,11 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		name, authType, example, m2mDocsURL))
 }
 
-// tokenHTTPClient returns the client for the token request. It takes the profile's
-// transport settings, as the SDK does for its own clients, but not the authenticated
-// workspace client, so the request carries only the Basic auth header.
-func tokenHTTPClient(cfg *config.Config) *http.Client {
+// rawHTTPClient returns the client for requests sent without the workspace's
+// authentication: the public well-known lookup and the token request. It takes
+// the profile's transport settings, as the SDK does for its own clients, but not
+// the authenticated workspace client, so these requests carry no bearer token.
+func rawHTTPClient(cfg *config.Config) *http.Client {
 	timeout := time.Duration(cfg.HTTPTimeoutSeconds) * time.Second
 	if timeout == 0 {
 		// Unset in the config, so the SDK default applies: defaultHTTPTimeout in

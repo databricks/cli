@@ -34,7 +34,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
+func TestRawHTTPClientUsesProfileTransport(t *testing.T) {
 	for seconds, want := range map[int]time.Duration{
 		// Unset uses the SDK default.
 		0:  60 * time.Second,
@@ -48,7 +48,7 @@ func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"access_token":"tok"}`))}, nil
 			}),
 		}
-		hc := tokenHTTPClient(cfg)
+		hc := rawHTTPClient(cfg)
 		assert.Equal(t, want, hc.Timeout)
 
 		s := &zb.TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: hc}
@@ -61,8 +61,8 @@ func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
 	}
 }
 
-func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
-	hc := tokenHTTPClient(&config.Config{InsecureSkipVerify: true})
+func TestRawHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
+	hc := rawHTTPClient(&config.Config{InsecureSkipVerify: true})
 	transport, ok := hc.Transport.(*http.Transport)
 	require.True(t, ok)
 	require.NotNil(t, transport.TLSClientConfig)

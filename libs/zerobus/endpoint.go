@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -28,8 +29,8 @@ const (
 	ProfileKeyRegion   = "zerobus_region"
 )
 
-// RegionFromMetastore is the region source when the CLI looked the region up.
-const RegionFromMetastore = "the workspace's metastore"
+// regionFromMetastore is the region source when the CLI looked the region up.
+const regionFromMetastore = "the workspace's metastore"
 
 // EndpointFormatHint explains what a given endpoint must look like and what to
 // do when unsure.
@@ -53,7 +54,7 @@ func WorkspaceIDFromEndpoint(endpoint string) (string, error) {
 	return id, nil
 }
 
-// cloudDomains maps the metastore's cloud to the public DNS domain of its
+// cloudDomains maps the workspace's cloud to the public DNS domain of its
 // Zerobus endpoints.
 var cloudDomains = map[string]string{
 	"aws":   "cloud.databricks.com",
@@ -67,17 +68,14 @@ var cloudDomains = map[string]string{
 var publicHostSuffixes = []string{".databricks.com", ".azuredatabricks.net"}
 
 // deriveEndpoint builds the Zerobus endpoint the same way the Zerobus service
-// does: https://<workspace-id>.zerobus.<region>.[staging.]<cloud domain>. It
-// covers workspaces in the public clouds only.
+// does: https://<workspace-id>.zerobus.<region>.[staging.]<cloud domain>. The
+// caller checks the host with checkPublicHost first.
 func deriveEndpoint(host, workspaceID, cloud, region string) (string, error) {
 	u, err := url.Parse(host)
 	if err != nil || u.Hostname() == "" {
 		return "", fmt.Errorf("the workspace host %q is not a valid URL", host)
 	}
 	h := strings.ToLower(u.Hostname())
-	if err := checkPublicHost(host); err != nil {
-		return "", err
-	}
 	env := ""
 	if strings.Contains(h, ".staging.") {
 		// A workspace on a staging host writes to the staging Zerobus domain.
@@ -85,7 +83,7 @@ func deriveEndpoint(host, workspaceID, cloud, region string) (string, error) {
 	}
 	domain, ok := cloudDomains[strings.ToLower(cloud)]
 	if !ok {
-		return "", fmt.Errorf("the metastore reports an unknown cloud %q", cloud)
+		return "", fmt.Errorf("the workspace reports an unknown cloud %q", cloud)
 	}
 	if region == "" {
 		return "", errors.New("the metastore reports no region")
@@ -110,24 +108,29 @@ func ValidRegion(region string) bool {
 // BuiltEndpoint is an endpoint the CLI built from parts, with where the region
 // came from, so that errors can name the part to check.
 type BuiltEndpoint struct {
-	Endpoint     string
-	WorkspaceID  string
-	Cloud        string
-	Region       string
-	RegionSource string // the flag or profile key, or RegionFromMetastore
+	Endpoint    string
+	WorkspaceID string
+	Cloud       string
+	Region      string
+	// RegionSource is the flag or profile key that gave the region, or regionFromMetastore.
+	RegionSource string
 }
 
 // regionFromUser reports whether the user gave the region.
 func (b BuiltEndpoint) regionFromUser() bool {
-	return b.RegionSource != RegionFromMetastore
+	return b.RegionSource != regionFromMetastore
 }
 
 // ResolveEndpoint builds the Zerobus endpoint of the workspace w is logged in
-// to, with hc for the public lookups. The workspace ID comes from the profile,
-// else from the API. The cloud comes from the workspace's public
-// /.well-known/databricks-config, else from the metastore. The region is
-// region if given, else the metastore's. Only the API lookups need the caller
-// to have workspace access.
+// to. The caller validates a user region with ValidRegion first; this function
+// checks only the metastore's region. The workspace ID comes from the profile,
+// else from the API, and is written to w.Config.WorkspaceID. The cloud comes
+// from the workspace's public /.well-known/databricks-config, with hc for the
+// public lookup, else from the metastore. The region is region if given, else
+// the metastore's. Only the API lookups need the caller to have workspace
+// access. Errors are exit errors: exit 10 when the endpoint can't be built or a
+// lookup fails, exit 12 when the lookups reject the service principal's
+// credentials, and exit 17 when a lookup stays unavailable.
 func ResolveEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, region, regionSource string) (BuiltEndpoint, error) {
 	if err := checkPublicHost(w.Config.Host); err != nil {
 		return BuiltEndpoint{}, WithExit(ExitConfig, fmt.Errorf("%w. The Zerobus endpoint of such workspaces can't be built from the region, so %s and %s don't help: pass the full endpoint with %s, or set %s in the profile",
@@ -146,8 +149,8 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.WorkspaceID == "" {
 		n, err := w.CurrentWorkspaceID(ctx)
 		if err != nil {
-			if credentialsRejected(err) {
-				return b, rejectedCredentials(w.Config)
+			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
+				return b, rejectedCredentials(w.Config, retrieveErr)
 			}
 			return b, WithExit(ExitConfig, fmt.Errorf("can't find the workspace ID, which the Zerobus endpoint starts with (%w). Set workspace_id = <id> in the profile (the number after ?o= in the workspace URL), or pass the full endpoint with %s, or set %s in the profile",
 				err, FlagEndpoint, ProfileKeyEndpoint))
@@ -162,13 +165,13 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.Region == "" || b.Cloud == "" {
 		summary, err := w.Metastores.Summary(ctx)
 		if err != nil {
-			if credentialsRejected(err) {
-				return b, rejectedCredentials(w.Config)
+			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
+				return b, rejectedCredentials(w.Config, retrieveErr)
 			}
 			return b, WithExit(ExitConfig, regionLookupError(err, b.Region != ""))
 		}
 		if b.Region == "" {
-			b.Region, b.RegionSource = summary.Region, RegionFromMetastore
+			b.Region, b.RegionSource = summary.Region, regionFromMetastore
 		}
 		if b.Cloud == "" {
 			b.Cloud = summary.Cloud
@@ -176,9 +179,9 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	}
 	// The user's region was validated before this call; the metastore's region
 	// goes through the same check, so a bad value doesn't reach the endpoint.
-	if b.RegionSource == RegionFromMetastore && !ValidRegion(b.Region) {
-		return b, WithExit(ExitConfig, fmt.Errorf("the metastore reports the region %q, which is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Pass the region with %s, or the full endpoint with %s",
-			b.Region, FlagRegion, FlagEndpoint))
+	if !b.regionFromUser() && !ValidRegion(b.Region) {
+		return b, WithExit(ExitConfig, fmt.Errorf("the metastore reports the region %q, which is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Pass the region with %s or set %s in the profile, or pass the full endpoint with %s or set %s in the profile",
+			b.Region, FlagRegion, ProfileKeyRegion, FlagEndpoint, ProfileKeyEndpoint))
 	}
 	endpoint, err := deriveEndpoint(host, b.WorkspaceID, b.Cloud, b.Region)
 	if err != nil {
@@ -219,7 +222,7 @@ func checkPublicHost(host string) error {
 		public = public || strings.HasSuffix(h, s)
 	}
 	if !public {
-		return fmt.Errorf("the workspace host %s is not in a public Databricks cloud (for example GovCloud)", h)
+		return fmt.Errorf("the workspace host %s is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain)", h)
 	}
 	if strings.Contains(h, ".dev.") {
 		return fmt.Errorf("the workspace host %s is a development workspace", h)
@@ -236,6 +239,7 @@ func checkPublicHost(host string) error {
 func publicCloud(ctx context.Context, cfg *config.Config, hc *http.Client) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(cfg.Host, "/")+"/.well-known/databricks-config", nil)
 	if err != nil {
+		log.Debugf(ctx, "well-known config: building the request: %v", err)
 		return ""
 	}
 	// On a unified host the document is account-scoped unless the request is
@@ -245,39 +249,50 @@ func publicCloud(ctx context.Context, cfg *config.Config, hc *http.Client) strin
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
+		log.Debugf(ctx, "well-known config: the request failed: %v", err)
 		return ""
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Debugf(ctx, "well-known config: HTTP %d, so the cloud comes from the metastore", resp.StatusCode)
+		return ""
+	}
 	var meta struct {
 		CloudProvider string `json:"cloud_provider"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&meta) != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&meta); err != nil {
+		log.Debugf(ctx, "well-known config: decoding the response: %v", err)
+		return ""
+	}
+	if meta.CloudProvider == "" {
+		log.Debugf(ctx, "well-known config: no cloud_provider, so the cloud comes from the metastore")
 		return ""
 	}
 	return strings.ToLower(meta.CloudProvider)
 }
 
-// credentialsRejected reports whether err is the workspace's token endpoint
-// rejecting the service principal's client ID or secret. The SDK mints the
-// workspace token with the same client-credentials grant as the Zerobus mint,
-// so the OAuth error codes match.
-func credentialsRejected(err error) bool {
+// credentialsRejected returns the OAuth error when err is the workspace's token
+// endpoint rejecting the service principal's client ID or secret, else nil. The
+// SDK mints the workspace token with the same client-credentials grant as the
+// Zerobus mint, so the OAuth error codes match.
+func credentialsRejected(err error) *oauth2.RetrieveError {
 	retrieveErr, ok := errors.AsType[*oauth2.RetrieveError](err)
 	if !ok {
-		return false
+		return nil
 	}
-	return retrieveErr.Response.StatusCode == http.StatusUnauthorized ||
+	if retrieveErr.Response.StatusCode == http.StatusUnauthorized ||
 		retrieveErr.ErrorCode == oauthInvalidClient ||
-		retrieveErr.ErrorCode == oauthInvalidGrant
+		retrieveErr.ErrorCode == oauthInvalidGrant {
+		return retrieveErr
+	}
+	return nil
 }
 
 // rejectedCredentials returns the error for a service principal whose
-// credentials the workspace rejected during a lookup: the same class as a
-// rejected Zerobus token mint.
-func rejectedCredentials(cfg *config.Config) error {
-	source := "profile " + cfg.Profile
-	return WithExit(ExitCredentialsRejected, fmt.Errorf(
-		"the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in %s", source, source))
+// credentials the workspace rejected during a lookup: the same class and text
+// as a rejected Zerobus token mint.
+func rejectedCredentials(cfg *config.Config, retrieveErr *oauth2.RetrieveError) error {
+	return WithExit(ExitCredentialsRejected, errors.New(rejectedCredentialsMessage("profile "+cfg.Profile, retrieveErr.ErrorDescription)))
 }
 
 // BuiltEndpointHint is added to a failed write when the CLI built the endpoint.
