@@ -5,8 +5,7 @@ import argparse
 import json
 import os
 import subprocess
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPOSITORY = "databricks/cli"
@@ -14,7 +13,9 @@ ROOT = f"repos/{REPOSITORY}"
 LABEL = "main-failure"
 MARKER = "<!-- main-ci-health -->"
 STATUS_MARKER = "<!-- main-ci-health-status -->"
-GRACE = timedelta(minutes=15)
+# One red run is usually a flake that the next run clears, so only this many
+# consecutive failed runs of a workflow count as a broken main.
+FAILURE_STREAK = 3
 HISTORY_READ_LIMIT = 20
 # Share notification ownership with the scheduled dependency bumpers.
 ASSIGNEES = Path(__file__).with_name("ci_owners.txt").read_text().strip().split(",")
@@ -59,7 +60,8 @@ class Health:
     name: str
     status: str
     run: dict | None = None
-    failed_since: datetime | None = None
+    # The newest failed attempt of each consecutively failed run, newest run first.
+    failures: list = field(default_factory=list)
 
 
 class HistoryLimitReached(Exception):
@@ -92,11 +94,10 @@ def definitive_attempts(run, api):
         run = api("GET", f"{ROOT}/actions/runs/{run['id']}/attempts/{run['run_attempt'] - 1}")
 
 
-def workflow_health(workflow, name, now, api):
+def workflow_health(workflow, name, api):
     """Use bounded history to find main's newest definitive result and failure streak."""
-    latest_failure = None
+    failures = []
     pending = None
-    failed_since = None
     previous_id = None
     reads_left = HISTORY_READ_LIMIT
 
@@ -132,24 +133,20 @@ def workflow_health(workflow, name, now, api):
                 if attempt["conclusion"] == "success":
                     if workflow == "python_push.yml" and not python_checks_succeeded(attempt, read_history):
                         continue
-                    if latest_failure is None:
+                    if not failures:
                         return Health(name, "success", attempt)
-                    return Health(name, "failure", latest_failure, failed_since)
-                if latest_failure is None:
-                    latest_failure = attempt
-                completed = datetime.fromisoformat(attempt["updated_at"].replace("Z", "+00:00"))
-                failed_since = min(failed_since, completed) if failed_since else completed
-                # Neither failing pushes nor retries should restart grace. Stop
-                # once the streak is old enough instead of reading all attempts.
-                # A pending replacement does not suspend alerting: only success
-                # proves recovery, even when the replacement takes longer than grace.
-                if now - failed_since >= GRACE:
-                    return Health(name, "failure", latest_failure, failed_since)
+                    return Health(name, "failure", failures[0], failures)
+                # Retries share their run's ID and count once. A pending run
+                # neither extends nor breaks the streak: only success proves recovery.
+                if not failures or failures[-1]["id"] != attempt["id"]:
+                    failures.append(attempt)
+                if len(failures) >= FAILURE_STREAK:
+                    return Health(name, "failure", failures[0], failures)
     except HistoryLimitReached:
         # Keep known failures; incomplete history must never prove recovery.
         pass
-    if latest_failure:
-        return Health(name, "failure", latest_failure, failed_since)
+    if failures:
+        return Health(name, "failure", failures[0], failures)
     return Health(name, "pending", pending) if pending else Health(name, "unknown")
 
 
@@ -168,7 +165,7 @@ def run_link(run):
     return f"[run {run['id']}, attempt {run['run_attempt']}]({run['html_url']}/attempts/{run['run_attempt']})"
 
 
-def issue_body(health, issue, recovered, now):
+def issue_body(health, issue, recovered):
     if issue and issue["state"] == "open":
         # Preserve the incident's first evidence when the current status changes.
         initial = issue["body"].split(STATUS_MARKER, 1)[0]
@@ -176,11 +173,13 @@ def issue_body(health, issue, recovered, now):
         # Maintainer notes precede the generated section and survive later incidents.
         prefix = issue["body"].split(MARKER, 1)[0] if issue else ""
         failures = "\n".join(
-            f"- {h.name}: {run_link(h.run)}" for h in health if h.failed_since and now - h.failed_since >= GRACE
+            f"- {h.name}: {', '.join(run_link(run) for run in h.failures)}"
+            for h in health
+            if len(h.failures) >= FAILURE_STREAK
         )
         initial = (
-            f"{prefix}{MARKER}\n\nA main-branch CI failure persisted for at least "
-            f"{GRACE / timedelta(minutes=1):g} minutes.\n\n{failures}\n\n"
+            f"{prefix}{MARKER}\n\nA monitored workflow failed on {FAILURE_STREAK} consecutive main runs.\n\n"
+            f"{failures}\n\n"
         )
     message = (
         "All monitored main-branch workflows have recovered."
@@ -221,19 +220,19 @@ def issue_body(health, issue, recovered, now):
     return "\n".join(lines)
 
 
-def reconcile(now, api=github_api, *, apply):
+def reconcile(api=github_api, *, apply):
     """Read the entire health snapshot before making an idempotent issue update."""
-    health = [workflow_health(workflow, name, now, api) for workflow, name in WORKFLOWS.items()]
+    health = [workflow_health(workflow, name, api) for workflow, name in WORKFLOWS.items()]
     issue = tracking_issue(api)
     for item in health:
         print(f"{item.name}: {item.status}" + (f" ({run_link(item.run)})" if item.run else ""))
-    sustained = any(item.failed_since and now - item.failed_since >= GRACE for item in health)
+    sustained = any(len(item.failures) >= FAILURE_STREAK for item in health)
     recovered = all(item.status == "success" for item in health)
     if not sustained and (issue is None or issue["state"] == "closed"):
         print("No sustained failure; no issue change.")
         return
 
-    body = issue_body(health, issue, recovered, now)
+    body = issue_body(health, issue, recovered)
     state = "closed" if recovered else "open"
     if issue and issue["body"] == body and issue["state"] == state:
         print("Tracking issue is current; no issue change.")
@@ -275,7 +274,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Update the tracking issue (default: read-only dry run)")
     args = parser.parse_args()
-    reconcile(datetime.now(timezone.utc), apply=args.apply)
+    reconcile(apply=args.apply)
     # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
