@@ -116,8 +116,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	funnel.setScope(explicitScope(projectFlag, globalFlag))
 
 	// A check also reports the plugins installed with the agent's own CLI,
-	// which no install state records, so their scopes count as installed.
-	// Their version is not compared with the latest release.
+	// which no install state records, in the scopes it checks. Their version
+	// is not compared with the latest release, so a line for one is not a
+	// completed check.
 	var external []installer.UnrecordedPlugin
 	if f.check {
 		external = unrecordedPluginsFn(ctx)
@@ -203,10 +204,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		scopeExternal := slices.DeleteFunc(slices.Clone(external), func(p installer.UnrecordedPlugin) bool {
 			return p.Scope != scope
 		})
-		if len(scopeExternal) > 0 {
-			printUnrecordedPluginCheckResults(ctx, scopeExternal)
-			updatedAnything = true
-		}
+		printUnrecordedPluginCheckResults(ctx, scopeExternal)
 
 		// With keepModified (auto-install), raw skills are not migrated to
 		// the plugin: the migration removes them without checking whether

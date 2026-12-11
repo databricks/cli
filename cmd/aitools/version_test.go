@@ -197,6 +197,7 @@ func runVersion(t *testing.T) string {
 // A plugin installed with the agent's own CLI (`claude plugin install`) has no
 // install state, and is still reported.
 func TestVersionShowsPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
@@ -210,6 +211,7 @@ func TestVersionShowsPluginInstalledOutsideAitools(t *testing.T) {
 
 // A plugin recorded in the install state is reported once, from the state.
 func TestVersionDoesNotRepeatRecordedPlugin(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
@@ -233,6 +235,7 @@ func TestVersionDoesNotRepeatRecordedPlugin(t *testing.T) {
 
 // A project-scope plugin of another project does not apply here.
 func TestVersionIgnoresPluginOfAnotherProject(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
@@ -244,6 +247,7 @@ func TestVersionIgnoresPluginOfAnotherProject(t *testing.T) {
 
 // A plugin installed outside aitools is listed after the skills in the state.
 func TestVersionShowsSkillsAndPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
@@ -266,6 +270,7 @@ func TestVersionShowsSkillsAndPluginInstalledOutsideAitools(t *testing.T) {
 
 // Codex records no plugin version, so its plugin shows without one.
 func TestVersionShowsCodexPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)
@@ -280,6 +285,7 @@ func TestVersionShowsCodexPluginInstalledOutsideAitools(t *testing.T) {
 // A project-scope plugin of the current project is labeled with the project
 // scope.
 func TestVersionShowsProjectPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 	t.Setenv("USERPROFILE", tmp)

@@ -458,6 +458,49 @@ func TestResolveScopeForUpdateNoFlagsNeitherInstalled(t *testing.T) {
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
 
+// The install state picks the scopes: a plugin installed outside aitools in
+// another scope does not make the choice ambiguous.
+func TestResolveScopeForUpdateUnrecordedScopesWithState(t *testing.T) {
+	globalDir, projectDir := setupScopeTest(t)
+	installProjectState(t, projectDir)
+	ctx := nonInteractiveCtx(t)
+
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, []string{installer.ScopeGlobal})
+	require.NoError(t, err)
+	assert.Equal(t, []string{installer.ScopeProject}, scopes)
+
+	// A scope flag still needs install state in a scope that has none.
+	globalDir, projectDir = setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	_, err = resolveScopeForUpdate(ctx, true, false, globalDir, projectDir, []string{installer.ScopeProject})
+	assert.ErrorIs(t, err, installer.ErrNothingInstalled)
+}
+
+// Without install state, the scopes of the plugins installed outside aitools
+// are checked.
+func TestResolveScopeForUpdateUnrecordedScopesWithoutState(t *testing.T) {
+	tests := []struct {
+		name       string
+		project    bool
+		global     bool
+		unrecorded []string
+		want       []string
+	}{
+		{"project, no flags", false, false, []string{installer.ScopeProject}, []string{installer.ScopeProject}},
+		{"both, no flags", false, false, []string{installer.ScopeGlobal, installer.ScopeProject}, []string{installer.ScopeGlobal, installer.ScopeProject}},
+		{"project, project flag", true, false, []string{installer.ScopeProject}, []string{installer.ScopeProject}},
+		{"both, both flags", true, true, []string{installer.ScopeGlobal, installer.ScopeProject}, []string{installer.ScopeGlobal, installer.ScopeProject}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			globalDir, projectDir := setupScopeTest(t)
+			scopes, err := resolveScopeForUpdate(nonInteractiveCtx(t), tc.project, tc.global, globalDir, projectDir, tc.unrecorded)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, scopes)
+		})
+	}
+}
+
 // --- resolveScopeForUninstall tests ---
 
 func TestResolveScopeForUninstallBothFlagsError(t *testing.T) {

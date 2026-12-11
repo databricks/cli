@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 )
 
 // InstalledTools returns "<agent>_<version>" tokens for every coding tool that
@@ -75,20 +76,25 @@ type UnrecordedPlugin struct {
 }
 
 // UnrecordedPlugins returns the databricks plugins that the agents' own records
-// show and that the CLI install state of their scope does not record a plugin
-// for, in agents.Registry order, with an agent's global install before its project
-// one. For an agent whose plugin manifest the CLI reads (Claude Code), a record
+// show and that the CLI install state of their scope does not record, in
+// agents.Registry order, with an agent's global install before its project one.
+// For an agent whose plugin manifest the CLI reads (Claude Code), a record
 // counts only when it applies in the working directory: a machine-wide one, or
-// a project or local one for the project that contains it. For the others
-// (Codex, Copilot), a plugin their own config records counts, in the global
-// scope (they install plugins for the user only) and without a version.
+// a project or local one for the project that contains it. It is recorded when
+// the install state of its scope (the global one, or the project one of the
+// working directory or of the project the record names) records a plugin for
+// the agent from the same marketplace. For
+// the others (Codex, Copilot), a plugin their own config records counts, in the
+// global scope (they install plugins for the user only) and without a version.
 // Records that cannot be read count as no plugin.
 func UnrecordedPlugins(ctx context.Context) []UnrecordedPlugin {
-	recorded := recordedPluginScopes(ctx)
+	globalState := globalScopeState(ctx)
 	// An unknown working directory counts only machine-wide records.
 	cwd := ""
+	var cwdState *InstallState
 	if wd, err := os.Getwd(); err == nil {
 		cwd = wd
+		cwdState = projectScopeState(ctx, cwd)
 	}
 
 	var out []UnrecordedPlugin
@@ -97,25 +103,35 @@ func UnrecordedPlugins(ctx context.Context) []UnrecordedPlugin {
 			continue
 		}
 		if a.HasPluginManifestReader() {
-			versions, err := a.DatabricksPluginVersionsIn(ctx, cwd)
+			installs, err := a.DatabricksPluginInstallsIn(ctx, cwd)
 			if err != nil {
 				log.Debugf(ctx, "Could not read the %s plugin records: %v", a.DisplayName, err)
 				continue
 			}
-			for _, v := range versions {
-				scope := ScopeGlobal
-				if v.Project {
-					scope = ScopeProject
+			var global, project []agents.PluginInstall
+			for _, install := range installs {
+				if install.IsProjectOnly() {
+					// The project scope where the CLI runs, or the one of
+					// the project the record names, records it.
+					if !recordsPlugin(cwdState, a, install) && !recordsPlugin(projectScopeState(ctx, install.ProjectPath), a, install) {
+						project = append(project, install)
+					}
+				} else if !recordsPlugin(globalState, a, install) {
+					global = append(global, install)
 				}
-				if recorded[agentScope{a.Name, scope}] {
-					continue
-				}
-				out = append(out, UnrecordedPlugin{Agent: a, Scope: scope, Version: v.Version})
+			}
+			if len(global) > 0 {
+				out = append(out, UnrecordedPlugin{Agent: a, Scope: ScopeGlobal, Version: agents.HighestPluginVersion(global)})
+			}
+			if len(project) > 0 {
+				out = append(out, UnrecordedPlugin{Agent: a, Scope: ScopeProject, Version: agents.HighestPluginVersion(project)})
 			}
 			continue
 		}
-		if recorded[agentScope{a.Name, ScopeGlobal}] {
-			continue
+		if globalState != nil {
+			if _, ok := globalState.Plugins[a.Name]; ok {
+				continue
+			}
 		}
 		found, err := a.DatabricksPluginConfigured(ctx)
 		if err != nil {
@@ -129,34 +145,53 @@ func UnrecordedPlugins(ctx context.Context) []UnrecordedPlugin {
 	return out
 }
 
-// agentScope is an agent name and a CLI install scope.
-type agentScope struct {
-	agent string
-	scope string
+// recordsPlugin reports whether state records a plugin for agent a from the
+// marketplace of install.
+func recordsPlugin(state *InstallState, a *agents.Agent, install agents.PluginInstall) bool {
+	if state == nil {
+		return false
+	}
+	rec, ok := state.Plugins[a.Name]
+	return ok && RecordedMarketplace(a, rec) == install.Marketplace
 }
 
-// recordedPluginScopes returns the agents and scopes whose CLI install state
-// records a databricks plugin, with or without a version.
-func recordedPluginScopes(ctx context.Context) map[agentScope]bool {
-	recorded := map[agentScope]bool{}
-	for _, scope := range []string{ScopeGlobal, ScopeProject} {
-		dir, err := skillsDir(ctx, scope)
-		if err != nil {
-			continue
-		}
-		state, err := LoadState(dir)
-		if err != nil {
-			log.Debugf(ctx, "Could not load AI Tools install state in %s: %v", dir, err)
-			continue
-		}
-		if state == nil {
-			continue
-		}
-		for name := range state.Plugins {
-			recorded[agentScope{name, scope}] = true
-		}
+// globalScopeState returns the install state of the global scope, or nil when
+// there is none or it cannot be loaded. A state in the global directory that
+// records the project scope belongs to the home directory as a project (the
+// two scopes share one directory there), not to the global scope.
+func globalScopeState(ctx context.Context) *InstallState {
+	dir, err := GlobalSkillsDir(ctx)
+	if err != nil {
+		return nil
 	}
-	return recorded
+	state := loadStateForDetect(ctx, dir)
+	if state != nil && state.Scope == ScopeProject {
+		return nil
+	}
+	return state
+}
+
+// projectScopeState returns the install state of the project scope of the
+// project rooted at root, or nil when there is none or it cannot be loaded.
+// In the home directory, which shares its directory with the global scope,
+// the state counts only when it records the project scope.
+func projectScopeState(ctx context.Context, root string) *InstallState {
+	state := loadStateForDetect(ctx, projectSkillsDirAt(root))
+	if state != nil && state.Scope != ScopeProject && skills.IsHomeFolder(ctx, root) {
+		return nil
+	}
+	return state
+}
+
+// loadStateForDetect loads the install state in dir, or nil when there is none
+// or it cannot be loaded.
+func loadStateForDetect(ctx context.Context, dir string) *InstallState {
+	state, err := LoadState(dir)
+	if err != nil {
+		log.Debugf(ctx, "Could not load AI Tools install state in %s: %v", dir, err)
+		return nil
+	}
+	return state
 }
 
 // recordedPluginVersions maps agent name to the databricks plugin version

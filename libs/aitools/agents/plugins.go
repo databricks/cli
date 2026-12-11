@@ -67,6 +67,24 @@ type PluginInstall struct {
 	ProjectPath string
 }
 
+// IsProjectOnly reports whether the install applies only inside one project:
+// Claude Code's project and local scopes.
+func (p PluginInstall) IsProjectOnly() bool {
+	return p.Scope == claudeScopeProject || p.Scope == claudeScopeLocal
+}
+
+// HighestPluginVersion returns the highest version among installs, compared as
+// semver (versions are unprefixed, e.g. "0.2.9"), or "" when none has one.
+func HighestPluginVersion(installs []PluginInstall) string {
+	best := ""
+	for _, install := range installs {
+		if install.Version != "" && (best == "" || semver.Compare("v"+install.Version, "v"+best) > 0) {
+			best = install.Version
+		}
+	}
+	return best
+}
+
 // IsForProject reports whether the install is a project or local one recorded
 // for the project at dir itself, not for a project dir is nested in. Two
 // spellings of one directory (a symlink, a different case on a
@@ -102,12 +120,6 @@ func (p pluginInstall) appliesTo(cwd string) bool {
 	default:
 		return true
 	}
-}
-
-// projectOnly reports whether the install applies only inside one project:
-// Claude Code's project and local scopes.
-func (p pluginInstall) projectOnly() bool {
-	return p.Scope == claudeScopeProject || p.Scope == claudeScopeLocal
 }
 
 // isSameOrUnder reports whether dir is root or a directory under it. dir must
@@ -167,60 +179,14 @@ func (a *Agent) DatabricksPluginVersion(ctx context.Context) (string, bool) {
 	if err != nil || !found {
 		return "", false
 	}
-	return highestVersion(installs), true
-}
-
-// PluginScopeVersion is the databricks plugin in an agent's own manifest for
-// one kind of install scope.
-type PluginScopeVersion struct {
-	// Project is set for the records that apply only inside one project
-	// (Claude Code's project and local scopes), and unset for machine-wide
-	// ones.
-	Project bool
-	// Version is the highest version among the records, or "" when they hold
-	// none.
-	Version string
-}
-
-// DatabricksPluginVersionsIn returns the databricks plugin records in the
-// agent's own manifest that apply in cwd (see pluginInstall.appliesTo), as up
-// to two entries: the machine-wide records first, then the project ones. A kind
-// without records that apply is left out. With cwd "", only machine-wide
-// records count. An agent without a manifest reader or a missing manifest has
-// none; an error means the manifest exists but could not be read.
-func (a *Agent) DatabricksPluginVersionsIn(ctx context.Context, cwd string) ([]PluginScopeVersion, error) {
-	if a.pluginInstalls == nil {
-		return nil, nil
-	}
-	if cwd != "" {
-		cwd = resolvePath(cwd)
-	}
-	installs, _, err := a.pluginInstalls(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	var out []PluginScopeVersion
-	for _, project := range []bool{false, true} {
-		matching := slices.DeleteFunc(slices.Clone(installs), func(install pluginInstall) bool {
-			return install.projectOnly() != project || !install.appliesTo(cwd)
-		})
-		if len(matching) > 0 {
-			out = append(out, PluginScopeVersion{Project: project, Version: highestVersion(matching)})
-		}
-	}
-	return out, nil
-}
-
-// highestVersion returns the highest version among installs, compared as
-// semver (versions are unprefixed, e.g. "0.2.9"), or "" when none has one.
-func highestVersion(installs []pluginInstall) string {
 	best := ""
 	for _, install := range installs {
+		// Compare as semver (versions are unprefixed, e.g. "0.2.9").
 		if install.Version != "" && (best == "" || semver.Compare("v"+install.Version, "v"+best) > 0) {
 			best = install.Version
 		}
 	}
-	return best
+	return best, true
 }
 
 // HasPluginManifestReader reports whether the CLI can read the agent's own
