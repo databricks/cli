@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/libs/usagepolicy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -1140,7 +1141,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 		t.Cleanup(server.Close)
 		var submissions atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
-			return usagePoliciesResponse{}
+			return usagepolicy.ListResponse{}
 		})
 		server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
 			submissions.Add(1)
@@ -1164,7 +1165,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 		var policyLookups atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
 			policyLookups.Add(1)
-			return usagePoliciesResponse{}
+			return usagepolicy.ListResponse{}
 		})
 		server.Handle("POST", validateConfigPath, func(req testserver.Request) any {
 			return validateConfigResponse{Errors: []configFieldError{{Path: "task.experiment", Message: "is invalid"}}}
@@ -1195,7 +1196,7 @@ func TestSubmitWorkloadSendsUsagePolicy(t *testing.T) {
 			return jobs.SubmitRunResponse{RunId: 1}
 		})
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
-			return usagePoliciesResponse{Policies: []usagePolicy{{PolicyID: policyID, PolicyName: "team-a"}}}
+			return usagepolicy.ListResponse{Policies: []usagepolicy.Policy{{PolicyID: policyID, PolicyName: "team-a"}}}
 		})
 		stubValidateConfig(server)
 		testserver.AddDefaultHandlers(server)

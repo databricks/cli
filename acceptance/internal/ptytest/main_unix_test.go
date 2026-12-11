@@ -219,3 +219,105 @@ func TestRunTruncationNoteReachesStderrOnPass(t *testing.T) {
 	assert.Equal(t, "exit code: 0\nnote: output truncated: the terminal stayed open after the process exited\n", stdout.String())
 	assert.Equal(t, "ptytest: note: output truncated: the terminal stayed open after the process exited\n", stderr.String())
 }
+
+// --svg writes one file per snapshot into the current directory, named after the
+// snapshot. An unnamed snapshot takes its number, so the files are complete even
+// when the run fails after them.
+func TestSVGFlagWritesOneFilePerSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	tape := "wait \"ready\"\nsnapshot first\nsnapshot\neof\nexpect-exit 0\n"
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--svg", "--", "sh", "-c", "echo ready; exec cat"}, strings.NewReader(tape), &stdout, &stderr)
+	require.Equal(t, 0, code, stderr.String())
+	for _, name := range []string{"out.first.svg", "out.01.svg"} {
+		doc, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err, name)
+		assert.True(t, strings.HasPrefix(string(doc), "<svg "), name)
+		assert.Contains(t, string(doc), "ready", name)
+	}
+}
+
+// A failing run still writes the images of the snapshots it reached.
+func TestSVGFlagKeepsImagesOfReachedSnapshotsOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	tape := "wait \"ready\"\nsnapshot reached\nwait \"never shown\" --timeout 1s\n"
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--svg", "--", "sh", "-c", "echo ready; exec cat"}, strings.NewReader(tape), &stdout, &stderr)
+	require.Equal(t, 1, code)
+	_, err := os.Stat(filepath.Join(dir, "out.reached.svg"))
+	require.NoError(t, err)
+}
+
+// The replay goes to the harness's directory, named replay.svg for the first run and
+// N.replay.svg after it, and its path is a TESTLOG line, which the harness logs.
+func TestReplayWrittenToReplayDirAndNamedPerRun(t *testing.T) {
+	replayDir := filepath.Join(t.TempDir(), "ptytest")
+	t.Setenv(replayDirEnv, replayDir)
+	for range 2 {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--", "sh", "-c", "echo ready; exec cat"}, strings.NewReader("wait \"ready\"\neof\nexpect-exit 0\n"), &stdout, &stderr)
+		require.Equal(t, 0, code, stderr.String())
+	}
+	for _, name := range []string{"replay.svg", "2.replay.svg"} {
+		doc, err := os.ReadFile(filepath.Join(replayDir, name))
+		require.NoError(t, err, name)
+		assert.NoError(t, xmlValid(doc), name)
+		assert.Contains(t, string(doc), `<animate attributeName="opacity"`)
+	}
+}
+
+// A replay that cannot be written is a note, and the run keeps its own result.
+func TestReplayWriteFailureIsANoteNotAFailure(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o644))
+	t.Setenv(replayDirEnv, filepath.Join(blocker, "ptytest"))
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--", "sh", "-c", "echo ready; exec cat"}, strings.NewReader("wait \"ready\"\neof\nexpect-exit 0\n"), &stdout, &stderr)
+	assert.Equal(t, 0, code)
+	assert.Contains(t, stderr.String(), "TESTLOG: ptytest: replay not written:")
+	assert.NotContains(t, stdout.String(), "replay")
+}
+
+// The replay holds the whole run. The program prints while the tape sleeps, and no
+// step judges that output, so only a recorder that runs beside the tape keeps it.
+func TestReplayRecordsOutputBetweenTapeSteps(t *testing.T) {
+	replayDir := filepath.Join(t.TempDir(), "ptytest")
+	t.Setenv(replayDirEnv, replayDir)
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--", "sh", "-c", "sleep 0.2; echo late"}, strings.NewReader("sleep 1s\nexpect-exit 0\n"), &stdout, &stderr)
+	require.Equal(t, 0, code, stderr.String())
+	doc, err := os.ReadFile(filepath.Join(replayDir, "replay.svg"))
+	require.NoError(t, err)
+	assert.Contains(t, string(doc), "<tspan>late</tspan>")
+}
+
+// A run wider than the golden canvas still gets its replay, since only snapshots are
+// compared at that width.
+func TestReplayWrittenForScreenWiderThanGoldenCanvas(t *testing.T) {
+	replayDir := filepath.Join(t.TempDir(), "ptytest")
+	t.Setenv(replayDirEnv, replayDir)
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--size", "200x5", "--", "sh", "-c", "echo wide"}, strings.NewReader("wait \"wide\"\nexpect-exit 0\n"), &stdout, &stderr)
+	require.Equal(t, 0, code, stderr.String())
+	assert.NotContains(t, stderr.String(), "replay not written")
+	_, err := os.Stat(filepath.Join(replayDir, "replay.svg"))
+	require.NoError(t, err)
+}
+
+// Two ptytest runs in one test directory cannot both write out.NAME.svg: the second
+// would replace the image the golden compares, so it fails instead.
+func TestSVGFlagRefusesImageNameWrittenByEarlierRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	tape := "wait \"ready\"\nsnapshot shared\nexpect-exit 0\n"
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--svg", "--", "sh", "-c", "echo ready"}, strings.NewReader(tape), &stdout, &stderr)
+	require.Equal(t, 0, code, stderr.String())
+	stdout.Reset()
+	stderr.Reset()
+	code = run([]string{"--svg", "--", "sh", "-c", "echo ready"}, strings.NewReader(tape), &stdout, &stderr)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr.String(), "out.shared.svg already exists")
+}
