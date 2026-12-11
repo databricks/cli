@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
@@ -399,9 +400,31 @@ func TestServeReportsAnEndpointThatIsNotReady(t *testing.T) {
 	assert.NotContains(t, got.Error.Message, "run:")
 }
 
-func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
+func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	// The same update would fail the same way, so nothing says to run it again.
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).", got.Error.Message)
+}
+
+func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	// The first read of the endpoint fails, and so does every retry of it.
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	endpoints.failOnGets = map[int]bool{}
+	for get := 1; get <= retry.MaxRetries+1; get++ {
+		endpoints.failOnGets[get] = true
+	}
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer

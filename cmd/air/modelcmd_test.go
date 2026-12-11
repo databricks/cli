@@ -127,6 +127,11 @@ func TestModelErrorCode(t *testing.T) {
 			retryable: true,
 		},
 		{
+			name: "endpoint update failed",
+			err:  withCode(codeEndpointUpdateFailed, false, errors.New("the endpoint's update ended in UPDATE_FAILED")),
+			code: "ENDPOINT_UPDATE_FAILED",
+		},
+		{
 			name: "endpoint not ready",
 			err:  withCode(codeEndpointNotReady, false, errEndpointNotReady),
 			code: "ENDPOINT_NOT_READY",
