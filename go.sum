@@ -67,6 +67,8 @@ github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMF
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/databricks/databricks-sdk-go v0.209.0 h1:UxvN/tgVbnNwODb7UZqlZ8nl98m5TXlgJOeNUR01+Oc=
 github.com/databricks/databricks-sdk-go v0.209.0/go.mod h1:udBw6nxkaqa0fgPQ7ZW1kGFkltQncYx+qFJeVFmxtz8=
+github.com/databricks/databricks-sdk-go v0.209.1-0.20261211161522-6da6f2e27755 h1:tUpIc8TBRxgtNZCO5chWF3p7oP8IdsLwPy+VxI4ELb0=
+github.com/databricks/databricks-sdk-go v0.209.1-0.20261211161522-6da6f2e27755/go.mod h1:udBw6nxkaqa0fgPQ7ZW1kGFkltQncYx+qFJeVFmxtz8=
 github.com/databricks/sdk-go/auth v0.3.0 h1:SheK2PvlOep+sOKtOMvyJ4ZonfNoIhKOOi0rA01FrP0=
 github.com/databricks/sdk-go/auth v0.3.0/go.mod h1:Y1K04Z2sNc7n0HyPADEGuvOAcCppm6ZNZQSZQA96RsI=
 github.com/databricks/sdk-go/clusterpolicies v0.13.0 h1:LJQillwhSiBMfUSBBBQ2/jmWWJTV2E0/JvsDlqhstss=
