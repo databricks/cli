@@ -1069,6 +1069,59 @@ func TestBuildSshTunnelEventReportsExtensionInstallFailure(t *testing.T) {
 	}
 }
 
+// The binary upload step and error class are reported only on a BINARY_UPLOAD_FAILED event. An
+// upload the user interrupted reports USER_ABORTED, and the step it stopped at explains nothing.
+func TestBuildSshTunnelEventReportsBinaryUploadFailure(t *testing.T) {
+	tests := []struct {
+		name         string
+		outcome      connectOutcome
+		wantCategory protos.SshTunnelErrorCategory
+		wantStep     protos.SshTunnelBinaryUploadStep
+		wantError    protos.SshTunnelBinaryUploadError
+	}{
+		{
+			name: "upload failed",
+			outcome: connectOutcome{
+				errorCategory:     protos.SshTunnelErrorCategoryBinaryUploadFailed,
+				binaryUploadStep:  protos.SshTunnelBinaryUploadStepUpload,
+				binaryUploadError: protos.SshTunnelBinaryUploadErrorPermissionDenied,
+				err:               errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryBinaryUploadFailed,
+			wantStep:     protos.SshTunnelBinaryUploadStepUpload,
+			wantError:    protos.SshTunnelBinaryUploadErrorPermissionDenied,
+		},
+		{
+			name: "upload interrupted by the user",
+			outcome: connectOutcome{
+				errorCategory:     protos.SshTunnelErrorCategoryBinaryUploadFailed,
+				binaryUploadStep:  protos.SshTunnelBinaryUploadStepDownload,
+				binaryUploadError: protos.SshTunnelBinaryUploadErrorOther,
+				err:               errors.New("failed"),
+				ctxErr:            context.Canceled,
+			},
+			wantCategory: protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
+			name: "another failure",
+			outcome: connectOutcome{
+				errorCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+				err:           errors.New("failed"),
+			},
+			wantCategory: protos.SshTunnelErrorCategoryServerStartTimeout,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := buildSshTunnelEvent(ClientOptions{ConnectionName: "my-conn"}, tt.outcome)
+			assert.Equal(t, tt.wantCategory, got.ErrorCategory)
+			assert.Equal(t, tt.wantStep, got.BinaryUploadStep)
+			assert.Equal(t, tt.wantError, got.BinaryUploadError)
+		})
+	}
+}
+
 // A failed first attempt is the case the telemetry exists to measure, so assert
 // the outcome fields reach the payload as an explicit false rather than being
 // dropped as zero values.
