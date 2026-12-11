@@ -207,6 +207,14 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		return err
 	}
 
+	// An empty value is refused, as openInput refuses an empty --json: an unset
+	// $VAR in `--region "$VAR"` would otherwise build the endpoint without the user noticing.
+	if cmd.Flags().Changed("endpoint") && endpoint == "" {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass the Zerobus endpoint with %s, or omit %s to build it", zb.FlagEndpoint, zb.FlagEndpoint, zb.FlagEndpoint))
+	}
+	if cmd.Flags().Changed("region") && region == "" {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass a region such as us-west-2 with %s, or omit %s to read the region from the profile or the workspace", zb.FlagRegion, zb.FlagRegion, zb.FlagRegion))
+	}
 	// Checked here, not with MarkFlagsMutuallyExclusive: cobra's error exits 1, not 10.
 	if endpoint != "" && region != "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("pass either %s (the full Zerobus endpoint) or %s (the CLI builds the endpoint from it), not both", zb.FlagEndpoint, zb.FlagRegion))
@@ -344,8 +352,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 	if cfg.WorkspaceID != "" {
 		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
 	}
-	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
-		"  " + zb.ProfileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
 			"User logins (databricks auth login) are not supported yet. "+

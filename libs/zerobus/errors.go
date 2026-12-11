@@ -14,7 +14,8 @@ import (
 // lists them.
 const (
 	// ExitConfig is a configuration error: the endpoint is invalid or can't be built;
-	// --endpoint and --region are both set; the profile is an account profile or has
+	// --endpoint and --region are both set; the region is invalid; the workspace host
+	// is not in a public Databricks cloud; the profile is an account profile or has
 	// no host; --target or --environment is set; the command runs in a bundle
 	// directory without --profile; or the profile can't be loaded.
 	ExitConfig = 10

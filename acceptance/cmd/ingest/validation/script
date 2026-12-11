@@ -46,6 +46,14 @@ title "--endpoint and --region together"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" --region us-west-2
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an empty --endpoint is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint ""
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an empty --region is refused"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --region ""
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "the profile keys zerobus_endpoint and zerobus_region: the endpoint wins"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_BOTH
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

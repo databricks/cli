@@ -93,7 +93,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
@@ -109,7 +108,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
@@ -164,6 +162,20 @@ Error: pass either --endpoint (the full Zerobus endpoint) or --region (the CLI b
 
 Exit code: 10
 
+=== an empty --endpoint is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint 
+Error: the --endpoint value is empty. Pass the Zerobus endpoint with --endpoint, or omit --endpoint to build it
+
+Exit code: 10
+
+=== an empty --region is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region 
+Error: the --region value is empty. Pass a region such as us-west-2 with --region, or omit --region to read the region from the profile or the workspace
+
+Exit code: 10
+
 === the profile keys zerobus_endpoint and zerobus_region: the endpoint wins
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_BOTH
@@ -188,7 +200,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
@@ -281,7 +292,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
