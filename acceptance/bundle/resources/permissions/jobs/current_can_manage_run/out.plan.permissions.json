@@ -1,0 +1,9 @@
+{
+  "object_id": "/jobs/[INTERIM_GOLD_LAYER_JOB_ID]",
+  "__embed__": [
+    {
+      "level": "IS_OWNER",
+      "service_principal_name": "[USERNAME]"
+    }
+  ]
+}
