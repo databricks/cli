@@ -5,6 +5,8 @@
 
 === add a tag to the existing resource
 
+>>> update_file.py databricks.yml #ADD_TAGS# 
+
 >>> [CLI] bundle plan
 update models.m
 
@@ -16,7 +18,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   "path": "/api/2.0/mlflow/registered-models/set-tag",
   "body": {
     "key": "team",
-    "name": "tags-from-none-[UNIQUE_NAME]",
+    "name": "tags-from-none",
     "value": "ml"
   }
 }
@@ -37,7 +39,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   "path": "/api/2.0/mlflow/registered-models/delete-tag",
   "q": {
     "key": "team",
-    "name": "tags-from-none-[UNIQUE_NAME]"
+    "name": "tags-from-none"
   }
 }
 
