@@ -47,7 +47,33 @@ func matchingBlocks(a, b []rune) []match {
 			result = append(result, m)
 		}
 	}
-	return result
+	return withEnds(result, a, b)
+}
+
+// withEnds adds the text that two values with a run in common also share at
+// their start and at their end, however short: the closing bracket of two lists
+// is the same text in the same place, not a coincidence.
+func withEnds(blocks []match, a, b []rune) []match {
+	if len(blocks) == 0 {
+		return blocks
+	}
+	first, last := blocks[0], blocks[len(blocks)-1]
+	prefix := 0
+	for prefix < first.i && prefix < first.j && a[prefix] == b[prefix] {
+		prefix++
+	}
+	ai, bj := last.i+last.n, last.j+last.n
+	suffix := 0
+	for suffix < len(a)-ai && suffix < len(b)-bj && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+	if prefix > 0 {
+		blocks = append([]match{{0, 0, prefix}}, blocks...)
+	}
+	if suffix > 0 {
+		blocks = append(blocks, match{len(a) - suffix, len(b) - suffix, suffix})
+	}
+	return blocks
 }
 
 // appendMatches appends the common runs of a[alo:ahi] and b[blo:bhi]: the longest
