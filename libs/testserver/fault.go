@@ -33,6 +33,10 @@ type FaultRule struct {
 	// every upload through the same method+path, so the only way to target a
 	// single file's upload is by matching its multipart "path" form field.
 	bodyContains string
+
+	// Truncate sends the handler's response with its body cut halfway instead of answering with
+	// StatusCode and Body.
+	Truncate bool
 }
 
 // FaultRules holds the active fault injection rules for a test server.
@@ -48,12 +52,12 @@ func NewFaultRules() *FaultRules {
 
 // Set registers or replaces a fault rule for the given token and pattern.
 func (fr *FaultRules) Set(token, pattern string, statusCode int, body string, offset, times int, bodyContains string) {
-	fr.set(token, "", pattern, statusCode, body, offset, times, false, bodyContains)
+	fr.set(token, "", pattern, statusCode, body, offset, times, false, bodyContains, false)
 }
 
 // SetAfterHandler is like Set, but the handler runs first so its effect is kept.
 func (fr *FaultRules) SetAfterHandler(token, pattern string, statusCode int, body string, offset, times int, bodyContains string) {
-	fr.set(token, "", pattern, statusCode, body, offset, times, true, bodyContains)
+	fr.set(token, "", pattern, statusCode, body, offset, times, true, bodyContains, false)
 }
 
 // compileRequestPattern turns a "METHOD /path" pattern, in which "*" matches within a path segment
@@ -72,7 +76,7 @@ func compileRequestPattern(pattern string) *regexp.Regexp {
 	return regexp.MustCompile("^" + wildcards.Replace(escapedPattern) + "$")
 }
 
-func (fr *FaultRules) set(token, host, pattern string, statusCode int, body string, offset, times int, afterHandler bool, bodyContains string) {
+func (fr *FaultRules) set(token, host, pattern string, statusCode int, body string, offset, times int, afterHandler bool, bodyContains string, truncate bool) {
 	matcher := compileRequestPattern(pattern)
 
 	fr.mu.Lock()
@@ -81,6 +85,7 @@ func (fr *FaultRules) set(token, host, pattern string, statusCode int, body stri
 		StatusCode:   statusCode,
 		Body:         body,
 		AfterHandler: afterHandler,
+		Truncate:     truncate,
 		offset:       offset,
 		times:        times,
 		pattern:      matcher,
@@ -159,6 +164,7 @@ func faultEndpointHandler(fr *FaultRules, knownHost func(string) bool) HandlerFu
 			AfterHandler bool   `json:"after_handler"`
 			BodyContains string `json:"body_contains"`
 			Host         string `json:"host"`
+			Truncate     bool   `json:"truncate"`
 		}
 		if err := json.Unmarshal(req.Body, &body); err != nil {
 			return Response{StatusCode: 400, Body: map[string]string{"error": err.Error()}}
@@ -166,7 +172,8 @@ func faultEndpointHandler(fr *FaultRules, knownHost func(string) bool) HandlerFu
 		if body.Host != "" && !knownHost(body.Host) {
 			return Response{StatusCode: 400, Body: map[string]string{"error": "unknown host " + body.Host}}
 		}
-		fr.set(req.Token, body.Host, body.Pattern, body.StatusCode, body.Body, body.Offset, body.Times, body.AfterHandler, body.BodyContains)
+		// A truncate rule runs the handler, since its response is what gets cut.
+		fr.set(req.Token, body.Host, body.Pattern, body.StatusCode, body.Body, body.Offset, body.Times, body.AfterHandler || body.Truncate, body.BodyContains, body.Truncate)
 		return Response{StatusCode: 200}
 	}
 }
