@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -34,7 +35,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
+func TestRawHTTPClientUsesProfileTransport(t *testing.T) {
 	for seconds, want := range map[int]time.Duration{
 		// Unset uses the SDK default.
 		0:  60 * time.Second,
@@ -48,7 +49,7 @@ func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"access_token":"tok"}`))}, nil
 			}),
 		}
-		hc := tokenHTTPClient(cfg)
+		hc := rawHTTPClient(cfg)
 		assert.Equal(t, want, hc.Timeout)
 
 		s := &zb.TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: hc}
@@ -61,8 +62,8 @@ func TestTokenHTTPClientUsesProfileTransport(t *testing.T) {
 	}
 }
 
-func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
-	hc := tokenHTTPClient(&config.Config{InsecureSkipVerify: true})
+func TestRawHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
+	hc := rawHTTPClient(&config.Config{InsecureSkipVerify: true})
 	transport, ok := hc.Transport.(*http.Transport)
 	require.True(t, ok)
 	require.NotNil(t, transport.TLSClientConfig)
@@ -74,7 +75,7 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// time, so the other-workspace guard only applies when the ID is known. With
 	// no ID the run must reach the input read and fail there with exit 15. The
 	// upper-case scheme also proves that the https check ignores case.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test")
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test", "")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 15, exitErr.Code)
@@ -87,6 +88,8 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
+	// The endpoint that resolveEndpoint returns when the profile gives zerobus_region.
+	builtEndpoint := zb.BuiltEndpoint{Endpoint: endpoint, WorkspaceID: "1", Cloud: "aws", Region: "us-west-2", RegionSource: "profile key " + zb.ProfileKeyRegion}
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -98,12 +101,14 @@ func TestRunIngestResult(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL), 0o600))
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_region = us-west-2\n", srv.URL), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	for name, tc := range map[string]struct {
 		writeErr error
 		exitCode int
 		hint     bool
+		// The endpoint is built from zerobus_region, not given with --endpoint.
+		built    bool
 		json     bool
 		printErr bool
 	}{
@@ -120,9 +125,29 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
 			exitCode: 17,
 		},
+		"unavailable built endpoint gets the built hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 17,
+			hint:     true,
+			built:    true,
+		},
+		"not found from a built endpoint gets no hint": {
+			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
+			exitCode: 14,
+			built:    true,
+		},
+		"token error from a built endpoint gets no hint": {
+			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
+			exitCode: 17,
+			built:    true,
+		},
 		"text success": {},
 		"JSON success": {
 			json: true,
+		},
+		"JSON success from a built endpoint": {
+			json:  true,
+			built: true,
 		},
 		"printing fails after the write": {
 			exitCode: 1,
@@ -132,6 +157,15 @@ func TestRunIngestResult(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
+			originalResolve := resolveEndpoint
+			t.Cleanup(func() { resolveEndpoint = originalResolve })
+			resolved := false
+			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, region, regionSource string) (zb.BuiltEndpoint, error) {
+				resolved = true
+				assert.Equal(t, "us-west-2", region)
+				assert.Equal(t, "profile key zerobus_region", regionSource)
+				return builtEndpoint, nil
+			}
 			called := false
 			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage) (int, error) {
 				called = true
@@ -153,18 +187,29 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
-			args := []string{"ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
+			args := []string{"ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`}
+			if !tc.built {
+				args = append(args, "--endpoint", endpoint)
+			}
 			if tc.json {
 				args = append(args, "-o", "json")
 			}
 			err := cli.Execute(t.Context(), args)
 			require.True(t, called, "%v", err)
+			assert.Equal(t, tc.built, resolved)
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			endpointSource := "--endpoint"
+			if tc.built {
+				endpointSource = "built, region from " + builtEndpoint.RegionSource
+			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
-				if tc.hint {
+				switch {
+				case tc.hint && tc.built:
+					assert.ErrorContains(t, err, zb.BuiltEndpointHint(builtEndpoint))
+				case tc.hint:
 					assert.ErrorContains(t, err, "Check the Zerobus endpoint "+endpoint+" (from --endpoint). "+zb.EndpointFormatHint())
-				} else {
+				default:
 					assert.EqualError(t, err, tc.writeErr.Error())
 				}
 			} else if tc.printErr {
@@ -179,7 +224,7 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": "--endpoint"}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": endpointSource}, result)
 				} else {
 					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
 				}
@@ -202,6 +247,76 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
 	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
 	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
+}
+
+func TestResolveClientDefaultsM2MProfileToOAuthM2M(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[M]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\nauth_type = databricks-cli\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for profile, want := range map[string]string{"P": "oauth-m2m", "M": "databricks-cli", "T": "pat"} {
+		cmd := &cobra.Command{Use: "ingest"}
+		cmd.Flags().String("profile", "", "")
+		require.NoError(t, cmd.Flags().Set("profile", profile))
+		cmd.SetContext(t.Context())
+
+		// ws.test doesn't resolve, so no error here also shows that setup
+		// doesn't authenticate: a wrong secret fails only at the first request.
+		require.NoError(t, resolveClient(cmd))
+		assert.Equal(t, want, cmdctx.WorkspaceClient(cmd.Context()).Config.AuthType, profile)
+	}
+}
+
+// TestResolveClientKeepsTypedTokenErrors runs a real lookup with the client of
+// a profile without auth_type. The lookups map these sentinels to exit 12 and
+// 17 (libs/zerobus TestResolveBuiltEndpointTokenOutcomes); the SDK's default
+// auth chain would hide them.
+func TestResolveClientKeepsTypedTokenErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		tokenStatus int
+		tokenBody   string
+		want        error
+	}{
+		{
+			name:        "rejected secret",
+			tokenStatus: http.StatusUnauthorized,
+			tokenBody:   `{"error":"invalid_client"}`,
+			want:        apierr.ErrUnauthenticated,
+		},
+		{
+			name:        "token endpoint unavailable",
+			tokenStatus: http.StatusServiceUnavailable,
+			want:        apierr.ErrTemporarilyUnavailable,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var srv *httptest.Server
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"authorization_endpoint":%q,"token_endpoint":%q}`, srv.URL+"/oidc/v1/authorize", srv.URL+"/oidc/v1/token")
+			})
+			mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.tokenStatus)
+				_, _ = io.WriteString(w, tc.tokenBody)
+			})
+			srv = httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = "+srv.URL+"\nclient_id = id\nclient_secret = secret\n"), 0o600))
+			t.Setenv("DATABRICKS_CONFIG_FILE", path)
+			cmd := &cobra.Command{Use: "ingest"}
+			cmd.Flags().String("profile", "", "")
+			require.NoError(t, cmd.Flags().Set("profile", "P"))
+			cmd.SetContext(t.Context())
+			require.NoError(t, resolveClient(cmd))
+
+			_, err := cmdctx.WorkspaceClient(cmd.Context()).CurrentWorkspaceID(cmd.Context())
+			assert.ErrorIs(t, err, tc.want)
+		})
+	}
 }
 
 // newRunCommand returns an ingest command with a service principal client and

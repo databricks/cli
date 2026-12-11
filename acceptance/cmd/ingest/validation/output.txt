@@ -26,21 +26,29 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   host             = https://<workspace-url>
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
-The Zerobus endpoint comes from --endpoint, else from the profile key
-zerobus_endpoint. One of them is required.
+The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
+Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
+--region together are an error. Without an endpoint, the CLI builds it: the
+workspace ID from the profile or the API, the cloud from the workspace, and
+the region from --region, the profile key zerobus_region, or the workspace's
+metastore. The API lookups need the service principal to have workspace
+access; without it, set workspace_id in the profile and pass the region.
+Building works for public-cloud workspaces only: with private networking or
+in a non-public cloud such as GovCloud, pass --endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing or invalid; the profile is an
+  10  configuration error: the endpoint is invalid or can't be built;
+      --endpoint and --region are both set; the region is invalid; the
+      workspace host is not in a public Databricks cloud; the profile is an
       account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile can't
-      be loaded
+      command runs in a bundle directory without --profile; or the profile
+      can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -49,7 +57,8 @@ Exit codes:
   15  invalid input, or the server rejected a record; nothing from the failed batch was written
   16  partially written: earlier batches were written, the failed batch was not written or
       may or may not have been written, and the rest were not sent
-  17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
+  17  the service, the token endpoint, or a workspace lookup stayed unavailable,
+      throttled or unreachable after retries
 
 Examples:
 
@@ -61,10 +70,11 @@ Usage:
   databricks ingest TABLE [flags]
 
 Flags:
-      --endpoint string     Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key zerobus_endpoint)
+      --endpoint string     Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key zerobus_endpoint); worked out from the workspace if not set
       --file string         Read records from this file (- for stdin)
   -h, --help[=true|false]   help for ingest
       --json string         Records as an inline JSON object, array, or JSON Lines
+      --region string       Cloud region of the workspace, e.g. us-west-2, used to build the Zerobus endpoint (profile key zerobus_region)
 
 Global Flags:
       --debug[=true|false]   enable debug logging
@@ -82,7 +92,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
@@ -98,7 +107,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
@@ -111,12 +119,90 @@ Error: profile NO_HOST has a client ID and secret, but no host. Add host = https
 
 Exit code: 10
 
-=== an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
+=== a missing endpoint is refused on a non-public host; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: pass the Zerobus endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
+
+=== the endpoint can't be built for a host outside the public clouds
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region us-west-2
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+
+Exit code: 10
+
+=== --region beats the profile key zerobus_endpoint
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --region us-west-2
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+
+Exit code: 10
+
+=== a malformed region from the profile
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_REGION
+Error: the region "US West 2" (from profile key zerobus_region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+
+Exit code: 10
+
+=== a malformed region from the flag
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region US West 2
+Error: the region "US West 2" (from --region) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+
+Exit code: 10
+
+=== --endpoint and --region together
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test --region us-west-2
+Error: pass either --endpoint (the full Zerobus endpoint) or --region (the CLI builds the endpoint from it), not both
+
+Exit code: 10
+
+=== an empty --endpoint is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint 
+Error: the --endpoint value is empty. Pass the Zerobus endpoint with --endpoint, or omit --endpoint to build it
+
+Exit code: 10
+
+=== an empty --region is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region 
+Error: the --region value is empty. Pass a region such as us-west-2 with --region, or omit --region to read the region from the profile or the workspace
+
+Exit code: 10
+
+=== the profile keys zerobus_endpoint and zerobus_region: the endpoint wins
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_BOTH
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL_WITH_BOTH were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL_WITH_BOTH
+
+Exit code: 12
+
+=== --endpoint beats the profile key zerobus_region
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_REGION --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL_WITH_REGION were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL_WITH_REGION
+
+Exit code: 12
+
+=== the credentials are checked before the endpoint and region
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile U2M --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test --region us-west-2
+Error: databricks ingest supports only OAuth M2M (service principal) profiles for now, and profile U2M uses databricks-cli. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
 
 === the profile endpoint is used
 
@@ -205,7 +291,6 @@ Error: databricks ingest supports only OAuth M2M (service principal) profiles fo
   workspace_id     = [WORKSPACE_ID]
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 

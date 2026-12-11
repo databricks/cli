@@ -190,21 +190,32 @@ func (e *TokenError) IsRetryable() bool {
 	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
 		return false
 	}
-	return e.Err != nil || e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= http.StatusInternalServerError
+	return e.Err != nil || unavailableStatus(e.StatusCode)
+}
+
+// rejectedCredentialsMessage is the text for service principal credentials that
+// the workspace rejected. The token mint and the workspace lookups both print
+// it, so the same failure reads the same in both.
+func rejectedCredentialsMessage(source, description string) string {
+	return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", source, oauthDescription(description), source)
+}
+
+// oauthDescription formats the token endpoint's error description for a message.
+func oauthDescription(description string) string {
+	// The token endpoint does not always send an error description; an empty
+	// pair of parentheses would say nothing.
+	if description == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (%s)", description)
 }
 
 func (e *TokenError) Error() string {
-	// The token endpoint does not always send an error description; an empty
-	// pair of parentheses would say nothing.
-	desc := ""
-	if e.oauth.Description != "" {
-		desc = fmt.Sprintf(" (%s)", e.oauth.Description)
-	}
 	switch e.exitCode() {
 	case ExitCredentialsRejected:
-		return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", e.Source, desc, e.Source)
+		return rejectedCredentialsMessage(e.Source, e.oauth.Description)
 	case ExitNotAuthorized:
-		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist: check the table name, and %s%s", e.Source, e.Table, tableGrantsHint, desc)
+		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist: check the table name, and %s%s", e.Source, e.Table, tableGrantsHint, oauthDescription(e.oauth.Description))
 	}
 	if e.Err != nil {
 		return fmt.Sprintf("minting Zerobus token: %v. Check the host in %s and run again", e.Err, e.Source)
