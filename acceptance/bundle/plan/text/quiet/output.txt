@@ -7,7 +7,7 @@ Warning: unknown field: unknown_field_for_a_warning
   in databricks.yml:11:7
 
 update jobs.etl
-  description: "first" → "second"
+  ~ description: "first" → "second"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

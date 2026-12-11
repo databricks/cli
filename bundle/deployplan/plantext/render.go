@@ -51,8 +51,9 @@ const (
 	styleGreen
 	styleYellow
 	styleRed
-	// The bold colors mark the part of a value that differs, the field that
-	// forces a recreate (red) and the field that changes the ID (yellow).
+	// The bold colors mark the part of a value that differs, and the sign and
+	// the label of a field that forces a recreate (red) or changes the ID
+	// (yellow).
 	styleBoldGreen
 	styleBoldYellow
 	styleBoldRed
@@ -269,7 +270,7 @@ func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bo
 	indent := strings.Repeat("  ", depth)
 	for _, c := range n.children {
 		if c.change == nil {
-			lines = append(lines, line{{indent + c.label + ":", styleFaint}})
+			lines = append(lines, append(signSpans(indent, groupSign(c), false), span{c.label + ":", styleFaint}))
 		} else {
 			field, err := fieldLines(indent, c.label, c.change, fieldOptions{ref: refs[c.path], hasFieldsBelow: len(c.children) > 0, width: width, verbose: verbose})
 			if err != nil {
@@ -286,8 +287,9 @@ func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bo
 	return lines, nil
 }
 
-// fieldLines renders one changed field: "name: old → new", followed by notes in
-// parentheses and by a label when the change does more than update the field.
+// fieldLines renders one changed field: "~ name: old → new", followed by notes
+// in parentheses and by a label when the change does more than update the
+// field. The sign says whether deploy sets, removes or changes the field.
 // The arrow goes from the value of the last deploy to the value in the config;
 // the remote value is a note, shown when it differs from the last deploy.
 //
@@ -319,26 +321,26 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	hasFieldsBelow := opts.hasFieldsBelow
 	hidden := isHidden(name) || isRedacted(was.raw) || isRedacted(now.raw) || isRedacted(remoteVal.raw)
 
-	nameStyle, label := styleFaint, ""
+	labelStyle, label := styleNone, ""
 	var notes []line
 	switch {
 	case change.Action == deployplan.Recreate:
-		nameStyle, label = styleBoldRed, "forces recreate"
+		labelStyle, label = styleBoldRed, "forces recreate"
 	case change.Reason == deployplan.ReasonParentRenamed:
 		// The backend moves the resource with its parent: this field changes
 		// without a request of its own.
 		notes = append(notes, line{{"parent renamed", styleDim}})
 	case change.Action == deployplan.UpdateWithID:
-		nameStyle, label = styleBoldYellow, "changes ID"
+		labelStyle, label = styleBoldYellow, "changes ID"
 	}
 
 	// The remote value is compared with the value deploy sets, so that a long
 	// one is cut around what differs, like the old and the new value.
-	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleDim}}
+	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleNone}}
 	configSpans := line{{now.truncated(maxValueWidth), styleNone}}
 	if remoteVal.present && now.present && remoteVal.text != now.text {
 		remoteSpans, configSpans = diffValues(remoteVal, now)
-		remoteSpans, configSpans = remoteSpans.restyled(styleDim), configSpans.restyled(styleNone)
+		remoteSpans, configSpans = remoteSpans.restyled(styleNone), configSpans.restyled(styleNone)
 	}
 
 	// When the config and the workspace both changed the value since the last
@@ -371,11 +373,9 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	case was.present && now.present:
 		oldSpans, newSpans = diffValues(was, now)
 	case now.present:
-		newSpans = line{{now.truncated(maxValueWidth), styleGreen}}
-		notes = append(notes, line{{"added", styleDim}})
+		newSpans = line{{now.truncated(maxValueWidth), styleNone}}
 	case was.present:
-		oldSpans = line{{was.truncated(maxValueWidth), styleRed}}
-		notes = append(notes, line{{"removed", styleDim}})
+		oldSpans = line{{was.truncated(maxValueWidth), styleNone}}
 	}
 
 	// A field that the remote does not return (input-only) has no remote value
@@ -421,7 +421,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		if len(tail) > 0 {
 			tail = append(tail, span{"    ", styleNone})
 		}
-		tail = append(tail, span{label, nameStyle})
+		tail = append(tail, span{label, labelStyle})
 	}
 	// A label stands further from the value than a note.
 	tailGap := span{" ", styleNone}
@@ -429,10 +429,11 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		tailGap.text = "    "
 	}
 
-	head := line{{indent + name + ":", nameStyle}}
+	sign := fieldSign(change, was, now, remoteVal, hasFieldsBelow)
+	head := append(signSpans(indent, sign, change.Action == deployplan.Recreate), span{name + ":", styleFaint})
 	if name == "" {
-		// The space that follows a name is the last one of the indent.
-		head = line{{strings.TrimSuffix(indent, " "), styleNone}}
+		// The space that follows the sign comes with the value.
+		head = head[:2]
 	}
 	if hidden {
 		oldSpans, newSpans = nil, line{{hiddenText, styleDim}}
@@ -467,17 +468,17 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 
 	// Too wide: the values go below the name, one level deeper, the arrow ending
-	// the old one; what follows them goes below when it does not fit either.
-	valueIndent := span{indent + "  ", styleNone}
-	if name == "" {
-		valueIndent = span{indent, styleNone}
-	}
+	// the old one; what follows them goes below when it does not fit either. The
+	// whole value of a resource starts after its sign.
+	valueIndent := span{indent + "    ", styleNone}
 	before := append(append(line{valueIndent}, oldSpans...), span{" " + arrow, styleFaint})
-	after := append(line{valueIndent}, newSpans...)
-	lines := []line{head, before, after}
+	lines := []line{head, before}
 	if name == "" {
-		lines = lines[1:]
+		valueIndent = span{indent + "  ", styleNone}
+		lines = []line{append(append(append(head, span{" ", styleNone}), oldSpans...), span{" " + arrow, styleFaint})}
 	}
+	after := append(line{valueIndent}, newSpans...)
+	lines = append(lines, after)
 	switch {
 	case len(tail) == 0:
 	case after.width()+tailGap.width()+tail.width() <= opts.width:
@@ -486,6 +487,48 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		lines = append(lines, append(line{valueIndent}, tail...))
 	}
 	return lines, nil
+}
+
+// fieldSign says what deploy does to a field: "+" sets a field that was not
+// set, "-" removes one (also when only the workspace has it), "~" changes it.
+// A skipped field is not changed and has no sign.
+func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFieldsBelow bool) string {
+	switch {
+	case change.Action == deployplan.Skip:
+		return " "
+	case hasFieldsBelow || was.present && now.present:
+		return "~"
+	case now.present:
+		return "+"
+	case was.present || remoteVal.present:
+		return "-"
+	default:
+		return "~"
+	}
+}
+
+// groupSign is the sign of a group of fields: a change, unless deploy skips
+// every field in it.
+func groupSign(n *node) string {
+	if n.change != nil && n.change.Action != deployplan.Skip {
+		return "~"
+	}
+	for _, c := range n.children {
+		if groupSign(c) == "~" {
+			return "~"
+		}
+	}
+	return " "
+}
+
+// signSpans starts a field line: the indent and the sign, which is bold red
+// for a field that forces a recreate.
+func signSpans(indent, sign string, recreate bool) line {
+	signStyle := map[string]style{"+": styleGreen, "-": styleRed, "~": styleYellow}[sign]
+	if recreate {
+		signStyle = styleBoldRed
+	}
+	return line{{indent, styleNone}, {sign, signStyle}, {" ", styleNone}}
 }
 
 // fieldOptions is what fieldLines needs to know about a change besides its values.
@@ -566,7 +609,7 @@ func (l line) restyled(s style) line {
 // diffValues renders two values that differ. When they have enough text in
 // common, only the parts that differ are colored, and for long values the common
 // text far from a difference is replaced with an ellipsis. Otherwise each is
-// colored whole, quotes included.
+// shown whole and not colored: the sign and the arrow say that it changed.
 func diffValues(before, after value) (beforeSpans, afterSpans line) {
 	// Strings are compared as they are and escaped part by part, so that a part
 	// never ends inside an escape sequence. Objects and lists are compared as
@@ -629,7 +672,7 @@ func diffValues(before, after value) (beforeSpans, afterSpans line) {
 
 // wholeValues renders two values as one replaced by the other.
 func wholeValues(before, after value) (beforeSpans, afterSpans line) {
-	return line{{before.truncated(maxValueWidth), styleRed}}, line{{after.truncated(maxValueWidth), styleGreen}}
+	return line{{before.truncated(maxValueWidth), styleNone}}, line{{after.truncated(maxValueWidth), styleNone}}
 }
 
 // partText returns a part of a value as it is printed: a part of a string is

@@ -109,7 +109,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update jobs.job_with_permissions.permissions
-  [group_name='admin-team']: (remote: {group_name: "admin-team", level: "CAN_MANAGE"})
+  - [group_name='admin-team']: (remote: {group_name: "admin-team", level: "CAN_MANAGE"})
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

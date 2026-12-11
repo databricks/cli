@@ -111,7 +111,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 recreate feature_specs.spec1
-  features[0].feature_lookup.feature_names: ["age", "country"] → ["age"]    forces recreate
+  ~ features[0].feature_lookup.feature_names: ["age", "country"] → ["age"]    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

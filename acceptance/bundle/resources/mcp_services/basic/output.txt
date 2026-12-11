@@ -81,7 +81,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate mcp_services.mcp1
-  mcp_service_id: "myservice" → "myservice-renamed"    forces recreate
+  ~ mcp_service_id: "myservice" → "myservice-renamed"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

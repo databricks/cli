@@ -22,9 +22,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 recreate feature_specs.spec1
-  features[0].feature_lookup:
-    lookup_keys[0]: "tenant_id" → "user_id"    forces recreate
-    lookup_keys[1]: "user_id" → "tenant_id"    forces recreate
+  ~ features[0].feature_lookup:
+    ~ lookup_keys[0]: "tenant_id" → "user_id"    forces recreate
+    ~ lookup_keys[1]: "user_id" → "tenant_id"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

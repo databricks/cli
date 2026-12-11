@@ -8,6 +8,6 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 update jobs.foo
-  tags['new_tag']: (remote: "new_value")
+  - tags['new_tag']: (remote: "new_value")
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

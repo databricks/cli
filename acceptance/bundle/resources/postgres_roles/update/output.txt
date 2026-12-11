@@ -97,7 +97,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_roles.my_role
-  attributes.createdb: false → true
+  ~ attributes.createdb: false → true
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
@@ -135,7 +135,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan
 update postgres_roles.my_role
-  attributes.createdb: true → false
+  ~ attributes.createdb: true → false
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 

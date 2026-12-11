@@ -63,12 +63,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
 update jobs.test_job
-  name: "Test Migration Job" → "Test Migrated Job"
+  ~ name: "Test Migration Job" → "Test Migrated Job"
 
 update pipelines.test_pipeline
-  name: "Test Migration Pipeline" → "Test Migrated Pipeline"
-  tags['myjob_name']: "Test Migration Job" → "Test Migrated Job"
-  tags['myjob_timeout']: "0" → "${resources.jobs.test_job.timeout_seconds}"
+  ~ name: "Test Migration Pipeline" → "Test Migrated Pipeline"
+  ~ tags['myjob_name']: "Test Migration Job" → "Test Migrated Job"
+  ~ tags['myjob_timeout']: "0" → "${resources.jobs.test_job.timeout_seconds}"
 
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 
