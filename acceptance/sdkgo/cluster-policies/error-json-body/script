@@ -7,10 +7,8 @@ trace musterr $CLI cluster-policies list
 title "null"
 trace musterr $CLI cluster-policies create --name x
 
-# KD-1: the text of an API error whose JSON body isn't an object.
 title "an array"
-trace musterr $CLI cluster-policies delete a-policy &> out.array.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI cluster-policies delete a-policy
 
-# KD-1: the text of a SCIM error.
 title "SCIM"
-trace musterr $CLI cluster-policies edit a-policy --name x &> out.scim.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI cluster-policies edit a-policy --name x

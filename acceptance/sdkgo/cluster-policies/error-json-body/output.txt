@@ -16,4 +16,10 @@ Error: API request failed with 400 Bad Request from POST /api/2.0/policies/clust
 
 === an array
 
+>>> musterr [CLI] cluster-policies delete a-policy
+Error: ["an", "array"]
+
 === SCIM
+
+>>> musterr [CLI] cluster-policies edit a-policy --name x
+Error: invalidFilter Bad filter.
