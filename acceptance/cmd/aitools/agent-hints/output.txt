@@ -60,6 +60,16 @@ future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>
 
+=== With skill hints on, the probes an agent runs first get the skills list hint
+
+>>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 [CLI] current-user me
+Before you work with Databricks, run: databricks skills list
+
+=== With skill hints on, auth profiles fails without a config file and the hint follows the error
+Before you work with Databricks, run: databricks skills list
+
+>>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-12 [CLI] version
+
 === With skill hints on, the hint prints after the command's output
 
 >>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-6 [CLI] jobs list -o json

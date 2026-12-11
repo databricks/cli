@@ -356,3 +356,10 @@ func ReportUnknownSubcommand(cmd *cobra.Command, args []string) error {
 	}
 	return cmd.Help()
 }
+
+// helpFallbackExempt reports whether help for c gets no coding-agent fallback
+// line. The exempt list is the first-use hint's (see agents.HelpFallbackExempt);
+// help.go reaches it through here, as the agents package is imported only here.
+func helpFallbackExempt(c *cobra.Command) bool {
+	return agents.HelpFallbackExempt(c)
+}
