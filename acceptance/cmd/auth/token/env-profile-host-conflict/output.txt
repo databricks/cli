@@ -63,8 +63,16 @@ Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFI
 >>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test/?a=bbbb -o text
 Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
+>>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --account-id bbbb -o text
+Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
+
 === DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id
 
 >>> DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id aaaa -o text
 Warn: [hostmetadata] failed to fetch host metadata for https://accounts.test, will skip for 1m0s
 acct-a-token
+
+=== DATABRICKS_CONFIG_PROFILE without account_id, given --account-id
+
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --account-id bbbb -o text
+one-token
