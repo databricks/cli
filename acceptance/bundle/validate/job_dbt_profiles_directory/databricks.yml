@@ -1,0 +1,68 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    dbt_job:
+      name: dbt_job
+      tasks:
+        # The Jobs API resolves a relative profiles_directory against project_directory.
+        - task_key: relative
+          existing_cluster_id: 0123-456789-abcdefgh
+          dbt_task:
+            project_directory: .
+            profiles_directory: dbt_profiles
+            commands:
+              - dbt run
+
+        - task_key: cloud_uri
+          existing_cluster_id: 0123-456789-abcdefgh
+          dbt_task:
+            project_directory: .
+            profiles_directory: dbfs:/dbt_profiles
+            commands:
+              - dbt run
+
+        - task_key: unset
+          existing_cluster_id: 0123-456789-abcdefgh
+          dbt_task:
+            project_directory: .
+            commands:
+              - dbt run
+
+targets:
+  valid:
+    default: true
+
+  invalid:
+    resources:
+      jobs:
+        dbt_job:
+          tasks:
+            - task_key: inside_project
+              existing_cluster_id: 0123-456789-abcdefgh
+              dbt_task:
+                project_directory: .
+                profiles_directory: ${workspace.file_path}/dbt_profiles
+                commands:
+                  - dbt run
+
+            - task_key: outside_project
+              existing_cluster_id: 0123-456789-abcdefgh
+              dbt_task:
+                project_directory: .
+                profiles_directory: /Workspace/Shared/dbt_profiles
+                commands:
+                  - dbt run
+
+            - task_key: for_each
+              for_each_task:
+                inputs: "[1, 2]"
+                task:
+                  task_key: for_each_iteration
+                  existing_cluster_id: 0123-456789-abcdefgh
+                  dbt_task:
+                    project_directory: .
+                    profiles_directory: ${workspace.file_path}/dbt_profiles
+                    commands:
+                      - dbt run
