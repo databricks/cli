@@ -15,45 +15,42 @@ import (
 )
 
 func TestTokenSourceCachesPerTable(t *testing.T) {
-	mints := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mints++
-		_, _ = w.Write([]byte(`{"access_token":"tok","expires_in":3600}`))
-	}))
-	defer srv.Close()
+	srv, mints := newMintServer(t, okMint)
 	store := storage.NewMemoryStore()
-	newSource := func(table string) *TokenSource {
-		return &TokenSource{Host: srv.URL, WorkspaceID: "1", Table: table, Creds: Credentials{ClientID: "id", ClientSecret: "s"}, Store: store, HTTPClient: srv.Client()}
-	}
 	ctx := t.Context()
 
-	a := newSource("c.s.t")
-	_, err := a.Token(ctx)
+	a := newCacheSource(srv, store)
+	tok, err := a.Token(ctx)
 	require.NoError(t, err)
+	assert.Equal(t, "tok1", tok)
 	assert.False(t, a.Cached)
 
-	b := newSource("c.s.t")
-	_, err = b.Token(ctx)
+	b := newCacheSource(srv, store)
+	tok, err = b.Token(ctx)
 	require.NoError(t, err)
+	assert.Equal(t, "tok1", tok)
 	assert.True(t, b.Cached)
-	assert.Equal(t, 1, mints)
+	assert.Equal(t, 1, *mints)
 
-	c := newSource("c.s.other")
+	c := newCacheSource(srv, store)
+	c.Table = "c.s.other"
 	_, err = c.Token(ctx)
 	require.NoError(t, err)
 	assert.False(t, c.Cached)
-	assert.Equal(t, 2, mints)
+	assert.Equal(t, 2, *mints)
 
 	b.Invalidate(ctx, "c.s.t")
-	_, err = b.Token(ctx)
+	tok, err = b.Token(ctx)
 	require.NoError(t, err)
+	assert.Equal(t, "tok3", tok)
 	assert.False(t, b.Cached)
-	assert.Equal(t, 3, mints)
-	d := newSource("c.s.t")
-	_, err = d.Token(ctx)
+	assert.Equal(t, 3, *mints)
+	d := newCacheSource(srv, store)
+	tok, err = d.Token(ctx)
 	require.NoError(t, err)
+	assert.Equal(t, "tok3", tok)
 	assert.True(t, d.Cached)
-	assert.Equal(t, 3, mints)
+	assert.Equal(t, 3, *mints)
 }
 
 // newMintServer serves token requests. Request n gets status(n) and access token "tok<n>". It returns the server and the request count.
@@ -164,11 +161,22 @@ func TestTokenSourceCacheKey(t *testing.T) {
 		mutate func(*TokenSource)
 		cached bool
 	}{
-		"trailing slash on the host is the same entry": {mutate: func(s *TokenSource) { s.Host += "/" }, cached: true},
-		"other host":      {mutate: func(s *TokenSource) { s.Host = other.URL }},
-		"other workspace": {mutate: func(s *TokenSource) { s.WorkspaceID = "2" }},
-		"other client ID": {mutate: func(s *TokenSource) { s.Creds.ClientID = "other" }},
-		"other table":     {mutate: func(s *TokenSource) { s.Table = "c.s.other" }},
+		"trailing slash on the host is the same entry": {
+			mutate: func(s *TokenSource) { s.Host += "/" },
+			cached: true,
+		},
+		"other host": {
+			mutate: func(s *TokenSource) { s.Host = other.URL },
+		},
+		"other workspace": {
+			mutate: func(s *TokenSource) { s.WorkspaceID = "2" },
+		},
+		"other client ID": {
+			mutate: func(s *TokenSource) { s.Creds.ClientID = "other" },
+		},
+		"other table": {
+			mutate: func(s *TokenSource) { s.Table = "c.s.other" },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := newCacheSource(srv, store)
@@ -208,10 +216,41 @@ func TestTokenSourceInvalidateKeepsOtherTables(t *testing.T) {
 }
 
 func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
-	for _, expiry := range []string{``, `,"expires_in":"3600"`, `,"expires_in":null`, `,"expires_in":0`, `,"expires_in":-1`, `,"expires_in":1.5`, `,"expires_in":true`} {
-		t.Run(expiry, func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		expiry string
+	}{
+		{
+			name: "missing expires_in",
+		},
+		{
+			name:   "string 3600 not cached",
+			expiry: `,"expires_in":"3600"`,
+		},
+		{
+			name:   "null",
+			expiry: `,"expires_in":null`,
+		},
+		{
+			name:   "zero",
+			expiry: `,"expires_in":0`,
+		},
+		{
+			name:   "negative",
+			expiry: `,"expires_in":-1`,
+		},
+		{
+			name:   "fraction",
+			expiry: `,"expires_in":1.5`,
+		},
+		{
+			name:   "bool",
+			expiry: `,"expires_in":true`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(`{"access_token":"tok"` + expiry + `}`))
+				_, _ = w.Write([]byte(`{"access_token":"tok"` + tc.expiry + `}`))
 			}))
 			defer srv.Close()
 			store := storage.NewMemoryStore()
@@ -340,25 +379,33 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 
 	t.Run("failed mint after invalidate leaves no entry", func(t *testing.T) {
 		srv, mints := newMintServer(t, func(n int) int {
-			if n == 1 {
+			if n == 2 {
 				return http.StatusServiceUnavailable
 			}
 			return http.StatusOK
 		})
 		store := newCountingStore()
 		s := newCacheSource(srv, store)
+		tok, err := s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", tok)
+		entry, err := store.Store.Lookup(s.cacheKey())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", entry.Token.AccessToken)
+		lookups := store.lookups
 		s.Invalidate(t.Context(), "c.s.t")
-		_, err := s.Token(t.Context())
+		_, err = s.Token(t.Context())
 		tokenErr, ok := errors.AsType[*TokenError](err)
 		require.True(t, ok, "%v", err)
 		assert.True(t, tokenErr.IsRetryable())
 		_, err = store.Store.Lookup(s.cacheKey())
 		assert.ErrorIs(t, err, storage.ErrNotFound)
-		tok, err := s.Token(t.Context())
+		tok, err = s.Token(t.Context())
 		require.NoError(t, err)
-		assert.Equal(t, "tok2", tok)
-		assert.Equal(t, 0, store.lookups)
-		assert.Equal(t, 2, *mints)
+		assert.Equal(t, "tok3", tok)
+		assert.Equal(t, 1, store.deletes)
+		assert.Equal(t, lookups, store.lookups)
+		assert.Equal(t, 3, *mints)
 	})
 
 	t.Run("invalidate twice deletes once", func(t *testing.T) {
@@ -376,6 +423,33 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 		assert.Equal(t, lookups, store.lookups)
 		assert.Equal(t, 2, *mints)
 	})
+}
+
+func TestTokenSourceDeleteRejected(t *testing.T) {
+	srv, mints := newMintServer(t, okMint)
+	store := newCountingStore()
+	s := newCacheSource(srv, store)
+	ctx := t.Context()
+
+	s.DeleteRejected(ctx)
+	assert.Zero(t, store.deletes)
+	tok, err := s.Token(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "tok1", tok)
+	s.Invalidate(ctx, "c.s.t")
+	tok, err = s.Token(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "tok2", tok)
+	entry, err := store.Store.Lookup(s.cacheKey())
+	require.NoError(t, err)
+	assert.Equal(t, "tok2", entry.Token.AccessToken)
+	s.Invalidate(ctx, "c.s.t")
+	s.DeleteRejected(ctx)
+	s.DeleteRejected(ctx)
+	_, err = store.Store.Lookup(s.cacheKey())
+	assert.ErrorIs(t, err, storage.ErrNotFound)
+	assert.Equal(t, 2, store.deletes)
+	assert.Equal(t, 2, *mints)
 }
 
 func TestTokenSourceKeepsTokenInMemory(t *testing.T) {
