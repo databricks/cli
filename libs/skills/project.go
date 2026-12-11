@@ -62,12 +62,13 @@ type projectGlob struct {
 // costs nothing. Errors reading a folder end its scan quietly: a hint must not
 // fail.
 func ScanProject(dir string, skills []Skill) ProjectScan {
-	return scanProject(dir, skills, true)
+	return scanProject(dir, skills, false)
 }
 
-// scanProject is ScanProject. rootFolder says whether the .databricks folder of
-// dir itself counts as a Databricks signal (see LocalProjectScan).
-func scanProject(dir string, skills []Skill, rootFolder bool) ProjectScan {
+// scanProject is ScanProject. home says that dir is the home folder: its
+// .databricks folder is the CLI's own store, and its bundle files are no signal
+// (see LocalProjectScan).
+func scanProject(dir string, skills []Skill, home bool) ProjectScan {
 	var globs []projectGlob
 	for _, s := range skills {
 		for _, pattern := range s.ProjectFiles {
@@ -77,7 +78,7 @@ func scanProject(dir string, skills []Skill, rootFolder bool) ProjectScan {
 	if len(globs) == 0 {
 		return ProjectScan{}
 	}
-	w := &projectWalk{globs: globs, matched: map[string]bool{}, strong: map[string]bool{}, rootFolder: rootFolder}
+	w := &projectWalk{globs: globs, matched: map[string]bool{}, strong: map[string]bool{}, home: home}
 	w.visit(dir, "")
 	return w.scan()
 }
@@ -90,8 +91,8 @@ type projectWalk struct {
 	strong     map[string]bool
 	databricks bool
 
-	// rootFolder says whether the .databricks folder of the scanned folder counts.
-	rootFolder bool
+	// home says that the scanned folder is the home folder (see scanProject).
+	home bool
 }
 
 // visit reads the folder dir, which sits at rel below the scanned folder ("" for
@@ -100,7 +101,7 @@ type projectWalk struct {
 // read before its subfolders, so a large subfolder that sorts first cannot use
 // up the budget before the top-level bundle file is seen.
 func (w *projectWalk) visit(dir, rel string) bool {
-	if rel != "" || w.rootFolder {
+	if rel != "" || !w.home {
 		if fi, err := os.Stat(filepath.Join(dir, databricksFolder)); err == nil && fi.IsDir() {
 			w.databricks = true
 		}
@@ -140,7 +141,8 @@ func (w *projectWalk) match(rel string) {
 	// nested bundle that no glob names gets no project skill. app.yaml (Google App
 	// Engine also uses it) and *.sql (any SQL project) are never a signal: their
 	// matches only rank skills (see ProjectScan.MustSkills).
-	bundle := slices.Contains(config.FileNames, path.Base(rel))
+	// A bundle file that sits directly in the home folder is no signal.
+	bundle := slices.Contains(config.FileNames, path.Base(rel)) && (!w.home || path.Dir(rel) != ".")
 	for _, g := range w.globs {
 		// A malformed pattern matches nothing, and the other patterns still apply.
 		if ok, err := path.Match(g.pattern, rel); err != nil || !ok {
@@ -186,23 +188,24 @@ func skipProjectDir(name string) bool {
 // catalog's skills (see ScanProject). The project is the bundle root above dir when
 // there is one (see bundleRoot), since a subfolder such as src/ is part of that
 // bundle; a bundle root is a Databricks signal. It finds nothing when hints are off
-// or no local catalog is set. The home folder holds the CLI's own .databricks
-// folder, the shared skills store, so there that folder is no Databricks signal.
-// Otherwise every home folder would make its app.yaml and *.sql files name skills.
+// or no local catalog is set. The home folder is no project: its .databricks
+// folder is the CLI's own shared store, and its bundle files are no signal. A
+// bundle root at or above it is ignored too. Otherwise every home folder would
+// make its app.yaml and *.sql files name skills.
 func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 	catalog := hintCatalog(ctx)
 	if catalog == nil {
 		return ProjectScan{}
 	}
 	root, found := bundleRoot(ctx, dir)
-	scan := scanProject(root, catalog.Skills, !isHomeFolder(ctx, root))
+	scan := scanProject(root, catalog.Skills, isHomeFolder(ctx, root))
 	if found {
 		scan.Databricks = true
 	}
 	// The working folder may sit below the root's second level, where the root scan
 	// does not reach: its own files count too.
 	if root != dir {
-		scan = mergeScans(scan, scanProject(dir, catalog.Skills, !isHomeFolder(ctx, dir)))
+		scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir)))
 	}
 	return scan
 }
@@ -225,18 +228,36 @@ func mergeScans(a, b ProjectScan) ProjectScan {
 // commands). It reports false when there is none, and then the root is dir.
 func bundleRoot(ctx context.Context, dir string) (string, bool) {
 	// As the bundle commands do, DATABRICKS_BUNDLE_ROOT counts only when it holds a
-	// bundle file; otherwise the search goes on from dir.
-	if root, ok := bundleenv.Root(ctx); ok {
+	// bundle file; otherwise the search goes on from dir. A root at or above the
+	// home folder is no signal for hints, so the search stops below it.
+	if root, ok := bundleenv.Root(ctx); ok && !atOrAboveHome(ctx, root) {
 		if _, err := config.FileNames.FindInPath(root); err == nil {
 			return root, true
 		}
 	}
 	for _, name := range config.FileNames {
-		if root, err := folders.FindDirWithLeaf(dir, name); err == nil {
+		root, err := folders.FindDirWithLeaf(dir, name)
+		if err == nil && !atOrAboveHome(ctx, root) {
 			return root, true
 		}
 	}
 	return dir, false
+}
+
+// atOrAboveHome reports whether root is the home folder or one of its parents. It
+// is false when the home folder is unknown.
+func atOrAboveHome(ctx context.Context, root string) bool {
+	home, err := env.UserHomeDir(ctx)
+	if err != nil {
+		return false
+	}
+	absRoot, errRoot := filepath.Abs(root)
+	absHome, errHome := filepath.Abs(home)
+	if errRoot != nil || errHome != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absRoot, absHome)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // isHomeFolder reports whether dir is the user's home folder. It is false when the

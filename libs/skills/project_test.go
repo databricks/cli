@@ -272,3 +272,33 @@ func TestLocalProjectScanFromASubfolderOfABundle(t *testing.T) {
 	deep := LocalProjectScan(ctx, filepath.Join(bundle, "src", "app"))
 	assert.Equal(t, []string{"alpha", "beta"}, deep.MustSkills())
 }
+
+// A bundle file in the home folder, or above it, is no Databricks signal for hints:
+// the upward search stops below the home folder, and the home folder's own bundle
+// files do not count. A bundle file two levels below home still makes a project.
+func TestLocalProjectScanIgnoresABundleFileAtOrAboveHome(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "A.", "files": ["SKILL.md"], "project_files": ["databricks.yml"]},
+		"beta": {"version": "1.0.0", "description": "B.", "files": ["SKILL.md"], "project_files": ["app.yaml", "*/*/app.yaml"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	home := t.TempDir()
+	writeProjectFiles(t, home, "databricks.yml", "a/b/app.yaml")
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", "")
+	ctx = env.WithUserHomeDir(ctx, home)
+
+	project := LocalProjectScan(ctx, filepath.Join(home, "a", "b"))
+	assert.False(t, project.Databricks, "the bundle file in the home folder is no signal")
+	assert.Empty(t, project.MustSkills())
+	assert.Contains(t, project.Skills, "beta", "the weak match still ranks")
+	assert.False(t, LocalProjectScan(ctx, home).Databricks, "the home folder is no project")
+
+	writeProjectFiles(t, home, "a/b/databricks.yml")
+	bundle := LocalProjectScan(ctx, filepath.Join(home, "a", "b"))
+	assert.True(t, bundle.Databricks, "a bundle file below home is a signal")
+	assert.Equal(t, []string{"alpha", "beta"}, bundle.MustSkills())
+}
