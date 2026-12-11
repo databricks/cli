@@ -194,8 +194,9 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 
 	// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
 	// cluster: the backend then does not fill autoscale from the policy, and a fixed
-	// autoscale element fails as missing. Pinned against a real workspace, for jobs and
-	// clusters, by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy.
+	// autoscale element fails as missing. Pinned against a real workspace for jobs/create and
+	// clusters/create by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy;
+	// job updates and clusters/edit are assumed to validate the same way.
 	_, hasNumWorkers := doc["num_workers"]
 	_, hasAutoscale := doc["autoscale"]
 	skipAutoscale := hasNumWorkers && !hasAutoscale

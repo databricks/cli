@@ -28,8 +28,7 @@ Error: cannot create resources.jobs.job_cluster_job: Cluster validation error: V
   "autoscale": {
     "max_workers": 4,
     "min_workers": 1
-  },
-  "num_workers": null
+  }
 }
 
 >>> [CLI] bundle destroy --auto-approve

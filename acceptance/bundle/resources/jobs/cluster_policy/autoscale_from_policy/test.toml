@@ -1,2 +1,5 @@
 Badness = "A job cluster or a cluster that leaves its size to a policy's fixed autoscale fails to deploy: the CLI adds num_workers: 0 to a job_clusters new_cluster and to a cluster without autoscale, and the backend then does not fill autoscale from the policy. Expected: both are created with the policy's autoscale, as the task-level new_cluster is."
+# Once the Badness is fixed, deploy boots a real cluster for standalone_cluster and waits for
+# it, which is slow; CloudSlow keeps it out of the per-PR cloud run, as in clusters/cluster_policy.
+CloudSlow = true
 RecordRequests = true

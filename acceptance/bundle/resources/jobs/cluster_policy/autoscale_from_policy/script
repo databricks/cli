@@ -16,4 +16,4 @@ print_requests.py //jobs/create //clusters/create ^//policies --sort | jq -S '{n
     | with_entries(select(.key == "num_workers" or .key == "autoscale"))}'
 
 title "The task-level cluster gets its autoscale from the policy"
-$CLI jobs get "$(read_id.py task_cluster_job)" | jq -S '.settings.tasks[0].new_cluster | {num_workers, autoscale}'
+$CLI jobs get "$(read_id.py task_cluster_job)" | jq '.settings.tasks[0].new_cluster' | cluster_size_fields
