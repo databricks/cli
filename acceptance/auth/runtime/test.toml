@@ -1,0 +1,21 @@
+Cloud = true
+CloudSlow = true
+
+# The local test server runs the job task under bubblewrap, which is Linux only.
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+
+Ignore = [
+  "databricks.yml",
+  "dist",
+]
+
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'
+
+# The wheel's platform tag names the architecture of the machine that runs the task.
+[[Repls]]
+Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
+New = '[CLI_WHEEL]'

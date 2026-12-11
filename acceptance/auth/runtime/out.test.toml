@@ -1,0 +1,5 @@
+Cloud = true
+CloudSlow = true
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
