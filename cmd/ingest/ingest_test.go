@@ -86,8 +86,6 @@ type failingOutput struct{ err error }
 func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestRunIngestResult(t *testing.T) {
-	testutil.CleanupEnvironment(t)
-	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
@@ -102,6 +100,9 @@ func TestRunIngestResult(t *testing.T) {
 	})
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
