@@ -422,6 +422,81 @@ func TestMaybeHint_SkillsCommandExemptFollowsGuard(t *testing.T) {
 	}
 }
 
+// The probes an agent runs first get the skills list hint when skill hints are
+// on. The other exempt commands stay silent, and so do the probes when skill
+// hints are off.
+func TestMaybeHint_SkillsHintedProbesFollowGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		preview string
+		hints   string
+		path    string
+		want    string
+	}{
+		{
+			name:    "hints on: auth profiles is hinted",
+			preview: "1",
+			hints:   "1",
+			path:    "auth profiles",
+			want:    skillsHintText + "\n",
+		},
+		{
+			name:    "hints on: current-user me is hinted",
+			preview: "1",
+			hints:   "1",
+			path:    "current-user me",
+			want:    skillsHintText + "\n",
+		},
+		{
+			name:    "hints on: auth login stays silent",
+			preview: "1",
+			hints:   "1",
+			path:    "auth login",
+		},
+		{
+			name:    "hints on: auth token stays silent",
+			preview: "1",
+			hints:   "1",
+			path:    "auth token",
+		},
+		{
+			name:    "hints on: version stays silent",
+			preview: "1",
+			hints:   "1",
+			path:    "version",
+		},
+		{
+			name:    "hints on: help stays silent",
+			preview: "1",
+			hints:   "1",
+			path:    "help",
+		},
+		{
+			name:    "preview on, hints off: auth profiles stays silent",
+			preview: "1",
+			path:    "auth profiles",
+		},
+		{
+			name: "both unset: current-user me stays silent",
+			path: "current-user me",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setClaudeAgent(t)
+			ctx, stderr := claudeCtx(t, t.TempDir())
+			ctx = telemetry.WithNewLogger(ctx)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
+
+			MaybeHint(ctx, commandAt(tc.path), noPluginRecorded)
+			assert.Equal(t, tc.want, stderr.String())
+			if tc.want == "" {
+				assert.Empty(t, hintKinds(t, ctx))
+			}
+		})
+	}
+}
+
 // The install text's marker, left within the hour before skill hints were
 // turned on, must not hide the skills text; the skills text keeps its own
 // throttle.
@@ -584,6 +659,45 @@ func TestIsHintExemptCommand(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.path, func(t *testing.T) {
 			assert.Equal(t, tc.want, isHintExemptCommand(commandAt(tc.path)))
+		})
+	}
+}
+
+func TestHelpFallbackExempt(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{
+			name: "aitools is quiet",
+			path: "aitools install",
+			want: true,
+		},
+		{
+			name: "version is quiet",
+			path: "version",
+			want: true,
+		},
+		{
+			name: "completion is quiet",
+			path: "completion bash",
+			want: true,
+		},
+		{
+			name: "auth keeps the fallback",
+			path: "auth login",
+			want: false,
+		},
+		{
+			name: "a regular group keeps the fallback",
+			path: "fs",
+			want: false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, HelpFallbackExempt(commandAt(c.path)))
 		})
 	}
 }
