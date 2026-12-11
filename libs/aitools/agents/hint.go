@@ -252,6 +252,13 @@ func MayHint(ctx context.Context) bool {
 // then. A failed command, a gate that turns out off or a failed install then
 // still gets the hint. Otherwise it returns nil.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
+	return MaybeHintAt(ctx, cmd, time.Now(), pluginRecorded)
+}
+
+// MaybeHintAt is MaybeHint for a command that began at start. The hint may be
+// decided after the command has ended, so a caller that defers the hint passes the
+// start it took before the command ran. The edit clock of a session needs it.
+func MaybeHintAt(ctx context.Context, cmd *cobra.Command, start time.Time, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
 	}
@@ -282,9 +289,6 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	// the control arm keeps the generic line on its hourly throttle, as before the
 	// smart hint.
 	if skills.ContextualHintEnabled(ctx) {
-		// The command's start is the edit clock of a session without an agent start
-		// time (see editSince), so it is taken before the command runs.
-		start := time.Now()
 		return func(failed bool) { hint.hintSkills(ctx, cmd, failed, start) }
 	}
 	// Check the throttles before the filesystem probe, so a throttled session

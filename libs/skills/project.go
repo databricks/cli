@@ -257,14 +257,31 @@ func LocalProjectScan(ctx context.Context, dir string, since time.Time) ProjectS
 	// The working folder may sit below the root's second level, where the root scan
 	// does not reach: its own files count too.
 	if root != dir {
-		if below, err := filepath.Rel(root, dir); err == nil {
-			scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir), since), filepath.ToSlash(below))
+		if below, ok := folderBelow(root, dir); ok {
+			scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir), since), below)
 		}
 	}
 	if !scan.Databricks {
 		scan.Changed = nil
 	}
 	return scan
+}
+
+// folderBelow returns dir's path below root, with forward slashes. Both are made
+// absolute first: filepath.Rel rejects a mix of relative and absolute paths, and
+// DATABRICKS_BUNDLE_ROOT may be relative. It reports false when a path has no
+// absolute form.
+func folderBelow(root, dir string) (string, bool) {
+	absRoot, errRoot := filepath.Abs(root)
+	absDir, errDir := filepath.Abs(dir)
+	if errRoot != nil || errDir != nil {
+		return "", false
+	}
+	below, err := filepath.Rel(absRoot, absDir)
+	if err != nil {
+		return "", false
+	}
+	return filepath.ToSlash(below), true
 }
 
 // mergeScans joins the scan of a project's root, a, with the scan of a folder

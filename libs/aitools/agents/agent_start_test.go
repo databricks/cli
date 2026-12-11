@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,18 +26,26 @@ func TestLinuxStartTime(t *testing.T) {
 	stat := "4242 (my (odd) cmd) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 12345 1000 10"
 	now := time.Unix(1700001000, 500_000_000)
 	// Boot = now - uptime = 1700000000.25; start = boot + 123.45 s.
-	got, err := linuxStartTime(stat, "1000.25 4000.10\n", "btime 1700000000\n", now)
+	got, err := linuxStartTime(stat, "1000.25 4000.10\n", now)
 	require.NoError(t, err)
 	assert.Equal(t, time.Unix(1700000000, 250_000_000).Add(123450*time.Millisecond), got)
 
-	// Without a usable uptime, btime is the fallback.
-	got, err = linuxStartTime(stat, "", "cpu 1 2 3\nbtime 1700000000\nprocesses 5\n", now)
+	// 10^10 ticks is 10^8 s since boot. Multiplying by a whole second before the
+	// tick length would overflow a Duration.
+	long := strings.Replace(stat, " 12345 ", " 10000000000 ", 1)
+	got, err = linuxStartTime(long, "400000000 1\n", now)
 	require.NoError(t, err)
-	assert.Equal(t, time.Unix(1700000000, 0).Add(123450*time.Millisecond), got)
+	assert.Equal(t, now.Add(-400000000*time.Second).Add(100000000*time.Second), got)
 
-	_, err = linuxStartTime("garbage", "1.0", "btime 1", now)
+	// A start after now means the uptime is not the host's, as in some containers.
+	_, err = linuxStartTime(stat, "10\n", now)
 	assert.Error(t, err)
-	_, err = linuxStartTime(stat, "x", "cpu 1", now)
+	// Without /proc/uptime there is no boot time, and no fallback.
+	_, err = linuxStartTime(stat, "", now)
+	assert.Error(t, err)
+	_, err = linuxStartTime("garbage", "1.0", now)
+	assert.Error(t, err)
+	_, err = linuxStartTime(stat, "x", now)
 	assert.Error(t, err)
 }
 
@@ -67,9 +76,18 @@ func TestAgentStartTimeReadsClaudePID(t *testing.T) {
 		pid   string
 		known bool
 	}{
-		{name: "unset", pid: "", known: false},
-		{name: "not a pid", pid: "not-a-pid", known: false},
-		{name: "this process", pid: strconv.Itoa(os.Getpid()), known: true},
+		{
+			name: "unset",
+		},
+		{
+			name: "not a pid",
+			pid:  "not-a-pid",
+		},
+		{
+			name:  "this process",
+			pid:   strconv.Itoa(os.Getpid()),
+			known: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "CLAUDE_PID", tc.pid)

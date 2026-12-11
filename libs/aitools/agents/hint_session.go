@@ -314,21 +314,30 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	return footer, stderr, true
 }
 
-// SkillsReadPointer records that the session read skill, and returns the line that
-// starts the output of `skills read` or read-file for a coding agent. The line
-// points to a project skill, else to the session's latest MUST skill, that the
-// session has not read yet. It returns "" when there is none, and when the smart
-// hint does not apply to the caller.
+// SkillsReadPointer returns the line that starts the output of `skills read` or
+// read-file for a coding agent. The line points to a project skill, else to the
+// session's latest MUST skill, that the session has not read yet. It returns ""
+// when there is none, and when the smart hint does not apply to the caller. The
+// caller records the read with RecordSkillRead once the output is written.
 func SkillsReadPointer(ctx context.Context, skill string) string {
 	hint := smartAgent(ctx)
 	if hint == nil {
 		return ""
 	}
+	before := loadSession(ctx, hint.recordKey(ctx))
+	return readPointer(ctx, skill, before, projectScan(ctx, time.Time{}))
+}
+
+// RecordSkillRead records that the session read skill, so the read pointer no
+// longer names it. A read whose output the caller rejects must not be recorded.
+func RecordSkillRead(ctx context.Context, skill string) {
+	hint := smartAgent(ctx)
+	if hint == nil {
+		return
+	}
 	key := hint.recordKey(ctx)
 	before := loadSession(ctx, key)
-	pointer := readPointer(ctx, skill, before, projectScan(ctx, time.Time{}))
 	hint.storeSession(ctx, key, before, before.withRead(skill))
-	return pointer
 }
 
 // readPointer returns the read-time pointer for reading skill in a session whose
@@ -336,21 +345,24 @@ func SkillsReadPointer(ctx context.Context, skill string) string {
 // that the session has not read and that is not skill itself. Only a project skill
 // with a ProjectKind names the folder. It returns "" when neither applies.
 func readPointer(ctx context.Context, skill string, record sessionRecord, scan skills.ProjectScan) string {
-	unread := func(name string) bool {
-		return name != "" && name != skill && !slices.Contains(record.Read, name)
-	}
 	for _, name := range scan.MustSkills() {
-		if !unread(name) {
+		if !unreadSkill(record, skill, name) {
 			continue
 		}
 		if t := skills.SkillTeasersFor(ctx, []string{name}); len(t) == 1 && t[0].Kind != "" {
 			return projectPointer(t[0], scan.Files[name])
 		}
 	}
-	if unread(record.LastMust) && len(skills.SkillTeasersFor(ctx, []string{record.LastMust})) == 1 {
+	if unreadSkill(record, skill, record.LastMust) && len(skills.SkillTeasersFor(ctx, []string{record.LastMust})) == 1 {
 		return fmt.Sprintf(pointerContextHint, record.LastMust, record.LastMust)
 	}
 	return ""
+}
+
+// unreadSkill reports whether the session has not read name. The skill being read
+// gets no pointer, so it does not count as unread.
+func unreadSkill(record sessionRecord, skill, name string) bool {
+	return name != "" && name != skill && !slices.Contains(record.Read, name)
 }
 
 // projectPointer words the pointer to a project skill: what the folder is, the
@@ -503,10 +515,21 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	}
 	before := loadSession(ctx, recordKey)
 	named, many := hintedSkills(ctx, cmd)
-	scan := projectScan(ctx, editSince(ctx, before, start))
-	edit := newestEdit(ctx, scan, before.EditHinted)
+	// At the session's hint limit the text cannot print, so the project scan and the
+	// agent start lookup are skipped.
+	var scan skills.ProjectScan
+	var edit *sessionEdit
+	if before.Count < sessionHintMax {
+		scan = projectScan(ctx, editSince(ctx, before, start))
+		edit = newestEdit(ctx, scan, before.EditHinted)
+	}
 	textDue := before.due(named, failed, edit != nil)
 	after := before.next(named, failed)
+	// The first command of a record starts its edit clock, so the edits it made
+	// count for the next command.
+	if after.Started.IsZero() {
+		after.Started = start
+	}
 	msg := hintMessage{kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
 	if textDue {
 		var shown []string

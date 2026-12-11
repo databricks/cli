@@ -72,12 +72,14 @@ func TestSkillsReadPointer(t *testing.T) {
 	}
 }
 
-// A read is recorded, so the pointer stops once the session reads the skill it names.
+// A recorded read stops the pointer to that skill. The pointer lookup alone records
+// nothing, so a read whose output is rejected leaves the pointer in place.
 func TestSkillsReadPointerStopsOnceTheSkillIsRead(t *testing.T) {
 	ctx, _, project := projectFilesCtx(t, pointerManifest)
 	writeProjectFiles(t, project, "databricks.yml")
 	assert.Equal(t, alphaPointer, SkillsReadPointer(ctx, "gamma"))
-	assert.Empty(t, SkillsReadPointer(ctx, "alpha"))
+	assert.Equal(t, alphaPointer, SkillsReadPointer(ctx, "gamma"), "a lookup records nothing")
+	RecordSkillRead(ctx, "alpha")
 	assert.Empty(t, SkillsReadPointer(ctx, "gamma"), "alpha is read now")
 }
 
@@ -107,8 +109,16 @@ func TestSkillsReadPointerOnlyForAnAgentWithTheSmartHint(t *testing.T) {
 		key   string
 		value string
 	}{
-		{name: "a person", key: "DATABRICKS_NOT_AN_AGENT", value: "1"},
-		{name: "the control arm", key: "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", value: "0"},
+		{
+			name:  "a person",
+			key:   "DATABRICKS_NOT_AN_AGENT",
+			value: "1",
+		},
+		{
+			name:  "the control arm",
+			key:   "DATABRICKS_SKILLS_HINTS_CONTEXTUAL",
+			value: "0",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _, project := projectFilesCtx(t, pointerManifest)
@@ -128,9 +138,20 @@ func TestProjectPointerWording(t *testing.T) {
 		teaser string
 		want   string
 	}{
-		{name: "a teaser that ends with a period", teaser: "Bundles.", want: head + " — it covers Bundles."},
-		{name: "a teaser without a period", teaser: "Bundle guidance", want: head + " — it covers Bundle guidance."},
-		{name: "no teaser", want: head + "."},
+		{
+			name:   "a teaser that ends with a period",
+			teaser: "Bundles.",
+			want:   head + " — it covers Bundles.",
+		},
+		{
+			name:   "a teaser without a period",
+			teaser: "Bundle guidance",
+			want:   head + " — it covers Bundle guidance.",
+		},
+		{
+			name: "no teaser",
+			want: head + ".",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := projectPointer(skills.SkillTeaser{Name: "databricks-dabs", Teaser: tc.teaser, Kind: "a bundle"}, "databricks.yml")

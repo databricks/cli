@@ -101,8 +101,8 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	}
 
 	files := otherFiles(skill.Files)
-	pointer := agents.SkillsReadPointer(ctx, name)
 	if root.OutputType(cmd) == flags.OutputJSON {
+		agents.RecordSkillRead(ctx, name)
 		return cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
@@ -111,10 +111,15 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 			Files:   files,
 		})
 	}
+	pointer := agents.SkillsReadPointer(ctx, name)
 	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {
 		return err
 	}
-	return writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files)
+	if err := writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files); err != nil {
+		return err
+	}
+	agents.RecordSkillRead(ctx, name)
+	return nil
 }
 
 // writePointer writes the read-time pointer (see agents.SkillsReadPointer) and a

@@ -252,3 +252,17 @@ func TestSessionRecordDueForAnEdit(t *testing.T) {
 		})
 	}
 }
+
+// The first command's edits count from when the command began. The hint is decided
+// after the command has ended, so the start must come from before it ran.
+func TestMaybeHintAt_FirstCommandEditsCountFromItsStart(t *testing.T) {
+	ctx, stderr, project := projectFilesCtx(t, projectHintManifest)
+	noAgentStart(t)
+	start := time.Now()
+	deferred := MaybeHintAt(ctx, commandAt("bundle validate"), start, noPluginRecorded)
+	require.NotNil(t, deferred)
+	// The command wrote the bundle file after it began.
+	writeAt(t, project, "databricks.yml", start.Add(time.Millisecond))
+	deferred(false)
+	assert.Equal(t, withCatalog(editLine("databricks.yml", "bundle validate", "alpha")+"\n", projectHintCatalog), stderr.String())
+}

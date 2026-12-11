@@ -57,10 +57,11 @@ func processStartTime(pid int) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, err
 		}
-		// Both are best-effort: linuxStartTime falls back from one to the other.
-		uptime, _ := os.ReadFile("/proc/uptime")
-		procStat, _ := os.ReadFile("/proc/stat")
-		return linuxStartTime(string(stat), string(uptime), string(procStat), time.Now())
+		uptime, err := os.ReadFile("/proc/uptime")
+		if err != nil {
+			return time.Time{}, err
+		}
+		return linuxStartTime(string(stat), string(uptime), time.Now())
 	case "darwin":
 		out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
 		if err != nil {
@@ -71,12 +72,11 @@ func processStartTime(pid int) (time.Time, error) {
 	return time.Time{}, errStartTimeUnknown
 }
 
-// linuxStartTime returns the start time from a /proc/<pid>/stat line: the
-// boot time plus the process's starttime field, in clock ticks since boot.
-// The boot time is now minus /proc/uptime, which is sub-second; btime in
-// /proc/stat is whole seconds, up to a second early, so it is only the
-// fallback.
-func linuxStartTime(stat, uptime, procStat string, now time.Time) (time.Time, error) {
+// linuxStartTime returns the start time from a /proc/<pid>/stat line: the boot
+// time plus the process's starttime field, in clock ticks since boot. The boot
+// time is now minus /proc/uptime. It fails when the start lies after now, which
+// happens where the uptime is not the host's, as in some containers.
+func linuxStartTime(stat, uptime string, now time.Time) (time.Time, error) {
 	// The command name in parentheses may hold spaces; fields count after it.
 	_, rest, ok := strings.CutLast(stat, ")")
 	if !ok {
@@ -92,20 +92,18 @@ func linuxStartTime(stat, uptime, procStat string, now time.Time) (time.Time, er
 	if err != nil {
 		return time.Time{}, err
 	}
-	sinceBoot := time.Duration(ticks) * time.Second / linuxClockTicks
-	if up, ok := parseUptime(uptime); ok {
-		return now.Add(-up).Add(sinceBoot), nil
+	// A tick is a fraction of a second. Multiplying by the whole tick length
+	// keeps the product in range for uptimes of years.
+	sinceBoot := time.Duration(ticks) * (time.Second / linuxClockTicks)
+	up, ok := parseUptime(uptime)
+	if !ok {
+		return time.Time{}, errors.New("no /proc/uptime")
 	}
-	for line := range strings.SplitSeq(procStat, "\n") {
-		if v, ok := strings.CutPrefix(line, "btime "); ok {
-			boot, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-			if err != nil {
-				return time.Time{}, err
-			}
-			return time.Unix(boot, 0).Add(sinceBoot), nil
-		}
+	start := now.Add(-up).Add(sinceBoot)
+	if start.After(now) {
+		return time.Time{}, errors.New("process start is after now")
 	}
-	return time.Time{}, errors.New("no btime in /proc/stat")
+	return start, nil
 }
 
 // parseUptime returns the first field of /proc/uptime, the seconds since

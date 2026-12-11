@@ -14,8 +14,14 @@ func TestWritePointer(t *testing.T) {
 		pointer string
 		want    string
 	}{
-		{name: "no pointer writes nothing"},
-		{name: "a pointer ends with a blank line", pointer: "This folder is a bundle.", want: "This folder is a bundle.\n\n"},
+		{
+			name: "no pointer writes nothing",
+		},
+		{
+			name:    "a pointer ends with a blank line",
+			pointer: "This folder is a bundle.",
+			want:    "This folder is a bundle.\n\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer

@@ -358,6 +358,9 @@ func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 // ended. Without one, it prints the hint now, unless it is withheld for auto-install.
 func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
 	hasSlot := slot != nil
+	// The start is taken before the command runs; a deferred hint may be decided
+	// after it has ended (see agents.MaybeHintAt).
+	start := time.Now()
 	// With skill hints on, the whole hint is decided and printed once the
 	// command has ended, failed or not: an agent reads the end of a
 	// command's output, and a line above a long output is easy to miss.
@@ -365,7 +368,7 @@ func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed b
 	// for the hints value.
 	if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
 		*slot = func(failed bool) {
-			if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
+			if deferred := agents.MaybeHintAt(ctx, cmd, start, globalPluginRecorded); deferred != nil {
 				deferred(failed)
 			}
 		}

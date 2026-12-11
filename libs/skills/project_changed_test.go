@@ -156,3 +156,25 @@ func TestLocalProjectScanChangedInASubfolder(t *testing.T) {
 	assert.Equal(t, []string{"a/b/c.sql (gamma)"}, changedNames(scan.Changed))
 	assert.Equal(t, "a/b/c.sql", scan.Files["gamma"])
 }
+
+// A relative DATABRICKS_BUNDLE_ROOT still lets the working folder's own changes
+// count, with paths relative to the bundle root.
+func TestLocalProjectScanWithARelativeBundleRoot(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "A.", "files": ["SKILL.md"], "project_files": ["databricks.yml"]},
+		"gamma": {"version": "1.0.0", "description": "C.", "files": ["SKILL.md"], "project_files": ["*.sql"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	bundle := t.TempDir()
+	touchProjectFile(t, bundle, "databricks.yml", time.Now().Add(-2*time.Hour))
+	cwd := filepath.Join(bundle, "a", "b")
+	touchProjectFile(t, cwd, "c.sql", time.Now().Add(-10*time.Minute))
+	t.Chdir(cwd)
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_BUNDLE_ROOT", filepath.Join("..", ".."))
+	scan := LocalProjectScan(ctx, cwd, time.Now().Add(-time.Hour))
+	assert.Equal(t, []string{"a/b/c.sql (gamma)"}, changedNames(scan.Changed))
+}
