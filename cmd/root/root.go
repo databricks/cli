@@ -104,16 +104,16 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		slot, hasSlot := ctx.Value(deferredHintKey{}).(*func())
+		slot, hasSlot := ctx.Value(deferredHintKey{}).(*func(failed bool))
 		// With skill hints on, the whole hint is decided and printed once the
 		// command has ended, failed or not: an agent reads the end of a
 		// command's output, and a line above a long output is easy to miss.
 		// MayHint comes first, so a person's run never reads the manifest cache
 		// for the hints value.
 		if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
-			*slot = func() {
+			*slot = func(failed bool) {
 				if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
-					deferred()
+					deferred(failed)
 				}
 			}
 			return nil
@@ -170,10 +170,10 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 // the context. It holds the signal that stopped auto-install, if one did.
 type caughtSignalKey struct{}
 
-// deferredHintKey is the context key of the *func() that execute puts in the
-// context. It holds the agent hint that prints once the command has ended: with
-// skill hints on every hint, else one withheld for auto-install (see
-// agents.MaybeHint).
+// deferredHintKey is the context key of the *func(failed bool) that execute puts
+// in the context. It holds the agent hint that prints once the command has
+// ended, given whether it failed: with skill hints on every hint, else one
+// withheld for auto-install (see agents.MaybeHint).
 type deferredHintKey struct{}
 
 // raise is process.Raise; tests replace it.
@@ -239,7 +239,7 @@ Stack Trace:
 	ctx = context.WithValue(ctx, logFileKey{}, &logFile)
 	var caught os.Signal
 	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
-	var deferredHint func()
+	var deferredHint func(failed bool)
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
 	// A command that hands the process to another program through execv never
 	// returns here, so its hint prints before the hand-off instead.
@@ -247,7 +247,7 @@ Stack Trace:
 		if deferredHint != nil {
 			hint := deferredHint
 			deferredHint = nil
-			hint()
+			hint(false)
 		}
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
@@ -289,7 +289,7 @@ Stack Trace:
 	// After auto-install, which runs only when the command succeeded, and
 	// before the telemetry upload, which sends its hint-shown event.
 	if deferredHint != nil {
-		deferredHint()
+		deferredHint(err != nil)
 	}
 
 	exitCode := ExitStatus(err)

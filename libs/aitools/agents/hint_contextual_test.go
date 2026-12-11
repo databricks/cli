@@ -46,7 +46,7 @@ func contextualHintOutput(t *testing.T, path string, override ...string) (string
 	if len(override) == 2 {
 		ctx = env.Set(ctx, override[0], override[1])
 	}
-	MaybeHint(ctx, commandAt(path), noPluginRecorded)
+	runHint(ctx, commandAt(path), noPluginRecorded)
 	return stderr.String(), hintKinds(t, ctx)
 }
 
@@ -175,23 +175,26 @@ func TestMaybeHint_ContextualNoOutputStreamStaysSilent(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
 	ctx = withContextualSkills(ctx, dir)
-	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
-func TestMaybeHint_ContextualThrottledLikeTheGenericHint(t *testing.T) {
-	// The throttle marker is the skills list one, so a second command in the
-	// same session prints nothing, whichever skill it maps to.
+func TestMaybeHint_ContextualHintAgainForANewSkill(t *testing.T) {
+	// A command for a skill the session was not hinted yet gets the hint again;
+	// a command for a skill it was already hinted about stays silent.
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
 	setClaudeAgent(t)
 	ctx, stderr := claudeCtx(t, t.TempDir())
 	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
 	ctx = withContextualSkills(ctx, dir)
-	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
 	stderr.Reset()
-	MaybeHint(ctx, commandAt("bundle deployment bind"), noPluginRecorded)
+	runHint(ctx, commandAt("bundle deployment bind"), noPluginRecorded)
+	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs-bind\n", stderr.String())
+	stderr.Reset()
+	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -206,7 +209,7 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	deferred := MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	require.NotNil(t, deferred)
 	assert.Empty(t, stderr.String())
-	deferred()
+	deferred(false)
 	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
 }
 
@@ -221,20 +224,20 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
 	ctx = withContextualSkills(ctx, dir)
 
-	MaybeHint(ctx, commandAt("current-user me"), noPluginRecorded)
+	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
 	assert.Equal(t, skillsHintText+"\n", stderr.String())
 	stderr.Reset()
 
 	// The probe's line has its own marker, so a second probe stays silent.
-	MaybeHint(ctx, commandAt("current-user me"), noPluginRecorded)
+	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 
-	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr.String())
 	stderr.Reset()
 
 	// The skill read is now the shared marker, so the command after it is silent.
-	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -248,7 +251,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	ctx1 = withContextualSkills(ctx1, dir)
-	MaybeHint(ctx1, commandAt("current-user me"), noPluginRecorded)
+	runHint(ctx1, commandAt("current-user me"), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr1.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
@@ -259,7 +262,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 	// prints with no event of its own.
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
 	ctx2 = withContextualSkills(ctx2, dir)
-	MaybeHint(ctx2, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx2, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr2.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, hintKinds(t, ctx2))
 
@@ -268,7 +271,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
 	ctx3 = withContextualSkills(ctx3, dir)
-	MaybeHint(ctx3, commandAt("bundle deploy"), noPluginRecorded)
+	runHint(ctx3, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n", stderr3.String())
 	assert.Empty(t, hintKinds(t, ctx3))
 }

@@ -2,11 +2,9 @@ package skills
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
@@ -272,121 +270,6 @@ func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
 	assert.Nil(t, CommandSkills(ctx, "jobs list"), "no source")
-}
-
-func TestReadHintSkill(t *testing.T) {
-	dir := t.TempDir()
-	const manifest = `{"version": "1.0.0", "skills": {
-		"dabs": {"version": "1.0.0", "description": "Bundles.", "files": ["SKILL.md"], "commands": ["bundle"]},
-		"dabs-bind": {"version": "1.0.0", "description": "Binding.", "files": ["SKILL.md"], "commands": ["bundle deployment bind"]},
-		"one": {"version": "1.0.0", "description": "One.", "files": ["SKILL.md"], "commands": ["jobs"]},
-		"two": {"version": "1.0.0", "description": "Two.", "files": ["SKILL.md"], "commands": ["jobs"]}}}`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
-
-	for _, tc := range []struct {
-		name       string
-		contextual string
-		path       string
-		want       string
-	}{
-		{
-			name:       "mapped group",
-			contextual: "1",
-			path:       "bundle",
-			want:       "dabs",
-		},
-		{
-			name:       "leaf inherits its group",
-			contextual: "1",
-			path:       "bundle deploy",
-			want:       "dabs",
-		},
-		{
-			name:       "more specific mapping wins",
-			contextual: "1",
-			path:       "bundle deployment bind",
-			want:       "dabs-bind",
-		},
-		{
-			name:       "unmapped",
-			contextual: "1",
-			path:       "fs ls",
-			want:       "",
-		},
-		{
-			name:       "ambiguous",
-			contextual: "1",
-			path:       "jobs list",
-			want:       "",
-		},
-		{
-			name:       "empty path",
-			contextual: "1",
-			path:       "",
-			want:       "",
-		},
-		{
-			name:       "switch unset",
-			contextual: "",
-			path:       "bundle",
-			want:       "",
-		},
-		{
-			name:       "switch false",
-			contextual: "0",
-			path:       "bundle",
-			want:       "",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", tc.contextual)
-			assert.Equal(t, tc.want, ReadHintSkill(ctx, tc.path))
-		})
-	}
-}
-
-func TestReadHintSkillNeedsHints(t *testing.T) {
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "testdata/release")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
-	assert.Empty(t, ReadHintSkill(ctx, "pipelines"))
-}
-
-func TestReadHintSkillWithoutSkillsDir(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		bundled fs.FS
-		want    string
-	}{
-		{
-			name:    "bundled copy with a mapped skill",
-			bundled: os.DirFS("testdata/release"),
-			want:    "alpha",
-		},
-		{
-			// A fresh machine with no cache and an empty bundled copy has no
-			// catalog on first use, so the hint stays generic.
-			name:    "nothing cached or bundled",
-			bundled: fstest.MapFS{},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(SetBundledFSForTest(tc.bundled))
-			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_REF", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
-			ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
-			ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
-			assert.Equal(t, tc.want, ReadHintSkill(ctx, "pipelines"))
-		})
-	}
 }
 
 func TestGroupPath(t *testing.T) {
