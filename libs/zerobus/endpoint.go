@@ -148,6 +148,10 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.WorkspaceID == "" {
 		n, err := w.CurrentWorkspaceID(ctx)
 		if err != nil {
+			// A canceled run is not a configuration problem: return its error as is.
+			if ctx.Err() != nil {
+				return b, err
+			}
 			if credentialsRejected(err) {
 				return b, rejectedCredentials(w.Config, err)
 			}
@@ -167,6 +171,10 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.Region == "" || b.Cloud == "" {
 		summary, err := w.Metastores.Summary(ctx)
 		if err != nil {
+			// A canceled run is not a configuration problem: return its error as is.
+			if ctx.Err() != nil {
+				return b, err
+			}
 			if credentialsRejected(err) {
 				return b, rejectedCredentials(w.Config, err)
 			}
@@ -220,10 +228,11 @@ func lookupUnavailable(ctx context.Context, err error) bool {
 	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Timeout() {
 		return true
 	}
-	// The SDK retries a failing token endpoint for a fixed time, then gives up
-	// with its own canceled context. Our context is still alive then, so this is
-	// not the user canceling.
-	if errors.Is(err, context.Canceled) && ctx.Err() == nil {
+	// The SDK retries a failing token endpoint (for example a 502) under its own
+	// time limit, then gives up with that context's error: deadline exceeded,
+	// or canceled on the async refresh path. Our context is still alive then,
+	// so it is not the user canceling or our own deadline.
+	if (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) && ctx.Err() == nil {
 		return true
 	}
 	return IsUnavailable(err)
@@ -326,8 +335,8 @@ func credentialsRejected(err error) bool {
 
 // rejectedCredentials returns the error for a service principal whose
 // credentials the workspace rejected during a lookup: the same class and text
-// as a rejected Zerobus token mint, without the OAuth description, which the
-// sentinel doesn't carry.
+// as a rejected Zerobus token mint, followed by the lookup error, since the
+// sentinel carries no OAuth description.
 func rejectedCredentials(cfg *config.Config, err error) error {
 	return WithExit(ExitCredentialsRejected, fmt.Errorf("%s (%w)", rejectedCredentialsMessage("profile "+cfg.Profile, ""), err))
 }
