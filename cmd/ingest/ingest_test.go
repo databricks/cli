@@ -251,10 +251,10 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 
 func TestResolveClientDefaultsM2MProfileToOAuthM2M(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[M]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\nauth_type = oauth-m2m\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[M]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\nauth_type = databricks-cli\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 
-	for profile, want := range map[string]string{"P": "oauth-m2m", "M": "oauth-m2m", "T": "pat"} {
+	for profile, want := range map[string]string{"P": "oauth-m2m", "M": "databricks-cli", "T": "pat"} {
 		cmd := &cobra.Command{Use: "ingest"}
 		cmd.Flags().String("profile", "", "")
 		require.NoError(t, cmd.Flags().Set("profile", profile))

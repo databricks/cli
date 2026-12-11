@@ -550,10 +550,11 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 		},
 		{
 			// A canceled context from the user is not the SDK giving up, so it
-			// must not be reported as unavailable.
-			name:        "user canceled, Me path",
+			// must not be reported as unavailable. No request is made.
+			name:        "user canceled before the Me lookup",
 			workspaceID: "",
-			tokenStatus: http.StatusServiceUnavailable,
+			tokenStatus: http.StatusOK,
+			tokenBody:   `{"access_token":"x","token_type":"Bearer","expires_in":3600}`,
 			canceled:    true,
 		},
 	}
