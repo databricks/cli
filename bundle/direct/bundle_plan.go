@@ -1738,6 +1738,11 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 	}
 
+	// sv.Refs is a map, so keep the plan's output stable.
+	slices.SortFunc(entry.RemoteValueRefs, func(a, b deployplan.RemoteValueRef) int {
+		return cmp.Or(strings.Compare(a.Field, b.Field), strings.Compare(a.Ref, b.Ref))
+	})
+
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {
 		if err := sv.SyncToJSON(entry.NewState); err != nil {
