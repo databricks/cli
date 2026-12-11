@@ -1,6 +1,6 @@
 
 >>> ptytest --svg -- sh -c stty -echo -icanon; echo ready; exec "$0" selftest tui keys [CLI]
---- snapshot: keys (120x40) ---
+--- snapshot: keys (100x20) ---
 ready
 key="a" code=U+0061 mod=0 text="a" decoded="a" text="a"
 key="up" code=U+110001 mod=0 text="" decoded="up" text=""

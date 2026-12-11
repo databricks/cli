@@ -1,6 +1,6 @@
 
 >>> ptytest --svg -- [CLI] selftest tui select
---- snapshot: initial (120x40) ---
+--- snapshot: initial (100x20) ---
 Search: █
 ? Pick an item:
   delta-lake (id-02)
@@ -9,7 +9,7 @@ Search: █
   photon
   unity-catalog
 --- end snapshot ---
---- snapshot: down-2 (120x40) ---
+--- snapshot: down-2 (100x20) ---
 Search: █
 ? Pick an item:
   delta-lake
@@ -18,7 +18,7 @@ Search: █
   photon
   unity-catalog
 --- end snapshot ---
---- snapshot: up-1 (120x40) ---
+--- snapshot: up-1 (100x20) ---
 Search: █
 ? Pick an item:
   delta-lake
@@ -27,7 +27,7 @@ Search: █
   photon
   unity-catalog
 --- end snapshot ---
---- snapshot: selected (120x40) ---
+--- snapshot: selected (100x20) ---
 Selected: id-03
 --- end snapshot ---
 exit code: 0

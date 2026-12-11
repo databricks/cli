@@ -2,6 +2,9 @@
 # ptytest has no ConPTY session yet.
 GOOS.windows = false
 
+# A small terminal keeps the images compact; the widest screen here, the rich run-select, needs about 90 columns.
+Env.PTYTEST_SIZE = "100x20"
+
 # A spinner frame taken with snapshot --now shows whichever glyph was drawn at that moment.
 [[Repls]]
 Old = '[⣾⣽⣻⢿⡿⣟⣯⣷]'

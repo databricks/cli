@@ -1,20 +1,20 @@
 
 >>> ptytest --svg -- [CLI] selftest tui huh --field input
---- snapshot: input (120x40) ---
+--- snapshot: input (100x20) ---
 ┃ Enter a value
 ┃ >
 --- end snapshot ---
---- snapshot: input-typed (120x40) ---
+--- snapshot: input-typed (100x20) ---
 ┃ Enter a value
 ┃ > hello
 --- end snapshot ---
---- snapshot: input-answer (120x40) ---
+--- snapshot: input-answer (100x20) ---
 answer: hello
 --- end snapshot ---
 exit code: 0
 
 >>> ptytest --svg -- [CLI] selftest tui huh --field select
---- snapshot: select (120x40) ---
+--- snapshot: select (100x20) ---
 ┃ Pick an item
 ┃ > unity-catalog
 ┃   delta-lake
@@ -22,7 +22,7 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-down-2 (120x40) ---
+--- snapshot: select-down-2 (100x20) ---
 ┃ Pick an item
 ┃   unity-catalog
 ┃   delta-lake
@@ -30,7 +30,7 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-up-1 (120x40) ---
+--- snapshot: select-up-1 (100x20) ---
 ┃ Pick an item
 ┃   unity-catalog
 ┃ > delta-lake
@@ -38,23 +38,23 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-answer (120x40) ---
+--- snapshot: select-answer (100x20) ---
 answer: delta-lake
 --- end snapshot ---
 exit code: 0
 
 >>> ptytest --svg -- [CLI] selftest tui huh --field confirm
---- snapshot: confirm (120x40) ---
+--- snapshot: confirm (100x20) ---
 ┃ Continue?
 ┃
 ┃   Yes   [  No  ]
 --- end snapshot ---
---- snapshot: confirm-yes (120x40) ---
+--- snapshot: confirm-yes (100x20) ---
 ┃ Continue?
 ┃
 ┃ [  Yes  ]   No
 --- end snapshot ---
---- snapshot: confirm-answer (120x40) ---
+--- snapshot: confirm-answer (100x20) ---
 answer: true
 dark_background=true (as the form resolved it)
 blurred_button=#52525b (resolved)
@@ -62,21 +62,21 @@ blurred_button=#52525b (resolved)
 exit code: 0
 
 >>> ptytest --svg -- [CLI] selftest tui huh --field multiselect
---- snapshot: multiselect (120x40) ---
+--- snapshot: multiselect (100x20) ---
 ┃ Pick items
 ┃ > [ ] unity-catalog
 ┃   [ ] delta-lake
 ┃   [ ] delta-sharing
 ┃   [ ] photon
 --- end snapshot ---
---- snapshot: multiselect-picked (120x40) ---
+--- snapshot: multiselect-picked (100x20) ---
 ┃ Pick items
 ┃   [•] unity-catalog
 ┃   [ ] delta-lake
 ┃ > [•] delta-sharing
 ┃   [ ] photon
 --- end snapshot ---
---- snapshot: multiselect-answer (120x40) ---
+--- snapshot: multiselect-answer (100x20) ---
 answer: [unity-catalog delta-sharing]
 --- end snapshot ---
 exit code: 0

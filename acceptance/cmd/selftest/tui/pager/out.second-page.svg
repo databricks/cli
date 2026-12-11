@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="864px" height="636px" viewBox="0 0 8640 6360" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="8640px" height="6360px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="8400px" height="6000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="336px" viewBox="0 0 7240 3360" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="3360px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="3000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0051</span>  PENDING</div>
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0052</span>  RUNNING</div>
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0053</span>  TERMINATED</div>
@@ -20,26 +20,6 @@
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0067</span>  RUNNING</div>
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0068</span>  TERMINATED</div>
 <div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0069</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0070</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0071</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0072</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0073</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0074</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0075</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0076</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0077</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0078</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0079</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0080</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0081</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0082</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0083</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0084</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0085</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0086</span>  TERMINATED</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0087</span>  PENDING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0088</span>  RUNNING</div>
-<div style="height:150px;white-space:pre"><span style="color:#0dbc79">item-0089</span>  TERMINATED</div>
 <div style="height:150px;white-space:pre">[space] more  [enter] all  [q|esc] quit</div>
 </div></foreignObject>
 </svg>

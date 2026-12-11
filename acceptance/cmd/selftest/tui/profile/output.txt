@@ -1,6 +1,6 @@
 
 >>> ptytest --svg -- [CLI] selftest tui profile --query-background
---- snapshot: profile (120x40) ---
+--- snapshot: profile (100x20) ---
 interactive=full prompt=true pager=true
 stdout: supports_color=true profile=ANSI256 dark_background=true
 stderr: supports_color=true profile=ANSI256 dark_background=true

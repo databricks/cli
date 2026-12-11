@@ -53,6 +53,28 @@ func TestEnvTermWinsOverTermFlag(t *testing.T) {
 	}
 }
 
+// PTYTEST_SIZE sets the size when --size does not, and --size wins over it.
+func TestSizeEnvIsDefaultForSizeFlag(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "env", want: "20 60"},
+		{name: "flag wins", args: []string{"--size", "70x25"}, want: "25 70"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(sizeEnv, "60x20")
+			args := append(tc.args, "--", "sh", "-c", "echo size=$(stty size)")
+			var stdout, stderr bytes.Buffer
+			tape := strings.NewReader("wait \"size=" + tc.want + "\"\nexpect-exit 0\n")
+			code := run(args, tape, &stdout, &stderr)
+			require.Equal(t, 0, code, "stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+		})
+	}
+}
+
 // A descendant that holds the terminal open without printing keeps the drain
 // going after the child exits with 7. The wait then times out on a screen that
 // never changes. The report must still show the status, then the truncation
