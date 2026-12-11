@@ -1,0 +1,27 @@
+
+>>> [CLI] bundle validate
+Error: resource key "*" contains "*", which is not allowed
+  at resources.jobs.*
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "my*job" contains "*", which is not allowed
+  at resources.jobs.my*job
+  in databricks.yml:9:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "*" contains "*", which is not allowed
+  at resources.pipelines.*
+  in databricks.yml:20:11
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Name: star-in-resource-key
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/star-in-resource-key/dev
+
+Found 3 errors
