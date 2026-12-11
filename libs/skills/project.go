@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/env"
 )
 
 const (
@@ -62,6 +64,12 @@ type projectGlob struct {
 // costs nothing. Errors reading a folder end its scan quietly: a hint must not
 // fail.
 func ScanProject(dir string, skills []Skill) ProjectScan {
+	return scanProject(dir, skills, true)
+}
+
+// scanProject is ScanProject. rootFolder says whether the .databricks folder of
+// dir itself counts as a Databricks signal (see LocalProjectScan).
+func scanProject(dir string, skills []Skill, rootFolder bool) ProjectScan {
 	var globs []projectGlob
 	for _, s := range skills {
 		for _, pattern := range s.ProjectFiles {
@@ -71,7 +79,7 @@ func ScanProject(dir string, skills []Skill) ProjectScan {
 	if len(globs) == 0 {
 		return ProjectScan{}
 	}
-	w := &projectWalk{globs: globs, matched: map[string]bool{}, strong: map[string]bool{}}
+	w := &projectWalk{globs: globs, matched: map[string]bool{}, strong: map[string]bool{}, rootFolder: rootFolder}
 	w.visit(dir, "")
 	return w.scan()
 }
@@ -83,14 +91,19 @@ type projectWalk struct {
 	matched    map[string]bool
 	strong     map[string]bool
 	databricks bool
+
+	// rootFolder says whether the .databricks folder of the scanned folder counts.
+	rootFolder bool
 }
 
 // visit reads the folder dir, which sits at rel below the scanned folder ("" for
 // the scanned folder itself), and the folders below it within the depth limit.
 // It returns false once the entry limit is reached.
 func (w *projectWalk) visit(dir, rel string) bool {
-	if fi, err := os.Stat(filepath.Join(dir, databricksFolder)); err == nil && fi.IsDir() {
-		w.databricks = true
+	if rel != "" || w.rootFolder {
+		if fi, err := os.Stat(filepath.Join(dir, databricksFolder)); err == nil && fi.IsDir() {
+			w.databricks = true
+		}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -165,11 +178,25 @@ func skipProjectDir(name string) bool {
 
 // LocalProjectScan scans dir for the project files of the local catalog's skills
 // (see ScanProject). It finds nothing when hints are off or no local catalog is
-// set.
+// set. The home folder holds the CLI's own .databricks folder, the shared skills
+// store, so there that folder is no Databricks signal. Otherwise every home folder
+// would make its app.yaml and *.sql files name skills.
 func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 	catalog := hintCatalog(ctx)
 	if catalog == nil {
 		return ProjectScan{}
 	}
-	return ScanProject(dir, catalog.Skills)
+	return scanProject(dir, catalog.Skills, !isHomeFolder(ctx, dir))
+}
+
+// isHomeFolder reports whether dir is the user's home folder. It is false when the
+// home folder is unknown or dir does not exist.
+func isHomeFolder(ctx context.Context, dir string) bool {
+	home, err := env.UserHomeDir(ctx)
+	if err != nil {
+		return false
+	}
+	fi, errDir := os.Stat(dir)
+	fh, errHome := os.Stat(home)
+	return errDir == nil && errHome == nil && os.SameFile(fi, fh)
 }

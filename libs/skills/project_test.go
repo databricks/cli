@@ -190,3 +190,26 @@ func TestLocalProjectScan(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
 	assert.Empty(t, LocalProjectScan(ctx, project).Skills, "hints off reads nothing")
 }
+
+// The CLI keeps its own .databricks folder in the home folder, so the home folder
+// is no project: its app.yaml ranks a skill but is no Databricks signal. A
+// .databricks folder one level down is still a project.
+func TestLocalProjectScanOfTheHomeFolder(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"beta": {"version": "1.0.0", "description": "B.", "files": ["SKILL.md"], "project_files": ["app.yaml"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	home := t.TempDir()
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, env.HomeEnvVar(), home)
+
+	writeProjectFiles(t, home, ".databricks/", "app.yaml")
+	scan := LocalProjectScan(ctx, home)
+	assert.Equal(t, []string{"beta"}, scan.Skills)
+	assert.False(t, scan.Databricks, "the home folder's .databricks folder is the CLI's own")
+
+	writeProjectFiles(t, home, "proj/.databricks/")
+	assert.True(t, LocalProjectScan(ctx, home).Databricks, "a .databricks folder one level down is a project")
+}
