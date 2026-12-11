@@ -225,9 +225,10 @@ func TestSSHDSetEnvAppendsAgentLaunchersToPath(t *testing.T) {
 const testKeysScope = "tester@databricks.test-ssh-tunnel-keys"
 
 // prepareSSHDConfigWithClientKey runs prepareSSHDConfig for the serverless session "session"
-// against a fake workspace whose keys scope holds clientPublicKey, returning the workspace
-// client, the SSH config directory it targets and the error.
-func prepareSSHDConfigWithClientKey(t *testing.T, clientPublicKey string) (*databricks.WorkspaceClient, string, error) {
+// with home as the home directory, against a fake workspace whose keys scope holds
+// clientPublicKey, returning the workspace client, the SSH config directory it targets and the
+// error.
+func prepareSSHDConfigWithClientKey(t *testing.T, home, clientPublicKey string) (*databricks.WorkspaceClient, string, error) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
@@ -237,12 +238,11 @@ func prepareSSHDConfigWithClientKey(t *testing.T, clientPublicKey string) (*data
 	require.NoError(t, client.Secrets.CreateScope(ctx, workspace.CreateScope{Scope: testKeysScope}))
 	require.NoError(t, client.Secrets.PutSecret(ctx, workspace.PutSecret{Scope: testKeysScope, Key: "client-public-key-conn-session", StringValue: clientPublicKey}))
 
-	home := t.TempDir()
 	t.Setenv(env.HomeEnvVar(), home)
 	opts := ServerOptions{
 		SessionID:               "session",
 		Serverless:              true,
-		ConfigDir:               ".ssh-tunnel",
+		ConfigDir:               ".ssh-tunnel-user-keys",
 		SecretScopeName:         testKeysScope,
 		AuthorizedKeySecretName: "client-public-key-conn-session",
 	}
@@ -262,7 +262,7 @@ func TestPrepareSSHDConfigWritesCanonicalAuthorizedKey(t *testing.T) {
 	require.NoError(t, err)
 	canonical := string(ssh.MarshalAuthorizedKey(sshKey))
 
-	_, sshDir, err := prepareSSHDConfigWithClientKey(t, strings.TrimSuffix(canonical, "\n")+" user@laptop.test\n")
+	_, sshDir, err := prepareSSHDConfigWithClientKey(t, t.TempDir(), strings.TrimSuffix(canonical, "\n")+" user@laptop.test\n")
 	require.NoError(t, err)
 
 	content, err := os.ReadFile(filepath.Join(sshDir, "authorized_keys"))
@@ -282,7 +282,7 @@ func TestPrepareSSHDConfigStoresHostKeyUnderSessionSecretNames(t *testing.T) {
 	sshKey, err := ssh.NewPublicKey(public)
 	require.NoError(t, err)
 
-	client, sshDir, err := prepareSSHDConfigWithClientKey(t, string(ssh.MarshalAuthorizedKey(sshKey)))
+	client, sshDir, err := prepareSSHDConfigWithClientKey(t, t.TempDir(), string(ssh.MarshalAuthorizedKey(sshKey)))
 	require.NoError(t, err)
 
 	secrets, err := client.Secrets.ListSecretsAll(t.Context(), workspace.ListSecretsRequest{Scope: testKeysScope})
@@ -301,6 +301,33 @@ func TestPrepareSSHDConfigStoresHostKeyUnderSessionSecretNames(t *testing.T) {
 	assert.Equal(t, string(published), string(onDisk))
 }
 
+// A server of a CLI version before the per-user keys scope can run on the same cluster, with
+// its sshd files in a directory of its own that it rewrites with the keys of another scope.
+// Starting a server must leave that directory as it is.
+func TestPrepareSSHDConfigLeavesOtherConfigDirAlone(t *testing.T) {
+	// See TestPrepareSSHDConfigWritesCanonicalAuthorizedKey.
+	if runtime.GOOS == "windows" {
+		t.Skip("the SSH tunnel server only runs on Linux")
+	}
+	public, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	sshKey, err := ssh.NewPublicKey(public)
+	require.NoError(t, err)
+
+	home := t.TempDir()
+	otherAuthorizedKeys := filepath.Join(home, ".ssh-tunnel", "authorized_keys")
+	require.NoError(t, os.MkdirAll(filepath.Dir(otherAuthorizedKeys), 0o700))
+	require.NoError(t, os.WriteFile(otherAuthorizedKeys, []byte("other-key\n"), 0o600))
+
+	_, sshDir, err := prepareSSHDConfigWithClientKey(t, home, string(ssh.MarshalAuthorizedKey(sshKey)))
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(sshDir, "authorized_keys"))
+
+	content, err := os.ReadFile(otherAuthorizedKeys)
+	require.NoError(t, err)
+	assert.Equal(t, "other-key\n", string(content))
+}
+
 func TestPrepareSSHDConfigRejectsUnexpectedKeyFormat(t *testing.T) {
 	public, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -308,7 +335,7 @@ func TestPrepareSSHDConfigRejectsUnexpectedKeyFormat(t *testing.T) {
 	require.NoError(t, err)
 
 	// TestCanonicalAuthorizedKey covers each rejection reason; this checks the wiring.
-	_, sshDir, err := prepareSSHDConfigWithClientKey(t, `command="echo marker" `+string(ssh.MarshalAuthorizedKey(sshKey)))
+	_, sshDir, err := prepareSSHDConfigWithClientKey(t, t.TempDir(), `command="echo marker" `+string(ssh.MarshalAuthorizedKey(sshKey)))
 	require.ErrorContains(t, err, `secret "client-public-key-conn-session" of secret scope "`+testKeysScope+`" is not in the expected format because it sets authorized_keys options`)
 	// The secret's contents are not echoed in the error.
 	assert.NotContains(t, err.Error(), "marker")

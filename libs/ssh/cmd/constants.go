@@ -19,5 +19,9 @@ const (
 	taskStartupTimeout    = 10 * time.Minute
 	gpuTaskStartupTimeout = 45 * time.Minute
 	serverPortRange       = 100
-	serverConfigDir       = ".ssh-tunnel"
+	// The server deletes and rewrites this directory in the home directory when it starts. CLI
+	// versions before the per-user keys scope do the same to ~/.ssh-tunnel with the keys of the
+	// session's own scope, and one of their servers can run next to one of this version on the
+	// same cluster, so this version keeps its files apart.
+	serverConfigDir = ".ssh-tunnel-user-keys"
 )
