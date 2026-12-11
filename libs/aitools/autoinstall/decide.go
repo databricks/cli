@@ -8,14 +8,19 @@ import (
 )
 
 const (
-	// MaxAttempts is how many failed attempts one CLI version gets. A new
-	// version starts over. A source that stays broken costs one bounded wait
-	// (see installTimeout in cmd/aitools) per attempt.
+	// MaxAttempts is how many failed attempts a run cycle gets before waiting
+	// CheckInterval (or until a newer CLI version runs). A source that stays
+	// broken costs one bounded wait (see installTimeout in cmd/aitools) per
+	// attempt.
 	MaxAttempts = 3
 
-	// firstRetryDelay is the wait after the first failed attempt of a
-	// version before the next one. It doubles with each failed attempt, so
-	// the last of MaxAttempts comes about 15 minutes after the first.
+	// CheckInterval is how long a settled run or an exhausted retry cycle waits
+	// before auto-install runs again on the same CLI version.
+	CheckInterval = 24 * time.Hour
+
+	// firstRetryDelay is the wait after the first failed attempt before the
+	// next one. It doubles with each failed attempt, so the last of
+	// MaxAttempts comes about 15 minutes after the first.
 	firstRetryDelay = 5 * time.Minute
 
 	// HoldoutPercent is the share of machines (by Bucket) that never
@@ -131,14 +136,14 @@ func Decide(in Inputs) Reason {
 	// change in the user's home.
 	case in.RootInUserHome:
 		return ReasonRootInUserHome
-	case in.State.LastVersion == in.Version && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
-		return ReasonRetriesExhausted
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow:
-		return ReasonAlreadyRan
 	// A newer CLI already ran here, e.g. an IDE ships its own older CLI next
 	// to the user's: alternating between the two must not run on every
 	// command.
 	case in.State.LastVersion != "" && semver.Compare("v"+in.Version, "v"+in.State.LastVersion) < 0:
+		return ReasonAlreadyRan
+	case in.State.LastVersion == in.Version && in.State.Attempts >= MaxAttempts && !cooldownDue(in.State.lastActivity(), in.Now) && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
+		return ReasonRetriesExhausted
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !cooldownDue(in.State.LastRun, in.Now) && !in.AgreedNow:
 		return ReasonAlreadyRan
 	case in.CI:
 		return ReasonSkippedCI
@@ -151,10 +156,10 @@ func Decide(in Inputs) Reason {
 	// A source or agent CLI that stays broken would otherwise make every
 	// following command wait for a failing attempt. The wait is for the
 	// install only: CI and the opt-out settle the version during it.
-	// Attempts > 0 is load-bearing: with AgreedNow, a settled version
-	// (Attempts == 0) gets past ReasonAlreadyRan, and retryDue shifts by
-	// Attempts-1, which panics when negative.
-	case in.State.LastVersion == in.Version && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
+	// Attempts > 0 && Attempts < MaxAttempts is load-bearing: with AgreedNow
+	// or an expired cooldown, Attempts may be 0 or >= MaxAttempts, and retryDue
+	// shifts by Attempts-1, which panics when negative.
+	case in.State.LastVersion == in.Version && in.State.Attempts > 0 && in.State.Attempts < MaxAttempts && !retryDue(in.State, in.Now):
 		return ReasonRetryNotDue
 	case !in.GateOn:
 		return ReasonGateOff
@@ -162,6 +167,26 @@ func Decide(in Inputs) Reason {
 		return ReasonSkippedHoldout
 	}
 	return ReasonRun
+}
+
+// cooldownDue reports whether at least CheckInterval has passed since ref. A
+// zero timestamp (a state written by an older CLI) is due. A timestamp in the
+// future (the clock was set back) is due, so the wait does not stretch until
+// the clock catches up.
+func cooldownDue(ref, now time.Time) bool {
+	if ref.IsZero() {
+		return true
+	}
+	since := now.Sub(ref)
+	return since < 0 || since >= CheckInterval
+}
+
+// lastActivity returns when the last failed attempt or settled run occurred.
+func (s State) lastActivity() time.Time {
+	if !s.LastAttempt.IsZero() {
+		return s.LastAttempt
+	}
+	return s.LastRun
 }
 
 // retryDue reports whether the wait after the failed attempts of s is over at

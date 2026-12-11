@@ -49,6 +49,7 @@ exit code: 0
 >>> auto_install_state
 {
   "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
   "opted_out": true,
   "consent_asked": true,
   "id": "treatment-machine"
