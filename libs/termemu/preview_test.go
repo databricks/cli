@@ -21,13 +21,6 @@ var previewStreams = []string{
 	"abcdef\x1b[4hxyz\x1b[4lmore",
 	"fill\x1b[2;1Hstart again and ́ mark",
 	"\x1b[?7lno autowrap at the margin and the rest",
-	// Character sets: a designation of G0, a shift to G1, a locking shift to G2,
-	// a single shift and a reset, each followed by text that is held.
-	"\x1b(0lqqk\x1b(B and back",
-	"\x1b)0\x0eqq\x0f out qq",
-	"\x1b*0\x1bnqq\x1b(B still G2",
-	"\x1b*0\x8eqq after",
-	"\x1b(0qq\x1bcqq",
 }
 
 // TestPreviewMatchesFlushOfSameBytes is the contract of Preview: at every split of a

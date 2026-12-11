@@ -58,8 +58,6 @@ type Screen struct {
 	insert      bool
 	autoWrap    bool
 	wrapPending bool
-	// charsets mirrors x/vt's character sets, which a preview starts from.
-	charsets charsets
 
 	subs    map[int]func()
 	nextSub int
@@ -159,8 +157,6 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 	// x/vt reports every mode it sets or resets, so the screen follows insert mode
 	// and autowrap through the callbacks rather than parsing the mode parameters.
 	s.autoWrap = true
-	s.charsets = defaultCharsets()
-	s.charsets.watch(emu)
 	emu.SetCallbacks(vt.Callbacks{
 		EnableMode:  func(m ansi.Mode) { s.modeChanged(m, true) },
 		DisableMode: func(m ansi.Mode) { s.modeChanged(m, false) },
@@ -177,7 +173,6 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 	// here. The handler returns false, so x/vt still runs its own reset.
 	emu.RegisterEscHandler('c', func() bool {
 		s.insert, s.wrapPending, s.repeatChar = false, false, 0
-		s.charsets = defaultCharsets()
 		return false
 	})
 	go s.dispatch()
@@ -414,10 +409,6 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 				} else {
 					if !keepsWrapPending(before, tokBytes, next) {
 						s.wrapPending = false
-					}
-					// A control inside a control string is payload, as for a line feed.
-					if len(tokBytes) == 1 && before.state != ansi.StringState {
-						s.charsets.control(tokBytes[0])
 					}
 					_, _ = s.emu.Write(tokBytes)
 				}
@@ -656,8 +647,6 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	}
 	at := s.emu.CursorPosition()
 	_, _ = s.emu.Write(cluster)
-	// x/vt applies a single shift to the next character it prints only.
-	s.charsets.single = 0
 	// A wrap is pending when the cluster's last column is the right margin, so a
 	// wide glyph that fills the last two columns leaves one too. x/vt tracks the
 	// pending wrap by the start column only, so the screen keeps its own copy.
@@ -1064,8 +1053,10 @@ func scrollbackOf(emu *vt.Emulator) [][]Cell {
 //
 // Preview changes nothing: it does not commit, notify subscribers, write the raw
 // log or the replies, or move the generation, which the snapshot reports as the
-// live generation. The held run is drawn with the default pen, since x/vt does
-// not expose the cursor's pen to the screen; it commits with the live pen.
+// live generation. The held run is drawn with the default pen and the default
+// character set, since x/vt exposes neither to the screen; it commits with the
+// live ones. A held character in DEC line drawing (ESC ( 0) therefore shows as
+// its ASCII letter until it commits; nothing the CLI draws uses line drawing.
 // Scrolling inside a scroll region is not mirrored, so a run held at the bottom
 // of a region shows as if it had the whole screen.
 func (s *Screen) Preview(withScrollback bool) (*Snapshot, bool) {
@@ -1103,9 +1094,6 @@ func (s *Screen) projectLocked(withScrollback bool) *Snapshot {
 	if !s.autoWrap {
 		modes += ansi.DECRST(ansi.ModeAutoWrap)
 	}
-	// The scratch emulator is reset to the default sets first, since it keeps the
-	// state of the last preview.
-	modes += "\x1b(B\x1b)B\x1b*B\x1b+B\x0f\x1b~" + s.charsets.replay()
 	_, _ = emu.Write([]byte(modes + ansi.CursorPosition(pos.X+1, pos.Y+1)))
 
 	p := &Screen{
@@ -1114,7 +1102,6 @@ func (s *Screen) projectLocked(withScrollback bool) *Snapshot {
 		rows:        s.rows,
 		autoWrap:    s.autoWrap,
 		insert:      s.insert,
-		charsets:    s.charsets,
 		wrapPending: s.wrapPending,
 		repeatChar:  s.repeatChar,
 		held:        append([]byte(nil), s.held[:completeUTF8Len(s.held)]...),
