@@ -40,6 +40,14 @@ targets:
                 commands:
                   - dbt run
 
+            - task_key: project_root
+              existing_cluster_id: 0123-456789-abcdefgh
+              dbt_task:
+                project_directory: .
+                profiles_directory: ${workspace.file_path}
+                commands:
+                  - dbt run
+
             - task_key: outside_project
               existing_cluster_id: 0123-456789-abcdefgh
               dbt_task:

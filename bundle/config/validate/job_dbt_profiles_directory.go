@@ -53,8 +53,12 @@ func checkDbtProfilesDirectory(b *bundle.Bundle, task *jobs.DbtTask, taskPath *s
 		return nil
 	}
 
-	detail := "Set it to a path relative to project_directory, or to a dbfs:/, s3:/, gs:/, abfs:/ or abfss:/ URI."
-	if rel, ok := strings.CutPrefix(path.Clean(task.ProfilesDirectory), path.Clean(task.ProjectDirectory)+"/"); ok {
+	profiles := path.Clean(task.ProfilesDirectory)
+	project := path.Clean(task.ProjectDirectory)
+	detail := "Move the profiles inside project_directory and set it to a path relative to project_directory, or set it to a dbfs:/, s3:/, gs:/, abfs:/ or abfss:/ URI."
+	if profiles == project {
+		detail = `It is project_directory itself: set it to ".".`
+	} else if rel, ok := strings.CutPrefix(profiles, project+"/"); ok {
 		detail = fmt.Sprintf("It is inside project_directory: set it to %q.", rel)
 	}
 
