@@ -1,5 +1,0 @@
-# Local only: the same scenario as resize-terminated-fallback, with lifecycle.started set.
-Cloud = false
-RecordRequests = true
-
-Ignore = [".databricks", "databricks.yml", "plan.json"]
