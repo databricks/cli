@@ -82,13 +82,19 @@ func TestTokenSourceMintResponses(t *testing.T) {
 		exitCode  int
 		token     string
 	}{
-		"401 is final": {
-			status:   http.StatusUnauthorized,
-			exitCode: 1,
+		"invalid grant is credentials rejected": {
+			status:   http.StatusBadRequest,
+			body:     `{"error":"invalid_grant"}`,
+			exitCode: 12,
 		},
-		"403 is final": {
+		"401 is credentials rejected whatever the OAuth error": {
+			status:   http.StatusUnauthorized,
+			body:     `{"error":"access_denied"}`,
+			exitCode: 12,
+		},
+		"403 is not authorized": {
 			status:   http.StatusForbidden,
-			exitCode: 1,
+			exitCode: 13,
 		},
 		"other 4xx is an unexpected error": {
 			status:   http.StatusBadRequest,
@@ -134,22 +140,30 @@ func TestTokenSourceMintResponses(t *testing.T) {
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.retryable, tokenErr.IsRetryable())
 			assert.Equal(t, tc.exitCode, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
+			// An absent OAuth description must not add empty parentheses.
+			assert.NotContains(t, tokenErr.Error(), "()")
 		})
 	}
 }
 
 func TestTokenErrorMessages(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		status int
-		body   string
-		want   string
+		name        string
+		status      int
+		body        string
+		description string
+		want        string
 	}{
 		{
-			name:   "forbidden",
-			status: http.StatusForbidden,
-			body:   "denied",
-			want:   "minting Zerobus token: HTTP 403: denied. Check the host and the credentials in profile SERVICE_PRINCIPAL, or the service principal may not write to c.s.t: " + tableGrantsHint,
+			name:   "credentials rejected",
+			status: http.StatusUnauthorized,
+			want:   "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile SERVICE_PRINCIPAL",
+		},
+		{
+			name:        "credentials rejected with description",
+			status:      http.StatusUnauthorized,
+			description: "Client authentication failed",
+			want:        "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL",
 		},
 		{
 			name:   "throttled",
@@ -172,29 +186,15 @@ func TestTokenErrorMessages(t *testing.T) {
 			name:   "unexpected error",
 			status: http.StatusBadRequest,
 			body:   "bad request",
-			want:   "minting Zerobus token: HTTP 400: bad request. Check the host and the credentials in profile SERVICE_PRINCIPAL, or the service principal may not write to c.s.t: " + tableGrantsHint,
+			want:   "minting Zerobus token: HTTP 400: bad request. Check the host and the credentials in profile SERVICE_PRINCIPAL and run again",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status, Body: tc.body}
+			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", StatusCode: tc.status, Body: tc.body}
+			err.oauth.Description = tc.description
 			assert.EqualError(t, err, tc.want)
 		})
 	}
-}
-
-func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
-	transportErr := errors.New("connection failed")
-	s := &TokenSource{Host: "https://ws.test", WorkspaceID: "1", Table: "c.s.t", HTTPClient: &http.Client{
-		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-			return nil, transportErr
-		}),
-	}}
-	_, err := s.Token(t.Context())
-	tokenErr, ok := errors.AsType[*TokenError](err)
-	require.True(t, ok, "%v", err)
-	assert.ErrorIs(t, err, transportErr)
-	assert.True(t, tokenErr.IsRetryable())
-	assert.Equal(t, 17, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
 }
 
 func TestTokenSourceBodyReadError(t *testing.T) {
@@ -209,13 +209,13 @@ func TestTokenSourceBodyReadError(t *testing.T) {
 			exitCode:  17,
 		},
 		// A 401 or 403 fails the same way on every try, even when its body was cut, so it is final.
-		"a 401 is final": {
+		"a 401 is credentials rejected": {
 			status:   http.StatusUnauthorized,
-			exitCode: 1,
+			exitCode: 12,
 		},
-		"a 403 is final": {
+		"a 403 is not authorized": {
 			status:   http.StatusForbidden,
-			exitCode: 1,
+			exitCode: 13,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

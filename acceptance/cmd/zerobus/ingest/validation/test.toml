@@ -1,6 +1,11 @@
 # The fake server has no Zerobus gRPC endpoint, so these cases cover everything
 # that fails before a write: the profile check, the endpoint rules,
-# and input validation.
+# and input validation. The token stub makes the mint fail with invalid_client.
 Ignore = [
     "home",
 ]
+
+[[Server]]
+Pattern = "POST /oidc/v1/token"
+Response.StatusCode = 401
+Response.Body = '{"error": "invalid_client", "error_description": "Client authentication failed"}'

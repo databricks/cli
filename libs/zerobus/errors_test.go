@@ -2,6 +2,7 @@ package zerobus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -39,6 +40,22 @@ func (retryableTestError) IsRetryable() bool { return true }
 func TestIngestExitCodeTimeoutAndRetryable(t *testing.T) {
 	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", context.DeadlineExceeded)))
 	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", retryableTestError{})))
+}
+
+func TestTokenErrorClassification(t *testing.T) {
+	for oauthCode, want := range map[string]int{
+		"invalid_client":                12,
+		"invalid_grant":                 12,
+		"access_denied":                 13,
+		"invalid_authorization_details": 13,
+		// An unknown OAuth error on a 400 is not a credentials problem.
+		"server_error": 1,
+		"":             1,
+	} {
+		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: 400}
+		_ = json.Unmarshal([]byte(`{"error":"`+oauthCode+`"}`), &e.oauth)
+		assert.Equal(t, want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), oauthCode)
+	}
 }
 
 func TestWithExit(t *testing.T) {
