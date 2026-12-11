@@ -63,10 +63,11 @@ type Session struct {
 	returned bool
 	closed   bool
 
-	// started guards Run. status is written by the program's goroutine before done
-	// is closed, so Wait and Exited read it after receiving from done.
+	// started guards Run. status and doneAt are written by the program's goroutine
+	// before done is closed, so Wait and Exited read them after receiving from done.
 	started bool
 	status  termemu.ExitStatus
+	doneAt  time.Time
 	done    chan struct{}
 }
 
@@ -150,6 +151,7 @@ func (s *Session) Run(fn func() error) {
 		if err != nil {
 			s.status.Code = 1
 		}
+		s.doneAt = time.Now()
 		// Completion is published before the read end closes. Closing a pipe's read
 		// end can block on Windows until the write end is closed too, and a waiter
 		// for the program must not be held up by that.
@@ -264,17 +266,21 @@ func (s *Session) Kill() error {
 func (s *Session) Wait(ctx context.Context) (termemu.ExitStatus, error) {
 	select {
 	case <-s.done:
-		return s.status, nil
 	case <-ctx.Done():
 		// Both cases can be ready once ctx has ended. A program that returned in
 		// time must not lose that pick to ctx's error.
 		select {
 		case <-s.done:
-			return s.status, nil
 		default:
 			return termemu.ExitStatus{}, ctx.Err()
 		}
 	}
+	// The return time decides, as ptyterm's reap time does, so a program that
+	// returned after the deadline does not pass because the waiter ran late.
+	if d, ok := ctx.Deadline(); ok && s.doneAt.After(d) {
+		return termemu.ExitStatus{}, context.DeadlineExceeded
+	}
+	return s.status, nil
 }
 
 // Exited reports the status once the program has returned. It does not block.

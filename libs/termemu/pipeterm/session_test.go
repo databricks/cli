@@ -164,6 +164,34 @@ func TestExitStatusFromProgramResult(t *testing.T) {
 	assert.Equal(t, 1, st.Code)
 }
 
+// A program that returns after a deadline has missed it, even when the waiter only
+// looks once both have passed.
+func TestWaitAfterDeadlineRejectsALateReturn(t *testing.T) {
+	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	term := newSession(t)
+	term.Run(func() error { return nil })
+	_, err := term.Wait(t.Context())
+	require.NoError(t, err)
+
+	_, err = term.Wait(expired)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+// A program that returned before the deadline passes, however late the waiter looks.
+func TestWaitAfterDeadlineAcceptsAnEarlyReturn(t *testing.T) {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(100*time.Millisecond))
+	defer cancel()
+	term := newSession(t)
+	term.Run(func() error { return nil })
+	_, err := term.Wait(t.Context())
+	require.NoError(t, err)
+	<-ctx.Done()
+
+	_, err = term.Wait(ctx)
+	assert.NoError(t, err)
+}
+
 func TestWaitAndExitedBeforeReturn(t *testing.T) {
 	term := newSession(t)
 	release := make(chan struct{})
