@@ -97,8 +97,9 @@ func loadPage(tm *cmdiotest.Program[struct{}], it *pinIterator) {
 }
 
 // runPinPager renders it through cmdio.RenderIterator with a row template,
-// so the production pager gate pages it. Screens keep only the printed rows
-// on their lines; see onlyPagerRows.
+// so the production pager gate pages it. Only pagerGolden keeps just the printed
+// rows on their lines (see onlyPagerRows); WaitForScreen and Snapshot see the
+// screen as it is.
 func runPinPager(t *testing.T, it *pinIterator) *cmdiotest.Program[struct{}] {
 	t.Helper()
 	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{
@@ -126,11 +127,11 @@ func onlyPagerRows(s string) string {
 	return pagerRowLine.ReplaceAllString(s, "$1")
 }
 
-// pagerGolden is a golden of the pager's screen with the spinner and prompt
-// leftovers that onlyPagerRows drops.
+// pagerGolden is a golden of the pager's screen without the spinner and prompt
+// leftovers, which onlyPagerRows drops.
 func pagerGolden(t *testing.T, tm *cmdiotest.Program[struct{}], step string) {
 	t.Helper()
-	golden(t, tm, step+".golden", func() string { return onlyPagerRows(tm.Snapshot().Text()) })
+	golden(t, tm, step+".golden", func(snap *termemu.Snapshot) string { return onlyPagerRows(snap.Text()) })
 }
 
 func pinPagerResult(t *testing.T, tm *cmdiotest.Program[struct{}], step string) {

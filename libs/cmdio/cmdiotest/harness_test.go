@@ -70,17 +70,19 @@ func logRawOnFailure[T any](t *testing.T, tm *cmdiotest.Program[T]) {
 }
 
 // golden compares what render returns with testdata/<TestName>/<file>, the file
-// holding the text followed by a newline. render is polled until it matches or
-// the wait ends, so the comparison sees a settled screen. With the testdiff
-// -update flag the file is written from the settled text.
-func golden[T any](t *testing.T, tm *cmdiotest.Program[T], file string, render func() string) {
+// holding the text followed by a newline. render is given each frame the driver
+// accepts until one matches or the wait ends, so the golden is judged on a frame
+// the driver picked; a render that reads the raw output reads it at that frame.
+// When no frame matches, the diff is against the screen as it is then. With the
+// testdiff -update flag the file is written from the settled frame.
+func golden[T any](t *testing.T, tm *cmdiotest.Program[T], file string, render func(*termemu.Snapshot) string) {
 	t.Helper()
 	path := filepath.Join("testdata", strings.ReplaceAll(t.Name(), "/", "_"), file)
 
 	if testdiff.OverwriteMode {
-		tm.Settle()
+		snap := tm.Settle()
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-		require.NoError(t, os.WriteFile(path, []byte(render()+"\n"), 0o644))
+		require.NoError(t, os.WriteFile(path, []byte(render(snap)+"\n"), 0o644))
 		return
 	}
 
@@ -90,12 +92,13 @@ func golden[T any](t *testing.T, tm *cmdiotest.Program[T], file string, render f
 	}
 	want := testdiff.NormalizeNewlines(string(wantBytes))
 	var got string
-	_, err = tm.Driver().WaitFunc(t.Context(), func(*termemu.Snapshot) bool {
-		got = testdiff.NormalizeNewlines(render() + "\n")
+	_, err = tm.Driver().WaitFunc(t.Context(), func(snap *termemu.Snapshot) bool {
+		got = testdiff.NormalizeNewlines(render(snap) + "\n")
 		return got == want
 	}, driver.WaitOptions{})
 	if err != nil {
 		t.Logf("golden %s: %v", path, err)
+		got = testdiff.NormalizeNewlines(render(tm.Driver().View().Screen) + "\n")
 	}
 	testdiff.AssertEqualTexts(t, path, "actual", want, got)
 }
@@ -103,20 +106,20 @@ func golden[T any](t *testing.T, tm *cmdiotest.Program[T], file string, render f
 // goldenStyled is [golden] for the styled screen, stored as <step>.styled.golden.
 func goldenStyled[T any](t *testing.T, tm *cmdiotest.Program[T], step string) {
 	t.Helper()
-	golden(t, tm, step+".styled.golden", tm.SnapshotStyled)
+	golden(t, tm, step+".styled.golden", func(*termemu.Snapshot) string { return tm.SnapshotStyled() })
 }
 
 // goldenModes is [golden] for the terminal modes, stored as <step>.modes.golden.
 func goldenModes[T any](t *testing.T, tm *cmdiotest.Program[T], step string) {
 	t.Helper()
-	golden(t, tm, step+".modes.golden", tm.SnapshotModes)
+	golden(t, tm, step+".modes.golden", func(*termemu.Snapshot) string { return tm.SnapshotModes() })
 }
 
 // goldenQueries is [golden] for the terminal queries, stored as
 // <step>.queries.golden.
 func goldenQueries[T any](t *testing.T, tm *cmdiotest.Program[T], step string) {
 	t.Helper()
-	golden(t, tm, step+".queries.golden", tm.SnapshotQueries)
+	golden(t, tm, step+".queries.golden", func(*termemu.Snapshot) string { return tm.SnapshotQueries() })
 }
 
 // goldenText compares text with testdata/<TestName>/<step>.golden, or writes it

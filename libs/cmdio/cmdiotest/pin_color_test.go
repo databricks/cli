@@ -125,7 +125,7 @@ func TestColorPin_Spinner(t *testing.T) {
 				return struct{}{}, nil
 			})
 			tm.WaitForScreen("spinner started")
-			golden(t, tm, "01-running.styled.golden", func() string { return blankSpinnerFrames(tm.SnapshotStyled()) })
+			golden(t, tm, "01-running.styled.golden", func(*termemu.Snapshot) string { return blankSpinnerFrames(tm.SnapshotStyled()) })
 			stopOnce()
 			_, err := tm.Result()
 			require.NoError(t, err)
