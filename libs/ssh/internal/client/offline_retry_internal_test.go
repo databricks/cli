@@ -62,15 +62,16 @@ func newProxyModeTestClient(t *testing.T, srv *httptest.Server) *mocks.MockWorks
 
 func proxyModeTestOptions(t *testing.T) ClientOptions {
 	return ClientOptions{
-		ProxyMode:            true,
-		ConnectionName:       "my-conn",
-		ServerMetadata:       "spark-user,7772,cluster-123",
-		SSHKeysDir:           filepath.Join(t.TempDir(), "keys"),
-		KnownHostsDir:        filepath.Join(t.TempDir(), "known-hosts"),
-		ClientPrivateKeyName: "client-private-key",
-		ClientPublicKeyName:  "client-public-key",
-		ServerPublicKeyName:  "server-public-key",
+		ProxyMode:      true,
+		ConnectionName: "my-conn",
+		ServerMetadata: "spark-user,7772,cluster-123",
+		SSHKeysDir:     filepath.Join(t.TempDir(), "keys"),
+		KnownHostsDir:  filepath.Join(t.TempDir(), "known-hosts"),
 	}
+}
+
+func secretValue(v string) *workspace.GetSecretResponse {
+	return &workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte(v))}
 }
 
 // expectProxyModeStartup sets up the API calls of a proxy-mode Run with server metadata, up to
@@ -78,16 +79,37 @@ func proxyModeTestOptions(t *testing.T) ClientOptions {
 func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
 	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil).Once()
 
-	const scope = "me@example.test-my-conn-ssh-tunnel-keys"
+	const scope = "me@example.test-ssh-tunnel-keys"
 	secrets := m.GetMockSecretsAPI().EXPECT()
-	secrets.ListSecretsByScope(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
-	secrets.CreateScope(mock.Anything, mock.Anything).Return(nil)
-	secretValue := func(v string) *workspace.GetSecretResponse {
-		return &workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte(v))}
-	}
-	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-private-key"}).Return(secretValue("private"), nil)
-	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-public-key"}).Return(secretValue("public"), nil)
-	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "server-public-key"}).Return(secretValue(testHostKey), nil)
+	secrets.ListSecretsByScope(mock.Anything, scope).Return(nil, databricks.ErrResourceDoesNotExist)
+	secrets.CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
+	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-private-key-conn-my-conn"}).Return(secretValue("private"), nil)
+	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-public-key-conn-my-conn"}).Return(secretValue("public"), nil)
+	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "server-public-key-conn-my-conn"}).Return(secretValue(testHostKey), nil)
+}
+
+// A ProxyCommand saved by the IDE carries --metadata, so after a CLI upgrade it can reconnect
+// to a server that the previous CLI version started, whose keys are not in the per-user scope.
+// That server authorizes only the client key it read when it started, so the reconnect fails
+// with advice instead of generating keys. The mocks are strict: writing a secret fails the test.
+func TestRunWithMetadataFailsWithoutSessionKeys(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	m := newProxyModeTestClient(t, srv)
+
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+
+	const scope = "me@example.test-ssh-tunnel-keys"
+	secrets := m.GetMockSecretsAPI().EXPECT()
+	secrets.ListSecretsByScope(mock.Anything, scope).Return(nil, databricks.ErrResourceDoesNotExist)
+	secrets.CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
+	secrets.GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: scope, Key: "client-private-key-conn-my-conn"}).Return(nil, databricks.ErrResourceDoesNotExist)
+
+	err := Run(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, proxyModeTestOptions(t))
+	require.Error(t, err)
+	assert.Equal(t, "failed to get or generate SSH key pair from secrets: secret scope "+scope+" has no SSH keys for this session, "+
+		"so the SSH server of the session was most likely started by an earlier CLI version. "+
+		"Run `databricks ssh connect` again to start a new server", err.Error())
 }
 
 // A fresh ProxyCommand child started while the network is down must wait for it instead of

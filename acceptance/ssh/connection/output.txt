@@ -11,12 +11,12 @@
         "notebook_task": {
           "base_parameters": {
             "accelerator": "",
-            "authorizedKeySecretName": "client-public-key",
+            "authorizedKeySecretName": "client-public-key-cluster-[TEST_DEFAULT_CLUSTER_ID]",
             "baseEnvironment": "",
             "environmentVersion": "",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
-            "secretScopeName": "[USERNAME]-[TEST_DEFAULT_CLUSTER_ID]-ssh-tunnel-keys",
+            "secretScopeName": "[USERNAME]-ssh-tunnel-keys",
             "serverless": "false",
             "sessionId": "[TEST_DEFAULT_CLUSTER_ID]",
             "shutdownDelay": "10m0s",

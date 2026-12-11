@@ -142,13 +142,6 @@ type ClientOptions struct {
 	// after the session, so this relocates a directory the CLI owns and rewrites; it never
 	// names a file to overwrite.
 	KnownHostsDir string
-	// Client public key name located in the ssh-tunnel secrets scope.
-	ClientPublicKeyName string
-	// Client private key name located in the ssh-tunnel secrets scope.
-	ClientPrivateKeyName string
-	// Server public key name located in the ssh-tunnel secrets scope. The server publishes
-	// its host key there; the client pins it so ssh can verify the server.
-	ServerPublicKeyName string
 	// If true, the CLI will attempt to start the cluster if it is not running.
 	AutoStartCluster bool
 	// Optional auth profile name. If present, will be added as --profile flag to the ProxyCommand while spawning ssh client.
@@ -272,7 +265,7 @@ func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string, en
 	case "GPU_8xH100":
 		label = "gpu-8xh100"
 	default:
-		// Hash the exact spelling and keep the user-prefixed secret scope short.
+		// Hash the exact spelling and keep the name short: it is part of the session's secret names.
 		h := sha256.Sum256([]byte(hashInput + "\x00" + accelerator))
 		return "databricks-gpu-" + hex.EncodeToString(h[:8])
 	}
@@ -511,18 +504,21 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var secretScopeName string
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+		secretScopeName, err = keys.CreateKeysSecretScope(ctx, client)
 		return err
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
-		return fmt.Errorf("failed to create secret scope: %w", err)
+		// Not wrapped: the error already says which step failed, and one that refuses an
+		// existing scope is not a failure to create it.
+		return err
 	}
 
+	secretNames := keys.SessionSecretNames(sessionID, opts.IsServerlessMode())
 	var privateKeyBytes, publicKeyBytes []byte
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		privateKeyBytes, publicKeyBytes, err = getSessionKeys(ctx, client, secretScopeName, secretNames, opts)
 		return err
 	})
 	if err != nil {
@@ -542,7 +538,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return fmt.Errorf("failed to save SSH key pair locally: %w", err)
 	}
 	log.Infof(ctx, "Using SSH key: %s", keyPath)
-	log.Infof(ctx, "Secrets scope: %s, key name: %s", secretScopeName, opts.ClientPublicKeyName)
+	log.Infof(ctx, "Secrets scope: %s, key name: %s", secretScopeName, secretNames.ClientPublicKey)
 
 	var userName string
 	var serverPort int
@@ -619,7 +615,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var knownHostsPath string
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		knownHostsPath, err = pinServerHostKey(ctx, client, sessionID, secretScopeName, opts)
+		knownHostsPath, err = pinServerHostKey(ctx, client, sessionID, secretScopeName, secretNames.ServerPublicKey, opts)
 		return err
 	})
 	if err != nil {
@@ -650,21 +646,39 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	}
 }
 
+// getSessionKeys returns the session's client key pair from the user's keys scope. A connect
+// generates and stores the pair if the scope has none for the session. A reconnect with
+// --metadata does not: it goes to the server the metadata names, which authorizes only the
+// client key it read when it started, so it fails instead.
+func getSessionKeys(ctx context.Context, client *databricks.WorkspaceClient, scope string, names keys.SecretNames, opts ClientOptions) ([]byte, []byte, error) {
+	if opts.ServerMetadata == "" {
+		return keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, scope, names.ClientPrivateKey, names.ClientPublicKey)
+	}
+	privateKey, publicKey, err := keys.GetSSHKeyPairFromSecrets(ctx, client, scope, names.ClientPrivateKey, names.ClientPublicKey)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		// CLI versions before the per-user keys scope kept the keys of each session in a scope
+		// of its own, which this version never reads.
+		return nil, nil, fmt.Errorf("secret scope %s has no SSH keys for this session, so the SSH server of the session was most likely started by an earlier CLI version. "+
+			"Run `databricks ssh connect` again to start a new server", scope)
+	}
+	return privateKey, publicKey, err
+}
+
 // pinServerHostKey records the running server's host key as the entry ssh accepts for this
 // session, and returns the path of the known_hosts file it wrote.
 //
-// The server publishes its host key to the session's secret scope when it starts and reuses
+// The server publishes its host key to the secret scope when it starts and reuses
 // it for every sshd it launches, which makes the scope the authority on the key. Reading it
 // here replaces whatever was recorded for this session name before, so a key left by an
 // earlier instance - or by the same name in another workspace, since a name is unique only
 // within one - can no longer fail an otherwise valid connection.
-func pinServerHostKey(ctx context.Context, client *databricks.WorkspaceClient, sessionID, secretScopeName string, opts ClientOptions) (string, error) {
+func pinServerHostKey(ctx context.Context, client *databricks.WorkspaceClient, sessionID, secretScopeName, hostKeyName string, opts ClientOptions) (string, error) {
 	knownHostsPath, err := sshconfig.GetKnownHostsPath(ctx, sessionID, opts.KnownHostsDir)
 	if err != nil {
 		return "", err
 	}
 
-	publicKey, err := keys.GetSecret(ctx, client, secretScopeName, opts.ServerPublicKeyName)
+	publicKey, err := keys.GetSecret(ctx, client, secretScopeName, hostKeyName)
 	if err != nil {
 		return "", fmt.Errorf("failed to read the SSH server host key: %w", err)
 	}
@@ -919,7 +933,7 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 	baseParams := map[string]string{
 		"version":                 version,
 		"secretScopeName":         secretScopeName,
-		"authorizedKeySecretName": opts.ClientPublicKeyName,
+		"authorizedKeySecretName": keys.SessionSecretNames(sessionID, opts.IsServerlessMode()).ClientPublicKey,
 		"shutdownDelay":           opts.ShutdownDelay.String(),
 		"maxClients":              strconv.Itoa(opts.MaxClients),
 		"sessionId":               sessionID,

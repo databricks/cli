@@ -1,0 +1,18 @@
+Cloud = false
+
+# The connection name is explicit, so nothing here depends on the local host name.
+
+# Local runs stage stand-in release archives here, the CLI pins the server's host key under
+# known-hosts and keeps the client key under home; none of them is part of the golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+  "home",
+]
+
+# Linux-only: the local run drives a real sshd, reliable only there (and where
+# task test-exp-ssh provisions it). Absent GOOS keys default to enabled, so the
+# other OSes must be disabled explicitly.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false

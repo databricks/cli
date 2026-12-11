@@ -41,7 +41,7 @@ type ServerOptions struct {
 	// The cluster ID that the client started this server on (required for Driver Proxy connections)
 	ClusterID string
 	// SessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
-	// Used for metadata storage path. Defaults to ClusterID if not set.
+	// Used for metadata storage path and the names of the host key secrets. Defaults to ClusterID if not set.
 	SessionID string
 	// Serverless indicates whether the server is running on serverless compute.
 	Serverless bool
@@ -57,12 +57,9 @@ type ServerOptions struct {
 	Accelerator        string
 	// The directory to store sshd configuration
 	ConfigDir string
-	// The name of the secrets scope to use for client and server keys
+	// The name of the secrets scope to use for client and server keys. The server keeps its
+	// host key there under the names keys.SessionSecretNames gives for SessionID and Serverless.
 	SecretScopeName string
-	// The name of a secret containing the server's private key value
-	ServerPrivateKeyName string
-	// The name of a secret containing the server's public key value
-	ServerPublicKeyName string
 	// The name of a secret containing the client's public key (authorized key)
 	AuthorizedKeySecretName string
 	// The default port to listen on (for /ssh and /metadata requests from the clients)

@@ -72,12 +72,14 @@ func prepareSSHDConfig(ctx context.Context, client *databricks.WorkspaceClient, 
 		return "", fmt.Errorf("failed to create SSH directory: %w", err)
 	}
 
-	privateKeyBytes, publicKeyBytes, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, opts.ServerPrivateKeyName, opts.ServerPublicKeyName)
+	// The client derives the same names to read the host key it pins.
+	secretNames := keys.SessionSecretNames(opts.SessionID, opts.Serverless)
+	privateKeyBytes, publicKeyBytes, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, secretNames.ServerPrivateKey, secretNames.ServerPublicKey)
 	if err != nil {
 		return "", fmt.Errorf("failed to get SSH key pair from secrets: %w", err)
 	}
 
-	keyPath := filepath.Join(sshDir, "keys", opts.ServerPrivateKeyName)
+	keyPath := filepath.Join(sshDir, "keys", "server-private-key")
 	if err := keys.SaveSSHKeyPair(keyPath, privateKeyBytes, publicKeyBytes); err != nil {
 		return "", fmt.Errorf("failed to save SSH key pair: %w", err)
 	}

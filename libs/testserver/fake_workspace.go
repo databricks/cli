@@ -357,6 +357,10 @@ type FakeWorkspace struct {
 	// sshTunnelHostPublicKey is sshTunnelHostKeyPEM in authorized-key form, published
 	// to the tunnel's secret scope so a client can pin it.
 	sshTunnelHostPublicKey []byte
+	// sshTunnelAuthorizedKeys holds the client public key each tunnel server read from its
+	// keys scope when it started, keyed by the server's bootstrap notebook path. See
+	// sshClientAuthorizedKeys.
+	sshTunnelAuthorizedKeys map[string]string
 }
 
 func (s *FakeWorkspace) LockUnlock() func() {

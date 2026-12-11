@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -753,7 +754,8 @@ const (
 
 // writeSSHTunnelMetadata publishes the metadata.json a real tunnel server would
 // write next to the bootstrap notebook, and the host key it would publish to the
-// session's secret scope. Callers must hold the workspace lock.
+// user's keys scope. It also reads the client key the server would authorize.
+// Callers must hold the workspace lock.
 func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 	for _, t := range request.Tasks {
 		if t.NotebookTask == nil {
@@ -787,14 +789,24 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 			Info: workspace.ObjectInfo{ObjectType: "FILE", Path: metadataPath},
 			Data: metadata,
 		}
-		s.publishSSHTunnelHostKey(t.NotebookTask.BaseParameters["secretScopeName"])
+		// The real server reads the client key it authorizes once, when it starts. A restart
+		// of the session's server has the same notebook path and replaces the key.
+		if key, ok := s.Secrets[params["secretScopeName"]][params["authorizedKeySecretName"]]; ok {
+			if s.sshTunnelAuthorizedKeys == nil {
+				s.sshTunnelAuthorizedKeys = make(map[string]string)
+			}
+			s.sshTunnelAuthorizedKeys[t.NotebookTask.NotebookPath] = key
+		}
+		// The real server derives the secret's name from the same two parameters.
+		secretNames := keys.SessionSecretNames(params["sessionId"], params["serverless"] == "true")
+		s.publishSSHTunnelHostKey(params["secretScopeName"], secretNames.ServerPublicKey)
 	}
 }
 
-// publishSSHTunnelHostKey stores the tunnel host key's public half in the session's
-// secret scope, the way the real server does at startup, so the client can pin it.
+// publishSSHTunnelHostKey stores the tunnel host key's public half in the keys scope
+// under name, the way the real server does at startup, so the client can pin it.
 // Callers must hold the workspace lock.
-func (s *FakeWorkspace) publishSSHTunnelHostKey(scope string) {
+func (s *FakeWorkspace) publishSSHTunnelHostKey(scope, name string) {
 	if scope == "" {
 		return
 	}
@@ -804,7 +816,7 @@ func (s *FakeWorkspace) publishSSHTunnelHostKey(scope string) {
 	if s.Secrets[scope] == nil {
 		s.Secrets[scope] = make(map[string]string)
 	}
-	s.Secrets[scope][sshServerPublicKeySecretKey] = string(s.sshTunnelHostPublicKey)
+	s.Secrets[scope][name] = string(s.sshTunnelHostPublicKey)
 }
 
 // executePythonWheelTask runs a python wheel task locally using uv.

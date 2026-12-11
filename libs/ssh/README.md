@@ -49,8 +49,9 @@ name reuses the SSH server still running under it, and starts a new one on the s
 the previous server has shut down (`--shutdown-delay` after its last client disconnects).
 
 Both cases verify the server's host key. The server generates the key on first use, keeps it in
-the connection's secret scope in the workspace and reuses it for every `sshd` it launches, so
-the workspace is the authority on the key. The client reads it from there and pins it in
+the user's keys secret scope in the workspace, under the name of its session, and reuses it for
+every `sshd` it launches, so the workspace is the authority on the key. The client reads it
+from there and pins it in
 `~/.databricks/ssh-tunnel-known-hosts/<name>` before each connection, and points ssh at that
 file with `StrictHostKeyChecking yes`. Tunnel host keys therefore never land in
 `~/.ssh/known_hosts`, where a name - unique only within one workspace - would collide with an
@@ -58,21 +59,41 @@ entry left by other compute.
 
 ### The keys secret scope
 
-Each session keeps its keys in a secret scope named `<user>-<session>-ssh-tunnel-keys`, where
-the session is the cluster ID or the serverless `--name`. The CLI creates the scope if it is
-missing. It reuses an existing scope only if the scope is Databricks-backed and its ACL is
-exactly one entry, MANAGE for the current user, which is what a scope the CLI creates looks
-like; otherwise `ssh connect` fails. This keeps other principals from reading or replacing the
-keys while the scope is in use: the ACL of an Azure Key Vault-backed scope would not, because
-whoever controls the vault can read and replace the keys regardless of it. The checks do not
-show who created the scope or wrote the keys in it, and the CLI uses the keys an accepted scope
-holds as before.
+The CLI keeps the keys of all of a user's sessions in one secret scope named
+`<user>-ssh-tunnel-keys`. A workspace limits the number of secret scopes it holds, and one
+scope per user keeps that number independent of how many clusters and connection names its
+users connect to.
 
-To recover, delete the scope with `databricks secrets delete-scope <scope>` and connect again
-once no SSH server for the session is running. A running server keeps authorizing the client
-key it read when it started, and the CLI reuses it, so connecting before it shuts down
-(`--shutdown-delay` after its last client disconnects) fails. On serverless you can instead
-connect with a different `--name`.
+A session is a dedicated cluster or a serverless connection name. Its keys are four secrets
+in the scope: `client-private-key-<session>`, `client-public-key-<session>`,
+`server-private-key-<session>` and `server-public-key-<session>`, where `<session>` is
+`cluster-<cluster ID>` or `conn-<name>`. The prefix keeps a connection name that looks like a
+cluster ID apart from that cluster. A secret name allows only letters, digits, `.`, `_` and
+`-`, and at most 128 characters. A session name with other characters has them replaced by
+`_`, and one that is too long is cut. Either then ends in `.` and a hash of the original
+name, so names that differ only in what was replaced or cut keep secrets of their own. A name
+with a `.` in it is hashed too, so it can't take the secrets of a name that was cut. The
+client and the server derive the names the same way.
+
+The CLI creates the scope if it is missing. It reuses an existing scope only if the scope is
+Databricks-backed and its ACL is exactly one entry, MANAGE for the current user, which is what
+a scope the CLI creates looks like; otherwise `ssh connect` fails, for every session. This
+keeps other principals from reading or replacing the keys while the scope is in use: the ACL
+of an Azure Key Vault-backed scope would not, because whoever controls the vault can read and
+replace the keys regardless of it. The checks do not show who created the scope or wrote the
+keys in it, and the CLI uses the keys an accepted scope holds as before.
+
+To recover, delete the scope with `databricks secrets delete-scope <scope>` and connect again.
+This removes the keys of all sessions. A session whose server is still running cannot connect
+until that server shuts down (`--shutdown-delay` after its last client disconnects): the
+server keeps authorizing the client key it read when it started, and the CLI reuses the
+server.
+
+Earlier CLI versions kept the keys of each session in a scope of its own,
+`<user>-<session>-ssh-tunnel-keys`, which the CLI never reads. A connection that an IDE
+re-establishes through its saved SSH configuration goes to the server it connected to before.
+If an earlier CLI version started that server, the per-user scope has no keys for the session
+and the connection fails; run `databricks ssh connect` again to start a new server.
 
 ### Filesystem access
 
@@ -223,14 +244,14 @@ sequenceDiagram
   P6 -->> P1: the OS user the server runs as - root - or error
   Note over P1,P6: Start a new server if either step failed, or if the<br/>running one was started under a different usage policy.
   opt
-    P1 ->> P5: create scope $me-$s-ssh-tunnel-keys,<br/>generate and store the client key pair unless already there
+    P1 ->> P5: create scope $me-ssh-tunnel-keys unless already there,<br/>generate and store the client key pair of $s unless already there
     P1 -->> P4: PUT ssh-tunnel/$v/$cliName/databricks, unless it's already there
     P1 ->> P4: PUT ssh-tunnel/$v/$s/ssh-server-bootstrap
     P1 ->> P6: jobs/runs/submit ssh-server-bootstrap $cluster
     activate P6
     P6 ->> P6: pick a free port, starting at 7772
     P6 ->> P4: PUT ssh-tunnel/$v/$s/metadata.json<br/>{port, cluster_id, usage_policy_id}
-    P6 ->> P5: read the client public key,<br/>generate and store the server host key unless already there
+    P6 ->> P5: read the client public key of $s,<br/>generate and store the server host key of $s unless already there
     P6 ->> P6: write authorized_keys and a custom sshd config<br/>start self-kill-timeout<br/>listen for /ssh, /metadata and /logs
     loop until successful or timed out - 30 attempts, 2s apart
       P1 -> P6: Get port and remote user name of the server (sequence 1 - 4 above)
