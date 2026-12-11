@@ -18,26 +18,32 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === With -v the plan also shows the ones that change only in the state
 
->>> [CLI] bundle plan -v
+>>> ptytest --svg --size 200x19 -- [CLI] bundle plan -v
+--- snapshot: verbose (200x19) ---
 update catalogs.sales
     isolation_mode: (remote: "OPEN", skipped: backend_default)
   ~ name: "sales_dev" → "sales" (reason: id_changes, changes ID)
 
 update schemas.orders (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-    schema_id: "[UUID][0]" (skipped: internal_id)
+    schema_id: (skipped: internal_id)
+      - "[UUID][0]"
 
 update volumes.landing (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
     storage_location: (skipped: immutable_backend_value)
       @ "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]"
-    volume_id: "[UUID][2]" (skipped: internal_id)
+    volume_id: (skipped: internal_id)
+      - "[UUID][2]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+--- end snapshot ---
+exit code: 0
 
 === Rename the volume as well: a rename is an update that changes the ID
 
->>> [CLI] bundle plan
+>>> ptytest --svg --size 80x10 -- [CLI] bundle plan
+--- snapshot: rename (80x10) ---
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
@@ -47,6 +53,8 @@ update volumes.landing
   ~ name: "raw_files" → "landing_files" (changes ID)
 
 Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
+--- end snapshot ---
+exit code: 0
 
 === After the deploy there is nothing to show
 
@@ -54,7 +62,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-rename/default/files...
 Updated catalogs.sales
 Updated volumes.landing
-Files: 1 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan

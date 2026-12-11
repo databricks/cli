@@ -14,7 +14,10 @@ update_file.py databricks.yml "pandas==2.1.0" "pandas==2.2.0"
 grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml '#ADD#' ''
 
-trace $CLI bundle plan
+trace ptytest --svg --size 120x29 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot fields
+TAPE
 
 title "-q prints one line per resource"
 trace $CLI bundle plan -q

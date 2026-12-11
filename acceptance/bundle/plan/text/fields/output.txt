@@ -11,7 +11,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change, add and remove fields at every depth; add a job and remove one
 
->>> [CLI] bundle plan
+>>> ptytest --svg --size 120x29 -- [CLI] bundle plan
+--- snapshot: fields (120x29) ---
 update jobs.etl
   ~ description:
       - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
@@ -33,12 +34,15 @@ update jobs.etl
 
 update jobs.etl.permissions
   ~ [group_name='analysts'].level: "CAN_VIEW" → "CAN_MANAGE"
-  + [group_name='data-team']: {group_name: "data-team", level: "CAN_MANAGE_RUN"}
+  + [group_name='data-team']:
+      + {group_name: "data-team", level: "CAN_MANAGE_RUN"}
 
 create jobs.nightly
 delete jobs.retired
 
 Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged
+--- end snapshot ---
+exit code: 0
 
 === -q prints one line per resource
 
@@ -67,7 +71,7 @@ Created jobs.nightly
 Deleted jobs.retired
 Updated jobs.etl
 Updated jobs.etl.permissions
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 2 changed, 1 deleted, 1 unchanged
 
 >>> [CLI] bundle plan

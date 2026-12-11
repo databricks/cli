@@ -1,8 +1,8 @@
 
 === On a terminal the plan is colored
 
->>> ptytest --svg --size 100x30 -- [CLI] bundle plan
---- snapshot: color (100x30) ---
+>>> ptytest --svg --size 100x26 -- [CLI] bundle plan
+--- snapshot: color (100x26) ---
 update apps.portal
   ~ user_api_scopes:
       = ["sql", "files.files"]
@@ -12,7 +12,9 @@ update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
-  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
   ~ max_concurrent_runs:
       = 1
       @ 5
@@ -31,8 +33,8 @@ exit code: 0
 
 === With NO_COLOR it is the same text without colors
 
->>> ptytest --svg --size 100x30 --env NO_COLOR=1 -- [CLI] bundle plan
---- snapshot: no_color (100x30) ---
+>>> ptytest --svg --size 100x26 --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (100x26) ---
 update apps.portal
   ~ user_api_scopes:
       = ["sql", "files.files"]
@@ -42,7 +44,9 @@ update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
-  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
   ~ max_concurrent_runs:
       = 1
       @ 5
@@ -71,7 +75,9 @@ update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
-  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
   ~ max_concurrent_runs:
       = 1
       @ 5
