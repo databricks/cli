@@ -1,0 +1,8 @@
+# Ports are allocated per run so that tests in parallel worktrees do not collide.
+PORT="$(free_port.py 1)"
+
+# Badness: an absolute --entry-point is joined onto the current directory; the joined path does not
+# exist and is silently skipped, so the command falls back to the first *.py file there and fails
+# when there is none, as here. Expected: the absolute path is read as is and its command runs
+# ("Hello, world").
+trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$PORT" 2>&1

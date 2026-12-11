@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] apps run-local --entry-point [TEST_TMP_DIR]/app/test.yml --port [PORT]
+Error: no python file found

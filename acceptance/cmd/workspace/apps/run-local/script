@@ -14,14 +14,6 @@ trace $CLI apps run-local --entry-point test.yml --port "$ENTRY_POINT_PORT" &> .
 trace grep -x "Running command: python -c print('Hello, world')" ../LOG.entry-point
 trace grep -x "Hello, world" ../LOG.entry-point
 
-title "Entry point given as an absolute path"
-# Badness: an absolute --entry-point is joined onto the current directory; the joined path does not
-# exist and is silently skipped, so the command falls back to the first *.py file there and fails
-# when there is none. Expected: the absolute path is read as is and its command runs ("Hello, world").
-# Run from the test root, which has no *.py file, as in the report; from app/ the fallback would
-# start app.py instead.
-(cd .. && trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" 2>&1)
-
 cleanup() {
     local status=$?
     # Reap by port rather than by $PID: backgrounding a function puts a subshell between the
