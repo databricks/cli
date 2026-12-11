@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/cmdio"
@@ -67,7 +66,7 @@ type span struct {
 type line []span
 
 func (s span) width() int {
-	return utf8.RuneCountInString(s.text)
+	return cmdio.Width(s.text)
 }
 
 func (l line) width() int {
