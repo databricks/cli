@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -76,7 +77,9 @@ func FormatAPIErrorEndpoint(apiErr *apierr.APIError) string {
 // (RESOURCE_DOES_NOT_EXIST, PERMISSION_DENIED, ...) but whichever service handled
 // the request fills it in, so the shape check is what keeps a path, a principal
 // or free text from reaching telemetry through it.
-var safeErrorCode = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+var safeErrorCode = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+})
 
 // SafeAPIErrorDescription returns the HTTP status and error code of the API error
 // in err's chain (e.g. "403 PERMISSION_DENIED"), or "" when there is none. The
@@ -92,7 +95,7 @@ func SafeAPIErrorDescription(err error) string {
 	if apiErr.StatusCode != 0 {
 		parts = append(parts, strconv.Itoa(apiErr.StatusCode))
 	}
-	if safeErrorCode.MatchString(apiErr.ErrorCode) {
+	if safeErrorCode().MatchString(apiErr.ErrorCode) {
 		parts = append(parts, apiErr.ErrorCode)
 	}
 	return strings.Join(parts, " ")

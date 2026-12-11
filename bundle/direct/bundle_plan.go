@@ -173,7 +173,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data)
 	if err != nil {
-		return nil, fmt.Errorf("reading config: %w", err)
+		return nil, safeerr.Errorf("reading config: %w", err)
 	}
 
 	// The plan records the state it was built against so deploy --plan can reject a plan built for a
@@ -1595,11 +1595,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 					s := p.String()
 					resourceType := config.GetResourceTypeFromKey(s)
 					if resourceType == "" {
-						return v, fmt.Errorf("cannot parse resource key: %q", s)
+						return v, safeerr.Errorf("cannot parse resource key: %q", s)
 					}
 					_, ok := dresources.SupportedResources[resourceType]
 					if !ok {
-						return v, fmt.Errorf("unsupported resource type: %s", resourceType)
+						return v, safeerr.Errorf("unsupported resource type: %s", config.ResourceGroupName(resourceType))
 					}
 
 					nodes = append(nodes, s)
@@ -1616,7 +1616,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
-		prefix := "cannot plan " + node
+		prefix := safeerr.Sprintf("cannot plan %s", config.ResourceKey(node))
 		inputConfig, err := configRoot.GetResourceConfig(node)
 		if err != nil {
 			return nil, err
@@ -1624,17 +1624,17 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		adapter, err := b.getAdapterForKey(node)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		inputStructVar, err := adapter.PrepareInputConfig(inputConfig, node)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		// Unescape "$${...}" to a literal "${...}" in the typed state, which is what
@@ -1644,7 +1644,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// extractReferences below still sees the escaped form and does not mistake
 		// these placeholders for bundle references.
 		if err := unescapeRefs(newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 
 		// New nodes only: a node with state must stay in the plan, otherwise emptying it plans nothing.
@@ -1652,7 +1652,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		if _, hasState := db.State[node]; !hasState {
 			empty, err := adapter.IsEmptyState(newStateConfig)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", prefix, err)
+				return nil, safeerr.Errorf("%s: %w", prefix, err)
 			}
 			if empty {
 				continue
@@ -1665,7 +1665,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		refs, err := extractReferences(configRoot.Value(), node, adapter.StateType())
 		if err != nil {
-			return nil, fmt.Errorf("failed to read references from config for %s: %w", node, err)
+			return nil, safeerr.Errorf("failed to read references from config for %s: %w", config.ResourceKey(node), err)
 		}
 
 		maps.Copy(refs, inputStructVar.Refs)
@@ -1680,7 +1680,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			for _, targetPath := range ref.References() {
 				targetPathParsed, err := dyn.NewPathFromString(targetPath)
 				if err != nil {
-					return nil, fmt.Errorf("parsing %q: %w", targetPath, err)
+					return nil, safeerr.Errorf("parsing %q: %w", targetPath, err)
 				}
 
 				targetNodeDP, _ := config.GetNodeAndType(targetPathParsed)
@@ -1706,7 +1706,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 
 		lifecycleDeps, err := LifecycleDependsOn(configRoot, inputConfig)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+			return nil, safeerr.Errorf("%s: %w", prefix, err)
 		}
 		for _, dep := range lifecycleDeps {
 			if !slices.Contains(dependsOn, dep) {
@@ -1737,7 +1737,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
 		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
+			return nil, safeerr.Errorf("%s: cannot redact state: %w", config.ResourceKey(node), err)
 		}
 
 		newState := &structvar.StructVar{
@@ -1748,7 +1748,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// Convert to JSON for serialization in plan (values already redacted above).
 		newStateJSON, err := newState.ToJSON()
 		if err != nil {
-			return nil, fmt.Errorf("%s: cannot serialize state: %w", node, err)
+			return nil, safeerr.Errorf("%s: cannot serialize state: %w", config.ResourceKey(node), err)
 		}
 
 		e := deployplan.PlanEntry{

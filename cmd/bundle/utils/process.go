@@ -644,10 +644,10 @@ func ValidateEngineSetting(ctx context.Context, b *bundle.Bundle) error {
 	if configEngine != engine.EngineNotSet {
 		parsed, ok := engine.Parse(string(configEngine))
 		if !ok {
-			return fmt.Errorf("invalid value %q for bundle.engine (expected %q)", configEngine, engine.EngineDirect)
+			return safeerr.Errorf("invalid value %q for bundle.engine (expected %q)", configEngine, safeerr.Safe(engine.EngineDirect))
 		}
 		if parsed == engine.EngineTerraform && !b.AllowTerraformEngineConfig {
-			return errors.New(engine.TerraformRemovedConfigMessage)
+			return safeerr.New(engine.TerraformRemovedConfigMessage)
 		}
 		return nil
 	}
@@ -661,7 +661,7 @@ func ValidateEngineSetting(ctx context.Context, b *bundle.Bundle) error {
 		return err
 	}
 	if envEngine == engine.EngineTerraform {
-		return errors.New(engine.TerraformRemovedEnvMessage)
+		return safeerr.New(engine.TerraformRemovedEnvMessage)
 	}
 	return nil
 }
