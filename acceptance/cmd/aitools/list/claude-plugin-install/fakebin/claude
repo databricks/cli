@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stands in for Claude Code's CLI. Every call succeeds. `plugin install` writes
+# Claude Code's plugin manifest with the version its marketplace resolved,
+# 0.2.18, which is newer than the release the CLI pins (0.2.10).
+if [ "$1 $2" = "plugin install" ]; then
+    mkdir -p "$HOME/.claude/plugins"
+    cat > "$HOME/.claude/plugins/installed_plugins.json" <<'JSON'
+{
+  "version": 2,
+  "plugins": {
+    "databricks@claude-plugins-official": [
+      {
+        "scope": "user",
+        "version": "0.2.18"
+      }
+    ]
+  }
+}
+JSON
+fi
+exit 0

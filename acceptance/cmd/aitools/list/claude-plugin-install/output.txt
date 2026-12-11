@@ -1,0 +1,48 @@
+
+=== install delegates to Claude Code, which installs 0.2.18
+
+>>> [CLI] aitools install --agents=claude-code --scope=global
+Installing databricks plugin for Claude Code...
+  Claude Code  databricks plugin v0.2.10
+Installed the plugin for 1 agent.
+
+=== the CLI records the pinned 0.2.10, not the version Claude Code installed
+
+>>> jq .plugins [TEST_TMP_DIR]/home/.claude/plugins/installed_plugins.json
+{
+  "databricks@claude-plugins-official": [
+    {
+      "scope": "user",
+      "version": "0.2.18"
+    }
+  ]
+}
+
+>>> jq {release, plugins} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+{
+  "release": "v0.2.10",
+  "plugins": {
+    "claude-code": {
+      "marketplace": "claude-plugins-official",
+      "plugin": "databricks",
+      "scope": "user",
+      "version": "0.2.10",
+      "installed_marketplace": true
+    }
+  }
+}
+
+=== version reads Claude Code's manifest; list reports the recorded version
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Plugin (Claude Code, global, user scope): v0.2.18
+
+>>> [CLI] aitools list --output json
+{
+  "global": {
+    "delivery": "plugin",
+    "version": "0.2.10",
+    "native_scope": "user"
+  }
+}
