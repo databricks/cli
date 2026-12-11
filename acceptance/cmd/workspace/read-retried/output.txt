@@ -1,0 +1,36 @@
+
+=== A GET answered with 500 once is retried
+
+>>> [CLI] clusters list
+Warn: retrying after 500 Internal Server Error from GET /api/2.1/clusters/list
+ID    Name                State
+4321  some-test-cluster   
+9876  some-other-cluster  
+
+>>> print_requests.py --get //clusters/list --del-field headers --oneline
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+
+=== A GET answered with 502 once is retried
+
+>>> [CLI] clusters list
+Warn: retrying after 502 Bad Gateway from GET /api/2.1/clusters/list
+ID    Name                State
+4321  some-test-cluster   
+9876  some-other-cluster  
+
+>>> print_requests.py --get //clusters/list --del-field headers --oneline
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+
+=== A GET answered with 504 once is retried
+
+>>> [CLI] clusters list
+Warn: retrying after 504 Gateway Timeout from GET /api/2.1/clusters/list
+ID    Name                State
+4321  some-test-cluster   
+9876  some-other-cluster  
+
+>>> print_requests.py --get //clusters/list --del-field headers --oneline
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+{"method": "GET", "path": "/api/2.1/clusters/list"}
