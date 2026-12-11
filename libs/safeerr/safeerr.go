@@ -114,10 +114,11 @@ func Safe(v any) any {
 // "jobs.*" — enough to tell a failing job from a failing pipeline without
 // reporting which one.
 //
-// An error may also be a SafeStringer: under %w its own template is preferred,
-// and the stand-in is used only when it has none. SafeStringer otherwise wins
-// over Safe, so wrapping such a value in Safe cannot put its user-supplied part
-// back into the template.
+// An error may also be a SafeStringer. Under %w, an error raised by this
+// package contributes its own template; any other error contributes its
+// stand-in if it is a SafeStringer, and nothing otherwise (its chain is not
+// searched). SafeStringer also wins over Safe, so wrapping such a value in Safe
+// cannot put its user-supplied part back into the template.
 type SafeStringer interface {
 	SafeString() string
 }
