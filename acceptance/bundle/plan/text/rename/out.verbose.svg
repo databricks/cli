@@ -1,21 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1424px" height="294px" viewBox="0 0 14240 2940" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="14240px" height="2940px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="14000px" height="2700px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="1424px" height="249px" viewBox="0 0 14240 2490" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="14240px" height="2490px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="14000px" height="2250px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">catalogs.sales</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    isolation_mode:</span> <span style="color:#808080">(remote: </span><span style="color:#8b8b8b">"OPEN"</span><span style="color:#808080">, skipped: backend_default)</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">name:</span> "sales<span style="color:#cd3131;font-weight:bold">_dev</span>"<span style="color:#8b8b8b"> → </span>"sales" <span style="color:#808080">(reason: id_changes, changes ID)</span></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">update schemas.orders</span> <span style="color:#808080">(state only)</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">catalog_name:</span> "sales<span style="color:#cd3131;font-weight:bold">_dev</span>"<span style="color:#8b8b8b"> → </span>"sales" <span style="color:#808080">(parent renamed)</span></div>
-<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    schema_id:</span> <span style="color:#808080">(skipped: internal_id)</span></div>
-<div style="height:150px;white-space:pre">      <span style="color:#8b8b8b">-</span> <span style="color:#8b8b8b">"[UUID][0]"</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    schema_id:</span> <span style="color:#8b8b8b">"[UUID][0]"</span> <span style="color:#808080">(skipped: internal_id)</span></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">update volumes.landing</span> <span style="color:#808080">(state only)</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">catalog_name:</span> "sales<span style="color:#cd3131;font-weight:bold">_dev</span>"<span style="color:#8b8b8b"> → </span>"sales" <span style="color:#808080">(parent renamed)</span></div>
-<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    storage_location:</span> <span style="color:#808080">(skipped: immutable_backend_value)</span></div>
-<div style="height:150px;white-space:pre">      <span style="color:#8b8b8b">@</span> <span style="color:#8b8b8b">"s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]"</span></div>
-<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    volume_id:</span> <span style="color:#808080">(skipped: internal_id)</span></div>
-<div style="height:150px;white-space:pre">      <span style="color:#8b8b8b">-</span> <span style="color:#8b8b8b">"[UUID][2]"</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    storage_location:</span> <span style="color:#808080">(remote: </span><span style="color:#8b8b8b">"s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]"</span><span style="color:#808080">, skipped: immutable_backend_value)</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    volume_id:</span> <span style="color:#8b8b8b">"[UUID][2]"</span> <span style="color:#808080">(skipped: internal_id)</span></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged</div>
 <div style="height:150px;white-space:pre"></div>

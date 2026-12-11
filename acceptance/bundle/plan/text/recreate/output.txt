@@ -60,8 +60,7 @@ recreate schemas.staging
   ~ comment:
       - "Staging tables"
       + "Staging tables of the sandbox"
-    schema_id: (skipped: internal_id)
-      - "[UUID]"
+    schema_id: "[UUID]" (skipped: internal_id)
 
 update schemas.staging.grants
   ~ full_name: (reason: id_changes, changes ID)

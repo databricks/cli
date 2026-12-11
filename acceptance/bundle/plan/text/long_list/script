@@ -13,6 +13,20 @@ TAPE
 update_file.py databricks.yml "          - team-compliance@example.com
 " ""
 
+title "One item edited and one added: the edit is highlighted inside the item"
+update_file.py databricks.yml "team-security@" "team-secops@"
+update_file.py databricks.yml "team-infra@example.com
+" "team-infra@example.com
+          - team-oncall@example.com
+"
+trace ptytest --svg --size 160x11 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot edit
+TAPE
+update_file.py databricks.yml "team-secops@" "team-security@"
+update_file.py databricks.yml "          - team-oncall@example.com
+" ""
+
 title "The workspace has one more item and the config is unchanged: the list is shown once, then the workspace's"
 edit_resource.py jobs $job_id <<EOF
 r["email_notifications"]["on_success"].append("team-oncall@example.com")

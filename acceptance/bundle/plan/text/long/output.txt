@@ -24,7 +24,7 @@ update jobs.my_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
-=== On a terminal 120 columns wide, a line can be wider than the 100 columns of piped output
+=== On a terminal the plan is laid out as when piped, whatever the width
 
 >>> ptytest --svg --size 120x12 -- [CLI] bundle plan
 --- snapshot: terminal (120x12) ---

@@ -104,9 +104,7 @@ func listSteps(a, b []any) []step {
 // not with one digit highlighted.
 func objectSteps(a, b map[string]any) []step {
 	union := maps.Clone(a)
-	for key, v := range b {
-		union[key] = v
-	}
+	maps.Copy(union, b)
 	keys := slices.Sorted(maps.Keys(union))
 
 	var steps []step
@@ -199,7 +197,8 @@ func isComparedInside(raw any) bool {
 // the same steps, so they are cut at the same entries.
 func elideSteps(steps []step) []step {
 	var result []step
-	for start := 0; start < len(steps); {
+	start := 0
+	for start < len(steps) {
 		if !steps[start].unchanged {
 			result = append(result, steps[start])
 			start++
