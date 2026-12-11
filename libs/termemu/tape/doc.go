@@ -73,6 +73,8 @@
 //
 // Ownership. The runner drives a Terminal but never closes it: whoever started the
 // program closes it. When the run gives up on the program, because an exit wait ran
-// out of time or the run's context ended, it kills the program and waits for the
-// exit and its output, so the failure report shows the final screen.
+// out of time or the run's context ended, it kills the program and waits up to two
+// seconds for the exit and its output, so the failure report shows the final screen
+// and a program that ignores the kill cannot hold the run open. A run whose context
+// ends stops before its next command.
 package tape

@@ -63,6 +63,11 @@
 // that kill (see package tape). A method's context bounds it: a canceled context
 // ends the step with the context's error, and the program keeps running.
 //
+// Esc. A write of a lone Esc, by Key or Type, is followed by EscDisambiguationDelay
+// (100ms) before the next write. That lowers the chance that the program reads the Esc and the next bytes
+// in one read, which bubbletea would decode as an Alt-modified key; it does not
+// prevent that read.
+//
 // Snapshot names. Snapshot is an immediate capture that commits the held run, as
 // the tape's snapshot --now does. SettleSnapshot settles first, as snapshot does.
 // Preview is an immediate capture that changes nothing, for a Go caller that reads

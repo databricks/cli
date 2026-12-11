@@ -213,8 +213,8 @@ func (d *Driver) Drain(ctx context.Context) (truncated bool, err error) {
 }
 
 // write sends data to the program repeat times. A lone Esc is followed by the
-// disambiguation delay, so a program that reads the next bytes in the same read
-// cannot take them for an Alt-modified key.
+// disambiguation delay, so a program is less likely to read the next bytes in the
+// same read and take them for an Alt-modified key.
 func (d *Driver) write(ctx context.Context, data []byte, repeat int) error {
 	for range repeat {
 		if err := ctx.Err(); err != nil {
