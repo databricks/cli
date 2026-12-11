@@ -335,7 +335,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 	store, _, err := storage.ResolveStore(ctx, "")
 	if err != nil {
-		log.Debugf(ctx, "Zerobus token cache unavailable; minting a new token")
+		log.Debugf(ctx, "Zerobus token cache unavailable, minting a new token: %v", err)
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg), Store: store}
