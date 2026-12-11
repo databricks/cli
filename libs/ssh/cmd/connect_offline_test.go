@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -250,16 +251,29 @@ func TestConnectProxyModeRetriesU2MTokenRefreshBehindProxyOutage(t *testing.T) {
 
 	// The proxy answers CONNECT with 502 until the network is back, and then tunnels it to the
 	// workspace, whatever host it names: the workspace's name must not be a loopback address,
-	// which net/http never sends through a proxy. The outage covers the whole first attempt of
-	// MustWorkspaceClient and ends before its retry, which waits a second.
-	recovery := time.Now().Add(500 * time.Millisecond)
+	// which net/http never sends through a proxy. The network is back once a CONNECT comes
+	// recoveryGap after the last one that got 502. The first attempt of MustWorkspaceClient sends
+	// its CONNECTs back to back, and its retry waits a second after the attempt fails, so the
+	// outage covers the whole first attempt, unless the machine stalls for most of a second
+	// between two of its CONNECTs, and ends at the retry.
+	const recoveryGap = 900 * time.Millisecond
+	var mu sync.Mutex
+	var lastOutageConnect time.Time
+	recovered := false
 	var outageConnects atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		if time.Now().Before(recovery) {
+		mu.Lock()
+		recovered = recovered || (!lastOutageConnect.IsZero() && time.Since(lastOutageConnect) >= recoveryGap)
+		if !recovered {
+			lastOutageConnect = time.Now()
+		}
+		inOutage := !recovered
+		mu.Unlock()
+		if inOutage {
 			outageConnects.Add(1)
 			w.WriteHeader(http.StatusBadGateway)
 			return
