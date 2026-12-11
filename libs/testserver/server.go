@@ -504,7 +504,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 		}
 	}
 
-	if fault != nil {
+	if fault != nil && !fault.Truncate {
 		resp = EncodedResponse{
 			StatusCode: fault.StatusCode,
 			Body:       []byte(fault.Body),
@@ -520,13 +520,27 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 
 	maps.Copy(w.Header(), resp.Headers)
 
+	body := resp.Body
+	if fault != nil && fault.Truncate {
+		// The client reads no body for HEAD, 204 or 304, so cutting it would go unnoticed and use up
+		// the rule.
+		if r.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
+			s.t.Errorf("truncate fault on %s %s: the response has no body to cut", r.Method, r.URL.Path)
+		}
+		// Promise one byte more than the whole body and send half of it: net/http closes a
+		// connection whose handler wrote less than its Content-Length, so the client reads
+		// "unexpected EOF".
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)+1))
+		body = body[:len(body)/2]
+	}
+
 	w.WriteHeader(resp.StatusCode)
 
 	if s.ResponseCallback != nil {
 		s.ResponseCallback(&request, &resp)
 	}
 
-	if _, err := w.Write(resp.Body); err != nil {
+	if _, err := w.Write(body); err != nil {
 		if clientHungUp(r, err) {
 			s.t.Logf("Client closed the connection during the response: %s", err)
 			return

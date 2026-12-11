@@ -34,3 +34,15 @@ ID    Name                State
 >>> print_requests.py --get //clusters/list --del-field headers --oneline
 {"method": "GET", "path": "/api/2.1/clusters/list"}
 {"method": "GET", "path": "/api/2.1/clusters/list"}
+
+=== A GET whose body is cut halfway once is retried
+
+>>> [CLI] clusters list
+Warn: retrying after a cut-off response body from GET /api/2.1/clusters/list: unexpected EOF
+ID    Name                State
+4321  some-test-cluster   
+9876  some-other-cluster  
+
+>>> print_requests.py --get //clusters/list --del-field headers --oneline
+{"method": "GET", "path": "/api/2.1/clusters/list"}
+{"method": "GET", "path": "/api/2.1/clusters/list"}
