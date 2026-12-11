@@ -3,6 +3,7 @@ trace ptytest --svg -- $CLI selftest tui run-select <<'TAPE'
 wait "Pick an item"
 snapshot plain
 key Down
+wait "▸ {delta-lake id-02}"
 snapshot plain-down
 key Enter
 wait "Selected:"
@@ -18,6 +19,8 @@ type "shared"
 wait-not "ml-gpu-experiments"
 snapshot rich-filtered
 key Down
+# The selected cluster shows its ID.
+wait "0123-456789-abcdef07"
 snapshot rich-down
 key Enter
 wait "Selected: all-purpose-shared"

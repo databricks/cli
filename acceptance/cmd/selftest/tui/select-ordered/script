@@ -1,10 +1,19 @@
-# cmdio.SelectOrdered keeps the order the items were given in.
+# cmdio.SelectOrdered keeps the order the items were given in. The selected item shows its id, so each wait checks
+# where a key moved the selection.
 trace ptytest --svg -- $CLI selftest tui select-ordered <<'TAPE'
 wait "Pick an item"
 snapshot initial
-key Down 3
+key Down
+wait "delta-lake (id-02)"
+key Down
+wait "delta-sharing (id-03)"
+key Down
+wait "photon (id-04)"
 snapshot down-3
-key Up 2
+key Up
+wait "delta-sharing (id-03)"
+key Up
+wait "delta-lake (id-02)"
 snapshot up-2
 key Enter
 wait "Selected:"
