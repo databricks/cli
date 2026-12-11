@@ -137,7 +137,8 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
 The table-scoped token is cached with the CLI's login tokens and reused by
-later commands for the same table until it is about to expire.
+later commands for the same workspace, service principal and table until it
+is about to expire.
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
@@ -152,8 +153,8 @@ Exit codes:
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
       DATABRICKS_HOST is not set); --target or --environment is set; the command
-      runs in a bundle directory without --profile; the token cache cannot be
-      read or DATABRICKS_AUTH_STORAGE is invalid
+      runs in a bundle directory without --profile; or DATABRICKS_AUTH_STORAGE
+      is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -326,17 +327,19 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
 		return zb.WithExit(zb.ExitConfig, err)
 	}
-	// With a valid storage mode, only the token cache file can fail here,
-	// for example when it is corrupt or written by an incompatible CLI version.
+	// With a valid storage mode, only opening the token cache can fail here, for
+	// example with a read-only home directory or a corrupt file. The cache only
+	// saves token requests, so the command continues without it.
 	store, _, err := storage.ResolveStore(ctx, "")
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("cannot use the CLI token cache ~/.databricks/token-cache.json: %w. Fix the file or remove it, then run the command again", err))
+		cmdio.LogString(ctx, fmt.Sprintf("Warning: the CLI token cache can't be opened (%v). The command continues without the token cache.", err))
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
+	tokens.DeleteRejected(ctx)
 	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
 	// when no batch was written and every failed batch was unreachable.
 	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {

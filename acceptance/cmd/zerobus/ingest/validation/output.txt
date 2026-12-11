@@ -38,7 +38,8 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
 The table-scoped token is cached with the CLI's login tokens and reused by
-later commands for the same table until it is about to expire.
+later commands for the same workspace, service principal and table until it
+is about to expire.
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
@@ -53,8 +54,8 @@ Exit codes:
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
       DATABRICKS_HOST is not set); --target or --environment is set; the command
-      runs in a bundle directory without --profile; the token cache cannot be
-      read or DATABRICKS_AUTH_STORAGE is invalid
+      runs in a bundle directory without --profile; or DATABRICKS_AUTH_STORAGE
+      is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -428,9 +429,10 @@ Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext o
 
 Exit code: 10
 
-=== a corrupt token cache file is refused
+=== a corrupt token cache file gives a warning; the command continues without the cache
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: cannot use the CLI token cache ~/.databricks/token-cache.json: open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u'). Fix the file or remove it, then run the command again
+Warning: the CLI token cache can't be opened (open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u')). The command continues without the token cache.
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
 
-Exit code: 10
+Exit code: 12
