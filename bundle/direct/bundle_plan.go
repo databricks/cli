@@ -1433,10 +1433,9 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		}
 		if value, present := remoteFieldValue(remoteState, remotePath); present {
 			if isIgnored {
-				configured, err := configuredFieldValue(sv.Value, fieldPath)
-				if isUnresolved || err != nil || !structdiff.IsEqual(configured, value) {
-					b.remoteOverConfigured.Store(targetResourceKey+"."+fieldPathS, targetResourceKey)
-				}
+				// Even a remote value equal to the configured one may differ from the value deployed, so every
+				// such read is recorded; RemoteValueRecreates tells which recreates the configuration caused.
+				b.remoteOverConfigured.Store(targetResourceKey+"."+fieldPathS, targetResourceKey)
 			}
 			return value, nil
 		}
@@ -1685,8 +1684,12 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	}
 
 	var resolved bool
-	// The fields whose references took a remote value, with their templates as configured.
+	// The fields whose references took a remote value.
 	remoteRefs := make(map[string][]deployplan.RemoteValueRef)
+	// ResolveRef rewrites sv.Refs as references resolve, and map order decides which resolve first, so
+	// templates are built from the configured values with the configured (not remote) values substituted.
+	configuredRefs := maps.Clone(sv.Refs)
+	configuredValues := make(map[string]string)
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
@@ -1730,35 +1733,40 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 				}
 			}
 
-			// ResolveRef substitutes ref in every field that holds it, not only this one.
-			templates := make(map[string]string)
-			for field, template := range sv.Refs {
-				if strings.Contains(template, ref) {
-					templates[field] = template
-				}
-			}
-
 			err = sv.ResolveRef(ref, value)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
 				return false
 			}
 			resolved = true
-			if target, isRemote := b.remoteOriginOf(targetPath); isPreDeploy && isRemote {
-				for field, template := range templates {
-					ref := deployplan.RemoteValueRef{Field: field, Ref: ref, Target: target}
-					if prior := remoteRefs[field]; len(prior) > 0 {
-						ref.Template = prior[0].Template
-					} else if template != ref.Ref {
-						ref.Template = template
-					}
-					remoteRefs[field] = append(remoteRefs[field], ref)
+			if !isPreDeploy {
+				continue
+			}
+			target, isRemote := b.remoteOriginOf(targetPath)
+			if !isRemote {
+				if str, err := structaccess.ConvertToString(value); err == nil {
+					configuredValues[ref] = str
+				}
+				continue
+			}
+			// ResolveRef substitutes ref in every field that holds it, not only this one.
+			for field, template := range configuredRefs {
+				if strings.Contains(template, ref) {
+					remoteRefs[field] = append(remoteRefs[field], deployplan.RemoteValueRef{Field: field, Ref: ref, Target: target})
 				}
 			}
 		}
 	}
 
 	for field, refs := range remoteRefs {
+		if template := configuredRefs[field]; template != refs[0].Ref {
+			for ref, value := range configuredValues {
+				template = dynvar.ReplaceRef(template, ref, value)
+			}
+			for i := range refs {
+				refs[i].Template = template
+			}
+		}
 		entry.RemoteValueRefs = append(entry.RemoteValueRefs, refs...)
 		// A reference to this field carries the same origin.
 		b.remoteOverConfigured.Store(resourceKey+"."+field, refs[0].Target)

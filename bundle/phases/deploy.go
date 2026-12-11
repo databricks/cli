@@ -369,7 +369,7 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 	for _, r := range plan.RemoteValueRecreates() {
 		logdiag.LogDiag(ctx, diag.Diagnostic{
 			Severity: diag.Warning,
-			Summary:  fmt.Sprintf("%s will be deleted and recreated: its %s references %s, which resolves to the value %s holds remotely, not to the configured one, because changes to that field in the configuration are not applied", r.ResourceKey, r.Field, r.Ref, r.Target),
+			Summary:  fmt.Sprintf("%s will be deleted and recreated: its %s references %s, which resolves to the value %s holds remotely, because changes to that field in the configuration are not applied", r.ResourceKey, r.Field, r.Ref, r.Target),
 		})
 	}
 	return plan

@@ -59,7 +59,7 @@ type DeploymentBundle struct {
 	refTypes sync.Map
 
 	// remoteOverConfigured maps a field, by its DABs path, that planning resolved to a value a target holds
-	// remotely rather than its configured one (a field whose changes the resource ignores), or whose reference
+	// remotely in place of its configured one (a field whose changes the resource ignores), or whose reference
 	// resolved to such a value, to that target.
 	remoteOverConfigured sync.Map
 

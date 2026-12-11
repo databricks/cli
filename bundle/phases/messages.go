@@ -19,8 +19,8 @@ is removed from the catalog, but the underlying files are not deleted:`
 
 	remoteValueRecreateMessage = `
 This action will result in the recreation of the following resources, because a
-reference resolves to the value its target holds remotely rather than the
-configured one (changes to that field in the configuration are not applied).
+reference resolves to the value its target holds remotely (changes to that field
+in the configuration are not applied), not to the one they were deployed with.
 Recreating deletes what the resource holds, such as a model's versions:`
 
 	deleteOrRecreateDashboardMessage = `

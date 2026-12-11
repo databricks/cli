@@ -53,3 +53,27 @@ func TestRemoteValueRecreates(t *testing.T) {
 		"resources.models.nested tags[0].value",
 	}, keys)
 }
+
+func TestFitsTemplate(t *testing.T) {
+	for _, tc := range []struct {
+		deployed any
+		template string
+		fits     bool
+	}{
+		{"anything", "", true},
+		{123, "model-${a.b}", true},
+		{"model-x", "model-${a.b}", true},
+		{"model-", "model-${a.b}", true},
+		{"other-x", "model-${a.b}", false},
+		{"job-model-x", "job-${a.b}-${c.d}", true},
+		{"x-job-y", "${a.b}-job-${c.d}", true},
+		{"x-jo", "${a.b}-job-${c.d}", false},
+		{"ab", "a${x.y}ba", false},
+		{"aba", "a${x.y}ba", true},
+		{"lit-${a.b}-x", "lit-$${a.b}-${c.d}", true},
+		{"lit-y-x", "lit-$${a.b}-${c.d}", false},
+		{"plain", "plain", true},
+	} {
+		assert.Equal(t, tc.fits, fitsTemplate(tc.deployed, tc.template), "%v %q", tc.deployed, tc.template)
+	}
+}

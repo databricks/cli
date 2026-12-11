@@ -9,12 +9,13 @@ import (
 	"iter"
 	"maps"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -160,7 +161,7 @@ type PlanEntry struct {
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
 	// RemoteValueRefs are the fields whose references planning resolved to a value a target holds
-	// remotely rather than its configured one, because the target ignores changes to that field (an
+	// remotely in place of its configured one, because the target ignores changes to that field (an
 	// experiment's tags). Such a value can make the resource be recreated after an upgrade, with no
 	// configuration change (see RemoteValueRecreates).
 	RemoteValueRefs []RemoteValueRef `json:"remote_value_refs,omitempty"`
@@ -172,8 +173,9 @@ type RemoteValueRef struct {
 	Field  string `json:"field"`
 	Ref    string `json:"ref"`
 	Target string `json:"target"`
-	// Template is the field's configured value with its references, when it is a string that holds more than
-	// the reference. A deployed value that no longer fits it means the configuration changed the field.
+	// Template is the field's configured value when it is a string that holds more than the reference, with the
+	// references that took a configured value substituted. A deployed value that no longer fits it means the
+	// configuration changed the field.
 	Template string `json:"template,omitempty"`
 }
 
@@ -184,7 +186,7 @@ type RemoteValueRecreate struct {
 }
 
 // RemoteValueRecreates returns the resources the plan recreates because a field that requires it took a
-// value a target holds remotely rather than its configured one, sorted by resource key.
+// value a target holds remotely in place of its configured one, sorted by resource key.
 func (p *Plan) RemoteValueRecreates() []RemoteValueRecreate {
 	var result []RemoteValueRecreate
 	for resourceKey, entry := range p.Plan {
@@ -221,9 +223,6 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 	return false
 }
 
-// templateReference matches a reference in a field's configured value.
-var templateReference = regexp.MustCompile(`\$\{[^}]*\}`)
-
 // fitsTemplate reports whether the deployed value could come from template with some values for its
 // references: then the configuration left the field as it was, and a value a reference took (an experiment tag
 // edited out of band, or taken from the remote state after an upgrade) is what changes it. A field without a
@@ -236,11 +235,30 @@ func fitsTemplate(deployed any, template string) bool {
 	if !ok {
 		return true
 	}
-	literals := templateReference.Split(template, -1)
-	for i, literal := range literals {
-		literals[i] = regexp.QuoteMeta(literal)
+	ref, ok := dynvar.NewRef(dyn.V(template))
+	if !ok {
+		return str == dynvar.Unescape(template)
 	}
-	return regexp.MustCompile("^" + strings.Join(literals, "(?s:.*)") + "$").MatchString(str)
+	// The literals between references must appear in order, the first at the start and the last at the end.
+	var literals []string
+	pos := 0
+	for _, span := range ref.Spans {
+		literals = append(literals, dynvar.Unescape(template[pos:span[0]]))
+		pos = span[1]
+	}
+	first, last := literals[0], dynvar.Unescape(template[pos:])
+	if len(str) < len(first)+len(last) || !strings.HasPrefix(str, first) || !strings.HasSuffix(str, last) {
+		return false
+	}
+	rest := str[len(first) : len(str)-len(last)]
+	for _, literal := range literals[1:] {
+		i := strings.Index(rest, literal)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(literal):]
+	}
+	return true
 }
 
 func isSubPath(path, prefix string) bool {

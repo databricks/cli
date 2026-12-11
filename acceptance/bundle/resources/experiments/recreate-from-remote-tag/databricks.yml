@@ -8,6 +8,11 @@ resources:
       tags:
         - key: owner
           value: initial
+    edited:
+      name: /Users/${workspace.current_user.userName}/recreate-from-remote-tag-edited
+      tags:
+        - key: owner
+          value: edited
 
   jobs:
     j:
@@ -18,6 +23,8 @@ resources:
             notebook_path: /Workspace/nb
     other:
       name: other
+    named:
+      name: job-to-rename
 
   models:
     m:
@@ -29,3 +36,8 @@ resources:
       name: model-via-task-changed
     renamed:
       name: renamed-changed
+    out_of_band:
+      name: model-unedited
+    mixed:
+      name: job-to-rename-changed
+      description: changed
