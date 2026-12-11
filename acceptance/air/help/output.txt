@@ -281,6 +281,10 @@ the workspace's limits; the default is set by the server).
 The run's node stays up until the time limit or until the run is canceled, even
 after the ssh client exits. Arguments after -- are passed to the ssh client.
 
+To reconnect to a session whose run is still up, pass its run ID with --run. This
+starts no run, so --time-limit, --override and --releases-dir do not apply. The
+reconnect works only from the machine that started the session, which holds its key.
+
 Examples:
   # Open a terminal on the session's node.
   databricks air ssh -f session.yaml
@@ -294,11 +298,14 @@ Examples:
   # Change a config field for this session only.
   databricks air ssh -f session.yaml --override compute.num_accelerators=8
 
+  # Reconnect to a session whose run is still up, from the machine that started it.
+  databricks air ssh --run RUN_ID
+
 The session ends at the time limit; cancel it sooner with:
   databricks air cancel RUN_ID
 
 Usage:
-  databricks air ssh -f FILE [-- SSH_ARGS...] [flags]
+  databricks air ssh (-f FILE | --run RUN_ID) [-- SSH_ARGS...] [flags]
 
 Flags:
       --auto-approve[=true|false]          Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking
@@ -306,6 +313,7 @@ Flags:
   -h, --help[=true|false]                  help for ssh
       --ide string                         Open a remote IDE window instead of a terminal: vscode or cursor
       --override stringArray               Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
+      --run int                            Reconnect to the session of this run, which must still be up, instead of starting one
       --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect
       --startup-timeout duration           How long to wait for compute and the SSH server to start (default 1h0m0s)
       --time-limit duration                How long the session may run, e.g. 2h (default: set by the server)

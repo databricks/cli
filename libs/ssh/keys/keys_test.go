@@ -87,3 +87,21 @@ func TestSaveSSHKeyPairDoesNotAffectOtherSessions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("public-2"), gotPublic2)
 }
+
+func TestReadSSHKeyPairReadsWhatWasSaved(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), "session1")
+	require.NoError(t, keys.SaveSSHKeyPair(keyPath, []byte("private"), []byte("public")))
+
+	privateKey, publicKey, err := keys.ReadSSHKeyPair(keyPath)
+
+	require.NoError(t, err)
+	assert.Equal(t, []byte("private"), privateKey)
+	assert.Equal(t, []byte("public"), publicKey)
+}
+
+func TestReadSSHKeyPairMissing(t *testing.T) {
+	_, _, err := keys.ReadSSHKeyPair(filepath.Join(t.TempDir(), "session1"))
+
+	// A reconnect on another machine has no pair, and must not generate one.
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}

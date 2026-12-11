@@ -144,6 +144,16 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 	return nil
 }
 
+// SessionKeysScopeName returns the name of the session's keys scope, as CreateKeysSecretScope
+// names it, without creating or checking the scope.
+func SessionKeysScopeName(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
+	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", fmt.Errorf("failed to get current user: %w", err)
+	}
+	return scopeName(me.UserName, sessionID), nil
+}
+
 // CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a
 // failure can't delete another session's keys.
 func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {

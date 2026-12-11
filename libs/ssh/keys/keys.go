@@ -50,6 +50,20 @@ func generateSSHKeyPair() ([]byte, []byte, error) {
 	return privateKeyPEM, publicKeyBytes, nil
 }
 
+// ReadSSHKeyPair reads the key pair SaveSSHKeyPair wrote for a session. A reconnect must use the
+// pair the server authorized, which only this machine saved, so a missing file is an error.
+func ReadSSHKeyPair(keyPath string) ([]byte, []byte, error) {
+	privateKeyBytes, err := os.ReadFile(keyPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	publicKeyBytes, err := os.ReadFile(keyPath + ".pub")
+	if err != nil {
+		return nil, nil, err
+	}
+	return privateKeyBytes, publicKeyBytes, nil
+}
+
 func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) error {
 	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
 		return fmt.Errorf("failed to create directory for key: %w", err)
