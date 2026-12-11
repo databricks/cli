@@ -585,7 +585,7 @@ func TestPlanLines(t *testing.T) {
 				},
 			},
 			want: `<bold-green>create</> <bold>jobs.new</>
-<red>delete</> <bold>schemas.old</>
+<bold-red>delete</> <bold>schemas.old</>
 `,
 		},
 		{
@@ -617,13 +617,13 @@ func TestPlanLines(t *testing.T) {
 			},
 			want: `<bold-green>create</> <bold>jobs.a</>
 
-update <bold>jobs.b</>
+<bold>update</> <bold>jobs.b</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
 
-update <bold>jobs.c</>
+<bold>update</> <bold>jobs.c</>
   <yellow>~</> <faint>name:</> 1<faint> → </>2
 
-<red>delete</> <bold>jobs.d</>
+<bold-red>delete</> <bold>jobs.d</>
 <bold-green>create</> <bold>jobs.e</>
 `,
 		},
@@ -637,7 +637,7 @@ update <bold>jobs.c</>
 					},
 				},
 			},
-			want: "update <bold>jobs.a</>\n",
+			want: "<bold>update</> <bold>jobs.a</>\n",
 		},
 		{
 			name: "nested fields",
@@ -656,7 +656,7 @@ update <bold>jobs.c</>
 					},
 				},
 			},
-			want: `update <bold>jobs.etl</>
+			want: `<bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>4
   <yellow>~</> <faint>tags:</>
     <red>-</> <faint>owner:</> "alice"
@@ -700,14 +700,14 @@ update <bold>jobs.c</>
 					},
 				},
 			},
-			want: `resize <bold>clusters.c</>
+			want: `<bold>resize</> <bold>clusters.c</>
   <yellow>~</> <faint>autoscale:</>
     <yellow>~</> <faint>max_workers:</> 5<faint> → </>6
     <yellow>~</> <faint>min_workers:</> 3<faint> → </>4
 `,
 		},
 		{
-			name: "rename: the renamed resource, one that follows it with its own change, and one that only follows it",
+			name: "rename: the renamed resource and one that follows it with its own change; one that only follows it needs -v",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.catalogs.sales": {
 					Action: deployplan.UpdateWithID,
@@ -732,16 +732,12 @@ update <bold>jobs.c</>
 					},
 				},
 			},
-			want: `update <bold>catalogs.sales</>
+			want: `<bold>update</> <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
-update <bold>schemas.orders</>
+<bold>update</> <bold>schemas.orders</>
   <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
   <yellow>~</> <faint>name:</> "orders"<faint> → </>"orders<bold-green>_v2</>" <gray>(changes ID)</>
-
-<faint>update volumes.landing</> <gray>(state only)</>
-  <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
-  <yellow>~</> <faint>schema_name:</> "orders"<faint> → </>"orders<bold-green>_v2</>" <gray>(parent renamed)</>
 `,
 		},
 		{
@@ -776,7 +772,7 @@ update <bold>schemas.orders</>
 					},
 				},
 			},
-			want: `update <bold>jobs.etl.permissions</>
+			want: `<bold>update</> <bold>jobs.etl.permissions</>
   <green>+</> <faint>[group_name='data-team']:</> {group_name: "data-team", level: "CAN_VIEW"}
   <yellow>~</> <faint>[user_name='a@example.test'].level:</> "CAN_<bold-red>VIEW</>"<faint> → </>"CAN_<bold-green>MANAGE</>"
 `,
@@ -792,7 +788,7 @@ update <bold>schemas.orders</>
 					},
 				},
 			},
-			want: `update <bold>jobs.a</>
+			want: `<bold>update</> <bold>jobs.a</>
   <yellow>~</> <faint>schedule:</> <gray>(remote: not set)</>
     <yellow>~</> <faint>timezone_id:</> "UTC"<faint> → </>"Europe/Paris"
 `,
@@ -807,7 +803,7 @@ update <bold>schemas.orders</>
 					},
 				},
 			},
-			want: `update <bold>schemas.s.grants</>
+			want: `<bold>update</> <bold>schemas.s.grants</>
   <yellow>~</> ["a"]<faint> → </>["a"] <gray>(remote: </>[]<gray>)</>
 `,
 		},
@@ -822,7 +818,7 @@ update <bold>schemas.orders</>
 					},
 				},
 			},
-			want: `update <bold>feature_specs.f.grants</>
+			want: `<bold>update</> <bold>feature_specs.f.grants</>
   <yellow>~</> <faint>full_name:</> "main.s.f"<faint> → </>"${resources.feature_specs.f.id}" <gray>(changes ID)</>
 `,
 		},
@@ -841,7 +837,7 @@ update <bold>schemas.orders</>
 					},
 				},
 			},
-			want: `update <bold>jobs.a</>
+			want: `<bold>update</> <bold>jobs.a</>
   <yellow>~</> <faint>tasks:</> <gray>(remote: not set)</>
     <yellow>~</> <faint>[task_key='a'].description:</> ""<faint> → </>"b"
 `,
@@ -1136,12 +1132,19 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 				"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
 			},
 		},
+		"resources.volumes.w": {
+			Action:    deployplan.UpdateWithID,
+			StateOnly: true,
+			Changes: deployplan.Changes{
+				"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
+			},
+		},
 	}}
 
 	lines, err := planLines(plan, SkippedFields, DefaultWidth)
 
 	require.NoError(t, err)
-	assert.Equal(t, `update <bold>jobs.etl</>
+	assert.Equal(t, `<bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "a"<faint> → </>"b"
 <faint>    email_notifications:</> <gray>(remote: {}, skipped: empty)</>
 <faint>    name:</> <faint>"old" → "new"</> <gray>(remote: "new", skipped: remote_already_set)</>
@@ -1153,7 +1156,10 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 <bold-red>recreate</> <bold>pipelines.events</>
   <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(reason: immutable, forces recreate)</>
 
-update <bold>volumes.v</>
+<bold>update</> <bold>volumes.v</>
+  <yellow>~</> <faint>catalog_name:</> "dev"<faint> → </>"prod" <gray>(parent renamed)</>
+
+<faint>update volumes.w</> <gray>(state only)</>
   <yellow>~</> <faint>catalog_name:</> "dev"<faint> → </>"prod" <gray>(parent renamed)</>
 `, markup(lines))
 

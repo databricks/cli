@@ -16,10 +16,10 @@
 <div style="height:150px;white-space:pre">recreate pipelines.events</div>
 <div style="height:150px;white-space:pre">  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)</div>
 <div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre">update schemas.orders (state only)</div>
-<div style="height:150px;white-space:pre">  ~ catalog_name: "sales_dev" → "sales" (parent renamed)</div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

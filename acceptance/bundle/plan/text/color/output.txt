@@ -18,29 +18,23 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-update schemas.orders (state only)
-  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 --- end snapshot ---
 exit code: 0
-update <bold>catalogs.sales</>
+<bold>update</> <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
-update <bold>jobs.etl</>
+<bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
   <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: </>5<gray>)</>
   <red>-</> <faint>tags['owner']:</> "alice"
   <green>+</> <faint>tags['team']:</> "data"
 
 <bold-green>create</> <bold>jobs.nightly</>
-<red>delete</> <bold>jobs.retired</>
+<bold-red>delete</> <bold>jobs.retired</>
 
 <bold-red>recreate</> <bold>pipelines.events</>
   <bold-red>~</> <faint>storage:</> "dbfs:/pipelines/events"<faint> → </>"dbfs:/pipelines/events<bold-green>_v2</>" <gray>(forces recreate)</>
-
-<faint>update schemas.orders</> <gray>(state only)</>
-  <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
@@ -63,9 +57,6 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-update schemas.orders (state only)
-  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 --- end snapshot ---
 exit code: 0
@@ -83,9 +74,6 @@ delete jobs.retired
 
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
-
-update schemas.orders (state only)
-  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
@@ -106,8 +94,5 @@ delete jobs.retired
 
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
-
-update schemas.orders (state only)
-  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged

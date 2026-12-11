@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="864px" height="204px" viewBox="0 0 8640 2040" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
 <rect width="8640px" height="2040px" fill="#1e1e1e"/>
 <foreignObject x="120px" y="120px" width="8400px" height="1800px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
-<div style="height:150px;white-space:pre">update <span style="color:#d4d4d4;font-weight:bold">jobs.my_job</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">jobs.my_job</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">description:</span> "<span style="color:#808080">…</span> table every <span style="color:#cd3131;font-weight:bold">night at 02:00 UTC</span>. Owned by the data <span style="color:#808080">…</span>"<span style="color:#8b8b8b"> → </span>"<span style="color:#808080">…</span> table every <span style="color:#0dbc79;font-weight:bold">hour</span>. Owned by the data <span style="color:#808080">…</span>"</div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">tags['cost-center-for-the-nightly-reconciliation-of-the-sales-ledger-and-the-customer-orders-snapshot']:</span></div>
 <div style="height:150px;white-space:pre">      "finance"<span style="color:#8b8b8b"> →</span></div>
