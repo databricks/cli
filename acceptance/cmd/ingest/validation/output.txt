@@ -363,7 +363,7 @@ Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext o
 
 Exit code: 10
 
-=== a corrupt token cache file gives a warning; the command continues without the cache
+=== a corrupt token cache file gives a warning, and the run goes on to reject the secret
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
 Warning: the CLI token cache can't be opened (open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u')). The command continues without the token cache.

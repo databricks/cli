@@ -155,7 +155,7 @@ title "an invalid token storage mode is refused"
 DATABRICKS_AUTH_STORAGE=invalid musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "a corrupt token cache file gives a warning; the command continues without the cache"
+title "a corrupt token cache file gives a warning, and the run goes on to reject the secret"
 mkdir -p ./home/.databricks
 printf 'not json' > ./home/.databricks/token-cache.json
 DATABRICKS_AUTH_STORAGE=plaintext musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
