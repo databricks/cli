@@ -185,11 +185,6 @@ func TestCredentialsRejected(t *testing.T) {
 		want bool
 	}{
 		{
-			name: "token endpoint 401",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrUnauthenticated),
-			want: true,
-		},
-		{
 			name: "API 401",
 			err:  &apierr.APIError{StatusCode: http.StatusUnauthorized},
 			want: true,
@@ -197,17 +192,6 @@ func TestCredentialsRejected(t *testing.T) {
 		{
 			name: "API 403",
 			err:  &apierr.APIError{StatusCode: http.StatusForbidden},
-			want: false,
-		},
-		{
-			// A 400 invalid_grant maps to ErrBadRequest, which is also what other bad requests map to.
-			name: "token endpoint 400 invalid_grant",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrBadRequest),
-			want: false,
-		},
-		{
-			name: "token endpoint 503",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTemporarilyUnavailable),
 			want: false,
 		},
 		{
@@ -309,21 +293,6 @@ func TestLookupUnavailable(t *testing.T) {
 			name: "API 502 has no sentinel",
 			err:  &apierr.APIError{StatusCode: http.StatusBadGateway},
 			want: true,
-		},
-		{
-			name: "token endpoint 503",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTemporarilyUnavailable),
-			want: true,
-		},
-		{
-			name: "token endpoint 429",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTooManyRequests),
-			want: true,
-		},
-		{
-			name: "token endpoint 401 is a rejected credential, not unavailable",
-			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrUnauthenticated),
-			want: false,
 		},
 		{
 			name: "timeout",
@@ -508,6 +477,8 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 		wantErr string
 		// wantMsg, when set, is a fragment of the error text.
 		wantMsg string
+		// canceled cancels the caller's context before the lookup.
+		canceled bool
 	}{
 		{
 			name:        "token 401 invalid_client, Me path",
@@ -552,16 +523,47 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 			tokenStatus: http.StatusBadRequest,
 			tokenBody:   `{"error":"invalid_grant"}`,
 			wantExit:    10,
+			wantMsg:     "invalid_grant",
+		},
+		{
+			name:        "token 500, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusInternalServerError,
+			wantExit:    17,
+		},
+		{
+			name:        "token 504, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusGatewayTimeout,
+			wantExit:    17,
+		},
+		{
+			// A canceled context from the user is not the SDK giving up, so it
+			// must not be reported as unavailable.
+			name:        "user canceled, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusServiceUnavailable,
+			canceled:    true,
+			wantExit:    10,
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			routes := map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}
 			if c.apiStatus != 0 {
-				routes[pathMe] = replyWith(c.apiStatus, `{}`)
+				// The Bearer header shows the lookup ran after a good token.
+				routes[pathMe] = func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, "Bearer x", r.Header.Get("Authorization"))
+					replyWith(c.apiStatus, `{}`)(w, r)
+				}
 			}
 			w, srv := m2mClient(t, routes, c.tokenStatus, c.tokenBody, c.workspaceID)
-			_, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if c.canceled {
+				cancel()
+			}
+			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), "", "")
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.EqualError(t, err, c.wantErr)

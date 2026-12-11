@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -250,17 +251,71 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 
 func TestResolveClientDefaultsM2MProfileToOAuthM2M(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n[M]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\nauth_type = oauth-m2m\n[T]\nhost = https://ws.test\ntoken = x\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 
-	for profile, want := range map[string]string{"P": "oauth-m2m", "T": "pat"} {
+	for profile, want := range map[string]string{"P": "oauth-m2m", "M": "oauth-m2m", "T": "pat"} {
 		cmd := &cobra.Command{Use: "ingest"}
 		cmd.Flags().String("profile", "", "")
 		require.NoError(t, cmd.Flags().Set("profile", profile))
 		cmd.SetContext(t.Context())
 
+		// ws.test doesn't resolve, so no error here also shows that setup
+		// doesn't authenticate: a wrong secret fails only at the first request.
 		require.NoError(t, resolveClient(cmd))
 		assert.Equal(t, want, cmdctx.WorkspaceClient(cmd.Context()).Config.AuthType, profile)
+	}
+}
+
+// TestResolveClientKeepsTypedTokenErrors runs a real lookup with the client of
+// a profile without auth_type. The lookups map these sentinels to exit 12 and
+// 17 (libs/zerobus TestResolveBuiltEndpointTokenOutcomes); the SDK's default
+// auth chain would hide them.
+func TestResolveClientKeepsTypedTokenErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		tokenStatus int
+		tokenBody   string
+		want        error
+	}{
+		{
+			name:        "rejected secret",
+			tokenStatus: http.StatusUnauthorized,
+			tokenBody:   `{"error":"invalid_client"}`,
+			want:        apierr.ErrUnauthenticated,
+		},
+		{
+			name:        "token endpoint unavailable",
+			tokenStatus: http.StatusServiceUnavailable,
+			want:        apierr.ErrTemporarilyUnavailable,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var srv *httptest.Server
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"authorization_endpoint":%q,"token_endpoint":%q}`, srv.URL+"/oidc/v1/authorize", srv.URL+"/oidc/v1/token")
+			})
+			mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.tokenStatus)
+				_, _ = io.WriteString(w, tc.tokenBody)
+			})
+			srv = httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = "+srv.URL+"\nclient_id = id\nclient_secret = secret\n"), 0o600))
+			t.Setenv("DATABRICKS_CONFIG_FILE", path)
+			cmd := &cobra.Command{Use: "ingest"}
+			cmd.Flags().String("profile", "", "")
+			require.NoError(t, cmd.Flags().Set("profile", "P"))
+			cmd.SetContext(t.Context())
+			require.NoError(t, resolveClient(cmd))
+
+			_, err := cmdctx.WorkspaceClient(cmd.Context()).CurrentWorkspaceID(cmd.Context())
+			assert.ErrorIs(t, err, tc.want)
+		})
 	}
 }
 
