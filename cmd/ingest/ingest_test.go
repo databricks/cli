@@ -106,7 +106,8 @@ func TestRunIngestResult(t *testing.T) {
 		writeErr error
 		exitCode int
 		hint     bool
-		built    bool // the endpoint is built from zerobus_region, not given with --endpoint
+		// The endpoint is built from zerobus_region, not given with --endpoint.
+		built    bool
 		json     bool
 		printErr bool
 	}{
