@@ -32,10 +32,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// defaultServerHosts are the URLs of the default server's other hosts, by name.
+var defaultServerHosts map[string]string
+
 func StartDefaultServer(t *testing.T, logRequests bool) {
 	s := testserver.New(t)
 	testserver.AddDefaultHandlers(s)
 	configureDMSLitebox(t, s)
+	defaultServerHosts = s.HostURLs()
 
 	// Log API responses if the -logrequests flag is set.
 	if logRequests {
@@ -132,7 +136,10 @@ func cloudWorkspace(t *testing.T) (*databricks.WorkspaceClient, iam.User, string
 	return w, *user, workspaceID
 }
 
-func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string) (*sdkconfig.Config, iam.User, string) {
+// PrepareServerAndClient returns the config of the workspace a test runs
+// against, its user and workspace ID and, for a local run, the URLs of the test
+// server's other hosts, such as the storage host behind presigned URLs, by name.
+func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string) (*sdkconfig.Config, iam.User, string, map[string]string) {
 	cloudEnv := env.Get(t.Context(), "CLOUD_ENV")
 	recordRequests := isTruePtr(config.RecordRequests)
 
@@ -182,13 +189,13 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 			}
 		}
 
-		return cfg, user, workspaceID
+		return cfg, user, workspaceID, nil
 	}
 
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {
-		upstream := startLocalServer(t, config.Server, false, false, nil, outputDir)
+		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir)
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
@@ -199,7 +206,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 			Token: token,
 		}
 
-		return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID)
+		return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID), hosts
 	}
 
 	// If we are not recording requests, and no custom server stubs are configured,
@@ -210,12 +217,12 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 			Token: token,
 		}
 
-		return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID)
+		return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID), defaultServerHosts
 	}
 
 	// Default case. Start a dedicated local server for the test with the server stubs configured
 	// as overrides.
-	host := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
 	cfg := &sdkconfig.Config{
 		Host:  host,
 		Token: token,
@@ -223,7 +230,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 
 	// For the purposes of replacements, use testUser for local runs.
 	// Note, users might have overridden /api/2.0/identity/me, but that should not affect the replacement:
-	return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID)
+	return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID), hosts
 }
 
 // requestRecorder appends each request to out.requests.txt in outputDir as it arrives.
@@ -549,7 +556,7 @@ func startLocalServer(t *testing.T,
 	logRequests bool,
 	includeHeaders []string,
 	outputDir string,
-) string {
+) (string, map[string]string) {
 	s := testserver.New(t)
 
 	// Record API requests in out.requests.txt if RecordRequests is true
@@ -597,7 +604,7 @@ func startLocalServer(t *testing.T,
 	// handlers registered last serve as fallbacks.
 	testserver.AddDefaultHandlers(s)
 	configureDMSLitebox(t, s)
-	return s.URL
+	return s.URL, s.HostURLs()
 }
 
 func startProxyServer(t *testing.T,
@@ -671,6 +678,10 @@ func getLoggedRequest(req *testserver.Request, includedHeaders []string) LoggedR
 		// content; record a normalized form (sorted form-field names with sizes for
 		// file parts) so recorded requests stay deterministic and reviewable.
 		result.Body = normalized
+	} else if !utf8.Valid(req.Body) {
+		// Binary bodies, such as the parts of a multipart upload, aren't readable;
+		// record their size, as formatHeadersAndBody logs them.
+		result.RawBody = fmt.Sprintf("[Binary %d bytes]", len(req.Body))
 	} else {
 		result.RawBody = string(req.Body)
 	}

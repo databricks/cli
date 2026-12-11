@@ -29,9 +29,9 @@ import (
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -234,6 +234,22 @@ type FileEntry struct {
 	// API keeps: it reports it as repos_export_format and converts from it on export. The same
 	// bytes can be either, e.g. an ipynb document imported with format=SOURCE stays source.
 	exportFormat workspace.ExportFormat
+
+	// Modified is when an import or the Files API last wrote the file, or zero
+	// for a file written otherwise, such as a dashboard (see nextModifiedLocked).
+	Modified time.Time
+}
+
+// fakeModifiedEpoch is the first modification time the fake gives a file.
+var fakeModifiedEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// nextModifiedLocked returns the modification time of a file written now. The
+// fake's clock starts at fakeModifiedEpoch and moves one second per write, so
+// that every write changes Last-Modified, whose resolution is a second: a real
+// file rewritten within the same second keeps it.
+func (s *FakeWorkspace) nextModifiedLocked() time.Time {
+	s.filesWritten++
+	return fakeModifiedEpoch.Add(time.Duration(s.filesWritten) * time.Second)
 }
 
 type fakeDashboard struct {
@@ -270,6 +286,13 @@ type FakeWorkspace struct {
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
+
+	// filesAPI is the Files API state other than files (see filesapi).
+	filesAPI filesapi.State
+
+	// filesWritten counts the imported files and notebooks, for their
+	// Last-Modified.
+	filesWritten int
 
 	// dbfs is the DBFS namespace, created on first use (see dbfs.go).
 	dbfs *fakeDbfs
@@ -790,12 +813,6 @@ func cleanWorkspacePath(p string) string {
 	return path.Clean(p)
 }
 
-// cleanFilesPath is cleanWorkspacePath for a path captured from a URL ({path...}),
-// which comes without its leading slash.
-func cleanFilesPath(p string) string {
-	return path.Clean("/" + p)
-}
-
 func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
 	if !strings.HasPrefix(requestPath, "/") {
 		return Response{
@@ -933,101 +950,6 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	return Response{
 		Body: workspace.ListResponse{Objects: objects},
 	}
-}
-
-// FsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
-// not a directory, including one pointing at a file, is a 404, as it is for HEAD.
-func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
-	dirPath = cleanFilesPath(dirPath)
-
-	defer s.LockUnlock()()
-
-	if _, isDir := s.directories[dirPath]; !isDir {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": "directory does not exist"},
-		}
-	}
-
-	var contents []files.DirectoryEntry
-
-	for filePath, entry := range s.files {
-		if path.Dir(filePath) == dirPath {
-			contents = append(contents, files.DirectoryEntry{
-				Name:         path.Base(filePath),
-				Path:         filePath,
-				FileSize:     int64(len(entry.Data)),
-				LastModified: entry.Info.ModifiedAt,
-			})
-		}
-	}
-	for childPath := range s.directories {
-		if childPath != dirPath && path.Dir(childPath) == dirPath {
-			contents = append(contents, files.DirectoryEntry{
-				Name:        path.Base(childPath),
-				Path:        childPath,
-				IsDirectory: true,
-			})
-		}
-	}
-
-	slices.SortFunc(contents, func(a, b files.DirectoryEntry) int {
-		return strings.Compare(a.Path, b.Path)
-	})
-
-	return Response{
-		Body: files.ListDirectoryResponse{Contents: contents},
-	}
-}
-
-// FsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
-func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
-	filePath = cleanFilesPath(filePath)
-
-	defer s.LockUnlock()()
-
-	if _, exists := s.files[filePath]; !exists {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": "file does not exist"},
-		}
-	}
-
-	delete(s.files, filePath)
-	return Response{}
-}
-
-// FsDeleteDirectory implements DELETE /api/2.0/fs/directories/{path}. Like the
-// real API it deletes only empty directories: a non-empty one gets 400 with the
-// FILES_API_DIRECTORY_IS_NOT_EMPTY reason, and a missing one gets 404.
-func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
-	dirPath = cleanFilesPath(dirPath)
-
-	defer s.LockUnlock()()
-
-	if _, isDir := s.directories[dirPath]; !isDir {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"error_code": "NOT_FOUND", "message": "directory does not exist"},
-		}
-	}
-
-	if s.hasChildren(dirPath) {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]any{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "directory is not empty",
-				"details": []map[string]any{{
-					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
-					"reason": "FILES_API_DIRECTORY_IS_NOT_EMPTY",
-				}},
-			},
-		}
-	}
-
-	delete(s.directories, dirPath)
-	return Response{}
 }
 
 // RecordSnapshot stores a create-request record for the snapshot at contentPath.
@@ -1402,67 +1324,6 @@ func importFileNotebookTaken(filePath string) Response {
 	}
 }
 
-// FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
-// uploaded, without turning notebooks into notebook objects or extracting zips.
-// In a UC Volume the upload creates missing parent directories, which FilesClient.Write
-// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails with
-// the volume's 404.
-func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	filePath = cleanFilesPath(filePath)
-	defer s.LockUnlock()()
-	if resp, missing := s.missingVolume(filePath); missing {
-		return resp
-	}
-	s.createVolumeParents(filePath)
-	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
-}
-
-// fileAtOrAbove reports whether a file or notebook is stored at dirPath or at one of
-// its ancestors. The caller must hold the lock.
-func (s *FakeWorkspace) fileAtOrAbove(dirPath string) bool {
-	for dir := dirPath; dir != "/" && dir != "."; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
-			return true
-		}
-	}
-	return false
-}
-
-// createVolumeParents creates the missing directories between filePath (absolute and
-// clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
-// nothing outside a volume, when the volume isn't registered in UC (never created, or
-// deleted), or when a file is in the way. The caller must hold the lock.
-func (s *FakeWorkspace) createVolumeParents(filePath string) {
-	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
-	if len(parts) < 5 || parts[0] != "Volumes" {
-		return
-	}
-	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
-		return
-	}
-	volumeRoot := "/" + path.Join(parts[:4]...)
-	if _, ok := s.directories[volumeRoot]; !ok {
-		return
-	}
-	var missing []string
-	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
-			return
-		}
-		if _, isDir := s.directories[dir]; isDir {
-			break
-		}
-		missing = append(missing, dir)
-	}
-	for _, dir := range missing {
-		s.directories[dir] = workspace.ObjectInfo{
-			ObjectType: "DIRECTORY",
-			Path:       dir,
-			ObjectId:   nextTreenodeID(),
-		}
-	}
-}
-
 // WorkspaceFilesImportFile mirrors the legacy import-file endpoint.
 func (s *FakeWorkspace) WorkspaceFilesImportFile(filePath string, body []byte, overwrite bool) Response {
 	// The endpoint matches this extension case-sensitively.
@@ -1476,7 +1337,7 @@ func (s *FakeWorkspace) WorkspaceFilesImportFile(filePath string, body []byte, o
 // entry is imported into the archive's parent folder, the archive itself is not
 // stored, and directories must have their own entry.
 func (s *FakeWorkspace) importFileZip(zipPath string, body []byte, overwrite bool) Response {
-	zipPath = cleanFilesPath(zipPath)
+	zipPath = filesapi.CleanFilesPath(zipPath)
 
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -1621,7 +1482,7 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	// Keys are stored cleaned, as get-status, list and delete look them up.
-	filePath = cleanFilesPath(filePath)
+	filePath = filesapi.CleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
@@ -1673,7 +1534,8 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 			ObjectType: "FILE",
 			Path:       filePath,
 		}),
-		Data: body,
+		Data:     body,
+		Modified: s.nextModifiedLocked(),
 	}
 	return Response{}
 }
@@ -1700,6 +1562,7 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 		}),
 		Data:         body,
 		exportFormat: format,
+		Modified:     s.nextModifiedLocked(),
 	}
 	return Response{}
 }
@@ -1757,7 +1620,7 @@ func (s *FakeWorkspace) requireParentDirectory(objectPath string) (Response, boo
 // the notebook language is provided explicitly rather than sniffed from a
 // "# Databricks notebook source" header.
 func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, format workspace.ExportFormat, overwrite bool) Response {
-	filePath = cleanFilesPath(filePath)
+	filePath = filesapi.CleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -1769,7 +1632,7 @@ func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, la
 }
 
 func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1778,7 +1641,7 @@ func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
 
 // FileExists checks if a file exists at the given path.
 func (s *FakeWorkspace) FileExists(path string) bool {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1788,7 +1651,7 @@ func (s *FakeWorkspace) FileExists(path string) bool {
 
 // DirectoryExists checks if a directory exists at the given path.
 func (s *FakeWorkspace) DirectoryExists(path string) bool {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
