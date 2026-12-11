@@ -2,7 +2,7 @@
 === A skill with a supporting file: a count line, SKILL.md, then the file list
 
 >>> [CLI] skills read guide-skill
-This skill has 2 more files. Their read commands are listed at the end.
+This skill has 2 more files. They are listed at the end.
 
 ---
 name: guide-skill
@@ -154,9 +154,9 @@ Error: unknown skill file: "../../etc/passwd" in skill "guide-skill"
 >>> CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
 This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
 
+This skill has 2 more files. They are listed at the end.
+
 ---
-name: guide-skill
-description: A skill with a supporting file.
 
 === Once the session reads the pointed skill, the pointer stops
 
@@ -166,9 +166,9 @@ name: demo-skill
 description: A skill for tests.
 
 >>> CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
+This skill has 2 more files. They are listed at the end.
+
 ---
-name: guide-skill
-description: A skill with a supporting file.
 
 === read-file starts with the pointer too, and JSON output carries none
 
@@ -197,4 +197,4 @@ This folder is a bundle (databricks.yml). You MUST also read and follow: databri
 >>> CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 [CLI] skills read guide-skill
 This folder is a bundle (databricks.yml). You MUST also read and follow: databricks skills read demo-skill — it covers A skill for tests.
 
----
+This skill has 2 more files. They are listed at the end.

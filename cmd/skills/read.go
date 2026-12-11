@@ -188,9 +188,9 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 // command: the list at the end quotes each path, and a template here would not.
 func fileCountLine(n int) string {
 	if n == 1 {
-		return "This skill has 1 more file. Its read command is listed at the end.\n\n"
+		return "This skill has 1 more file. It is listed at the end.\n\n"
 	}
-	return fmt.Sprintf("This skill has %d more files. Their read commands are listed at the end.\n\n", n)
+	return fmt.Sprintf("This skill has %d more files. They are listed at the end.\n\n", n)
 }
 
 // linksFooter explains once how to follow the links in a skill, so the skill
