@@ -174,6 +174,22 @@ tasks[task_key='b'].timeout_seconds *
 			want:  "a.b *\n  c.d *\n",
 		},
 		{
+			name:  "a list that changed as a whole keeps its changed elements below it",
+			paths: []string{"tasks", "tasks[task_key='a'].description", "tasks[task_key='b']"},
+			want:  "tasks *\n  [task_key='a'].description *\n  [task_key='b'] *\n",
+		},
+		{
+			name:  "a skipped list does not nest its elements",
+			paths: []string{"tasks[task_key='a'].description"},
+			skip:  []string{"tasks"},
+			want:  "tasks[task_key='a'].description *\n",
+		},
+		{
+			name:  "a nested list that changed as a whole",
+			paths: []string{"matrix[0]", "matrix[0][1].value"},
+			want:  "matrix[0] *\n  [1].value *\n",
+		},
+		{
 			name:  "paths that start with a selector",
 			paths: []string{"[group_name='admins'].level", "[group_name='users']"},
 			want:  "[group_name='admins'].level *\n[group_name='users'] *\n",

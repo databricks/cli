@@ -827,6 +827,26 @@ func TestPlanLines(t *testing.T) {
 <bold-yellow>  full_name:</> <red>"main.s.f"</><faint> → </><green>"${resources.feature_specs.f.id}"</>    <bold-yellow>changes ID</>
 `,
 		},
+		{
+			name: "a list that changed as a whole shows its changed elements below it",
+			plan: map[string]*deployplan.PlanEntry{
+				"resources.jobs.a": {
+					Action: deployplan.Update,
+					Changes: deployplan.Changes{
+						"tasks": {
+							Action: deployplan.Update,
+							Old:    []any{map[string]any{"task_key": "a", "description": ""}},
+							New:    []any{map[string]any{"task_key": "a", "description": "b"}},
+						},
+						"tasks[task_key='a'].description": {Action: deployplan.Update, Old: "", New: "b"},
+					},
+				},
+			},
+			want: `<yellow>update</> <bold>jobs.a</>
+<faint>  tasks:</> <gray>(remote: not set)</>
+<faint>    [task_key='a'].description:</> <red>""</><faint> → </><green>"b"</>
+`,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
