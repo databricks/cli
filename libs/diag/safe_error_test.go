@@ -94,7 +94,7 @@ func TestSafeAPIErrorDescription(t *testing.T) {
 	}
 }
 
-// standInErr models a typed CLI error such as libs/filer's: user data in the
+// standInErr models a typed CLI error with user data in the
 // message, a PII-free classification as its stand-in.
 type standInErr struct{}
 
