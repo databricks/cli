@@ -51,20 +51,23 @@ func writeScreen(b *strings.Builder, p *palette, top, cols int, rows [][]termemu
 	if end == 0 {
 		return top
 	}
-	fmt.Fprintf(b, `<foreignObject x=%s y=%s width=%s height=%s><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:%s;font-size:%s;line-height:%s;color:%s'>`+"\n",
-		quote(px(svgPad)), quote(px(top)), quote(px(cols*svgCellW)), quote(px(end*svgRowH)),
-		svgFontStack, px(svgFontSize), px(svgRowH), hexColor(p.fg))
 	// Each row is one source line, so a line filter that matches one row removes that row
 	// alone. The white-space is pre on the row, not on the container: between two blocks
 	// a newline in a normal container makes no line box, while in a pre container it
 	// would add a row's height between the rows.
+	var body strings.Builder
+	used := map[rune]bool{}
 	for _, row := range rows[:end] {
-		fmt.Fprintf(b, `<div style="height:%s;white-space:pre">`, px(svgRowH))
+		fmt.Fprintf(&body, `<div style="height:%s;white-space:pre">`, px(svgRowH))
 		for _, r := range svgRowRuns(p, row) {
-			writeRun(b, p, r)
+			writeRun(&body, p, r, used)
 		}
-		b.WriteString("</div>\n")
+		body.WriteString("</div>\n")
 	}
+	fmt.Fprintf(b, `<foreignObject x=%s y=%s width=%s height=%s><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:%s;font-size:%s;line-height:%s;color:%s'>%s`+"\n",
+		quote(px(svgPad)), quote(px(top)), quote(px(cols*svgCellW)), quote(px(end*svgRowH)),
+		svgFontStack, px(svgFontSize), px(svgRowH), hexColor(p.fg), boxCSS(used))
+	b.WriteString(body.String())
 	b.WriteString("</div></foreignObject>\n")
 	return top + end*svgRowH
 }
@@ -72,16 +75,21 @@ func writeScreen(b *strings.Builder, p *palette, top, cols int, rows [][]termemu
 // writeRun writes one run. Text in the default style is written bare. Any other
 // run is one span, and a wide glyph also gets the width of two of the font's
 // characters, so the row keeps the font's grid whatever the font makes of the glyph.
-func writeRun(b *strings.Builder, p *palette, r svgRun) {
+// Box-drawing and block characters are drawn as shapes (writeText), and the ones
+// drawn are added to used.
+func writeRun(b *strings.Builder, p *palette, r svgRun, used map[rune]bool) {
 	if r.plain(p) {
-		b.WriteString(svgText(r.text))
+		writeText(b, r.text, used)
 		return
 	}
-	decl := cssDeclarations(r)
 	if r.wide {
-		decl += ";display:inline-block;width:" + strconv.Itoa(r.cells) + "ch"
+		decl := cssDeclarations(r) + ";display:inline-block;width:" + strconv.Itoa(r.cells) + "ch"
+		fmt.Fprintf(b, `<span style="%s">%s</span>`, decl, svgText(r.text))
+		return
 	}
-	fmt.Fprintf(b, `<span style="%s">%s</span>`, decl, svgText(r.text))
+	fmt.Fprintf(b, `<span style="%s">`, cssDeclarations(r))
+	writeText(b, r.text, used)
+	b.WriteString("</span>")
 }
 
 // svgRun is a maximal span of cells with one effective style, or one wide glyph,

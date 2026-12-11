@@ -115,6 +115,7 @@ The images are for reviewing what the text cannot show: colors, bold and other s
 - A value that crosses a row break is not replaced (Known quirks).
 - A value that crosses a style change is not replaced either. A path that begins in a highlight and ends outside it is split. Keep a value inside one style, or check the golden for the raw value.
 - A wide glyph is its own span two cells wide, so the text after it stays where it was, and a value that holds one is not replaced.
+- A box-drawing or block character (U+2500-U+259F) that the image draws as a shape is its own span, so a value that holds one is not replaced either.
 - A value that holds `&`, `<` or `>` is not replaced, since the file holds its escape (`&amp;`, `&lt;`, `&gt;`).
 - Numbers in the markup carry a unit (`12px`), so a numeric replacement, which matches a whole number, cannot reach them. The bare numbers are the `viewBox`, the years in the namespace URLs (`2000` and `1999`), and an all-digit color such as `#808080`. A numeric replacement equal to one of them rewrites it, and a rewritten namespace makes the image render blank.
 - Text is escaped with `&amp;`, `&lt;` and `&gt;`. A replacement whose value is a part of one of those names, such as `lt` or `t`, rewrites the escape in the file, although it would have rewritten the same letters in ordinary text too.
