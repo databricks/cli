@@ -21,6 +21,8 @@ resources:
           cron_schedule_trigger:
             mode: DERIVED
 
+    # The empty objects below survive the Python mutator only because Go restores the empty mapping
+    # that Python drops (isOmitemptyDelete in apply_python_output.go); keep them as a check of that.
     yaml_streaming_mode:
       materialized_features:
         - feature_name: main.default.yaml_streaming_feature
