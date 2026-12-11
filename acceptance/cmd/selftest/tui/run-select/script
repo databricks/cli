@@ -1,5 +1,5 @@
 # The plain picker uses the default templates.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui run-select <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui run-select <<'TAPE'
 wait "Pick an item"
 snapshot plain
 key Down
@@ -11,7 +11,7 @@ expect-exit 0
 TAPE
 
 # The rich picker starts in search mode, so typed text filters the clusters by name.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui run-select --rich <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui run-select --rich <<'TAPE'
 wait "Choose a cluster"
 snapshot rich
 type "shared"

@@ -1,20 +1,20 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui huh --field input
---- snapshot: input (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui huh --field input
+--- snapshot: input (120x40) ---
 ┃ Enter a value
 ┃ >
 --- end snapshot ---
---- snapshot: input-typed (80x24) ---
+--- snapshot: input-typed (120x40) ---
 ┃ Enter a value
 ┃ > hello
 --- end snapshot ---
---- snapshot: input-answer (80x24) ---
+--- snapshot: input-answer (120x40) ---
 answer: hello
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui huh --field select
---- snapshot: select (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui huh --field select
+--- snapshot: select (120x40) ---
 ┃ Pick an item
 ┃ > unity-catalog
 ┃   delta-lake
@@ -22,7 +22,7 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-down-2 (80x24) ---
+--- snapshot: select-down-2 (120x40) ---
 ┃ Pick an item
 ┃   unity-catalog
 ┃   delta-lake
@@ -30,7 +30,7 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-up-1 (80x24) ---
+--- snapshot: select-up-1 (120x40) ---
 ┃ Pick an item
 ┃   unity-catalog
 ┃ > delta-lake
@@ -38,45 +38,45 @@ exit code: 0
 ┃   photon
 ┃   mlflow
 --- end snapshot ---
---- snapshot: select-answer (80x24) ---
+--- snapshot: select-answer (120x40) ---
 answer: delta-lake
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui huh --field confirm
---- snapshot: confirm (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui huh --field confirm
+--- snapshot: confirm (120x40) ---
 ┃ Continue?
 ┃
 ┃   Yes   [  No  ]
 --- end snapshot ---
---- snapshot: confirm-yes (80x24) ---
+--- snapshot: confirm-yes (120x40) ---
 ┃ Continue?
 ┃
 ┃ [  Yes  ]   No
 --- end snapshot ---
---- snapshot: confirm-answer (80x24) ---
+--- snapshot: confirm-answer (120x40) ---
 answer: true
 dark_background=true (as the form resolved it)
 blurred_button=#52525b (resolved)
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui huh --field multiselect
---- snapshot: multiselect (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui huh --field multiselect
+--- snapshot: multiselect (120x40) ---
 ┃ Pick items
 ┃ > [ ] unity-catalog
 ┃   [ ] delta-lake
 ┃   [ ] delta-sharing
 ┃   [ ] photon
 --- end snapshot ---
---- snapshot: multiselect-picked (80x24) ---
+--- snapshot: multiselect-picked (120x40) ---
 ┃ Pick items
 ┃   [•] unity-catalog
 ┃   [ ] delta-lake
 ┃ > [•] delta-sharing
 ┃   [ ] photon
 --- end snapshot ---
---- snapshot: multiselect-answer (80x24) ---
+--- snapshot: multiselect-answer (120x40) ---
 answer: [unity-catalog delta-sharing]
 --- end snapshot ---
 exit code: 0

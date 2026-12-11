@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1214px" height="171px" viewBox="0 0 12140 1710" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
-<rect width="12140px" height="1710px" fill="#1e1e1e"/>
-<foreignObject x="120px" y="120px" width="11900px" height="1350px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<svg xmlns="http://www.w3.org/2000/svg" width="864px" height="636px" viewBox="0 0 8640 6360" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="8640px" height="6360px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="8400px" height="6000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
 <div style="height:150px;white-space:pre">red:     <span style="color:#cd3131">the quick brown fox jumps over the lazy dog</span></div>
 <div style="height:150px;white-space:pre">green:   <span style="color:#0dbc79">the quick brown fox jumps over the lazy dog</span></div>
 <div style="height:150px;white-space:pre">yellow:  <span style="color:#e5e510">the quick brown fox jumps over the lazy dog</span></div>
@@ -10,5 +10,36 @@
 <div style="height:150px;white-space:pre">hiblue:  <span style="color:#3b8eea">the quick brown fox jumps over the lazy dog</span></div>
 <div style="height:150px;white-space:pre">truecolor: <span style="color:#d4d4d4;background-color:#0000ff">      </span><span style="color:#d4d4d4;background-color:#0000d7">      </span><span style="color:#d4d4d4;background-color:#5f00d7">    </span><span style="color:#d4d4d4;background-color:#5f00af">          </span><span style="color:#d4d4d4;background-color:#5f0087">  </span><span style="color:#d4d4d4;background-color:#870087">        </span><span style="color:#d4d4d4;background-color:#87005f">  </span><span style="color:#d4d4d4;background-color:#af005f">      </span><span style="color:#d4d4d4;background-color:#585858">        </span><span style="color:#d4d4d4;background-color:#d70000">      </span><span style="color:#d4d4d4;background-color:#ff0000">      </span></div>
 <div style="height:150px;white-space:pre">256-color: <span style="color:#d4d4d4;background-color:#000000">  </span><span style="color:#d4d4d4;background-color:#005f5f">  </span><span style="color:#d4d4d4;background-color:#008787">  </span><span style="color:#d4d4d4;background-color:#00afaf">  </span><span style="color:#d4d4d4;background-color:#00d7d7">  </span><span style="color:#d4d4d4;background-color:#00ffff">  </span><span style="color:#d4d4d4;background-color:#5f5f00">  </span><span style="color:#d4d4d4;background-color:#5f875f">  </span><span style="color:#d4d4d4;background-color:#5faf87">  </span><span style="color:#d4d4d4;background-color:#5fd7af">  </span><span style="color:#d4d4d4;background-color:#5fffd7">  </span><span style="color:#d4d4d4;background-color:#8700ff">  </span><span style="color:#d4d4d4;background-color:#878700">  </span><span style="color:#d4d4d4;background-color:#87af5f">  </span><span style="color:#d4d4d4;background-color:#87d787">  </span><span style="color:#d4d4d4;background-color:#87ffaf">  </span><span style="color:#d4d4d4;background-color:#af00d7">  </span><span style="color:#d4d4d4;background-color:#af5fff">  </span><span style="color:#d4d4d4;background-color:#afaf00">  </span><span style="color:#d4d4d4;background-color:#afd75f">  </span><span style="color:#d4d4d4;background-color:#afff87">  </span><span style="color:#d4d4d4;background-color:#d700af">  </span><span style="color:#d4d4d4;background-color:#d75fd7">  </span><span style="color:#d4d4d4;background-color:#d787ff">  </span><span style="color:#d4d4d4;background-color:#d7d700">  </span><span style="color:#d4d4d4;background-color:#d7ff5f">  </span><span style="color:#d4d4d4;background-color:#ff0087">  </span><span style="color:#d4d4d4;background-color:#ff5faf">  </span><span style="color:#d4d4d4;background-color:#ff87d7">  </span><span style="color:#d4d4d4;background-color:#ffafff">  </span><span style="color:#d4d4d4;background-color:#ffff00">  </span><span style="color:#d4d4d4;background-color:#121212">  </span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
 </div></foreignObject>
 </svg>

@@ -1,6 +1,6 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui select-ordered
---- snapshot: initial (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui select-ordered
+--- snapshot: initial (120x40) ---
 Search: █
 ? Pick an item:
   unity-catalog (id-01)
@@ -9,7 +9,7 @@ Search: █
   photon
   mlflow
 --- end snapshot ---
---- snapshot: down-3 (80x24) ---
+--- snapshot: down-3 (120x40) ---
 Search: █
 ? Pick an item:
   unity-catalog
@@ -18,7 +18,7 @@ Search: █
   photon (id-04)
   mlflow
 --- end snapshot ---
---- snapshot: up-2 (80x24) ---
+--- snapshot: up-2 (120x40) ---
 Search: █
 ? Pick an item:
   unity-catalog
@@ -27,7 +27,7 @@ Search: █
   photon
   mlflow
 --- end snapshot ---
---- snapshot: selected (80x24) ---
+--- snapshot: selected (120x40) ---
 Selected: id-02
 --- end snapshot ---
 exit code: 0

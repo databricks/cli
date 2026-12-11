@@ -1,11 +1,11 @@
 # The pager prints a page of rows, then a prompt; space prints the next page and q quits. The first page has 50 rows,
-# fetched before the program knows the terminal's height, so with the prompt it scrolls the header and the first row off
-# the 50-row screen. Later pages fill the screen above the prompt.
-trace ptytest --svg --size 80x50 -- $CLI selftest tui pager --items 200 <<'TAPE'
+# fetched before the program knows the terminal's height, so with the prompt it scrolls the header and the first rows off
+# the 40-row screen. Later pages fill the screen above the prompt.
+trace ptytest --svg -- $CLI selftest tui pager --items 200 <<'TAPE'
 wait "[space] more"
 snapshot first-page
 key Space
-wait "item-0099"
+wait "item-0089"
 wait "[space] more"
 snapshot second-page
 type "q"

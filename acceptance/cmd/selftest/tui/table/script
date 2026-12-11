@@ -1,6 +1,6 @@
 # tableview draws the rows in a scrollable view. Down and Up move the highlighted row, which only the images show, and
 # G jumps to the last row, which the footer's percentage shows. q quits.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui table <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui table <<'TAPE'
 wait "r0001-c01"
 snapshot initial
 key Down 3

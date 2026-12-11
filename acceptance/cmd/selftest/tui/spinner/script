@@ -1,6 +1,6 @@
 # --duration 5s shows each of the five messages for one second, long enough for the 200 ms spinner to draw several
 # glyphs. The spinner never settles, so each frame is taken with snapshot --now once its message is on screen.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui spinner --duration 5s <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui spinner --duration 5s <<'TAPE'
 wait "Initializing..."
 snapshot initializing --now
 wait "Processing files"

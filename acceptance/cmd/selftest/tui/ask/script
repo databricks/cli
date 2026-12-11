@@ -1,5 +1,5 @@
 # cmdio.Ask reads a line in cooked mode, so the terminal echoes what is typed. Enter on an empty line takes the default.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui ask --default fallback <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui ask --default fallback <<'TAPE'
 wait "Enter a value [fallback]:"
 snapshot question
 type "hello"
@@ -11,7 +11,7 @@ snapshot answered
 expect-exit 0
 TAPE
 
-trace ptytest --svg --size 80x24 -- $CLI selftest tui ask --default fallback <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui ask --default fallback <<'TAPE'
 wait "Enter a value [fallback]:"
 key Enter
 wait "Entered: fallback"

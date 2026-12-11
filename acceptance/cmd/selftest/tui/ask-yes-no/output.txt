@@ -1,16 +1,16 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui ask-yes-no
---- snapshot: question (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui ask-yes-no
+--- snapshot: question (120x40) ---
 Continue [y/N]:
 --- end snapshot ---
---- snapshot: yes (80x24) ---
+--- snapshot: yes (120x40) ---
 Continue [y/N]: y
 Answer: yes
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui ask-yes-no
---- snapshot: no (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui ask-yes-no
+--- snapshot: no (120x40) ---
 Continue [y/N]:
 Answer: no
 --- end snapshot ---

@@ -1,5 +1,5 @@
 # cmdio.RunPrompt draws a check mark while the input is valid; without --validate every input is.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui prompt <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui prompt <<'TAPE'
 wait "Enter a value"
 snapshot question
 type "hello world"
@@ -12,7 +12,7 @@ expect-exit 0
 TAPE
 
 # --validate marks input without "://" with a cross and input that passes with a check mark.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui prompt --validate <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui prompt --validate <<'TAPE'
 wait "Enter a value"
 type "example.com"
 wait "✗ Enter a value: example.com"

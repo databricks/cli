@@ -1,16 +1,6 @@
 
->>> ptytest --svg --size 80x50 -- [CLI] selftest tui pager --items 200
---- snapshot: first-page (80x50) ---
-item-0002  TERMINATED
-item-0003  PENDING
-item-0004  RUNNING
-item-0005  TERMINATED
-item-0006  PENDING
-item-0007  RUNNING
-item-0008  TERMINATED
-item-0009  PENDING
-item-0010  RUNNING
-item-0011  TERMINATED
+>>> ptytest --svg -- [CLI] selftest tui pager --items 200
+--- snapshot: first-page (120x40) ---
 item-0012  PENDING
 item-0013  RUNNING
 item-0014  TERMINATED
@@ -52,7 +42,7 @@ item-0049  RUNNING
 item-0050  TERMINATED
 [space] more  [enter] all  [q|esc] quit
 --- end snapshot ---
---- snapshot: second-page (80x50) ---
+--- snapshot: second-page (120x40) ---
 item-0051  PENDING
 item-0052  RUNNING
 item-0053  TERMINATED
@@ -92,16 +82,6 @@ item-0086  TERMINATED
 item-0087  PENDING
 item-0088  RUNNING
 item-0089  TERMINATED
-item-0090  PENDING
-item-0091  RUNNING
-item-0092  TERMINATED
-item-0093  PENDING
-item-0094  RUNNING
-item-0095  TERMINATED
-item-0096  PENDING
-item-0097  RUNNING
-item-0098  TERMINATED
-item-0099  PENDING
 [space] more  [enter] all  [q|esc] quit
 --- end snapshot ---
 exit code: 0

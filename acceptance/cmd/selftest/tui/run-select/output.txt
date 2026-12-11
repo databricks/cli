@@ -1,6 +1,6 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui run-select
---- snapshot: plain (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui run-select
+--- snapshot: plain (120x40) ---
 Use the arrow keys to navigate: ↓ ↑ → ←
 ? Pick an item:
   ▸ {unity-catalog id-01}
@@ -9,7 +9,7 @@ Use the arrow keys to navigate: ↓ ↑ → ←
     {photon id-04}
     {mlflow id-05}
 --- end snapshot ---
---- snapshot: plain-down (80x24) ---
+--- snapshot: plain-down (120x40) ---
 Use the arrow keys to navigate: ↓ ↑ → ←
 ? Pick an item:
     {unity-catalog id-01}
@@ -18,35 +18,35 @@ Use the arrow keys to navigate: ↓ ↑ → ←
     {photon id-04}
     {mlflow id-05}
 --- end snapshot ---
---- snapshot: plain-selected (80x24) ---
+--- snapshot: plain-selected (120x40) ---
 ✔ {delta-lake id-02}
 Selected: id-02
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 80x24 -- [CLI] selftest tui run-select --rich
---- snapshot: rich (80x24) ---
+>>> ptytest --svg -- [CLI] selftest tui run-select --rich
+--- snapshot: rich (120x40) ---
 Search: █
 Choose a cluster
-  shared-autoscaling-prod (RUNNING Shared Runtime DBR 14.3 LTS) (0123-456789-abc
+  shared-autoscaling-prod (RUNNING Shared Runtime DBR 14.3 LTS) (0123-456789-abcdef01)
   ml-gpu-experiments (TERMINATED Assigned Runtime DBR 15.0 ML)
   job-compute-bronze-etl (RUNNING Shared Runtime DBR 13.3 LTS)
   interactive-analytics (PENDING Assigned Runtime DBR 14.3)
 ↓ photon-streaming-realtime (RUNNING Shared Runtime DBR 14.3 Photon)
 --- end snapshot ---
---- snapshot: rich-filtered (80x24) ---
+--- snapshot: rich-filtered (120x40) ---
 Search: shared█
 Choose a cluster
-  shared-autoscaling-prod (RUNNING Shared Runtime DBR 14.3 LTS) (0123-456789-abc
+  shared-autoscaling-prod (RUNNING Shared Runtime DBR 14.3 LTS) (0123-456789-abcdef01)
   all-purpose-shared (RUNNING Shared Runtime DBR 15.0)
 --- end snapshot ---
---- snapshot: rich-down (80x24) ---
+--- snapshot: rich-down (120x40) ---
 Search: shared█
 Choose a cluster
   shared-autoscaling-prod (RUNNING Shared Runtime DBR 14.3 LTS)
   all-purpose-shared (RUNNING Shared Runtime DBR 15.0) (0123-456789-abcdef07)
 --- end snapshot ---
---- snapshot: rich-selected (80x24) ---
+--- snapshot: rich-selected (120x40) ---
 Selected cluster: all-purpose-shared (0123-456789-abcdef07)
 Selected: all-purpose-shared (0123-456789-abcdef07)
 --- end snapshot ---

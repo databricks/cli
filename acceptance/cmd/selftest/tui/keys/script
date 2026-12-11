@@ -2,7 +2,7 @@
 # program. The program draws nothing before its first key, so no text shows that it has turned off the terminal's echo.
 # The shell turns echo off first and then prints "ready", so a key typed after that is never echoed beside the decoded
 # lines; the program reads it once it starts.
-trace ptytest --svg --size 80x24 -- sh -c 'stty -echo -icanon; echo ready; exec "$0" selftest tui keys' $CLI <<'TAPE'
+trace ptytest --svg -- sh -c 'stty -echo -icanon; echo ready; exec "$0" selftest tui keys' $CLI <<'TAPE'
 wait "ready"
 type "a"
 wait 'key="a"'

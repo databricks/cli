@@ -1,5 +1,5 @@
 # Each huh field runs once with the appkit theme. Every redraw settles before the snapshot.
-trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field input <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui huh --field input <<'TAPE'
 wait "Enter a value"
 snapshot input
 type "hello"
@@ -11,7 +11,7 @@ snapshot input-answer
 expect-exit 0
 TAPE
 
-trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field select <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui huh --field select <<'TAPE'
 wait "Pick an item"
 snapshot select
 key Down 2
@@ -24,7 +24,7 @@ snapshot select-answer
 expect-exit 0
 TAPE
 
-trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field confirm <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui huh --field confirm <<'TAPE'
 wait "Continue?"
 snapshot confirm
 key Left
@@ -35,7 +35,7 @@ snapshot confirm-answer
 expect-exit 0
 TAPE
 
-trace ptytest --svg --size 80x24 -- $CLI selftest tui huh --field multiselect <<'TAPE'
+trace ptytest --svg -- $CLI selftest tui huh --field multiselect <<'TAPE'
 wait "Pick items"
 snapshot multiselect
 key Space
