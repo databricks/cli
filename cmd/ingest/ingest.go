@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -35,12 +36,13 @@ type ingestResult struct {
 	Bytes             int    `json:"bytes"`
 	Batches           int    `json:"batches"`
 	CredentialsSource string `json:"credentials_source"`
+	TokenCached       bool   `json:"token_cached"`
 	Endpoint          string `json:"endpoint"`
 	EndpointSource    string `json:"endpoint_source"`
 	IngestMs          int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
+const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}, {{if .TokenCached}}cached{{else}}new{{end}} token).
 Endpoint: {{.Endpoint}} ({{.EndpointSource}}).
 `
 
@@ -89,6 +91,9 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   client_secret    = <client-secret>
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
+
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same table until it is about to expire.
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
 Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
@@ -272,8 +277,16 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
+	// Invalid storage settings are configuration errors, not cache misses.
+	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
+		return zb.WithExit(zb.ExitConfig, err)
+	}
+	store, _, err := storage.ResolveStore(ctx, "")
+	if err != nil {
+		log.Debugf(ctx, "Zerobus token cache unavailable; minting a new token")
+	}
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc, Store: store}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
 	// A token request that could not reach the token endpoint gets no endpoint hint:
 	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
@@ -296,6 +309,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		Bytes:             zb.JSONArrayLen(rows),
 		Batches:           batches,
 		CredentialsSource: credentialsSource,
+		TokenCached:       tokens.Cached,
 		Endpoint:          endpoint,
 		EndpointSource:    endpointSource,
 		IngestMs:          time.Since(start).Milliseconds(),

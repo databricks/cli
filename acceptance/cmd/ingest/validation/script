@@ -150,3 +150,7 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 title "an endpoint that is not https is refused"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint http://900800700600.zerobus.us-west-2.cloud.databricks.test
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an invalid token storage mode is refused"
+DATABRICKS_AUTH_STORAGE=invalid musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

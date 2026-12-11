@@ -29,6 +29,9 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same table until it is about to expire.
+
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
 Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
 --region together are an error. Without an endpoint, the CLI builds it: the
@@ -349,5 +352,12 @@ Exit code: 15
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
 Error: the Zerobus endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test (from --endpoint) must start with https://. Pass an https endpoint with --endpoint, or set zerobus_endpoint in the profile
+
+Exit code: 10
+
+=== an invalid token storage mode is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext or secure)
 
 Exit code: 10

@@ -224,9 +224,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": endpointSource}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "token_cached": false, "endpoint": endpoint, "endpoint_source": endpointSource}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P, new token\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
 				}
 			}
 		})
@@ -332,4 +332,56 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	require.NoError(t, cmd.Flags().Set("json", records))
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
 	return cmd
+}
+
+func TestRunIngestCachesToken(t *testing.T) {
+	mints := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		mints++
+		_, _ = fmt.Fprint(w, `{"access_token":"private-token","expires_in":3600}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	t.Setenv("DATABRICKS_AUTH_STORAGE", "plaintext")
+	path := filepath.Join(home, "databrickscfg")
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL), 0o600))
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage) (int, error) {
+		_, err := tokens.Token(ctx)
+		return 1, err
+	}
+	for _, tc := range []struct {
+		name string
+		json bool
+		want string
+	}{
+		{name: "new", want: "new token"},
+		{name: "cached text", want: "cached token"},
+		{name: "cached json", json: true, want: `"token_cached": true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			cli := root.NewTree(t.Context())
+			cli.Add(Spec)
+			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+			cli.SetOut(&out)
+			cli.SetErr(io.Discard)
+			args := []string{"ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`, "--endpoint", "https://1.zerobus.us-west-2.cloud.databricks.test"}
+			if tc.json {
+				args = append(args, "-o", "json")
+			}
+			require.NoError(t, cli.Execute(t.Context(), args))
+			assert.Contains(t, out.String(), tc.want)
+			assert.NotContains(t, out.String(), "private-token")
+			assert.Equal(t, 1, mints)
+		})
+	}
 }
