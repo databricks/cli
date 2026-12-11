@@ -15,5 +15,8 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 
+=== Failed deploy reports the API error's status and code, not its message
+safe_error_message: [400 INVALID_PARAMETER_VALUE]
+
 === Failed deploy reports the existing deployment id
 [DEPLOYMENT_ID]
