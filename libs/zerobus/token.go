@@ -6,14 +6,19 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/storage"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/useragent"
+	"golang.org/x/oauth2"
 )
 
 // Credentials identify the service principal used to mint Zerobus tokens.
@@ -23,7 +28,7 @@ type Credentials struct {
 }
 
 // TokenSource mints table-scoped Zerobus tokens with the OAuth client-credentials
-// grant. The token is kept in memory for the current command.
+// grant. With a Store, tokens are cached per workspace, service principal and table.
 //
 // Zerobus only accepts tokens that carry the Zerobus audience and UC
 // authorization_details for the target table. Those can only be requested when
@@ -42,16 +47,55 @@ type TokenSource struct {
 	// HTTPClient is required. It sends the token request without the workspace
 	// authentication, so the request carries only the Basic auth header.
 	HTTPClient *http.Client
+	// Store optionally caches tokens across commands.
+	Store storage.Store
+	// Cached reports whether the current token came from the store.
+	Cached bool
 
-	token string
+	token         string
+	invalidated   bool
+	pendingDelete bool
 }
 
-// Token returns the current token or mints a new one.
+// Cached tokens need enough lifetime to avoid expiring during a command.
+const minTokenLifetime = 5 * time.Minute
+
+// The key has no secret and no endpoint: after a secret rotation, a cached
+// token is still used until it expires.
+func (s *TokenSource) cacheKey() string {
+	return "zerobus|" + strings.TrimRight(s.Host, "/") + "|" + s.WorkspaceID + "|" + s.Creds.ClientID + "|" + s.Table
+}
+
+// Token returns the current or cached token, or mints a new one.
 func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	if s.token != "" {
 		return s.token, nil
 	}
+	s.DeleteRejected(ctx)
+	if s.Store != nil && !s.invalidated {
+		e, err := s.Store.Lookup(s.cacheKey())
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			log.Debugf(ctx, "zerobus token cache: lookup: %v", err)
+		}
+		if err == nil && e.Token != nil && e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
+			s.token, s.Cached = e.Token.AccessToken, true
+			return s.token, nil
+		}
+	}
 	return s.Refresh(ctx)
+}
+
+// DeleteRejected deletes a token that Invalidate marked as rejected from the
+// store. Token calls it before a new mint; call it also when the command ends,
+// because the SDK can give up right after the last rejection.
+func (s *TokenSource) DeleteRejected(ctx context.Context) {
+	if s.Store == nil || !s.pendingDelete {
+		return
+	}
+	if err := s.Store.Delete(s.cacheKey()); err != nil {
+		log.Debugf(ctx, "zerobus token cache: delete: %v", err)
+	}
+	s.pendingDelete = false
 }
 
 // Refresh mints a new token and keeps it in memory.
@@ -79,6 +123,7 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	// The client ID and secret are form-encoded before Basic auth, as golang.org/x/oauth2
 	// does (internal/token.go), so an ID with a ':' or '+' is sent as the server reads it.
 	req.SetBasicAuth(url.QueryEscape(s.Creds.ClientID), url.QueryEscape(s.Creds.ClientSecret))
+	requestedAt := time.Now()
 	resp, err := s.HTTPClient.Do(req)
 	if err != nil {
 		return "", &TokenError{Source: s.Source, Table: s.Table, Err: err}
@@ -93,14 +138,29 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 		_ = json.Unmarshal(body, &tokenErr.oauth)
 		return "", tokenErr
 	}
+	// expires_in is decoded on its own: a non-integer value must not fail the
+	// mint. The token is then used but not cached.
 	var r struct {
-		AccessToken string `json:"access_token"`
+		AccessToken string          `json:"access_token"`
+		ExpiresIn   json.RawMessage `json:"expires_in"`
 	}
 	decodeErr := json.Unmarshal(body, &r)
 	if decodeErr != nil || r.AccessToken == "" {
 		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, decodeErr: decodeErr}
 	}
-	s.token = r.AccessToken
+	s.token, s.Cached = r.AccessToken, false
+	var seconds int64
+	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 {
+		// Cache failures do not change the result of the token request.
+		err := s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
+			AccessToken: r.AccessToken,
+			TokenType:   "Bearer",
+			Expiry:      requestedAt.Add(time.Duration(seconds) * time.Second),
+		}})
+		if err != nil {
+			log.Debugf(ctx, "zerobus token cache: put: %v", err)
+		}
+	}
 	return s.token, nil
 }
 
@@ -115,9 +175,12 @@ func (s *TokenSource) GetHeaders(ctx context.Context, tableName string) (map[str
 }
 
 // Invalidate implements the SDK HeadersProvider: the server rejected the token,
-// so it is dropped from memory, and the next GetHeaders mints again.
+// so the next GetHeaders deletes it from the store and mints again.
 func (s *TokenSource) Invalidate(context.Context, string) {
-	s.token = ""
+	s.token, s.Cached = "", false
+	// Never read a rejected token again, even if deletion fails. Delete on the
+	// next Token call because the SDK invokes Invalidate on its receive path.
+	s.invalidated, s.pendingDelete = true, true
 }
 
 // ValidateTable checks that table has the catalog.schema.table form.

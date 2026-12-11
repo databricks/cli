@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -35,12 +36,13 @@ type ingestResult struct {
 	Bytes             int    `json:"bytes"`
 	Batches           int    `json:"batches"`
 	CredentialsSource string `json:"credentials_source"`
+	TokenCached       bool   `json:"token_cached"`
 	Endpoint          string `json:"endpoint"`
 	EndpointSource    string `json:"endpoint_source"`
 	IngestMs          int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
+const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}, {{if .TokenCached}}cached{{else}}new{{end}} token).
 Endpoint: {{.Endpoint}} ({{.EndpointSource}}).
 `
 
@@ -90,6 +92,10 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same workspace, service principal and table until it
+is about to expire.
+
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
 Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
 --region together are an error. Without an endpoint, the CLI builds it: the
@@ -108,8 +114,8 @@ Exit codes:
       --endpoint and --region are both set; the region is invalid; the
       workspace host is not in a public Databricks cloud; the profile is an
       account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile
-      can't be loaded
+      command runs in a bundle directory without --profile; the profile
+      can't be loaded; or DATABRICKS_AUTH_STORAGE is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -272,9 +278,21 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
+	// Invalid storage settings are configuration errors, not cache misses.
+	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
+		return zb.WithExit(zb.ExitConfig, err)
+	}
+	// With a valid storage mode, only opening the token cache can fail here, for
+	// example with a read-only home directory or a corrupt file. The cache only
+	// saves token requests, so the command continues without it.
+	store, _, err := storage.ResolveStore(ctx, "")
+	if err != nil {
+		cmdio.LogString(ctx, fmt.Sprintf("Warning: the CLI token cache can't be opened (%v). The command continues without the token cache.", err))
+	}
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc, Store: store}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
+	tokens.DeleteRejected(ctx)
 	// A token request that could not reach the token endpoint gets no endpoint hint:
 	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
 	if _, isTokenErr := errors.AsType[*zb.TokenError](err); err != nil && !isTokenErr && zb.IsUnavailable(err) {
@@ -296,6 +314,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 		Bytes:             zb.JSONArrayLen(rows),
 		Batches:           batches,
 		CredentialsSource: credentialsSource,
+		TokenCached:       tokens.Cached,
 		Endpoint:          endpoint,
 		EndpointSource:    endpointSource,
 		IngestMs:          time.Since(start).Milliseconds(),

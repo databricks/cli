@@ -29,6 +29,10 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same workspace, service principal and table until it
+is about to expire.
+
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
 Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
 --region together are an error. Without an endpoint, the CLI builds it: the
@@ -47,8 +51,8 @@ Exit codes:
       --endpoint and --region are both set; the region is invalid; the
       workspace host is not in a public Databricks cloud; the profile is an
       account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile
-      can't be loaded
+      command runs in a bundle directory without --profile; the profile
+      can't be loaded; or DATABRICKS_AUTH_STORAGE is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -351,3 +355,18 @@ Exit code: 15
 Error: the Zerobus endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test (from --endpoint) must start with https://. Pass an https endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
+
+=== an invalid token storage mode is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext or secure)
+
+Exit code: 10
+
+=== a corrupt token cache file gives a warning, and the run goes on to reject the secret
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+Warning: the CLI token cache can't be opened (open file token cache: load: parse: invalid character 'o' in literal null (expecting 'u')). The command continues without the token cache.
+Error: no records written (batch 1 of 1 failed): zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
