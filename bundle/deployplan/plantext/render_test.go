@@ -157,7 +157,7 @@ func TestFieldLines(t *testing.T) {
 			want: "  <yellow>~</> <faint>f:</> \"données <bold-red>bru</>tes\"<faint> → </>\"données <bold-green>net</>tes\"\n",
 		},
 		{
-			name: "objects are compared as printed",
+			name: "objects are compared key by key",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,
 				Old:    map[string]any{"package": "requests", "repo": "https://pypi.org/simple"},
@@ -189,7 +189,7 @@ func TestFieldLines(t *testing.T) {
 				New:    false,
 				Remote: false,
 			},
-			want: "  <yellow>~</> <faint>f:</> false <gray>(remote: </>false<gray>)</>\n",
+			want: "  <green>+</> <faint>f:</> false\n",
 		},
 		{
 			name: "added object",
@@ -279,7 +279,7 @@ func TestFieldLines(t *testing.T) {
 				New:    3,
 				Remote: 3,
 			},
-			want: "  <yellow>~</> <faint>f:</> 2<faint> → </>3 <gray>(remote: </>3<gray>)</>\n",
+			want: "  <yellow>~</> <faint>f:</> 2<faint> → </>3\n",
 		},
 		{
 			name: "a list unchanged in the config, with an item added in the workspace",
@@ -366,7 +366,7 @@ func TestFieldLines(t *testing.T) {
 			want: "  <yellow>~</> <faint>f:</> 3<faint> → </>4\n",
 		},
 		{
-			name: "a line over the width puts the values below the name",
+			name: "a value over maxInlineValue columns puts the values below the name",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,
 				Old:    "./notebook.py",
@@ -1097,7 +1097,7 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 	assert.Equal(t, `<bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "a"<faint> → </>"b"
 <faint>    email_notifications:</> <gray>(remote: </><faint>{}</><gray>, skipped: empty)</>
-<faint>    name:</> <faint>"old" → "new"</> <gray>(remote: </><faint>"new"</><gray>, skipped: remote_already_set)</>
+<faint>    name:</> <faint>"old" → "new"</> <gray>(skipped: remote_already_set)</>
 <faint>    timeout_seconds:</> <gray>(remote: </><faint>0</><gray>, skipped: backend_default)</>
 
 <faint>skip</> <bold>jobs.same</>
@@ -1302,143 +1302,183 @@ func TestFieldLinesLists(t *testing.T) {
 	}{
 		{
 			name: "an item inserted in the middle of items that share text",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security", "legal"),
-				New: team("platform", "security", "compliance", "legal")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security", "legal"),
+				New:    team("platform", "security", "compliance", "legal"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-compliance@example.com\"</>, \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item removed in the middle",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security", "compliance", "legal"),
-				New: team("platform", "security", "legal")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security", "compliance", "legal"),
+				New:    team("platform", "security", "legal"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-red>\"team-compliance@example.com\"</>, \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item appended",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security"),
-				New: team("platform", "security", "legal")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security"),
+				New:    team("platform", "security", "legal"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-legal@example.com\"</>]\n",
 		},
 		{
 			name: "an item prepended",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("security", "legal"),
-				New: team("platform", "security", "legal")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("security", "legal"),
+				New:    team("platform", "security", "legal"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-security@example.com\", \"team-legal@example.com\"]\n      <green>+</> [<bold-green>\"team-platform@example.com\"</>, \"team-security@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item replaced by a similar one",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security", "legal"),
-				New: team("platform", "secops", "legal")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security", "legal"),
+				New:    team("platform", "secops", "legal"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-sec<bold-red>urity</>@example.com\", \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-sec<bold-green>ops</>@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item replaced by an unrelated one",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: []any{"sql", "files.files", "dashboards"},
-				New: []any{"sql", "iam.access-control:read", "dashboards"}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{"sql", "files.files", "dashboards"},
+				New:    []any{"sql", "iam.access-control:read", "dashboards"},
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"sql\", <bold-red>\"files.files\"</>, \"dashboards\"]\n      <green>+</> [\"sql\", <bold-green>\"iam.access-control:read\"</>, \"dashboards\"]\n",
 		},
 		{
 			name: "two items swapped",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security", "legal"),
-				New: team("platform", "legal", "security")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security", "legal"),
+				New:    team("platform", "legal", "security"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-red>\"team-legal@example.com\"</>]\n      <green>+</> [\"team-platform@example.com\", <bold-green>\"team-legal@example.com\"</>, \"team-security@example.com\"]\n",
 		},
 		{
 			name: "a duplicate item added",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("platform", "security"),
-				New: team("platform", "security", "security")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("platform", "security"),
+				New:    team("platform", "security", "security"),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-security@example.com\"</>]\n",
 		},
 		{
 			name: "numbers",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: []any{1, 2, 3},
-				New: []any{1, 2, 4}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{1, 2, 3},
+				New:    []any{1, 2, 4},
+			},
 			want: "  <yellow>~</> <faint>f:</> [1, 2, <bold-red>3</>]<faint> → </>[1, 2, <bold-green>4</>]\n",
 		},
 		{
 			name: "items with a comma inside",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: []any{"a, b", "c"},
-				New: []any{"a", "b, c"}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{"a, b", "c"},
+				New:    []any{"a", "b, c"},
+			},
 			want: "  <yellow>~</> <faint>f:</> [\"a, b\", \"c\"]<faint> → </>[\"a\", \"b, c\"]\n",
 		},
 		{
 			name: "from empty to one item",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: []any{},
-				New: team("security")},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{},
+				New:    team("security"),
+			},
 			want: "  <yellow>~</> <faint>f:</> []<faint> → </>[\"team-security@example.com\"]\n",
 		},
 		{
 			name: "from one item to empty",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team("security"),
-				New: []any{}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team("security"),
+				New:    []any{},
+			},
 			want: "  <yellow>~</> <faint>f:</> [\"team-security@example.com\"]<faint> → </>[]\n",
 		},
 		{
 			name: "a long list changed at the start",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team(twelve...),
-				New: team(with(twelve, func(n []string) []string { n[0] = "accounting"; return n })...)},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team(twelve...),
+				New:    team(with(twelve, func(n []string) []string { n[0] = "accounting"; return n })...),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-<bold-red>finance</>@example.com\", \"team-sales@example.com\", <gray>…</>]\n      <green>+</> [\"team-<bold-green>accounting</>@example.com\", \"team-sales@example.com\", <gray>…</>]\n",
 		},
 		{
 			name: "a long list changed at the end",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team(twelve...),
-				New: team(append(slices.Clone(twelve), "oncall")...)},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team(twelve...),
+				New:    team(append(slices.Clone(twelve), "oncall")...),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [<gray>…</>, \"team-infra@example.com\"]\n      <green>+</> [<gray>…</>, \"team-infra@example.com\", <bold-green>\"team-oncall@example.com\"</>]\n",
 		},
 		{
 			name: "a long list with two changes far apart",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: team(twelve...),
-				New: team(with(twelve, func(n []string) []string { n[1] = "presales"; n[10] = "ux"; return n })...)},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    team(twelve...),
+				New:    team(with(twelve, func(n []string) []string { n[1] = "presales"; n[10] = "ux"; return n })...),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-finance@example.com\", \"team-sales@example.com\", \"team-marketing@example.com\", <gray>…</>, \"team-research@example.com\", \"team-<bold-red>design</>@example.com\", \"team-infra@example.com\"]\n      <green>+</> [\"team-finance@example.com\", \"team-<bold-green>pre</>sales@example.com\", \"team-marketing@example.com\", <gray>…</>, \"team-research@example.com\", \"team-<bold-green>ux</>@example.com\", \"team-infra@example.com\"]\n",
 		},
 		{
 			name: "a list of objects with a field changed in one item",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 600}},
-				New: []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 3600}}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 600}},
+				New:    []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 3600}},
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [{task_key: \"ingest\", timeout_seconds: 600}, {task_key: \"report\", timeout_seconds: <bold-red>600</>}]\n      <green>+</> [{task_key: \"ingest\", timeout_seconds: 600}, {task_key: \"report\", timeout_seconds: <bold-green>3600</>}]\n",
 		},
 		{
 			name: "an object with a key added",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: map[string]any{"a": 1},
-				New: map[string]any{"a": 1, "b": 2}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    map[string]any{"a": 1},
+				New:    map[string]any{"a": 1, "b": 2},
+			},
 			want: "  <yellow>~</> <faint>f:</> {a: 1}<faint> → </>{a: 1, <bold-green>b: 2</>}\n",
 		},
 		{
 			name: "an object with a string value edited",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: map[string]any{"notebook_path": "/Workspace/Shared/etl", "source": "WORKSPACE"},
-				New: map[string]any{"notebook_path": "/Workspace/Shared/etl_v2", "source": "WORKSPACE"}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    map[string]any{"notebook_path": "/Workspace/Shared/etl", "source": "WORKSPACE"},
+				New:    map[string]any{"notebook_path": "/Workspace/Shared/etl_v2", "source": "WORKSPACE"},
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> {notebook_path: \"/Workspace/Shared/etl\", source: \"WORKSPACE\"}\n      <green>+</> {notebook_path: \"/Workspace/Shared/etl<bold-green>_v2</>\", source: \"WORKSPACE\"}\n",
 		},
 		{
 			name: "a long object is cut around the key that changed",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
-				Old: map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "delta", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"},
-				New: map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "DELTA", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"}},
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "delta", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"},
+				New:    map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "DELTA", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"},
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> {<gray>…</>, c: \"charlie\", d: <bold-red>\"delta\"</>, e: \"echo\", <gray>…</>}\n      <green>+</> {<gray>…</>, c: \"charlie\", d: <bold-green>\"DELTA\"</>, e: \"echo\", <gray>…</>}\n",
 		},
 		{
 			name: "the workspace has one more item than the config",
-			change: deployplan.ChangeDesc{Action: deployplan.Update,
+			change: deployplan.ChangeDesc{
+				Action: deployplan.Update,
 				Old:    team(twelve...),
 				New:    team(twelve...),
-				Remote: team(append(slices.Clone(twelve[:6]), append([]string{"oncall"}, twelve[6:]...)...)...)},
+				Remote: team(append(slices.Clone(twelve[:6]), append([]string{"oncall"}, twelve[6:]...)...)...),
+			},
 			want: "  <yellow>~</> <faint>f:</>\n      = [<gray>…</>, \"team-security@example.com\", \"team-legal@example.com\", <gray>…</>]\n      <gray>@</> [<gray>…</>, \"team-security@example.com\", <bold-red>\"team-oncall@example.com\"</>, \"team-legal@example.com\", <gray>…</>]\n",
 		},
 	}

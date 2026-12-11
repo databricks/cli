@@ -18,23 +18,20 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === With -v the plan also shows the ones that change only in the state
 
->>> ptytest --svg --size 200x18 -- [CLI] bundle plan -v
---- snapshot: verbose (200x18) ---
+>>> ptytest --svg --size 200x15 -- [CLI] bundle plan -v
+--- snapshot: verbose (200x15) ---
 update catalogs.sales
     isolation_mode: (remote: "OPEN", skipped: backend_default)
   ~ name: "sales_dev" → "sales" (reason: id_changes, changes ID)
 
 update schemas.orders (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-    schema_id: (skipped: internal_id)
-      - "[UUID][0]"
+    schema_id: "[UUID][0]" (skipped: internal_id)
 
 update volumes.landing (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
-    storage_location: (skipped: immutable_backend_value)
-      @ "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]"
-    volume_id: (skipped: internal_id)
-      - "[UUID][2]"
+    storage_location: (remote: "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][2]", skipped: immutable_backend_value)
+    volume_id: "[UUID][2]" (skipped: internal_id)
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 --- end snapshot ---

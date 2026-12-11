@@ -377,7 +377,10 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	// on any side, which is not a difference. When the config did not change,
 	// though, the plan acts only because of the remote value, so its absence is
 	// then the difference to show.
-	showRemote := !hidden && remoteVal.text != was.text && (remoteVal.present || was.text == now.text || hasFieldsBelow)
+	// A workspace that already has the config value is left as it is: its
+	// value would only repeat the config's.
+	remoteHasConfig := remoteVal.present && now.present && remoteVal.text == now.text
+	showRemote := !hidden && !remoteHasConfig && remoteVal.text != was.text && (remoteVal.present || was.text == now.text || hasFieldsBelow)
 	var remote line
 	if showRemote {
 		remote = remoteSpans
@@ -433,7 +436,8 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	single = appendNotes(single, inlineNotes)
 	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
 	wide := oldSpans.width() > maxInlineValue || newSpans.width() > maxInlineValue || remote.width() > maxInlineValue
-	separate := wide || single.width() > maxLineWidth
+	// A skipped field is not changed: a value line would read as an edit.
+	separate := change.Action != deployplan.Skip && (wide || single.width() > maxLineWidth)
 	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}
@@ -619,10 +623,11 @@ func diffValues(before, after value) (beforeSpans, afterSpans line) {
 	if beforeSpans, afterSpans, ok := diffCollections(before, after); ok {
 		return beforeSpans, afterSpans
 	}
-	// Strings are compared as they are and escaped part by part, so that a part
-	// never ends inside an escape sequence. Objects and lists are compared as
-	// printed. Numbers and booleans are not compared: 1000 and 10000 are two
-	// values, not an edit.
+	// Two lists, or two objects, are compared entry by entry. Strings are
+	// compared as they are and escaped part by part, so that a part never ends
+	// inside an escape sequence. A list and an object are compared as printed.
+	// Numbers and booleans are not compared: 1000 and 10000 are two values, not
+	// an edit.
 	var a, b []rune
 	quoted := false
 	beforeString, isString := before.raw.(string)

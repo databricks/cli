@@ -16,6 +16,23 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 --- end snapshot ---
 exit code: 0
 
+=== One item edited and one added: the edit is highlighted inside the item
+
+>>> ptytest --svg --size 160x11 -- [CLI] bundle plan
+--- snapshot: edit (160x11) ---
+update jobs.etl
+  ~ email_notifications:
+    ~ on_failure:
+        - […, "team-platform@example.com", "team-security@example.com", "team-legal@example.com", …, "team-infra@example.com"]
+        + […, "team-platform@example.com", "team-secops@example.com", "team-legal@example.com", …, "team-infra@example.com", "team-oncall@example.com"]
+    ~ on_success:
+        - […, "team-platform@example.com", "team-security@example.com", "team-legal@example.com", …, "team-infra@example.com"]
+        + […, "team-platform@example.com", "team-secops@example.com", "team-legal@example.com", …, "team-infra@example.com", "team-oncall@example.com"]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+--- end snapshot ---
+exit code: 0
+
 === The workspace has one more item and the config is unchanged: the list is shown once, then the workspace's
 
 >>> ptytest --svg --size 80x7 -- [CLI] bundle plan
