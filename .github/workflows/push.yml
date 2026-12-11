@@ -147,9 +147,13 @@ jobs:
 
       # Acceptance tests with JobTaskRuntime run the test server's job tasks under
       # bubblewrap, which the runner image doesn't ship. Those tests are Linux only.
+      # The image doesn't allow unprivileged user namespaces ("bwrap: setting up uid
+      # map: Permission denied"); setuid bwrap doesn't need them.
       - name: Install bubblewrap
         if: ${{ matrix.os.name == 'linux' }}
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo chmod u+s "$(command -v bwrap)"
 
       # Make origin/main available with enough history for `git diff --merge-base
       # origin/main`, which the acceptance subset selector uses to always run the
