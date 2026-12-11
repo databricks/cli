@@ -1,13 +1,7 @@
 
 === create the experiment
 
->>> export EXPERIMENT_ARTIFACT_LOCATION=s3://original-[UNIQUE_NAME]
-
->>> export EXPERIMENT_NAME_PREFIX=original
-
->>> envsubst
-
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 create experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -48,11 +42,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 === update the name
 
->>> export EXPERIMENT_NAME_PREFIX=new-name
+>>> update_file.py databricks.yml userName}/original- userName}/new-name-
 
->>> envsubst
-
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 update experiments.my_experiment
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -93,11 +85,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === updating the artifact location should cause a recreation
 
->>> export EXPERIMENT_ARTIFACT_LOCATION=s3://new-[UNIQUE_NAME]
+>>> update_file.py databricks.yml s3://original- s3://new-
 
->>> envsubst
-
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 recreate experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
@@ -138,9 +128,9 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 === adding a new tag sets it on the existing experiment
 
->>> envsubst
+>>> update_file.py databricks.yml #ADD_K2# 
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan
 
 >>> [CLI] bundle deploy -qq
 
@@ -160,8 +150,6 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === removing a tag leaves it on the experiment
-
->>> envsubst
 
 >>> [CLI] bundle plan
 Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: deploy does not delete tags
