@@ -111,3 +111,22 @@ func TestRequestRecorderDropsDefaultBranchReadOfRecoveredProject(t *testing.T) {
 	})
 	assert.Equal(t, []string{"POST /api/2.0/postgres/projects", "GET " + testBranchPath}, got)
 }
+
+func TestRequestRecorderKeepsCreateWhosePollRecovered(t *testing.T) {
+	// A poll answered with a transient error makes the create count as failed only until a later
+	// poll succeeds: the CLI then finishes the operation instead of repeating the create, so an
+	// identical create later in the script is a second request, not a repeat of the first.
+	create := "/api/2.0/postgres/projects?project_id=p"
+	poll := testProjectPath + "/operations/op1"
+	got := recordedSummaries(t, []recorderStep{
+		{method: http.MethodPost, url: create, status: http.StatusOK, body: `{"name": "projects/p/operations/op1"}`},
+		{method: http.MethodGet, url: poll, status: http.StatusInternalServerError},
+		{method: http.MethodGet, url: poll, status: http.StatusOK, body: `{"name": "projects/p/operations/op1", "done": true}`},
+		{method: http.MethodPost, url: create, status: http.StatusOK, body: `{"name": "projects/p/operations/op2", "done": true}`},
+	})
+	assert.Equal(t, []string{
+		"POST /api/2.0/postgres/projects",
+		"GET " + poll,
+		"POST /api/2.0/postgres/projects",
+	}, got)
+}
