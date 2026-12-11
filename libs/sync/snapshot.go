@@ -137,19 +137,6 @@ func (s *Snapshot) Save(ctx context.Context) error {
 	return nil
 }
 
-// RemoveSnapshot deletes the snapshot file for opts from disk, if there is one.
-func RemoveSnapshot(opts *SyncOptions) error {
-	snapshotPath, err := SnapshotPath(opts)
-	if err != nil {
-		return err
-	}
-	err = os.Remove(snapshotPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("failed to remove sync snapshot from disk: %w", err)
-	}
-	return nil
-}
-
 // loadOrNewSnapshot loads the snapshot for opts, or returns a new one if there is
 // none or it does not apply to the directory with object ID remoteObjectID. A
 // snapshot saved without an object ID is loaded with its mtimes reset.
