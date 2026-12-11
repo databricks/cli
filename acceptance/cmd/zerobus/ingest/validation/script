@@ -181,6 +181,6 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 title "a corrupt token cache file gives a warning, and the run goes on to reject the secret"
 mkdir -p ./home/.databricks
 printf 'not json' > ./home/.databricks/token-cache.json
-trace musterr DATABRICKS_AUTH_STORAGE=plaintext $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 rm ./home/.databricks/token-cache.json
