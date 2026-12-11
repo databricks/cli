@@ -1,14 +1,21 @@
 
 === On a terminal the plan is colored
 
->>> ptytest --raw LOG.color --svg --size 100x24 -- [CLI] bundle plan
---- snapshot: color (100x24) ---
+>>> ptytest --raw LOG.color --svg --size 100x30 -- [CLI] bundle plan
+--- snapshot: color (100x30) ---
+update apps.portal
+  ~ user_api_scopes:
+      = ["sql", "files.files"]
+      @ ["sql", "files.files", "jobs"]
+
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  ~ max_concurrent_runs:
+      = 1
+      @ 5
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -18,15 +25,22 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
 --- end snapshot ---
 exit code: 0
+<bold>update</> <bold>apps.portal</>
+  <yellow>~</> <faint>user_api_scopes:</>
+      = ["sql", "files.files"]
+      <gray>@</> ["sql", "files.files"<bold-red>, "jobs"</>]
+
 <bold>update</> <bold>catalogs.sales</>
   <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(changes ID)</>
 
 <bold>update</> <bold>jobs.etl</>
   <yellow>~</> <faint>description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
-  <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: </>5<gray>)</>
+  <yellow>~</> <faint>max_concurrent_runs:</>
+      = 1
+      <gray>@</> 5
   <red>-</> <faint>tags['owner']:</> "alice"
   <green>+</> <faint>tags['team']:</> "data"
 
@@ -36,18 +50,25 @@ exit code: 0
 <bold-red>recreate</> <bold>pipelines.events</>
   <bold-red>~</> <faint>storage:</> "dbfs:/pipelines/events"<faint> → </>"dbfs:/pipelines/events<bold-green>_v2</>" <gray>(forces recreate)</>
 
-Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
 
 === With NO_COLOR it is the same text without colors
 
->>> ptytest --raw LOG.no_color --svg --size 100x24 --env NO_COLOR=1 -- [CLI] bundle plan
---- snapshot: no_color (100x24) ---
+>>> ptytest --raw LOG.no_color --svg --size 100x30 --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (100x30) ---
+update apps.portal
+  ~ user_api_scopes:
+      = ["sql", "files.files"]
+      @ ["sql", "files.files", "jobs"]
+
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  ~ max_concurrent_runs:
+      = 1
+      @ 5
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -57,15 +78,22 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
 --- end snapshot ---
 exit code: 0
+update apps.portal
+  ~ user_api_scopes:
+      = ["sql", "files.files"]
+      @ ["sql", "files.files", "jobs"]
+
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  ~ max_concurrent_runs:
+      = 1
+      @ 5
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -75,17 +103,24 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
 
 === Redirected, it has no colors either
 
 >>> [CLI] bundle plan
+update apps.portal
+  ~ user_api_scopes:
+      = ["sql", "files.files"]
+      @ ["sql", "files.files", "jobs"]
+
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  ~ max_concurrent_runs:
+      = 1
+      @ 5
   - tags['owner']: "alice"
   + tags['team']: "data"
 
@@ -95,4 +130,4 @@ delete jobs.retired
 recreate pipelines.events
   ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
-Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged

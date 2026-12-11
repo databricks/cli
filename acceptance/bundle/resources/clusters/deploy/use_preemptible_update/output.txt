@@ -15,7 +15,7 @@
 
 >>> [CLI] bundle plan
 update clusters.test_cluster
-  + gcp_attributes.use_preemptible_executors: false (remote: false)
+  ~ gcp_attributes.use_preemptible_executors: false (remote: false)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

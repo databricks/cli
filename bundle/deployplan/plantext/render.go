@@ -283,11 +283,13 @@ func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bo
 	return lines, nil
 }
 
-// fieldLines renders one changed field: "~ name: old → new", followed by notes
-// in parentheses, the last of which says when the change does more than update
-// the field. The sign says whether deploy sets, removes or changes the field.
-// The arrow goes from the value of the last deploy to the value in the config;
-// the remote value is a note, shown when it differs from the last deploy.
+// fieldLines renders one changed field. On one line, "~ name: old → new (notes)":
+// the arrow goes from the value of the last deploy to the value in the config,
+// and the remote value is the first note, shown when it differs from the last
+// deploy. A field that does not fit on one line, or whose config value did not
+// change, has a line for each value instead: "-" old, "+" new ("=" unchanged)
+// and "@" remote. The last note says when the change does more than update the
+// field, and the sign whether deploy sets, removes or changes it.
 //
 // An empty name is the whole value of the resource, shown without a name.
 func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOptions) ([]line, error) {
@@ -332,13 +334,13 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		label = "changes ID"
 	}
 
-	// The remote value is compared with the value deploy sets, so that a long
-	// one is cut around what differs, like the old and the new value.
+	// The remote value is compared with the value deploy sets: the parts deploy
+	// removes from the workspace are marked on the remote value, and the parts it
+	// adds on the config value. A long value is cut around what differs.
 	remoteSpans := line{{remoteVal.truncated(maxValueWidth), styleNone}}
 	configSpans := line{{now.truncated(maxValueWidth), styleNone}}
 	if remoteVal.present && now.present && remoteVal.text != now.text {
 		remoteSpans, configSpans = diffValues(remoteVal, now)
-		remoteSpans, configSpans = remoteSpans.restyled(styleNone), configSpans.restyled(styleNone)
 	}
 
 	// When the config and the workspace both changed the value since the last
@@ -357,12 +359,12 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 
 	var oldSpans, newSpans line
-	unchanged := was.text == now.text
+	unchanged := was.present && now.present && was.text == now.text
 	switch {
 	case hasFieldsBelow:
-	case was.present && now.present && unchanged:
-		// Only the remote value differs: both sides show the config value.
-		oldSpans, newSpans = configSpans, configSpans
+	case unchanged:
+		// Only the remote value differs: the config value is shown once.
+		newSpans = configSpans
 	case was.present && now.present && opts.ref != "":
 		// The value is known only after deploy: there is no edit to point at.
 		oldSpans, newSpans = wholeValues(was, now)
@@ -380,14 +382,13 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	// on any side, which is not a difference. When the config did not change,
 	// though, the plan acts only because of the remote value, so its absence is
 	// then the difference to show.
-	if !hidden && remoteVal.text != was.text && (remoteVal.present || unchanged || hasFieldsBelow) {
-		note := line{{"remote: ", styleDim}}
-		if remoteVal.present {
-			note = append(note, remoteSpans...)
-		} else {
-			note = append(note, span{"not set", styleDim})
+	showRemote := !hidden && remoteVal.text != was.text && (remoteVal.present || was.text == now.text || hasFieldsBelow)
+	var remote line
+	if showRemote {
+		remote = remoteSpans
+		if !remoteVal.present {
+			remote = line{{"not set", styleDim}}
 		}
-		notes = append(notes, note)
 	}
 
 	switch {
@@ -405,22 +406,8 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	if label != "" {
 		notes = append(notes, line{{label, styleDim}})
 	}
-	// tail is what follows the values: the notes in parentheses.
-	var tail line
-	for i, note := range notes {
-		if i == 0 {
-			tail = append(tail, span{"(", styleDim})
-		} else {
-			tail = append(tail, span{", ", styleDim})
-		}
-		tail = append(tail, note...)
-	}
-	if len(notes) > 0 {
-		tail = append(tail, span{")", styleDim})
-	}
-	tailGap := span{" ", styleNone}
 
-	sign := fieldSign(change, was, now, remoteVal, hasFieldsBelow)
+	sign := fieldSign(change, was, now, remoteVal, hasFieldsBelow, showRemote)
 	head := append(signSpans(indent, sign, change.Action == deployplan.Recreate), span{name + ":", styleFaint})
 	if name == "" {
 		// The space that follows the sign comes with the value.
@@ -431,67 +418,102 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	}
 	if change.Action == deployplan.Skip {
 		// Deploy leaves the field as it is: the whole line is shown faint.
-		head, oldSpans, newSpans, tail = head.restyled(styleFaint), oldSpans.restyled(styleFaint), newSpans.restyled(styleFaint), tail.restyled(styleDim)
-	}
-	if len(oldSpans) == 0 || len(newSpans) == 0 {
-		// Added, removed, or set only in the remote: one value or none.
-		result := head
-		if value := append(oldSpans, newSpans...); len(value) > 0 {
-			result = append(result, span{" ", styleNone})
-			result = append(result, value...)
-		}
-		if len(tail) > 0 {
-			result = append(append(result, tailGap), tail...)
-		}
-		return []line{result}, nil
+		head, oldSpans, newSpans, remote = head.restyled(styleFaint), oldSpans.restyled(styleFaint), newSpans.restyled(styleFaint), remote.restyled(styleFaint)
 	}
 
-	single := append(line{}, head...)
-	single = append(single, span{" ", styleNone})
-	single = append(single, oldSpans...)
-	single = append(single, span{" " + arrow + " ", styleFaint})
-	single = append(single, newSpans...)
-	if len(tail) > 0 {
-		single = append(append(single, tailGap), tail...)
+	// On one line, the remote value is the first note.
+	inlineNotes := notes
+	if showRemote {
+		inlineNotes = append([]line{append(line{{"remote: ", styleDim}}, remote...)}, notes...)
 	}
-	if single.width() <= opts.width {
+	single := append(line{}, head...)
+	switch {
+	case len(oldSpans) > 0 && len(newSpans) > 0:
+		single = append(single, span{" ", styleNone})
+		single = append(append(append(single, oldSpans...), span{" " + arrow + " ", styleFaint}), newSpans...)
+	case len(oldSpans) > 0 || len(newSpans) > 0:
+		// Added, removed, unchanged or not shown: one value.
+		single = append(append(single, span{" ", styleNone}), append(oldSpans, newSpans...)...)
+	}
+	single = appendNotes(single, inlineNotes)
+	hasValues := len(oldSpans) > 0 || len(newSpans) > 0
+	// An unchanged config value goes on a line of its own, above the remote
+	// value, so that it is clear that only the workspace changed it.
+	separate := (unchanged && showRemote && !hidden) || single.width() > opts.width
+	if !separate || (!hasValues && !showRemote) || hasFieldsBelow {
 		return []line{single}, nil
 	}
 
-	// Too wide: the values go below the name, one level deeper, the arrow ending
-	// the old one; what follows them goes below when it does not fit either. The
-	// whole value of a resource starts after its sign.
-	valueIndent := span{indent + "    ", styleNone}
-	before := append(append(line{valueIndent}, oldSpans...), span{" " + arrow, styleFaint})
-	lines := []line{head, before}
-	if name == "" {
-		valueIndent = span{indent + "  ", styleNone}
-		lines = []line{append(append(append(head, span{" ", styleNone}), oldSpans...), span{" " + arrow, styleFaint})}
+	// Separate lines: the name with the other notes, then one line for each
+	// value, below the name: "-" the last deployed value, "+" the config value
+	// ("=" when it did not change) and "@" the remote one. The whole value of a
+	// resource has no name, and its values start after the indent.
+	valueIndent := indent + "    "
+	var lines []line
+	if name != "" || len(notes) > 0 {
+		lines = append(lines, appendNotes(head, notes))
 	}
-	after := append(line{valueIndent}, newSpans...)
-	lines = append(lines, after)
+	if name == "" {
+		valueIndent = indent
+		if len(notes) > 0 {
+			valueIndent = indent + "  "
+		}
+	}
+	valueLine := func(sign string, signStyle style, value line) {
+		if change.Action == deployplan.Skip {
+			signStyle = styleFaint
+		}
+		lines = append(lines, append(line{{valueIndent, styleNone}, {sign, signStyle}, {" ", styleNone}}, value...))
+	}
 	switch {
-	case len(tail) == 0:
-	case after.width()+tailGap.width()+tail.width() <= opts.width:
-		lines[len(lines)-1] = append(append(after, tailGap), tail...)
+	case unchanged && !hidden:
+		valueLine("=", styleNone, newSpans)
 	default:
-		lines = append(lines, append(line{valueIndent}, tail...))
+		if len(oldSpans) > 0 {
+			valueLine("-", styleRed, oldSpans)
+		}
+		if len(newSpans) > 0 {
+			valueLine("+", styleGreen, newSpans)
+		}
+	}
+	if showRemote {
+		valueLine("@", styleDim, remote)
 	}
 	return lines, nil
 }
 
-// fieldSign says what deploy does to a field: "+" sets a field that was not
-// set, "-" removes one (also when only the workspace has it), "~" changes it.
-// A skipped field is not changed and has no sign.
-func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFieldsBelow bool) string {
+// appendNotes adds the notes to l, in parentheses after a space.
+func appendNotes(l line, notes []line) line {
+	if len(notes) == 0 {
+		return l
+	}
+	l = append(append(line{}, l...), span{" ", styleNone}, span{"(", styleDim})
+	for i, note := range notes {
+		if i > 0 {
+			l = append(l, span{", ", styleDim})
+		}
+		l = append(l, note...)
+	}
+	return append(l, span{")", styleDim})
+}
+
+// fieldSign says what deploy does to a field in the workspace: "+" sets a
+// field that is not set, "-" removes one, "~" changes it. When the workspace
+// value is shown, it is compared with the config value; otherwise the last
+// deployed value is. A skipped field is not changed and has no sign.
+func fieldSign(change *deployplan.ChangeDesc, was, now, remoteVal value, hasFieldsBelow, showRemote bool) string {
+	before := was
+	if showRemote {
+		before = remoteVal
+	}
 	switch {
 	case change.Action == deployplan.Skip:
 		return " "
-	case hasFieldsBelow || was.present && now.present:
+	case hasFieldsBelow || before.present && now.present:
 		return "~"
 	case now.present:
 		return "+"
-	case was.present || remoteVal.present:
+	case before.present || remoteVal.present:
 		return "-"
 	default:
 		return "~"

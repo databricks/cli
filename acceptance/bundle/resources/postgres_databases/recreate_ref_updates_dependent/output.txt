@@ -20,8 +20,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update postgres_databases.my_database
   ~ role:
-      "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner" →
-      "${resources.postgres_roles.my_role.name}"
+      - "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner"
+      + "${resources.postgres_roles.my_role.name}"
 
 recreate postgres_roles.my_role
   ~ postgres_role: "app_role" → "new_role" (forces recreate)

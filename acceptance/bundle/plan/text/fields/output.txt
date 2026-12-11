@@ -14,8 +14,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 update jobs.etl
   ~ description:
-      "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …" →
-      "… deduplicates them by event_id, joins them with … table every hour. Owned by the data …"
+      - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
+      + "… deduplicates them by event_id, joins them with … table every hour. Owned by the data …"
   ~ job_clusters[job_cluster_key='main'].new_cluster:
     ~ num_workers: 2 → 4
     ~ spark_conf['spark.executor.memory']: "4g" → "8g"
@@ -27,7 +27,8 @@ update jobs.etl
     ~ libraries[0].pypi.package: "pandas==2.1.0" → "pandas==2.2.0"
     ~ notebook_task.base_parameters['env']: "staging" → "prod"
     ~ timeout_seconds: 600 → 3600
-  + tasks[task_key='report']: {job_cluster_key: "main", notebook_task: {notebook_path: "/Workspace/Shared/etl/report"}, task_key: "report"}
+  + tasks[task_key='report']:
+      + {job_cluster_key: "main", notebook_task: {notebook_path: "/Workspace/Shared/etl/report"}, task_key: "report"}
   ~ trigger.periodic.interval: 6 → 12
 
 update jobs.etl.permissions

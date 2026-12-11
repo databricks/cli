@@ -1,0 +1,34 @@
+bundle:
+  name: plan-text-long-list
+
+resources:
+  jobs:
+    etl:
+      name: etl
+      email_notifications:
+        on_failure:
+          - team-finance@example.com
+          - team-sales@example.com
+          - team-marketing@example.com
+          - team-support@example.com
+          - team-platform@example.com
+          - team-security@example.com
+          - team-legal@example.com
+          - team-data@example.com
+          - team-ops@example.com
+          - team-research@example.com
+          - team-design@example.com
+          - team-infra@example.com
+        on_success:
+          - team-finance@example.com
+          - team-sales@example.com
+          - team-marketing@example.com
+          - team-support@example.com
+          - team-platform@example.com
+          - team-security@example.com
+          - team-legal@example.com
+          - team-data@example.com
+          - team-ops@example.com
+          - team-research@example.com
+          - team-design@example.com
+          - team-infra@example.com

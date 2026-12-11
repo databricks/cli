@@ -1,4 +1,6 @@
 update dashboards.dashboard1
-  ~ published: true → true (remote: false)
+  ~ published:
+      = true
+      @ false
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

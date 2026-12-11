@@ -14,9 +14,9 @@ update jobs.job_a
     ~ [task_key='a'].description: "" → "b"
 
 update jobs.job_b
-  ~ tasks:
-      [{run_job_task: {job_id: 1}, task_key: "b"}] →
-      [{run_job_task: {job_id: 1}, task_key: "b"}] (remote: not set)
+  + tasks:
+      = [{run_job_task: {job_id: 1}, task_key: "b"}]
+      @ not set
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 

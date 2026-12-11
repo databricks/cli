@@ -1,0 +1,17 @@
+$CLI bundle deploy > LOG.deploy 2>&1
+job_id="$(read_id.py etl)"
+
+title "An item inserted in the middle of a long list: the items far from it are cut"
+update_file.py databricks.yml "team-security@example.com
+" "team-security@example.com
+          - team-compliance@example.com
+"
+trace $CLI bundle plan
+update_file.py databricks.yml "          - team-compliance@example.com
+" ""
+
+title "The workspace has one more item and the config is unchanged: the list is shown once, then the workspace's"
+edit_resource.py jobs $job_id <<EOF
+r["email_notifications"]["on_success"].append("team-oncall@example.com")
+EOF
+trace $CLI bundle plan
