@@ -1,85 +1,81 @@
 
->>> ptytest --svg --size 80x50 -- [CLI] bundle init dbt-sql --output-dir output
---- snapshot: project-name (80x50) ---
+>>> ptytest --svg -- [CLI] bundle init dbt-sql --output-dir output
+--- snapshot: project-name (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]:
 --- end snapshot ---
---- snapshot: warehouse (80x50) ---
+--- snapshot: warehouse (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
 ? warehouse
 :
   ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
   ○ Starter Warehouse pro
 --- end snapshot ---
---- snapshot: warehouse-down (80x50) ---
+--- snapshot: warehouse-down (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
 ? warehouse
 :
   ● Shared Warehouse serverless [DEFAULT]
   ○ Starter Warehouse pro (deadbeef)
 --- end snapshot ---
---- snapshot: default-catalog (80x50) ---
+--- snapshot: default-catalog (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 warehouse_id: deadbeef (Starter Warehouse)
 
 Please provide an initial catalog.
 default_catalog [hive_metastore]:
 --- end snapshot ---
---- snapshot: personal-schemas (80x50) ---
+--- snapshot: personal-schemas (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 warehouse_id: deadbeef (Starter Warehouse)
 
 Please provide an initial catalog.
@@ -89,19 +85,18 @@ Use a personal schema for each user working on this project
   ▸ yes
     no, I will customize the schema configuration later in databricks.yml
 --- end snapshot ---
---- snapshot: serverless (80x50) ---
+--- snapshot: serverless (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 warehouse_id: deadbeef (Starter Warehouse)
 
 Please provide an initial catalog.
@@ -112,19 +107,18 @@ Use serverless compute:
   ▸ yes
     no
 --- end snapshot ---
---- snapshot: created (80x50) ---
+--- snapshot: created (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
 
-A workspace was selected based on your current profile. For information about ho
-w to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
 workspace_host: [DATABRICKS_URL]
 
 Please provide a unique name for this project.
 project_name [dbt_project]: my_dbt_sql
 
-Select a SQL warehouse to use during development (you can change this in databri
-cks.yml later).
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 warehouse_id: deadbeef (Starter Warehouse)
 
 Please provide an initial catalog.
@@ -134,9 +128,7 @@ Use a personal schema for each user working on this project
 Use serverless compute: yes
 
 📊 Your new project has been created in the 'my_dbt_sql' directory!
-If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get st
-arted.
-Refer to the README.md file for full "getting started" guide and production setu
-p instructions.
+If you already have dbt installed, just type 'cd my_dbt_sql; dbt init' to get started.
+Refer to the README.md file for full "getting started" guide and production setup instructions.
 --- end snapshot ---
 exit code: 0

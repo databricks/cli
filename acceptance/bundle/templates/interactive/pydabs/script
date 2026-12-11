@@ -1,4 +1,4 @@
-trace ptytest --svg --size 80x24 -- $CLI bundle init pydabs --output-dir output <<'TAPE'
+trace ptytest --svg -- $CLI bundle init pydabs --output-dir output <<'TAPE'
 wait "Unique name for this project [my_project]:"
 snapshot project-name
 type "my_pydabs"

@@ -1,6 +1,6 @@
 
->>> ptytest --svg --size 80x24 -- [CLI] bundle init
---- snapshot: picker (80x24) ---
+>>> ptytest --svg -- [CLI] bundle init
+--- snapshot: picker (120x40) ---
 Search: █
 ? Template to use:
   default-python (The default Python template for Notebooks and Lakeflow)
@@ -9,11 +9,11 @@ Search: █
   default-scala
 ↓ lakeflow-integrations
 --- end snapshot ---
---- snapshot: picker-down (80x24) ---
+--- snapshot: picker-down (120x40) ---
 Search: █
 ? Template to use:
   default-python
-  default-sql (The default SQL template for .sql files that run with Databricks
+  default-sql (The default SQL template for .sql files that run with Databricks SQL)
   default-minimal
   default-scala
 ↓ lakeflow-integrations

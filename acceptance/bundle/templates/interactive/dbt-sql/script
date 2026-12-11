@@ -1,4 +1,4 @@
-trace ptytest --svg --size 80x50 -- $CLI bundle init dbt-sql --output-dir output <<'TAPE'
+trace ptytest --svg -- $CLI bundle init dbt-sql --output-dir output <<'TAPE'
 wait "project_name [dbt_project]:"
 snapshot project-name
 type "my_dbt_sql"
