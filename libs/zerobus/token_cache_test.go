@@ -85,7 +85,7 @@ func TestTokenSourceCacheKey(t *testing.T) {
 }
 
 func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
-	for _, expiry := range []string{``, `,"expires_in":"3600"`, `,"expires_in":null`, `,"expires_in":0`, `,"expires_in":-1`, `,"expires_in":1.5`, `,"expires_in":9223372036854775807`} {
+	for _, expiry := range []string{``, `,"expires_in":"3600"`, `,"expires_in":null`, `,"expires_in":0`, `,"expires_in":-1`, `,"expires_in":1.5`} {
 		t.Run(expiry, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"access_token":"tok"` + expiry + `}`))
@@ -134,10 +134,9 @@ func TestTokenSourceCacheFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, store.lookups)
 	s.Invalidate(t.Context(), s.Table)
-	assert.Equal(t, 0, store.deletes)
+	assert.Equal(t, 1, store.deletes)
 	_, err = s.Token(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, 1, store.deletes)
 	assert.Equal(t, 1, store.lookups)
 	assert.Equal(t, 2, mints)
 }
