@@ -70,6 +70,7 @@ func TestValidateOverridePaths(t *testing.T) {
 		{name: "known top-level field", path: "experiment_name"},
 		{name: "known nested field", path: "compute.num_accelerators"},
 		{name: "new unity catalog image field", path: "environment.unity_catalog_image"},
+		{name: "env variables delivery field", path: "env_variables_delivery"},
 		{name: "free-form sub-path", path: "env_variables.MY_VAR"},
 		{name: "deep free-form sub-path", path: "parameters.model.layers"},
 		{
@@ -153,6 +154,17 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, cfg.Environment)
 		assert.Equal(t, "main.air.training:prod", cfg.Environment.UnityCatalogImage)
+	})
+
+	t.Run("env variables delivery override opts into jobs_api", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"env_variables_delivery=jobs_api"})
+		require.NoError(t, err)
+		assert.True(t, cfg.deliversEnvVariablesInline())
+	})
+
+	t.Run("env variables delivery override value is validated", func(t *testing.T) {
+		_, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"env_variables_delivery=inline"})
+		require.ErrorContains(t, err, "env_variables_delivery must be 'sidecar' or 'jobs_api'")
 	})
 
 	t.Run("unknown path errors before mutation", func(t *testing.T) {

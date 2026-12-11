@@ -95,6 +95,64 @@ func TestBuildSubmitPayload(t *testing.T) {
 	require.Len(t, at.Deployments, 1)
 	assert.Equal(t, "/d/command.sh", at.Deployments[0].CommandPath)
 	assert.Equal(t, jobs.ComputeSpec{AcceleratorType: jobs.ComputeSpecAcceleratorTypeGpu8xH100, AcceleratorCount: 16}, at.Deployments[0].Compute)
+
+	// No env_variables: no run-level entry, no task key reference, and neither
+	// key appears in the wire form.
+	assert.Empty(t, p.EnvironmentVariables)
+	assert.Empty(t, task.EnvironmentVariablesKey)
+	payloadJSON, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.NotContains(t, string(payloadJSON), "environment_variables")
+}
+
+// TestBuildSubmitPayloadEnvVariables covers the delivery option: jobs_api
+// delivery sends the complete plain set as a named run-level entry that the
+// task references (AI Runtime native ingress reads task env); the default
+// sidecar delivery keeps the payload identical to a config without env vars.
+func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
+	build := func(delivery string, env map[string]string) jobs.SubmitRun {
+		return buildSubmitPayload(&runConfig{
+			ExperimentName:       "exp",
+			Command:              new("x"),
+			Compute:              &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
+			EnvVariables:         env,
+			EnvVariablesDelivery: delivery,
+		}, "/d/command.sh", "5", "", snapshotResult{}, nil)
+	}
+
+	t.Run("jobs_api delivery inlines the complete plain set", func(t *testing.T) {
+		env := map[string]string{"LOG_LEVEL": "debug", "WANDB": "demo"}
+		p := build(envDeliveryJobsAPI, env)
+		require.Len(t, p.EnvironmentVariables, 1)
+		entry := p.EnvironmentVariables[0]
+		assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
+		require.NotNil(t, entry.Spec)
+		assert.Equal(t, env, entry.Spec.Variables)
+		require.Len(t, p.Tasks, 1)
+		assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
+
+		// The wire entry nests the values under spec.variables.
+		entryJSON, err := json.Marshal(p.EnvironmentVariables)
+		require.NoError(t, err)
+		assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"LOG_LEVEL":"debug","WANDB":"demo"}}}]`, string(entryJSON))
+	})
+
+	t.Run("default delivery adds nothing", func(t *testing.T) {
+		for name, env := range map[string]map[string]string{
+			"env vars only":             {"LOG_LEVEL": "debug"},
+			"with the ingress variable": {aiRuntimeIngressEnvVar: "true", "LOG_LEVEL": "debug"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				p := build("", env)
+				assert.Empty(t, p.EnvironmentVariables)
+				require.Len(t, p.Tasks, 1)
+				assert.Empty(t, p.Tasks[0].EnvironmentVariablesKey)
+				payloadJSON, err := json.Marshal(p)
+				require.NoError(t, err)
+				assert.NotContains(t, string(payloadJSON), "environment_variables")
+			})
+		}
+	})
 }
 
 func TestBuildSubmitPayloadB300(t *testing.T) {
