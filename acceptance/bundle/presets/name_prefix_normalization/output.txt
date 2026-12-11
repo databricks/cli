@@ -1,0 +1,38 @@
+
+=== name_prefix: 'my_user_'
+json.resources.jobs.my_job.name = "my_user_qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
+
+=== name_prefix: 'my__user__'
+json.resources.jobs.my_job.name = "my__user__qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
+
+=== name_prefix: '_my_user'
+json.resources.jobs.my_job.name = "_my_userqc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
+
+=== name_prefix: 'my-user-'
+json.resources.jobs.my_job.name = "my-user-qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_userqc";
+json.resources.registered_models.my_model.name = "my_userqc";
+json.resources.schemas.my_schema.name = "my_userqc";
+
+=== name_prefix: '[my user]'
+json.resources.jobs.my_job.name = "[my user]qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "my_user_qc";
+json.resources.registered_models.my_model.name = "my_user_qc";
+json.resources.schemas.my_schema.name = "my_user_qc";
+
+=== name_prefix: ${workspace.current_user.short_name}_
+
+>>> [CLI] bundle validate -o json -t short_name
+json.resources.jobs.my_job.name = "[USERNAME]_qc";
+json.resources.model_serving_endpoints.my_endpoint.name = "[USERNAME]qc";
+json.resources.registered_models.my_model.name = "[USERNAME]qc";
+json.resources.schemas.my_schema.name = "[USERNAME]qc";
