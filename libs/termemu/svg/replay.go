@@ -15,80 +15,184 @@ import (
 // again, so its end state can be read. It is presentation, not a measurement.
 const replayHold = 2 * time.Second
 
-// replayMinColumns is the narrowest canvas of a replay, in cells, so the header lines
-// and a short screen have room. A wider screen widens the canvas.
-const replayMinColumns = 80
+// replayMinColumns is the narrowest window of a replay, in cells, so the title and
+// the status bar have room. A wider screen widens the window.
+const replayMinColumns = 60
 
-// svgLineH is the height of a caption or header line, and svgScreenGap is the space
-// between a caption and the screen below it.
+// The replay is drawn as a terminal window: a title bar over the screen, a status bar
+// under it, rounded corners, an edge and a shadow in a margin around the window. The
+// status bar names the frame on the left and the run's end on the right.
 const (
-	svgLineH      = 18 * svgUnit
-	svgBaseline   = 12 * svgUnit
-	svgScreenGap  = 4 * svgUnit
-	svgSectionGap = 24 * svgUnit
-	// svgStroke is the width of the cursor outline, 1 px.
+	svgLineH     = 18 * svgUnit
+	svgBaseline  = 12 * svgUnit
+	replayMargin = 48 * svgUnit
+	replayTitleH = 28 * svgUnit
+	replayBarPad = 3 * svgUnit
+	replayRadius = 12 * svgUnit
+	// svgStroke is the width of the cursor outline and the window's edges, 1 px.
 	svgStroke = 1 * svgUnit
 )
 
-// Colors for the header lines. They are the same on both themes, since they name
-// a status rather than text the program drew.
-const (
-	svgExitFill = 0x4ec9b0
-	svgFailFill = 0xf48771
-	svgMutedFg  = 0x9d9d9d
-)
+// windowColors are the bars, their title, the lines between the bars and the screen,
+// the window's outer edge and inner rim (none on a light window), and the status
+// texts, as a window looks in each appearance.
+type windowColors struct {
+	bar, title, divider, edge, rim string
+	muted, exit, fail              uint32
+}
 
-// Replay draws a recording in theme th as one animated image. Each frame is drawn at
-// the same place, in its own group that a discrete SMIL animation of its opacity shows
-// during its time. A viewer that runs animations plays the run, and one that does not
-// shows the first frame. The canvas is as wide as the widest screen, and a cell is the
-// same size in every frame, so frames of different widths start at the same left edge.
+var themeWindows = [...]windowColors{
+	ThemeDark: {
+		bar: "#2b2b2b", title: "#bdbdbd", divider: "#000", edge: "#000000b3", rim: "#ffffff26",
+		muted: 0x9d9d9d, exit: 0x4ec9b0, fail: 0xf48771,
+	},
+	ThemeLight: {
+		bar: "#ececec", title: "#4d4d4d", divider: "#d1d1d1", edge: "#0000003d",
+		muted: 0x6e6e6e, exit: 0x1a7f37, fail: 0xcf222e,
+	},
+}
+
+// windowButtons are the close, minimize and zoom buttons' fills and rims.
+var windowButtons = [...][2]string{{"#ff5f57", "#e0443e"}, {"#febc2e", "#dea123"}, {"#28c840", "#1aab29"}}
+
+// ReplayOptions are the parts of a replay that are not in the recording.
+type ReplayOptions struct {
+	Theme Theme
+	// Title names the run in the title bar, such as the test's directory. The
+	// terminal size follows it.
+	Title string
+	// Failure, when set, is the message of the error that ended the run.
+	Failure string
+}
+
+// Replay draws a recording as one animated image of a terminal window. Each frame is
+// drawn at the same place, in its own group that a discrete SMIL animation of its
+// opacity shows during its time. A viewer that runs animations plays the run, and one
+// that does not shows the first frame. The window is as wide as the widest screen, and
+// a cell is the same size in every frame, so frames of different widths start at the
+// same left edge.
 //
-// failure, when set, is the message of the error that ended the run. The image shows
-// the program's output raw, with no replacement applied, so it is for a person to watch
-// and is never compared or committed.
-func Replay(rec *driver.Recording, th Theme, failure string) (string, error) {
+// The image shows the program's output raw, with no replacement applied, so it is for
+// a person to watch and is never compared or committed.
+func Replay(rec *driver.Recording, opts ReplayOptions) (string, error) {
+	th := opts.Theme
 	if th < 0 || int(th) >= len(themePalettes) {
 		return "", fmt.Errorf("unknown theme %d", int(th))
 	}
 	tl := replayTimeline(rec)
 	frames := tl.frames
-	cols := replayMinColumns
+	// The title names the terminal's size, and the window may be wider than the
+	// terminal so the title fits.
+	termCols, rows := 0, 0
 	for _, f := range frames {
-		cols = max(cols, f.snap.Cols)
+		termCols, rows = max(termCols, f.snap.Cols), max(rows, f.snap.Rows)
 	}
+	cols := max(termCols, replayMinColumns)
 	p := &themePalettes[th]
+	c := &themeWindows[th]
+	statusLines := 1
+	if len(tl.actions) > 0 {
+		statusLines++
+	}
+	if opts.Failure != "" {
+		statusLines++
+	}
+	screenTop := replayMargin + replayTitleH + svgPad
+	status := screenTop + rows*svgRowH + svgPad + replayBarPad
+	w := 2*svgPad + cols*svgCellW
+	h := status + statusLines*svgLineH + replayBarPad - replayMargin
 	var body strings.Builder
-	y := svgPad
-	header := "total duration " + formatSeconds(tl.duration)
+	writeReplayWindow(&body, p, c, w, h, status-replayBarPad, replayTitle(opts.Title, termCols, rows))
+
+	// The exit is shown from the moment the replay reaches it, so a frame is never
+	// shown with an end that is still to come. A run without an exit shows its length
+	// throughout. The lengths are real; a paced replay says how long it plays.
+	loop := replayLoopMs(tl.paced, frames)
+	right := replayMargin + w - svgPad
+	pacing := ""
 	if tl.paced != tl.duration {
-		// The viewer is told the clock is not the run's, and the captions keep the real one.
-		header += ", replay paced to " + formatSeconds(tl.paced) + "; captions show real times"
+		pacing = ", replay paced to " + formatSeconds(tl.paced)
 	}
-	y = writeReplayLine(&body, y, p.fg, header)
 	if tl.exit != nil {
-		y = writeReplayLine(&body, y, svgExitFill, tl.exit.String())
+		body.WriteString(`<g opacity="0">`)
+		writeReplayText(&body, right, status, "end", c.exit, tl.exit.String()+" after "+formatSeconds(tl.duration)+pacing)
+		body.WriteString(spanAnimate(tl.paced.Milliseconds(), loop, loop) + "</g>\n")
+	} else {
+		writeReplayText(&body, right, status, "end", c.muted, "no exit in "+formatSeconds(tl.duration)+pacing)
 	}
-	if failure != "" {
-		y = writeReplayLine(&body, y, svgFailFill, "FAILED: "+failure)
+	left := replayMargin + svgPad
+	line := status + svgLineH
+	if len(tl.actions) > 0 {
+		// The actions have a line of their own, so a frame's caption stays in place
+		// while they show.
+		for _, a := range actionCaptions(tl.actions, loop) {
+			writeReplayCaption(&body, left, line, c.muted, a, loop)
+		}
+		line += svgLineH
+	}
+	if opts.Failure != "" {
+		writeReplayText(&body, left, line, "", c.fail, "FAILED: "+opts.Failure)
 	}
 
-	loop := replayLoopMs(tl.paced, frames)
 	shown := firstShown(frames, loop)
-	top := y + svgSectionGap
-	if len(tl.actions) > 0 {
-		// The actions have a line of their own above the frames, so a frame's caption
-		// and screen are at the same place with or without them.
-		for _, c := range actionCaptions(tl.actions, loop) {
-			writeReplayCaption(&body, top, p.fg, c, loop)
-		}
-		top += svgLineH
-	}
-	bottom := top
 	for i := range frames {
-		bottom = max(bottom, writeReplayFrame(&body, p, top, frames, i, shown, loop))
+		writeReplayFrame(&body, p, c, screenTop, status, frames, i, shown, loop)
 	}
-	return svgDocument(p, cols, bottom+svgSectionGap, body.String()), nil
+	width := 2*replayMargin + w
+	height := 2*replayMargin + h
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %d %d" font-family='%s' font-size="%s" fill="%s">`+"\n",
+		px(width/svgUnit), px(height/svgUnit), width, height, svgFontStack, px(svgFontSize), hexColor(p.fg))
+	b.WriteString(body.String())
+	b.WriteString("</svg>\n")
+	return b.String(), nil
+}
+
+// replayTitle is the title bar's text: the run's title and the terminal's size.
+func replayTitle(title string, cols, rows int) string {
+	size := fmt.Sprintf("%d×%d", cols, rows)
+	if title == "" {
+		return size
+	}
+	return title + " · " + size
+}
+
+// writeReplayWindow draws the window, w by h at the margin, with its status bar from
+// statusTop: the shadow, the bars, the screen's page between them, the buttons and
+// the title, and the edges. The shadow's filter region is three times the window,
+// since the default, a tenth of the window around it, cuts off the blur of a short
+// window.
+func writeReplayWindow(b *strings.Builder, p *palette, c *windowColors, w, h, statusTop int, title string) {
+	x, y := replayMargin, replayMargin
+	b.WriteString(`<filter id="shadow" x="-1" y="-1" width="3" height="3"><feDropShadow dy="120" stdDeviation="140" flood-opacity=".4"/></filter>` + "\n")
+	fmt.Fprintf(b, `<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s" filter="url(#shadow)"/>`+"\n", x, y, w, h, replayRadius, c.bar)
+	top := y + replayTitleH
+	fmt.Fprintf(b, `<rect x="%d" y="%d" width="%d" height="%d" fill="%s"/>`+"\n", x, top, w, statusTop-top, hexColor(p.bg))
+	fmt.Fprintf(b, `<path d="M%d %dh%dM%d %dh%d" stroke="%s" stroke-width="%d"/>`+"\n", x, top, w, x, statusTop, w, c.divider, svgStroke)
+	b.WriteString(`<g stroke-width="5">`)
+	for i, btn := range windowButtons {
+		fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="58" fill="%s" stroke="%s"/>`, x+(20+20*i)*svgUnit, y+replayTitleH/2, btn[0], btn[1])
+	}
+	b.WriteString("</g>\n")
+	fmt.Fprintf(b, `<text x="%d" y="%d" text-anchor="middle" font-family="system-ui, sans-serif" font-size="130" font-weight="500" fill="%s">%s</text>`+"\n",
+		x+w/2, y+replayTitleH/2+45, c.title, svgText(title))
+	// The edge is just outside the window and the rim just inside it.
+	fmt.Fprintf(b, `<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="none" stroke="%s"/>`+"\n",
+		x-svgStroke/2, y-svgStroke/2, w+svgStroke, h+svgStroke, replayRadius+svgStroke/2, c.edge)
+	if c.rim != "" {
+		fmt.Fprintf(b, `<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="none" stroke="%s"/>`+"\n",
+			x+svgStroke/2, y+svgStroke/2, w-svgStroke, h-svgStroke, replayRadius-svgStroke/2, c.rim)
+	}
+}
+
+// writeReplayText writes one line of text at x and y in color, aligned by anchor,
+// "" for the start.
+func writeReplayText(b *strings.Builder, x, y int, anchor string, color uint32, text string) {
+	if anchor != "" {
+		anchor = ` text-anchor="` + anchor + `"`
+	}
+	fmt.Fprintf(b, `<text x="%d" y="%d"%s xml:space="preserve" fill="%s">%s</text>`+"\n",
+		x, y+svgBaseline, anchor, hexColor(color), svgText(text))
 }
 
 // replayFrame is one frame of the timeline: the screen, when it appeared, when the
@@ -204,16 +308,15 @@ func actionCaptions(actions []replayAction, loop int64) []replayCaption {
 	return captions
 }
 
-// writeReplayCaption writes c at y, hidden except during its span.
-func writeReplayCaption(b *strings.Builder, y int, color uint32, c replayCaption, loop int64) {
+// writeReplayCaption writes c at x and y, hidden except during its span.
+func writeReplayCaption(b *strings.Builder, x, y int, color uint32, c replayCaption, loop int64) {
 	opacity := "0"
 	if c.start == 0 {
 		opacity = "1"
 	}
-	fmt.Fprintf(b, `<g opacity="%s">`+"\n", opacity)
-	writeReplayLine(b, y, color, c.text)
-	b.WriteString(spanAnimate(c.start, c.end, loop) + "\n")
-	b.WriteString("</g>\n")
+	fmt.Fprintf(b, `<g opacity="%s">`, opacity)
+	writeReplayText(b, x, y, "", color, c.text)
+	b.WriteString(spanAnimate(c.start, c.end, loop) + "</g>\n")
 }
 
 // replayLoopMs is the length of the loop in milliseconds: the run, then the hold on
@@ -227,16 +330,9 @@ func replayLoopMs(duration time.Duration, frames []replayFrame) int64 {
 	return (end + replayHold).Milliseconds()
 }
 
-// writeReplayLine writes one line of text at y in color and returns the y below it.
-func writeReplayLine(b *strings.Builder, y int, color uint32, text string) int {
-	fmt.Fprintf(b, `<text x="%s" y="%s" xml:space="preserve" fill="%s">%s</text>`+"\n",
-		px(svgPad), px(y+svgBaseline), hexColor(color), svgText(text))
-	return y + svgLineH
-}
-
-// writeReplayFrame writes frames[i] at top, with its caption, and returns the y below
-// its screen. The frame's group is hidden except during its own span.
-func writeReplayFrame(b *strings.Builder, p *palette, top int, frames []replayFrame, i, shown int, loop int64) int {
+// writeReplayFrame writes frames[i], its screen at screenTop and its caption in the
+// status bar at status. The frame's group is hidden except during its own span.
+func writeReplayFrame(b *strings.Builder, p *palette, c *windowColors, screenTop, status int, frames []replayFrame, i, shown int, loop int64) {
 	f := frames[i]
 	opacity := "0"
 	if i == shown {
@@ -249,19 +345,18 @@ func writeReplayFrame(b *strings.Builder, p *palette, top int, frames []replayFr
 	for _, name := range f.names {
 		caption.WriteString("  snapshot " + name)
 	}
-	screenTop := writeReplayLine(b, top, svgMutedFg, caption.String()) + svgScreenGap
+	writeReplayText(b, replayMargin+svgPad, status, "", c.muted, caption.String())
 
-	// The screen is drawn in a group moved to its top, so its rows keep the same
+	// The screen is drawn in a group moved to its corner, so its rows keep the same
 	// positions in every frame.
-	fmt.Fprintf(b, `<g transform="translate(0,%d)">`+"\n", screenTop)
-	bottom := writeReplayScreen(b, p, f.snap)
+	fmt.Fprintf(b, `<g transform="translate(%d,%d)">`+"\n", replayMargin, screenTop)
+	writeReplayScreen(b, p, f.snap)
 	b.WriteString("</g>\n")
 
 	if start, end, ok := frameSpan(frames, i, loop); ok {
 		b.WriteString(spanAnimate(start, end, loop) + "\n")
 	}
 	b.WriteString("</g>\n")
-	return screenTop + bottom
 }
 
 // frameSpan returns the span of the loop in which frame i is on screen, in
@@ -322,16 +417,14 @@ func formatSeconds(d time.Duration) string {
 }
 
 // writeReplayScreen draws the screen of snap, from the group's origin at exact cell
-// positions, and returns the y below its rows. Each row's text is one <text> whose x
+// positions. Each row's text is one <text> whose x
 // list places every character on its cell, so a wide glyph takes two cells and the
 // text after it stays on the grid. Backgrounds are rectangles over their cells, and
 // the cursor is an outline over its cell or, for a wide glyph, over both. It is
 // separate from writeScreen because the cursor outline needs exact cell positions,
 // and the replay is never compared, so it does not need writeScreen's
 // replacement-friendly runs.
-func writeReplayScreen(b *strings.Builder, p *palette, snap *termemu.Snapshot) int {
-	// Every row is drawn, blank ones too, so a frame is the terminal's size.
-	end := len(snap.Cells)
+func writeReplayScreen(b *strings.Builder, p *palette, snap *termemu.Snapshot) {
 	for i, row := range snap.Cells {
 		cursorCol := -1
 		if snap.CursorVisible && i == snap.Cursor.Row {
@@ -339,7 +432,6 @@ func writeReplayScreen(b *strings.Builder, p *palette, snap *termemu.Snapshot) i
 		}
 		writeReplayRow(b, p, i*svgRowH, row, cursorCol)
 	}
-	return end * svgRowH
 }
 
 // writeReplayRow draws one row at y: the backgrounds, then the text, then the cells

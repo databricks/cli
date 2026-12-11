@@ -392,7 +392,7 @@ func failureOf(runErr error) string {
 // is for a person to watch, so a failure to write it is a note on stderr, marked as
 // a TESTLOG line so the harness logs it instead of recording it in output.txt.
 func writeReplay(dir string, rec *driver.Recording, theme svg.Theme, failure string, stderr io.Writer) {
-	doc, err := svg.Replay(rec, theme, failure)
+	doc, err := svg.Replay(rec, svg.ReplayOptions{Theme: theme, Title: replayTitle(dir), Failure: failure})
 	if err != nil {
 		fmt.Fprintf(stderr, "TESTLOG: ptytest: replay not written: %v\n", err)
 		return
@@ -403,6 +403,19 @@ func writeReplay(dir string, rec *driver.Recording, theme svg.Theme, failure str
 		return
 	}
 	fmt.Fprintf(stderr, "TESTLOG: ptytest replay: %s\n", filepath.ToSlash(path))
+}
+
+// replayRoot is the part of a replay directory that the harness puts before the test's
+// directory: acceptance/build/ptytest/<test dir> (runTest in acceptance_test.go).
+const replayRoot = "/build/ptytest/"
+
+// replayTitle names the test in the replay's title bar: its directory below the
+// harness's replay root, or the last element of dir when dir is not below it.
+func replayTitle(dir string) string {
+	if _, test, ok := strings.Cut(filepath.ToSlash(dir), replayRoot); ok && test != "" {
+		return test
+	}
+	return filepath.Base(dir)
 }
 
 // createReplay writes doc to a new file in dir: replay.svg for the first ptytest run

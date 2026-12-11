@@ -46,7 +46,7 @@ func TestReplayIsRawAndOnCells(t *testing.T) {
 		timedFrame{at: 0, snap: first},
 		timedFrame{at: 500 * time.Millisecond, name: "done", snap: second},
 	)
-	doc, err := Replay(rec, ThemeDark, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
 
 	dec := xml.NewDecoder(strings.NewReader(doc))
@@ -63,21 +63,52 @@ func TestReplayIsRawAndOnCells(t *testing.T) {
 	assert.Contains(t, doc, "snapshot done")
 }
 
-// The exit and the failure are header lines, and the total duration ends at the exit.
+// The exit and the failure are in the status bar, and the run's duration ends at the
+// exit. The exit is shown only from its time, so an earlier frame does not show it.
 func TestReplayShowsExitAndFailure(t *testing.T) {
 	rec := recordingOf(2*time.Second, timedFrame{at: 0, snap: svgScreen(t, 20, 2, "a")})
 	rec.Events = append(rec.Events, driver.Event{At: 300 * time.Millisecond, Kind: driver.EventExit, Exit: termemu.ExitStatus{Code: 0}})
-	doc, err := Replay(rec, ThemeDark, "wait timed out")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark, Failure: "wait timed out"})
 	require.NoError(t, err)
-	assert.Contains(t, doc, "total duration 0.300 s")
-	assert.Contains(t, doc, termemu.ExitStatus{Code: 0}.String())
+	exit := termemu.ExitStatus{Code: 0}.String() + " after 0.300 s"
+	assert.Regexp(t, `<g opacity="0"><text [^>]*>`+regexp.QuoteMeta(exit)+`</text>\n<animate [^>]*dur="2300ms"[^>]*keyTimes="0;`+regexp.QuoteMeta(replayKeyTime(300, 2300))+`;1" values="0;1;0"/></g>`, doc)
 	assert.Contains(t, doc, "FAILED: wait timed out")
+
+	doc, err = Replay(recordingOf(2*time.Second, timedFrame{at: 0, snap: svgScreen(t, 20, 2, "a")}), ReplayOptions{Theme: ThemeDark})
+	require.NoError(t, err)
+	assert.Contains(t, doc, ">no exit in 2.000 s</text>", "a run that did not exit shows its length")
+}
+
+// The title bar names the run and the terminal's size, between the three window
+// buttons and the window's edge.
+func TestReplayTitleBarNamesRunAndSize(t *testing.T) {
+	rec := recordingOf(0, timedFrame{snap: svgScreen(t, 20, 2, "a")})
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark, Title: "cmd/selftest/tui/spinner"})
+	require.NoError(t, err)
+	assert.Contains(t, doc, ">cmd/selftest/tui/spinner · 20×2</text>")
+	assert.Equal(t, 3, strings.Count(doc, "<circle "))
+
+	doc, err = Replay(rec, ReplayOptions{Theme: ThemeLight})
+	require.NoError(t, err)
+	assert.Contains(t, doc, ">20×2</text>", "without a title the bar shows the size alone")
+}
+
+// The window costs about a kilobyte, whatever the run: a replay of no frames is the
+// window alone, with the root element and an exit.
+func TestReplayWindowIsSmall(t *testing.T) {
+	for _, th := range []Theme{ThemeDark, ThemeLight} {
+		rec := &driver.Recording{Events: []driver.Event{{At: time.Second, Kind: driver.EventExit}}}
+		doc, err := Replay(rec, ReplayOptions{Theme: th, Title: "cmd/selftest/tui/spinner"})
+		require.NoError(t, err)
+		root := doc[:strings.Index(doc, "\n")+1]
+		assert.Less(t, len(doc)-len(root), 1300, "theme %d", th)
+	}
 }
 
 // The cursor is drawn in the replay as an outline over its cell.
 func TestReplayDrawsCursor(t *testing.T) {
 	rec := recordingOf(0, timedFrame{snap: svgScreen(t, 20, 2, "ab")})
-	doc, err := Replay(rec, ThemeLight, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeLight})
 	require.NoError(t, err)
 	// Rows are drawn in the frame's group, so the first row starts at y 0.
 	assert.Contains(t, doc, `<rect x="265" y="5" width="60" height="140" fill="none" stroke="#000000" stroke-width="10"/>`)
@@ -86,9 +117,9 @@ func TestReplayDrawsCursor(t *testing.T) {
 // A replay is as wide as its widest screen, so every frame fits.
 func TestReplayWidensToWidestScreen(t *testing.T) {
 	rec := recordingOf(0, timedFrame{snap: svgScreen(t, 200, 1, "x")})
-	doc, err := Replay(rec, ThemeDark, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
-	assert.Contains(t, doc, `width="1424px"`, "2 margins of 12 cells plus 200 cells of 7 pixels, in tenths")
+	assert.Contains(t, doc, `width="1520px"`, "2 margins of 48 pixels, 2 paddings of 12 and 200 cells of 7")
 }
 
 // Every frame is drawn at the same top, so the screen stays in one place as the run
@@ -99,9 +130,9 @@ func TestReplayFramesShareOneTop(t *testing.T) {
 		timedFrame{at: time.Second, snap: svgScreen(t, 20, 2, "b")},
 		timedFrame{at: 2 * time.Second, snap: svgScreen(t, 20, 2, "c")},
 	)
-	doc, err := Replay(rec, ThemeDark, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
-	tops := regexp.MustCompile(`translate\(0,(\d+)\)`).FindAllStringSubmatch(doc, -1)
+	tops := regexp.MustCompile(`translate\((\d+,\d+)\)`).FindAllStringSubmatch(doc, -1)
 	require.Len(t, tops, 3)
 	for _, m := range tops {
 		assert.Equal(t, tops[0][1], m[1])
@@ -116,7 +147,7 @@ func TestReplayAnimationIsLinearInFrames(t *testing.T) {
 	for i := range frames {
 		frames[i] = timedFrame{at: time.Duration(i) * 10 * time.Millisecond, snap: svgScreen(t, 4, 1, "x")}
 	}
-	doc, err := Replay(recordingOf(n*10*time.Millisecond, frames...), ThemeDark, "")
+	doc, err := Replay(recordingOf(n*10*time.Millisecond, frames...), ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
 	keys := regexp.MustCompile(`keyTimes="([^"]*)"`).FindAllStringSubmatch(doc, -1)
 	require.Len(t, keys, n)
@@ -130,7 +161,7 @@ func TestReplayAnimationIsLinearInFrames(t *testing.T) {
 // characters keep their cells.
 func TestReplayCellOfSeveralCodePointsGetsOwnElement(t *testing.T) {
 	// The cursor is hidden, so its blank cell does not join the row's text.
-	doc, err := Replay(recordingOf(0, timedFrame{snap: svgScreen(t, 20, 1, "éa\x1b[?25l")}), ThemeDark, "")
+	doc, err := Replay(recordingOf(0, timedFrame{snap: svgScreen(t, 20, 1, "éa\x1b[?25l")}), ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
 	assert.Contains(t, doc, `<text x="120" y="120" xml:space="preserve"><tspan>e`+"́"+`</tspan></text>`)
 	assert.Contains(t, doc, `<text x="190" y="120" xml:space="preserve"><tspan>a</tspan></text>`)

@@ -1,6 +1,8 @@
 package svg
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,13 +89,13 @@ func TestReplayPacesInput(t *testing.T) {
 		keyAt(371*ms, "Down"),
 		driver.Event{At: 396 * ms, Kind: driver.EventFrame, Frame: svgScreen(t, 20, 2, "picked")},
 	)
-	doc, err := Replay(rec, ThemeDark, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
 
 	assert.Contains(t, doc, ">input  Space</text>")
 	assert.Contains(t, doc, ">input  Space  Down</text>")
 	assert.Contains(t, doc, ">+0.396 s</text>", "a frame's caption is its real time")
-	assert.Contains(t, doc, "total duration 0.500 s, replay paced to 1.599 s; captions show real times")
+	assert.Contains(t, doc, ">no exit in 0.500 s, replay paced to 1.599 s</text>")
 	// The loop is the paced run, then the hold on the last frame.
 	assert.Contains(t, doc, `dur="3599ms"`)
 }
@@ -104,8 +106,38 @@ func TestReplayWithoutActionsIsRealTime(t *testing.T) {
 		timedFrame{at: 0, snap: svgScreen(t, 20, 2, "a")},
 		timedFrame{at: 200 * ms, snap: svgScreen(t, 20, 2, "b")},
 	)
-	doc, err := Replay(rec, ThemeDark, "")
+	doc, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
 	require.NoError(t, err)
-	assert.Contains(t, doc, "total duration 1.000 s</text>")
+	assert.Contains(t, doc, ">no exit in 1.000 s</text>")
 	assert.NotContains(t, doc, ">input")
+}
+
+// The input line has a status bar line of its own, under the frame's caption and
+// above a failure, and the window grows by a line for each.
+func TestReplayStatusBarHoldsInputAboveFailure(t *testing.T) {
+	rec := recordingOf(500*ms, timedFrame{at: 0, snap: svgScreen(t, 20, 2, "pick")})
+	rec.Events = append(rec.Events, keyAt(100*ms, "Enter"))
+	textY := func(doc, text string) int {
+		i := strings.Index(doc, ">"+text)
+		require.GreaterOrEqual(t, i, 0, text)
+		_, tag, ok := strings.Cut(doc[strings.LastIndex(doc[:i], "<text "):i], ` y="`)
+		require.True(t, ok, text)
+		var y int
+		_, err := fmt.Sscanf(tag, `%d"`, &y)
+		require.NoError(t, err)
+		return y
+	}
+
+	plain, err := Replay(rec, ReplayOptions{Theme: ThemeDark})
+	require.NoError(t, err)
+	failed, err := Replay(rec, ReplayOptions{Theme: ThemeDark, Failure: "wait timed out"})
+	require.NoError(t, err)
+
+	caption := textY(failed, "+0.000 s")
+	input := textY(failed, "input  Enter")
+	failure := textY(failed, "FAILED: wait timed out")
+	assert.Equal(t, caption+svgLineH, input)
+	assert.Equal(t, input+svgLineH, failure)
+	assert.Equal(t, caption+svgLineH, textY(plain, "input  Enter"))
+	assert.NotEqual(t, plain, failed)
 }

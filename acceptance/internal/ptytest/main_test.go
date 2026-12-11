@@ -177,3 +177,11 @@ func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
 	slices.Sort(fromScript)
 	assert.Equal(t, pinnedCI, fromScript)
 }
+
+// The replay's title is the test's directory below the harness's replay root, even
+// when the test's own path holds "ptytest".
+func TestReplayTitleIsTestDirectory(t *testing.T) {
+	assert.Equal(t, "cmd/selftest/tui/spinner", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/cmd/selftest/tui/spinner")))
+	assert.Equal(t, "selftest/ptytest", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/selftest/ptytest")))
+	assert.Equal(t, "replays", replayTitle(filepath.FromSlash("/tmp/replays")))
+}
