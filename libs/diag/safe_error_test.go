@@ -54,12 +54,17 @@ func TestSafeAPIErrorDescription(t *testing.T) {
 		},
 		{
 			name: "wrapped",
-			err:  fmt.Errorf("deploying: %w", apiError("QUOTA_EXCEEDED", 429)),
-			want: "429 QUOTA_EXCEEDED",
+			err:  fmt.Errorf("deploying: %w", apiError("RESOURCE_EXHAUSTED", 429)),
+			want: "429 RESOURCE_EXHAUSTED",
 		},
 
-		// A code that does not have the shape of an enum member is dropped
-		// rather than trusted, so free text cannot ride along.
+		// Any service can set the code, so one outside the canonical set is
+		// dropped, even when it looks like an enum member.
+		{
+			name: "code outside the canonical set",
+			err:  apiError("MY_SECRET_JOB", 404),
+			want: "404",
+		},
 		{
 			name: "code with a path",
 			err:  apiError("cannot find /Workspace/Users/a@b.com/x", 404),
