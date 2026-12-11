@@ -14,8 +14,9 @@ no-isolation clusters all fail with `cluster '<id>' must be a dedicated single-u
 ## Network Requirements
 
 The server is the Linux build of the CLI with the client's version. The client downloads it and
-uploads it to `/Workspace/Users/<me>/.databricks/ssh-tunnel/<version>/` once per version, so the
-machine running `ssh connect` needs to reach one of:
+uploads it to `/Workspace/Users/<me>/.databricks/ssh-tunnel/<version>/` once per version (a development
+build uploads again only when its binary differs from the one already there), so the machine running
+`ssh connect` needs to reach one of:
 
 - GitHub (`github.com` and `release-assets.githubusercontent.com`), which serves the CLI release
   archives, or
