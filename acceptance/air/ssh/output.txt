@@ -54,3 +54,20 @@ Error: --skip-settings-check can only be used with --ide
 >>> [CLI] air ssh -f command.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: command cannot be used with air ssh: the run starts no command, and you run commands over SSH
+
+=== --run rejects a flag that shapes a new run, and an ID that is no run
+
+>>> [CLI] air ssh --run 42 -f valid.yaml
+Error: if any flags in the group [file run] are set none of the others can be; [file run] were all set
+
+>>> [CLI] air ssh --run 0
+Warning: air ssh is experimental and may change or be removed without notice.
+Error: --run must be a positive run ID, got 0
+
+>>> [CLI] air ssh --run 42 --time-limit 1h
+Warning: air ssh is experimental and may change or be removed without notice.
+Error: --time-limit cannot be used with --run: the session's time limit was set when it started
+
+>>> [CLI] air ssh --run 42 --startup-timeout 0
+Warning: air ssh is experimental and may change or be removed without notice.
+Error: --startup-timeout must be positive, got 0s

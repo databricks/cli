@@ -21,3 +21,9 @@ musterr trace $CLI air ssh -f valid.yaml --skip-settings-check
 
 title "a command is rejected: the run starts none, and commands run over SSH"
 musterr trace $CLI air ssh -f command.yaml
+
+title "--run rejects a flag that shapes a new run, and an ID that is no run"
+musterr trace $CLI air ssh --run 42 -f valid.yaml
+musterr trace $CLI air ssh --run 0
+musterr trace $CLI air ssh --run 42 --time-limit 1h
+musterr trace $CLI air ssh --run 42 --startup-timeout 0

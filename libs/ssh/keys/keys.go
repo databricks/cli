@@ -63,6 +63,30 @@ func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) erro
 	return nil
 }
 
+// ExistingSSHKeyPairFromSecrets reads the key pair a session already stored in its scope, and
+// never generates one: the server authorized the pair it started with, so a new pair is refused.
+func ExistingSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
+	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, missingKeyPairError(secretScopeName)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
+	}
+	publicKeyBytes, err := GetSecret(ctx, client, secretScopeName, publicKeyName)
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, missingKeyPairError(secretScopeName)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get public key from secrets scope: %w", err)
+	}
+	return privateKeyBytes, publicKeyBytes, nil
+}
+
+func missingKeyPairError(secretScopeName string) error {
+	return fmt.Errorf("secret scope %s holds no SSH key pair: the session's SSH keys are gone, so its server has no keys to authorize", secretScopeName)
+}
+
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
 	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
 	// Only a key the workspace reports missing is generated: on any other failure, such as a

@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -25,11 +28,11 @@ import (
 func TestMakeInteractive(t *testing.T) {
 	cfg := &runConfig{EnvVariables: map[string]string{"FOO": "bar"}}
 
-	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 90*time.Second, time.Hour))
+	require.NoError(t, makeInteractive(cfg, "air-ssh-0123456789abcdef", "0.290.0", 90*time.Second, time.Hour))
 
 	assert.Equal(t, map[string]string{
 		"FOO":                            "bar",
-		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-1",
+		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-0123456789abcdef",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
@@ -43,7 +46,7 @@ func TestMakeInteractive(t *testing.T) {
 func TestMakeInteractiveLeavesDefaultTimeLimitToServer(t *testing.T) {
 	cfg := &runConfig{}
 
-	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 0, time.Hour))
+	require.NoError(t, makeInteractive(cfg, "air-ssh-0123456789abcdef", "0.290.0", 0, time.Hour))
 
 	assert.Equal(t, map[string]any{}, cfg.interactive.body())
 }
@@ -85,7 +88,7 @@ func TestMakeInteractiveRejects(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.ErrorContains(t, makeInteractive(&tc.cfg, "air-ssh-1", "0.290.0", tc.limit, time.Hour), tc.wantErr)
+			assert.ErrorContains(t, makeInteractive(&tc.cfg, "air-ssh-0123456789abcdef", "0.290.0", tc.limit, time.Hour), tc.wantErr)
 		})
 	}
 }
@@ -99,6 +102,77 @@ func TestNewSSHSessionName(t *testing.T) {
 	// The shape the in-job launcher accepts.
 	assert.Regexp(t, `^[A-Za-z0-9_-]{1,64}$`, a)
 	assert.NotEqual(t, a, b)
+	// Every generated name passes the check that guards the run's env vars.
+	assert.True(t, validSSHSessionName(a))
+	assert.True(t, validSSHSessionName(b))
+}
+
+func TestCheckSSHRunEnv(t *testing.T) {
+	const good = "air-ssh-0123456789abcdef"
+	tests := []struct {
+		name    string
+		session string
+		version string
+		wantErr string
+	}{
+		{
+			name:    "good pair",
+			session: good,
+			version: "0.250.0",
+		},
+		{
+			name:    "dev version",
+			session: good,
+			version: "1.31.0-dev+abc123",
+		},
+		{
+			name:    "path in session",
+			session: "../x",
+			version: "0.250.0",
+			wantErr: `invalid session "../x"`,
+		},
+		{
+			name:    "upper-case hex",
+			session: "air-ssh-0123456789ABCDEF",
+			version: "0.250.0",
+			wantErr: "invalid session",
+		},
+		{
+			name:    "short hex",
+			session: "air-ssh-0123456789abcde",
+			version: "0.250.0",
+			wantErr: "invalid session",
+		},
+		{
+			name:    "no prefix",
+			session: "0123456789abcdef",
+			version: "0.250.0",
+			wantErr: "invalid session",
+		},
+		{
+			name:    "path in version",
+			session: good,
+			version: "../0.250.0",
+			wantErr: `invalid CLI version "../0.250.0"`,
+		},
+		{
+			name:    "not a version",
+			session: good,
+			version: "latest",
+			wantErr: "invalid CLI version",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkSSHRunEnv(42, tt.session, tt.version)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.ErrorContains(t, err, "run 42 ")
+		})
+	}
 }
 
 func TestRunEndedError(t *testing.T) {
@@ -178,7 +252,7 @@ func TestAirCancelCommand(t *testing.T) {
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {
-	assert.ErrorContains(t, makeInteractive(&runConfig{}, "air-ssh-1", "0.290.0", 0, 0), "--startup-timeout must be positive, got 0s")
+	assert.ErrorContains(t, makeInteractive(&runConfig{}, "air-ssh-0123456789abcdef", "0.290.0", 0, 0), "--startup-timeout must be positive, got 0s")
 }
 
 func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
@@ -258,6 +332,11 @@ func TestRunStillUp(t *testing.T) {
 		{
 			name:  "ended",
 			state: jobs.RunLifeCycleStateTerminated,
+		},
+		// A terminating run is on its way out, so it is not up.
+		{
+			name:  "terminating",
+			state: jobs.RunLifeCycleStateTerminating,
 		},
 		// A failed read doesn't say the run is up, so no hint is printed.
 		{
@@ -367,7 +446,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			var calls sessionCalls
 			w, tunnel := sessionFixture(t, &calls, tc.connectErr, tc.notConnected)
 
-			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, tc.submitErr))
+			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, tc.submitErr))
 
 			assert.EqualError(t, err, tc.wantErr.Error())
 			assert.Equal(t, tc.want, calls)
@@ -385,7 +464,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 			return "scope-1", nil
 		}
 
-		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
+		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil))
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 		assert.Equal(t, sessionCalls{deleted: []string{"scope-1"}}, calls)
@@ -400,7 +479,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 			return 42, "", nil
 		}
 
-		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
+		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, sub)
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 		assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
@@ -512,7 +591,7 @@ func TestSSHUploadsSetupScriptAndEnvFiles(t *testing.T) {
 	yaml := sshConfigBase + "env_variables:\n  FOO: bar\nsecrets:\n  HF_TOKEN: research/hf_token\n"
 	cfg, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, yaml), nil)
 	require.NoError(t, err)
-	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", time.Hour, time.Hour))
+	require.NoError(t, makeInteractive(cfg, "air-ssh-0123456789abcdef", "0.290.0", time.Hour, time.Hour))
 
 	items, err := buildArtifacts(cfg)
 	require.NoError(t, err)
@@ -558,4 +637,334 @@ func TestSSHHelpIsMarkedExperimental(t *testing.T) {
 	cmd := newSSHCommand(SSHTunnel{})
 	assert.Contains(t, cmd.Short, "[Experimental]")
 	assert.True(t, strings.HasPrefix(cmd.Long, "EXPERIMENTAL:"))
+}
+
+// stagedRunDir is where the launcher stages a run's files: command.sh, and for an air ssh run
+// env_vars.json beside it.
+const stagedRunDir = "/Workspace/Users/me@example.com/.air/cli_launch/exp/run_1"
+
+// reconnectServer serves run 42 (nil answers 404) and the staged env_vars.json (nil stages none),
+// for the current user me@example.com. Cancel calls are recorded in canceled, when it is not nil.
+func reconnectServer(t *testing.T, run *jobs.Run, staged []byte, canceled *[]int64) *databricks.WorkspaceClient {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	// The first handler for a route wins, so the run's answers come before the defaults.
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+		return map[string]any{"userName": "me@example.com"}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		if run == nil {
+			return testserver.Response{StatusCode: 404, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST"}}
+		}
+		return run
+	})
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
+		var body jobs.CancelRun
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		if canceled != nil {
+			*canceled = append(*canceled, body.RunId)
+		}
+		return map[string]any{}
+	})
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	if staged != nil {
+		fc, err := filer.NewWorkspaceFilesClient(w, stagedRunDir)
+		require.NoError(t, err)
+		require.NoError(t, fc.Write(t.Context(), envVarsName, bytes.NewReader(staged), filer.CreateParentDirectories))
+	}
+	return w
+}
+
+// sshRunOf is run 42 as an air task of the given creator and state, staged in stagedRunDir.
+func sshRunOf(creator string, state jobs.RunLifeCycleState) *jobs.Run {
+	return &jobs.Run{
+		RunId:           42,
+		CreatorUserName: creator,
+		State:           &jobs.RunState{LifeCycleState: state},
+		Tasks: []jobs.RunTask{{
+			TaskKey: "main",
+			AiRuntimeTask: &jobs.AiRuntimeTask{
+				Deployments: []jobs.DeploymentSpec{{CommandPath: stagedRunDir + "/command.sh"}},
+			},
+		}},
+	}
+}
+
+func stagedEnv(t *testing.T, entries ...envVarEntry) []byte {
+	data, err := json.Marshal(entries)
+	require.NoError(t, err)
+	return data
+}
+
+func TestReconnectTarget(t *testing.T) {
+	session := []envVarEntry{{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"}, {Name: sshCLIVersionEnvVar, Value: "0.290.0"}}
+	ended := sshRunOf("me@example.com", jobs.RunLifeCycleStateTerminated)
+	ended.State.ResultState = jobs.RunResultStateCanceled
+	for _, tc := range []struct {
+		name        string
+		run         *jobs.Run
+		staged      []byte
+		wantSession string
+		wantVersion string
+		wantErr     string
+	}{
+		{
+			name:        "running air ssh session",
+			run:         sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning),
+			staged:      stagedEnv(t, session...),
+			wantSession: "air-ssh-0123456789abcdef",
+			wantVersion: "0.290.0",
+		},
+		{
+			name:    "no such run",
+			wantErr: "run 42 does not exist",
+		},
+		{
+			name:    "not an AI Runtime run",
+			run:     &jobs.Run{RunId: 42, CreatorUserName: "me@example.com", State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{TaskKey: "main"}}},
+			wantErr: "run 42 is not an AI Runtime run",
+		},
+		{
+			name:    "terminating",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateTerminating),
+			staged:  stagedEnv(t, session...),
+			wantErr: "cannot reconnect: run 42 is terminating",
+		},
+		{
+			name:    "started by someone else",
+			run:     sshRunOf("other@example.com", jobs.RunLifeCycleStateRunning),
+			staged:  stagedEnv(t, session...),
+			wantErr: "run 42 was started by other@example.com, not by you",
+		},
+		{
+			name:    "terminated",
+			run:     ended,
+			staged:  stagedEnv(t, session...),
+			wantErr: "cannot reconnect: run 42 ended (CANCELED)",
+		},
+		{
+			name:    "air run without an air ssh session",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning),
+			wantErr: "run 42 is not an air ssh session",
+		},
+		{
+			name:    "env vars without a session",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning),
+			staged:  stagedEnv(t, envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"}),
+			wantErr: "run 42 is not an air ssh session",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := reconnectServer(t, tc.run, tc.staged, nil)
+
+			gotSession, gotVersion, err := reconnectTarget(t.Context(), w, 42)
+
+			if tc.wantErr != "" {
+				assert.EqualError(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantSession, gotSession)
+			assert.Equal(t, tc.wantVersion, gotVersion)
+		})
+	}
+}
+
+// The session a reconnect reads is the one the first session staged, whatever the first session
+// wrote: the reconnect parses the same file.
+func TestReconnectReadsTheSessionTheFirstSessionStaged(t *testing.T) {
+	cfg, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
+	require.NoError(t, err)
+	require.NoError(t, makeInteractive(cfg, "air-ssh-fedcba9876543210", "0.290.0", time.Hour, time.Hour))
+	items, err := buildArtifacts(cfg)
+	require.NoError(t, err)
+	var staged []byte
+	for _, item := range items {
+		if item.name == envVarsName {
+			staged = item.data
+		}
+	}
+	require.NotNil(t, staged)
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), staged, nil)
+
+	session, version, err := reconnectTarget(t.Context(), w, 42)
+
+	require.NoError(t, err)
+	assert.Equal(t, "air-ssh-fedcba9876543210", session)
+	assert.Equal(t, "0.290.0", version)
+}
+
+func TestReconnectFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{
+			name:    "file and run",
+			args:    []string{"--run", "42", "-f", "session.yaml"},
+			wantErr: "if any flags in the group [file run] are set none of the others can be",
+		},
+		{
+			name:    "neither",
+			args:    []string{},
+			wantErr: "at least one of the flags in the group [file run] is required",
+		},
+		{
+			name:    "time limit",
+			args:    []string{"--run", "42", "--time-limit", "1h"},
+			wantErr: "--time-limit cannot be used with --run: the session's time limit was set when it started",
+		},
+		{
+			name:    "override",
+			args:    []string{"--run", "42", "--override", "compute.num_accelerators=8"},
+			wantErr: "--override cannot be used with --run",
+		},
+		{
+			name:    "releases dir",
+			args:    []string{"--run", "42", "--releases-dir", "/tmp/dist"},
+			wantErr: "--releases-dir cannot be used with --run",
+		},
+		{
+			name:    "zero run",
+			args:    []string{"--run", "0"},
+			wantErr: "--run must be a positive run ID, got 0",
+		},
+		{
+			name:    "zero startup timeout",
+			args:    []string{"--run", "42", "--startup-timeout", "0"},
+			wantErr: "--startup-timeout must be positive, got 0s",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := newSSHCommand(SSHTunnel{})
+			cmd.SetContext(cmdio.MockDiscard(t.Context()))
+			// The root command defines --output, which an error rendering reads.
+			var output flags.Output
+			cmd.Flags().Var(&output, "output", "")
+			require.NoError(t, cmd.ParseFlags(tc.args))
+			// The flag groups are checked before the command runs; the run-only checks are its own.
+			err := cmd.ValidateFlagGroups()
+			if err == nil {
+				err = cmd.RunE(cmd, nil)
+			}
+			assert.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
+func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	var got SSHServer
+	tunnel := SSHTunnel{
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(_ context.Context, _ *databricks.WorkspaceClient, s SSHServer) error {
+			got = s
+			return errors.New("no session")
+		},
+		NotConnected: func(error) bool { return true },
+	}
+
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
+
+	// The attach uses the session and CLI version of the run, and the reconnect flag.
+	assert.EqualError(t, err, "no session")
+	assert.Equal(t, "air-ssh-0123456789abcdef", got.Session)
+	assert.Equal(t, "0.290.0", got.Version)
+	assert.Equal(t, "vscode", got.IDE)
+	// A failed reconnect leaves the run up for the next one.
+	assert.Empty(t, canceled)
+}
+
+func TestReconnectRunInterruptedBeforeConnecting(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	ctx, interrupt := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	tunnel := SSHTunnel{
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+			interrupt()
+			return errors.New("connect interrupted")
+		},
+		NotConnected: func(error) bool { return true },
+	}
+	var out bytes.Buffer
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIO(nil, &out, &out))
+
+	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
+
+	// The run is left up, and the interrupt is reported as one, not as a connect error.
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Contains(t, out.String(), interruptedBeforeConnect)
+	assert.Empty(t, canceled)
+}
+
+func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	tunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return errors.New("no SSH key") },
+		NotConnected: func(error) bool { return true },
+	}
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+
+	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
+
+	assert.EqualError(t, err, "no SSH key")
+	assert.NotContains(t, out.String(), "keeps its compute")
+	assert.NotContains(t, out.String(), "To reconnect")
+	assert.Empty(t, canceled)
+}
+
+func TestReconnectRunHintsAfterASession(t *testing.T) {
+	var canceled []int64
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), &canceled)
+	connected := false
+	tunnel := SSHTunnel{
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+			connected = true
+			return nil
+		},
+		NotConnected: func(error) bool { return false },
+	}
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+
+	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{}))
+
+	// The reconnect connected, and says how to stop the run and reconnect again.
+	assert.True(t, connected)
+	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+}
+
+func TestRunSSHSessionHintsReconnect(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil)))
+
+	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+	assert.Empty(t, calls.canceled)
 }

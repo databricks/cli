@@ -173,10 +173,14 @@ type ClientOptions struct {
 	KeepDetachedProcesses bool
 	// ExternalServerCheck makes the client wait for a server it did not start (an AIR interactive
 	// run) instead of submitting one; an error means that server will never come up. The first
-	// metadata under the connection name is accepted, so the name must be new. Serverless only.
+	// metadata under the connection name is accepted, so a name is reused only to reconnect to
+	// its own session. Serverless only.
 	ExternalServerCheck func(ctx context.Context) error
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
+	// The CLI version the external server runs, which names its metadata folder. Empty means this
+	// CLI's version. A reconnect's server runs the version that submitted it, so it sets this.
+	ServerVersion string
 	// In proxy mode, the time until which startup steps that fail because the network is
 	// unreachable are retried. Zero disables the retries. Not part of the ProxyCommand.
 	StartupDeadline time.Time
@@ -509,18 +513,31 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var secretScopeName string
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+		// An external server authorized the pair its session stored, so its run adopts the scope
+		// and reads that pair: a scope or pair made here would be refused by the server.
+		if opts.ExternalServerCheck != nil {
+			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID)
+		} else {
+			secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+		}
 		return err
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
+		if opts.ExternalServerCheck != nil {
+			return fmt.Errorf("failed to read the session's secret scope: %w", err)
+		}
 		return fmt.Errorf("failed to create secret scope: %w", err)
 	}
 
 	var privateKeyBytes, publicKeyBytes []byte
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		if opts.ExternalServerCheck != nil {
+			privateKeyBytes, publicKeyBytes, err = keys.ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		} else {
+			privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		}
 		return err
 	})
 	if err != nil {
@@ -547,6 +564,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var clusterID string
 
 	version := build.GetInfo().Version
+	if opts.ServerVersion != "" {
+		version = opts.ServerVersion
+	}
 
 	if opts.ServerMetadata == "" {
 		// An external server's caller uploaded the binaries before it started the server.
