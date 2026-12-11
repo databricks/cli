@@ -27,7 +27,39 @@ targets:
     resources:
       jobs:
         "daily job":
-          name: space
+          name: permissions_space
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_quote:
+    resources:
+      jobs:
+        "a'b":
+          name: permissions_quote
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_dquote:
+    resources:
+      jobs:
+        "a\"b":
+          name: permissions_dquote
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_close_bracket:
+    resources:
+      jobs:
+        "x]":
+          name: permissions_close_bracket
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_comma:
+    resources:
+      jobs:
+        "a,b":
+          name: permissions_comma
           permissions:
             - level: CAN_VIEW
               group_name: users
