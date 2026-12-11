@@ -2528,6 +2528,33 @@ func TestNoAgentsMessageKeepsTheRunsScopeAndMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Install one, then re-run 'databricks aitools install --scope=project --skills-only'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --agents=<name>")
 }
 
+// Without an agent, --path is the way to get the skill files, so the message
+// suggests it.
+func TestNoAgentsMessageSuggestsPath(t *testing.T) {
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeGlobal})
+	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --path=<dir>")
+}
+
+// The --path command keeps only the flags --path uses: it ignores --scope and
+// rejects --skills-only.
+func TestNoAgentsMessagePathCommandKeepsOnlySkillsAndExperimental(t *testing.T) {
+	const prefix = "To write the skill files to a directory instead, run: "
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true, skills: "databricks-zerobus-ingest", experimental: true})
+	assert.Contains(t, stderr.String(), prefix+"databricks aitools install --skills=databricks-zerobus-ingest --experimental --path=<dir>")
+
+	var pathLine string
+	for line := range strings.SplitSeq(stderr.String(), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			pathLine = line
+		}
+	}
+	require.NotEmpty(t, pathLine)
+	assert.NotContains(t, pathLine, "--skills-only")
+	assert.NotContains(t, pathLine, "--scope")
+}
+
 // --skills-only detects agents by their config dir, so the message must not
 // blame PATH.
 func TestNoAgentsMessageMatchesTheDetection(t *testing.T) {

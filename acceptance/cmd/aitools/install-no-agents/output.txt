@@ -1,0 +1,22 @@
+
+=== no agent found: the run fails and the message suggests --path
+
+>>> [CLI] aitools install
+No supported coding agents found on PATH.
+
+Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
+Install one, then re-run 'databricks aitools install --scope=global'. To set up an agent that was not detected, name it: databricks aitools install --scope=global --agents=<name>
+To write the skill files to a directory instead, run: databricks aitools install --path=<dir>
+Error: nothing was installed; follow the steps above
+
+Exit code: 1
+
+=== --skills-only: the --path command keeps --skills and --experimental, not --skills-only or --scope
+
+>>> [CLI] aitools install --skills-only --skills databricks-test --scope project --experimental
+No supported coding agent config directories found.
+
+Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
+Install one, then re-run 'databricks aitools install --scope=project --skills-only --skills=databricks-test --experimental'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --skills=databricks-test --experimental --agents=<name>
+To write the skill files to a directory instead, run: databricks aitools install --skills=databricks-test --experimental --path=<dir>
+Error: nothing was installed; follow the steps above
