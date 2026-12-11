@@ -1,0 +1,4 @@
+[[Server]]
+Pattern = "POST /oidc/v1/token"
+Response.StatusCode = 400
+Response.Body = '{"error": "invalid_grant", "error_description": "Refresh token has expired"}'

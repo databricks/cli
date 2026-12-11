@@ -8,9 +8,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1090,4 +1092,21 @@ func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
 	cmd.SetArgs([]string{"--scope", "both"})
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, releases, updated)
+}
+
+func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
+	noTelemetryAuth(t)
+	home := setupTestAgents(t)
+	t.Chdir(home)
+	resetUpdatePluginSeams(t)
+
+	calls := setupUpdateMock(t)
+	globalDir := filepath.Join(home, ".databricks", "aitools", "skills")
+	installProjectState(t, globalDir)
+
+	ctx := context.WithValue(cmdio.MockDiscard(t.Context()), funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
+	ctx = context.WithValue(ctx, telemetryAuthKey{}, &root.TelemetryAuth{})
+	require.NoError(t, runUpdate(ctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}))
+	require.Len(t, *calls, 1)
+	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
 }

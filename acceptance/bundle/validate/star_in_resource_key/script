@@ -1,0 +1,2 @@
+# A resource key containing "*" is rejected, including one added by a target override.
+musterr trace $CLI bundle validate

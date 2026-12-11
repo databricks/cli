@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/termemu"
+	"github.com/databricks/cli/libs/termemu/driver"
 )
 
 // Tape is a parsed, validated script. Its operations are private; Runner is
@@ -77,10 +78,6 @@ func Parse(r io.Reader) (*Tape, error) {
 // maxLine is the longest tape line, in bytes. Nothing a terminal test types
 // needs more, and a bound turns a runaway file into an error at its line.
 const maxLine = 1 << 20
-
-// maxRepeat bounds key repeat counts. Nothing a terminal test types needs more,
-// and the cap keeps the error message readable.
-const maxRepeat = 10000
 
 // signalNames are the signals a tape may send or expect. WINCH is 28 on Linux
 // and macOS; the syscall package does not define it on Windows.
@@ -151,25 +148,24 @@ func (p *parser) build(b base, name string, pos []string, flags map[string]strin
 	_, all := flags["--all"]
 	switch name {
 	case "type":
-		return &writeOp{base: b, data: []byte(pos[0]), repeat: 1}, nil
+		return &typeOp{base: b, text: pos[0]}, nil
 	case "key":
-		data, ok := termemu.Key(pos[0])
-		if !ok {
+		if _, ok := termemu.Key(pos[0]); !ok {
 			return nil, fmt.Errorf("unknown key %q", pos[0])
 		}
 		repeat := 1
 		if len(pos) == 2 {
-			n, err := parseInt("repeat count", pos[1], 1, maxRepeat)
+			n, err := parseInt("repeat count", pos[1], 1, driver.MaxRepeat)
 			if err != nil {
 				return nil, err
 			}
 			repeat = n
 		}
-		return &writeOp{base: b, data: data, repeat: repeat}, nil
+		return &keyOp{base: b, name: pos[0], repeat: repeat}, nil
 	case "eof":
-		return &writeOp{base: b, data: []byte{0x04}, repeat: 1}, nil
+		return &eofOp{base: b}, nil
 	case "wait", "wait-regex":
-		m := matcher{history: history}
+		w := &waitOp{base: b, history: history}
 		if name == "wait-regex" {
 			// An empty pattern matches every screen, so the wait would pass at once.
 			if pos[0] == "" {
@@ -179,21 +175,22 @@ func (p *parser) build(b base, name string, pos []string, flags map[string]strin
 			if err != nil {
 				return nil, err
 			}
-			m.re = re
+			w.re = re
 		} else {
-			text, err := needle(pos[0])
+			text, err := driver.Needle(pos[0])
 			if err != nil {
 				return nil, err
 			}
-			m.text = text
+			w.text = text
 		}
 		timeout, err := durationFlag(flags, "--timeout")
 		if err != nil {
 			return nil, err
 		}
-		return &waitOp{base: b, m: m, timeout: timeout}, nil
+		w.timeout = timeout
+		return w, nil
 	case "wait-not":
-		text, err := needle(pos[0])
+		text, err := driver.Needle(pos[0])
 		if err != nil {
 			return nil, err
 		}
@@ -201,7 +198,7 @@ func (p *parser) build(b base, name string, pos []string, flags map[string]strin
 		if err != nil {
 			return nil, err
 		}
-		return &waitOp{base: b, m: matcher{text: text}, negate: true, timeout: timeout}, nil
+		return &waitOp{base: b, text: text, negate: true, timeout: timeout}, nil
 	case "settle":
 		var window time.Duration
 		if len(pos) == 1 {
@@ -215,7 +212,7 @@ func (p *parser) build(b base, name string, pos []string, flags map[string]strin
 		if err != nil {
 			return nil, err
 		}
-		if err := settleBoundsError(window, max); err != nil {
+		if err := driver.SettleBounds(window, max); err != nil {
 			return nil, err
 		}
 		return &settleOp{base: b, window: window, max: max}, nil
@@ -318,30 +315,6 @@ func (p *parser) claimName(b base, what, name string) error {
 
 // nameChars is the set a snapshot name may use.
 var nameChars = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-
-// settleBoundsError refuses a window that leaves no time before an explicit
-// maximum. The settle could not pass even on a static screen, so the failure
-// would blame the screen. A window equal to the maximum is refused as well,
-// because the maximum's deadline is set before the quiet timer starts, so the
-// deadline always ends the settle first. A zero window is the default, which the
-// parser does not know; the runner checks that case with the default in place.
-func settleBoundsError(window, max time.Duration) error {
-	if max > 0 && window >= max {
-		return fmt.Errorf("settle window %v leaves no time before --max %v; "+
-			"the screen cannot stay unchanged for the whole window before its maximum wait ends", window, max)
-	}
-	return nil
-}
-
-// needle returns the text a wait looks for. Rows are read without trailing
-// spaces, so a needle that kept them could never match the end of a row.
-func needle(s string) (string, error) {
-	n := strings.TrimRight(s, " ")
-	if n == "" {
-		return "", errors.New("empty text: nothing to wait for")
-	}
-	return n, nil
-}
 
 // splitWords splits a line into words. A '#' that starts a word ends the line.
 func splitWords(line string) ([]word, error) {

@@ -1024,3 +1024,89 @@ func TestLFMappingRuleSkipsControlStrings(t *testing.T) {
 	t.Cleanup(func() { _ = off.Close() })
 	assert.False(t, off.isMappedLineFeed(escState{state: ansi.NormalState}, lf))
 }
+
+// A write that leaves the stream at a boundary marks it, and the run it ends with
+// stays held: committing it would split a grapheme that the next write completes.
+func TestWriteMarksBoundaryAndKeepsRunHeld(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("prompt> "))
+	require.NoError(t, err)
+	assert.Equal(t, s.Generation(), s.Boundary())
+	_, pending := s.Observe()
+	assert.True(t, pending)
+	assert.Equal(t, "prompt>", s.FlushSnapshot(false).Text())
+}
+
+// A write that ends inside a UTF-8 sequence is not a boundary: the next write
+// completes the rune, and the text before it may still be extended.
+func TestWriteEndingMidRuneIsNotBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("caf\xc3"))
+	require.NoError(t, err)
+	assert.NotEqual(t, s.Generation(), s.Boundary())
+
+	_, err = s.Write([]byte("\xa9"))
+	require.NoError(t, err)
+	assert.Equal(t, s.Generation(), s.Boundary())
+	assert.Equal(t, "café", s.FlushSnapshot(false).Text())
+}
+
+// A write that ends inside an escape sequence or a control string is not a boundary.
+func TestWriteEndingInsideSequenceIsNotBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	steps := []struct {
+		write    string
+		boundary bool
+	}{
+		{"\x1b[3", false},
+		{"1m", true},
+		{"\x1b]0;title", false},
+		{"\a", true},
+	}
+	for _, st := range steps {
+		_, err := s.Write([]byte(st.write))
+		require.NoError(t, err)
+		assert.Equal(t, st.boundary, s.Generation() == s.Boundary(), "after %q", st.write)
+	}
+}
+
+// A flush that commits the held run is a change at a boundary, so the committed
+// frame is one too.
+func TestFlushCommitIsBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("a"))
+	require.NoError(t, err)
+	s.Flush()
+	assert.Equal(t, s.Generation(), s.Boundary())
+	_, pending := s.Observe()
+	assert.False(t, pending)
+}
+
+// A resize marks a boundary unless a sequence is open, as a write does.
+func TestResizeMarksBoundaryUnlessSequenceOpen(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("ab"))
+	require.NoError(t, err)
+	s.Resize(10, 2)
+	assert.Equal(t, s.Generation(), s.Boundary())
+
+	_, err = s.Write([]byte("\x1b["))
+	require.NoError(t, err)
+	s.Resize(12, 2)
+	assert.NotEqual(t, s.Generation(), s.Boundary())
+}
+
+// Close writes out the held run, so the closed screen is final and is a boundary.
+func TestCloseCommitIsBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	_, err := s.Write([]byte("prompt> "))
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+	assert.Equal(t, s.Generation(), s.Boundary())
+	assert.Equal(t, "prompt>", s.Snapshot().Text())
+}
