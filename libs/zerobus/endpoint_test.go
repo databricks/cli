@@ -305,6 +305,17 @@ func TestLookupUnavailable(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "SDK token retry timed out, our context alive",
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", context.DeadlineExceeded),
+			want: true,
+		},
+		{
+			name:     "our context done while the SDK waited for a token",
+			err:      fmt.Errorf("failed during request visitor: error getting token: %w", context.DeadlineExceeded),
+			canceled: true,
+			want:     false,
+		},
+		{
 			name: "SDK gave up on the token endpoint, our context alive",
 			err:  fmt.Errorf("waiting for token refresh: %w", context.Canceled),
 			want: true,
@@ -544,7 +555,6 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 			workspaceID: "",
 			tokenStatus: http.StatusServiceUnavailable,
 			canceled:    true,
-			wantExit:    10,
 		},
 	}
 	for _, c := range cases {
@@ -564,6 +574,13 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 				cancel()
 			}
 			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), "", "")
+			if c.canceled {
+				// A canceled run keeps its own error, with no configuration exit code.
+				require.ErrorIs(t, err, context.Canceled)
+				_, isExit := errors.AsType[*ExitError](err)
+				assert.False(t, isExit, "%v", err)
+				return
+			}
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.EqualError(t, err, c.wantErr)
