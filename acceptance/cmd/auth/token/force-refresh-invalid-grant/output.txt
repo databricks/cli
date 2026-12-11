@@ -3,3 +3,4 @@ Error: forced token refresh: Refresh token has expired (error code: invalid_gran
   "error_code": "UNAUTHENTICATED",
   "message": "forced token refresh: Refresh token has expired (error code: invalid_grant). Try logging in again with `databricks auth login --profile test-profile` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new"
 }
+Exit code: 1

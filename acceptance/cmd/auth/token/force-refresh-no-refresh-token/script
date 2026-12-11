@@ -3,4 +3,4 @@ mkdir -p "./home/.databricks"
 cp token-cache.json "./home/.databricks/token-cache.json"
 
 musterr $CLI auth token --profile test-profile --force-refresh
-musterr $CLI auth token --profile test-profile --force-refresh --output json
+musterr_json_stdout $CLI auth token --profile test-profile --force-refresh --output json
