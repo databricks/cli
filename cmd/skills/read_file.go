@@ -56,13 +56,16 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 	}
 	mediaType := http.DetectContentType(data)
 	if root.OutputType(cmd) == flags.OutputJSON {
-		agents.RecordSkillRead(ctx, name)
-		return cmdio.Render(ctx, readFileOutput{
+		if err := cmdio.Render(ctx, readFileOutput{
 			Skill:         name,
 			Path:          file,
 			MediaType:     mediaType,
 			ContentBase64: base64.StdEncoding.EncodeToString(data),
-		})
+		}); err != nil {
+			return err
+		}
+		agents.RecordSkillRead(ctx, name)
+		return nil
 	}
 	if !isText(data) {
 		return fmt.Errorf("%q in skill %q is not text (%s); use --output json to read it base64-encoded with its media type", file, name, mediaType)

@@ -102,14 +102,17 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 
 	files := otherFiles(skill.Files)
 	if root.OutputType(cmd) == flags.OutputJSON {
-		agents.RecordSkillRead(ctx, name)
-		return cmdio.Render(ctx, readOutput{
+		if err := cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
 			Source:  filepath.ToSlash(servedLabel(src, catalog)),
 			Content: string(content),
 			Files:   files,
-		})
+		}); err != nil {
+			return err
+		}
+		agents.RecordSkillRead(ctx, name)
+		return nil
 	}
 	pointer := agents.SkillsReadPointer(ctx, name)
 	if err := writePointer(cmd.OutOrStdout(), pointer); err != nil {

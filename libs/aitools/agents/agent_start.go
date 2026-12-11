@@ -14,9 +14,9 @@ import (
 	"github.com/databricks/cli/libs/env"
 )
 
-// agentPIDEnvs name env vars that hold the calling agent's process id. Claude
-// Code sets CLAUDE_PID in the shells it spawns; no other agent is known to.
-var agentPIDEnvs = []string{"CLAUDE_PID"}
+// claudePIDEnv holds the calling agent's process id. Claude Code sets it in the
+// shells it spawns; no other agent is known to.
+const claudePIDEnv = "CLAUDE_PID"
 
 // agentEditMargin is how long after the agent's start a file must change to
 // count as its edit. The start time is only as precise as the clock ticks,
@@ -35,17 +35,15 @@ var errStartTimeUnknown = errors.New("process start time is not read on this OS"
 // when no agent pid is set or its start time cannot be read. A variable so
 // tests can fake it.
 var agentStartTime = func(ctx context.Context) (time.Time, bool) {
-	for _, name := range agentPIDEnvs {
-		pid, err := strconv.Atoi(env.Get(ctx, name))
-		if err != nil || pid <= 0 {
-			continue
-		}
-		start, err := processStartTime(pid)
-		if err == nil {
-			return start, true
-		}
+	pid, err := strconv.Atoi(env.Get(ctx, claudePIDEnv))
+	if err != nil || pid <= 0 {
+		return time.Time{}, false
 	}
-	return time.Time{}, false
+	start, err := processStartTime(pid)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return start, true
 }
 
 // processStartTime returns when process pid started: from /proc on Linux, from
@@ -63,7 +61,10 @@ func processStartTime(pid int) (time.Time, error) {
 		}
 		return linuxStartTime(string(stat), string(uptime), time.Now())
 	case "darwin":
-		out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
+		// LC_ALL=C keeps the date in the English layout that the parse below expects.
+		cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		out, err := cmd.Output()
 		if err != nil {
 			return time.Time{}, err
 		}
