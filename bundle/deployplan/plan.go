@@ -9,12 +9,12 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -172,9 +172,9 @@ type RemoteValueRef struct {
 	Field  string `json:"field"`
 	Ref    string `json:"ref"`
 	Target string `json:"target"`
-	// Configured is the value the field would have from the target's configured value, when known. A recreate
-	// it would cause as well comes from the configuration, not from the remote value.
-	Configured any `json:"configured,omitempty"`
+	// Template is the field's configured value with its references, when it is a string that holds more than
+	// the reference. A deployed value that no longer fits it means the configuration changed the field.
+	Template string `json:"template,omitempty"`
 }
 
 // RemoteValueRecreate is a resource the plan deletes and recreates because of a RemoteValueRef.
@@ -212,14 +212,35 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 			continue
 		}
 		if path == field {
-			// The configured value leaving the field as deployed is what makes the remote value the cause.
-			return ref.Configured == nil || structdiff.IsEqual(ch.Old, ref.Configured)
+			return fitsTemplate(ch.Old, ref.Template)
 		}
 		if isSubPath(field, path) || isSubPath(path, field) {
 			return true
 		}
 	}
 	return false
+}
+
+// templateReference matches a reference in a field's configured value.
+var templateReference = regexp.MustCompile(`\$\{[^}]*\}`)
+
+// fitsTemplate reports whether the deployed value could come from template with some values for its
+// references: then the configuration left the field as it was, and a value a reference took (an experiment tag
+// edited out of band, or taken from the remote state after an upgrade) is what changes it. A field without a
+// template is a whole reference and always fits.
+func fitsTemplate(deployed any, template string) bool {
+	if template == "" {
+		return true
+	}
+	str, ok := deployed.(string)
+	if !ok {
+		return true
+	}
+	literals := templateReference.Split(template, -1)
+	for i, literal := range literals {
+		literals[i] = regexp.QuoteMeta(literal)
+	}
+	return regexp.MustCompile("^" + strings.Join(literals, "(?s:.*)") + "$").MatchString(str)
 }
 
 func isSubPath(path, prefix string) bool {

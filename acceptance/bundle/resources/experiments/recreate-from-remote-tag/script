@@ -14,7 +14,7 @@ update_file.py databricks.yml "name: model-via-task-changed" 'name: model-via-${
 update_file.py databricks.yml "name: renamed-changed" 'name: renamed-again-${resources.experiments.e.tags[0].value}'
 trace $CLI bundle plan
 $CLI bundle plan -o json 2> /dev/null > plan.json
-trace jq -c '.plan | with_entries(select(.value.remote_value_refs)) | map_values(.remote_value_refs | map({field, ref, configured}))' plan.json
+trace jq -c '.plan | with_entries(select(.value.remote_value_refs)) | map_values(.remote_value_refs | map({field, ref, template}))' plan.json
 rm plan.json
 
 title "Selecting another resource: no warning about the models"

@@ -28,6 +28,18 @@ func TestRemoteValueRecreates(t *testing.T) {
 		"resources.models.updated": {Action: Update, Changes: Changes{"name": {Action: Update}}, RemoteValueRefs: []RemoteValueRef{ref}},
 		// Recreated with no remote value.
 		"resources.models.plain": {Action: Recreate, Changes: Changes{"name": {Action: Recreate}}},
+		// The deployed name fits the template: the referenced value changed (an out-of-band tag edit).
+		"resources.models.edited": {
+			Action:          Recreate,
+			Changes:         Changes{"name": {Action: Recreate, Old: "model-initial"}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "name", Ref: ref.Ref, Target: ref.Target, Template: "model-" + ref.Ref}},
+		},
+		// The deployed name does not fit the template: the configuration renamed it.
+		"resources.models.renamed": {
+			Action:          Recreate,
+			Changes:         Changes{"name": {Action: Recreate, Old: "model-initial"}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "name", Ref: ref.Ref, Target: ref.Target, Template: "renamed-" + ref.Ref}},
+		},
 	}}
 
 	var keys []string
@@ -37,6 +49,7 @@ func TestRemoteValueRecreates(t *testing.T) {
 	assert.Equal(t, []string{
 		"resources.models.a name",
 		"resources.models.b name",
+		"resources.models.edited name",
 		"resources.models.nested tags[0].value",
 	}, keys)
 }
