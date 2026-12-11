@@ -54,7 +54,8 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
 	)
 
-	agentSkill := agentSkillHintsEnabled(ctx)
+	// Both switches hide the skill install text in air help.
+	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, newInitCommand(), runCommand)
@@ -80,13 +81,6 @@ see your active runs with "databricks air list".`
 		// the skills footer for air and for its nested groups, such as air pools.
 		root.WriteSkillsHint(c)
 	})
-}
-
-// agentSkillHintsEnabled reports whether air shows how to install the agent
-// skill. DATABRICKS_CLI_DISABLE_AGENT_FEATURES and DATABRICKS_NOT_AN_AGENT
-// both hide it.
-func agentSkillHintsEnabled(ctx context.Context) bool {
-	return !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 }
 
 func addToGroup(parent *cobra.Command, groupID string, cmds ...*cobra.Command) {
