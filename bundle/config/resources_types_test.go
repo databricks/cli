@@ -186,60 +186,11 @@ func TestNoSameDepthJSONShadows(t *testing.T) {
 			"and serializes neither; structaccess cannot read or write them either")
 }
 
-// TestNoAnonymousPointerEmbeds forbids embedding a struct by pointer anywhere a resource can
-// reach. encoding/json promotes the fields of a *T embed the same as a T embed and resolves a
-// name to the shallower declaration regardless of whether the pointer is nil. structaccess
-// walks the value instead of the type: it skips a nil embedded pointer, so the field it
-// promotes is unreachable to Get and Set even though encoding/json still resolves the name to
-// it — serialized as absent (nil pointer) on the way out, allocated on the way in. A same-named
-// field deeper down then makes Get fall through to a field the wire format never carries.
-//
-// Embedding by value removes the nil case, so the shallower declaration always wins at the
-// value level too and structaccess agrees with encoding/json. No resource embeds a pointer
-// today; this keeps it that way rather than teaching structaccess to resolve on the type.
+// TestNoAnonymousPointerEmbeds keeps resources from embedding a struct by pointer: a nil
+// embedded pointer hides its promoted fields from structaccess, which walks values, while
+// encoding/json still resolves names to them.
 func TestNoAnonymousPointerEmbeds(t *testing.T) {
-	assert.Empty(t, anonymousPointerEmbeds(t, reflect.TypeFor[Resources]()),
-		"a resource embeds a struct by pointer; a nil embedded pointer hides its promoted "+
-			"fields from structaccess while encoding/json still resolves names to them — "+
-			"embed by value instead")
-}
-
-// PointerEmbedInner is exported: encoding/json ignores an embedded pointer to an unexported type.
-type PointerEmbedInner struct {
-	Name string `json:"name"`
-}
-
-type PointerEmbedOuter struct {
-	*PointerEmbedInner
-	Nested struct {
-		*PointerEmbedInner
-	} `json:"nested"`
-	// Neither encoding/json nor structaccess look into it.
-	Skipped struct{ *PointerEmbedInner } `json:"-"`
-}
-
-func TestAnonymousPointerEmbedsFindsRootAndNested(t *testing.T) {
-	assert.Equal(t, []string{
-		"(root) embeds *config.PointerEmbedInner by pointer",
-		"nested embeds *config.PointerEmbedInner by pointer",
-	}, anonymousPointerEmbeds(t, reflect.TypeFor[PointerEmbedOuter]()))
-}
-
-// anonymousPointerEmbeds lists the struct embeds by pointer that structwalk reaches from root:
-// only the fields encoding/json serializes, as structaccess sees them.
-func anonymousPointerEmbeds(t *testing.T, root reflect.Type) []string {
-	var offenders []string
-	err := structwalk.WalkType(root, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
-		if sf != nil && sf.Anonymous && typ.Kind() == reflect.Pointer {
-			where := strings.TrimPrefix(path.String(), ".")
-			if where == "" {
-				where = "(root)"
-			}
-			offenders = append(offenders, fmt.Sprintf("%s embeds %s by pointer", where, typ))
-		}
-		return true
-	})
+	found, err := structwalk.PointerEmbeds(reflect.TypeFor[Resources]())
 	require.NoError(t, err)
-	slices.Sort(offenders)
-	return offenders
+	assert.Empty(t, found, "embed by value instead")
 }
