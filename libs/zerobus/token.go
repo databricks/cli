@@ -57,6 +57,8 @@ type TokenSource struct {
 // Cached tokens need enough lifetime to avoid expiring during a command.
 const minTokenLifetime = 5 * time.Minute
 
+// The key has no secret and no endpoint: after a secret rotation, a cached
+// token is still used until it expires.
 func (s *TokenSource) cacheKey() string {
 	return "zerobus|" + strings.TrimRight(s.Host, "/") + "|" + s.WorkspaceID + "|" + s.Creds.ClientID + "|" + s.Table
 }
