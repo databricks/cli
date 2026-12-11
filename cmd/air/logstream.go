@@ -85,12 +85,16 @@ var retryCheckInterval = 3 * time.Second
 // bricklensPollInterval is independent of slower retry and discovery backoffs.
 var bricklensPollInterval = time.Second
 
-// bricklensSummarySettleFloor is the least time between the execution summary
-// ending the stream and the terminal poll for the summary to end the stream
+// bricklensSummarySettleFloor is the minimum time between printing the
+// execution summary and the terminal poll for the summary to stop the stream
 // early. It keeps a margin above the longest indexing delay measured for a
 // record (a few seconds) even when the run turns terminal right after the
 // summary.
 var bricklensSummarySettleFloor = 5 * time.Second
+
+// bricklensNow times the execution summary and each poll for the settle floor.
+// A var so tests can place polls in time.
+var bricklensNow = time.Now
 
 // errBricklensFeatureDisabled signals the caller to fall back to MLflow: Bricklens
 // is gated off (FEATURE_DISABLED), not deployed (ENDPOINT_NOT_FOUND / 404),
@@ -473,12 +477,10 @@ type bricklensStreamer struct {
 	onFirstLog func()
 	// updateSpinner, when set, refreshes the waiting-spinner text each poll.
 	updateSpinner func(string)
-	// summary tracks whether the stream ends with the entry script's execution
-	// summary; summaryAttempt is the latest attempt and summarySeenAt the time
-	// when that summary ended it.
-	summary        summaryTracker
-	summaryAttempt int
-	summarySeenAt  time.Time
+	// summary tracks whether the stream ends with the latest attempt's
+	// execution summary; summarySeenAt is when that summary ended it.
+	summary       summaryTracker
+	summarySeenAt time.Time
 	// quietPollsAfterSummary counts consecutive polls that emitted nothing
 	// since the summary ended the stream.
 	quietPollsAfterSummary int
@@ -489,23 +491,42 @@ type tailEvidence int
 
 const (
 	tailIncomplete tailEvidence = iota
-	// The latest attempt's execution summary ended the stream at least
-	// bricklensSummarySettleFloor before the terminal poll, and at least
-	// bricklensTerminalEmptyPolls polls since then returned nothing. The
+	// At the first terminal poll, the latest attempt's execution summary ended
+	// the stream at least bricklensSummarySettleFloor before that poll, and at
+	// least bricklensTerminalEmptyPolls polls since then returned nothing. The
 	// summary is the entry script's last output, so those polls already gave
-	// late records the time the terminal empty polls would.
+	// records written before it the time the terminal empty polls would.
+	//
+	// Accepted loss: a line written after the summary (a process that outlives
+	// the entry script) that is not yet readable at the first terminal poll is
+	// not streamed; `air logs` still shows it. A later terminal poll never
+	// applies this rule, so a run that turns terminal sooner than the floor
+	// after its summary keeps the terminal empty polls.
 	tailSettledSummary
 	// bricklensTerminalEmptyPolls consecutive terminal polls returned nothing.
 	tailTerminalEmptyPolls
 )
 
+// String names the rule for the --debug log line.
+func (e tailEvidence) String() string {
+	switch e {
+	case tailSettledSummary:
+		return "settled execution summary"
+	case tailTerminalEmptyPolls:
+		return fmt.Sprintf("%d empty terminal polls", bricklensTerminalEmptyPolls)
+	default:
+		return "incomplete"
+	}
+}
+
 // tailComplete decides whether a terminal run's stream can stop, given the
-// consecutive empty terminal polls so far and when the current terminal poll
-// started. Evidence is checked strongest first; without any, keep polling.
-func (st *bricklensStreamer) tailComplete(terminalEmptyPolls int, terminalPollStarted time.Time) tailEvidence {
+// terminal polls and consecutive empty terminal polls so far and when the
+// current terminal poll started. Evidence is checked strongest first; without
+// any, keep polling.
+func (st *bricklensStreamer) tailComplete(terminalPolls, terminalEmptyPolls int, terminalPollStarted time.Time) tailEvidence {
 	switch {
-	case st.summary.ended &&
-		st.summaryAttempt == st.status.latestAttempt &&
+	case terminalPolls == 1 &&
+		st.summary.ended &&
 		st.quietPollsAfterSummary >= bricklensTerminalEmptyPolls &&
 		terminalPollStarted.Sub(st.summarySeenAt) >= bricklensSummarySettleFloor:
 		return tailSettledSummary
@@ -611,10 +632,13 @@ func (st *bricklensStreamer) run() (bool, error) {
 	// redundant spinner updates.
 	statusRefreshCounter := 0
 	emptyStreamPolls := 0
+	terminalPolls := 0
 	terminalEmptyPolls := 0
 	lastSpinnerText := ""
 	for {
 		pollStarted := time.Now()
+		pollTime := bricklensNow()
+		attemptChanged := false
 		if !firstIteration {
 			status, err := st.req.resolveStatus(st.ctx, st.w)
 			if err != nil {
@@ -633,6 +657,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 				}
 				continue
 			}
+			attemptChanged = status.latestAttempt != st.status.latestAttempt
 			st.status = status
 		}
 
@@ -658,6 +683,13 @@ func (st *bricklensStreamer) run() (bool, error) {
 			return false, err
 		}
 
+		// A new attempt (a retry or a preemption requeue) has not printed its
+		// summary yet. Reset after this poll's records: they can still be the
+		// previous attempt's, including its summary.
+		if attemptChanged {
+			st.summary = summaryTracker{}
+		}
+
 		if !firstIteration {
 			if emitted == 0 {
 				st.quietPollsAfterSummary++
@@ -668,18 +700,21 @@ func (st *bricklensStreamer) run() (bool, error) {
 
 		if terminal {
 			if !firstIteration {
+				terminalPolls++
 				if emitted == 0 {
 					terminalEmptyPolls++
 				} else {
 					terminalEmptyPolls = 0
 				}
-				if st.tailComplete(terminalEmptyPolls, pollStarted) == tailIncomplete {
+				evidence := st.tailComplete(terminalPolls, terminalEmptyPolls, pollTime)
+				if evidence == tailIncomplete {
 					if err := waitForNextBricklensPoll(st.ctx, pollStarted); err != nil {
 						return false, err
 					}
 					firstIteration = false
 					continue
 				}
+				log.Debugf(st.ctx, "air logs: stream for run %d complete at terminal poll %d: %s", st.req.runID, terminalPolls, evidence)
 			}
 			if !st.firstLogSeen {
 				// A successful but empty Bricklens stream isn't proof the run has no
@@ -944,8 +979,7 @@ func (st *bricklensStreamer) emit(body string) {
 	st.firstLogSeen = true
 	st.summary.observe(body)
 	if st.summary.ended {
-		st.summaryAttempt = st.status.latestAttempt
-		st.summarySeenAt = time.Now()
+		st.summarySeenAt = bricklensNow()
 	}
 	emitLogLine(st.out, st.req, body)
 }
