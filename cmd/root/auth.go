@@ -299,26 +299,20 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// stripWorkspaceIDNone clears the CLI-only "none" sentinel once SDK host
-// metadata resolution has run (keeping it non-empty during resolution blocks
-// workspace_id back-fill) and upfront profile checks have completed. Clearing
-// runs before Authenticate (which reads cfg.WorkspaceID via CLICredentials,
-// though AuthArguments.ToOAuthArgument also strips it) so the classic SDK's
-// generated methods, which send any non-empty WorkspaceID, omit
-// X-Databricks-Workspace-Id. Returns the original workspace_id attribute when
-// the sentinel was stripped so `auth describe` and `cmd/sandbox` can still see
-// that the user configured "none".
-func stripWorkspaceIDNone(cfg *config.Config) *config.AttrConfig {
-	if cfg.WorkspaceID != profile.WorkspaceIDNone {
-		return nil
+// stripWorkspaceIDNone clears the CLI-only "none" sentinel, which means no workspace, so the
+// classic SDK's generated methods, which send any non-empty WorkspaceID, omit
+// X-Databricks-Workspace-Id. It runs after NewWorkspaceClient, since a non-empty value keeps
+// host metadata from back-filling workspace_id, and after the account-only and PAT-on-SPOG
+// checks, which read the sentinel. It runs before Authenticate, which reads cfg.WorkspaceID
+// through CLICredentials.
+func stripWorkspaceIDNone(cfg *config.Config) {
+	if cfg.WorkspaceID == profile.WorkspaceIDNone {
+		cfg.WorkspaceID = ""
 	}
-	attr := cfg.GetAuthDetails().Configuration["workspace_id"]
-	cfg.WorkspaceID = ""
-	return attr
 }
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
-func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, *config.AttrConfig, error) {
+func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err == nil && cfg.Profile != "" && cfg.AccountID != "" &&
@@ -335,7 +329,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 		// can recognize ErrAccountOnlyProfile and fall through to the account
 		// client; the PAT-on-SPOG check below handles the remaining cases
 		// (env-var-only configs and profiles without account_id resolved).
-		return nil, nil, accountOnlyProfileError(cfg)
+		return nil, accountOnlyProfileError(cfg)
 	}
 	if err == nil && isPATOnSPOGWithoutWorkspaceID(cfg) {
 		// PATs are workspace-scoped. On a SPOG host without workspace_id the
@@ -343,11 +337,10 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 		// account-plane, and PATs aren't accepted there. The result is an
 		// opaque "Credential was not sent" error from the auth endpoint;
 		// rewrite up front so the user sees what's actually wrong.
-		return nil, nil, patSPOGNoWorkspaceIDError(cfg.Profile)
+		return nil, patSPOGNoWorkspaceIDError(cfg.Profile)
 	}
-	var workspaceIDNone *config.AttrConfig
 	if err == nil {
-		workspaceIDNone = stripWorkspaceIDNone(w.Config)
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
 
@@ -356,7 +349,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	// initialization, so a successful auth means the config is valid
 	// regardless of what HostType() returns from URL pattern matching.
 	if err == nil {
-		return w, workspaceIDNone, nil
+		return w, nil
 	}
 
 	// Determine if we should prompt for a profile. The SDK no longer returns
@@ -367,7 +360,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	needsPrompt := wrongHostType || errors.Is(err, config.ErrCannotConfigureDefault)
 
 	if !needsPrompt {
-		return w, workspaceIDNone, err
+		return w, err
 	}
 
 	if !allowPrompt || !cmdio.IsPromptSupported(ctx) {
@@ -376,15 +369,15 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 		// For other errors (e.g. ErrCannotConfigureDefault), return the
 		// original error to preserve actionable error messages.
 		if wrongHostType {
-			return w, nil, errNotWorkspaceClient
+			return w, errNotWorkspaceClient
 		}
-		return w, workspaceIDNone, err
+		return w, err
 	}
 
 	// Try picking a profile dynamically if the current configuration is not valid.
 	profile, err := AskForWorkspaceProfile(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	// The picked profile resolves into its own config, not the caller's cfg.
 	// Return the client (even on failure) so the caller renders errors against
@@ -393,12 +386,11 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	setRetriedDeleteTransport(pickedCfg)
 	httptransport.RetryReads(pickedCfg)
 	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
-	workspaceIDNone = nil
 	if err == nil {
-		workspaceIDNone = stripWorkspaceIDNone(w.Config)
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
-	return w, workspaceIDNone, err
+	return w, err
 }
 
 func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
@@ -454,11 +446,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 
 	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
-	w, workspaceIDNone, err := workspaceClientOrPrompt(cmd.Context(), cfg, allowPrompt)
-	if workspaceIDNone != nil {
-		ctx = cmdctx.SetWorkspaceIDNone(ctx, workspaceIDNone)
-		cmd.SetContext(ctx)
-	}
+	w, err := workspaceClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {
 		// A profile picked interactively resolves into the client's own config,
 		// not cfg; render against it so the error names the right profile.

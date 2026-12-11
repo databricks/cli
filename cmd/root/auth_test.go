@@ -53,8 +53,7 @@ var accountPromptFn = func(ctx context.Context, cfg *config.Config, retry bool) 
 }
 
 var workspacePromptFn = func(ctx context.Context, cfg *config.Config, retry bool) (any, error) {
-	w, _, err := workspaceClientOrPrompt(ctx, cfg, retry)
-	return w, err
+	return workspaceClientOrPrompt(ctx, cfg, retry)
 }
 
 func expectPrompts(t *testing.T, fn promptFn, cfg *config.Config) {
@@ -787,7 +786,7 @@ func TestWorkspaceClientOrPromptRejectsAccountOnlyProfile(t *testing.T) {
 				HTTPTransport: noNetworkTransport,
 			}
 
-			w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+			w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 			assert.Nil(t, w)
 			require.Error(t, err)
 			var accountOnly ErrAccountOnlyProfile
@@ -840,7 +839,7 @@ func TestWorkspaceClientOrPromptAccountOnlyProfileOnAccountConsoleHost(t *testin
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	var accountOnly ErrAccountOnlyProfile
@@ -865,7 +864,7 @@ func TestWorkspaceClientOrPromptRejectsPATOnSPOGWithoutWorkspaceID(t *testing.T)
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `profile "spog-pat"`)
@@ -911,7 +910,7 @@ token = dapi-fake
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
 	cfg := &config.Config{Profile: "spog-pat"}
-	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.Nil(t, w)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `profile "spog-pat"`)
@@ -962,7 +961,7 @@ func TestWorkspaceClientOrPromptReturnsSuccessWhenAuthSucceeds(t *testing.T) {
 		HTTPTransport: noNetworkTransport,
 	}
 
-	w, _, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 	assert.NotNil(t, w)
 	assert.NoError(t, err)
 }
@@ -1190,40 +1189,55 @@ func TestMustWorkspaceClientWithHTTPTransport(t *testing.T) {
 	assert.Same(t, transport, httptransport.Unwrap(httptransport.ConfiguredTransport(w.Config.HTTPTransport)))
 }
 
-// TestWorkspaceClientOrPromptStripsWorkspaceIDNone checks that the CLI-only
-// "none" sentinel still blocks host-metadata back-fill during resolution, is
-// cleared on the returned client so classic SDK requests omit
-// X-Databricks-Workspace-Id, and leaves the upfront account-only and
-// PAT-on-SPOG checks intact.
+// workspaceIDNoneTransport answers host metadata with a workspace_id, so a test can tell that
+// the "none" sentinel kept it from being back-filled, and records the headers of each
+// cluster policies list request.
+func workspaceIDNoneTransport(metadataFetched *bool, listHeaders *[]http.Header) http.RoundTripper {
+	return roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		respond := func(body string) *http.Response {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Request:    r,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}
+		}
+		switch r.URL.Path {
+		case "/.well-known/databricks-config":
+			*metadataFetched = true
+			return respond(`{"workspace_id":"99999"}`), nil
+		case "/api/2.0/policies/clusters/list":
+			*listHeaders = append(*listHeaders, r.Header.Clone())
+			return respond(`{}`), nil
+		default:
+			return &http.Response{StatusCode: http.StatusNotFound, Request: r, Body: http.NoBody}, nil
+		}
+	})
+}
+
+// The "none" sentinel keeps host metadata from back-filling workspace_id and is then cleared,
+// so the classic SDK's generated methods send no X-Databricks-Workspace-Id.
 func TestWorkspaceClientOrPromptStripsWorkspaceIDNone(t *testing.T) {
 	tests := []struct {
-		name                string
-		envWorkspaceID      string
-		profileContent      string
-		profileName         string
-		cfgWorkspaceID      string
-		wantWorkspaceID     string
-		wantWorkspaceIDNone bool
-		wantHeader          []string
+		name            string
+		envWorkspaceID  string
+		profileContent  string
+		profileName     string
+		cfgWorkspaceID  string
+		wantWorkspaceID string
+		wantHeader      []string
 	}{
 		{
-			name:                "env sentinel stripped after host metadata",
-			envWorkspaceID:      profile.WorkspaceIDNone,
-			wantWorkspaceIDNone: true,
+			name:           "DATABRICKS_WORKSPACE_ID=none",
+			envWorkspaceID: profile.WorkspaceIDNone,
 		},
 		{
-			name: "profile sentinel without account_id stripped",
-			profileContent: `
-[no-ws]
-host = https://ws.example.test
-token = foobar
-workspace_id = none
-`,
-			profileName:         "no-ws",
-			wantWorkspaceIDNone: true,
+			name:           "workspace_id = none in a profile without account_id",
+			profileContent: "[no-ws]\nhost = https://ws.example.test\ntoken = foobar\nworkspace_id = none\n",
+			profileName:    "no-ws",
 		},
 		{
-			name:            "real workspace_id preserved",
+			name:            "a real workspace_id is kept",
 			cfgWorkspaceID:  "12345",
 			wantWorkspaceID: "12345",
 			wantHeader:      []string{"12345"},
@@ -1235,32 +1249,9 @@ workspace_id = none
 			testutil.CleanupEnvironment(t)
 			t.Setenv("PATH", "")
 
-			var captured []http.Header
-			metadataFetched := false
-			cfg := &config.Config{
-				HTTPTransport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-					switch r.URL.Path {
-					case "/.well-known/databricks-config":
-						metadataFetched = true
-						return &http.Response{
-							StatusCode: http.StatusOK,
-							Request:    r,
-							Header:     http.Header{"Content-Type": {"application/json"}},
-							Body:       io.NopCloser(strings.NewReader(`{"workspace_id":"99999"}`)),
-						}, nil
-					case "/api/2.0/policies/clusters/list":
-						captured = append(captured, r.Header.Clone())
-						return &http.Response{
-							StatusCode: http.StatusOK,
-							Request:    r,
-							Header:     http.Header{"Content-Type": {"application/json"}},
-							Body:       io.NopCloser(strings.NewReader(`{}`)),
-						}, nil
-					default:
-						return &http.Response{StatusCode: http.StatusNotFound, Request: r, Body: http.NoBody}, nil
-					}
-				}),
-			}
+			var metadataFetched bool
+			var listHeaders []http.Header
+			cfg := &config.Config{HTTPTransport: workspaceIDNoneTransport(&metadataFetched, &listHeaders)}
 			if tt.profileName != "" {
 				configFile := filepath.Join(t.TempDir(), ".databrickscfg")
 				require.NoError(t, os.WriteFile(configFile, []byte(tt.profileContent), 0o600))
@@ -1275,81 +1266,60 @@ workspace_id = none
 				t.Setenv("DATABRICKS_WORKSPACE_ID", tt.envWorkspaceID)
 			}
 
-			w, workspaceIDNone, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+			w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
 			require.NoError(t, err)
 			require.NotNil(t, w)
 			assert.True(t, metadataFetched)
 			assert.Equal(t, tt.wantWorkspaceID, w.Config.WorkspaceID)
-			if tt.wantWorkspaceIDNone {
-				require.NotNil(t, workspaceIDNone)
-				assert.Equal(t, profile.WorkspaceIDNone, workspaceIDNone.Value)
-			} else {
-				assert.Nil(t, workspaceIDNone)
-			}
 
 			_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
 			require.NoError(t, err)
-			require.Len(t, captured, 1)
-			assert.Equal(t, tt.wantHeader, captured[0].Values("X-Databricks-Workspace-Id"))
+			require.Len(t, listHeaders, 1)
+			assert.Equal(t, tt.wantHeader, listHeaders[0].Values("X-Databricks-Workspace-Id"))
 		})
 	}
+}
 
-	t.Run("picked profile strips sentinel", func(t *testing.T) {
-		testutil.CleanupEnvironment(t)
-		t.Setenv("PATH", "")
-		home := t.TempDir()
-		t.Setenv("HOME", home)
-		t.Setenv("USERPROFILE", home)
+func TestWorkspaceClientOrPromptStripsWorkspaceIDNoneOfPickedProfile(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv("PATH", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-ws]\nhost = https://ws.example.test\ntoken = foobar\nworkspace_id = none\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
-		configFile := filepath.Join(home, ".databrickscfg")
-		require.NoError(t, os.WriteFile(configFile,
-			[]byte("[only-ws]\nhost = https://ws.example.test\ntoken = foobar\nworkspace_id = none\n"), 0o600))
-		t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
 
-		ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
-		t.Cleanup(tt.Done)
+	// An empty config fails to authenticate, so the picker runs and picks the only profile.
+	w, err := workspaceClientOrPrompt(ctx, &config.Config{HTTPTransport: noNetworkTransport}, true)
+	require.NoError(t, err)
+	require.NotNil(t, w)
+	assert.Equal(t, "only-ws", w.Config.Profile)
+	assert.Empty(t, w.Config.WorkspaceID)
+}
 
-		// Empty config triggers the single-profile picker path.
-		w, workspaceIDNone, err := workspaceClientOrPrompt(ctx, &config.Config{HTTPTransport: noNetworkTransport}, true)
-		require.NoError(t, err)
-		require.NotNil(t, w)
-		assert.Equal(t, "only-ws", w.Config.Profile)
-		assert.Empty(t, w.Config.WorkspaceID)
-		require.NotNil(t, workspaceIDNone)
-		assert.Equal(t, profile.WorkspaceIDNone, workspaceIDNone.Value)
-	})
+// The PAT-on-SPOG check reads the "none" sentinel, so it must still reject it.
+func TestWorkspaceClientOrPromptRejectsPATOnSPOGWithWorkspaceIDNone(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv("PATH", "")
 
-	t.Run("upfront account-only and PAT-on-SPOG checks still reject none sentinel", func(t *testing.T) {
-		testutil.CleanupEnvironment(t)
-		t.Setenv("PATH", "")
+	cfg := &config.Config{
+		Host:          "https://spog.example.test/",
+		WorkspaceID:   profile.WorkspaceIDNone,
+		Token:         "dapi-fake",
+		Profile:       "spog-pat",
+		DiscoveryURL:  "https://spog.example.test/oidc/accounts/abc-123/.well-known/oauth-authorization-server",
+		AuthType:      "pat",
+		HTTPTransport: noNetworkTransport,
+	}
 
-		accountOnlyCfg := &config.Config{
-			Host:          "https://spog.example.test/",
-			AccountID:     "abc-123",
-			WorkspaceID:   profile.WorkspaceIDNone,
-			Token:         "foobar",
-			Profile:       "acct",
-			HTTPTransport: noNetworkTransport,
-		}
-		w, _, err := workspaceClientOrPrompt(t.Context(), accountOnlyCfg, false)
-		assert.Nil(t, w)
-		var accountOnly ErrAccountOnlyProfile
-		require.ErrorAs(t, err, &accountOnly)
-
-		patSPOGCfg := &config.Config{
-			Host:          "https://spog.example.test/",
-			WorkspaceID:   profile.WorkspaceIDNone,
-			Token:         "dapi-fake",
-			Profile:       "spog-pat",
-			DiscoveryURL:  "https://spog.example.test/oidc/accounts/abc-123/.well-known/oauth-authorization-server",
-			AuthType:      "pat",
-			HTTPTransport: noNetworkTransport,
-		}
-		w, _, err = workspaceClientOrPrompt(t.Context(), patSPOGCfg, false)
-		assert.Nil(t, w)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), `profile "spog-pat"`)
-		assert.Contains(t, err.Error(), "workspace_id")
-		assert.Contains(t, err.Error(), "PAT")
-	})
+	w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+	assert.Nil(t, w)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `profile "spog-pat"`)
+	assert.Contains(t, err.Error(), "PAT")
 }

@@ -28,11 +28,6 @@ const (
 	// accountClientKey is the context key for an already configured account
 	// client that can be used to make authenticated requests.
 	accountClientKey = key(4)
-
-	// workspaceIDNoneKey records that the resolved workspace client config
-	// originally carried the CLI-only "none" workspace_id sentinel before it
-	// was stripped for wire safety.
-	workspaceIDNoneKey = key(5)
 )
 
 func GenerateExecId(ctx context.Context) context.Context {

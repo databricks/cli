@@ -8,13 +8,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/apps/runlocal"
-	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
-	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/spf13/cobra"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -52,32 +48,4 @@ func TestKillAppProcess(t *testing.T) {
 	// A non-nil ProcessState proves the process was reaped; a non-success exit proves it was killed.
 	require.NotNil(t, appCmd.ProcessState)
 	require.False(t, appCmd.ProcessState.Success())
-}
-
-func TestSetupAppForwardsWorkspaceIDNone(t *testing.T) {
-	t.Setenv("DATABRICKS_WORKSPACE_ID", profile.WorkspaceIDNone)
-
-	appCfg := runlocal.NewConfig("https://ws.example.test", "123", t.TempDir(), runlocal.DEFAULT_HOST, runlocal.DEFAULT_PORT)
-	sdkCfg := &config.Config{Host: "https://ws.example.test", Token: "test-token"}
-
-	t.Run("recorded none sentinel is forwarded to child process", func(t *testing.T) {
-		ctx := cmdctx.SetConfigUsed(t.Context(), sdkCfg)
-		ctx = cmdctx.SetWorkspaceIDNone(ctx, &config.AttrConfig{Value: profile.WorkspaceIDNone})
-		cmd := &cobra.Command{}
-		cmd.SetContext(ctx)
-
-		_, env, err := setupApp(cmd, appCfg, &runlocal.AppSpec{}, nil, false)
-		require.NoError(t, err)
-		assert.Contains(t, env, "DATABRICKS_WORKSPACE_ID="+profile.WorkspaceIDNone)
-	})
-
-	t.Run("unset workspace_id omits DATABRICKS_WORKSPACE_ID", func(t *testing.T) {
-		ctx := cmdctx.SetConfigUsed(t.Context(), sdkCfg)
-		cmd := &cobra.Command{}
-		cmd.SetContext(ctx)
-
-		_, env, err := setupApp(cmd, appCfg, &runlocal.AppSpec{}, nil, false)
-		require.NoError(t, err)
-		assert.NotContains(t, env, "DATABRICKS_WORKSPACE_ID="+profile.WorkspaceIDNone)
-	})
 }

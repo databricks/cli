@@ -188,7 +188,7 @@ func newLookupAPI(t *testing.T, status int) *sandboxAPI {
 
 	workspaceClient, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(t.Context(), workspaceClient)
+	api, err := newSandboxAPI(workspaceClient)
 	require.NoError(t, err)
 	return api
 }

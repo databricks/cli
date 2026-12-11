@@ -6,11 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -34,7 +32,7 @@ func TestSandboxRejectsAccountOnlySentinel(t *testing.T) {
 			})
 			require.NoError(t, err)
 			server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
-			_, err = newSandboxAPI(t.Context(), w)
+			_, err = newSandboxAPI(w)
 			require.ErrorContains(t, err, "require a workspace")
 			assert.Equal(t, accountID, w.Config.AccountID)
 			assert.Equal(t, profile.WorkspaceIDNone, w.Config.WorkspaceID)
@@ -44,46 +42,12 @@ func TestSandboxRejectsAccountOnlySentinel(t *testing.T) {
 	}
 }
 
-// TestSandboxRejectsStrippedWorkspaceIDNone verifies that MustWorkspaceClient
-// records the "none" sentinel on the context before clearing WorkspaceID so
-// sandbox commands still reject env-only configs with DATABRICKS_WORKSPACE_ID=none.
-func TestSandboxRejectsStrippedWorkspaceIDNone(t *testing.T) {
-	server := testserver.New(t)
-	testserver.AddDefaultHandlers(server)
-	server.RequestCallback = func(r *testserver.Request) {
-		if r.URL.Path != "/.well-known/databricks-config" {
-			t.Errorf("unexpected request %s", r.URL.Path)
-		}
-	}
-
-	// Isolate auth env vars with t.Setenv rather than os.Clearenv so the
-	// local testserver stays bindable on Windows.
-	t.Setenv("DATABRICKS_HOST", server.URL)
-	t.Setenv("DATABRICKS_TOKEN", "testtoken")
-	t.Setenv("DATABRICKS_WORKSPACE_ID", profile.WorkspaceIDNone)
-	t.Setenv("DATABRICKS_ACCOUNT_ID", "")
-	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
-	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "missing.databrickscfg"))
-	t.Setenv("DATABRICKS_AUTH_TYPE", "")
-
-	cmd := newListCommand()
-	cmd.SetContext(root.SkipLoadBundle(cmdio.MockDiscard(t.Context())))
-	require.NoError(t, cmd.PreRunE(cmd, nil))
-
-	w := cmdctx.WorkspaceClient(cmd.Context())
-	assert.Empty(t, w.Config.WorkspaceID)
-	assert.True(t, cmdctx.IsWorkspaceIDNone(cmd.Context()))
-
-	err := cmd.RunE(cmd, nil)
-	require.ErrorContains(t, err, "require a workspace")
-}
-
 func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(t.Context(), w)
+	api, err := newSandboxAPI(w)
 	require.NoError(t, err)
 	server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
 	for _, id := range []string{"", ".", "..", "a/b", `a\b`, "a?b", "a#b", "a%2fb", "a b"} {
@@ -112,7 +76,7 @@ func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.Handler
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: workspaceID, RateLimitPerSecond: 10000})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(t.Context(), w)
+	api, err := newSandboxAPI(w)
 	require.NoError(t, err)
 	assert.Equal(t, workspaceID, w.Config.WorkspaceID, "API construction must preserve the workspace client config")
 	return api
@@ -207,7 +171,7 @@ func TestCreatePreservesIDLabelAndPersistencePolicy(t *testing.T) {
 			}
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 			require.NoError(t, err)
-			api, err := newSandboxAPI(t.Context(), w)
+			api, err := newSandboxAPI(w)
 			require.NoError(t, err)
 			sb, err := api.create(t.Context(), label, sdk.ComputeSpec{}, nil)
 			require.NoError(t, err)

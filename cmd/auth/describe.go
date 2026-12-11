@@ -363,14 +363,5 @@ func getAuthDetails(cmd *cobra.Command, cfg *config.Config, showSensitive bool) 
 		v.Source = config.Source{Type: config.SourceDynamicConfig}
 	}
 
-	// workspaceClientOrPrompt clears the CLI-only "none" sentinel on
-	// cfg.WorkspaceID so classic SDK requests omit X-Databricks-Workspace-Id.
-	// Restore the recorded attribute so `auth describe` still reports it.
-	if _, ok := details.Configuration["workspace_id"]; !ok {
-		if attr, ok := cmdctx.WorkspaceIDNoneAttr(ctx); ok {
-			details.Configuration["workspace_id"] = attr
-		}
-	}
-
 	return details
 }
