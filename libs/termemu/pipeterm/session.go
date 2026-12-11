@@ -201,19 +201,39 @@ func (s *Session) Raw() []byte {
 	return bytes.Clone(s.raw.Bytes())
 }
 
+// ErrReturned is returned for input written after the program has returned.
+var ErrReturned = errors.New("pipeterm: the program has returned and takes no more input")
+
 // Write sends p to the program as typed input. It waits as long as the
-// program's input stays full.
+// program's input stays full, and fails with ErrReturned once the program has
+// returned.
 func (s *Session) Write(p []byte) (int, error) {
 	s.writeSem <- struct{}{}
 	defer func() { <-s.writeSem }()
+	if s.hasReturned() {
+		return 0, ErrReturned
+	}
 	return s.stdinW.Write(p)
+}
+
+// hasReturned reports whether the program has returned. Input written after that
+// would sit in the pipe until its read end closes, which comes later, so a write
+// checks this first rather than relying on the pipe to fail.
+func (s *Session) hasReturned() bool {
+	select {
+	case <-s.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // WriteContext sends p to the program as typed input. If the program does not
 // take all of it before ctx ends, it returns the bytes taken and ctx's error.
 // The wait is ended by a write deadline, which an anonymous pipe has only on
 // Unix. On Windows a full pipe blocks until the program reads it, and ctx is not
-// checked while it does (see the package documentation).
+// checked while it does (see the package documentation). It fails with
+// ErrReturned once the program has returned.
 func (s *Session) WriteContext(ctx context.Context, p []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -224,6 +244,9 @@ func (s *Session) WriteContext(ctx context.Context, p []byte) (int, error) {
 		return 0, ctx.Err()
 	}
 	defer func() { <-s.writeSem }()
+	if s.hasReturned() {
+		return 0, ErrReturned
+	}
 	// AfterFunc runs in its own goroutine, so fired lets us wait for the deadline
 	// to be set before it is cleared.
 	fired := make(chan struct{})

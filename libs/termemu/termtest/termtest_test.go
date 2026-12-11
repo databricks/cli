@@ -49,8 +49,8 @@ func TestSessionDrivesAPromptAndTheProgramsReply(t *testing.T) {
 	assert.Equal(t, "bob\r", <-result)
 }
 
-// Typing into a program that has already returned is an error the driver returns, and
-// the session's Type reports it as a failure. A test that expects the keys to be dropped
+// Typing into a program that has returned is an error the driver returns, and the
+// session's Type reports it as a failure. A test that expects the keys to be dropped
 // calls the driver directly.
 func TestTypeAfterTheProgramReturnsIsAnError(t *testing.T) {
 	s, result := startProgram(t, func(_ *bufio.Reader, out io.Writer) (string, error) {
@@ -58,8 +58,9 @@ func TestTypeAfterTheProgramReturnsIsAnError(t *testing.T) {
 		return "", nil
 	})
 	<-result
-	s.WaitForScreen("bye")
-	assert.Error(t, s.Driver().Type(t.Context(), "ignored\r"))
+	_, err := s.Driver().WaitExit(t.Context(), 0)
+	require.NoError(t, err)
+	assert.ErrorIs(t, s.Driver().Type(t.Context(), "ignored\r"), pipeterm.ErrReturned)
 	assert.Equal(t, "bye", s.Snapshot().Text())
 }
 

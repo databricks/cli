@@ -10,10 +10,12 @@ import (
 	"github.com/databricks/cli/libs/termemu"
 )
 
-// untilFrame returns the first boundary frame that pred accepts. pred never sees a
-// frame that is still changing or has a held grapheme: the first frame is no
-// exception, so a text that shows only for a moment, before the program redraws
-// the frame, does not match.
+// untilFrame returns the first boundary frame that pred accepts. On a gapped
+// terminal, pred never sees a frame that is still changing or has a held grapheme:
+// the first frame is no exception, so a text that shows only for a moment, before
+// the program redraws the frame, does not match. On a BoundaryReporter terminal the
+// end of each write is a frame, so a screen drawn in several writes is seen after
+// each (see the package documentation).
 //
 // A program that exits stops the frames. Once it has exited and its output has
 // been drained, the final frame is judged once, and the wait fails at once if pred
@@ -86,7 +88,10 @@ func (d *Driver) watchExit(ctx context.Context, endFrames context.CancelFunc) (<
 		defer close(done)
 		status, err := d.term.Wait(ctx)
 		if err != nil {
-			if ctx.Err() == nil {
+			// A terminal reports a program that ended after the deadline as
+			// DeadlineExceeded, possibly before ctx's timer has fired. That is the
+			// wait's own timeout, not a failed reap, as in WaitExit.
+			if ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 				exited <- exitResult{reap: fmt.Errorf("waiting for the program to exit: %w", err)}
 				endFrames()
 			}

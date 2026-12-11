@@ -333,6 +333,23 @@ func TestDriverBoundaryNoFrameWhenProgramStoppedInsideASequence(t *testing.T) {
 	})
 }
 
+// A terminal can report a program that ended after the deadline as
+// DeadlineExceeded before the wait's own timer has fired. That is the wait's
+// timeout, so the wait fails with WaitTimeoutError, not with a failed reap.
+func TestDriverWaitTreatsALateExitAsItsTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		term := termfake.New(t, 20, 5)
+		term.Emit("x")
+		term.WaitErr = context.DeadlineExceeded
+		term.Exit(termemu.ExitStatus{})
+		d := mustDriver(t, term, Options{NoFrameTimeout: time.Second})
+
+		_, err := d.Wait(t.Context(), "never", WaitOptions{Timeout: 200 * time.Millisecond})
+		_, timedOut := errors.AsType[WaitTimeoutError](err)
+		assert.True(t, timedOut, "got %v", err)
+	})
+}
+
 // mustDriver is New for a test whose options are valid.
 func mustDriver(t *testing.T, term Terminal, opts Options) *Driver {
 	t.Helper()

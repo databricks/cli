@@ -113,8 +113,9 @@ func (d *Driver) WaitRegex(ctx context.Context, re *regexp.Regexp, o WaitOptions
 
 // WaitFunc returns the first boundary frame that pred accepts. It is the wait for
 // a condition a Go function can test, which a tape cannot express. pred sees only
-// boundary frames, so it never sees a frame that is still changing. A zero Timeout
-// is Options.WaitTimeout.
+// boundary frames: on a gapped terminal it never sees a frame that is still
+// changing, and on a BoundaryReporter terminal it sees the screen after each
+// write. A zero Timeout is Options.WaitTimeout.
 func (d *Driver) WaitFunc(ctx context.Context, pred func(*termemu.Snapshot) bool, o WaitOptions) (*termemu.Snapshot, error) {
 	if pred == nil {
 		return nil, errNilPredicate

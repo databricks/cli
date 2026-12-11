@@ -164,6 +164,20 @@ func TestExitStatusFromProgramResult(t *testing.T) {
 	assert.Equal(t, 1, st.Code)
 }
 
+// Input written after the program returned fails at once, rather than sitting in the
+// pipe until its read end closes.
+func TestWriteAfterReturnIsAnError(t *testing.T) {
+	term := newSession(t)
+	term.Run(func() error { return nil })
+	_, err := term.Wait(t.Context())
+	require.NoError(t, err)
+
+	_, err = term.Write([]byte("late"))
+	assert.ErrorIs(t, err, pipeterm.ErrReturned)
+	_, err = term.WriteContext(t.Context(), []byte("late"))
+	assert.ErrorIs(t, err, pipeterm.ErrReturned)
+}
+
 // A program that returns after a deadline has missed it, even when the waiter only
 // looks once both have passed.
 func TestWaitAfterDeadlineRejectsALateReturn(t *testing.T) {
