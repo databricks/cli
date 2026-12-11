@@ -31,6 +31,7 @@ See https://docs.databricks.com/dev-tools/bundles/direct for details
 
 
 >>> print_telemetry_safe_error
+safe_error_message: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 
 >>> print_request_paths
 1 POST /telemetry-ext

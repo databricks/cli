@@ -85,6 +85,13 @@ func WithDetail(err error, detail string) error {
 	return &safeErr{err: err, safeErr: truncateSafe(safe)}
 }
 
+// WithMessageSuffix returns err with suffix appended to its message only; the safe message is
+// unchanged. It is for text that is the same on every error of a kind, such as a hint, which
+// telemetry has no use for.
+func WithMessageSuffix(err error, suffix string) error {
+	return &safeErr{err: fmt.Errorf("%w%s", err, suffix), safeErr: SafeError(err)}
+}
+
 // Safe marks v as free of user data, allowing its value to appear in the
 // message template. Use it only for values drawn from a set the CLI itself
 // defines — field paths, resource groups, API status codes — never for names,

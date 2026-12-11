@@ -151,9 +151,10 @@ print_telemetry_bool_values() {
 }
 
 # Prints safe_error_message of each recorded deploy event, the redacted error that
-# telemetry may centralize; deploys that did not fail print nothing.
+# telemetry may centralize; deploys that did not fail print nothing. Keeps the
+# recorded requests, like print_telemetry_bool_values: callers clear them.
 print_telemetry_safe_error() {
-    jq -r 'select(.path? == "/telemetry-ext") | (.body.protoLogs // [])[] | fromjson | (.entry // .) | .databricks_cli_log.bundle_deploy_event.safe_error_message // empty | "safe_error_message: \(.)"' "$OUT_REQUESTS"
+    print_requests.py --keep //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.safe_error_message // empty | "safe_error_message: \(.)"'
 }
 
 sethome() {
