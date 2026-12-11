@@ -149,9 +149,9 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 		n, err := w.CurrentWorkspaceID(ctx)
 		if err != nil {
 			if credentialsRejected(err) {
-				return b, rejectedCredentials(w.Config)
+				return b, rejectedCredentials(w.Config, err)
 			}
-			if lookupUnavailable(err) {
+			if lookupUnavailable(ctx, err) {
 				return b, unavailableLookupError("workspace ID", err)
 			}
 			return b, WithExit(ExitConfig, fmt.Errorf("can't find the workspace ID, which the Zerobus endpoint starts with (%w). Set workspace_id = <id> in the profile (the number after ?o= in the workspace URL), or pass the full endpoint with %s, or set %s in the profile",
@@ -168,9 +168,9 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 		summary, err := w.Metastores.Summary(ctx)
 		if err != nil {
 			if credentialsRejected(err) {
-				return b, rejectedCredentials(w.Config)
+				return b, rejectedCredentials(w.Config, err)
 			}
-			if lookupUnavailable(err) {
+			if lookupUnavailable(ctx, err) {
 				return b, unavailableLookupError("metastore", err)
 			}
 			return b, WithExit(ExitConfig, regionLookupError(err, b.Region != ""))
@@ -206,7 +206,8 @@ func unavailableLookupError(what string, err error) error {
 // workspace was throttled, failing or unreachable, which a retry may fix. The
 // SDK maps those statuses to apierr sentinels, for API calls and the token
 // endpoint alike. A 502 has no sentinel, so an API error's status is checked too.
-func lookupUnavailable(err error) bool {
+// ctx is the caller's context, to tell the SDK giving up from the user canceling.
+func lookupUnavailable(ctx context.Context, err error) bool {
 	if errors.Is(err, apierr.ErrTooManyRequests) || errors.Is(err, apierr.ErrInternalError) ||
 		errors.Is(err, apierr.ErrTemporarilyUnavailable) || errors.Is(err, apierr.ErrDeadlineExceeded) {
 		return true
@@ -217,6 +218,12 @@ func lookupUnavailable(err error) bool {
 	// The SDK's HTTP client gives up with a timeout error, which IsUnavailable
 	// doesn't see.
 	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Timeout() {
+		return true
+	}
+	// The SDK retries a failing token endpoint for a fixed time, then gives up
+	// with its own canceled context. Our context is still alive then, so this is
+	// not the user canceling.
+	if errors.Is(err, context.Canceled) && ctx.Err() == nil {
 		return true
 	}
 	return IsUnavailable(err)
@@ -321,8 +328,8 @@ func credentialsRejected(err error) bool {
 // credentials the workspace rejected during a lookup: the same class and text
 // as a rejected Zerobus token mint, without the OAuth description, which the
 // sentinel doesn't carry.
-func rejectedCredentials(cfg *config.Config) error {
-	return WithExit(ExitCredentialsRejected, errors.New(rejectedCredentialsMessage("profile "+cfg.Profile, "")))
+func rejectedCredentials(cfg *config.Config, err error) error {
+	return WithExit(ExitCredentialsRejected, fmt.Errorf("%s (%w)", rejectedCredentialsMessage("profile "+cfg.Profile, ""), err))
 }
 
 // BuiltEndpointHint is added to a failed write when the CLI built the endpoint.

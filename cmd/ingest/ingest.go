@@ -87,7 +87,6 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   host             = https://<workspace-url>
   client_id        = <client-id>
   client_secret    = <client-secret>
-  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
@@ -179,6 +178,14 @@ func resolveClient(cmd *cobra.Command) error {
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {
 		return zb.WithExit(zb.ExitConfig, err)
+	}
+	// The command accepts only M2M, so pick it when the profile has no auth_type.
+	// With an explicit auth type the SDK keeps the typed token error, which run
+	// maps to exit 12 or 17; the default chain would hide it behind a plain
+	// ErrCannotConfigureDefault. Authentication is lazy (the SDK's
+	// authenticateIfNeeded), so this takes effect before the first request.
+	if cfg.AuthType == "" && cfg.ClientID != "" && cfg.ClientSecret != "" {
+		cfg.AuthType = "oauth-m2m"
 	}
 	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, w), cfg)
 	cmd.SetContext(ctx)
