@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// failingWriter records the call and returns err.
 type failingWriter struct {
 	err     error
 	calls   int
@@ -22,9 +23,6 @@ type failingWriter struct {
 func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
 	w.calls++
 	w.records = records
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	if w.err != nil {
 		return nil, w.err
 	}
@@ -37,7 +35,6 @@ func TestWriteRecords(t *testing.T) {
 		name     string
 		err      error
 		records  [][]byte
-		cancel   bool
 		exitCode int
 		want     string
 	}{
@@ -68,7 +65,6 @@ func TestWriteRecords(t *testing.T) {
 		{
 			name:     "canceled context",
 			err:      context.Canceled,
-			cancel:   true,
 			exitCode: 1,
 			want:     "the request failed, so the records may or may not have been written: context canceled",
 		},
@@ -120,13 +116,7 @@ func TestWriteRecords(t *testing.T) {
 			if tc.records != nil {
 				input = tc.records
 			}
-			ctx := t.Context()
-			if tc.cancel {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithCancel(ctx)
-				cancel()
-			}
-			err := writeRecords(ctx, w, input)
+			err := writeRecords(t.Context(), w, input)
 			assert.Equal(t, 1, w.calls)
 			assert.Equal(t, input, w.records)
 			if tc.err == nil {

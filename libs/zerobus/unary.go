@@ -38,6 +38,8 @@ type recordsWriter interface {
 	IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error)
 }
 
+// writeRecords sends all records in one IngestRecords call and turns a failure
+// into an ExitError that says whether the records were written.
 func writeRecords(ctx context.Context, unary recordsWriter, records [][]byte) error {
 	// A nil error means the records are durable; the result has no fields yet.
 	_, err := unary.IngestRecords(ctx, records)
