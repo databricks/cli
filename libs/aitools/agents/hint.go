@@ -360,16 +360,18 @@ func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, 
 	if textDue && !h.claim(ctx, msg.throttle, key) {
 		return
 	}
+	// A text print starts a new text window, in which the next native print is
+	// the first. A probe's line and the shared skills line form one window
+	// between them, so the second of the pair does not start another.
+	startsWindow := textDue && !pairedTextSeen(ctx, key, msg.throttle)
 	if native != "" {
 		cmdio.LogString(ctx, native)
 		nativeHintThrottle.record(ctx, key)
-		// A text print starts a new text window, in which this is the first
-		// native print.
-		if textDue || !nativeEventThrottle.seen(ctx, key) {
+		if startsWindow || !nativeEventThrottle.seen(ctx, key) {
 			logHintShown(ctx, h.nativeKind)
 			nativeEventThrottle.set(ctx, key, true)
 		}
-	} else if textDue && h.native != nil {
+	} else if startsWindow && h.native != nil {
 		nativeEventThrottle.set(ctx, key, false)
 	}
 	if textDue {
@@ -411,6 +413,19 @@ func (h *agentHint) contextualMessage(ctx context.Context, cmd *cobra.Command) h
 		msg.text = fmt.Sprintf(skillsReadHintFormat, name)
 	}
 	return msg
+}
+
+// pairedTextSeen reports whether the text line that shares a native event
+// window with t has printed within its hour: a probe's line pairs with the
+// shared skills line, and the reverse. Other text lines pair with nothing.
+func pairedTextSeen(ctx context.Context, key string, t hintThrottle) bool {
+	switch t {
+	case skillsProbeTextThrottle:
+		return skillsTextHintThrottle.seen(ctx, key)
+	case skillsTextHintThrottle:
+		return skillsProbeTextThrottle.seen(ctx, key)
+	}
+	return false
 }
 
 // textThrottle returns the throttle of the text MaybeHint may print for cmd. A

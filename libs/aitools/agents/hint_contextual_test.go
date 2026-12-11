@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry"
@@ -235,4 +236,39 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	// The skill read is now the shared marker, so the command after it is silent.
 	MaybeHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
+}
+
+// A probe's line and the skill read of the next command form one native event
+// window: a later native-only print in the same hour logs no second event.
+func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
+	setClaudeAgent(t)
+	home, cacheDir := t.TempDir(), t.TempDir()
+
+	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
+	ctx1 = withContextualSkills(ctx1, dir)
+	MaybeHint(ctx1, commandAt("current-user me"), noPluginRecorded)
+	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr1.String())
+	assert.Equal(t, []protos.AitoolsHintKind{
+		protos.AitoolsHintKindClaudeCodeNative,
+		protos.AitoolsHintKindSkillsListText,
+	}, hintKinds(t, ctx1))
+
+	// The next command: the native line is still throttled, and the skill read
+	// prints with no event of its own.
+	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
+	ctx2 = withContextualSkills(ctx2, dir)
+	MaybeHint(ctx2, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Equal(t, "Before you work with Databricks, run: databricks skills read databricks-dabs\n", stderr2.String())
+	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, hintKinds(t, ctx2))
+
+	// Past the native TTL but inside the hour: only the native line prints, and
+	// it logs no second event.
+	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
+	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
+	ctx3 = withContextualSkills(ctx3, dir)
+	MaybeHint(ctx3, commandAt("bundle deploy"), noPluginRecorded)
+	assert.Equal(t, wantNativeHint+"\n", stderr3.String())
+	assert.Empty(t, hintKinds(t, ctx3))
 }
