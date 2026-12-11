@@ -32,6 +32,23 @@ type tokenErrorOutput struct {
 	Message   string `json:"message"`
 }
 
+type wrappedError struct {
+	msg   string
+	cause error
+}
+
+func (e *wrappedError) Error() string { return e.msg }
+func (e *wrappedError) Unwrap() error { return e.cause }
+
+func isUnauthenticatedTokenError(err error) bool {
+	if _, ok := errors.AsType[*u2m.InvalidRefreshTokenError](err); ok {
+		return true
+	}
+	return errors.Is(err, storage.ErrNotFound) ||
+		errors.Is(err, u2m.ErrMissingRefreshToken) ||
+		u2m.IsInvalidGrantError(err)
+}
+
 func helpfulError(ctx context.Context, profile string, persistentAuth u2m.OAuthArgument) string {
 	loginMsg := auth.BuildLoginCommand(ctx, profile, persistentAuth)
 	return fmt.Sprintf("Try logging in again with `%s` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new", loginMsg)
@@ -80,7 +97,7 @@ and secret is not supported.`,
 		})
 		if err != nil {
 			if cmd.Flag("output").Changed && root.OutputType(cmd) == flags.OutputJSON {
-				if _, ok := errors.AsType[*u2m.InvalidRefreshTokenError](err); ok {
+				if isUnauthenticatedTokenError(err) {
 					if outputErr := writeTokenErrorOutput(cmd.OutOrStdout(), err); outputErr != nil {
 						return outputErr
 					}
@@ -328,9 +345,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this issue" trailer. The hint is more specific and avoids
 			// users reporting expected post-upgrade behavior as a bug.
 			if hint := storage.HintForNotFound(err); hint != "" {
-				return nil, fmt.Errorf("cache: %s. %s", compatSubstring, hint)
+				return nil, &wrappedError{msg: fmt.Sprintf("cache: %s. %s", compatSubstring, hint), cause: err}
 			}
-			err = errors.New("cache: " + compatSubstring)
+			err = &wrappedError{msg: "cache: " + compatSubstring, cause: err}
 		}
 		if rewritten, rewrittenErr := auth.RewriteAuthError(ctx, args.authArguments.Host, args.authArguments.AccountID, args.profileName, err); rewritten {
 			return nil, rewrittenErr

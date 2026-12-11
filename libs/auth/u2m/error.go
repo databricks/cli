@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"golang.org/x/oauth2"
@@ -22,6 +23,11 @@ var ErrRefreshDisabled = errors.New("cached token is expired and refresh is disa
 // refresh token is invalid.
 type InvalidRefreshTokenError struct {
 	error
+}
+
+func IsInvalidGrantError(err error) bool {
+	status, code, _ := oauthErrorResponse(err)
+	return (status == http.StatusBadRequest || status == http.StatusUnauthorized) && code == "invalid_grant"
 }
 
 // oauthError extracts the RFC 6749 §5.2 error response from err so that users
