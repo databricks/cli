@@ -173,3 +173,7 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 title "unknown Zerobus subcommand"
 trace musterr $CLI zerobus bogus
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an invalid token storage mode is refused"
+trace musterr DATABRICKS_AUTH_STORAGE=invalid $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

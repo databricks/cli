@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -135,6 +136,9 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
+
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same table until it is about to expire.
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
@@ -325,8 +329,16 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
+	// Invalid storage settings are configuration errors, not cache misses.
+	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
+		return zb.WithExit(zb.ExitConfig, err)
+	}
+	store, _, err := storage.ResolveStore(ctx, "")
+	if err != nil {
+		log.Debugf(ctx, "Zerobus token cache unavailable; minting a new token")
+	}
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg)}
+	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg), Store: store}
 	batches, err := ingestUnary(ctx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
