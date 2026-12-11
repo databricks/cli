@@ -1,7 +1,7 @@
 name: python build
 
 on:
-  # Keep workflow triggers unrestricted so skipped jobs satisfy required checks.
+  # Keep PR and merge queue triggers unrestricted so skipped jobs satisfy required checks.
   # The change filter includes the shared fixture consumed by Python tests.
   pull_request:
     types: [opened, synchronize]
@@ -10,8 +10,19 @@ on:
   push:
     # Run relevant Python jobs on main to seed build caches that can be reused
     # by pull request and merge queue runs.
+    # Keep main history free of successful no-op runs so alerts can prove recovery.
+    # Match the in-job selector below.
     branches:
       - main
+    paths:
+      - '.github/workflows/python_push.yml'
+      - 'Taskfile.yml'
+      - 'acceptance/bundle/python/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'libs/dyn/dynvar/testdata/reference_vectors.json'
+      - 'python/**'
+      - 'tools/task/**'
 
 jobs:
   changes:
@@ -26,7 +37,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Python changes
+      - name: Select Python checks
         id: changes
         shell: bash
         env:
@@ -43,7 +54,8 @@ jobs:
             python/ \
             tools/task/ \
           )
-          if [[ -n "$changed_files" ]]; then
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables
+          if [[ "$GITHUB_EVENT_NAME" == "push" || -n "$changed_files" ]]; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
