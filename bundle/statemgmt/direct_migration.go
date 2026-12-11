@@ -204,7 +204,11 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 		return nil, fmt.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	plan, err := planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	if err != nil && logdiag.HasError(planCtx) {
+		return nil, logdiag.CausesError{Err: err, Causes: logdiag.GetErrorCauses(planCtx)}
+	}
+	return plan, err
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate

@@ -84,6 +84,7 @@ func (l *checkGenieAgentsModifiedRemotely) Apply(ctx context.Context, b *bundle.
 				Severity:  diag.Error,
 				Summary:   fmt.Sprintf("failed to get genie agent %q", genieAgent.Name),
 				Detail:    err.Error(),
+				Cause:     err,
 				Paths:     []*structpath.PathNode{path},
 				Locations: []diag.Location{loc},
 			})

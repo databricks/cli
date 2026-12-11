@@ -1,0 +1,12 @@
+title "A deploy records its deployment and version"
+trace $CLI bundle deploy
+trace jq -c . result.json
+
+title "A no-change deploy does not create a version"
+trace $CLI bundle deploy
+trace jq -c . result.json
+
+title "An early failure has no deployment ID"
+rm -f result.json
+DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle deploy
+trace jq -c . result.json

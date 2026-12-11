@@ -76,6 +76,9 @@ func TestCheckGenieAgentsModifiedRemotely(t *testing.T) {
 				require.Len(t, diags, 1)
 				assert.Equal(t, tc.wantSummary, diags[0].Summary)
 				assert.Equal(t, tc.wantSeverity, diags[0].Severity)
+				if tc.getError != nil {
+					assert.ErrorIs(t, diags[0].Cause, tc.getError)
+				}
 			}
 		})
 	}

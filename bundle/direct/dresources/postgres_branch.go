@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
@@ -211,7 +212,7 @@ func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch 
 
 	// Other states, such as DELETED or ARCHIVED, will not become READY.
 	if state := branchState(branch); state != postgres.BranchStatusStateReady && state != postgres.BranchStatusStateInit {
-		return nil, fmt.Errorf("%w; branch %s exists in state %q", createErr, branch.Name, state)
+		return nil, logdiag.UserError{Err: fmt.Errorf("%w; branch %s exists in state %q", createErr, branch.Name, state)}
 	}
 	return makePostgresBranchRemote(branch), nil
 }

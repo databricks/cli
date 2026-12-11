@@ -35,6 +35,11 @@ type LogDiagData struct {
 	// Summary and ID of the first error diagnostic logged, if any.
 	FirstErrorSummary string
 	FirstErrorID      diag.ID
+
+	// Causes and IDs of all error diagnostics logged, including nil causes. ErrorIDs[i] is the ID
+	// of ErrorCauses[i].
+	ErrorCauses []error
+	ErrorIDs    []diag.ID
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -148,6 +153,24 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
+// GetErrorCauses returns the causes of all error diagnostics logged.
+func GetErrorCauses(ctx context.Context) []error {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return slices.Clone(val.ErrorCauses)
+}
+
+// GetErrorIDs returns the IDs of all error diagnostics logged, aligned with GetErrorCauses.
+func GetErrorIDs(ctx context.Context) []diag.ID {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return slices.Clone(val.ErrorIDs)
+}
+
 func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val := read(ctx)
 	val.mu.Lock()
@@ -156,6 +179,8 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	switch d.Severity {
 	case diag.Error:
 		val.Errors += 1
+		val.ErrorCauses = append(val.ErrorCauses, d.Cause)
+		val.ErrorIDs = append(val.ErrorIDs, d.ID)
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID

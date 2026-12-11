@@ -1,0 +1,29 @@
+bundle:
+  name: result-file
+
+sync:
+  exclude:
+    - result.json
+
+resources:
+  jobs:
+    foo:
+      name: foo
+
+targets:
+  default:
+    default: true
+  outage: {}
+  dependent:
+    resources:
+      jobs:
+        bar:
+          name: bar-${resources.jobs.foo.id}
+  broken:
+    resources:
+      jobs:
+        foo:
+          name: ${var.missing}
+  volume:
+    workspace:
+      artifact_path: /Volumes/main/default/missing

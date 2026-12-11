@@ -1,0 +1,7 @@
+Env.DATABRICKS_AUTO_DEPLOY_RESULT_FILE = "result.json"
+EnvMatrix.DMS = ["true"]
+Ignore = ['result.json']
+
+[[Repls]]
+Old = '("deployment_id":")[0-9]+'
+New = '${1}[DEPLOYMENT_ID]'

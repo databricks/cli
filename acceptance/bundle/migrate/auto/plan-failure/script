@@ -12,8 +12,10 @@ title "Inject GET failure so the migration plan check fails: migration hard-erro
 # removed in v1.20.0, so there is no fallback: the deploy errors and nothing is committed, leaving
 # the bundle on its terraform state so a retry can migrate. The migration runs before any plan, so
 # the plan check's DoRead is the first GET here: OFFSET=0 fails it, and TIMES=1 lets the retry through.
+rm -f result.json
 fault.py "GET /api/2.2/jobs/get*" 403 0 1
 trace DATABRICKS_BUNDLE_ENGINE=direct musterr $CLI bundle deploy
+trace jq -c . result.json
 trace print_migration_telemetry
 # The requests the failed deploy made, including the telemetry upload. Also clears the
 # recorded requests for the next step.
@@ -23,7 +25,15 @@ title "Local state was NOT rewritten (still terraform)"
 trace find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/test-bundle/default/state"
 
+title "A service error from the migration plan check is SERVICE"
+rm -f result.json
+fault.py "GET /api/2.2/jobs/get*" 500 0 3 INTERNAL_ERROR
+trace DATABRICKS_BUNDLE_ENGINE=direct musterr $CLI bundle deploy
+trace jq -c . result.json
+rm -f "$OUT_REQUESTS"
+
 title "Retry: plan check passes this time, migration succeeds"
+rm -f result.json
 trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy
 trace print_migration_telemetry
 rm -f "$OUT_REQUESTS"
