@@ -1,19 +1,13 @@
 deploy_lineage() {
     trace $CLI bundle deploy
     title "$1"
-    jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash' "$OUT_REQUESTS"
-    rm "$OUT_REQUESTS"
+    print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_deploy_event != null) | .execution_context.state_lineage_hash'
 }
 
 # A deploy with nothing to record saves no state, so it has no lineage to report.
 deploy_lineage "Lineage reported by a first deploy that saves no state"
 
-cat >> databricks.yml <<'YAML'
-resources:
-  jobs:
-    foo:
-      name: foo
-YAML
+update_file.py databricks.yml '#ADD_JOB#' ''
 
 # The first deploy that saves a state starts without a lineage. It reports the one it saved,
 # the same one the next command against the deployment carries.
