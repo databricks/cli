@@ -7,3 +7,13 @@ resources:
     #ADD_DOTTED#  name: dotted job
     my_job:
       name: job v1
+      tasks:
+        - task_key: main
+          environment_key: default
+          spark_python_task:
+            python_file: ./task.py
+            parameters: ["v1"]
+      environments:
+        - environment_key: default
+          spec:
+            client: "1"
