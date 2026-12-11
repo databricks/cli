@@ -158,6 +158,64 @@ type PlanEntry struct {
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+	// RemoteValueRefs are the fields whose references planning resolved to a value a target holds
+	// remotely rather than its configured one, because the target ignores changes to that field (an
+	// experiment's tags). Such a value can make the resource be recreated after an upgrade, with no
+	// configuration change (see RemoteValueRecreates).
+	RemoteValueRefs []RemoteValueRef `json:"remote_value_refs,omitempty"`
+}
+
+// RemoteValueRef is a field of a resource whose reference resolved to the value Target holds remotely,
+// directly or through a field of another resource that did.
+type RemoteValueRef struct {
+	Field  string `json:"field"`
+	Ref    string `json:"ref"`
+	Target string `json:"target"`
+}
+
+// RemoteValueRecreate is a resource the plan deletes and recreates because of a RemoteValueRef.
+type RemoteValueRecreate struct {
+	ResourceKey string
+	RemoteValueRef
+}
+
+// RemoteValueRecreates returns the resources the plan recreates because a field that requires it took a
+// value a target holds remotely rather than its configured one, sorted by resource key.
+func (p *Plan) RemoteValueRecreates() []RemoteValueRecreate {
+	var result []RemoteValueRecreate
+	for resourceKey, entry := range p.Plan {
+		if entry.Action != Recreate {
+			continue
+		}
+		for _, ref := range entry.RemoteValueRefs {
+			if recreatesField(entry.Changes, ref.Field) {
+				result = append(result, RemoteValueRecreate{ResourceKey: resourceKey, RemoteValueRef: ref})
+			}
+		}
+	}
+	slices.SortFunc(result, func(a, b RemoteValueRecreate) int {
+		return cmp.Or(strings.Compare(a.ResourceKey, b.ResourceKey), strings.Compare(a.Field, b.Field), strings.Compare(a.Ref, b.Ref))
+	})
+	return result
+}
+
+// recreatesField reports whether a change at field, or at a path containing it or contained in it,
+// recreates the resource.
+func recreatesField(c Changes, field string) bool {
+	for path, ch := range c {
+		if ch.Action != Recreate {
+			continue
+		}
+		if path == field || isSubPath(field, path) || isSubPath(path, field) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSubPath(path, prefix string) bool {
+	rest, ok := strings.CutPrefix(path, prefix)
+	return ok && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, "["))
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the

@@ -17,7 +17,6 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
-	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -165,6 +164,7 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
+	b.remoteOverConfigured.Clear()
 
 	err := b.init(client)
 	if err != nil {
@@ -452,8 +452,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.addParentMoves(plan); err != nil {
 		return nil, err
 	}
-
-	b.warnRecreatesFromRemoteValues(ctx, plan)
 
 	for _, entry := range plan.Plan {
 		// A skipped entry keeps new_state only while it holds an unresolved reference: apply resolves it
@@ -1573,34 +1571,17 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 // or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
 var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
 
-// warnRecreatesFromRemoteValues warns about each resource the plan deletes and recreates that references a field
-// planning resolved to the value its target holds remotely rather than the configured one. After an upgrade
-// that is the first deploy taking the remote value, and a recreate deletes what the resource holds (a
-// model's versions), possibly without a prompt.
-func (b *DeploymentBundle) warnRecreatesFromRemoteValues(ctx context.Context, plan *deployplan.Plan) {
-	for resourceKey, entry := range plan.Plan {
-		if entry.Action != deployplan.Recreate {
-			continue
-		}
-		for _, dep := range entry.DependsOn {
-			ref, ok := strings.CutPrefix(dep.Label, "${")
-			if !ok {
-				continue
-			}
-			ref, ok = strings.CutSuffix(ref, "}")
-			if !ok {
-				continue
-			}
-			target, ok := b.remoteOverConfigured.Load(ref)
-			if !ok {
-				continue
-			}
-			logdiag.LogDiag(ctx, diag.Diagnostic{
-				Severity: diag.Warning,
-				Summary:  fmt.Sprintf("%s will be deleted and recreated: it references %s, which resolves to the value %s holds remotely, not to the configured one, because changes to that field in the configuration are not applied", resourceKey, dep.Label, target),
-			})
-		}
+// recordRemoteValueRef records on the entry a field whose reference resolved to a value a target holds remotely
+// rather than its configured one, directly or through a field of another resource that did, and marks that
+// field so references to it carry the same origin.
+func (b *DeploymentBundle) recordRemoteValueRef(resourceKey string, entry *deployplan.PlanEntry, field, ref string, targetPath *structpath.PathNode) {
+	origin, ok := b.remoteOverConfigured.Load(targetPath.String())
+	if !ok {
+		return
 	}
+	target := origin.(string)
+	entry.RemoteValueRefs = append(entry.RemoteValueRefs, deployplan.RemoteValueRef{Field: field, Ref: ref, Target: target})
+	b.remoteOverConfigured.Store(resourceKey+"."+field, target)
 }
 
 // remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
@@ -1751,6 +1732,9 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 				return false
 			}
 			resolved = true
+			if isPreDeploy {
+				b.recordRemoteValueRef(resourceKey, entry, fieldPathStr, ref, targetPath)
+			}
 		}
 	}
 

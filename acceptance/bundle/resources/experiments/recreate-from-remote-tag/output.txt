@@ -1,32 +1,76 @@
 
-=== Deploy an experiment tagged 'initial' and a model named 'model-changed', as an earlier CLI deployed a model named after the experiment's configured tag 'changed'
+=== Deploy an experiment tagged 'initial', and a job and models named after 'changed', as an earlier CLI deployed them after the experiment's configured tag became 'changed'
 
 >>> [CLI] bundle deploy
 Bundle "recreate-from-remote-tag" path: /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
 Created experiments.e
+Created jobs.j
+Created jobs.other
 Created models.m
+Created models.via_job
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Name the model after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial', and the model is recreated as 'model-initial' with a warning
+=== Name them after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial'. Model m is named after the tag, via_job after the job's name, which is named after the tag
 
 >>> [CLI] bundle plan
-Warning: resources.models.m will be deleted and recreated: it references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+update jobs.j
 recreate models.m
+recreate models.via_job
 
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 2 to add, 1 to change, 2 to delete, 2 unchanged
 
->>> [CLI] bundle deploy
+=== Selecting another resource: no warning about the models
+
+>>> [CLI] bundle plan --select jobs.other
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 4 not selected
+
+=== Both models are recreated: the deploy asks for approval
+
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
-Warning: resources.models.m will be deleted and recreated: it references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
 
-Recreated models.m
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+
+This action will result in the recreation of the following resources, because a
+reference resolves to the value its target holds remotely rather than the
+configured one (changes to that field in the configuration are not applied).
+Recreating deletes what the resource holds, such as a model's versions:
+  recreate resources.models.m
+  recreate resources.models.via_job
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, not to the configured one, because changes to that field in the configuration are not applied
+
+
+This action will result in the recreation of the following resources, because a
+reference resolves to the value its target holds remotely rather than the
+configured one (changes to that field in the configuration are not applied).
+Recreating deletes what the resource holds, such as a model's versions:
+  recreate resources.models.m
+  recreate resources.models.via_job
+Recreated models.m
+Recreated models.via_job
+Updated jobs.j
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 1 changed, 2 deleted, 2 unchanged
 
 === Plan again: nothing changes, and there is no warning
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged

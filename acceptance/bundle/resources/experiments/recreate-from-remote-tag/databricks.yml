@@ -9,6 +9,14 @@ resources:
         - key: owner
           value: initial
 
+  jobs:
+    j:
+      name: job-changed
+    other:
+      name: other
+
   models:
     m:
       name: model-changed
+    via_job:
+      name: model-via-job-changed

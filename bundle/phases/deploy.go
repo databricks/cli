@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -40,6 +41,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
+	total += logRemoteValueRecreates(ctx, plan, actions)
 	if total == 0 {
 		// No destructive actions in any tracked group: skip the prompt.
 		return true, nil
@@ -363,6 +365,12 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			logdiag.LogError(ctx, err)
 			return nil
 		}
+	}
+	for _, r := range plan.RemoteValueRecreates() {
+		logdiag.LogDiag(ctx, diag.Diagnostic{
+			Severity: diag.Warning,
+			Summary:  fmt.Sprintf("%s will be deleted and recreated: its %s references %s, which resolves to the value %s holds remotely, not to the configured one, because changes to that field in the configuration are not applied", r.ResourceKey, r.Field, r.Ref, r.Target),
+		})
 	}
 	return plan
 }

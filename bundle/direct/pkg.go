@@ -58,9 +58,9 @@ type DeploymentBundle struct {
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
-	// remoteOverConfigured holds the references planning resolved to a value the target holds remotely
-	// that differs from its configured one (a field whose changes the resource ignores), keyed by the
-	// referenced path (see warnRecreatesFromRemoteValues).
+	// remoteOverConfigured maps a field planning resolved to a value a target holds remotely rather than its
+	// configured one (a field whose changes the resource ignores), or a field whose reference resolved to
+	// such a value, to that target (see recordRemoteValueRef).
 	remoteOverConfigured sync.Map
 
 	// DeployDurations maps a resource key to the time.Duration its create, update or

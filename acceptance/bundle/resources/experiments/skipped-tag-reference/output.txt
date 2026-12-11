@@ -72,7 +72,14 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
       "reason": "empty",
       "remote": {}
     }
-  }
+  },
+  "remote_value_refs": [
+    {
+      "field": "description",
+      "ref": "${resources.experiments.e.tags[0].value}",
+      "target": "resources.experiments.e"
+    }
+  ]
 }
 
 === Rename the experiment: it is updated, which does not send tags, so the reader still gets the tag the experiment holds

@@ -1,11 +1,19 @@
-title "Deploy an experiment tagged 'initial' and a model named 'model-changed', as an earlier CLI deployed a model named after the experiment's configured tag 'changed'"
+title "Deploy an experiment tagged 'initial', and a job and models named after 'changed', as an earlier CLI deployed them after the experiment's configured tag became 'changed'"
 trace $CLI bundle deploy
 
-title "Name the model after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial', and the model is recreated as 'model-initial' with a warning"
+title "Name them after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial'. Model m is named after the tag, via_job after the job's name, which is named after the tag"
 update_file.py databricks.yml "value: initial" "value: changed"
+update_file.py databricks.yml "name: job-changed" 'name: job-${resources.experiments.e.tags[0].value}'
 update_file.py databricks.yml "name: model-changed" 'name: model-${resources.experiments.e.tags[0].value}'
+update_file.py databricks.yml "name: model-via-job-changed" 'name: model-via-${resources.jobs.j.name}'
 trace $CLI bundle plan
-trace $CLI bundle deploy
+
+title "Selecting another resource: no warning about the models"
+trace $CLI bundle plan --select jobs.other
+
+title "Both models are recreated: the deploy asks for approval"
+trace musterr $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve
 
 title "Plan again: nothing changes, and there is no warning"
 trace $CLI bundle plan

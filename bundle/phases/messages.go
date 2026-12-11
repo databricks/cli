@@ -17,6 +17,12 @@ For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:`
 
+	remoteValueRecreateMessage = `
+This action will result in the recreation of the following resources, because a
+reference resolves to the value its target holds remotely rather than the
+configured one (changes to that field in the configuration are not applied).
+Recreating deletes what the resource holds, such as a model's versions:`
+
 	deleteOrRecreateDashboardMessage = `
 This action will result in the deletion or recreation of the following dashboards.
 This will result in changed IDs and permanent URLs of the dashboards that will be recreated:`
