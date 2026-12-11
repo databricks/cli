@@ -43,7 +43,7 @@ Stack Trace:
 
 === The uploaded file is new, the existing job is unchanged
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
 print("v2")
 
 >>> [CLI] jobs get [MY_JOB_ID]

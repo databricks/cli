@@ -19,5 +19,5 @@ trace musterr $CLI bundle deploy 2>&1 | sed '/^Stack Trace:/q'
 # Badness: the workspace now has the new task.py, but the job keeps its old settings, so a run of
 # the job runs the new code with the old job configuration.
 title "The uploaded file is new, the existing job is unchanged"
-trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/dot-in-resource-key/default/files/task.py
+trace MSYS_NO_PATHCONV=1 $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/dot-in-resource-key/default/files/task.py
 trace $CLI jobs get $job_id | jq .settings.name
