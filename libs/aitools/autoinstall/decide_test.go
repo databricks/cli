@@ -37,12 +37,49 @@ func TestDecide(t *testing.T) {
 			in.CI = true
 		}, want: ReasonRootInUserHome},
 
-		{name: "same version, settled", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0" }, want: ReasonAlreadyRan},
-		{name: "same version, settled before the user agreed", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0"; in.AgreedNow = true }, want: ReasonRun},
-		{name: "older CLI after a newer one ran, the user agreed", modify: func(in *Inputs) { in.State.LastVersion = "1.31.0"; in.AgreedNow = true }, want: ReasonAlreadyRan},
-		{name: "same version, failed before", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: ReasonRun},
-		{name: "same version, last attempt left", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: ReasonRun},
-		{name: "same version, retries exhausted", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts} }, want: ReasonRetriesExhausted},
+		{name: "same version, settled within cooldown", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.30.0"
+			in.State.LastRun = in.Now.Add(-CheckInterval + time.Second)
+		}, want: ReasonAlreadyRan},
+		{name: "same version, settled cooldown elapsed", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.30.0"
+			in.State.LastRun = in.Now.Add(-CheckInterval)
+		}, want: ReasonRun},
+		{name: "same version, settled without last run (legacy state)", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.30.0"
+		}, want: ReasonRun},
+		{name: "same version, settled in the future", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.30.0"
+			in.State.LastRun = in.Now.Add(time.Minute)
+		}, want: ReasonRun},
+		{name: "same version, settled before the user agreed", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.30.0"
+			in.State.LastRun = in.Now
+			in.AgreedNow = true
+		}, want: ReasonRun},
+		{name: "older CLI after a newer one ran, the user agreed", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.31.0"
+			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
+			in.AgreedNow = true
+		}, want: ReasonAlreadyRan},
+		{name: "same version, failed before", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1}
+		}, want: ReasonRun},
+		{name: "same version, last attempt left", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1}
+		}, want: ReasonRun},
+		{name: "same version, retries exhausted within cooldown", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-CheckInterval + time.Second)}
+		}, want: ReasonRetriesExhausted},
+		{name: "same version, retries exhausted cooldown elapsed", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-CheckInterval)}
+		}, want: ReasonRun},
+		{name: "same version, gate lookup failed within cooldown", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now.Add(-CheckInterval + time.Second)}
+		}, want: ReasonRetriesExhausted},
+		{name: "same version, gate lookup failed cooldown elapsed", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now.Add(-CheckInterval)}
+		}, want: ReasonRun},
 		{name: "same version, failed just now", modify: func(in *Inputs) {
 			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now}
 		}, want: ReasonRetryNotDue},
@@ -50,7 +87,7 @@ func TestDecide(t *testing.T) {
 			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now.Add(-firstRetryDelay)}
 		}, want: ReasonRun},
 		{name: "same version, gate lookup failed before the user agreed", modify: func(in *Inputs) {
-			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts}
+			in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now}
 			in.AgreedNow = true
 		}, want: ReasonRun},
 		{name: "same version, retries exhausted before the user agreed", modify: func(in *Inputs) {
@@ -74,10 +111,20 @@ func TestDecide(t *testing.T) {
 		{name: "new version while the old one waits", modify: func(in *Inputs) {
 			in.State = State{Consented: true, LastVersion: "1.29.0", Attempts: 1, LastAttempt: in.Now}
 		}, want: ReasonRun},
-		{name: "new version after retries exhausted", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.29.0", Attempts: MaxAttempts} }, want: ReasonRun},
-		{name: "older CLI after a newer one ran", modify: func(in *Inputs) { in.State.LastVersion = "1.31.0" }, want: ReasonAlreadyRan},
-		{name: "older CLI while a newer one retries", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.31.0", Attempts: 2} }, want: ReasonAlreadyRan},
-		{name: "newer CLI after an older one ran", modify: func(in *Inputs) { in.State.LastVersion = "1.29.5" }, want: ReasonRun},
+		{name: "new version after retries exhausted", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.29.0", Attempts: MaxAttempts, LastAttempt: in.Now}
+		}, want: ReasonRun},
+		{name: "older CLI after a newer one ran", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.31.0"
+			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
+		}, want: ReasonAlreadyRan},
+		{name: "older CLI while a newer one retries", modify: func(in *Inputs) {
+			in.State = State{Consented: true, LastVersion: "1.31.0", Attempts: 2}
+		}, want: ReasonAlreadyRan},
+		{name: "newer CLI after an older one ran", modify: func(in *Inputs) {
+			in.State.LastVersion = "1.29.5"
+			in.State.LastRun = in.Now
+		}, want: ReasonRun},
 
 		{name: "CI", modify: func(in *Inputs) { in.CI = true }, want: ReasonSkippedCI},
 		{name: "CI before the opt-out", modify: func(in *Inputs) { in.CI = true; in.EnvOptOut = true }, want: ReasonSkippedCI},
@@ -95,7 +142,7 @@ func TestDecide(t *testing.T) {
 		}, want: ReasonNoConsent},
 		{name: "consent before the gate", modify: func(in *Inputs) { in.State = State{}; in.GateOn = false }, want: ReasonNoConsent},
 		{name: "consent before the holdout", modify: func(in *Inputs) { in.State = State{}; in.Bucket = 0 }, want: ReasonNoConsent},
-		{name: "settled version before the consent", modify: func(in *Inputs) { in.State = State{LastVersion: "1.30.0"} }, want: ReasonAlreadyRan},
+		{name: "settled version before the consent", modify: func(in *Inputs) { in.State = State{LastVersion: "1.30.0", LastRun: in.Now} }, want: ReasonAlreadyRan},
 		{name: "gate off", modify: func(in *Inputs) { in.GateOn = false }, want: ReasonGateOff},
 		{name: "gate off hides the holdout", modify: func(in *Inputs) { in.GateOn = false; in.Bucket = 0 }, want: ReasonGateOff},
 		{name: "holdout", modify: func(in *Inputs) { in.Bucket = HoldoutPercent - 1 }, want: ReasonSkippedHoldout},
@@ -108,7 +155,7 @@ func TestDecide(t *testing.T) {
 			in.CacheDisabled = true
 			in.CI = true
 		}, want: ReasonSkippedCommand},
-		{name: "settled version before CI", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0"; in.CI = true }, want: ReasonAlreadyRan},
+		{name: "settled version before CI", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0"; in.State.LastRun = in.Now; in.CI = true }, want: ReasonAlreadyRan},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -517,7 +517,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			name:        "yes",
 			input:       "y\n",
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -525,9 +525,9 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// off, say) and installed nothing, so the yes still installs.
 			name:        "yes, after the version was settled",
 			input:       "y\n",
-			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
+			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z"}`,
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -535,9 +535,9 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -545,10 +545,10 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// failed gate lookup started none. It is retried on a later run.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed},
 		},
 		{
@@ -574,7 +574,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// The opt-out settles the version, as it does on any run.
 			name:        "no",
 			input:       "n\n",
-			wantState:   autoinstall.State{LastVersion: "1.30.0", OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeSkippedOptOut},
 		},
 		{

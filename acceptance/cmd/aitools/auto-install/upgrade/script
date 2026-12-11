@@ -67,3 +67,19 @@ trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_BASE_
 trace print_telemetry
 trace cursor_skills
 trace auto_install_state
+
+use_home daily-home
+gate true
+trace $CLI aitools auto-install enable
+print_telemetry > /dev/null
+
+title "same version 1.30.0 updates again after 24 hours without a CLI upgrade"
+trace $CLI jobs list
+print_telemetry > /dev/null
+path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
+jq '.last_run = "2000-01-01T00:00:00Z"' "$path" > "$path.tmp"
+mv "$path.tmp" "$path"
+trace DATABRICKS_SKILLS_BASE_URL=$DATABRICKS_HOST/newer $CLI jobs list
+trace print_telemetry
+trace cursor_skills
+trace auto_install_state

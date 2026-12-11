@@ -211,6 +211,8 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 
 			state, err := autoinstall.Load(t.Context())
 			require.NoError(t, err)
+			assert.False(t, state.LastRun.IsZero())
+			state.LastRun = time.Time{}
 			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
