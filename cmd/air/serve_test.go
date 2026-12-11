@@ -310,7 +310,8 @@ func TestServeAGivenVersionDoesntListVersions(t *testing.T) {
 	srv, fake := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
-	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true"))
+	// A fixed number of replicas, as a version served by its command takes.
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true", "override", "compute.gpu.min_replicas=2"))
 	assert.Zero(t, fake.listings)
 	assert.Equal(t, "3", endpoints.endpoint.Config.ServedEntities[0].EntityVersion)
 	assert.Equal(t, 8, endpoints.endpoint.Config.ServedEntities[0].MaxProvisionedConcurrency)
@@ -340,6 +341,20 @@ func TestServeRefusesComputeOfTheOtherKindBeforeChangingTheEndpoint(t *testing.T
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
 	assert.Contains(t, got.Error.Message, "compute.gpu can't be set: version 3 of main.models.qwen is a checkpoint registered without engine")
+	assert.Empty(t, endpoints.writes)
+}
+
+func TestServeRefusesAReplicaRangeForACommand(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, gpuServeConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "compute.gpu.min_replicas must equal max_replicas, got 1 and 2")
 	assert.Empty(t, endpoints.writes)
 }
 

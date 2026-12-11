@@ -81,7 +81,7 @@ func TestServeConfigGPU(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig)
 	require.NoError(t, err)
 	assert.Equal(t, "3", *cfg.ModelVersion)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 8}, entity.Serving)
 	assert.Nil(t, entity.Dedicated)
@@ -143,6 +143,12 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			text: minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
 			pkg:  otherPackage,
 			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}},
+		},
+		{
+			name: "a command that scales to zero",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 2}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 0, MaxConcurrency: 8, ScaleToZero: true}},
 		},
 	}
 	for _, tt := range tests {
@@ -224,6 +230,34 @@ func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
 			cfg, err := loadServeConfigText(t, tt.text)
 			require.NoError(t, err)
 			_, err = cfg.servedEntity("3", tt.pkg)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "a range",
+			text:    gpuServeConfig,
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas",
+		},
+		{
+			// min_replicas defaults to 1.
+			name:    "only max_replicas",
+			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 5",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.text)
+			require.NoError(t, err)
+			_, err = cfg.servedEntity("3", commandPackage)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -436,7 +470,7 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 func TestLoadServeConfigOverride(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig, "compute.gpu.max_replicas=4")
 	require.NoError(t, err)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, 16, entity.Serving.MaxConcurrency)
 
