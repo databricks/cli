@@ -581,7 +581,7 @@ jobs:
           owner: databricks
           repositories: cli
 
-      # Skip integration tests if this change selects no cloud test (no "cloud-select" target
+      # Skip integration tests if the cloud run has nothing to run (no "cloud-select" target
       # from tools/testmask). The cloud run only runs the acceptance tests a pull request
       # changes or names, so it would build the CLI on every runner and run nothing.
       # Use Checks API (not Statuses API) to match the required "Integration Tests" check.
@@ -600,7 +600,7 @@ jobs:
               conclusion: 'success',
               output: {
                 title: 'Integration Tests',
-                summary: '⏭️ Skipped (this change selects no cloud tests)'
+                summary: '⏭️ Skipped (changes do not require integration tests)'
               }
             });
 

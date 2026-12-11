@@ -842,8 +842,8 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 			return fmt.Sprintf("Disabled via CloudEnvs.%s setting in %s (CLOUD_ENV=%s)", cloudEnvBase, configPath, cloudEnv)
 		}
 
-		// tools/testmask/cloud.go relies on this: it skips the PR cloud run when every test
-		// the run would select has Cloud = false in its out.test.toml.
+		// tools/testmask/cloud.go repeats this check on the test.toml files, to skip the PR
+		// cloud run when it would run none of the tests it selects. Keep the two in sync.
 		if !isTruePtr(config.Cloud) {
 			return fmt.Sprintf("Disabled via Cloud setting in %s (CLOUD_ENV=%s)", configPath, cloudEnv)
 		}

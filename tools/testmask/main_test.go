@@ -27,24 +27,22 @@ tasks:
 `
 
 // newRepoWithTests makes the current directory a repository whose main branch has an
-// acceptance test that runs on cloud and one that does not, and returns a function that runs
-// git in it. origin/main is at that commit, as if it had been fetched.
-func newRepoWithTests(t *testing.T) func(args ...string) {
+// acceptance test that runs on cloud and one that does not. origin/main is at that commit,
+// as if it had been fetched.
+func newRepoWithTests(t *testing.T) {
 	t.Helper()
-	git := newTestRepo(t)
+	newTestRepo(t)
 
 	writeFile(t, "Taskfile.yml", taskfileFixture)
 	writeFile(t, "README.md", "readme\n")
 	writeFile(t, "bundle/config.go", "package bundle\n")
 	writeFile(t, "acceptance/bundle/cloud/script", "")
 	writeFile(t, "acceptance/bundle/cloud/input.txt", "input\n")
-	writeFile(t, "acceptance/bundle/cloud/out.test.toml", "Cloud = true\n")
+	writeFile(t, "acceptance/bundle/cloud/test.toml", "Cloud = true\n")
 	writeFile(t, "acceptance/bundle/local/script", "")
-	writeFile(t, "acceptance/bundle/local/out.test.toml", "Cloud = false\n")
-	git("add", ".")
-	git("commit", "-q", "-m", "base")
-	git("update-ref", "refs/remotes/origin/main", "main")
-	return git
+	git(t, "add", ".")
+	git(t, "commit", "-q", "-m", "base")
+	git(t, "update-ref", "refs/remotes/origin/main", "main")
 }
 
 func TestSelectTargets(t *testing.T) {
@@ -70,7 +68,7 @@ func TestSelectTargets(t *testing.T) {
 		{
 			name: "cloud test outside a pull request",
 			file: "acceptance/bundle/cloud/output.txt",
-			want: []string{"cloud-select", "test"},
+			want: []string{"test"},
 		},
 		{
 			name:        "code",
@@ -101,11 +99,11 @@ func TestSelectTargets(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			git := newRepoWithTests(t)
-			git("checkout", "-q", "-b", "feature")
+			newRepoWithTests(t)
+			git(t, "checkout", "-q", "-b", "feature")
 			writeFile(t, tt.file, "changed\n")
-			git("add", ".")
-			git("commit", "-q", "-m", "change\n\n"+tt.message)
+			git(t, "add", ".")
+			git(t, "commit", "-q", "-m", "change\n\n"+tt.message)
 
 			targets, err := selectTargets(".", "feature", "main", tt.pullRequest)
 			require.NoError(t, err)
@@ -115,10 +113,10 @@ func TestSelectTargets(t *testing.T) {
 }
 
 func TestSelectTargetsFileMovedOutOfACloudTest(t *testing.T) {
-	git := newRepoWithTests(t)
-	git("checkout", "-q", "-b", "feature")
-	git("mv", "acceptance/bundle/cloud/input.txt", "acceptance/bundle/local/input.txt")
-	git("commit", "-q", "-m", "move")
+	newRepoWithTests(t)
+	git(t, "checkout", "-q", "-b", "feature")
+	git(t, "mv", "acceptance/bundle/cloud/input.txt", "acceptance/bundle/local/input.txt")
+	git(t, "commit", "-q", "-m", "move")
 
 	// The file is now in a local-only test, but the cloud test lost an input and may no
 	// longer pass.
@@ -127,26 +125,35 @@ func TestSelectTargetsFileMovedOutOfACloudTest(t *testing.T) {
 	assert.Equal(t, []string{"cloud-select", "test"}, targets)
 }
 
+func TestSelectTargetsStartsTheCloudRunWhenInDoubt(t *testing.T) {
+	newRepoWithTests(t)
+	git(t, "checkout", "-q", "-b", "feature")
+	commitFile(t, "README.md", "changed\n")
+
+	// Without origin/main there is no telling which tests the cloud run would select.
+	git(t, "update-ref", "-d", "refs/remotes/origin/main")
+
+	targets, err := selectTargets(".", "feature", "main", true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cloud-select"}, targets)
+}
+
 // The tests below check out the merge commit GitHub creates for a pull request, as CI does.
 // The cloud run tests that commit and selects the tests in which it differs from origin/main,
 // which is not always what the pull request changes relative to its base.
 
 func TestSelectTargetsStackedPullRequest(t *testing.T) {
-	git := newRepoWithTests(t)
+	newRepoWithTests(t)
 
-	git("checkout", "-q", "-b", "parent")
-	writeFile(t, "acceptance/bundle/cloud/output.txt", "changed\n")
-	git("add", ".")
-	git("commit", "-q", "-m", "change a cloud test")
+	git(t, "checkout", "-q", "-b", "parent")
+	commitFile(t, "acceptance/bundle/cloud/output.txt", "changed\n")
 
-	git("checkout", "-q", "-b", "child")
-	writeFile(t, "bundle/config.go", "package bundle // changed\n")
-	git("add", ".")
-	git("commit", "-q", "-m", "change code")
+	git(t, "checkout", "-q", "-b", "child")
+	commitFile(t, "bundle/config.go", "package bundle // changed\n")
 
 	// The pull request merges child into parent.
-	git("checkout", "-q", "--detach", "parent")
-	git("merge", "-q", "--no-ff", "-m", "merge", "child")
+	git(t, "checkout", "-q", "--detach", "parent")
+	git(t, "merge", "-q", "--no-ff", "-m", "merge", "child")
 
 	// The cloud run of the child also runs the cloud test that its parent changed.
 	targets, err := selectTargets(".", "child", "parent", true)
@@ -155,23 +162,44 @@ func TestSelectTargetsStackedPullRequest(t *testing.T) {
 }
 
 func TestSelectTargetsTestRenamedOnMain(t *testing.T) {
-	git := newRepoWithTests(t)
+	newRepoWithTests(t)
 
-	git("checkout", "-q", "-b", "feature")
-	writeFile(t, "acceptance/bundle/cloud/input.txt", "changed\n")
-	git("add", ".")
-	git("commit", "-q", "-m", "change a cloud test")
+	git(t, "checkout", "-q", "-b", "feature")
+	commitFile(t, "acceptance/bundle/cloud/input.txt", "changed\n")
 
-	git("checkout", "-q", "main")
-	git("mv", "acceptance/bundle/cloud", "acceptance/bundle/renamed")
-	git("commit", "-q", "-m", "rename the cloud test")
-	git("update-ref", "refs/remotes/origin/main", "main")
+	git(t, "checkout", "-q", "main")
+	git(t, "mv", "acceptance/bundle/cloud", "acceptance/bundle/renamed")
+	git(t, "commit", "-q", "-m", "rename the cloud test")
+	git(t, "update-ref", "refs/remotes/origin/main", "main")
 
 	// The pull request merges feature into main, where its change lands in the renamed test.
-	git("checkout", "-q", "--detach", "main")
-	git("merge", "-q", "--no-ff", "-m", "merge", "feature")
+	git(t, "checkout", "-q", "--detach", "main")
+	git(t, "merge", "-q", "--no-ff", "-m", "merge", "feature")
 
 	targets, err := selectTargets(".", "feature", "main", true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"cloud-select", "test"}, targets)
+}
+
+func TestSelectTargetsMainMovedOnAfterTheMerge(t *testing.T) {
+	newRepoWithTests(t)
+
+	git(t, "checkout", "-q", "-b", "feature")
+	commitFile(t, "acceptance/bundle/local/output.txt", "changed\n")
+
+	// The pull request merges feature into main.
+	git(t, "checkout", "-q", "--detach", "main")
+	git(t, "merge", "-q", "--no-ff", "-m", "merge", "feature")
+	git(t, "branch", "merged")
+
+	// Another pull request then lands a change to the cloud test, and the checkout fetches it.
+	git(t, "checkout", "-q", "main")
+	commitFile(t, "acceptance/bundle/cloud/output.txt", "changed\n")
+	git(t, "update-ref", "refs/remotes/origin/main", "main")
+	git(t, "checkout", "-q", "--detach", "merged")
+
+	// That change is not in the merge commit, so the cloud run does not select its test.
+	targets, err := selectTargets(".", "feature", "merged^1", true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"test"}, targets)
 }
