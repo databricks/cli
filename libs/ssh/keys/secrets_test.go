@@ -18,12 +18,9 @@ import (
 )
 
 const (
-	testUserName  = "me@example.test"
-	testSessionID = "session-1"
+	testUserName = "me@example.test"
 	// The scope holds the keys of every session of the user, so its name has no session in it.
 	testScopeName = testUserName + "-ssh-tunnel-keys"
-	// The scope CLI versions before the per-user scope created for testSessionID.
-	testLegacyScopeName = testUserName + "-" + testSessionID + "-ssh-tunnel-keys"
 )
 
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
@@ -283,47 +280,6 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.Error(t, err)
 	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
-}
-
-// A scope of a CLI version before the per-user scope holds the keys of one session under
-// names without a session in them.
-func TestLegacyKeysSecretScope(t *testing.T) {
-	m := newScopeMock(t)
-	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testLegacyScopeName).Return(&workspace.ListSecretsResponse{}, nil)
-	expectScopeChecks(t, m, testLegacyScopeName, ownACL, nil)
-
-	scope, names, err := keys.LegacyKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-	require.NoError(t, err)
-	assert.Equal(t, testLegacyScopeName, scope)
-	assert.Equal(t, keys.SecretNames{
-		ClientPrivateKey: "client-private-key",
-		ClientPublicKey:  "client-public-key",
-		ServerPrivateKey: "server-private-key",
-		ServerPublicKey:  "server-public-key",
-	}, names)
-}
-
-// The mock is strict: creating the missing scope fails the test.
-func TestLegacyKeysSecretScopeReportsMissingScope(t *testing.T) {
-	m := newScopeMock(t)
-	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testLegacyScopeName).Return(nil, errScopeMissing)
-
-	_, _, err := keys.LegacyKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-	assert.ErrorIs(t, err, databricks.ErrResourceDoesNotExist)
-}
-
-// The keys of a legacy scope are used only if it passes the checks of the per-user scope.
-func TestLegacyKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
-	m := newScopeMock(t)
-	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testLegacyScopeName).Return(&workspace.ListSecretsResponse{}, nil)
-	expectScopeChecks(t, m, testLegacyScopeName, notOwnedACL, nil)
-
-	_, _, err := keys.LegacyKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-	require.Error(t, err)
-	assert.Equal(t, "secret scope "+testLegacyScopeName+" already exists and is not exclusively owned by "+testUserName+
-		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals). "+
-		"The scope holds the keys of this session's SSH server, which an earlier CLI version started. "+
-		scopeDeleteAdvicePrefix+testLegacyScopeName+scopeDeleteAdviceSuffix, err.Error())
 }
 
 // The mock is strict: a write to the scope fails the test.

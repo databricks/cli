@@ -514,10 +514,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return err
 	}
 
-	var sshKeys sessionKeys
+	secretNames := keys.SessionSecretNames(sessionID, opts.IsServerlessMode())
+	var privateKeyBytes, publicKeyBytes []byte
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		sshKeys, err = getSessionKeys(ctx, client, secretScopeName, sessionID, opts)
+		privateKeyBytes, publicKeyBytes, err = getSessionKeys(ctx, client, secretScopeName, secretNames, opts)
 		return err
 	})
 	if err != nil {
@@ -531,13 +532,13 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return fmt.Errorf("failed to get local keys folder: %w", err)
 	}
 
-	err = keys.SaveSSHKeyPair(keyPath, sshKeys.clientPrivateKey, sshKeys.clientPublicKey)
+	err = keys.SaveSSHKeyPair(keyPath, privateKeyBytes, publicKeyBytes)
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
 		return fmt.Errorf("failed to save SSH key pair locally: %w", err)
 	}
 	log.Infof(ctx, "Using SSH key: %s", keyPath)
-	log.Infof(ctx, "Secrets scope: %s, key name: %s", sshKeys.scope, sshKeys.names.ClientPublicKey)
+	log.Infof(ctx, "Secrets scope: %s, key name: %s", secretScopeName, secretNames.ClientPublicKey)
 
 	var userName string
 	var serverPort int
@@ -614,7 +615,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var knownHostsPath string
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		knownHostsPath, err = pinServerHostKey(ctx, client, sessionID, sshKeys.scope, sshKeys.names.ServerPublicKey, opts)
+		knownHostsPath, err = pinServerHostKey(ctx, client, sessionID, secretScopeName, secretNames.ServerPublicKey, opts)
 		return err
 	})
 	if err != nil {
@@ -645,48 +646,22 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	}
 }
 
-// sessionKeys is the client key pair a connection authenticates with, and the secret scope
-// and secret names it was read from. The server's host key is read from the same place.
-type sessionKeys struct {
-	clientPrivateKey []byte
-	clientPublicKey  []byte
-	scope            string
-	names            keys.SecretNames
-}
-
-// getSessionKeys returns the session's keys from the user's keys scope, generating and storing
-// the client key pair if the scope has none for the session.
-//
-// A reconnect with --metadata does not look for a server, so it can reach one that a CLI
-// version from before the per-user scope started. That server authorizes the client key of
-// the scope its session had to itself, and published its host key there. So when the per-user
-// scope lacks the session's client keys, such a reconnect reads the keys of that scope, if it
-// has them. Other connects never do: servers are looked up per CLI version, so they start a
-// server of their own version.
-func getSessionKeys(ctx context.Context, client *databricks.WorkspaceClient, scope, sessionID string, opts ClientOptions) (sessionKeys, error) {
-	names := keys.SessionSecretNames(sessionID, opts.IsServerlessMode())
-	if opts.ServerMetadata != "" {
-		found, err := readSessionKeys(ctx, client, scope, names)
-		if !errors.Is(err, databricks.ErrResourceDoesNotExist) {
-			return found, err
-		}
-		legacyScope, legacyNames, err := keys.LegacyKeysSecretScope(ctx, client, sessionID)
-		if err == nil {
-			found, err = readSessionKeys(ctx, client, legacyScope, legacyNames)
-		}
-		if !errors.Is(err, databricks.ErrResourceDoesNotExist) {
-			return found, err
-		}
+// getSessionKeys returns the session's client key pair from the user's keys scope. A connect
+// generates and stores the pair if the scope has none for the session. A reconnect with
+// --metadata does not: it goes to the server the metadata names, which authorizes only the
+// client key it read when it started, so it fails instead.
+func getSessionKeys(ctx context.Context, client *databricks.WorkspaceClient, scope string, names keys.SecretNames, opts ClientOptions) ([]byte, []byte, error) {
+	if opts.ServerMetadata == "" {
+		return keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, scope, names.ClientPrivateKey, names.ClientPublicKey)
 	}
-	privateKey, publicKey, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, scope, names.ClientPrivateKey, names.ClientPublicKey)
-	return sessionKeys{clientPrivateKey: privateKey, clientPublicKey: publicKey, scope: scope, names: names}, err
-}
-
-// readSessionKeys returns the client key pair the scope holds under names, without writing to
-// the scope. A missing key is an error that wraps databricks.ErrResourceDoesNotExist.
-func readSessionKeys(ctx context.Context, client *databricks.WorkspaceClient, scope string, names keys.SecretNames) (sessionKeys, error) {
 	privateKey, publicKey, err := keys.GetSSHKeyPairFromSecrets(ctx, client, scope, names.ClientPrivateKey, names.ClientPublicKey)
-	return sessionKeys{clientPrivateKey: privateKey, clientPublicKey: publicKey, scope: scope, names: names}, err
+	if errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		// CLI versions before the per-user keys scope kept the keys of each session in a scope
+		// of its own, which this version never reads.
+		return nil, nil, fmt.Errorf("secret scope %s has no SSH keys for this session, so the SSH server of the session was most likely started by an earlier CLI version. "+
+			"Run `databricks ssh connect` again to start a new server", scope)
+	}
+	return privateKey, publicKey, err
 }
 
 // pinServerHostKey records the running server's host key as the entry ssh accepts for this

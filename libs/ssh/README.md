@@ -89,11 +89,10 @@ server keeps authorizing the client key it read when it started, and the CLI reu
 server.
 
 Earlier CLI versions kept the keys of each session in a scope of its own,
-`<user>-<session>-ssh-tunnel-keys`. The CLI no longer creates or writes such a scope. It reads
-one in a single case: a connection that an IDE re-establishes through its saved SSH
-configuration goes to the server it connected to before, which an earlier CLI version may
-have started. If the per-user scope has no keys for the session, the CLI reads them from the
-session's own scope, after the same checks.
+`<user>-<session>-ssh-tunnel-keys`, which the CLI never reads. A connection that an IDE
+re-establishes through its saved SSH configuration goes to the server it connected to before.
+If an earlier CLI version started that server, the per-user scope has no keys for the session
+and the connection fails; run `databricks ssh connect` again to start a new server.
 
 ### Filesystem access
 

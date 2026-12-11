@@ -15,12 +15,6 @@ import (
 // keysScopeSuffix ends the name of every keys scope, after the user name.
 const keysScopeSuffix = "-ssh-tunnel-keys"
 
-// What each kind of keys scope holds, as scopeRefusedError words it.
-const (
-	userScopeHolds   = "the keys of all your SSH connections, so none of them can connect until it is deleted"
-	legacyScopeHolds = "the keys of this session's SSH server, which an earlier CLI version started"
-)
-
 // CreateKeysSecretScope creates or retrieves the secret scope that holds the SSH keys of all
 // of the current user's sessions, under the names SessionSecretNames returns.
 func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
@@ -39,7 +33,7 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	}
 
 	if scope != nil && err == nil {
-		if err := checkExistingScope(ctx, client, secretScopeName, me.UserName, userScopeHolds); err != nil {
+		if err := checkExistingScope(ctx, client, secretScopeName, me.UserName); err != nil {
 			return "", err
 		}
 		return secretScopeName, nil
@@ -57,49 +51,24 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	if _, err := client.Secrets.ListSecretsByScope(ctx, secretScopeName); err != nil {
 		return "", fmt.Errorf("failed to create secrets scope: %w", createErr)
 	}
-	if err := checkExistingScope(ctx, client, secretScopeName, me.UserName, userScopeHolds); err != nil {
+	if err := checkExistingScope(ctx, client, secretScopeName, me.UserName); err != nil {
 		return "", err
 	}
 	return secretScopeName, nil
 }
 
-// LegacyKeysSecretScope returns the secret scope that CLI versions before the per-user keys
-// scope created for sessionID, with the names of the secrets in it. The scope passes the
-// checks CreateKeysSecretScope runs on an existing scope. If there is no such scope, the error
-// wraps databricks.ErrResourceDoesNotExist. The CLI only reads this scope.
-func LegacyKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, SecretNames, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
-	if err != nil {
-		return "", SecretNames{}, fmt.Errorf("failed to get current user: %w", err)
-	}
-	secretScopeName := me.UserName + "-" + sessionID + keysScopeSuffix
-	if _, err := client.Secrets.ListSecretsByScope(ctx, secretScopeName); err != nil {
-		return "", SecretNames{}, fmt.Errorf("failed to check if secret scope %s exists: %w", secretScopeName, err)
-	}
-	if err := checkExistingScope(ctx, client, secretScopeName, me.UserName, legacyScopeHolds); err != nil {
-		return "", SecretNames{}, err
-	}
-	return secretScopeName, SecretNames{
-		ClientPrivateKey: clientPrivateKeyName,
-		ClientPublicKey:  clientPublicKeyName,
-		ServerPrivateKey: serverPrivateKeyName,
-		ServerPublicKey:  serverPublicKeyName,
-	}, nil
-}
-
 // checkExistingScope returns an error unless the CLI may use the keys of the existing scope.
-// holds says what the scope holds, for the error that refuses it.
-func checkExistingScope(ctx context.Context, client *databricks.WorkspaceClient, scope, userName, holds string) error {
-	if err := checkScopeBackend(ctx, client, scope, holds); err != nil {
+func checkExistingScope(ctx context.Context, client *databricks.WorkspaceClient, scope, userName string) error {
+	if err := checkScopeBackend(ctx, client, scope); err != nil {
 		return err
 	}
-	return checkScopeOwnership(ctx, client, scope, userName, holds)
+	return checkScopeOwnership(ctx, client, scope, userName)
 }
 
 // checkScopeBackend returns an error unless the existing scope is Databricks-backed. The ACL
 // of a scope backed by Azure Key Vault governs only access through Databricks: whoever
 // controls the vault can read and replace the keys regardless of it.
-func checkScopeBackend(ctx context.Context, client *databricks.WorkspaceClient, scope, holds string) error {
+func checkScopeBackend(ctx context.Context, client *databricks.WorkspaceClient, scope string) error {
 	// The Secrets API has no call that returns a single scope, so find it in the list.
 	scopes, err := client.Secrets.ListScopesAll(ctx)
 	if err != nil {
@@ -110,7 +79,7 @@ func checkScopeBackend(ctx context.Context, client *databricks.WorkspaceClient, 
 			continue
 		}
 		if s.BackendType != workspace.ScopeBackendTypeDatabricks {
-			return scopeRefusedError(scope, fmt.Sprintf("is backed by %s (the CLI keeps SSH keys only in a %s-backed scope)", s.BackendType, workspace.ScopeBackendTypeDatabricks), holds)
+			return scopeRefusedError(scope, fmt.Sprintf("is backed by %s (the CLI keeps SSH keys only in a %s-backed scope)", s.BackendType, workspace.ScopeBackendTypeDatabricks))
 		}
 		return nil
 	}
@@ -125,17 +94,17 @@ func checkScopeBackend(ctx context.Context, client *databricks.WorkspaceClient, 
 // the scope is in use. It does not prove who created the scope or wrote its secrets: another
 // principal can write keys, grant userName MANAGE and then remove its own entry, and the
 // client and server still use the keys the scope holds.
-func checkScopeOwnership(ctx context.Context, client *databricks.WorkspaceClient, scope, userName, holds string) error {
+func checkScopeOwnership(ctx context.Context, client *databricks.WorkspaceClient, scope, userName string) error {
 	acls, err := client.Secrets.ListAclsAll(ctx, workspace.ListAclsRequest{Scope: scope})
 	// Listing ACLs requires MANAGE, so a denial means the user does not own the scope.
 	if errors.Is(err, databricks.ErrPermissionDenied) {
-		return scopeNotOwnedError(scope, userName, holds)
+		return scopeNotOwnedError(scope, userName)
 	}
 	if err != nil {
 		return fmt.Errorf("failed to list ACLs of secret scope %s: %w", scope, err)
 	}
 	if len(acls) != 1 || !strings.EqualFold(acls[0].Principal, userName) || acls[0].Permission != workspace.AclPermissionManage {
-		return scopeNotOwnedError(scope, userName, holds)
+		return scopeNotOwnedError(scope, userName)
 	}
 	return nil
 }
@@ -144,18 +113,18 @@ func checkScopeOwnership(ctx context.Context, client *databricks.WorkspaceClient
 // session is running. The CLI reuses a running server, which keeps authorizing the client key
 // it read at startup, while the recreated scope gets a new client key pair and holds no host
 // key to pin, so connecting before that server shuts down fails.
-func scopeNotOwnedError(scope, userName, holds string) error {
-	return scopeRefusedError(scope, fmt.Sprintf("is not exclusively owned by %s (the scope must grant MANAGE to %s and no access to other principals)", userName, userName), holds)
+func scopeNotOwnedError(scope, userName string) error {
+	return scopeRefusedError(scope, fmt.Sprintf("is not exclusively owned by %s (the scope must grant MANAGE to %s and no access to other principals)", userName, userName))
 }
 
 // scopeRefusedError reports that an existing keys scope cannot be reused because of problem,
 // with the recovery advice described at scopeNotOwnedError. It has no way around the scope to
 // offer: the per-user scope holds the keys of every session, whatever its cluster or name.
-func scopeRefusedError(scope, problem, holds string) error {
-	return fmt.Errorf("secret scope %s already exists and %s. The scope holds %s. "+
+func scopeRefusedError(scope, problem string) error {
+	return fmt.Errorf("secret scope %s already exists and %s. The scope holds the keys of all your SSH connections, so none of them can connect until it is deleted. "+
 		"Delete the scope with `databricks secrets delete-scope %s` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) "+
 		"and connect again. Each connection works again once its SSH server is no longer running: a running server keeps the keys of the deleted scope "+
-		"and shuts down --shutdown-delay after its last client disconnects", scope, problem, holds, scope)
+		"and shuts down --shutdown-delay after its last client disconnects", scope, problem, scope)
 }
 
 func GetSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, key string) ([]byte, error) {
