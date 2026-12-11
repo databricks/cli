@@ -6,8 +6,12 @@ permissions:
     level: CAN_MANAGE
   - service_principal_name: ${resources.service_principals.sp1.application_id}
     level: CAN_VIEW
+  - service_principal_name: ${resources.service_principals.sp2.application_id}
+    level: CAN_VIEW
 
 resources:
   service_principals:
     sp1:
       display_name: test-deleted-folder-principal
+    sp2:
+      display_name: test-kept-folder-principal

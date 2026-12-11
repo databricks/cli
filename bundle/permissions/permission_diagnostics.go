@@ -136,7 +136,7 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 				if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
 					diags = append(diags, diag.Diagnostic{
 						Severity:  diag.Error,
-						Summary:   fmt.Sprintf("%s cannot reference a service principal defined in this bundle", field),
+						Summary:   field + " cannot reference a service principal defined in this bundle",
 						Detail:    "Use service_principal_name to reference a service principal defined in this bundle.",
 						Locations: v.Locations(),
 						Paths:     dyn.ToStructPaths(p),

@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -279,6 +281,9 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 		name         string
 		initial      error
 		fallbackErr  error
+		lookupErr    error
+		present      bool
+		keepSecond   bool
 		wantRetry    bool
 		wantOriginal bool
 	}{
@@ -291,6 +296,25 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 			name:      "not found retries",
 			initial:   &apierr.APIError{StatusCode: http.StatusNotFound, Message: "initial grant failed"},
 			wantRetry: true,
+		},
+		{
+			name:         "none gone returns original error",
+			initial:      &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
+			present:      true,
+			keepSecond:   true,
+			wantOriginal: true,
+		},
+		{
+			name:       "one of two gone keeps the other",
+			initial:    &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
+			keepSecond: true,
+			wantRetry:  true,
+		},
+		{
+			name:         "principal lookup failure returns original error",
+			initial:      &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "initial grant failed"},
+			lookupErr:    errors.New("principal lookup failed"),
+			wantOriginal: true,
 		},
 		{
 			name:        "fallback error is reported",
@@ -319,10 +343,28 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 			fallback := []resources.Permission{{Level: CAN_MANAGE, UserName: "user@example.test"}}
 			applied := append(slices.Clone(fallback), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal"})
 			declared := append(slices.Clone(fallback), resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "${resources.service_principals.sp1.application_id}"})
+			initialACL := []workspace.WorkspaceObjectAccessControlRequest{
+				{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
+				{ServicePrincipalName: "principal", PermissionLevel: "CAN_READ"},
+			}
+			fallbackACL := slices.Clone(initialACL[:1])
+			if tc.keepSecond {
+				applied = append(applied, resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal2"})
+				declared = append(declared, resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "${resources.service_principals.sp2.application_id}"})
+				fallback = append(fallback, resources.Permission{Level: CAN_VIEW, ServicePrincipalName: "principal2"})
+				kept := workspace.WorkspaceObjectAccessControlRequest{ServicePrincipalName: "principal2", PermissionLevel: "CAN_READ"}
+				initialACL = append(initialACL, kept)
+				fallbackACL = append(fallbackACL, kept)
+			}
+			original := slices.Clone(applied)
 			b := &bundle.Bundle{Config: config.Root{
 				Workspace:   config.Workspace{RootPath: "/Workspace/team"},
 				Permissions: declared,
 			}}
+			b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{State: map[string]dstate.ResourceEntry{
+				"resources.service_principals.sp1": {ID: "scim1", State: json.RawMessage(`{"application_id":"principal"}`)},
+				"resources.service_principals.sp2": {ID: "scim2", State: json.RawMessage(`{"application_id":"principal2"}`)},
+			}})
 			m := mocks.NewMockWorkspaceClient(t)
 			b.SetWorkpaceClient(m.WorkspaceClient)
 			api := m.GetMockWorkspaceAPI()
@@ -334,28 +376,35 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 			api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
 				WorkspaceObjectId:   "1",
 				WorkspaceObjectType: "directories",
-				AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
-					{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
-					{ServicePrincipalName: "principal", PermissionLevel: "CAN_READ"},
-				},
+				AccessControlList:   initialACL,
 			}).Return(nil, tc.initial).Once()
+			if tc.wantRetry || tc.present || tc.lookupErr != nil {
+				lookupErr := tc.lookupErr
+				if !tc.present && lookupErr == nil {
+					lookupErr = apierr.ErrNotFound
+				}
+				m.GetMockServicePrincipalsV2API().EXPECT().Get(mock.Anything, iam.GetServicePrincipalRequest{Id: "scim1"}).
+					Return(&iam.ServicePrincipal{Id: "scim1"}, lookupErr).Once()
+				if tc.keepSecond {
+					m.GetMockServicePrincipalsV2API().EXPECT().Get(mock.Anything, iam.GetServicePrincipalRequest{Id: "scim2"}).
+						Return(&iam.ServicePrincipal{Id: "scim2"}, nil).Once()
+				}
+			}
 			if tc.wantRetry {
 				api.EXPECT().SetPermissions(mock.Anything, workspace.WorkspaceObjectPermissionsRequest{
 					WorkspaceObjectId:   "1",
 					WorkspaceObjectType: "directories",
-					AccessControlList: []workspace.WorkspaceObjectAccessControlRequest{
-						{UserName: "user@example.test", PermissionLevel: "CAN_MANAGE"},
-					},
+					AccessControlList:   fallbackACL,
 				}).Return(&workspace.WorkspaceObjectPermissions{}, tc.fallbackErr).Once()
 			}
 
 			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
 			if tc.wantOriginal {
 				require.Equal(t, diag.FromErr(tc.initial), diags)
-				require.Len(t, applied, 2)
+				require.Equal(t, original, applied)
 			} else if tc.fallbackErr != nil {
 				require.Equal(t, diag.FromErr(tc.fallbackErr), diags)
-				require.Len(t, applied, 2)
+				require.Equal(t, original, applied)
 			} else {
 				require.NoError(t, diags.Error())
 				require.Equal(t, fallback, applied)

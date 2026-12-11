@@ -29,7 +29,7 @@ func ApplyWorkspaceRootPermissions() bundle.Mutator {
 }
 
 // ApplyWorkspaceRootPermissionsWithFallback retries a rejected grant with a shorter ACL
-// without bundle principals. On success it narrows applied so the caller grants the rest after deployment.
+// without deleted bundle principals. On success it narrows applied so the caller grants the rest after deployment.
 func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission) bundle.Mutator {
 	return &workspaceRootPermissions{applied: applied}
 }
@@ -57,10 +57,25 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 	}
 	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
 	if m.applied != nil && isRejectedGrant(err) {
-		fallback := slices.DeleteFunc(slices.Clone(b.Config.Permissions), func(p resources.Permission) bool {
-			_, isBundlePrincipal := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
-			return isBundlePrincipal
-		})
+		var fallback []resources.Permission
+		for _, p := range b.Config.Permissions {
+			if path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName); ok {
+				// Folder grants use application IDs, but SCIM existence checks need the saved resource ID.
+				id := b.DeploymentBundle.StateDB.GetResourceID(path[:3].String())
+				if id == "" {
+					continue
+				}
+				exists, lookupErr := new(resources.ServicePrincipal).Exists(ctx, b.WorkspaceClient(ctx), id)
+				if lookupErr != nil {
+					return diag.FromErr(err)
+				}
+				if !exists {
+					continue
+				}
+			}
+			fallback = append(fallback, p)
+		}
+		fallback, _ = b.DeploymentBundle.ResolveServicePrincipalPermissions(fallback)
 		if len(fallback) < len(declared) {
 			stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, fallback)
 			if err == nil {
