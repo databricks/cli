@@ -2,6 +2,7 @@ package filer
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -169,8 +170,7 @@ func TestUploadEngineReader(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, in, b)
 
-	// A non-seekable stream, and multipart upload turned off, take the single-shot
-	// path.
+	// A non-seekable stream and the kill switch take the single-shot path.
 	_, ok = uploadEngineReader(ctx, onlyReader{bytes.NewReader(in)})
 	assert.False(t, ok)
 	_, ok = uploadEngineReader(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in))
@@ -189,9 +189,12 @@ func TestUploadEngineReader(t *testing.T) {
 }
 
 func TestMultipartUploadEnabled(t *testing.T) {
+	// Unset for this test, whatever the shell sets.
+	t.Setenv(multipartUploadEnvVar, "")
+	require.NoError(t, os.Unsetenv(multipartUploadEnvVar))
 	ctx := t.Context()
-	if MultipartUploadEnabled(ctx) {
-		t.Error("multipart upload must be disabled by default")
+	if !MultipartUploadEnabled(ctx) {
+		t.Error("multipart upload must be enabled by default")
 	}
 	for _, on := range []string{"true", "1", "yes", "on"} {
 		if !MultipartUploadEnabled(env.Set(ctx, multipartUploadEnvVar, on)) {
@@ -279,8 +282,14 @@ func newFilesClientWithFastRetries(t *testing.T, server *testserver.Server) *Fil
 
 func ok(testserver.Request) any { return testserver.Response{} }
 
+// singleShotUploads returns a context with the multipart upload engine turned
+// off, for tests of the filer's own retries of the single-shot PUT.
+func singleShotUploads(t *testing.T) context.Context {
+	return env.Set(t.Context(), multipartUploadEnvVar, "false")
+}
+
 func TestFilesClientRetriesThrottledCalls(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	var uploads []string
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", throttled(2, ok))
@@ -308,7 +317,7 @@ func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 }
 
 func TestFilesClientRetriesThrottledUploadFromStartOffset(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	var uploads []string
 	put := throttled(2, ok)
@@ -436,7 +445,7 @@ func failing(n, status int, handler func(req testserver.Request) any) func(req t
 }
 
 func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", failing(2, 500, ok))
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", failing(2, 500, ok))
