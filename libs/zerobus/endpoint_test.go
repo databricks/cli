@@ -1,10 +1,14 @@
 package zerobus
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
+	"golang.org/x/oauth2"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,6 +122,60 @@ func TestDeriveEndpointRefusesNonPublic(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := deriveEndpoint(c.host, c.id, c.cloud, c.region)
 			assert.Error(t, err)
+		})
+	}
+}
+
+func TestCredentialsRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "401 with no error code",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}},
+			want: true,
+		},
+		{
+			name: "401 with an unknown error code",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}, ErrorCode: "unauthorized_client"},
+			want: true,
+		},
+		{
+			name: "invalid client",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidClient},
+			want: true,
+		},
+		{
+			name: "invalid grant",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidGrant},
+			want: true,
+		},
+		{
+			name: "403 access denied",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusForbidden}, ErrorCode: "access_denied"},
+			want: false,
+		},
+		{
+			name: "500 with no error code",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusInternalServerError}},
+			want: false,
+		},
+		{
+			// The SDK can wrap the OAuth error returned by a lookup.
+			name: "wrapped invalid grant",
+			err:  fmt.Errorf("lookup failed: %w", &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidGrant}),
+			want: true,
+		},
+		{
+			name: "plain error",
+			err:  errors.New("lookup failed"),
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, credentialsRejected(tc.err))
 		})
 	}
 }
