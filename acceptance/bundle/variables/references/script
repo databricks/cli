@@ -12,10 +12,10 @@ title "The values at some of these paths"
 trace $CLI bundle validate -o json --include-references --var from_cli=cli-value | jq '.resources.jobs.etl | {name, description, new_cluster: .job_clusters[0].new_cluster, task: .tasks[0] | {max_retries, timeout_seconds, parameters: .spark_python_task.parameters}}'
 
 title "Another target: the job name and the schema variable come from other expressions"
-trace $CLI bundle validate -o json --include-references --var from_cli=cli-value -t prod | jq '.__references.expressions | with_entries(select(.key | test("etl\\.(name|tasks)|variables\\.schema")))'
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value -t prod | gron.py | grep -E 'expressions\.(resources\.jobs\.etl\.(name|tasks)|variables\.schema)'
 
 title "A value from --var replaces the default, so only the default keeps its expression"
-trace $CLI bundle validate -o json --include-references --var from_cli=cli-value --var schema=other | jq '.__references.variables.catalog | map(select(startswith("variables")))'
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value --var schema=other | gron.py | grep '__references.variables.catalog.*"variables'
 
 title "After an error during initialization, __locations and __references are still printed"
 trace musterr $CLI bundle validate -o json --include-locations --include-references | contains.py '"__locations"' '"__references"' > /dev/null

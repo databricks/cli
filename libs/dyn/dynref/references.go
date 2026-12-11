@@ -1,5 +1,5 @@
-// Package dynref reports which paths of a [dyn.Value] took their value from a
-// variable reference, after the references have been resolved.
+// Package dynref reports which paths of a [dyn.Value] were written with a
+// ${...} reference, after the references have been resolved.
 package dynref
 
 import (
@@ -39,7 +39,7 @@ type References struct {
 	Other map[string][]string `json:"other"`
 }
 
-// Snapshot holds the strings of a [dyn.Value] that contain variable
+// Snapshot holds the strings of a [dyn.Value] that contain ${...}
 // references, keyed by their location.
 //
 // A resolved value keeps the location of the string it replaced, and carries it
@@ -51,7 +51,7 @@ type References struct {
 // length through the typed configuration take each other's locations.
 type Snapshot map[diag.Location]string
 
-// NewSnapshot returns the strings in v that contain variable references.
+// NewSnapshot returns the strings in v that contain ${...} references.
 // Call it before the references are resolved.
 func NewSnapshot(v dyn.Value) Snapshot {
 	s := Snapshot{}

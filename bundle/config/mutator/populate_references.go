@@ -14,8 +14,8 @@ type populateReferences struct {
 	snapshot dynref.Snapshot
 }
 
-// PopulateReferences collects which configuration paths took their value from a
-// variable reference and includes this as the [config.Root.References] property.
+// PopulateReferences collects which configuration paths were written with a
+// ${...} reference and includes this as the [config.Root.References] property.
 // The snapshot must be taken from the configuration before the initialize phase,
 // which resolves the references.
 func PopulateReferences(snapshot dynref.Snapshot) bundle.Mutator {

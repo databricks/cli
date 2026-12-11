@@ -117,20 +117,16 @@ Error: --include-references requires --output json
 === Another target: the job name and the schema variable come from other expressions
 
 >>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value -t prod
-{
-  "resources.jobs.etl.name": "etl-${var.env}",
-  "resources.jobs.etl.tasks[0].max_retries": "${var.retries}",
-  "resources.jobs.etl.tasks[0].spark_python_task.parameters[1]": "${var.catalog}.${var.schema}.orders",
-  "variables.schema.default": "${var.catalog}_prod",
-  "variables.schema.value": "${var.catalog}_prod"
-}
+json.__references.expressions.resources.jobs.etl.name = "etl-${var.env}";
+json.__references.expressions.resources.jobs.etl.tasks[0].max_retries = "${var.retries}";
+json.__references.expressions.resources.jobs.etl.tasks[0].spark_python_task.parameters[1] = "${var.catalog}.${var.schema}.orders";
+json.__references.expressions.variables.schema.default = "${var.catalog}_prod";
+json.__references.expressions.variables.schema.value = "${var.catalog}_prod";
 
 === A value from --var replaces the default, so only the default keeps its expression
 
 >>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value --var schema=other
-[
-  "variables.schema.default"
-]
+json.__references.variables.catalog[4] = "variables.schema.default";
 
 === After an error during initialization, __locations and __references are still printed
 
