@@ -375,16 +375,17 @@ func lookupClient(t *testing.T, host, workspaceID string) *databricks.WorkspaceC
 	return w
 }
 
-// rejectedM2MClient returns a client whose secret the token endpoint rejects
-// with a 401, and its server. The server also serves the OIDC metadata.
-func rejectedM2MClient(t *testing.T, routes map[string]http.HandlerFunc, workspaceID string) (*databricks.WorkspaceClient, *httptest.Server) {
+// m2mClient returns a client that authenticates with oauth-m2m and its server.
+// The token endpoint answers with status and body. The server also serves the
+// OIDC metadata.
+func m2mClient(t *testing.T, routes map[string]http.HandlerFunc, tokenStatus int, tokenBody, workspaceID string) (*databricks.WorkspaceClient, *httptest.Server) {
 	var srv *httptest.Server
 	routes["GET /oidc/.well-known/oauth-authorization-server"] = func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"authorization_endpoint":%q,"token_endpoint":%q}`, srv.URL+"/oidc/v1/authorize", srv.URL+"/oidc/v1/token")
 	}
-	routes["POST /oidc/v1/token"] = replyWith(http.StatusUnauthorized, `{"error":"invalid_client"}`)
+	routes["POST /oidc/v1/token"] = replyWith(tokenStatus, tokenBody)
 	srv, _ = newLookupServer(t, routes)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, WorkspaceID: workspaceID, ClientID: "c", ClientSecret: "s", AuthType: "oauth-m2m", RetryTimeoutSeconds: 1})
 	require.NoError(t, err)
 	return w, srv
 }
@@ -462,11 +463,52 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 
 func TestResolveBuiltEndpointRejectedSecret(t *testing.T) {
 	// No workspace ID in the profile, so the Me call runs; with one, the metastore call runs.
-	for _, workspaceID := range []string{"", "42"} {
-		t.Run("workspace ID "+workspaceID, func(t *testing.T) {
-			w, srv := rejectedM2MClient(t, map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}, workspaceID)
+	cases := []struct {
+		name        string
+		workspaceID string
+		tokenStatus int
+		tokenBody   string
+		wantExit    int
+		// wantErr, when set, is the full user-facing error text.
+		wantErr string
+	}{
+		{
+			name:        "token 401 invalid_client, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusUnauthorized,
+			tokenBody:   `{"error":"invalid_client"}`,
+			wantExit:    12,
+			wantErr:     "the service principal credentials from profile  were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile ",
+		},
+		{
+			name:        "token 401 invalid_client, Summary path",
+			workspaceID: "42",
+			tokenStatus: http.StatusUnauthorized,
+			tokenBody:   `{"error":"invalid_client"}`,
+			wantExit:    12,
+		},
+		{
+			name:        "token 503, Me path",
+			workspaceID: "",
+			tokenStatus: http.StatusServiceUnavailable,
+			wantExit:    17,
+		},
+		{
+			name:        "token 400 invalid_grant",
+			workspaceID: "",
+			tokenStatus: http.StatusBadRequest,
+			tokenBody:   `{"error":"invalid_grant"}`,
+			wantExit:    10,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, srv := m2mClient(t, map[string]http.HandlerFunc{pathWellKnown: replyWith(http.StatusOK, `{}`)}, c.tokenStatus, c.tokenBody, c.workspaceID)
 			_, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
-			assertExit(t, err, 12)
+			assertExit(t, err, c.wantExit)
+			if c.wantErr != "" {
+				assert.EqualError(t, err, c.wantErr)
+			}
 		})
 	}
 }
