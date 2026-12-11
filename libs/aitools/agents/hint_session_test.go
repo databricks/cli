@@ -28,6 +28,29 @@ const hintSessionManifest = `{"version": "1.0.0", "skills": {
 	"many-3": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]},
 	"many-4": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]}}}`
 
+// hintSessionCatalog is the catalog a session's first hint carries for
+// hintSessionManifest.
+const hintSessionCatalog = `You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  alpha — Skill alpha. (commands: jobs)
+  beta — Skill beta. (commands: pipelines)
+  gamma — Skill gamma. (commands: clusters)
+  many-1 — Skill many. (commands: many)
+  many-2 — Skill many. (commands: many)
+  many-3 — Skill many. (commands: many)
+  many-4 — Skill many. (commands: many)
+  zeta — Skill zeta. (commands: catalogs)`
+
+// withCatalog returns the output of a session's first hint: line, which ends
+// with a newline, then catalog.
+func withCatalog(line, catalog string) string {
+	return line + catalog + "\n"
+}
+
+// firstLine returns the output of a session's first hint for hintSessionManifest.
+func firstLine(line string) string {
+	return withCatalog(line, hintSessionCatalog)
+}
+
 // genericSkillsLine is the MUST line for a command that maps to no skill.
 const genericSkillsLine = mustGenericHint + "\n"
 
@@ -145,7 +168,7 @@ func TestMaybeHint_SkillsHintAgainAfterAFailure(t *testing.T) {
 		failed bool
 		want   string
 	}{
-		{name: "first command prints", want: readSkillLine("alpha")},
+		{name: "first command prints", want: firstLine(readSkillLine("alpha"))},
 		{name: "success prints nothing", want: ""},
 		{name: "first failure prints", failed: true, want: readSkillLine("alpha")},
 		{name: "the next failure of the streak prints nothing", failed: true, want: ""},
@@ -193,7 +216,7 @@ func TestMaybeHint_ProbeNeverNamesItsSkill(t *testing.T) {
 	// The probe maps to zeta, but a probe names none of its skills: the line is
 	// generic, and a second probe is silent.
 	hintAfter(ctx, commandAt("catalogs list"), false)
-	assert.Equal(t, genericSkillsLine, stderr.String())
+	assert.Equal(t, firstLine(genericSkillsLine), stderr.String())
 	stderr.Reset()
 	hintAfter(ctx, commandAt("catalogs get"), false)
 	assert.Empty(t, stderr.String())
@@ -213,7 +236,7 @@ func TestMaybeHint_ManySkillsGetTheGenericLine(t *testing.T) {
 	// Four skills map the group: the hint cannot name them all, so it gets the
 	// generic line.
 	hintAfter(ctx, commandAt("many list"), false)
-	assert.Equal(t, genericSkillsLine, stderr.String())
+	assert.Equal(t, firstLine(genericSkillsLine), stderr.String())
 }
 
 func TestMaybeHint_SkillsHintPerSession(t *testing.T) {
@@ -224,12 +247,12 @@ func TestMaybeHint_SkillsHintPerSession(t *testing.T) {
 
 	ctx1, stderr1 := hintSessionEnv(t, dir, home, cacheDir, "session-1")
 	hintAfter(ctx1, commandAt("jobs list"), false)
-	assert.Equal(t, readSkillLine("alpha"), stderr1.String())
+	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr1.String())
 
 	// Another session gets its own first hint, though the cache is shared.
 	ctx2, stderr2 := hintSessionEnv(t, dir, home, cacheDir, "session-2")
 	hintAfter(ctx2, commandAt("jobs list"), false)
-	assert.Equal(t, readSkillLine("alpha"), stderr2.String())
+	assert.Equal(t, firstLine(readSkillLine("alpha")), stderr2.String())
 }
 
 func TestSkillsHintLines(t *testing.T) {
@@ -283,7 +306,7 @@ func TestSkillsHintLines(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, names := skillsHint(tc.ctx, tc.named, sessionRecord{})
+			text, names := skillsHint(tc.ctx, tc.named, sessionRecord{Count: 1})
 			assert.Equal(t, tc.wantText, text)
 			assert.Equal(t, tc.wantNames, names)
 		})
@@ -298,6 +321,14 @@ const projectHintManifest = `{"version": "1.0.0", "skills": {
 	"beta": {"version": "1.0.0", "description": "Skill beta.", "files": ["SKILL.md"], "commands": ["pipelines"], "project_files": ["app.yaml", "*/app.yaml"]},
 	"gamma": {"version": "1.0.0", "description": "Skill gamma.", "files": ["SKILL.md"], "commands": ["secrets"], "project_files": ["*.sql", "*/*.sql"]},
 	"delta": {"version": "1.0.0", "description": "Skill delta.", "files": ["SKILL.md"], "commands": ["current-user"]}}}`
+
+// projectHintCatalog is the catalog a session's first hint carries for
+// projectHintManifest.
+const projectHintCatalog = `You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  alpha — Skill alpha. (commands: jobs)
+  beta — Skill beta. (commands: pipelines)
+  delta — Skill delta. (commands: current-user)
+  gamma — Skill gamma. (commands: secrets)`
 
 // projectHintCtx returns a context for a session whose catalog declares the
 // project files of manifest, in a working folder with the given files.
@@ -338,43 +369,43 @@ func TestMaybeHint_ProjectFilesRankTheFirstHint(t *testing.T) {
 			name:  "a bundle file names its skill",
 			files: []string{"databricks.yml"},
 			path:  "clusters list",
-			want:  mustOne("alpha") + "\n",
+			want:  mustOne("alpha"),
 		},
 		{
 			name:  "app.yaml alone ranks the App Engine skill and names none",
 			files: []string{"app.yaml"},
 			path:  "clusters list",
-			want:  mustGenericHint + "\n" + likely("beta") + "\n",
+			want:  mustGenericHint + "\n" + likely("beta"),
 		},
 		{
 			name:  "SQL alone ranks the SQL skill and names none, as in any SQL project",
 			files: []string{"models/orders.sql"},
 			path:  "clusters list",
-			want:  mustGenericHint + "\n" + likely("gamma") + "\n",
+			want:  mustGenericHint + "\n" + likely("gamma"),
 		},
 		{
 			name:  "a weak file joins the MUST line once a bundle file is there",
 			files: []string{"databricks.yml", "app.yaml"},
 			path:  "clusters list",
-			want:  mustAll("alpha", "beta") + "\n",
+			want:  mustAll("alpha", "beta"),
 		},
 		{
 			name:  "the command's skill comes before the project's",
 			files: []string{"databricks.yml"},
 			path:  "secrets list",
-			want:  mustAll("gamma", "alpha") + "\n",
+			want:  mustAll("gamma", "alpha"),
 		},
 		{
 			name:  "a probe names none of its skills, and the project decides",
 			files: []string{"databricks.yml"},
 			path:  "current-user me",
-			want:  mustOne("alpha") + "\n",
+			want:  mustOne("alpha"),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, stderr := projectHintCtx(t, projectHintManifest, tc.files...)
 			hintAfter(ctx, commandAt(tc.path), false)
-			assert.Equal(t, tc.want, stderr.String())
+			assert.Equal(t, withCatalog(tc.want+"\n", projectHintCatalog), stderr.String())
 		})
 	}
 }
@@ -382,7 +413,7 @@ func TestMaybeHint_ProjectFilesRankTheFirstHint(t *testing.T) {
 func TestMaybeHint_NoProjectFilesDeclaredRanksNothing(t *testing.T) {
 	ctx, stderr := projectHintCtx(t, hintSessionManifest, "databricks.yml")
 	hintAfter(ctx, commandAt("fs ls"), false)
-	assert.Equal(t, genericSkillsLine, stderr.String())
+	assert.Equal(t, firstLine(genericSkillsLine), stderr.String())
 }
 
 func TestMaybeHint_LikelyBlockOnlyOnTheFirstHint(t *testing.T) {
@@ -401,7 +432,7 @@ func TestMaybeHint_FailureNamesTheSessionsLatestSkill(t *testing.T) {
 	// The probe maps to delta, but it leaves no mark in the history: the failure
 	// that follows names the skill of the last real command.
 	hintAfter(ctx, commandAt("current-user me"), false)
-	assert.Equal(t, genericSkillsLine, stderr.String())
+	assert.Equal(t, withCatalog(genericSkillsLine, projectHintCatalog), stderr.String())
 	stderr.Reset()
 
 	hintAfter(ctx, commandAt("pipelines list"), false)
@@ -424,4 +455,23 @@ func writeProjectFiles(t *testing.T, dir string, paths ...string) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
 		require.NoError(t, os.WriteFile(full, []byte("x"), 0o644))
 	}
+}
+
+func TestMaybeHint_FirstHintCarriesTheCatalog(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	home, cacheDir := t.TempDir(), t.TempDir()
+	ctx, stderr := hintSessionEnv(t, dir, home, cacheDir, "session-1")
+
+	hintAfter(ctx, commandAt("jobs list"), false)
+	got := stderr.String()
+	assert.True(t, strings.HasPrefix(got, mustOneHint), got)
+	assert.Contains(t, got, "You MUST read and follow the skill that matches your TASK")
+	assert.Contains(t, got, "  beta — Skill beta. (commands: pipelines)")
+	stderr.Reset()
+
+	// Later hints in the session carry the MUST line alone.
+	hintAfter(ctx, commandAt("pipelines list"), false)
+	assert.Equal(t, readSkillLine("beta"), stderr.String())
 }

@@ -178,3 +178,41 @@ func teaserOf(description string, limit int) string {
 	}
 	return strings.TrimRight(cut, " ,.;:-") + "..."
 }
+
+// compactCatalogHeader starts the compact catalog. It asks for the skill that
+// matches the task, since the command the agent just ran may be only a probe.
+const compactCatalogHeader = "You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>"
+
+// compactCatalogMaxBytes caps the compact catalog. Teasers are cut shorter to
+// fit; names are never dropped.
+const compactCatalogMaxBytes = 4096
+
+// CompactCatalog returns the local catalog as a header and one line per skill,
+// in name order: the skill's name, a teaser and the command groups it covers.
+// It is at most compactCatalogMaxBytes long unless the names alone are longer.
+// It returns "" when hints are off or no local catalog has skills.
+func CompactCatalog(ctx context.Context) string {
+	catalog := hintCatalog(ctx)
+	if catalog == nil || len(catalog.Skills) == 0 {
+		return ""
+	}
+	var out string
+	for limit := teaserMaxLen; limit >= 0; limit -= 5 {
+		lines := []string{compactCatalogHeader}
+		for _, s := range catalog.Skills {
+			line := "  " + s.Name
+			if teaser := teaserOf(s.Description, limit); teaser != "" {
+				line += " — " + teaser
+			}
+			if len(s.Commands) > 0 {
+				line += " (commands: " + strings.Join(s.Commands, ", ") + ")"
+			}
+			lines = append(lines, line)
+		}
+		out = strings.Join(lines, "\n")
+		if len(out) <= compactCatalogMaxBytes {
+			break
+		}
+	}
+	return out
+}

@@ -51,6 +51,20 @@ func contextualHintOutput(t *testing.T, path string, override ...string) (string
 	return stderr.String(), hintKinds(t, ctx)
 }
 
+// contextualCatalog is the catalog a session's first hint carries for
+// contextualManifest.
+const contextualCatalog = `You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  databricks-dabs — Bundles. (commands: bundle)
+  databricks-dabs-bind — Binding. (commands: bundle deployment bind)
+  databricks-jobs — Jobs. (commands: jobs)
+  databricks-lakeflow — Pipelines and jobs. (commands: jobs, pipelines)`
+
+// firstHint is the text of a session's first hint for contextualManifest: the
+// line, then the catalog.
+func firstHint(line string) string {
+	return line + "\n" + contextualCatalog + "\n"
+}
+
 // mustRead is the MUST line that names one skill of contextualManifest, with
 // the skill's teaser.
 func mustRead(name, teaser string) string {
@@ -67,27 +81,27 @@ func TestMaybeHint_ContextualNamesTheReadCommand(t *testing.T) {
 		{
 			name: "mapped group",
 			path: "bundle",
-			want: mustRead("databricks-dabs", "Bundles.") + "\n",
+			want: firstHint(mustRead("databricks-dabs", "Bundles.")),
 		},
 		{
 			name: "leaf inherits its group",
 			path: "bundle deploy",
-			want: mustRead("databricks-dabs", "Bundles.") + "\n",
+			want: firstHint(mustRead("databricks-dabs", "Bundles.")),
 		},
 		{
 			name: "more specific mapping wins",
 			path: "bundle deployment bind",
-			want: mustRead("databricks-dabs-bind", "Binding.") + "\n",
+			want: firstHint(mustRead("databricks-dabs-bind", "Binding.")),
 		},
 		{
 			name: "unmapped command gets the generic MUST line",
 			path: "clusters list",
-			want: mustGenericHint + "\n",
+			want: firstHint(mustGenericHint),
 		},
 		{
 			name: "ambiguous group names both skills",
 			path: "jobs list",
-			want: fmt.Sprintf(mustManyHint, "databricks skills read databricks-jobs (Jobs.); databricks skills read databricks-lakeflow (Pipelines and jobs.)") + "\n",
+			want: firstHint(fmt.Sprintf(mustManyHint, "databricks skills read databricks-jobs (Jobs.); databricks skills read databricks-lakeflow (Pipelines and jobs.)")),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,7 +210,7 @@ func TestMaybeHint_ContextualHintAgainForANewSkill(t *testing.T) {
 	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session-1")
 	ctx = withContextualSkills(ctx, dir)
 	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
-	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
+	assert.Equal(t, firstHint(mustRead("databricks-dabs", "Bundles.")), stderr.String())
 	stderr.Reset()
 	runHint(ctx, commandAt("bundle deployment bind"), noPluginRecorded)
 	assert.Equal(t, mustRead("databricks-dabs-bind", "Binding.")+"\n", stderr.String())
@@ -217,7 +231,7 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	require.NotNil(t, deferred)
 	assert.Empty(t, stderr.String())
 	deferred(false)
-	assert.Equal(t, mustRead("databricks-dabs", "Bundles.")+"\n", stderr.String())
+	assert.Equal(t, firstHint(mustRead("databricks-dabs", "Bundles.")), stderr.String())
 }
 
 // A probe names no skill, so its generic line must not use up the throttle that
@@ -232,7 +246,7 @@ func TestMaybeHint_ContextualProbeKeepsTheSkillReadForTheNextCommand(t *testing.
 	ctx = withContextualSkills(ctx, dir)
 
 	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
-	assert.Equal(t, mustGenericHint+"\n", stderr.String())
+	assert.Equal(t, firstHint(mustGenericHint), stderr.String())
 	stderr.Reset()
 
 	// The probe's line has its own marker, so a second probe stays silent.
@@ -259,7 +273,7 @@ func TestMaybeHint_ContextualProbeAndSkillReadShareOneNativeEventWindow(t *testi
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	ctx1 = withContextualSkills(ctx1, dir)
 	runHint(ctx1, commandAt("current-user me"), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+mustGenericHint+"\n", stderr1.String())
+	assert.Equal(t, wantNativeHint+"\n"+firstHint(mustGenericHint), stderr1.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
 		protos.AitoolsHintKindSkillsListText,

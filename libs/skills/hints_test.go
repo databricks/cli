@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -309,4 +310,53 @@ func TestSkillTeasersFor(t *testing.T) {
 func TestFormatSkillRead(t *testing.T) {
 	assert.Equal(t, "databricks skills read alpha", FormatSkillRead(SkillTeaser{Name: "alpha"}))
 	assert.Equal(t, "databricks skills read alpha (Alpha skill.)", FormatSkillRead(SkillTeaser{Name: "alpha", Teaser: "Alpha skill."}))
+}
+
+func TestCompactCatalog(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs", "pipelines"]},
+		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	assert.Equal(t, compactCatalogHeader+"\n"+
+		"  alpha — Alpha skill for jobs. (commands: jobs, pipelines)\n"+
+		"  beta", CompactCatalog(ctx))
+
+	off := env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
+	assert.Empty(t, CompactCatalog(off), "hints off")
+}
+
+func TestCompactCatalogCapsBytesAndKeepsEveryName(t *testing.T) {
+	dir := t.TempDir()
+	var entries []string
+	for i := range 100 {
+		entries = append(entries, fmt.Sprintf(`"skill-%03d": {"version": "1.0.0", "description": "%s", "files": ["SKILL.md"], "commands": ["g%d"]}`,
+			i, strings.Repeat("long words here ", 20), i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	got := CompactCatalog(ctx)
+	assert.LessOrEqual(t, len(got), compactCatalogMaxBytes)
+	lines := strings.Split(got, "\n")
+	require.Len(t, lines, 101, "every name is kept")
+	assert.Equal(t, compactCatalogHeader, lines[0])
+	assert.True(t, strings.HasPrefix(lines[1], "  skill-000"), lines[1])
+	assert.Contains(t, lines[1], "...", "the teasers are cut to fit")
+
+	// Names alone longer than the cap are all kept, with no teasers.
+	var long []string
+	for i := range 100 {
+		long = append(long, fmt.Sprintf(`"%s%03d": {"version": "1.0.0", "description": "Ignored.", "files": ["SKILL.md"]}`, strings.Repeat("n", 50), i))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(long, ",")+`}}`), 0o644))
+	got = CompactCatalog(ctx)
+	assert.Len(t, strings.Split(got, "\n"), 101)
+	assert.NotContains(t, got, "—")
 }

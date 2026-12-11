@@ -154,10 +154,14 @@ func skillsHint(ctx context.Context, named []string, before sessionRecord) (stri
 	scan := projectScan(ctx)
 	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
-	// The session's first hint also lists the skills the agent may need next.
+	// The session's first hint also lists the skills the agent may need next, and
+	// the catalog, so the agent can pick a skill without a `skills list` call.
 	if before.Count == 0 {
 		if block := likelyBlock(ctx, lead, scan.Skills, before.History); block != "" {
 			text += "\n" + block
+		}
+		if catalog := skills.CompactCatalog(ctx); catalog != "" {
+			text += "\n" + catalog
 		}
 	}
 	return text, lead
