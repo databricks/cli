@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -161,10 +162,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				return
 			}
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
+			safeErrMsg := logdiag.GetFirstErrorSafe(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+				safeErrMsg = diag.SafeError(retErr)
 			}
-			phases.LogDeployTelemetry(ctx, b, errMsg)
+			phases.LogDeployTelemetry(ctx, b, errMsg, safeErrMsg)
 		}()
 	}
 
@@ -624,7 +627,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 // after approval, destroy commits as part of its teardown.
 func migrateTerraformToDirect(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
 	if err := statemgmt.Migrate(ctx, b); err != nil {
-		return fmt.Errorf("migrating Terraform state to the direct engine: %w", err)
+		return safeerr.Errorf("migrating Terraform state to the direct engine: %w", err)
 	}
 	stateDesc.Engine = engine.EngineDirect
 	b.Metrics.StateEngine = engine.EngineDirect

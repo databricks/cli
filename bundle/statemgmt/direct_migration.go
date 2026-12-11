@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/safeerr"
 )
 
 // warnPrefix labels warnings emitted while converting terraform state to the direct
@@ -55,11 +56,11 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	tfState, err := migrate.ParseTFStateFull(ctx, localTerraformPath)
 	if err != nil {
 		b.Telemetry.DirectMigrateError = true
-		return fmt.Errorf("parsing terraform state: %w%s", err, migrationFailedHint)
+		return safeerr.Errorf("parsing terraform state: %w%s", err, migrationFailedHint)
 	}
 	if tfState == nil {
 		b.Telemetry.DirectMigrateStateMissing = true
-		return fmt.Errorf("terraform state %s was removed after it was pulled; if another deploy is running, wait for it to finish and run this command again", localTerraformPath)
+		return safeerr.Errorf("terraform state %s was removed after it was pulled; if another deploy is running, wait for it to finish and run this command again", localTerraformPath)
 	}
 
 	_, localDirectPath := b.StateFilenameDirect(ctx)
@@ -78,7 +79,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	}
 	if err != nil {
 		b.Telemetry.DirectMigrateError = true
-		return fmt.Errorf("converting terraform state to the direct engine: %w%s", err, migrationFailedHint)
+		return safeerr.Errorf("converting terraform state to the direct engine: %w%s", err, migrationFailedHint)
 	}
 
 	// Plan-check the converted state: validate it can be planned before committing to it, and
@@ -86,7 +87,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	plan, err := checkPlanOnTempState(ctx, b, tempStatePath, cfg)
 	if err != nil {
 		b.Telemetry.DirectMigratePlanError = true
-		return fmt.Errorf("the migrated state failed its plan check: %w%s", err, migrationFailedHint)
+		return safeerr.Errorf("the migrated state failed its plan check: %w%s", err, migrationFailedHint)
 	}
 
 	// Record when the migrated state's first plan would recreate a resource, but still migrate:
@@ -103,15 +104,15 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	// that once the command is approved.
 	raw, err := os.ReadFile(tempStatePath)
 	if err != nil {
-		return fmt.Errorf("reading migrated state: %w", err)
+		return safeerr.Errorf("reading migrated state: %w", err)
 	}
 	var data dstate.Database
 	if err := json.Unmarshal(raw, &data); err != nil {
-		return fmt.Errorf("parsing migrated state: %w", err)
+		return safeerr.Errorf("parsing migrated state: %w", err)
 	}
 	// The terraform state has schema_id but no volume_id (see BuildStateFromTF); the plan check read it.
 	if err := direct.RecordMissingInternalIDs(plan, &data); err != nil {
-		return fmt.Errorf("recording internal ids in migrated state: %w", err)
+		return safeerr.Errorf("recording internal ids in migrated state: %w", err)
 	}
 	b.DeploymentBundle.StateDB.OpenWithData(localDirectPath, data)
 
@@ -144,7 +145,7 @@ func CleanupTerraformStateAfterMigration(ctx context.Context, b *bundle.Bundle) 
 func CommitMigration(ctx context.Context, b *bundle.Bundle) {
 	count := len(b.DeploymentBundle.StateDB.ExportState(ctx))
 	if err := b.DeploymentBundle.StateDB.Persist(); err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("persisting migrated direct state: %w", err))
+		logdiag.LogError(ctx, safeerr.Errorf("persisting migrated direct state: %w", err))
 		return
 	}
 	PushResourcesState(ctx, b)
@@ -201,10 +202,19 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 	// This plan is not created with the deployment history feature enabled,
 	// so we can safely pass false for withDeploymentHistory.
 	if err := planBundle.StateDB.Open(planCtx, tempStatePath, dstate.ReadingFile, dstate.WithRecovery(false), dstate.OpenDmsArgs{}); err != nil {
-		return nil, fmt.Errorf("opening migrated state for plan check: %w", err)
+		return nil, safeerr.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	plan, err := planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	if err != nil {
+		// The plan reports why a resource failed through planCtx and returns only "planning
+		// failed"; keep the first reason in the safe message, which is what telemetry gets.
+		if first := logdiag.GetFirstErrorSafe(planCtx); first != "" {
+			err = safeerr.WithDetail(err, first)
+		}
+		return nil, err
+	}
+	return plan, nil
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate
@@ -268,14 +278,14 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	// the migrated state and config agree on .permissions entries.
 	bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 	if logdiag.HasError(ctx) {
-		return tempStatePath, false, nil, errors.New("failed to apply secret scope fixups")
+		return tempStatePath, false, nil, safeerr.New("failed to apply secret scope fixups")
 	}
 
 	// The config may use terraform-style references (${databricks_pipeline.x.id}).
 	// BuildStateFromTF expects ${resources.*} references, so rewrite them first.
 	uninterpolatedRoot, err := reverseInterpolate(b.Config.Value())
 	if err != nil {
-		return tempStatePath, false, nil, fmt.Errorf("failed to reverse interpolation: %w", err)
+		return tempStatePath, false, nil, safeerr.Errorf("failed to reverse interpolation: %w", err)
 	}
 
 	var uninterpolatedConfig config.Root
@@ -283,7 +293,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 		return uninterpolatedRoot, nil
 	})
 	if err != nil {
-		return tempStatePath, false, nil, fmt.Errorf("failed to create uninterpolated config: %w", err)
+		return tempStatePath, false, nil, safeerr.Errorf("failed to create uninterpolated config: %w", err)
 	}
 
 	adapters, err := dresources.InitAll(nil)
@@ -292,7 +302,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	}
 
 	if err := stateDB.UpgradeToWrite(); err != nil {
-		return tempStatePath, false, nil, fmt.Errorf("upgrading state for apply: %w", err)
+		return tempStatePath, false, nil, safeerr.Errorf("upgrading state for apply: %w", err)
 	}
 
 	if err := migrate.SeedState(ctx, &stateDB, tfState); err != nil {
@@ -311,7 +321,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 
 	// BuildStateFromTF reports some failures via logdiag instead of returning an error.
 	if logdiag.HasError(ctx) {
-		return tempStatePath, hasWarnings, nil, errors.New("state conversion failed")
+		return tempStatePath, hasWarnings, nil, safeerr.New("state conversion failed")
 	}
 
 	return tempStatePath, hasWarnings, &uninterpolatedConfig, nil

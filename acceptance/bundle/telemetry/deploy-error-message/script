@@ -2,4 +2,7 @@ musterr trace $CLI bundle deploy
 
 trace cat "$OUT_REQUESTS" | jq -r 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.error_message'
 
+title "The variable name is redacted from the safe error message"
+trace print_telemetry_safe_error
+
 rm "$OUT_REQUESTS"

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -68,4 +69,31 @@ func FormatAPIErrorEndpoint(apiErr *apierr.APIError) string {
 	}
 	req := rw.Response.Request
 	return req.Method + " " + req.URL.Path
+}
+
+// safeErrorCode matches the shape of a platform error code: SCREAMING_SNAKE_CASE
+// and nothing else. The code is documented as a closed enum
+// (RESOURCE_DOES_NOT_EXIST, PERMISSION_DENIED, ...) but whichever service handled
+// the request fills it in, so the shape check is what keeps a path, a principal
+// or free text from reaching telemetry through it.
+var safeErrorCode = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+
+// SafeAPIErrorDescription returns the HTTP status and error code of the API error
+// in err's chain (e.g. "403 PERMISSION_DENIED"), or "" when there is none. The
+// API error's message is left out: it echoes resource names, paths and
+// principals back to the caller.
+func SafeAPIErrorDescription(err error) string {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok {
+		return ""
+	}
+
+	var parts []string
+	if apiErr.StatusCode != 0 {
+		parts = append(parts, strconv.Itoa(apiErr.StatusCode))
+	}
+	if safeErrorCode.MatchString(apiErr.ErrorCode) {
+		parts = append(parts, apiErr.ErrorCode)
+	}
+	return strings.Join(parts, " ")
 }

@@ -19,6 +19,7 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 
 >>> print_migration_telemetry
+safe_error_message: [403 INJECTED]
 
 === Local state is direct (the migration wrote it) though the remote push did not land
 

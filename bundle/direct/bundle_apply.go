@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
@@ -61,42 +62,42 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", resourceKey, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: %w", config.ResourceKey(resourceKey), err))
 			return false
 		}
 
 		if entry == nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: node not in graph", resourceKey))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: node not in graph", config.ResourceKey(resourceKey)))
 			return false
 		}
 
 		defer plan.WriteUnlockEntry(resourceKey)
 
 		action := entry.Action
-		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
+		errorPrefix := safeerr.Sprintf("cannot %s %s", safeerr.Safe(action), config.ResourceKey(resourceKey))
 
 		if action == deployplan.Undefined {
-			logdiag.LogError(ctx, fmt.Errorf("cannot deploy %s: unknown action %q", resourceKey, action))
+			logdiag.LogError(ctx, safeerr.Errorf("cannot deploy %s: unknown action %q", config.ResourceKey(resourceKey), safeerr.Safe(action)))
 			return false
 		}
 
 		// If a dependency failed, report and skip execution for this node by returning false
 		if failedDependency != nil {
 			if action != deployplan.Skip {
-				logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: dependency failed: %s", errorPrefix, config.ResourceKey(*failedDependency)))
 			}
 			return false
 		}
 
 		// Stop resource CRUD once recording state with DMS has failed.
 		if err := b.StateDB.RecordingError(); err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if adapter == nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter: %w", errorPrefix, err))
+			logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: cannot get adapter: %w", errorPrefix, err))
 			return false
 		}
 
@@ -130,7 +131,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				err = d.Destroy(ctx, &b.StateDB)
 			}
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 			// A state-only delete performs no backend operation, so don't report it,
@@ -152,12 +153,12 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// Get the cached StructVar to check for unresolved refs and get value
 			sv, ok := b.StateCache.Load(resourceKey)
 			if !ok {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
 				return false
 			}
 
 			if len(sv.Refs) > 0 {
-				logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
 				return false
 			}
 
@@ -172,7 +173,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				// step already dropped it.
 				failedID := b.StateDB.GetResourceID(resourceKey)
 				b.StateDB.RecordFailure(resourceKey, failedID, err)
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
 			b.DeployDurations.Store(resourceKey, time.Since(start))
@@ -195,13 +196,13 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing entry in state after deploy", errorPrefix))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: internal error: missing entry in state after deploy", errorPrefix))
 				return false
 			}
 
 			err = d.refreshRemoteState(ctx, id)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: failed to read remote state: %w", errorPrefix, err))
+				logdiag.LogError(ctx, safeerr.Errorf("%s: failed to read remote state: %w", errorPrefix, err))
 				return false
 			}
 			b.RemoteStateCache.Store(resourceKey, d.RemoteState)
