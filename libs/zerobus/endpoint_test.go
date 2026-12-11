@@ -1,12 +1,16 @@
 package zerobus
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"golang.org/x/oauth2"
 
@@ -242,6 +246,59 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 		exit, ok := errors.AsType[*ExitError](err)
 		require.True(t, ok, host)
 		assert.Equal(t, ExitConfig, exit.Code)
+	}
+}
+
+func TestLookupUnavailable(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "API 503",
+			err:  &apierr.APIError{StatusCode: http.StatusServiceUnavailable},
+			want: true,
+		},
+		{
+			name: "API 429",
+			err:  &apierr.APIError{StatusCode: http.StatusTooManyRequests},
+			want: true,
+		},
+		{
+			name: "API 404",
+			err:  &apierr.APIError{StatusCode: http.StatusNotFound},
+			want: false,
+		},
+		{
+			name: "token endpoint 503",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}},
+			want: true,
+		},
+		{
+			name: "token endpoint 401 is a rejected credential, not unavailable",
+			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}, ErrorCode: oauthInvalidClient},
+			want: false,
+		},
+		{
+			name: "timeout",
+			err:  &url.Error{Op: http.MethodGet, URL: "https://ws.test", Err: context.DeadlineExceeded},
+			want: true,
+		},
+		{
+			name: "DNS failure",
+			err:  &net.DNSError{Err: "no such host", Name: "ws.test"},
+			want: true,
+		},
+		{
+			name: "plain error",
+			err:  errors.New("lookup failed"),
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, lookupUnavailable(tc.err))
+		})
 	}
 }
 
