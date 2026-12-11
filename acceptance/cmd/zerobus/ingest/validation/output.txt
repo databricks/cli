@@ -37,6 +37,9 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens and reused by
+later commands for the same table until it is about to expire.
+
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
   https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
@@ -416,3 +419,10 @@ Use "databricks zerobus [command] --help" for more information about a command.
 
 
 Exit code: 1
+
+=== an invalid token storage mode is refused
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: DATABRICKS_AUTH_STORAGE: unknown storage mode "invalid" (want plaintext or secure)
+
+Exit code: 10
