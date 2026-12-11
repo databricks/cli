@@ -81,10 +81,10 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> uv run [UV_ARGS] -q [CLI] bundle plan
 recreate job_runs.py_run
-  ~ lifecycle.triggers_state.on_value_change['${var.x}']: "x1" → "x2"    forces recreate
+  ~ lifecycle.triggers_state.on_value_change['${var.x}']: "x1" → "x2" (forces recreate)
 
 recreate job_runs.yaml_run
-  ~ lifecycle.triggers_state.on_value_change['${var.x}']: "x1" → "x2"    forces recreate
+  ~ lifecycle.triggers_state.on_value_change['${var.x}']: "x1" → "x2" (forces recreate)
 
 Plan: 2 to add, 0 to change, 2 to delete, 1 unchanged
 
@@ -99,10 +99,10 @@ Resources: 2 created, 0 changed, 2 deleted, 1 unchanged
 
 >>> uv run [UV_ARGS] -q [CLI] bundle plan
 recreate job_runs.py_run
-  ~ lifecycle.triggers_state.on_value_change['${var.y}']: "y1" → "y2"    forces recreate
+  ~ lifecycle.triggers_state.on_value_change['${var.y}']: "y1" → "y2" (forces recreate)
 
 recreate job_runs.yaml_run
-  ~ lifecycle.triggers_state.on_value_change['${var.y}']: "y1" → "y2"    forces recreate
+  ~ lifecycle.triggers_state.on_value_change['${var.y}']: "y1" → "y2" (forces recreate)
 
 Plan: 2 to add, 0 to change, 2 to delete, 1 unchanged
 

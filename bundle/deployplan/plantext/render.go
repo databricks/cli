@@ -51,11 +51,9 @@ const (
 	styleGreen
 	styleYellow
 	styleRed
-	// The bold colors mark the part of a value that differs, and the sign and
-	// the label of a field that forces a recreate (red) or changes the ID
-	// (yellow).
+	// The bold colors mark the part of a value that differs, and the sign of a
+	// field that forces a recreate (red).
 	styleBoldGreen
-	styleBoldYellow
 	styleBoldRed
 )
 
@@ -147,8 +145,6 @@ func paint(ctx context.Context, s span) string {
 	// the same text.
 	case styleBoldGreen:
 		return cmdio.Bold(ctx, cmdio.Green(ctx, s.text))
-	case styleBoldYellow:
-		return cmdio.Bold(ctx, cmdio.Yellow(ctx, s.text))
 	case styleBoldRed:
 		return cmdio.Bold(ctx, cmdio.Red(ctx, s.text))
 	default:
@@ -288,8 +284,8 @@ func nodeLines(n *node, depth int, refs map[string]string, width int, verbose bo
 }
 
 // fieldLines renders one changed field: "~ name: old → new", followed by notes
-// in parentheses and by a label when the change does more than update the
-// field. The sign says whether deploy sets, removes or changes the field.
+// in parentheses, the last of which says when the change does more than update
+// the field. The sign says whether deploy sets, removes or changes the field.
 // The arrow goes from the value of the last deploy to the value in the config;
 // the remote value is a note, shown when it differs from the last deploy.
 //
@@ -321,17 +317,19 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	hasFieldsBelow := opts.hasFieldsBelow
 	hidden := isHidden(name) || isRedacted(was.raw) || isRedacted(now.raw) || isRedacted(remoteVal.raw)
 
-	labelStyle, label := styleNone, ""
+	// label says what the change does beyond updating the field; it is the
+	// last note.
+	label := ""
 	var notes []line
 	switch {
 	case change.Action == deployplan.Recreate:
-		labelStyle, label = styleBoldRed, "forces recreate"
+		label = "forces recreate"
 	case change.Reason == deployplan.ReasonParentRenamed:
 		// The backend moves the resource with its parent: this field changes
 		// without a request of its own.
 		notes = append(notes, line{{"parent renamed", styleDim}})
 	case change.Action == deployplan.UpdateWithID:
-		labelStyle, label = styleBoldYellow, "changes ID"
+		label = "changes ID"
 	}
 
 	// The remote value is compared with the value deploy sets, so that a long
@@ -404,7 +402,10 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		// recreate (immutable, id_field, parent). A renamed parent is noted already.
 		notes = append(notes, line{{"reason: " + change.Reason, styleDim}})
 	}
-	// tail is what follows the values: the notes, then the label.
+	if label != "" {
+		notes = append(notes, line{{label, styleDim}})
+	}
+	// tail is what follows the values: the notes in parentheses.
 	var tail line
 	for i, note := range notes {
 		if i == 0 {
@@ -417,17 +418,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 	if len(notes) > 0 {
 		tail = append(tail, span{")", styleDim})
 	}
-	if label != "" {
-		if len(tail) > 0 {
-			tail = append(tail, span{"    ", styleNone})
-		}
-		tail = append(tail, span{label, labelStyle})
-	}
-	// A label stands further from the value than a note.
 	tailGap := span{" ", styleNone}
-	if len(notes) == 0 {
-		tailGap.text = "    "
-	}
 
 	sign := fieldSign(change, was, now, remoteVal, hasFieldsBelow)
 	head := append(signSpans(indent, sign, change.Action == deployplan.Recreate), span{name + ":", styleFaint})
@@ -538,7 +529,7 @@ type fieldOptions struct {
 	// hasFieldsBelow is set for a change that covers a whole block while other
 	// changes cover fields inside it: the remote side lacks the block, or has one
 	// the config does not. The block's own values are then left to those fields
-	// and only its notes and label are shown.
+	// and only its notes are shown.
 	hasFieldsBelow bool
 	// width is the width above which the values go on lines of their own.
 	width int

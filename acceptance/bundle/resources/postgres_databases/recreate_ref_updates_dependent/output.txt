@@ -24,7 +24,7 @@ update postgres_databases.my_database
       "${resources.postgres_roles.my_role.name}"
 
 recreate postgres_roles.my_role
-  ~ postgres_role: "app_role" → "new_role"    forces recreate
+  ~ postgres_role: "app_role" → "new_role" (forces recreate)
 
 Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged
 

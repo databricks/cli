@@ -1,11 +1,11 @@
 recreate secret_scopes.my_scope
   ~ scope:
       "test-scope-permissions-[UNIQUE_NAME]" →
-      "test-scope-permissions-[UNIQUE_NAME]-2"    forces recreate
+      "test-scope-permissions-[UNIQUE_NAME]-2" (forces recreate)
 
 update secret_scopes.my_scope.permissions
   ~ scope_name:
       "test-scope-permissions-[UNIQUE_NAME]" →
-      "${resources.secret_scopes.my_scope.name}"    changes ID
+      "${resources.secret_scopes.my_scope.name}" (changes ID)
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged

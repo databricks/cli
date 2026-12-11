@@ -81,7 +81,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate model_services.ms1
-  ~ model_service_id: "myservice" → "myservice-renamed"    forces recreate
+  ~ model_service_id: "myservice" → "myservice-renamed" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

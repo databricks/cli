@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate database_catalogs.my_catalog
-  ~ database_name: "my_database" → "my_database_v2"    forces recreate
+  ~ database_name: "my_database" → "my_database_v2" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 

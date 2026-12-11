@@ -21,14 +21,14 @@ update jobs.report
 
 recreate pipelines.events
   ~ channel: "CURRENT" → "PREVIEW"
-  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
 
 recreate schemas.staging
-  ~ catalog_name: "main" → "sandbox"    forces recreate
+  ~ catalog_name: "main" → "sandbox" (forces recreate)
   ~ comment: "Staging tables" → "Staging tables of the sandbox"
 
 update schemas.staging.grants
-  ~ full_name: "main.staging" → "${resources.schemas.staging.id}"    changes ID
+  ~ full_name: "main.staging" → "${resources.schemas.staging.id}" (changes ID)
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 
@@ -45,14 +45,14 @@ recreate pipelines.events
   ~ channel: "CURRENT" → "PREVIEW"
   ~ storage:
       "dbfs:/pipelines/events" →
-      "dbfs:/pipelines/events_v2" (reason: immutable)    forces recreate
+      "dbfs:/pipelines/events_v2" (reason: immutable, forces recreate)
 
 recreate schemas.staging
-  ~ catalog_name: "main" → "sandbox" (reason: parent)    forces recreate
+  ~ catalog_name: "main" → "sandbox" (reason: parent, forces recreate)
   ~ comment: "Staging tables" → "Staging tables of the sandbox"
     schema_id: "[UUID]" (skipped: internal_id)
 
 update schemas.staging.grants
-  ~ full_name: "main.staging" → "${resources.schemas.staging.id}" (reason: id_changes)    changes ID
+  ~ full_name: "main.staging" → "${resources.schemas.staging.id}" (reason: id_changes, changes ID)
 
 Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
