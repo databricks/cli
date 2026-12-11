@@ -22,7 +22,7 @@ on:
       - 'acceptance/bundle/templates/pydabs/**'
       - 'go.mod'
       - 'go.sum'
-      - 'libs/dyn/dynvar/testdata/reference_vectors.json'
+      - 'libs/structs/structvar/testdata/reference_vectors.json'
       - 'python/**'
       - 'tools/task/**'
 
