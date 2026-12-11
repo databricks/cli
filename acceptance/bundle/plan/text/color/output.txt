@@ -4,22 +4,22 @@
 >>> ptytest --raw LOG.color -- [CLI] bundle plan
 exit code: 0
 <yellow>update</> <bold>catalogs.sales</>
-<bold-yellow>  name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
+  <yellow>~</> <faint>name:</> "sales<bold-red>_dev</>"<faint> → </>"sales"    <bold-yellow>changes ID</>
 
 <yellow>update</> <bold>jobs.etl</>
-<faint>  description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
-<faint>  max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: 5)</>
-<faint>  tags['owner']:</> <red>"alice"</> <gray>(removed)</>
-<faint>  tags['team']:</> <green>"data"</> <gray>(added)</>
+  <yellow>~</> <faint>description:</> "<bold-red>Night</>ly ETL for sales data"<faint> → </>"<bold-green>Hour</>ly ETL for sales <bold-green>and returns </>data"
+  <yellow>~</> <faint>max_concurrent_runs:</> 1<faint> → </>1 <gray>(remote: </>5<gray>)</>
+  <red>-</> <faint>tags['owner']:</> "alice"
+  <green>+</> <faint>tags['team']:</> "data"
 
 <green>create</> <bold>jobs.nightly</>
 <red>delete</> <bold>jobs.retired</>
 
 <bold-red>recreate</> <bold>pipelines.events</>
-<bold-red>  storage:</> "dbfs:/pipelines/events"<faint> → </>"dbfs:/pipelines/events<bold-green>_v2</>"    <bold-red>forces recreate</>
+  <bold-red>~</> <faint>storage:</> "dbfs:/pipelines/events"<faint> → </>"dbfs:/pipelines/events<bold-green>_v2</>"    <bold-red>forces recreate</>
 
 <faint>update schemas.orders</> <gray>(state only)</>
-<faint>  catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
+  <yellow>~</> <faint>catalog_name:</> "sales<bold-red>_dev</>"<faint> → </>"sales" <gray>(parent renamed)</>
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
@@ -28,22 +28,22 @@ Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 >>> ptytest --raw LOG.no_color --env NO_COLOR=1 -- [CLI] bundle plan
 exit code: 0
 update catalogs.sales
-  name: "sales_dev" → "sales"    changes ID
+  ~ name: "sales_dev" → "sales"    changes ID
 
 update jobs.etl
-  description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  max_concurrent_runs: 1 → 1 (remote: 5)
-  tags['owner']: "alice" (removed)
-  tags['team']: "data" (added)
+  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
 
 create jobs.nightly
 delete jobs.retired
 
 recreate pipelines.events
-  storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
 
 update schemas.orders (state only)
-  catalog_name: "sales_dev" → "sales" (parent renamed)
+  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
@@ -51,21 +51,21 @@ Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 update catalogs.sales
-  name: "sales_dev" → "sales"    changes ID
+  ~ name: "sales_dev" → "sales"    changes ID
 
 update jobs.etl
-  description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
-  max_concurrent_runs: 1 → 1 (remote: 5)
-  tags['owner']: "alice" (removed)
-  tags['team']: "data" (added)
+  ~ description: "Nightly ETL for sales data" → "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 → 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
 
 create jobs.nightly
 delete jobs.retired
 
 recreate pipelines.events
-  storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2"    forces recreate
 
 update schemas.orders (state only)
-  catalog_name: "sales_dev" → "sales" (parent renamed)
+  ~ catalog_name: "sales_dev" → "sales" (parent renamed)
 
 Plan: 2 to add, 2 to change, 2 to delete, 1 unchanged

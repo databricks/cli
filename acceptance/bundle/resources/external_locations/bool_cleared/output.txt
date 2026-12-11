@@ -13,13 +13,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update external_locations.kept
-  fallback: true (removed)
-  read_only: true (removed)
+  - fallback: true
+  - read_only: true
 
 update external_locations.renamed
-  fallback: true (removed)
-  name: "old_loc" → "new_loc"    changes ID
-  read_only: true (removed)
+  - fallback: true
+  ~ name: "old_loc" → "new_loc"    changes ID
+  - read_only: true
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
@@ -86,7 +86,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update external_locations.kept
-  read_only: (remote: true)
+  - read_only: (remote: true)
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

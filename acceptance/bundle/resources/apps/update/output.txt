@@ -31,7 +31,7 @@ Resources:
 
 >>> [CLI] bundle plan
 update apps.mykey
-  description: "my_app_description" → "MY_APP_DESCRIPTION"
+  ~ description: "my_app_description" → "MY_APP_DESCRIPTION"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -61,7 +61,7 @@ Resources:
 
 >>> [CLI] bundle plan
 recreate apps.mykey
-  name: "myappname" → "mynewappname"    forces recreate
+  ~ name: "myappname" → "mynewappname"    forces recreate
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

@@ -28,8 +28,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update apps.mykey
-  compute_size: "LARGE" (removed)
-  description: "MY_APP_DESCRIPTION" → "MY_APP_DESCRIPTION_2"
+  - compute_size: "LARGE"
+  ~ description: "MY_APP_DESCRIPTION" → "MY_APP_DESCRIPTION_2"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
