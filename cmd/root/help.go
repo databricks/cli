@@ -32,8 +32,9 @@ func setHelpFunc(root *cobra.Command) {
 // WriteSkillsHint appends the skill hint to the help of c: the generic line
 // for the root, or the footer for the skills of the closest mapped command
 // path, so a command and its group show the same skills (see
-// skills.CommandSkills). It reads only the local skills catalog, so help never
-// makes a network call.
+// skills.CommandSkills). A coding agent gets a fallback line when no skill maps
+// the path. It reads only the local skills catalog, so help never makes a
+// network call.
 func WriteSkillsHint(c *cobra.Command) {
 	if !skillsHintEnabled(c) {
 		return
@@ -60,13 +61,20 @@ func skillsHintEnabled(c *cobra.Command) bool {
 	return skills.HintsEnabled(ctx) && !agent.NotAnAgent(ctx)
 }
 
-// writeSkillsHintTo writes the skill hint for the help of c to w.
+// writeSkillsHintTo writes the skill hint for the help of c to w. A coding agent
+// gets the fallback line for a command no skill maps, except the commands the
+// first-use hint keeps quiet and the skills group: they already use the skills
+// commands, so `skills list` would only repeat what they do.
 func writeSkillsHintTo(ctx context.Context, c *cobra.Command, w io.Writer) {
 	if !c.HasParent() {
 		fmt.Fprintf(w, "\n%s\n", rootSkillsHint)
 		return
 	}
 	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
+	if isCodingAgent() && !skills.InSkillsGroup(group) && !helpFallbackExempt(c) {
+		skills.WriteAgentHelpHint(ctx, w, group)
+		return
+	}
 	skills.WriteGroupHint(ctx, w, group)
 }
 
@@ -75,5 +83,11 @@ func writeSkillsHintTo(ctx context.Context, c *cobra.Command, w io.Writer) {
 // filter help through `| head` or `| grep`, which drops the stdout footer
 // but not a stderr line. A person's help output stays as it is.
 func skillsHintOnStderr(c *cobra.Command) bool {
-	return skillsHintEnabled(c) && useragent.AgentProvider() != ""
+	return skillsHintEnabled(c) && isCodingAgent()
+}
+
+// isCodingAgent reports whether the caller is a coding agent, as the user agent
+// names it. The help hints use this gate for both streams.
+func isCodingAgent() bool {
+	return useragent.AgentProvider() != ""
 }

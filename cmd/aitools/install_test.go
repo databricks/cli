@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -2687,6 +2688,33 @@ func TestInstallStoresTheConsent(t *testing.T) {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
+		})
+	}
+}
+
+func TestInstallRejectsProjectScopeInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+
+	for _, args := range [][]string{{"--scope=project"}, {"--project"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "cannot use --scope=project in the home directory")
+		})
+	}
+}
+
+func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+	installProjectState(t, filepath.Join(home, ".databricks", "aitools", "skills"))
+
+	for _, args := range [][]string{nil, {"--scope=global"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "project-scoped skills are already installed in the home directory")
 		})
 	}
 }

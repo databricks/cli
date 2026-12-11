@@ -242,12 +242,12 @@ func TestToken_loadToken(t *testing.T) {
 	}
 
 	cases := []struct {
-		name                    string
-		setupCtx                func(context.Context) context.Context
-		args                    loadTokenArgs
-		validateToken           func(*oauth2.Token)
-		wantErr                 string
-		wantInvalidRefreshToken bool
+		name                string
+		setupCtx            func(context.Context) context.Context
+		args                loadTokenArgs
+		validateToken       func(*oauth2.Token)
+		wantErr             string
+		wantUnauthenticated bool
 	}{
 		{
 			name: "prints helpful login message on refresh failure when profile is specified",
@@ -266,7 +266,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile expired`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 		{
 			name: "prints helpful login message on refresh failure when host is specified",
@@ -288,7 +288,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile expired`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 		{
 			name: "prints helpful login message on invalid response",
@@ -474,6 +474,7 @@ func TestToken_loadToken(t *testing.T) {
 			wantErr: "cache: databricks OAuth is not configured for this host. " +
 				"Try logging in again with `databricks auth login --host https://nonexistent.cloud.databricks.com` before retrying. " +
 				"If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new",
+			wantUnauthenticated: true,
 		},
 		{
 			// Regression test: when notFoundHintCache wraps ErrNotFound
@@ -503,6 +504,7 @@ func TestToken_loadToken(t *testing.T) {
 				"stored credentials from older CLI versions are no longer used; " +
 				"run `databricks auth login` to sign in again, " +
 				"or set DATABRICKS_AUTH_STORAGE=plaintext to keep using the file cache",
+			wantUnauthenticated: true,
 		},
 		{
 			name: "errors with clear message for non-host non-profile positional arg",
@@ -901,7 +903,7 @@ func TestToken_loadToken(t *testing.T) {
 			},
 			wantErr: `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ databricks auth login --profile valid-token`,
-			wantInvalidRefreshToken: true,
+			wantUnauthenticated: true,
 		},
 	}
 	for _, c := range cases {
@@ -913,8 +915,7 @@ func TestToken_loadToken(t *testing.T) {
 			got, err := loadToken(ctx, c.args)
 			if c.wantErr != "" {
 				assert.Equal(t, c.wantErr, err.Error())
-				_, isInvalidRefreshToken := errors.AsType[*u2m.InvalidRefreshTokenError](err)
-				assert.Equal(t, c.wantInvalidRefreshToken, isInvalidRefreshToken)
+				assert.Equal(t, c.wantUnauthenticated, u2m.NeedsLogin(err))
 			} else {
 				assert.NoError(t, err)
 				c.validateToken(got)

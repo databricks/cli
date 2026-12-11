@@ -799,7 +799,8 @@ To see an example of a supported pipelines template, create a new Pipelines CLI 
 // WithLineage tags the user agent and the command's telemetry with the hashed state
 // lineage, so requests and events from different CLI invocations against the same
 // deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
+// is added; the deploy that saves the first state tags its telemetry with
+// statemgmt.ReportSavedLineage.
 func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
 	lineage := stateDesc.LineageHash()
 	if lineage == "" {

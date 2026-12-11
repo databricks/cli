@@ -37,6 +37,8 @@ func TestVersionShowsPlugin(t *testing.T) {
 	require.NoError(t, cmd.RunE(cmd, nil))
 
 	assert.Contains(t, stderr.String(), "Plugin (Codex CLI, global, user scope): v0.2.6")
+	assert.NotContains(t, stderr.String(), "Skills (project)")
+	assert.NotContains(t, stderr.String(), "Codex CLI, project")
 }
 
 func TestVersionClarifiesLatest(t *testing.T) {
@@ -65,6 +67,8 @@ func TestVersionClarifiesLatest(t *testing.T) {
 	output := stderr.String()
 	assert.Contains(t, output, "Skills (global): main")
 	assert.Contains(t, output, "Plugin (Codex CLI, global, user scope): latest (tracking main)")
+	assert.NotContains(t, output, "Skills (project)")
+	assert.NotContains(t, output, "Codex CLI, project")
 }
 
 func TestVersionShowsBothScopes(t *testing.T) {
@@ -328,4 +332,30 @@ func TestVersionInHomeShowsGlobalStateOnce(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.28")
 	assert.NotContains(t, stderr.String(), "project")
 	assert.NotContains(t, stderr.String(), "not installed in Claude Code")
+}
+
+func TestVersionHomeDirRespectsRecordedProjectScope(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.1.0")
+	t.Chdir(tmp)
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 1,
+		Release:       "v0.1.0",
+		LastUpdated:   time.Date(2026, 3, 22, 10, 0, 0, 0, time.UTC),
+		Skills:        map[string]string{"databricks-sql": "0.1.0"},
+		Scope:         installer.ScopeProject,
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	output := stderr.String()
+	assert.Contains(t, output, "Skills (project): v0.1.0")
+	assert.NotContains(t, output, "Skills (global)")
 }

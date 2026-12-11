@@ -1,0 +1,13 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+# The second deploy fails uploading this file, after the deployment state is pulled but before
+# StateUpdate, where a first deploy gets its deployment id.
+echo "this upload fails" > fail.txt
+fault.py "POST /api/2.0/workspace-files/import-file/**/fail.txt" 400 0 1 INVALID_PARAMETER_VALUE
+musterr trace $CLI bundle deploy
+
+# A deploy that fails before StateUpdate reports the existing deployment's id, not all zeros.
+add_repl.py "$(jq -r .id .databricks/bundle/default/deployment.json)" DEPLOYMENT_ID
+title "Failed deploy reports the existing deployment id"
+print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.deployment_id'

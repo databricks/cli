@@ -1,0 +1,1 @@
+* Point coding agents at `databricks skills list` on help for commands that no skill covers, and hint them on `auth profiles` and `current-user me`. ([#8682](https://github.com/databricks/cli/pull/8682))
