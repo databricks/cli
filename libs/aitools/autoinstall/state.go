@@ -1,5 +1,6 @@
-// Package autoinstall holds what the CLI remembers about installing Databricks
-// AI tools automatically on the first run of a new CLI version.
+// Package autoinstall holds what the CLI remembers about installing and
+// updating Databricks AI tools automatically (at most once a day, or on the
+// first run of a new CLI version).
 package autoinstall
 
 import (

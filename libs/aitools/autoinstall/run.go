@@ -66,9 +66,11 @@ func GateOn(ctx context.Context, version string) (bool, error) {
 // exhausted or a gate lookup failed, or once CheckInterval has passed since
 // the last attempt.
 func NextAttempt(prior State, version string, now time.Time) int {
-	if prior.LastVersion != version || prior.Attempts <= 0 || prior.Attempts >= MaxAttempts {
+	if prior.LastVersion != version || prior.Attempts >= MaxAttempts {
 		return 1
 	}
+	// Check forward elapsed time directly rather than waited so a clock
+	// stepped back still advances the attempt count instead of looping at 1.
 	if at := prior.lastActivity(); !at.IsZero() && now.Sub(at) >= CheckInterval {
 		return 1
 	}
@@ -89,10 +91,10 @@ func Bucket(id string) int {
 }
 
 // Record stores the outcome of a run for version: attempts is 0 when the
-// version is settled, or the number of failed attempts so far. now is when the
-// last of them started, or zero when no install started. It re-reads the state
-// and changes only the fields a run owns, so an opt-out stored while the run
-// was installing is kept.
+// cycle is settled (storing now in LastRun), or the number of failed attempts
+// so far (storing now in LastAttempt). It re-reads the state and changes only
+// the fields a run owns, so an opt-out stored while the run was installing is
+// kept.
 func Record(ctx context.Context, version string, attempts int, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) { record(s, version, attempts, id, now) })
 }
@@ -135,13 +137,8 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 // at login still retries immediately while other runs wait CheckInterval.
 func RecordGateFailure(ctx context.Context, version, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) {
-		s.LastVersion = version
-		s.Attempts = MaxAttempts
-		s.LastAttempt = time.Time{}
+		record(s, version, MaxAttempts, id, time.Time{})
 		s.LastRun = now.UTC()
-		if s.ID == "" {
-			s.ID = id
-		}
 	})
 }
 

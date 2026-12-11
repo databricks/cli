@@ -223,14 +223,16 @@ const (
 	AitoolsHoldoutArmTreatment AitoolsHoldoutArm = "TREATMENT"
 )
 
-// AitoolsAutoInstallEvent is emitted when the CLI decides about installing
-// Databricks AI tools on the first run of a new version: once per version and
-// machine, plus once per retry after a failed attempt. A version whose outcome
-// is settled emits nothing, and so does a run that the remote gate turns off;
-// the CI and opt-out checks come before the gate, so they are emitted either
-// way. A run on a machine whose user has not agreed to auto-install emits
-// nothing and leaves the version to a later run. An install with no tools
-// installed yet also emits an AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
+// AitoolsAutoInstallEvent is emitted when the CLI decides about installing or
+// updating Databricks AI tools: at most once per day (or on the first run of a
+// new CLI version), plus once per retry after a failed attempt. Terminal skips
+// for CI and opt-out are settled once per CLI version rather than repeated
+// daily. A settled cycle within the daily cooldown emits nothing, and so does
+// a run that the remote gate turns off; the CI and opt-out checks come before
+// the gate, so they are emitted either way. A run on a machine whose user has
+// not agreed to auto-install emits nothing and leaves the version to a later
+// run. An install with no tools installed yet also emits an
+// AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
 type AitoolsAutoInstallEvent struct {
 	Outcome    AitoolsAutoInstallOutcome `json:"outcome"`
 	HoldoutArm AitoolsHoldoutArm         `json:"holdout_arm"`

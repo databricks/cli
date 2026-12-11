@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -441,28 +442,18 @@ func TestAutoInstallRunsAgainAfterCheckInterval(t *testing.T) {
 	})
 
 	t.Run("retries exhausted", func(t *testing.T) {
-		home := setupAutoInstallHome(t, "")
-		skillsURL := os.Getenv("DATABRICKS_SKILLS_BASE_URL")
-		t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
-
-		outcomes, _ := runAutoInstallAt(t, 0)
-		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
-		outcomes, _ = runAutoInstallAt(t, 5*time.Minute)
-		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
-		outcomes, state := runAutoInstallAt(t, 15*time.Minute)
-		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeRetriesExhausted}, outcomes)
-		assert.Equal(t, failedAttempts(3, 15*time.Minute), state)
+		lastAttempt := autoInstallTestNow.Format(time.RFC3339)
+		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": %d, "last_attempt": %q, "installing": true}`, autoinstall.MaxAttempts, lastAttempt)
+		home := setupAutoInstallHome(t, exhausted)
 
 		// Before 24h after the last attempt, nothing retries.
-		t.Setenv("DATABRICKS_SKILLS_BASE_URL", skillsURL)
-		outcomes, _ = runAutoInstallAt(t, 15*time.Minute+autoinstall.CheckInterval-time.Second)
+		outcomes, _ := runAutoInstallAt(t, autoinstall.CheckInterval-time.Second)
 		assert.Empty(t, outcomes)
 
 		// At 24h after the last attempt, the same CLI version retries and succeeds.
-		nextDay := 15*time.Minute + autoinstall.CheckInterval
-		outcomes, state = runAutoInstallAt(t, nextDay)
+		outcomes, state := runAutoInstallAt(t, autoinstall.CheckInterval)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(nextDay), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
 		assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	})
 }

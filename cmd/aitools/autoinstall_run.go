@@ -53,10 +53,10 @@ var installTimeout = 60 * time.Second
 var installNoticeDelay = 2 * time.Second
 
 // gateTimeout bounds the gate lookup, one compatibility manifest fetch. Every
-// machine pays it once per version while the gate is off, and a machine that
-// cannot reach the manifest waits this long after its command finished, so it
-// is kept short. A version gets one lookup: one that fails is not repeated
-// (see autoInstall). Tests raise it.
+// machine pays it at most once a day (or on a new version) while the gate is
+// off, and a machine that cannot reach the manifest waits this long after its
+// command finished, so it is kept short. A failed lookup waits CheckInterval
+// before trying again (see autoInstall). Tests raise it.
 var gateTimeout = time.Second
 
 // gateOn is autoinstall.GateOn; tests replace it.
@@ -110,8 +110,9 @@ var errInterrupted = errors.New("interrupted")
 const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall"
 
 // AutoInstall installs Databricks AI tools for the coding agents on this
-// machine, or updates an existing installation, on the first run of a new CLI
-// version, once the user agreed to it (see autoinstall.Consent). It asks
+// machine, or updates an existing installation, at most once a day or on the
+// first run of a new CLI version, once the user agreed to it (see
+// autoinstall.Consent). It asks
 // nothing. The root command runs it after a command succeeded. It never fails
 // the command and never writes to stdout. On stderr it prints one line on what
 // it did; why it skipped or failed goes only to the debug log.
@@ -419,9 +420,10 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		// The installed skills are newer than the release this CLI would
 		// install (the downgrade guard), or a skills agent's directory has an
 		// entry named after a skill to install that the user or another tool
-		// put there. Retrying this version changes nothing: a later version
-		// tries again, and installs once a newer release is out or the user
-		// has moved that entry out of the agent's skills directory.
+		// put there. Retrying immediately changes nothing: a later run (after
+		// CheckInterval or on a newer CLI) tries again, and installs once a
+		// newer release is out or the user has moved that entry out of the
+		// agent's skills directory.
 		//
 		// The first install stays unfinished only when this attempt or an
 		// earlier one left something behind: a refusal before anything was
@@ -632,8 +634,8 @@ func (r autoInstallRun) settle(ctx context.Context, outcome protos.AitoolsAutoIn
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
 }
 
-// settleUnfinished settles the version as settle does, but keeps the first
-// install unfinished: it was refused the skills, so a later version finishes
+// settleUnfinished settles the cycle as settle does, but keeps the first
+// install unfinished: it was refused the skills, so a later run finishes
 // it as a first install instead of updating what it recorded.
 func (r autoInstallRun) settleUnfinished(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s, the first install is unfinished", strings.ToLower(string(outcome)))

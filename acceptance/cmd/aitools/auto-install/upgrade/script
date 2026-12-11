@@ -76,9 +76,7 @@ print_telemetry > /dev/null
 title "same version 1.30.0 updates again after 24 hours without a CLI upgrade"
 trace $CLI jobs list
 print_telemetry > /dev/null
-path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
-jq '.last_run = "2000-01-01T00:00:00Z"' "$path" > "$path.tmp"
-mv "$path.tmp" "$path"
+end_day_wait last_run
 trace DATABRICKS_SKILLS_BASE_URL=$DATABRICKS_HOST/newer $CLI jobs list
 trace print_telemetry
 trace cursor_skills

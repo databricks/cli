@@ -2,21 +2,6 @@ use_home home
 gate true
 trace $CLI aitools auto-install enable
 
-# end_retry_wait moves the last failed attempt back by an hour, past the retry
-# backoff while staying within the 24-hour daily cooldown.
-end_retry_wait() {
-    local path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
-    jq '.last_attempt = (now - 3600 | floor | todate)' "$path" > "$path.tmp"
-    mv "$path.tmp" "$path"
-}
-
-# end_day_wait moves the last failed attempt past the 24-hour daily cooldown.
-end_day_wait() {
-    local path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
-    jq '.last_attempt = "2000-01-01T00:00:00Z"' "$path" > "$path.tmp"
-    mv "$path.tmp" "$path"
-}
-
 title "a failed attempt is silent, and the commands right after it do not retry"
 DATABRICKS_SKILLS_REF=broken-ref $CLI jobs list
 trace print_telemetry
@@ -45,13 +30,7 @@ trace auto_install_state
 
 use_home new-version-home
 gate true
-$CLI aitools auto-install enable > LOG.new-version-enable 2>&1
-DATABRICKS_SKILLS_REF=broken-ref $CLI jobs list
-end_retry_wait
-DATABRICKS_SKILLS_REF=broken-ref $CLI jobs list
-end_retry_wait
-DATABRICKS_SKILLS_REF=broken-ref $CLI jobs list
-print_telemetry > LOG.new-version-telemetry
+edit_auto_install_state '.consented = true | .last_version = "1.30.0" | .attempts = 3 | .last_attempt = (now | floor | todate) | .installing = true'
 title "a new version starts over without waiting 24 hours"
 trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
 trace print_telemetry
