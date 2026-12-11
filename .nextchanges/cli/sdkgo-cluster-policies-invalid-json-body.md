@@ -1,0 +1,1 @@
+* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now fail on a 2xx response whose body isn't valid JSON with the classic SDK's error, including its bug-report prompt and request log, and the request log shows an empty `Host` as on the legacy SDK. ([#8713](https://github.com/databricks/cli/pull/8713))
