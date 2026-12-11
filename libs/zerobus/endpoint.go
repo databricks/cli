@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
-	"golang.org/x/oauth2"
 )
 
 // Flag and profile key names, used in the advice printed with errors.
@@ -149,8 +148,8 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.WorkspaceID == "" {
 		n, err := w.CurrentWorkspaceID(ctx)
 		if err != nil {
-			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
-				return b, rejectedCredentials(w.Config, retrieveErr)
+			if credentialsRejected(err) {
+				return b, rejectedCredentials(w.Config)
 			}
 			if lookupUnavailable(err) {
 				return b, unavailableLookupError("workspace ID", err)
@@ -168,8 +167,8 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 	if b.Region == "" || b.Cloud == "" {
 		summary, err := w.Metastores.Summary(ctx)
 		if err != nil {
-			if retrieveErr := credentialsRejected(err); retrieveErr != nil {
-				return b, rejectedCredentials(w.Config, retrieveErr)
+			if credentialsRejected(err) {
+				return b, rejectedCredentials(w.Config)
 			}
 			if lookupUnavailable(err) {
 				return b, unavailableLookupError("metastore", err)
@@ -205,14 +204,15 @@ func unavailableLookupError(what string, err error) error {
 
 // lookupUnavailable reports whether a workspace lookup failed because the
 // workspace was throttled, failing or unreachable, which a retry may fix. The
-// statuses are the ones the SDK retries, plus any other server error, as
-// TokenError.IsRetryable treats them.
+// SDK maps those statuses to apierr sentinels, for API calls and the token
+// endpoint alike. A 502 has no sentinel, so an API error's status is checked too.
 func lookupUnavailable(err error) bool {
-	if retrieveErr, ok := errors.AsType[*oauth2.RetrieveError](err); ok && retrieveErr.Response != nil {
-		return unavailableStatus(retrieveErr.Response.StatusCode)
+	if errors.Is(err, apierr.ErrTooManyRequests) || errors.Is(err, apierr.ErrInternalError) ||
+		errors.Is(err, apierr.ErrTemporarilyUnavailable) || errors.Is(err, apierr.ErrDeadlineExceeded) {
+		return true
 	}
-	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
-		return unavailableStatus(apiErr.StatusCode)
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && unavailableStatus(apiErr.StatusCode) {
+		return true
 	}
 	// The SDK's HTTP client gives up with a timeout error, which IsUnavailable
 	// doesn't see.
@@ -308,28 +308,21 @@ func publicCloud(ctx context.Context, cfg *config.Config, hc *http.Client) strin
 	return strings.ToLower(meta.CloudProvider)
 }
 
-// credentialsRejected returns the OAuth error when err is the workspace's token
-// endpoint rejecting the service principal's client ID or secret, else nil. The
-// SDK mints the workspace token with the same client-credentials grant as the
-// Zerobus mint, so the OAuth error codes match.
-func credentialsRejected(err error) *oauth2.RetrieveError {
-	retrieveErr, ok := errors.AsType[*oauth2.RetrieveError](err)
-	if !ok {
-		return nil
-	}
-	if retrieveErr.Response.StatusCode == http.StatusUnauthorized ||
-		retrieveErr.ErrorCode == oauthInvalidClient ||
-		retrieveErr.ErrorCode == oauthInvalidGrant {
-		return retrieveErr
-	}
-	return nil
+// credentialsRejected reports whether err is the workspace rejecting the service
+// principal's client ID or secret. The SDK mints the workspace token with the
+// client-credentials grant and maps the token endpoint's 401 to
+// apierr.ErrUnauthenticated. The OAuth error code is not reachable through that
+// sentinel, so a 400 invalid_grant, which maps to apierr.ErrBadRequest, exits 10.
+func credentialsRejected(err error) bool {
+	return errors.Is(err, apierr.ErrUnauthenticated)
 }
 
 // rejectedCredentials returns the error for a service principal whose
 // credentials the workspace rejected during a lookup: the same class and text
-// as a rejected Zerobus token mint.
-func rejectedCredentials(cfg *config.Config, retrieveErr *oauth2.RetrieveError) error {
-	return WithExit(ExitCredentialsRejected, errors.New(rejectedCredentialsMessage("profile "+cfg.Profile, retrieveErr.ErrorDescription)))
+// as a rejected Zerobus token mint, without the OAuth description, which the
+// sentinel doesn't carry.
+func rejectedCredentials(cfg *config.Config) error {
+	return WithExit(ExitCredentialsRejected, errors.New(rejectedCredentialsMessage("profile "+cfg.Profile, "")))
 }
 
 // BuiltEndpointHint is added to a failed write when the CLI built the endpoint.

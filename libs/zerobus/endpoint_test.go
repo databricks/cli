@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
-	"golang.org/x/oauth2"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -172,50 +171,37 @@ func TestDeriveEndpointRefusesInvalid(t *testing.T) {
 }
 
 func TestCredentialsRejected(t *testing.T) {
+	// The errors have the shape the SDK returns: the token endpoint's status is
+	// mapped to an apierr sentinel, and an API error unwraps to one by status.
 	for _, tc := range []struct {
 		name string
 		err  error
 		want bool
 	}{
 		{
-			name: "401 with no error code",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}},
+			name: "token endpoint 401",
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrUnauthenticated),
 			want: true,
 		},
 		{
-			name: "401 with an unknown error code",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}, ErrorCode: "unauthorized_client"},
+			name: "API 401",
+			err:  &apierr.APIError{StatusCode: http.StatusUnauthorized},
 			want: true,
 		},
 		{
-			name: "invalid client",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidClient},
-			want: true,
-		},
-		{
-			name: "invalid grant",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidGrant},
-			want: true,
-		},
-		{
-			name: "403 access denied",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusForbidden}, ErrorCode: "access_denied"},
+			name: "API 403",
+			err:  &apierr.APIError{StatusCode: http.StatusForbidden},
 			want: false,
 		},
 		{
-			name: "500 with no error code",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusInternalServerError}},
+			// A 400 invalid_grant maps to ErrBadRequest, which is also what other bad requests map to.
+			name: "token endpoint 400 invalid_grant",
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrBadRequest),
 			want: false,
 		},
 		{
-			// The SDK can wrap the OAuth error returned by a lookup.
-			name: "wrapped invalid grant",
-			err:  fmt.Errorf("lookup failed: %w", &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: oauthInvalidGrant}),
-			want: true,
-		},
-		{
-			name: "400 invalid request",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}, ErrorCode: "invalid_request"},
+			name: "token endpoint 503",
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTemporarilyUnavailable),
 			want: false,
 		},
 		{
@@ -225,7 +211,7 @@ func TestCredentialsRejected(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, credentialsRejected(tc.err) != nil)
+			assert.Equal(t, tc.want, credentialsRejected(tc.err))
 		})
 	}
 }
@@ -250,22 +236,16 @@ func TestBuiltEndpointHintNamesTheRegionSource(t *testing.T) {
 }
 
 func TestRejectedCredentialsTextIsShared(t *testing.T) {
-	retrieveErr := &oauth2.RetrieveError{
-		Response:         &http.Response{StatusCode: http.StatusBadRequest},
-		ErrorCode:        oauthInvalidClient,
-		ErrorDescription: "Client authentication failed",
-	}
-	lookup := rejectedCredentials(&config.Config{Profile: "P"}, retrieveErr)
+	lookup := rejectedCredentials(&config.Config{Profile: "P"})
 	exit, ok := errors.AsType[*ExitError](lookup)
 	require.True(t, ok)
 	assert.Equal(t, ExitCredentialsRejected, exit.Code)
-	assert.Contains(t, lookup.Error(), "(Client authentication failed)")
+	assert.Equal(t, rejectedCredentialsMessage("profile P", ""), exit.Err.Error())
 
 	mint := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
 	mint.oauth.Code = oauthInvalidClient
 	mint.oauth.Description = "Client authentication failed"
 	assert.Equal(t, rejectedCredentialsMessage("profile P", "Client authentication failed"), mint.Error())
-	assert.Equal(t, rejectedCredentialsMessage("profile P", "Client authentication failed"), exit.Err.Error())
 }
 
 func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
@@ -309,13 +289,23 @@ func TestLookupUnavailable(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "API 502 has no sentinel",
+			err:  &apierr.APIError{StatusCode: http.StatusBadGateway},
+			want: true,
+		},
+		{
 			name: "token endpoint 503",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}},
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTemporarilyUnavailable),
+			want: true,
+		},
+		{
+			name: "token endpoint 429",
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrTooManyRequests),
 			want: true,
 		},
 		{
 			name: "token endpoint 401 is a rejected credential, not unavailable",
-			err:  &oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusUnauthorized}, ErrorCode: oauthInvalidClient},
+			err:  fmt.Errorf("failed during request visitor: error getting token: %w", apierr.ErrUnauthenticated),
 			want: false,
 		},
 		{
