@@ -16,8 +16,8 @@ resources:
       permissions:
         - level: CAN_MANAGE
           user_name: ${workspace.current_user.userName}
-        - level: CAN_VIEW
-          user_name: ${resources.jobs.foo_reader.permissions[1].user_name}
+        - level: ${resources.jobs.foo_reader.permissions[1].level}
+          user_name: reader@example.test
     foo_reader:
       name: reads the bound job
       description: "after ${resources.jobs.foo.id}"
