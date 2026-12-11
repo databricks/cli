@@ -104,30 +104,8 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		slot, hasSlot := ctx.Value(deferredHintKey{}).(*func(failed bool))
-		// With skill hints on, the whole hint is decided and printed once the
-		// command has ended, failed or not: an agent reads the end of a
-		// command's output, and a line above a long output is easy to miss.
-		// MayHint comes first, so a person's run never reads the manifest cache
-		// for the hints value.
-		if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
-			*slot = func(failed bool) {
-				if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
-					deferred(failed)
-				}
-			}
-			return nil
-		}
-		deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
-		// A hint withheld for auto-install prints once the command has ended.
-		// Commands run without execute have no slot, and then it is dropped. The
-		// skills hint is not withheld, and with no slot nothing ends the command, so
-		// it prints now.
-		if hasSlot {
-			*slot = deferred
-		} else if deferred != nil && skills.HintsEnabled(ctx) {
-			deferred(false)
-		}
+		slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
+		startAgentHint(ctx, cmd, slot)
 		return nil
 	}
 
@@ -373,4 +351,34 @@ func helpFallbackExempt(c *cobra.Command) bool {
 // is imported only here.
 func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 	return agents.SkillsHelp(c.Context(), c)
+}
+
+// startAgentHint decides the agent hint of cmd (see agents.MaybeHint). Given a
+// slot (see deferredHintKey), it stores the hint to print once the command has
+// ended. Without one, it prints the hint now, unless it is withheld for auto-install.
+func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
+	hasSlot := slot != nil
+	// With skill hints on, the whole hint is decided and printed once the
+	// command has ended, failed or not: an agent reads the end of a
+	// command's output, and a line above a long output is easy to miss.
+	// MayHint comes first, so a person's run never reads the manifest cache
+	// for the hints value.
+	if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
+		*slot = func(failed bool) {
+			if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
+				deferred(failed)
+			}
+		}
+		return
+	}
+	deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
+	// A hint withheld for auto-install prints once the command has ended.
+	// Commands run without execute have no slot, and then it is dropped. The
+	// skills hint is not withheld, and with no slot nothing ends the command, so
+	// it prints now.
+	if hasSlot {
+		*slot = deferred
+	} else if deferred != nil && skills.ContextualHintEnabled(ctx) {
+		deferred(false)
+	}
 }
