@@ -2,21 +2,30 @@
 === Claude Code is hinted, and its help has the skills footer
 
 >>> CLAUDECODE=1 [CLI] jobs list
-Before you work with Databricks, run: databricks skills list
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  future-skill — A skill that needs a newer CLI.
+  guide-skill — A skill with a supporting file.
+  preview-skill — An experimental skill for tests.
 
 >>> CLAUDECODE=1 [CLI] fs --help
 
-Coding agents: read the skills for this command group before you use it.
-  databricks skills read demo-skill
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  future-skill — A skill that needs a newer CLI.
+  guide-skill — A skill with a supporting file.
+  preview-skill — An experimental skill for tests.
+Use "databricks fs [command] --help" for more information about a command.
 
-Coding agents: read the skills for this command group before you use it.
-  databricks skills read demo-skill
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 
 >>> CLAUDECODE=1 [CLI] --help
 
-Coding agents: run `databricks skills list` to find skills for the commands you use.
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 
-Coding agents: run `databricks skills list` to find skills for the commands you use.
+Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
 
 === With the variable set, no hint is printed
 
@@ -38,7 +47,12 @@ Coding agents: run `databricks skills list` to find skills for the commands you 
 === Without the variable, the hint still shows on the same session
 
 >>> CLAUDECODE=1 [CLI] jobs list
-Before you work with Databricks, run: databricks skills list
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  future-skill — A skill that needs a newer CLI.
+  guide-skill — A skill with a supporting file.
+  preview-skill — An experimental skill for tests.
 
 === With the variable set, the help has no skills footer
 
@@ -64,4 +78,9 @@ DATABRICKS_NOT_AN_AGENT still stops it in this environment; unset it to let it r
 === A false value leaves the hints on
 
 >>> DATABRICKS_NOT_AN_AGENT=0 CODEX_CI=1 CODEX_THREAD_ID=thread-1 [CLI] jobs list
-Before you work with Databricks, run: databricks skills list
+Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
+  demo-skill — A skill for tests. (commands: fs, air)
+  future-skill — A skill that needs a newer CLI.
+  guide-skill — A skill with a supporting file.
+  preview-skill — An experimental skill for tests.

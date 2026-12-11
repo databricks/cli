@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
 
@@ -69,6 +70,9 @@ type sessionRecord struct {
 	// History holds the skills the session's earlier commands map to, the most
 	// recent first.
 	History []string `json:"history,omitempty"`
+
+	// HelpCatalog reports that a help page of the session printed the catalog.
+	HelpCatalog bool `json:"help_catalog,omitempty"`
 }
 
 // due reports whether a command that maps to named gets the hint: the first
@@ -92,10 +96,16 @@ func (r sessionRecord) due(named []string, failed bool) bool {
 }
 
 // next returns the record after a command that maps to named, failed or not.
-// A command with skills moves them to the front of the history.
 func (r sessionRecord) next(named []string, failed bool) sessionRecord {
-	out := r
+	out := r.withHistory(named)
 	out.Failing = failed
+	return out
+}
+
+// withHistory returns the record with named moved to the front of the history.
+// A command without skills leaves the history alone.
+func (r sessionRecord) withHistory(named []string) sessionRecord {
+	out := r
 	if len(named) == 0 {
 		return out
 	}
@@ -154,17 +164,64 @@ func skillsHint(ctx context.Context, named []string, before sessionRecord) (stri
 	scan := projectScan(ctx)
 	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
 	text := mustLine(ctx, lead)
-	// The session's first hint also lists the skills the agent may need next, and
-	// the catalog, so the agent can pick a skill without a `skills list` call.
 	if before.Count == 0 {
-		if block := likelyBlock(ctx, lead, scan.Skills, before.History); block != "" {
-			text += "\n" + block
-		}
-		if catalog := skills.CompactCatalog(ctx); catalog != "" {
-			text += "\n" + catalog
+		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+			text += "\n" + intro
 		}
 	}
 	return text, lead
+}
+
+// introLines returns what a session's first hint adds to its MUST line: the
+// Likely block, and the catalog so the agent can pick a skill without a `skills
+// list` call. It is "" when neither has anything to show.
+func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string) string {
+	var lines []string
+	if block := likelyBlock(ctx, lead, scan.Skills, history); block != "" {
+		lines = append(lines, block)
+	}
+	if catalog := skills.CompactCatalog(ctx); catalog != "" {
+		lines = append(lines, catalog)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// smartHelpAgent returns the hint of the calling agent when the smart skills hint
+// applies to its help, and nil otherwise.
+func smartHelpAgent(ctx context.Context) *agentHint {
+	if !MayHint(ctx) || !skills.ContextualHintEnabled(ctx) {
+		return nil
+	}
+	return hintForAgent(useragent.AgentProvider(), nil)
+}
+
+// SkillsHelp renders the smart skills hint of the help of cmd for a coding agent.
+// footer is the MUST line that ends the help. stderr is what the help writes to
+// stderr before it: the MUST line, and on the session's first help page the
+// intro lines too. The page is recorded: its skills join the session's history,
+// and its catalog counts as shown. ok is false when the smart hint does not apply
+// to the caller.
+func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string, ok bool) {
+	hint := smartHelpAgent(ctx)
+	if hint == nil {
+		return "", "", false
+	}
+	key := hint.throttleKey(ctx)
+	before := loadSession(ctx, key)
+	named := hintedSkills(ctx, cmd)
+	scan := projectScan(ctx)
+	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
+	footer = mustLine(ctx, lead)
+	stderr = footer
+	if !before.HelpCatalog {
+		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+			stderr += "\n" + intro
+		}
+	}
+	after := before.withHistory(named)
+	after.HelpCatalog = true
+	hint.storeSession(ctx, key, before, after)
+	return footer, stderr, true
 }
 
 // leadSkills returns the skills a MUST line names, in order: the command's skills

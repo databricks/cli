@@ -363,3 +363,10 @@ func ReportUnknownSubcommand(cmd *cobra.Command, args []string) error {
 func helpFallbackExempt(c *cobra.Command) bool {
 	return agents.HelpFallbackExempt(c)
 }
+
+// skillsHelp renders the smart skills hint of the help of c for a coding agent
+// (see agents.SkillsHelp). help.go reaches it through here, as the agents package
+// is imported only here.
+func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
+	return agents.SkillsHelp(c.Context(), c)
+}

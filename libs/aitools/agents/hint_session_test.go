@@ -475,3 +475,43 @@ func TestMaybeHint_FirstHintCarriesTheCatalog(t *testing.T) {
 	hintAfter(ctx, commandAt("pipelines list"), false)
 	assert.Equal(t, readSkillLine("beta"), stderr.String())
 }
+
+func TestSkillsHelp(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
+	ctx, _ := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
+	mustFor := func(name string) string {
+		return mustOneHint + "databricks skills read " + name + " (Skill " + name + ".)"
+	}
+
+	// The first help page adds the catalog to stderr; the footer on stdout is the MUST line alone.
+	footer, stderr, ok := SkillsHelp(ctx, commandAt("jobs list"))
+	require.True(t, ok)
+	assert.Equal(t, mustFor("alpha"), footer)
+	assert.Equal(t, mustFor("alpha")+"\n"+hintSessionCatalog, stderr)
+
+	// A later page is the MUST line alone, and an unmapped command names the
+	// session's latest skill.
+	footer, stderr, ok = SkillsHelp(ctx, commandAt("pipelines list"))
+	require.True(t, ok)
+	assert.Equal(t, mustFor("beta"), footer)
+	assert.Equal(t, mustFor("beta"), stderr)
+	footer, _, ok = SkillsHelp(ctx, commandAt("auth profiles"))
+	require.True(t, ok)
+	assert.Equal(t, mustFor("beta"), footer)
+
+	// A probe's own skill never reaches the session's history.
+	_, _, ok = SkillsHelp(ctx, commandAt("catalogs list"))
+	require.True(t, ok)
+	footer, _, _ = SkillsHelp(ctx, commandAt("auth profiles"))
+	assert.Equal(t, mustFor("beta"), footer)
+
+	// Off: the control arm keeps the generic help lines, and so does a caller
+	// that is not an agent.
+	off := env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
+	_, _, ok = SkillsHelp(off, commandAt("jobs list"))
+	assert.False(t, ok, "contextual hint off")
+	_, _, ok = SkillsHelp(env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1"), commandAt("jobs list"))
+	assert.False(t, ok, "not an agent")
+}
