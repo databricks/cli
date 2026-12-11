@@ -389,6 +389,7 @@ func rejectedM2MClient(t *testing.T, routes map[string]http.HandlerFunc, workspa
 	return w, srv
 }
 
+// replyWith answers every request with status and body.
 func replyWith(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
@@ -410,6 +411,7 @@ func dropConnection(w http.ResponseWriter, _ *http.Request) {
 	_ = conn.Close()
 }
 
+// hasLookup reports whether one of calls went to route.
 func hasLookup(calls []lookupCall, route string) bool {
 	return slices.ContainsFunc(calls, func(c lookupCall) bool { return c.route == route })
 }
