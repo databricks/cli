@@ -1045,3 +1045,87 @@ host = https://prod.cloud.databricks.test
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
+
+// lookupErrStore returns err from every Lookup.
+type lookupErrStore struct{ err error }
+
+func (lookupErrStore) Put(string, storage.Entry) error { return nil }
+func (lookupErrStore) Delete(string) error             { return nil }
+func (s lookupErrStore) Lookup(string) (storage.Entry, error) {
+	return storage.Entry{}, s.err
+}
+
+func TestHasHostKeyToken(t *testing.T) {
+	// DiscoveryURL keeps ToOAuthArgument from fetching host metadata.
+	args := auth.AuthArguments{Host: "https://h.test", DiscoveryURL: "https://h.test/oidc"}
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "token found",
+			want: true,
+		},
+		{
+			name: "not found",
+			err:  storage.ErrNotFound,
+			want: false,
+		},
+		{
+			name: "read error keeps the host-key lookup",
+			err:  errors.New("keyring locked"),
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, hasHostKeyToken(lookupErrStore{err: tc.err}, args))
+		})
+	}
+}
+
+func TestHostProfilesWithoutConflictingIDsPrefersHostSpelling(t *testing.T) {
+	cases := []struct {
+		name     string
+		profiles profile.Profiles
+		host     string
+		want     []string
+	}{
+		{
+			name: "no IDs, host without port",
+			profiles: profile.Profiles{
+				{Name: "plain", Host: "https://h.test", AuthType: authTypeDatabricksCLI},
+				{Name: "port", Host: "https://h.test:443", AuthType: authTypeDatabricksCLI},
+			},
+			host: "https://h.test",
+			want: []string{"plain"},
+		},
+		{
+			name: "no IDs, host with port",
+			profiles: profile.Profiles{
+				{Name: "plain", Host: "https://h.test", AuthType: authTypeDatabricksCLI},
+				{Name: "port", Host: "https://h.test:443", AuthType: authTypeDatabricksCLI},
+			},
+			host: "https://h.test:443",
+			want: []string{"port"},
+		},
+		{
+			name: "spelling before recorded IDs",
+			profiles: profile.Profiles{
+				{Name: "plain", Host: "https://h.test", AuthType: authTypeDatabricksCLI},
+				{Name: "port", Host: "https://h.test:443", WorkspaceID: "1001", AuthType: authTypeDatabricksCLI},
+			},
+			host: "https://h.test",
+			want: []string{"plain"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profiler := profile.InMemoryProfiler{Profiles: tc.profiles}
+			got, err := hostProfilesWithoutConflictingIDs(t.Context(), profiler, &auth.AuthArguments{Host: tc.host, AccountID: "acc-123", WorkspaceID: "1001"})
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, got.Names())
+		})
+	}
+}

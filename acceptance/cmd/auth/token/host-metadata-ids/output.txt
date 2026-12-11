@@ -80,13 +80,13 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 
 === profile whose host URL names the host's workspace with a trailing slash
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+>>> [CLI] auth token --host [DATABRICKS_URL] -o text
+ws1-token
 
 === profile without IDs next to a profile whose host URL names the host's workspace with a trailing slash
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+>>> [CLI] auth token --host [DATABRICKS_URL] -o text
+ws1-token
 
 === profile whose host URL has a workspace ID with invalid escaping
 
@@ -110,13 +110,13 @@ ws1-token
 
 === profile without IDs next to a profile that records the host's workspace
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+>>> [CLI] auth token --host [DATABRICKS_URL] -o text
+ws1-token
 
 === profile without IDs next to a profile whose host URL names the host's workspace
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+>>> [CLI] auth token --host [DATABRICKS_URL] -o text
+ws1-token
 
 === two profiles that record the host's workspace
 
@@ -135,8 +135,8 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 
 === profile without IDs next to an M2M profile that records the host's workspace
 
->>> musterr [CLI] auth token --host [DATABRICKS_URL] -o text
-Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+>>> [CLI] auth token --host [DATABRICKS_URL] -o text
+legacy-token
 
 === profile with a workspace ID that can't be compared with the host's
 

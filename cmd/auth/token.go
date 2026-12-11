@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 
@@ -435,7 +436,9 @@ func isHostsOwnWorkspace(a *auth.AuthArguments) bool {
 	return cfg.AccountID == a.AccountID && cfg.WorkspaceID == a.WorkspaceID
 }
 
-// noConfigLoader sets no config attributes.
+// noConfigLoader sets no config attributes. EnsureResolved replaces an empty
+// Loaders with the environment and config file loaders, so a nil Loaders
+// would let DATABRICKS_ACCOUNT_ID or a profile fill in the IDs.
 type noConfigLoader struct{}
 
 func (noConfigLoader) Name() string { return "none" }
@@ -444,43 +447,90 @@ func (noConfigLoader) Configure(*config.Config) error { return nil }
 
 // hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
 // host whose IDs, from their fields or their host URL, are unset or equal to
-// the request's.
+// the request's. As for a positional host, the ones spelled like the host win,
+// then the ones that record the request's IDs win over the ones that don't.
 func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
 	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
-		return p.AuthType == authTypeDatabricksCLI && matchHost(p) && isWorkspaceProfileFor(p, a)
+		return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials && matchHost(p) && isWorkspaceProfileFor(p, a)
 	})
 	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 		return nil, err
 	}
-	return profiles, nil
+	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
+
+	// Rank by the IDs in the hosts as login reads them, as the candidates
+	// were checked, but return the profiles as loaded.
+	trimmed := make(profile.Profiles, len(profiles))
+	for i, p := range profiles {
+		p.Host = trimLoginHost(p.Host)
+		trimmed[i] = p
+	}
+	ranked := filterByHostParams(trimmed, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID})
+	keep := profile.MatchProfileNames(ranked.Names()...)
+	var result profile.Profiles
+	for _, p := range profiles {
+		if keep(p) {
+			result = append(result, p)
+		}
+	}
+	return result, nil
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's
 // workspace. An account profile (workspace_id = none, or an account_id
 // without a workspace ID) is not, nor is one that records another workspace
-// or account; a workspace ID of the other kind (connection-style or numeric)
-// counts as another workspace.
+// or account in its fields or its host URL; a workspace ID of the other kind
+// (connection-style or numeric) counts as another workspace. The host URL is
+// read as login reads it, and a workspace ID in it that login can't parse
+// counts as another workspace too.
 func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
-	if cmp.Or(p.WorkspaceID, auth.ExtractHostQueryParams(p.Host).WorkspaceID) == profile.WorkspaceIDNone {
+	fromHost, err := parseLoginHost(p.Host)
+	if err != nil || hasUnparsedWorkspaceID(p.Host, fromHost) {
 		return false
 	}
-	ids := profileHostParams(p)
-	if ids.WorkspaceID == "" {
-		return ids.AccountID == ""
+	for _, id := range []string{p.WorkspaceID, fromHost.WorkspaceID} {
+		if id != "" && id != a.WorkspaceID {
+			return false
+		}
 	}
-	return ids.WorkspaceID == a.WorkspaceID && (ids.AccountID == "" || ids.AccountID == a.AccountID)
+	for _, id := range []string{p.AccountID, fromHost.AccountID} {
+		if id != "" && id != a.AccountID {
+			return false
+		}
+	}
+	return cmp.Or(p.WorkspaceID, fromHost.WorkspaceID) != "" || cmp.Or(p.AccountID, fromHost.AccountID) == ""
 }
 
-// hasHostKeyToken reports whether the store has a token under the key that
-// the lookup without a profile uses.
+// hasUnparsedWorkspaceID reports whether host names a workspace in its query
+// that ExtractHostQueryParams dropped, such as a non-numeric ?o=, or has a
+// query that can't be parsed at all.
+func hasUnparsedWorkspaceID(host string, parsed auth.HostParams) bool {
+	if parsed.WorkspaceID != "" {
+		return false
+	}
+	u, err := url.Parse(trimLoginHost(host))
+	if err != nil {
+		return true
+	}
+	// URL.Query drops pairs with invalid escaping, such as ?o=%zz.
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return true
+	}
+	return q.Get("o") != "" || q.Get("w") != "" || q.Get("workspace_id") != ""
+}
+
+// hasHostKeyToken reports whether the store may have a token under the key
+// that the lookup without a profile uses. Only a not-found answer counts as
+// none: on another error the host-key lookup runs and reports it.
 func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
 	oauthArgument, err := a.ToOAuthArgument()
 	if err != nil {
 		return false
 	}
 	_, err = store.Lookup(oauthArgument.GetCacheKey())
-	return err == nil
+	return !errors.Is(err, storage.ErrNotFound)
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked

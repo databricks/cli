@@ -126,7 +126,7 @@ cat > "./home/.databrickscfg" <<ENDCFG
 host = $HOST_ORIG/?o=1001/
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile without IDs next to a profile whose host URL names the host's workspace with a trailing slash"
 cat > "./home/.databrickscfg" <<ENDCFG
@@ -138,7 +138,7 @@ auth_type = databricks-cli
 host = $HOST_ORIG/?o=1001/
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile whose host URL has a workspace ID with invalid escaping"
 cat > "./home/.databrickscfg" <<ENDCFG
@@ -184,7 +184,7 @@ host = $HOST_ORIG
 workspace_id = 1001
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile without IDs next to a profile whose host URL names the host's workspace"
 cat > "./home/.databrickscfg" <<ENDCFG
@@ -196,7 +196,7 @@ auth_type = databricks-cli
 host = $HOST_ORIG/?o=1001
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "two profiles that record the host's workspace"
 cat > "./home/.databrickscfg" <<ENDCFG
@@ -242,7 +242,7 @@ client_id = sp-id
 client_secret = sp-secret
 auth_type = databricks-cli
 ENDCFG
-trace musterr $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text
 
 title "profile with a workspace ID that can't be compared with the host's"
 cat > "./home/.databrickscfg" <<ENDCFG
