@@ -1,6 +1,4 @@
 # Read Claude Code's manifest under the test's HOME, even if the shell moves it.
 Env.CLAUDE_CONFIG_DIR = ""
-# The Claude Code stand-in in fakebin is a shell script, which Windows does not run as `claude`.
-GOOS.windows = false
 
 Badness = '''aitools install prints and records (in .state.json) the Claude Code plugin at 0.2.10, the skills release the compatibility manifest pins, while Claude Code's installed_plugins.json says it installed 0.2.18: the CLI passes no version to `claude plugin install`, and the marketplace picks one. aitools list then reports v0.2.10. The CLI should record the version Claude Code installed, and list should show it (https://github.com/databricks/cli/issues/6755).'''

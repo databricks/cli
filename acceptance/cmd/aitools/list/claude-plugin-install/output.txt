@@ -6,9 +6,34 @@ Installing databricks plugin for Claude Code...
   Claude Code  databricks plugin v0.2.10
 Installed the plugin for 1 agent.
 
+>>> cat agent-calls.log
+claude
+	plugin
+	--help
+claude
+	plugin
+	marketplace
+	list
+claude
+	plugin
+	marketplace
+	add
+	anthropics/claude-plugins-official
+claude
+	plugin
+	marketplace
+	update
+	claude-plugins-official
+claude
+	plugin
+	install
+	databricks@claude-plugins-official
+	--scope
+	user
+
 === the CLI records the pinned 0.2.10, not the version Claude Code installed
 
->>> jq .plugins [TEST_TMP_DIR]/home/.claude/plugins/installed_plugins.json
+>>> jq .plugins .claude/plugins/installed_plugins.json
 {
   "databricks@claude-plugins-official": [
     {
@@ -18,7 +43,7 @@ Installed the plugin for 1 agent.
   ]
 }
 
->>> jq {release, plugins} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+>>> jq {release, plugins} .databricks/aitools/skills/.state.json
 {
   "release": "v0.2.10",
   "plugins": {
@@ -26,8 +51,7 @@ Installed the plugin for 1 agent.
       "marketplace": "claude-plugins-official",
       "plugin": "databricks",
       "scope": "user",
-      "version": "0.2.10",
-      "installed_marketplace": true
+      "version": "0.2.10"
     }
   }
 }
