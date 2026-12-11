@@ -29,6 +29,7 @@ const MaxRepeat = 10000
 type Driver struct {
 	term Terminal
 	opts Options
+	rec  *Recorder
 }
 
 // New returns a Driver for term, run under opts. A zero option is its default. It
@@ -37,7 +38,7 @@ func New(term Terminal, opts Options) (*Driver, error) {
 	if err := opts.validate(); err != nil {
 		return nil, err
 	}
-	return &Driver{term: term, opts: opts.withDefaults()}, nil
+	return &Driver{term: term, opts: opts.withDefaults(), rec: opts.Recorder}, nil
 }
 
 // WaitOptions are the flags of Wait, WaitRegex and WaitFunc. A zero Timeout is
@@ -51,7 +52,7 @@ type WaitOptions struct {
 // Type writes text to the program verbatim, as the type command does. No newline
 // is added.
 func (d *Driver) Type(ctx context.Context, text string) error {
-	return d.write(ctx, []byte(text), 1)
+	return d.write(ctx, []byte(text), 1, "")
 }
 
 // Key presses the key called name n times, as the key command does. Names are
@@ -64,12 +65,12 @@ func (d *Driver) Key(ctx context.Context, name string, n int) error {
 	if n < 1 || n > MaxRepeat {
 		return fmt.Errorf("invalid repeat count %d: want a whole number from 1 to %d", n, MaxRepeat)
 	}
-	return d.write(ctx, data, n)
+	return d.write(ctx, data, n, name)
 }
 
 // EOF writes the VEOF byte, Ctrl-D, as the eof command does.
 func (d *Driver) EOF(ctx context.Context) error {
-	return d.write(ctx, []byte{0x04}, 1)
+	return d.write(ctx, []byte{0x04}, 1, "")
 }
 
 // Wait returns the first boundary frame whose visible text contains text, as the
@@ -146,7 +147,12 @@ func (d *Driver) Settle(ctx context.Context, window, max time.Duration) (*termem
 // SettleSnapshot settles with the default window and returns the frame, as the
 // snapshot command does without --now. all includes the scrollback.
 func (d *Driver) SettleSnapshot(ctx context.Context, all bool) (*termemu.Snapshot, error) {
-	return d.settle(ctx, d.opts.SettleWindow, settleMax(d.opts.SettleWindow, 0, d.opts.SettleMax), all)
+	snap, err := d.settle(ctx, d.opts.SettleWindow, settleMax(d.opts.SettleWindow, 0, d.opts.SettleMax), all)
+	if err != nil {
+		return nil, err
+	}
+	d.rec.frame(snap)
+	return snap, nil
 }
 
 // Snapshot returns the screen with its held run committed, without waiting for a
@@ -154,7 +160,9 @@ func (d *Driver) SettleSnapshot(ctx context.Context, all bool) (*termemu.Snapsho
 // one lock, so no write falls between them. Committing changes how a following
 // mark lands, so a Go caller that only reads uses Preview.
 func (d *Driver) Snapshot(all bool) *termemu.Snapshot {
-	return d.term.Screen().FlushSnapshot(all)
+	snap := d.term.Screen().FlushSnapshot(all)
+	d.rec.frame(snap)
+	return snap
 }
 
 // Preview returns the screen as a commit would show it, and changes nothing: the
@@ -170,12 +178,20 @@ func (d *Driver) Resize(cols, rows int) error {
 	if cols < 1 || rows < 1 || cols > math.MaxUint16 || rows > math.MaxUint16 {
 		return fmt.Errorf("invalid size %dx%d: want 1 to %d columns and rows", cols, rows, math.MaxUint16)
 	}
-	return d.term.Resize(cols, rows)
+	if err := d.term.Resize(cols, rows); err != nil {
+		return err
+	}
+	d.rec.resize(cols, rows)
+	return nil
 }
 
 // Signal sends sig to the program, as the signal command does.
 func (d *Driver) Signal(sig os.Signal) error {
-	return d.term.Signal(sig)
+	if err := d.term.Signal(sig); err != nil {
+		return err
+	}
+	d.rec.signal(sig)
+	return nil
 }
 
 // Sleep returns after dur, or with ctx's error when ctx ends first. A tape uses it
@@ -216,7 +232,7 @@ func (d *Driver) Drain(ctx context.Context) (truncated bool, err error) {
 // write sends data to the program repeat times. A lone Esc is followed by the
 // disambiguation delay, so a program is less likely to read the next bytes in the
 // same read and take them for an Alt-modified key.
-func (d *Driver) write(ctx context.Context, data []byte, repeat int) error {
+func (d *Driver) write(ctx context.Context, data []byte, repeat int, key string) error {
 	for range repeat {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -229,6 +245,7 @@ func (d *Driver) write(ctx context.Context, data []byte, repeat int) error {
 			}
 			return err
 		}
+		d.rec.input(key, data)
 		if string(data) == "\x1b" {
 			if err := sleepCtx(ctx, termemu.EscDisambiguationDelay); err != nil {
 				return err
