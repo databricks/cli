@@ -114,16 +114,23 @@ func TestSessionRecordDue(t *testing.T) {
 }
 
 func TestSessionRecordNext(t *testing.T) {
-	before := sessionRecord{Count: 1, Skills: []string{"alpha"}}
+	before := sessionRecord{Count: 1, Skills: []string{"alpha"}, History: []string{"alpha", "beta"}}
 
-	// A command that prints the hint counts it and names its skills. The record
-	// it started from is not changed, so a durable write can compare the two.
-	after := before.next([]string{"beta"}, true, true)
-	assert.Equal(t, sessionRecord{Count: 2, Skills: []string{"alpha", "beta"}, Failing: true}, after)
-	assert.Equal(t, sessionRecord{Count: 1, Skills: []string{"alpha"}}, before)
+	// A failure is recorded, and a command with skills moves them to the front of
+	// the history. The record it started from is not changed.
+	after := before.next([]string{"gamma"}, true)
+	assert.Equal(t, sessionRecord{Count: 1, Skills: []string{"alpha"}, Failing: true, History: []string{"gamma", "alpha", "beta"}}, after)
+	assert.Equal(t, sessionRecord{Count: 1, Skills: []string{"alpha"}, History: []string{"alpha", "beta"}}, before)
 
-	// A command that prints nothing still records whether it failed.
-	assert.Equal(t, sessionRecord{Count: 1, Skills: []string{"alpha"}, Failing: true}, before.next([]string{"alpha"}, true, false))
+	// A command without skills, such as a probe, leaves the history alone.
+	assert.Equal(t, []string{"alpha", "beta"}, before.next(nil, false).History)
+
+	// The history is bounded.
+	var long []string
+	for i := range sessionHistoryMax {
+		long = append(long, fmt.Sprintf("s%d", i))
+	}
+	assert.Len(t, sessionRecord{History: long}.next([]string{"new"}, false).History, sessionHistoryMax)
 }
 
 func TestMaybeHint_SkillsHintAgainAfterAFailure(t *testing.T) {
@@ -225,7 +232,7 @@ func TestMaybeHint_SkillsHintPerSession(t *testing.T) {
 	assert.Equal(t, readSkillLine("alpha"), stderr2.String())
 }
 
-func TestSkillsText(t *testing.T) {
+func TestSkillsHintLines(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(hintSessionManifest), 0o644))
 	base := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
@@ -276,9 +283,145 @@ func TestSkillsText(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, names := skillsText(tc.ctx, tc.named)
+			text, names := skillsHint(tc.ctx, tc.named, sessionRecord{})
 			assert.Equal(t, tc.wantText, text)
 			assert.Equal(t, tc.wantNames, names)
 		})
+	}
+}
+
+// projectHintManifest declares project files for four skills: alpha for bundles,
+// beta for App Engine's app.yaml, gamma for SQL, and delta maps the current-user
+// probe, to show that a probe's skill never counts.
+const projectHintManifest = `{"version": "1.0.0", "skills": {
+	"alpha": {"version": "1.0.0", "description": "Skill alpha.", "files": ["SKILL.md"], "commands": ["jobs"], "project_files": ["databricks.yml", "resources/*.yml"]},
+	"beta": {"version": "1.0.0", "description": "Skill beta.", "files": ["SKILL.md"], "commands": ["pipelines"], "project_files": ["app.yaml", "*/app.yaml"]},
+	"gamma": {"version": "1.0.0", "description": "Skill gamma.", "files": ["SKILL.md"], "commands": ["secrets"], "project_files": ["*.sql", "*/*.sql"]},
+	"delta": {"version": "1.0.0", "description": "Skill delta.", "files": ["SKILL.md"], "commands": ["current-user"]}}}`
+
+// projectHintCtx returns a context for a session whose catalog declares the
+// project files of manifest, in a working folder with the given files.
+func projectHintCtx(t *testing.T, manifest string, files ...string) (context.Context, *bytes.Buffer) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	project := t.TempDir()
+	writeProjectFiles(t, project, files...)
+	t.Chdir(project)
+	return hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
+}
+
+// mustOne and mustAll are the MUST lines that name the skills of projectHintManifest.
+func mustOne(name string) string {
+	return mustOneHint + "databricks skills read " + name + " (Skill " + name + ".)"
+}
+
+func mustAll(names ...string) string {
+	var reads []string
+	for _, name := range names {
+		reads = append(reads, "databricks skills read "+name+" (Skill "+name+".)")
+	}
+	return fmt.Sprintf(mustManyHint, strings.Join(reads, "; "))
+}
+
+func TestMaybeHint_ProjectFilesRankTheFirstHint(t *testing.T) {
+	likely := func(name string) string {
+		return likelyHead + "\n  databricks skills read " + name + " (Skill " + name + ".)"
+	}
+	for _, tc := range []struct {
+		name  string
+		files []string
+		path  string
+		want  string
+	}{
+		{
+			name:  "a bundle file names its skill",
+			files: []string{"databricks.yml"},
+			path:  "clusters list",
+			want:  mustOne("alpha") + "\n",
+		},
+		{
+			name:  "app.yaml alone ranks the App Engine skill and names none",
+			files: []string{"app.yaml"},
+			path:  "clusters list",
+			want:  mustGenericHint + "\n" + likely("beta") + "\n",
+		},
+		{
+			name:  "SQL alone ranks the SQL skill and names none, as in any SQL project",
+			files: []string{"models/orders.sql"},
+			path:  "clusters list",
+			want:  mustGenericHint + "\n" + likely("gamma") + "\n",
+		},
+		{
+			name:  "a weak file joins the MUST line once a bundle file is there",
+			files: []string{"databricks.yml", "app.yaml"},
+			path:  "clusters list",
+			want:  mustAll("alpha", "beta") + "\n",
+		},
+		{
+			name:  "the command's skill comes before the project's",
+			files: []string{"databricks.yml"},
+			path:  "secrets list",
+			want:  mustAll("gamma", "alpha") + "\n",
+		},
+		{
+			name:  "a probe names none of its skills, and the project decides",
+			files: []string{"databricks.yml"},
+			path:  "current-user me",
+			want:  mustOne("alpha") + "\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, stderr := projectHintCtx(t, projectHintManifest, tc.files...)
+			hintAfter(ctx, commandAt(tc.path), false)
+			assert.Equal(t, tc.want, stderr.String())
+		})
+	}
+}
+
+func TestMaybeHint_NoProjectFilesDeclaredRanksNothing(t *testing.T) {
+	ctx, stderr := projectHintCtx(t, hintSessionManifest, "databricks.yml")
+	hintAfter(ctx, commandAt("fs ls"), false)
+	assert.Equal(t, genericSkillsLine, stderr.String())
+}
+
+func TestMaybeHint_LikelyBlockOnlyOnTheFirstHint(t *testing.T) {
+	ctx, stderr := projectHintCtx(t, projectHintManifest, "app.yaml")
+	hintAfter(ctx, commandAt("clusters list"), false)
+	assert.Contains(t, stderr.String(), likelyHead)
+	stderr.Reset()
+
+	// A later command for a skill not hinted yet gets the MUST line alone.
+	hintAfter(ctx, commandAt("jobs list"), false)
+	assert.Equal(t, mustOne("alpha")+"\n", stderr.String())
+}
+
+func TestMaybeHint_FailureNamesTheSessionsLatestSkill(t *testing.T) {
+	ctx, stderr := projectHintCtx(t, projectHintManifest)
+	// The probe maps to delta, but it leaves no mark in the history: the failure
+	// that follows names the skill of the last real command.
+	hintAfter(ctx, commandAt("current-user me"), false)
+	assert.Equal(t, genericSkillsLine, stderr.String())
+	stderr.Reset()
+
+	hintAfter(ctx, commandAt("pipelines list"), false)
+	assert.Equal(t, mustOne("beta")+"\n", stderr.String())
+	stderr.Reset()
+
+	hintAfter(ctx, commandAt("clusters list"), true)
+	assert.Equal(t, mustOne("beta")+"\n", stderr.String())
+}
+
+// writeProjectFiles creates each path under dir, a folder when it ends in "/".
+func writeProjectFiles(t *testing.T, dir string, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if strings.HasSuffix(p, "/") {
+			require.NoError(t, os.MkdirAll(full, 0o755))
+			continue
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("x"), 0o644))
 	}
 }

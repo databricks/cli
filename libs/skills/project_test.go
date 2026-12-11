@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -171,4 +172,21 @@ func TestScanProjectOfAMissingFolderFindsNothing(t *testing.T) {
 	scan := ScanProject(filepath.Join(t.TempDir(), "missing"), projectFixtureSkills)
 	assert.Empty(t, scan.Skills)
 	assert.False(t, scan.Databricks)
+}
+
+func TestLocalProjectScan(t *testing.T) {
+	const manifest = `{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "description": "A.", "files": ["SKILL.md"], "project_files": ["databricks.yml"]}}}`
+	catalogDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(catalogDir, "manifest.json"), []byte(manifest), 0o644))
+	project := t.TempDir()
+	writeProjectFiles(t, project, "databricks.yml")
+
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", catalogDir)
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	assert.Equal(t, []string{"alpha"}, LocalProjectScan(ctx, project).Skills)
+
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
+	assert.Empty(t, LocalProjectScan(ctx, project).Skills, "hints off reads nothing")
 }

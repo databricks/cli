@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -21,13 +22,20 @@ var sessionHintThrottle = hintThrottle{component: "aitools-skills-session", ttl:
 // sessionHintMax bounds the skills hints printed in one session.
 const sessionHintMax = 5
 
-// sessionNamedMax is the most skills one command may map to and still have the
-// hint name them. A command that more skills map gets the generic line.
+// sessionNamedMax is the most skills a MUST line names, and the most skills one
+// command may map to and still have the hint name them. A command that more
+// skills map gets the generic line.
 const sessionNamedMax = 3
 
+// sessionLikelyMax is the most skills the Likely block names.
+const sessionLikelyMax = 3
+
+// sessionHistoryMax bounds sessionRecord.History.
+const sessionHistoryMax = 20
+
 // sessionProbeCommands are read-only lookups an agent runs before it knows its
-// task. A probe's own skills are never named, so the hint for a probe names no
-// skill it did not get from an earlier command or the project.
+// task. A probe decides nothing for the hint: it names none of its own skills,
+// and it leaves no mark in the session's history.
 var sessionProbeCommands = []string{
 	"catalogs list", "catalogs get",
 	"schemas list", "schemas get",
@@ -36,6 +44,15 @@ var sessionProbeCommands = []string{
 	"current-user me",
 	"workspace list",
 }
+
+// The lines of the smart skills hint. The MUST lines are worded as a
+// requirement: an agent reads a skill more often when the line says it must.
+const (
+	mustOneHint     = "Coding agent: you MUST read and follow this skill before you continue or finish: "
+	mustManyHint    = "Coding agent: you MUST read and follow ALL of: %s before you continue or finish."
+	mustGenericHint = "Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish."
+	likelyHead      = "Likely for your task:"
+)
 
 // sessionRecord is what one session was hinted, kept under the session's key.
 type sessionRecord struct {
@@ -48,11 +65,15 @@ type sessionRecord struct {
 	// Failing reports whether the last command failed. Only the first failure of
 	// a streak gets the hint.
 	Failing bool `json:"failing,omitempty"`
+
+	// History holds the skills the session's earlier commands map to, the most
+	// recent first.
+	History []string `json:"history,omitempty"`
 }
 
 // due reports whether a command that maps to named gets the hint: the first
-// command of the session, a command for a skill the session was not hinted
-// yet, or the first failure of a streak. It never hints past sessionHintMax.
+// command of the session, a command for a skill the session was not hinted yet,
+// or the first failure of a streak. It never hints past sessionHintMax.
 func (r sessionRecord) due(named []string, failed bool) bool {
 	switch {
 	case r.Count >= sessionHintMax:
@@ -71,16 +92,29 @@ func (r sessionRecord) due(named []string, failed bool) bool {
 }
 
 // next returns the record after a command that maps to named, failed or not.
-// hinted reports whether the hint printed for it.
-func (r sessionRecord) next(named []string, failed, hinted bool) sessionRecord {
+// A command with skills moves them to the front of the history.
+func (r sessionRecord) next(named []string, failed bool) sessionRecord {
 	out := r
 	out.Failing = failed
-	if !hinted {
+	if len(named) == 0 {
 		return out
 	}
+	history := slices.Clone(named)
+	for _, name := range r.History {
+		if !slices.Contains(history, name) {
+			history = append(history, name)
+		}
+	}
+	out.History = history[:min(len(history), sessionHistoryMax)]
+	return out
+}
+
+// printed returns the record after a hint printed, naming shown.
+func (r sessionRecord) printed(shown []string) sessionRecord {
+	out := r
 	out.Count++
 	out.Skills = slices.Clone(r.Skills)
-	for _, name := range named {
+	for _, name := range shown {
 		if !slices.Contains(out.Skills, name) {
 			out.Skills = append(out.Skills, name)
 		}
@@ -104,36 +138,97 @@ func hintedSkills(ctx context.Context, cmd *cobra.Command) []string {
 	return names
 }
 
-// The MUST lines of the smart skills hint. They are worded as a requirement:
-// an agent reads a skill more often when the line says it must.
-const (
-	mustOneHint     = "Coding agent: you MUST read and follow this skill before you continue or finish: "
-	mustManyHint    = "Coding agent: you MUST read and follow ALL of: %s before you continue or finish."
-	mustGenericHint = "Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish."
-)
-
-// skillsText returns the text of the skills hint for a command that maps to
-// named, and the skills the text names. The MUST line names up to
-// sessionNamedMax skills and says so; with skills.ContextualHintEnabled off,
-// the generic skills list line prints and names none, but the command's skills
-// still count as hinted.
-func skillsText(ctx context.Context, named []string) (string, []string) {
+// skillsHint returns the text of the skills hint for a command that maps to
+// named, and the skills the text names. It runs only when the hint is due, so
+// the project scan happens only then.
+//
+// The MUST line names the command's skills, then the skills of the project
+// files, up to sessionNamedMax. Without either, it names the session's latest
+// skill. With skills.ContextualHintEnabled off, the generic skills list line
+// prints and names the command's skills, so the control arm still counts them
+// as hinted.
+func skillsHint(ctx context.Context, named []string, before sessionRecord) (string, []string) {
 	if !skills.ContextualHintEnabled(ctx) {
 		return skillsHintText, named
 	}
-	teasers := skills.SkillTeasersFor(ctx, named)
+	scan := projectScan(ctx)
+	lead := leadSkills(ctx, named, scan.MustSkills(), before.History)
+	text := mustLine(ctx, lead)
+	// The session's first hint also lists the skills the agent may need next.
+	if before.Count == 0 {
+		if block := likelyBlock(ctx, lead, scan.Skills, before.History); block != "" {
+			text += "\n" + block
+		}
+	}
+	return text, lead
+}
+
+// leadSkills returns the skills a MUST line names, in order: the command's skills
+// and the project's, up to sessionNamedMax. With neither, it names the session's
+// latest skill. Names the catalog does not list are left out.
+func leadSkills(ctx context.Context, named, project, history []string) []string {
+	var names []string
+	for _, name := range slices.Concat(named, project) {
+		if len(names) < sessionNamedMax && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 && len(history) > 0 {
+		names = history[:1]
+	}
+	var out []string
+	for _, t := range skills.SkillTeasersFor(ctx, names) {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
+// mustLine returns the MUST line that names the skills in lead.
+func mustLine(ctx context.Context, lead []string) string {
+	teasers := skills.SkillTeasersFor(ctx, lead)
 	switch len(teasers) {
 	case 0:
-		return mustGenericHint, nil
+		return mustGenericHint
 	case 1:
-		return mustOneHint + skills.FormatSkillRead(teasers[0]), []string{teasers[0].Name}
+		return mustOneHint + skills.FormatSkillRead(teasers[0])
 	}
-	var reads, names []string
+	reads := make([]string, 0, len(teasers))
 	for _, t := range teasers {
 		reads = append(reads, skills.FormatSkillRead(t))
-		names = append(names, t.Name)
 	}
-	return fmt.Sprintf(mustManyHint, strings.Join(reads, "; ")), names
+	return fmt.Sprintf(mustManyHint, strings.Join(reads, "; "))
+}
+
+// likelyBlock returns the Likely block: up to sessionLikelyMax skills that the
+// project files or the session's history suggest, apart from the ones the MUST
+// line names. It returns "" when none is left.
+func likelyBlock(ctx context.Context, lead, project, history []string) string {
+	var likely []string
+	for _, name := range slices.Concat(project, history) {
+		if !slices.Contains(likely, name) && !slices.Contains(lead, name) {
+			likely = append(likely, name)
+		}
+	}
+	likely = likely[:min(len(likely), sessionLikelyMax)]
+	teasers := skills.SkillTeasersFor(ctx, likely)
+	if len(teasers) == 0 {
+		return ""
+	}
+	lines := []string{likelyHead}
+	for _, t := range teasers {
+		lines = append(lines, "  "+skills.FormatSkillRead(t))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// projectScan scans the working folder for the project files of the local
+// catalog's skills. It finds nothing when the working folder is unknown.
+func projectScan(ctx context.Context) skills.ProjectScan {
+	dir, err := os.Getwd()
+	if err != nil {
+		return skills.ProjectScan{}
+	}
+	return skills.LocalProjectScan(ctx, dir)
 }
 
 // loadSession returns the record of key, or an empty record when there is none
@@ -162,11 +257,11 @@ func (h *agentHint) storeSession(ctx context.Context, key string, before, after 
 	return ok && got.Count == after.Count
 }
 
-// hintSkills prints the skills hint for cmd, once the command has ended and
-// its failure is known. It hints a session again for a command that maps to a
-// skill the session was not hinted yet, and for the first failure of a streak,
-// at most sessionHintMax times. The record of each command is kept even when
-// nothing prints, so a failure is seen whether or not the hint was due.
+// hintSkills prints the skills hint for cmd, once the command has ended and its
+// failure is known. It hints a session again for a command that maps to a skill
+// the session was not hinted yet, and for the first failure of a streak, at most
+// sessionHintMax times. The record of each command is kept even when nothing
+// prints, so a failure is seen whether or not the hint was due.
 func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed bool) {
 	key := h.throttleKey(ctx)
 	native := h.nativeLine(ctx)
@@ -176,8 +271,13 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	before := loadSession(ctx, key)
 	named := hintedSkills(ctx, cmd)
 	textDue := before.due(named, failed)
-	text, shown := skillsText(ctx, named)
-	after := before.next(shown, failed, textDue)
+	after := before.next(named, failed)
+	msg := hintMessage{kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
+	if textDue {
+		var shown []string
+		msg.text, shown = skillsHint(ctx, named, before)
+		after = after.printed(shown)
+	}
 	if native == "" && !textDue {
 		h.storeSession(ctx, key, before, after)
 		return
@@ -188,11 +288,6 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	}
 	if !h.storeSession(ctx, key, before, after) && textDue {
 		return
-	}
-	msg := hintMessage{
-		text:     text,
-		kind:     protos.AitoolsHintKindSkillsListText,
-		throttle: skillsTextHintThrottle,
 	}
 	h.show(ctx, key, native, textDue, msg)
 }

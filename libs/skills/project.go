@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"context"
 	"os"
 	"path"
 	"path/filepath"
@@ -160,4 +161,15 @@ func depth(rel string) int {
 // skipProjectDir reports whether the scan leaves a folder of this name out.
 func skipProjectDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__"
+}
+
+// LocalProjectScan scans dir for the project files of the local catalog's skills
+// (see ScanProject). It finds nothing when hints are off or no local catalog is
+// set.
+func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
+	catalog := hintCatalog(ctx)
+	if catalog == nil {
+		return ProjectScan{}
+	}
+	return ScanProject(dir, catalog.Skills)
 }
