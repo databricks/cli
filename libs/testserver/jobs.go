@@ -569,7 +569,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			} else if t.NotebookTask != nil {
 				notebookResult, err = s.executeNotebookTask(t, request.NotebookParams)
 			} else if t.SparkPythonTask != nil {
-				logs, err = s.executeSparkPythonTask(t)
+				logs, err = s.executeSparkPythonTask(job.Settings, t)
 			}
 
 			switch {
@@ -820,55 +820,8 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 		defer cleanup()
 	}
 
-	// Collect wheel paths from either task libraries or environment dependencies
-	var whlPaths []string
-	if len(task.Libraries) > 0 {
-		// Cluster-based task with libraries
-		for _, lib := range task.Libraries {
-			if lib.Whl != "" {
-				whlPaths = append(whlPaths, lib.Whl)
-			}
-		}
-	} else if task.EnvironmentKey != "" && jobSettings != nil {
-		// Serverless task with environment_key
-		for _, envItem := range jobSettings.Environments {
-			if envItem.EnvironmentKey == task.EnvironmentKey && envItem.Spec != nil {
-				whlPaths = append(whlPaths, envItem.Spec.Dependencies...)
-				break
-			}
-		}
-	}
-
-	// Install only wheels not yet present in this cluster env,
-	// matching cloud behavior where same library path is not reinstalled.
-	var newWhlPaths []string
-	for _, whlPath := range whlPaths {
-		// A dependency may carry a pip extras suffix (e.g. "foo.whl[train]").
-		// The uploaded file is stored under the bare name, so strip the suffix to
-		// locate it. We install the bare wheel; extras only affect which transitive
-		// deps cloud pulls, which this offline install does not model.
-		filePath, _ := patchwheel.SplitWheelExtras(whlPath)
-		if env.installedLibs[filePath] {
-			continue
-		}
-		data := s.files[filePath].Data
-		if len(data) == 0 {
-			return "", fmt.Errorf("%w: wheel file not found in workspace: %s", errNoCodeInWorkspace, filePath)
-		}
-		localPath := filepath.Join(env.dir, filepath.Base(filePath))
-		if err := os.WriteFile(localPath, data, 0o644); err != nil {
-			return "", fmt.Errorf("failed to write wheel file: %w", err)
-		}
-		newWhlPaths = append(newWhlPaths, localPath)
-		env.installedLibs[filePath] = true
-	}
-
-	if len(newWhlPaths) > 0 {
-		installArgs := []string{"pip", "install", "-q", "--python", venvPython(env.venvDir)}
-		installArgs = append(installArgs, newWhlPaths...)
-		if out, err := exec.Command("uv", installArgs...).CombinedOutput(); err != nil {
-			return "", fmt.Errorf("uv pip install failed: %w\n%s", err, out)
-		}
+	if err := s.installWheels(env, taskWheels(jobSettings, task)); err != nil {
+		return "", err
 	}
 
 	if len(env.installedLibs) == 0 {
@@ -890,6 +843,12 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 		}
 	}
 
+	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	if err != nil {
+		return "", err
+	}
+	defer cleanupRuntime()
+
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(output), newTaskFailure(err, string(output))
@@ -897,6 +856,65 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 
 	// Normalize trailing newlines to match cloud behavior (exactly one trailing newline)
 	return strings.TrimRight(string(output), "\r\n") + "\n", nil
+}
+
+// taskWheels returns the wheels a task installs: its libraries on a cluster,
+// or the dependencies of its environment on serverless.
+func taskWheels(jobSettings *jobs.JobSettings, task jobs.Task) []string {
+	var whlPaths []string
+	if len(task.Libraries) > 0 {
+		// Cluster-based task with libraries
+		for _, lib := range task.Libraries {
+			if lib.Whl != "" {
+				whlPaths = append(whlPaths, lib.Whl)
+			}
+		}
+	} else if task.EnvironmentKey != "" && jobSettings != nil {
+		// Serverless task with environment_key
+		for _, envItem := range jobSettings.Environments {
+			if envItem.EnvironmentKey == task.EnvironmentKey && envItem.Spec != nil {
+				whlPaths = append(whlPaths, envItem.Spec.Dependencies...)
+				break
+			}
+		}
+	}
+	return whlPaths
+}
+
+// installWheels installs the workspace wheels at whlPaths into env.
+func (s *FakeWorkspace) installWheels(env *clusterEnv, whlPaths []string) error {
+	// Install only wheels not yet present in this cluster env,
+	// matching cloud behavior where same library path is not reinstalled.
+	var newWhlPaths []string
+	for _, whlPath := range whlPaths {
+		// A dependency may carry a pip extras suffix (e.g. "foo.whl[train]").
+		// The uploaded file is stored under the bare name, so strip the suffix to
+		// locate it. We install the bare wheel; extras only affect which transitive
+		// deps cloud pulls, which this offline install does not model.
+		filePath, _ := patchwheel.SplitWheelExtras(whlPath)
+		if env.installedLibs[filePath] {
+			continue
+		}
+		data := s.files[filePath].Data
+		if len(data) == 0 {
+			return fmt.Errorf("%w: wheel file not found in workspace: %s", errNoCodeInWorkspace, filePath)
+		}
+		localPath := filepath.Join(env.dir, filepath.Base(filePath))
+		if err := os.WriteFile(localPath, data, 0o644); err != nil {
+			return fmt.Errorf("failed to write wheel file: %w", err)
+		}
+		newWhlPaths = append(newWhlPaths, localPath)
+		env.installedLibs[filePath] = true
+	}
+
+	if len(newWhlPaths) > 0 {
+		installArgs := []string{"pip", "install", "-q", "--python", venvPython(env.venvDir)}
+		installArgs = append(installArgs, newWhlPaths...)
+		if out, err := exec.Command("uv", installArgs...).CombinedOutput(); err != nil {
+			return fmt.Errorf("uv pip install failed: %w\n%s", err, out)
+		}
+	}
+	return nil
 }
 
 // executeNotebookTask executes a notebook task by running the notebook as a Python script.
@@ -980,6 +998,11 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	testserverDir := filepath.Dir(filename)
 	exitFile := filepath.Join(tmpDir, "notebook-exit-value")
 	cmd.Env = append(os.Environ(), "PYTHONPATH="+testserverDir, "TESTSERVER_NOTEBOOK_EXIT_FILE="+exitFile)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanupRuntime()
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1002,7 +1025,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 // python_file from the workspace and executing it in a uv-created venv.
 // For tasks using existing_cluster_id, the venv is cached per cluster to match
 // cloud behavior where libraries are cached on running clusters.
-func (s *FakeWorkspace) executeSparkPythonTask(task jobs.Task) (string, error) {
+func (s *FakeWorkspace) executeSparkPythonTask(jobSettings *jobs.JobSettings, task jobs.Task) (string, error) {
 	if task.SparkPythonTask == nil {
 		return "", errors.New("task has no spark_python_task")
 	}
@@ -1032,10 +1055,31 @@ func (s *FakeWorkspace) executeSparkPythonTask(task jobs.Task) (string, error) {
 		return "", fmt.Errorf("failed to write python file: %w", err)
 	}
 
+	// On serverless the task's environment installs its wheels. Other dependencies,
+	// such as PyPI packages, need the network, which this offline run does not model.
+	if task.EnvironmentKey != "" {
+		var whlPaths []string
+		for _, dep := range taskWheels(jobSettings, task) {
+			if filePath, _ := patchwheel.SplitWheelExtras(dep); strings.HasSuffix(filePath, ".whl") {
+				whlPaths = append(whlPaths, dep)
+			}
+		}
+		if err := s.installWheels(env, whlPaths); err != nil {
+			return "", err
+		}
+	}
+
 	runArgs := []string{pythonFile}
 	runArgs = append(runArgs, task.SparkPythonTask.Parameters...)
 
-	output, err := exec.Command(venvPython(env.venvDir), runArgs...).CombinedOutput()
+	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	if err != nil {
+		return "", err
+	}
+	defer cleanupRuntime()
+
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(output), newTaskFailure(err, string(output))
 	}

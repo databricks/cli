@@ -159,6 +159,12 @@ type TestConfig struct {
 	// Whether this test runs on DBR (-workspace-tmp-dir). Cloud runs on DBR are opt-in
 	// (true); local runs on DBR are opt-out (false).
 	RunsOnDbr *bool
+
+	// In the local run, the test server runs job tasks as Databricks compute does: without
+	// DATABRICKS_* credentials, with DATABRICKS_RUNTIME_VERSION set and the run's credential
+	// at /Workspace/.proc/self. It runs them under bubblewrap (bwrap), so the test must be
+	// Linux only (GOOS) and bwrap must be on PATH. See testserver.Server.JobTaskRuntime.
+	JobTaskRuntime *bool
 }
 
 type ServerStub struct {
@@ -261,6 +267,15 @@ func validateConfig(t *testing.T, config TestConfig, configPath string) {
 	if isTruePtr(config.RunsOnDbr) && isTruePtr(config.RecordRequests) {
 		t.Fatalf("Invalid config %s: RunsOnDbr and RecordRequests cannot both be true. "+
 			"Serverless does not allow access to localhost ports, which the test proxy server requires.", configPath)
+	}
+
+	// bubblewrap, which JobTaskRuntime runs job tasks under, exists only on Linux.
+	if isTruePtr(config.JobTaskRuntime) {
+		for _, goos := range []string{"darwin", "windows"} {
+			if enabled, ok := config.GOOS[goos]; !ok || enabled {
+				t.Fatalf("Invalid config %s: JobTaskRuntime needs GOOS.%s = false", configPath, goos)
+			}
+		}
 	}
 
 	// Reject Ignore patterns that target out* files, since those are generated
