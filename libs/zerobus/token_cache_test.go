@@ -134,9 +134,10 @@ func TestTokenSourceCacheFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, store.lookups)
 	s.Invalidate(t.Context(), s.Table)
-	assert.Equal(t, 1, store.deletes)
+	assert.Equal(t, 0, store.deletes)
 	_, err = s.Token(t.Context())
 	require.NoError(t, err)
+	assert.Equal(t, 1, store.deletes)
 	assert.Equal(t, 1, store.lookups)
 	assert.Equal(t, 2, mints)
 }
