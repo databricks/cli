@@ -551,16 +551,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	if opts.ServerMetadata == "" {
 		// An external server's caller uploaded the binaries before it started the server.
 		if opts.ExternalServerCheck == nil {
-			cmdio.LogString(ctx, "Uploading binaries...")
-			sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-			sp.Update("Uploading binaries...")
-			err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
-				return UploadTunnelReleases(ctx, client, version, opts.ReleasesDir)
-			})
-			sp.Close()
+			err := UploadTunnelReleasesWithProgress(ctx, client, version, opts.ReleasesDir, opts.StartupDeadline)
 			if err != nil {
 				outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
-				return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+				return err
 			}
 		}
 		serverStartTime := time.Now()

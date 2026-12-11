@@ -252,12 +252,15 @@ func getGithubRelease(ctx context.Context, architecture, version, releasesDir st
 	return io.NopCloser(bytes.NewReader(archive)), nil
 }
 
-// UploadTunnelReleasesWithProgress uploads the binaries as UploadTunnelReleases does, with a spinner.
-func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string) error {
+// UploadTunnelReleasesWithProgress uploads the binaries as UploadTunnelReleases does, with a spinner,
+// retrying while the network is unreachable until deadline (a zero deadline means one attempt).
+func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string, deadline time.Time) error {
 	cmdio.LogString(ctx, "Uploading binaries...")
 	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	sp.Update("Uploading binaries...")
-	err := UploadTunnelReleases(ctx, client, version, releasesDir)
+	err := RetryWhileOffline(ctx, deadline, func(ctx context.Context) error {
+		return UploadTunnelReleases(ctx, client, version, releasesDir)
+	})
 	sp.Close()
 	if err != nil {
 		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)

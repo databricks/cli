@@ -55,7 +55,7 @@ func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOpt
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, releasesDir string) error {
-	err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, releasesDir)
+	err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, releasesDir, time.Time{})
 	if err != nil {
 		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryBinaryUploadFailed, err)
 	}
