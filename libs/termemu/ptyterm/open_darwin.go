@@ -19,8 +19,9 @@ const ptsNameLen = 128
 
 // errRedriveOpen is XNU's kernel-private EREDRIVEOPEN. ptmx_clone picks a free
 // minor, and the lock is released before ptmx_get_ioctl reserves it, so two
-// opens of /dev/ptmx can pick the same minor and one fails with this errno. Another open
-// picks a free minor again, so the race costs a retry, not a failed Start.
+// opens of /dev/ptmx can pick the same minor and one fails with this errno.
+// Another open picks a free minor again, so the race costs a retry, not a
+// failed Start.
 // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/errno.h
 // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty_ptmx.c
 const errRedriveOpen = unix.Errno(^uintptr(5)) // -6
