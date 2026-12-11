@@ -1,0 +1,18 @@
+bundle:
+  name: job-task-runtime
+
+resources:
+  jobs:
+    task_env:
+      name: task env
+      tasks:
+        - task_key: show
+          spark_python_task:
+            python_file: ./show_env.py
+          environment_key: env
+      environments:
+        - environment_key: env
+          spec:
+            environment_version: "2"
+            dependencies:
+              - ./dist/*.whl

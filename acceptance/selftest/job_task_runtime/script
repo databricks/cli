@@ -1,0 +1,6 @@
+cli_wheel.py dist host "$CLI"
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The task runs as on Databricks compute"
+trace $CLI bundle run task_env
