@@ -71,12 +71,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	if s.token != "" {
 		return s.token, nil
 	}
-	if s.Store != nil && s.pendingDelete {
-		if err := s.Store.Delete(s.cacheKey()); err != nil {
-			log.Debugf(ctx, "zerobus token cache: delete: %v", err)
-		}
-		s.pendingDelete = false
-	}
+	s.DeleteRejected(ctx)
 	if s.Store != nil && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -88,6 +83,19 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 		}
 	}
 	return s.Refresh(ctx)
+}
+
+// DeleteRejected deletes a token that Invalidate marked as rejected from the
+// store. Token calls it before a new mint; call it also when the command ends,
+// because the SDK can give up right after the last rejection.
+func (s *TokenSource) DeleteRejected(ctx context.Context) {
+	if s.Store == nil || !s.pendingDelete {
+		return
+	}
+	if err := s.Store.Delete(s.cacheKey()); err != nil {
+		log.Debugf(ctx, "zerobus token cache: delete: %v", err)
+	}
+	s.pendingDelete = false
 }
 
 // Refresh mints a new token and keeps it in memory.

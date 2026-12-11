@@ -438,7 +438,8 @@ func TestRunIngestStorageErrors(t *testing.T) {
 		mints    int
 	}{
 		{name: "unknown storage mode", storage: "bogus", exitCode: 10, want: "DATABRICKS_AUTH_STORAGE", mints: 0},
-		{name: "corrupt token cache", storage: "plaintext", corrupt: true, exitCode: 10, want: ".databricks/token-cache.json", mints: 0},
+		// k0105: a token cache that can't be opened gives a warning, and the run mints without the cache.
+		{name: "corrupt token cache", storage: "plaintext", corrupt: true, mints: 1},
 		{name: "plaintext cache mints", storage: "plaintext", mints: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
