@@ -76,8 +76,8 @@ func TestMatchingBlocks(t *testing.T) {
 			name:        "change in the middle",
 			a:           "pandas==2.1.0",
 			b:           "pandas==2.2.0",
-			wantA:       "pandas==2.[1.0]",
-			wantB:       "pandas==2.[2.0]",
+			wantA:       "pandas==2.[1].0",
+			wantB:       "pandas==2.[2].0",
 			wantSimilar: true,
 		},
 		{
