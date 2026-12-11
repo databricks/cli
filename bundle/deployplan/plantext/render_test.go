@@ -289,7 +289,7 @@ func TestFieldLines(t *testing.T) {
 				New:    []any{"sql", "files.files"},
 				Remote: []any{"sql", "files.files", "jobs"},
 			},
-			want: "  <yellow>~</> <faint>f:</> [\"sql\", \"files.files\"] <gray>(remote: </>[\"sql\", \"files.files\"<bold-red>, \"jobs\"</>]<gray>)</>\n",
+			want: "  <yellow>~</> <faint>f:</> [\"sql\", \"files.files\"] <gray>(remote: </>[\"sql\", \"files.files\", <bold-red>\"jobs\"</>]<gray>)</>\n",
 		},
 		{
 			name: "a long list is cut around the item that differs",
@@ -299,7 +299,7 @@ func TestFieldLines(t *testing.T) {
 				New:    []any{"team-finance", "team-sales", "team-marketing", "team-support", "team-platform", "team-compliance", "team-legal", "team-data", "team-ops", "team-research"},
 				Remote: []any{"team-finance", "team-sales", "team-marketing", "team-support", "team-platform", "team-security", "team-legal", "team-data", "team-ops", "team-research", "team-oncall"},
 			},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</> \"team-platform\", \"team-<bold-red>security</>\", \"team-legal\", <gray>…</> \"team-research\"]\n      <green>+</> <gray>…</> \"team-platform\", \"team-<bold-green>compliance</>\", \"team-legal\", <gray>…</> \"team-research\"]\n      <gray>@</> <gray>…</> \"team-platform\", \"team-<bold-red>security</>\", \"team-legal\", <gray>…</> \"team-research\"<bold-red>, \"team-oncall\"</>]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [<gray>…</>, \"team-platform\", <bold-red>\"team-security\"</>, \"team-legal\", <gray>…</>]\n      <green>+</> [<gray>…</>, \"team-platform\", <bold-green>\"team-compliance\"</>, \"team-legal\", <gray>…</>]\n      <gray>@</> [<gray>…</>, \"team-platform\", <bold-red>\"team-security\"</>, \"team-legal\", <gray>…</>, \"team-research\", <bold-red>\"team-oncall\"</>]\n",
 		},
 		{
 			name: "forces recreate",
@@ -510,7 +510,7 @@ func TestFieldLines(t *testing.T) {
 				New:    []any{map[string]any{"principal": "a", "privileges": []any{"SELECT", "MODIFY"}}},
 				Remote: []any{},
 			},
-			want: "  <red>-</> [{principal: \"a\", privileges: [\"SELECT\"]}]\n  <green>+</> [{principal: \"a\", privileges: [\"SELECT\"<bold-green>, \"MODIFY\"</>]}]\n  <gray>@</> []\n",
+			want: "  <red>-</> [{principal: \"a\", privileges: [\"SELECT\"]}]\n  <green>+</> [{principal: \"a\", privileges: [\"SELECT\", <bold-green>\"MODIFY\"</>]}]\n  <gray>@</> []\n",
 		},
 		{
 			name: "a block that changed as a whole shows only its notes",
@@ -1280,8 +1280,8 @@ func firstSentence(s string) string {
 	return s
 }
 
-// Lists are compared as they are printed. These cases pin how a change to a
-// list reads, in particular for items that share text, like these addresses.
+// Lists and objects are compared entry by entry. These cases pin how a change
+// reads, in particular for items that share text, like these addresses.
 func TestFieldLinesLists(t *testing.T) {
 	team := func(names ...string) []any {
 		items := make([]any, len(names))
@@ -1305,56 +1305,56 @@ func TestFieldLinesLists(t *testing.T) {
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security", "legal"),
 				New: team("platform", "security", "compliance", "legal")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</> \"team-legal@example.com\"]\n      <green>+</> <gray>…</> \"team-<bold-green>compliance@example.com\", \"team-</>legal@example.com\"]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-compliance@example.com\"</>, \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item removed in the middle",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security", "compliance", "legal"),
 				New: team("platform", "security", "legal")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</> \"team-<bold-red>compliance@example.com\", \"team-</>legal@example.com\"]\n      <green>+</> <gray>…</> \"team-legal@example.com\"]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-red>\"team-compliance@example.com\"</>, \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item appended",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security"),
 				New: team("platform", "security", "legal")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</>am-security@example.com\"]\n      <green>+</> <gray>…</>am-security@example.com\"<bold-green>, \"team-legal@example.com\"</>]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-legal@example.com\"</>]\n",
 		},
 		{
 			name: "an item prepended",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("security", "legal"),
 				New: team("platform", "security", "legal")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-security@example.c<gray>…</>\n      <green>+</> [<bold-green>\"team-platform@example.com\", </>\"team-security@example.c<gray>…</>\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-security@example.com\", \"team-legal@example.com\"]\n      <green>+</> [<bold-green>\"team-platform@example.com\"</>, \"team-security@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item replaced by a similar one",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security", "legal"),
 				New: team("platform", "secops", "legal")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</> \"team-sec<bold-red>urity</>@example.com\", <gray>…</>\n      <green>+</> <gray>…</> \"team-sec<bold-green>ops</>@example.com\", <gray>…</>\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-sec<bold-red>urity</>@example.com\", \"team-legal@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-sec<bold-green>ops</>@example.com\", \"team-legal@example.com\"]\n",
 		},
 		{
 			name: "an item replaced by an unrelated one",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: []any{"sql", "files.files", "dashboards"},
 				New: []any{"sql", "iam.access-control:read", "dashboards"}},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"sql\", \"<bold-red>files.files</>\", \"dashboards\"]\n      <green>+</> [\"sql\", \"<bold-green>iam.access-control:read</>\", \"dashboards\"]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"sql\", <bold-red>\"files.files\"</>, \"dashboards\"]\n      <green>+</> [\"sql\", <bold-green>\"iam.access-control:read\"</>, \"dashboards\"]\n",
 		},
 		{
 			name: "two items swapped",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security", "legal"),
 				New: team("platform", "legal", "security")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\"<bold-red>, \"team-legal@example.com\"</>]\n      <green>+</> [\"team-platform<bold-green>@example.com\", \"team-legal</>@example.com\", \"team-security@example.com\"]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-red>\"team-legal@example.com\"</>]\n      <green>+</> [\"team-platform@example.com\", <bold-green>\"team-legal@example.com\"</>, \"team-security@example.com\"]\n",
 		},
 		{
 			name: "a duplicate item added",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team("platform", "security"),
 				New: team("platform", "security", "security")},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</>am-security@example.com\"]\n      <green>+</> <gray>…</>am-security@example.com\"<bold-green>, \"team-security@example.com\"</>]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-platform@example.com\", \"team-security@example.com\"]\n      <green>+</> [\"team-platform@example.com\", \"team-security@example.com\", <bold-green>\"team-security@example.com\"</>]\n",
 		},
 		{
 			name: "numbers",
@@ -1368,7 +1368,7 @@ func TestFieldLinesLists(t *testing.T) {
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: []any{"a, b", "c"},
 				New: []any{"a", "b, c"}},
-			want: "  <yellow>~</> <faint>f:</> [\"a<bold-red>, b</>\", \"c\"]<faint> → </>[\"a\", \"<bold-green>b, </>c\"]\n",
+			want: "  <yellow>~</> <faint>f:</> [\"a, b\", \"c\"]<faint> → </>[\"a\", \"b, c\"]\n",
 		},
 		{
 			name: "from empty to one item",
@@ -1389,28 +1389,49 @@ func TestFieldLinesLists(t *testing.T) {
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team(twelve...),
 				New: team(with(twelve, func(n []string) []string { n[0] = "accounting"; return n })...)},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-<bold-red>finance</>@example.com\", <gray>…</>\n      <green>+</> [\"team-<bold-green>accounting</>@example.com\", <gray>…</>\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-<bold-red>finance</>@example.com\", \"team-sales@example.com\", <gray>…</>]\n      <green>+</> [\"team-<bold-green>accounting</>@example.com\", \"team-sales@example.com\", <gray>…</>]\n",
 		},
 		{
 			name: "a long list changed at the end",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team(twelve...),
 				New: team(append(slices.Clone(twelve), "oncall")...)},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</>\"team-infra@example.com\"]\n      <green>+</> <gray>…</>\"team-infra@example.com\"<bold-green>, \"team-oncall@example.com\"</>]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [<gray>…</>, \"team-infra@example.com\"]\n      <green>+</> [<gray>…</>, \"team-infra@example.com\", <bold-green>\"team-oncall@example.com\"</>]\n",
 		},
 		{
 			name: "a long list with two changes far apart",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: team(twelve...),
 				New: team(with(twelve, func(n []string) []string { n[1] = "presales"; n[10] = "ux"; return n })...)},
-			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> <gray>…</> \"team-sales@example.com\", <gray>…</> \"team-<bold-red>design</>@example.com\", <gray>…</>\n      <green>+</> <gray>…</> \"team-<bold-green>pre</>sales@example.com\", <gray>…</> \"team-<bold-green>ux</>@example.com\", <gray>…</>\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [\"team-finance@example.com\", \"team-sales@example.com\", \"team-marketing@example.com\", <gray>…</>, \"team-research@example.com\", \"team-<bold-red>design</>@example.com\", \"team-infra@example.com\"]\n      <green>+</> [\"team-finance@example.com\", \"team-<bold-green>pre</>sales@example.com\", \"team-marketing@example.com\", <gray>…</>, \"team-research@example.com\", \"team-<bold-green>ux</>@example.com\", \"team-infra@example.com\"]\n",
 		},
 		{
 			name: "a list of objects with a field changed in one item",
 			change: deployplan.ChangeDesc{Action: deployplan.Update,
 				Old: []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 600}},
 				New: []any{map[string]any{"task_key": "ingest", "timeout_seconds": 600}, map[string]any{"task_key": "report", "timeout_seconds": 3600}}},
-			want: "  <yellow>~</> <faint>f:</> <gray>…</> timeout_seconds: 600}]<faint> → </><gray>…</> timeout_seconds: <bold-green>3</>600}]\n",
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> [{task_key: \"ingest\", timeout_seconds: 600}, {task_key: \"report\", timeout_seconds: <bold-red>600</>}]\n      <green>+</> [{task_key: \"ingest\", timeout_seconds: 600}, {task_key: \"report\", timeout_seconds: <bold-green>3600</>}]\n",
+		},
+		{
+			name: "an object with a key added",
+			change: deployplan.ChangeDesc{Action: deployplan.Update,
+				Old: map[string]any{"a": 1},
+				New: map[string]any{"a": 1, "b": 2}},
+			want: "  <yellow>~</> <faint>f:</> {a: 1}<faint> → </>{a: 1, <bold-green>b: 2</>}\n",
+		},
+		{
+			name: "an object with a string value edited",
+			change: deployplan.ChangeDesc{Action: deployplan.Update,
+				Old: map[string]any{"notebook_path": "/Workspace/Shared/etl", "source": "WORKSPACE"},
+				New: map[string]any{"notebook_path": "/Workspace/Shared/etl_v2", "source": "WORKSPACE"}},
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> {notebook_path: \"/Workspace/Shared/etl\", source: \"WORKSPACE\"}\n      <green>+</> {notebook_path: \"/Workspace/Shared/etl<bold-green>_v2</>\", source: \"WORKSPACE\"}\n",
+		},
+		{
+			name: "a long object is cut around the key that changed",
+			change: deployplan.ChangeDesc{Action: deployplan.Update,
+				Old: map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "delta", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"},
+				New: map[string]any{"a": "alpha", "b": "bravo", "c": "charlie", "d": "DELTA", "e": "echo", "f": "foxtrot", "g": "golf", "h": "hotel"}},
+			want: "  <yellow>~</> <faint>f:</>\n      <red>-</> {<gray>…</>, c: \"charlie\", d: <bold-red>\"delta\"</>, e: \"echo\", <gray>…</>}\n      <green>+</> {<gray>…</>, c: \"charlie\", d: <bold-green>\"DELTA\"</>, e: \"echo\", <gray>…</>}\n",
 		},
 		{
 			name: "the workspace has one more item than the config",
@@ -1418,7 +1439,7 @@ func TestFieldLinesLists(t *testing.T) {
 				Old:    team(twelve...),
 				New:    team(twelve...),
 				Remote: team(append(slices.Clone(twelve[:6]), append([]string{"oncall"}, twelve[6:]...)...)...)},
-			want: "  <yellow>~</> <faint>f:</>\n      = <gray>…</> \"team-legal@example.com\", <gray>…</>\n      <gray>@</> <gray>…</> \"team-<bold-red>oncall@example.com\", \"team-</>legal@example.com\", <gray>…</>\n",
+			want: "  <yellow>~</> <faint>f:</>\n      = [<gray>…</>, \"team-security@example.com\", \"team-legal@example.com\", <gray>…</>]\n      <gray>@</> [<gray>…</>, \"team-security@example.com\", <bold-red>\"team-oncall@example.com\"</>, \"team-legal@example.com\", <gray>…</>]\n",
 		},
 	}
 	for _, c := range cases {
