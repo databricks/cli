@@ -1,0 +1,25 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    local status=$?
+    local cleanup_status=0
+    # Attempt both targets even if one cleanup fails.
+    trace $CLI bundle destroy --auto-approve -t override || cleanup_status=$?
+    trace $CLI bundle destroy --auto-approve || cleanup_status=$?
+    rm -f "$OUT_REQUESTS" || cleanup_status=$?
+    if (( status != 0 )); then
+        return "$status"
+    fi
+    return "$cleanup_status"
+}
+trap cleanup EXIT
+
+trace $CLI bundle validate -o json | jq '.resources.jobs.fan.tasks | map({task_key, inputs: .for_each_task.inputs})'
+
+trace $CLI bundle deploy
+trace print_requests.py //jobs --nostamp
+
+trace $CLI bundle validate -o json -t override | jq '.resources.jobs.fan.tasks | map({task_key, inputs: .for_each_task.inputs})'
+
+trace $CLI bundle deploy -t override
+trace print_requests.py //jobs --nostamp

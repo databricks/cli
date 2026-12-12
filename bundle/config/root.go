@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynloc"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/log"
@@ -136,6 +138,11 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	v, err = rewriteShorthands(v)
 	if err != nil {
 		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", path, err))
+	}
+	v, inputDiags := rewriteForEachTaskInputs(v)
+	diags = diags.Extend(inputDiags)
+	if diags.HasError() {
+		return nil, diags
 	}
 
 	// Normalize dynamic configuration tree according to configuration type.
@@ -632,6 +639,76 @@ func rewriteTargetShorthands(v dyn.Value, legacy bool) dyn.MapFunc {
 			}
 		}))
 	})
+}
+
+// rewriteForEachTaskInputs encodes literal arrays before SDK string normalization.
+// A resource-level any shadow cannot cover this nested SDK field, so this runs
+// before typed normalization, unlike resource mutators after variable resolution.
+// Other kinds use normal validation; array references fail here.
+func rewriteForEachTaskInputs(v dyn.Value) (dyn.Value, diag.Diagnostics) {
+	inputs := dyn.NewPattern(
+		dyn.Key("resources"), dyn.Key("jobs"), dyn.AnyKey(),
+		dyn.Key("tasks"), dyn.AnyIndex(), dyn.Key("for_each_task"), dyn.Key("inputs"),
+	)
+	paths := &dyn.TrieNode{}
+	for _, prefix := range []dyn.Pattern{
+		nil,
+		dyn.NewPattern(dyn.Key("targets"), dyn.AnyKey()),
+		dyn.NewPattern(dyn.Key("environments"), dyn.AnyKey()),
+	} {
+		if err := paths.Insert(prefix.Append(inputs...)); err != nil {
+			return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to match for_each_task.inputs: %w", err))
+		}
+	}
+	var diags diag.Diagnostics
+	v, err := dyn.Walk(v, func(p dyn.Path, input dyn.Value) (dyn.Value, error) {
+		if input.Kind() != dyn.KindSequence {
+			return input, nil
+		}
+		if _, ok := paths.SearchPath(p); !ok {
+			return input, nil
+		}
+
+		array, err := dyn.Walk(input, func(relativePath dyn.Path, value dyn.Value) (dyn.Value, error) {
+			diags = diags.Extend(validateForEachTaskInputReference(p.Append(relativePath...), value))
+			if value.Kind() == dyn.KindMap {
+				for _, pair := range value.MustMap().Pairs() {
+					diags = diags.Extend(validateForEachTaskInputReference(p.Append(relativePath...).Append(dyn.Key(pair.Key.MustString())), pair.Key))
+				}
+			}
+			if value.Kind() == dyn.KindTime {
+				return dyn.NewValue(value.MustTime().String(), value.Locations()), nil
+			}
+			return value, nil
+		})
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		data, err := json.Marshal(array.AsAny())
+		if err != nil {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   fmt.Sprintf("failed to encode for_each_task.inputs: %v", err),
+				Locations: input.Locations(),
+				Paths:     dyn.ToStructPaths(p),
+			})
+			return input, nil
+		}
+		return dyn.NewValue(string(data), input.Locations()), nil
+	})
+	return v, diags.Extend(diag.FromErr(err))
+}
+
+func validateForEachTaskInputReference(p dyn.Path, value dyn.Value) diag.Diagnostics {
+	if ref, ok := dynvar.NewRef(value); ok {
+		return diag.Diagnostics{{
+			Severity:  diag.Error,
+			Summary:   fmt.Sprintf("contains variable reference ${%s} in a YAML array; use a JSON string for interpolated inputs", ref.References()[0]),
+			Locations: value.Locations(),
+			Paths:     dyn.ToStructPaths(p),
+		}}
+	}
+	return nil
 }
 
 // validateVariableOverrides checks that all variables specified
