@@ -156,6 +156,15 @@ auth_type = databricks-cli
 ENDCFG
 trace musterr $CLI auth token --host $HOST_ORIG -o text
 
+title "profile that records the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
 title "profile whose host URL names the host's workspace"
 cat > "./home/.databrickscfg" <<ENDCFG
 [ws1]
