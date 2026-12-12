@@ -1,0 +1,14 @@
+# The temp file name has a random part; mask it so the output is stable.
+list_tgz() {
+    tar -tzf dist/code.tgz | sed -E 's/\.[0-9]+\.tmp$/.[RANDOM].tmp/' | sort
+}
+
+trace $CLI bundle deploy
+title "Contents of code.tgz after the first deploy"
+list_tgz
+
+trace $CLI bundle deploy
+title "Contents of code.tgz after the second deploy"
+list_tgz
+
+rm -rf dist

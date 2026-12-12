@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle deploy
+Building code...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading dist/code.tgz...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Contents of code.tgz after the first deploy
+databricks.yml
+dist/code.tgz.[RANDOM].tmp
+src/main.py
+
+>>> [CLI] bundle deploy
+Building code...
+Uploading dist/code.tgz...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Contents of code.tgz after the second deploy
+databricks.yml
+dist/code.tgz
+dist/code.tgz.[RANDOM].tmp
+src/main.py
