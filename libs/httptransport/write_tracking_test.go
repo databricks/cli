@@ -1,6 +1,7 @@
 package httptransport
 
 import (
+	"cmp"
 	"net/http"
 	"testing"
 
@@ -20,6 +21,7 @@ func TestWriteMayHaveApplied(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		method   string
+		path     string
 		statuses []int
 		want     bool
 	}{
@@ -61,12 +63,18 @@ func TestWriteMayHaveApplied(t *testing.T) {
 			method:   http.MethodPost,
 			statuses: []int{http.StatusConflict},
 		},
+		{
+			name:     "read RetryReads leaves to the SDK",
+			method:   http.MethodGet,
+			path:     "/.well-known/databricks-config",
+			statuses: []int{http.StatusGatewayTimeout},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := WithWriteTracking(t.Context())
 			rt := withReadRetries(&scriptedDeleteTransport{statuses: tc.statuses})
 			for range tc.statuses {
-				req, err := http.NewRequestWithContext(ctx, tc.method, "https://example.test/api/2.0/x", nil)
+				req, err := http.NewRequestWithContext(ctx, tc.method, "https://example.test"+cmp.Or(tc.path, "/api/2.0/x"), nil)
 				require.NoError(t, err)
 				resp, err := rt.RoundTrip(req)
 				if err == nil {

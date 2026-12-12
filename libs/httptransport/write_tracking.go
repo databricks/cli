@@ -28,6 +28,9 @@ func WriteMayHaveApplied(ctx context.Context) bool {
 
 // trackWrite records the outcome of a write attempt on the tracker in req's context, if any.
 func trackWrite(req *http.Request, resp *http.Response, err error) {
+	if req.Method == http.MethodGet || req.Method == http.MethodHead {
+		return
+	}
 	tracker, _ := req.Context().Value(writeTrackerKey{}).(*atomic.Bool)
 	if tracker == nil || notApplied(resp, err) {
 		return
