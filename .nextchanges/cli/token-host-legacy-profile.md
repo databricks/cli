@@ -1,0 +1,1 @@
+* `databricks auth token --host` (which SDKs run when no profile name is configured) now finds the profile for the host's workspace when the profile has `auth_type = databricks-cli` but lacks the `account_id` or `workspace_id` that the host reports, such as a profile saved when login could not discover them. ([#8592](https://github.com/databricks/cli/pull/8592))
