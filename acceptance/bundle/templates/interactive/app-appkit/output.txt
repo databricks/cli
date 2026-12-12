@@ -1,6 +1,6 @@
 
->>> ptytest --svg -- [CLI] bundle init app-appkit --config-file input.json --output-dir output
---- snapshot: project-name (120x40) ---
+>>> ptytest --svg --size 160x40 -- [CLI] bundle init app-appkit --config-file input.json --output-dir output
+--- snapshot: project-name (160x40) ---
 
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
@@ -9,7 +9,7 @@
 ┃ lowercase letters, numbers, hyphens (max 26 chars)
 ┃ > my-app
 --- end snapshot ---
---- snapshot: description (120x40) ---
+--- snapshot: description (160x40) ---
 
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
@@ -18,7 +18,7 @@ Project name: my-app
 ┃ Description
 ┃ > A Databricks App powered by AppKit
 --- end snapshot ---
---- snapshot: deploy (120x40) ---
+--- snapshot: deploy (160x40) ---
 
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
@@ -30,7 +30,7 @@ Description: A Databricks App powered by AppKit
 ┃
 ┃              Yes   [  No  ]
 --- end snapshot ---
---- snapshot: run (120x40) ---
+--- snapshot: run (160x40) ---
 
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
@@ -43,7 +43,7 @@ Deploy after creation: No
 ┃ > No, I'll run it later
 ┃   Yes, run locally (npm run dev)
 --- end snapshot ---
---- snapshot: created (120x40) ---
+--- snapshot: created (160x40) ---
 
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS

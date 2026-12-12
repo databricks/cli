@@ -2,7 +2,9 @@
 export DATABRICKS_APPKIT_TEMPLATE_PATH="$TESTDIR/../../app-appkit/template"
 
 # The config file sets only skip_install, so every prompt still shows and no package manager runs.
-trace ptytest --svg -- $CLI bundle init app-appkit --config-file input.json --output-dir output <<'TAPE'
+# The screen is wide enough for the output path on macOS, whose temp dir is long, so the path does not wrap and its
+# placeholder replaces it.
+trace ptytest --svg --size 160x40 -- $CLI bundle init app-appkit --config-file input.json --output-dir output <<'TAPE'
 wait "App name"
 snapshot project-name
 type "my-app"
