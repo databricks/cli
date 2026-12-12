@@ -1,0 +1,12 @@
+MSYS_NO_PATHCONV=1 trace $CLI workspace mkdirs /Users/tester@databricks.com/dashboards
+
+# Badness: lakeview create has no --parent-path flag, so it fails with "unknown flag" and creates nothing. Expected: a
+# --parent-path flag that sets dashboard.parent_path, as --display-name sets display_name. v0.233.0 had the flag; since
+# v0.234.0 the request wraps a dashboard object whose parent_path .codegen/cli.json marks is_computed (the API takes it
+# only on create), and the generator gives computed fields no flag.
+MSYS_NO_PATHCONV=1 trace musterr $CLI lakeview create --display-name "Test Dashboard" --parent-path /Users/tester@databricks.com/dashboards
+
+# The --json workaround sets parent_path and creates the dashboard in that folder.
+MSYS_NO_PATHCONV=1 trace $CLI lakeview create --display-name "Test Dashboard" --json '{"parent_path": "/Users/tester@databricks.com/dashboards"}' | jq '{display_name, parent_path, path}'
+
+trace print_requests.py //lakeview
