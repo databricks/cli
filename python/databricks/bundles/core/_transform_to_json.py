@@ -45,7 +45,7 @@ def _transform_to_json_object(value: Any) -> dict[str, Any]:
     for field_name, _ in _stable_fields(value):
         field_value = _transform_to_json_value(getattr(value, field_name))
 
-        # we implement omittempty semantics here skipping None, [], and {}
+        # we implement omitempty semantics here skipping None, [], and {}
         if field_value not in [None, [], {}]:
             out[field_name] = field_value
 
