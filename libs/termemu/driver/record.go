@@ -66,7 +66,9 @@ type Event struct {
 // Options.FrameGap is, so a screen that keeps changing without a 20ms pause has
 // no frame until it pauses, and a frame that repeats the last one is dropped. A
 // copy that is older than the last frame recorded is dropped too, since the
-// driver and the sampler read the screen on their own. The
+// driver and the sampler read the screen on their own. A wait, a settle and a
+// snapshot also record the frame they return, so the action that follows comes
+// after the screen it answered, even when the sampler sees that screen late. The
 // frame is copied from the screen (Preview) under its lock and is never rendered
 // there, so a slow consumer of the Recording does not hold up the program.
 //
