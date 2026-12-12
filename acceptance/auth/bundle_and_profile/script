@@ -28,7 +28,7 @@ export DATABRICKS_HOST=https://non.existing.subdomain.databricks.test
 # (https://github.com/databricks/cli/issues/4502). Expected: like -p without -t, the host from the environment wins,
 # so the request goes to non.existing.subdomain.databricks.test and fails.
 title "Inside the bundle, host env var set to non.existing.subdomain.databricks.test, no flags"
-trace $CLI current-user me | jq .userName
+trace $CLI current-user me | gron.py | grep userName
 
 title "Outside the bundle, the same host env var is used"
 withdir .. trace musterr $CLI current-user me
