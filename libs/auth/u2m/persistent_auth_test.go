@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,6 +17,8 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
 
@@ -1916,4 +1919,46 @@ func TestChallenge_Discovery(t *testing.T) {
 	if returnedToken.RefreshToken != "discovery-refresh-token" {
 		t.Errorf("refresh token = %q, want %q", returnedToken.RefreshToken, "discovery-refresh-token")
 	}
+}
+
+// A plaintext login stores the token under the profile and the host key. A
+// refresh through one key must not leave the retired single-use refresh token
+// under the other: the server revokes the login when it is sent again.
+func TestToken_RefreshUpdatesEveryKeyOfTheLogin(t *testing.T) {
+	ctx := t.Context()
+	fileStore, err := storage.NewFileStore(ctx, storage.WithFileLocation(filepath.Join(t.TempDir(), "token-cache.json")))
+	require.NoError(t, err)
+	store := storage.OAuthTokenStore(ctx, fileStore, storage.StorageModePlaintext)
+	expired := &oauth2.Token{AccessToken: "expired", RefreshToken: "login", Expiry: time.Now().Add(-time.Minute)}
+	require.NoError(t, store.Put("profile", storage.Entry{Token: expired}))
+	require.NoError(t, store.Put("https://myworkspace.cloud.databricks.com", storage.Entry{Token: expired}))
+
+	refreshAs := func(arg OAuthArgument, sent, issued string) string {
+		p, err := NewPersistentAuth(ctx,
+			WithTokenStore(store),
+			WithHttpClient(&http.Client{Transport: fixtures.SliceTransport{{
+				Method:          "POST",
+				Resource:        "/oidc/v1/token",
+				ExpectedRequest: url.Values{"client_id": {"databricks-cli"}, "grant_type": {"refresh_token"}, "refresh_token": {sent}},
+				Response:        "access_token=access-" + issued + "&refresh_token=" + issued + "&expires_in=1",
+				ResponseHeaders: map[string][]string{"Content-Type": {"application/x-www-form-urlencoded"}},
+			}}}),
+			WithOAuthEndpointSupplier(MockOAuthEndpointSupplier{}),
+			WithOAuthArgument(arg),
+		)
+		require.NoError(t, err)
+		defer p.Close()
+		tok, err := p.Token()
+		require.NoError(t, err)
+		return tok.AccessToken
+	}
+
+	profileArg, err := NewProfileWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.com", "profile")
+	require.NoError(t, err)
+	hostArg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.com")
+	require.NoError(t, err)
+
+	assert.Equal(t, "access-first", refreshAs(profileArg, "login", "first"))
+	assert.Equal(t, "access-second", refreshAs(hostArg, "first", "second"))
+	assert.Equal(t, "access-third", refreshAs(profileArg, "second", "third"))
 }
