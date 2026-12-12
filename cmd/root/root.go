@@ -99,6 +99,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		ctx = InjectTestPidToUserAgent(ctx)
 		ctx = withSkillsInUserAgent(ctx, cmd)
 		cmd.SetContext(ctx)
+		if active, ok := ctx.Value(activeCommandKey{}).(**cobra.Command); ok {
+			*active = cmd
+		}
 
 		// Recommend installing Databricks AI tooling to the calling coding agent
 		// when it drives the CLI without the tooling installed (best-effort: a
@@ -158,6 +161,11 @@ type caughtSignalKey struct{}
 // withheld for auto-install (see agents.MaybeHint).
 type deferredHintKey struct{}
 
+// activeCommandKey is the context key of the *cobra.Command that execute puts
+// in the context. The pre-run hook stores the command that is running, so that a
+// panic, which unwinds past the command execute returns, still knows it.
+type activeCommandKey struct{}
+
 // raise is process.Raise; tests replace it.
 var raise = process.Raise
 
@@ -172,6 +180,9 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
 func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error) {
+	// The command that is running, set by the pre-run hook; see activeCommandKey.
+	var active *cobra.Command
+	ctx = context.WithValue(ctx, activeCommandKey{}, &active)
 	defer func() {
 		r := recover()
 
@@ -186,16 +197,18 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		// Set the error so that the CLI exits with a non-zero exit code.
 		err = fmt.Errorf("panic: %v", r)
 
-		fmt.Fprintf(cmd.ErrOrStderr(), `The Databricks CLI unexpectedly had a fatal error.
-Please report this issue to Databricks in the form of a GitHub issue at:
-https://github.com/databricks/cli
-
-CLI Version: %s
-
-Panic Payload: %v
-
-Stack Trace:
-%s`, version, r, string(trace))
+		// A supported coding agent gets a local pointer to `databricks feedback`
+		// in place of the line for people.
+		stderr := cmd.ErrOrStderr()
+		suggest := agents.ClaimFeedbackNotice(ctx, active)
+		fmt.Fprintf(stderr, "The Databricks CLI unexpectedly had a fatal error.\n")
+		if !suggest {
+			fmt.Fprintf(stderr, "Please report this issue to Databricks in the form of a GitHub issue at:\nhttps://github.com/databricks/cli\n")
+		}
+		fmt.Fprintf(stderr, "\nCLI Version: %s\n\nPanic Payload: %v\n\nStack Trace:\n%s", version, r, string(trace))
+		if suggest {
+			fmt.Fprintln(stderr, agents.FeedbackNoticeText)
+		}
 	}()
 
 	// Configure a telemetry logger and store it in the context.
@@ -253,6 +266,8 @@ Stack Trace:
 
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
+	// The error as the command returned it, before the enrichment below.
+	_, cliDefect := errors.AsType[*InvariantError](err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
@@ -266,6 +281,13 @@ Stack Trace:
 			err = auth.AppendAccountHostHint(cmdctx.WorkspaceClient(cmd.Context()).Config, err)
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
+	}
+
+	// A coding agent that hits a CLI defect gets the pointer to `databricks
+	// feedback` after the diagnostic, instead of the generic skills hint.
+	if cliDefect && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
+		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
+		deferredHint = nil
 	}
 
 	// After auto-install, which runs only when the command succeeded, and
