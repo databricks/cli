@@ -1,0 +1,2 @@
+Badness = "When sync.paths reaches outside the bundle root, SyncInferRoot rewrites each sync.include / sync.exclude pattern with filepath.Join(rel, pattern), so *.csv becomes app/*.csv and matches only at the top of the bundle directory instead of at any depth. The gitignored app/data/lookup.csv is not uploaded and app/data/scratch.tmp is uploaded. Expected: the same files as with every sync path inside the bundle root (data/lookup.csv uploaded, data/scratch.tmp not uploaded)."
+Ignore = [".databricks", "app/.gitignore"]

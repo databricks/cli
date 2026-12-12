@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+# In .gitignore syntax a pattern without a slash matches at any depth:
+# *.csv matches lookup.csv and data/lookup.csv.
+sync:
+  paths:
+    - ../shared # REMOVE_SHARED
+    - .
+  include:
+    - "*.csv"
+  exclude:
+    - "*.tmp"
