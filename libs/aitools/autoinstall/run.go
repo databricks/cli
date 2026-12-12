@@ -99,6 +99,13 @@ func Record(ctx context.Context, version string, attempts int, id string, now ti
 	return updateState(ctx, func(s *State) { record(s, version, attempts, id, now) })
 }
 
+// Settle marks version as settled at now (attempts=0, recording LastRun),
+// clearing any interrupted-install recovery markers and last-attempt timestamp
+// while preserving consent and ID.
+func Settle(ctx context.Context, version, id string, now time.Time) error {
+	return Record(ctx, version, 0, id, now)
+}
+
 // StartAttempt records attempt as Record does, unless the state is opted out
 // by then, and reports whether it did. A run counts the attempt right before
 // it installs, so an opt-out stored after the run read the state (during the

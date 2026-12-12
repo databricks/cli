@@ -28,8 +28,8 @@ const (
 	HoldoutPercent = 10
 )
 
-// Reason is what Decide concluded. The reasons that are reported are also the
-// outcome values of the auto-install telemetry event.
+// Reason explains why CheckEnvironment or CheckState stopped before the remote
+// gate, or why a gate-off run was skipped.
 type Reason string
 
 const (
@@ -46,30 +46,15 @@ const (
 	// unsettled, so the first run after the user agrees installs.
 	ReasonNoConsent Reason = "no_consent"
 
-	// Settle the version without installing. All but ReasonGateOff are
-	// reported: the feature is not launched while the gate is off.
-	ReasonSkippedCI      Reason = "skipped_ci"
-	ReasonSkippedOptOut  Reason = "skipped_optout"
-	ReasonGateOff        Reason = "gate_off"
-	ReasonSkippedHoldout Reason = "skipped_holdout"
-
-	// Install, or update an existing installation.
-	ReasonRun Reason = "run"
+	// Settle the version without installing. ReasonGateOff is not reported
+	// because the feature is not launched while the gate is off.
+	ReasonSkippedCI     Reason = "skipped_ci"
+	ReasonSkippedOptOut Reason = "skipped_optout"
+	ReasonGateOff       Reason = "gate_off"
 )
 
-// Due reports whether the run acts on the decision: it installs, or it
-// settles the version. A run that is not due changes nothing.
-func (r Reason) Due() bool {
-	switch r {
-	case ReasonSkippedCommand, ReasonOnRuntime, ReasonCacheDisabled, ReasonDevelopmentBuild, ReasonRootInUserHome, ReasonAlreadyRan, ReasonRetriesExhausted, ReasonRetryNotDue, ReasonNoConsent:
-		return false
-	case ReasonSkippedCI, ReasonSkippedOptOut, ReasonGateOff, ReasonSkippedHoldout, ReasonRun:
-		return true
-	}
-	return true
-}
-
-// Inputs is everything Decide depends on.
+// Inputs holds the environment and persisted-state inputs for CheckEnvironment
+// and CheckState.
 type Inputs struct {
 	// SkippedCommand is set for a command that never triggers auto-install.
 	SkippedCommand bool
@@ -107,20 +92,48 @@ type Inputs struct {
 	// gate up for it, before the user agreed installed nothing, so it does not
 	// stop the install the user is waiting for.
 	AgreedNow bool
-
-	// GateOn is the remote gate for Version.
-	GateOn bool
-
-	// Bucket is the machine's stable holdout bucket, in [0, 100).
-	Bucket int
 }
 
-// Decide returns whether this run should install, settle the version, or do
-// nothing. The checks run from cheapest to most expensive, so callers can
-// leave GateOn false and look the gate up only when Decide returns
-// ReasonGateOff. Every skip reason precedes the gate except the holdout:
-// the holdout arm only exists once the feature is on.
-func Decide(in Inputs) Reason {
+// StateAction is what CheckState concluded before the remote gate and holdout
+// are evaluated.
+type StateAction int
+
+const (
+	// ActionSkip means the run is not due and records nothing.
+	ActionSkip StateAction = iota
+	// ActionSettle means the run settles the version without looking up the
+	// remote gate (CI or opt-out).
+	ActionSettle
+	// ActionNeedsGate means environment, persisted state, consent, and retry
+	// backoff all allow running; the caller must resolve the remote gate and
+	// pass the result to CheckRollout.
+	ActionNeedsGate
+)
+
+// StateDecision is the result of evaluating environment, persisted state,
+// consent, and retry timing without the remote gate or holdout.
+type StateDecision struct {
+	Action StateAction
+	// Reason explains ActionSkip or ActionSettle; empty for ActionNeedsGate.
+	Reason Reason
+}
+
+// RolloutAction is what CheckRollout concluded once the remote gate is known.
+type RolloutAction int
+
+const (
+	// RolloutGateOff means the remote compatibility gate is off for this version.
+	RolloutGateOff RolloutAction = iota
+	// RolloutHoldout means the machine falls in the holdout control group.
+	RolloutHoldout
+	// RolloutRun means the run is in treatment with the gate on and may execute.
+	RolloutRun
+)
+
+// CheckEnvironment runs the state-free eligibility checks that need neither
+// disk I/O nor the remote gate. It returns the skip reason, or "" when the
+// invocation may proceed to state checks.
+func CheckEnvironment(in Inputs) Reason {
 	switch {
 	case in.SkippedCommand:
 		return ReasonSkippedCommand
@@ -136,23 +149,34 @@ func Decide(in Inputs) Reason {
 	// change in the user's home.
 	case in.RootInUserHome:
 		return ReasonRootInUserHome
+	}
+	return ""
+}
+
+// CheckState evaluates environment, persisted state, consent, and retry backoff
+// without looking up the remote gate or holdout.
+func CheckState(in Inputs) StateDecision {
+	if reason := CheckEnvironment(in); reason != "" {
+		return StateDecision{Action: ActionSkip, Reason: reason}
+	}
+	switch {
 	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
-		return ReasonRetriesExhausted
+		return StateDecision{Action: ActionSkip, Reason: ReasonRetriesExhausted}
 	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (in.State.inCycle(in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == ConsentOptedOut):
-		return ReasonAlreadyRan
+		return StateDecision{Action: ActionSkip, Reason: ReasonAlreadyRan}
 	// A newer CLI already ran here, e.g. an IDE ships its own older CLI next
 	// to the user's: alternating between the two must not run on every
 	// command.
 	case in.State.LastVersion != "" && semver.Compare("v"+in.Version, "v"+in.State.LastVersion) < 0:
-		return ReasonAlreadyRan
+		return StateDecision{Action: ActionSkip, Reason: ReasonAlreadyRan}
 	case in.CI:
-		return ReasonSkippedCI
+		return StateDecision{Action: ActionSettle, Reason: ReasonSkippedCI}
 	case in.EnvOptOut, in.State.Consent() == ConsentOptedOut:
-		return ReasonSkippedOptOut
+		return StateDecision{Action: ActionSettle, Reason: ReasonSkippedOptOut}
 	// Without the user's yes nothing is installed. CI and the opt-out come
 	// first, so they settle the version and are reported whatever the consent.
 	case in.State.Consent() == ConsentUnknown:
-		return ReasonNoConsent
+		return StateDecision{Action: ActionSkip, Reason: ReasonNoConsent}
 	// A source or agent CLI that stays broken would otherwise make every
 	// following command wait for a failing attempt. The wait is for the
 	// install only: CI and the opt-out settle the version during it.
@@ -160,13 +184,22 @@ func Decide(in Inputs) Reason {
 	// (Attempts == 0) gets past ReasonAlreadyRan, and retryDue shifts by
 	// Attempts-1, which panics when negative.
 	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
-		return ReasonRetryNotDue
-	case !in.GateOn:
-		return ReasonGateOff
-	case InHoldout(in.Bucket):
-		return ReasonSkippedHoldout
+		return StateDecision{Action: ActionSkip, Reason: ReasonRetryNotDue}
 	}
-	return ReasonRun
+	return StateDecision{Action: ActionNeedsGate}
+}
+
+// CheckRollout evaluates the remote gate and holdout bucket once CheckState
+// returned ActionNeedsGate. The gate is checked before the holdout because the
+// holdout arm only exists once the feature is on.
+func CheckRollout(gateOn bool, bucket int) RolloutAction {
+	if !gateOn {
+		return RolloutGateOff
+	}
+	if InHoldout(bucket) {
+		return RolloutHoldout
+	}
+	return RolloutRun
 }
 
 // inCycle reports whether s records an active or settled cycle for version
@@ -210,13 +243,19 @@ func (s State) gateLookupFailed(version string) bool {
 // in another user's home, CI nor an opt-out in the environment rules it out.
 // It ignores in.State, the gate and the holdout.
 func Eligible(in Inputs) bool {
-	// Without a state, Decide stops at the first of these checks that rules
-	// the run out, or else at the consent that nobody gave.
+	// Without a state, CheckState stops at the first check that rules the run
+	// out, or else at the consent that nobody gave.
 	in.State = State{}
-	return Decide(in) == ReasonNoConsent
+	return CheckState(in).Reason == ReasonNoConsent
 }
 
 // InHoldout reports whether a machine in bucket belongs to the holdout.
 func InHoldout(bucket int) bool {
 	return bucket < HoldoutPercent
+}
+
+// MachineInHoldout reports whether a machine with identifier id belongs to the
+// holdout.
+func MachineInHoldout(id string) bool {
+	return InHoldout(Bucket(id))
 }

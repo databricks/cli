@@ -175,7 +175,7 @@ func (a loginAnswer) agreed() bool {
 // can see and answer it (stdin, stdout and stderr are terminals), no coding agent runs the CLI, the run is eligible
 // (see autoinstall.Eligible), the user never answered and was never asked, a
 // first install would give tools to at least one coding agent, and both
-// gateOn and asksMachine allow asking for this version and machine. If gateOn
+// gateOn and autoinstall.MachineInHoldout allow asking for this version and machine. If gateOn
 // fails, it asks nothing and records nothing. profile is that of AskAtLogin.
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
 	// Most logins stop here, before anything is read. The agent features
@@ -214,7 +214,7 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 		return loginAnswer{}
 	}
 	// A stored ID decides the holdout without the gate lookup.
-	if state.ID != "" && !asksMachine(state.ID) {
+	if state.ID != "" && autoinstall.MachineInHoldout(state.ID) {
 		log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
 		return loginAnswer{}
 	}
@@ -237,18 +237,12 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 			log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
 			return loginAnswer{}
 		}
-		if !asksMachine(id) {
+		if autoinstall.MachineInHoldout(id) {
 			log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
 			return loginAnswer{}
 		}
 	}
 	return askConsent(ctx, names, profile)
-}
-
-// asksMachine reports whether the question is asked on the machine with the
-// ID id. A machine in the holdout never auto-installs, so it is not asked.
-func asksMachine(id string) bool {
-	return !autoinstall.InHoldout(autoinstall.Bucket(id))
 }
 
 // askConsent asks whether to install for the agents names and stores the
@@ -342,7 +336,7 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 
 // consentCard is the short card shown above consentQuestion: it says what is
 // installed for the agents names, that only skills update automatically (see
-// updateFlags.keepModified), and how to turn automatic installs off. It
+// updateTools), and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
 // stderr, but its styling follows stdout, as the cmdio color helpers do:
 // with NO_COLOR set it is plain.

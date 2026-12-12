@@ -8,11 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1094,7 +1092,7 @@ func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
 	assert.Equal(t, releases, updated)
 }
 
-func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
+func TestUpdateToolsFromHomeWithProjectState(t *testing.T) {
 	noTelemetryAuth(t)
 	home := setupTestAgents(t)
 	t.Chdir(home)
@@ -1103,12 +1101,13 @@ func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
 	calls := setupUpdateMock(t)
 	globalDir := filepath.Join(home, ".databricks", "aitools", "skills")
 	installProjectState(t, globalDir)
+	before, err := installer.LoadState(globalDir)
+	require.NoError(t, err)
 
-	ctx := context.WithValue(cmdio.MockDiscard(t.Context()), funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
-	ctx = context.WithValue(ctx, telemetryAuthKey{}, &root.TelemetryAuth{})
-	require.NoError(t, runUpdate(ctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}))
+	_, err = updateTools(cmdio.MockDiscard(t.Context()), globalDir, before)
+	require.NoError(t, err)
 	require.Len(t, *calls, 1)
-	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
+	assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, (*calls)[0])
 }
 
 // A check reports a plugin installed with the agent's own CLI instead of

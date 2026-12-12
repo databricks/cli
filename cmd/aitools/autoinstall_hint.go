@@ -27,7 +27,7 @@ func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 		return false
 	}
 	in := autoInstallInputs(ctx, skipsAutoInstall(cmd))
-	if slices.Contains(stateFreeSkips, autoinstall.Decide(in)) {
+	if autoinstall.CheckEnvironment(in) != "" {
 		return false
 	}
 	var err error
@@ -38,14 +38,14 @@ func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 	if existingInstallConsents(ctx, in) {
 		in.State.Consented = true
 	}
-	if autoinstall.Decide(in) != autoinstall.ReasonGateOff {
+	if autoinstall.CheckState(in).Action != autoinstall.ActionNeedsGate {
 		return false
 	}
-	if in.State.ID != "" && autoinstall.InHoldout(autoinstall.Bucket(in.State.ID)) {
+	if in.State.ID != "" && autoinstall.MachineInHoldout(in.State.ID) {
 		return false
 	}
 	tools, err := planTools(quietContext(ctx), in.State, false)
-	if err != nil || tools.skip != "" {
+	if err != nil {
 		return false
 	}
 	if tools.existing != nil {
@@ -53,10 +53,7 @@ func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 			return a.Name == agentName
 		})
 	}
-	for _, it := range tools.plan {
-		if it.agent.Name == agentName {
-			return slices.Contains(tools.newAgents(), it.agent.DisplayName)
-		}
-	}
-	return false
+	return slices.ContainsFunc(tools.newItems(), func(it agentPlanItem) bool {
+		return it.agent.Name == agentName
+	})
 }

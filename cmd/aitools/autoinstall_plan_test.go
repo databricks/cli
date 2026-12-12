@@ -520,7 +520,7 @@ func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
 	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
 	var updateErr error
 	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-		assert.True(t, opts.KeepModified)
+		assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, opts)
 		return &installer.UpdateResult{}, updateErr
 	}
 	ctx := cmdio.MockDiscard(t.Context())

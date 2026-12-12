@@ -154,7 +154,7 @@ func TestRecordClearsInstallingWhenSettled(t *testing.T) {
 	assert.Equal(t, []string{"claude-code"}, s.PluginAgents)
 	assert.Equal(t, "digest", s.InstallStateDigest)
 
-	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", time.Now()))
+	require.NoError(t, Settle(ctx, "1.30.0", "machine", time.Now()))
 	s, err = Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, s.Installing)
@@ -184,7 +184,7 @@ func TestRecordStoresTheLastFailedAttempt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, at.UTC(), s.LastAttempt)
 
-	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", at))
+	require.NoError(t, Settle(ctx, "1.30.0", "machine", at))
 	s, err = Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, State{LastVersion: "1.30.0", LastRun: at.UTC(), ID: "machine"}, s, "a settled version clears last attempt and records last run")

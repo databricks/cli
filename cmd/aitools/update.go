@@ -79,24 +79,10 @@ type updateFlags struct {
 	check, force, noNew, noPrune bool
 	skills, scope                string
 	project, global              bool
-	// keepModified is not a flag: auto-install sets it (see
-	// installer.UpdateOptions.KeepModified). It also keeps the raw skills of
-	// agents that have, or could get, the plugin, and refuses a downgrade
-	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
-	// recorded plugins are not updated: the run has to fit installTimeout,
-	// and one plugin update alone can take longer. The login question says
-	// so, and points to `databricks aitools update` (see consentCard).
-	keepModified bool
-	// autoInstall is set by auto-install when calling runUpdate; it targets
-	// the global directory regardless of cwd.
-	autoInstall bool
 }
 
-// runUpdate is the body of `databricks aitools update`. Auto-install runs it
-// too, to update an existing installation.
+// runUpdate is the body of `databricks aitools update`.
 func runUpdate(ctx context.Context, f updateFlags) error {
-	// Auto-install runs this outside an aitools command, so it sets up the
-	// lookup memo itself.
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
@@ -128,15 +114,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		externalScopes = append(externalScopes, p.Scope)
 	}
 
-	var scopes []string
-	if f.autoInstall {
-		// Auto-install manages only the global directory regardless of cwd.
-		scopes = []string{installer.ScopeGlobal}
-	} else {
-		scopes, err = resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir, externalScopes)
-		if err != nil {
-			return err
-		}
+	scopes, err := resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir, externalScopes)
+	if err != nil {
+		return err
 	}
 	// The scope enum has no "both"; a run over both scopes reports none.
 	if len(scopes) == 1 {
@@ -183,13 +163,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		// records hold. refErr is set only when no release can be named at
 		// all; plugin updates are then skipped and the skills are still
 		// reconciled.
-		// The update of auto-install updates no plugin and migrates none, so
-		// it needs no release.
-		var rel installer.Release
-		var refErr error
-		if !f.keepModified {
-			rel, refErr = updateResolveReleaseFn(ctx, scope)
-		}
+		rel, refErr := updateResolveReleaseFn(ctx, scope)
 		ref := rel.Ref
 		if rel.LookupErr != nil {
 			log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
@@ -206,16 +180,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		})
 		printUnrecordedPluginCheckResults(ctx, scopeExternal)
 
-		// With keepModified (auto-install), raw skills are not migrated to
-		// the plugin: the migration removes them without checking whether
-		// the user modified them, and the agent would load the plugin's
-		// copies instead.
-		var migrationCandidates []pluginMigrationCandidate
-		if !f.keepModified {
-			migrationCandidates, err = pluginMigrationCandidatesForScope(ctx, scope, state)
-			if err != nil {
-				return err
-			}
+		migrationCandidates, err := pluginMigrationCandidatesForScope(ctx, scope, state)
+		if err != nil {
+			return err
 		}
 		if f.check {
 			printPluginMigrationCheckResults(ctx, migrationCandidates)
@@ -228,9 +195,8 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
-		// Update plugin agents through their own CLI (check mode and
-		// auto-install skip this).
-		if !f.check && !f.keepModified && refErr == nil {
+		// Update plugin agents through their own CLI (check mode skips this).
+		if !f.check && refErr == nil {
 			pluginUpdates, err := updatePluginsFn(ctx, scope, ref)
 			if err != nil {
 				return err
@@ -278,9 +244,6 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				NoNew:   f.noNew,
 				NoPrune: f.noPrune,
 				Scope:   scope,
-
-				KeepModified: f.keepModified,
-				NoDowngrade:  f.keepModified,
 			}
 			opts.Skills = skillNames
 
@@ -304,9 +267,8 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			}
 			// Raw skills an earlier install gave an agent that now has the
 			// plugin would show every skill twice, so remove them as
-			// install does when it keeps the plugin. Auto-install leaves
-			// them, as it does not migrate them either.
-			if !f.check && !f.keepModified {
+			// install does when it keeps the plugin.
+			if !f.check {
 				for _, a := range manifestPlugins {
 					if err := updateCleanupLegacyFn(ctx, a, scope); err != nil {
 						log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", a.DisplayName, err)
