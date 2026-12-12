@@ -4,34 +4,39 @@ cleanup() {
 
 trap cleanup EXIT
 
+envsubst < databricks.yml.tmpl > databricks.yml
+
 title "create the experiment"
-trace export EXPERIMENT_ARTIFACT_LOCATION="s3://original-${UNIQUE_NAME}"
-trace export EXPERIMENT_NAME_PREFIX="original"
-trace envsubst < templates/one_tag.tmpl > databricks.yml
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
 
 title "update the name"
-trace export EXPERIMENT_NAME_PREFIX="new-name"
-trace envsubst < templates/one_tag.tmpl > databricks.yml
+trace update_file.py databricks.yml "userName}/original-" "userName}/new-name-"
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
 
 title "updating the artifact location should cause a recreation"
-trace export EXPERIMENT_ARTIFACT_LOCATION="s3://new-${UNIQUE_NAME}"
-trace envsubst < templates/one_tag.tmpl > databricks.yml
+trace update_file.py databricks.yml "s3://original-" "s3://new-"
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
 
-title "adding a new tag should be a no-op"
-trace envsubst < templates/two_tag.tmpl > databricks.yml
+title "adding a new tag sets it on the existing experiment"
+trace update_file.py databricks.yml "#ADD_K2#" ""
 trace $CLI bundle plan > out.plan.txt
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
-trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
+trace $CLI experiments get-experiment $experiment_id | jq '[.experiment.tags[] | select(.key | startswith("k"))]'
+trace $CLI bundle plan
+
+title "removing a tag leaves it on the experiment"
+grep -v REMOVE_K2 databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq '.plan[].changes | with_entries(select(.key | test("^tags\\[key=.k"))) | map_values({action, reason})'
+trace $CLI bundle deploy -qq
+trace $CLI experiments get-experiment $experiment_id | jq '[.experiment.tags[] | select(.key | startswith("k"))]'
