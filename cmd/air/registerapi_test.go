@@ -26,6 +26,7 @@ const (
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
 	forbiddenResponse      = "forbidden"
+	notFoundResponse       = "not found"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
@@ -55,6 +56,13 @@ const (
 	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
 	emptyListing          = `{}`
 )
+
+// listings is how many times the checkpoint's folder was listed.
+func (f *fakeModelServing) listings() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sourceListings
+}
 
 func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
 	return &fakeModelServing{t: t, responses: responses}
@@ -98,7 +106,7 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.respond(w, finalizations, len(f.finalizeRequests))
 	default:
-		if strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.sourceListings++
@@ -143,6 +151,9 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notImplementedResponse:
 		w.WriteHeader(http.StatusNotImplemented)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case notFoundResponse:
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error_code": "NOT_FOUND", "message": "The directory being accessed is not found."}`))
 	case forbiddenResponse:
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))

@@ -118,19 +118,41 @@ func TestRegisterLeavesAFolderItCannotListToTheServer(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
 	assert.Len(t, fake.requests(), 1)
-	assert.Equal(t, 1, fake.sourceListings)
+	assert.Equal(t, 1, fake.listings())
 }
 
-// A registration continued with its key may have copied its weights already, so
-// the folder isn't looked at again.
-func TestRegisterDoesNotListTheFolderWhenContinuing(t *testing.T) {
+// A registration continued with its key may have copied its weights already, and a
+// new key can't be told from one that is continued, so with a key this only warns.
+func TestRegisterWarnsAboutAnEmptySourceFolderWhenGivenAKey(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 	fake.sourceListing = emptyListing
 
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1"))
+	assert.Contains(t, buf.String(), "Warning: model_source /Volumes/main/models/weights/qwen3_8b is empty. Unless this registration has copied its weights already, it fails when it copies them.")
 	assert.Len(t, fake.requests(), 1)
-	assert.Zero(t, fake.sourceListings)
+}
+
+// A folder that doesn't exist is the server's to report, in its own words.
+func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = notFoundResponse
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.NotContains(t, buf.String(), "is empty")
+	assert.Len(t, fake.requests(), 1)
+}
+
+// The dry run needs no workspace, so it doesn't look at the folder.
+func TestRegisterDryRunDoesNotListTheFolder(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "dry-run", "true"))
+	assert.Zero(t, fake.listings())
+	assert.Empty(t, fake.requests())
 }
 
 func TestRegisterDedicatedFromFlags(t *testing.T) {
