@@ -1,0 +1,57 @@
+# Like the streaming case, this references an existing Stream rather than creating one.
+export CATALOG_NAME="${MATSET_CATALOG:-main}"
+export SCHEMA_NAME="${MATSET_SCHEMA:-myschema}"
+export ONLINE_STORE_NAME="${MATSET_ONLINE_STORE:-my_online_store}"
+export STREAM_FULL_NAME="${MATSET_STREAM:-main.myschema.my_stream}"
+
+# The harness resolves auth from the ambient environment, which on a cloud run is the workspace
+# under test. Pointing a local run at a named profile needs it in the bundle, because
+# DATABRICKS_CONFIG_PROFILE does not survive into the CLI subprocess.
+pin_profile() {
+    [ -n "${MATSET_PROFILE:-}" ] || return 0
+    printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
+}
+
+render() {
+    envsubst < "$1" > databricks.yml
+    pin_profile
+}
+
+set_action() {
+    jq -r '.plan["resources.materialization_sets.set1"].action' out.plan.json
+}
+
+change_paths() {
+    jq -r '.plan["resources.materialization_sets.set1"].changes | keys[]' out.plan.json
+}
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "A feature materialized only by streaming has no batch jobs for notifications to apply to,"
+title "so the create is rejected"
+render streaming-only.yml.tmpl
+trace musterr $CLI bundle deploy
+
+# The refusal stops the set's create but not the feature's, so the next phase needs a clean slate.
+$CLI bundle destroy --auto-approve > /dev/null
+
+title "A sawtooth feature's notifications apply to its batch materializations, so the create"
+title "succeeds and stores them on the batch members alone, stripping the streaming member's"
+render databricks.yml.tmpl
+trace $CLI bundle deploy
+
+# The golden records the current perpetual-update behavior: the backend strips streaming-member
+# notifications on create and skips them on update, so the config's streaming-member notifications
+# read as drift that no deploy converges.
+title "The stripped notifications read as drift, and redeploying does not converge"
+trace $CLI bundle plan -o json > out.plan.json
+trace set_action
+trace change_paths
+trace $CLI bundle deploy --auto-approve
+trace $CLI bundle plan -o json > out.plan.json
+trace set_action
+
+rm -f out.plan.json

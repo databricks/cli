@@ -18,6 +18,12 @@ var setFieldsWithoutRules = map[string]bool{
 	"materialized_features": true,
 }
 
+// memberFieldsUpdatedInPlace are the member fields the set update applies to a member it keeps,
+// so a change plans an update rather than a recreate.
+var memberFieldsUpdatedInPlace = map[string]bool{
+	"notifications": true,
+}
+
 // classifiedFields collects the field patterns either lifecycle config mentions, from both the
 // hand-written and generated halves, since the planner consults them in sequence. Backend defaults
 // are returned apart: one absorbs a field the config leaves unset and says nothing about a value
@@ -71,15 +77,34 @@ func TestMaterializationSetAllMemberFieldsAreClassified(t *testing.T) {
 
 	for field := range reflect.TypeFor[ml.MaterializedFeature]().Fields() {
 		name, ok := jsonFieldName(field)
-		if !ok {
+		if !ok || memberFieldsUpdatedInPlace[name] {
 			continue
 		}
 		assert.Truef(t, onDeclaredValue["materialized_features[*]."+name],
 			"member field %q has no rule covering a value the config declares; the set update "+
-				"reconciles membership only, so add it to recreate_on_changes. A backend_defaults "+
-				"entry does not count: it fires only while the config leaves the field unset",
+				"reconciles membership and notifications only, so add it to recreate_on_changes. "+
+				"A backend_defaults entry does not count: it fires only while the config leaves "+
+				"the field unset",
 			name,
 		)
+	}
+}
+
+// TestMaterializationSetInPlaceFieldsAreNotRecreateTriggers keeps the in-place classification from
+// contradicting the recreate list: the planner recreates on any recreate_on_changes match and
+// updates everything else, so a field in both lists would recreate despite the update-path claim.
+func TestMaterializationSetInPlaceFieldsAreNotRecreateTriggers(t *testing.T) {
+	handWritten := GetResourceConfig("materialization_sets")
+	require.NotNil(t, handWritten)
+
+	recreate := map[string]bool{}
+	for _, rule := range handWritten.RecreateOnChanges {
+		recreate[rule.Field.String()] = true
+	}
+	for field := range memberFieldsUpdatedInPlace {
+		assert.Falsef(t, recreate["materialized_features[*]."+field],
+			"member field %q is updated in place, so it must not also be declared a recreate "+
+				"trigger", field)
 	}
 }
 

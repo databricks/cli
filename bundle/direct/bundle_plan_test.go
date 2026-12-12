@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -14,8 +15,10 @@ import (
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1065,4 +1068,33 @@ func TestAddParentMoves(t *testing.T) {
 			assert.Equal(t, tt.wantDependsOn, plan.Plan[volumeKey].DependsOn)
 		})
 	}
+}
+
+// A member field no recreate rule covers — notifications, per materialization_sets.yml — plans an
+// in-place update on a member the deployed set keeps, while a classified field still recreates.
+func TestMaterializationSetNotificationsChangePlansUpdate(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["materialization_sets"], "materialization_sets", nil)
+	require.NoError(t, err)
+
+	const member = "materialized_features[member='feature_name=main.ns.feat|online_store_name=store|is_streaming_mode=false']"
+	current := &ml.MaterializationNotifications{
+		OnDurationWarning: &ml.MaterializationDurationWarningNotification{
+			Threshold:      *duration.New(3600 * time.Second),
+			EmailAddresses: []string{"oncall@example.com"},
+		},
+	}
+	changed := &ml.MaterializationNotifications{
+		OnDurationWarning: &ml.MaterializationDurationWarningNotification{
+			Threshold:      *duration.New(7200 * time.Second),
+			EmailAddresses: []string{"feature-team@example.com"},
+		},
+	}
+
+	changes := deployplan.Changes{
+		member + ".notifications":  {Old: current, New: changed, Remote: current},
+		member + ".streaming_mode": {New: &ml.StreamingMode{Mode: ml.StreamingModeStreamingModeTypeStreamingModeTypeRtm}},
+	}
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+	assert.Equal(t, deployplan.Update, changes[member+".notifications"].Action)
+	assert.Equal(t, deployplan.Recreate, changes[member+".streaming_mode"].Action)
 }

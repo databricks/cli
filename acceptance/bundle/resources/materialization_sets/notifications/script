@@ -1,0 +1,56 @@
+export CATALOG_NAME="${MATSET_CATALOG:-main}"
+export SCHEMA_NAME="matset_${UNIQUE_NAME}"
+export TABLE_NAME="$CATALOG_NAME.$SCHEMA_NAME.src_$UNIQUE_NAME"
+
+# Each phase is its own template rather than a string edit, so the fixture a phase deploys is
+# readable on its own.
+render() {
+    envsubst < "$1" > databricks.yml
+    [ -n "${MATSET_PROFILE:-}" ] || return 0
+    printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
+}
+
+set_actions() {
+    jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
+}
+
+member_notifications() {
+    $CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | member_notification_fields
+}
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
+    $CLI tables delete "$TABLE_NAME" > /dev/null 2>&1 || true
+    $CLI schemas delete "$CATALOG_NAME.$SCHEMA_NAME" --force > /dev/null 2>&1 || true
+}
+
+trap cleanup EXIT
+
+trace $CLI schemas create "$SCHEMA_NAME" "$CATALOG_NAME" -o json | jq '{full_name}'
+trace create_table.py "$TABLE_NAME"
+render databricks.yml.tmpl
+
+title "A member's notifications are created with the set, and a redeploy plans nothing"
+trace $CLI bundle deploy
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace set_actions
+
+title "Changing a member's notifications updates the set in place rather than recreating it"
+render changed-email.yml.tmpl
+trace $CLI bundle plan -o json > out.plan.json
+trace set_actions
+trace $CLI bundle deploy --auto-approve
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace set_actions
+
+title "Removing them is an update too, and clears them"
+render no-notifications.yml.tmpl
+trace $CLI bundle plan -o json > out.plan.json
+trace set_actions
+trace $CLI bundle deploy --auto-approve
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace set_actions
+rm out.plan.json

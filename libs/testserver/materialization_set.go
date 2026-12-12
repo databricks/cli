@@ -42,9 +42,8 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. No
-// acceptance case reaches it: the planner classifies every member field as a recreate, so a
-// declared change never becomes an update request.
+// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. The planner
+// recreates the set for these fields; member notifications are updated in place.
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {
@@ -110,6 +109,47 @@ func validateSingleCronScheduleMode(members []ml.MaterializedFeature) *Response 
 				"mode; a request cannot mix DERIVED (service-derived) and MANUAL "+
 				"(caller-supplied) schedules.")
 		return &response
+	}
+	return nil
+}
+
+// featureMaterializedByBatch reports whether any member of the feature materializes on the batch
+// path: a non-streaming trigger or an offline-store destination. A member's notifications apply to
+// that materialization, not the streaming one.
+func featureMaterializedByBatch(members []ml.MaterializedFeature) bool {
+	for _, member := range members {
+		if member.StreamingMode == nil || member.OfflineStoreConfig != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// validateStreamingMemberNotifications mirrors the create and update rule that a streaming member
+// may carry notifications only when its feature is also materialized by batch, which is what they
+// would apply to.
+func validateStreamingMemberNotifications(members []ml.MaterializedFeature) *Response {
+	membersByFeature := map[string][]ml.MaterializedFeature{}
+	var featureOrder []string
+	for _, member := range members {
+		if _, seen := membersByFeature[member.FeatureName]; !seen {
+			featureOrder = append(featureOrder, member.FeatureName)
+		}
+		membersByFeature[member.FeatureName] = append(membersByFeature[member.FeatureName], member)
+	}
+	for _, featureName := range featureOrder {
+		if featureMaterializedByBatch(membersByFeature[featureName]) {
+			continue
+		}
+		for _, member := range membersByFeature[featureName] {
+			if member.StreamingMode == nil || member.Notifications == nil {
+				continue
+			}
+			response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Notifications are not supported for streaming materialization of "+
+					"feature '%s'.", featureName))
+			return &response
+		}
 	}
 	return nil
 }
@@ -351,6 +391,9 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	if bad := validateSingleCronScheduleMode(set.MaterializedFeatures); bad != nil {
 		return *bad
 	}
+	if bad := validateStreamingMemberNotifications(set.MaterializedFeatures); bad != nil {
+		return *bad
+	}
 	set.MaterializationSetId = nextUUID()
 
 	// The operation record is reserved here, so what follows is the operation's outcome rather
@@ -369,6 +412,11 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 			set.MaterializedFeatures, bad.errorCode, bad.message, nil)
 	}
 	for i, member := range set.MaterializedFeatures {
+		// A streaming member stores no notifications: they apply to the feature's batch jobs, whose
+		// existence the validation above just established.
+		if member.StreamingMode != nil {
+			member.Notifications = nil
+		}
 		set.MaterializedFeatures[i] = populateMaterializationSetMember(member, set.MaterializationSetId)
 	}
 
@@ -664,6 +712,9 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 			fmt.Sprintf("Updating materialization set '%s' with no materialized features is not "+
 				"supported. Delete the set instead.", setID))
 	}
+	if bad := validateStreamingMemberNotifications(requested.MaterializedFeatures); bad != nil {
+		return *bad
+	}
 
 	storedByKey := map[string]ml.MaterializedFeature{}
 	for _, member := range existing.MaterializedFeatures {
@@ -687,6 +738,12 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 				stored.MaterializedFeatureId, "trigger")
 		}
 		requestedKeys[materializationSetMemberKey(member)] = true
+		// A streaming member stores no notifications -- create strips them -- so writing none here
+		// would read as clearing and never converge. The feature's notifications live on its batch
+		// members, which the update replaces wholesale.
+		if stored.StreamingMode == nil {
+			stored.Notifications = member.Notifications
+		}
 		matched = append(matched, stored)
 	}
 

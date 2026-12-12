@@ -1,0 +1,110 @@
+
+>>> [CLI] schemas create matset_[UNIQUE_NAME] main -o json
+{
+  "full_name": "main.matset_[UNIQUE_NAME]"
+}
+
+>>> create_table.py main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+Created table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+Inserted sample data into main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=main)
+
+=== A member's notifications are created with the set, and a redeploy plans nothing
+
+>>> [CLI] bundle deploy
+Bundle "test-matset-notif-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default/files...
+Created features.batchfeat
+Created materialization_sets.set1
+Files: 4 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> member_notifications
+[
+  {
+    "on_failure": {
+      "email_addresses": [
+        "oncall@example.com"
+      ]
+    },
+    "on_duration_warning": {
+      "threshold": "3600s",
+      "email_addresses": [
+        "oncall@example.com"
+      ]
+    }
+  }
+]
+
+>>> [CLI] bundle plan -o json
+
+>>> set_actions
+{
+  "resources.materialization_sets.set1": "skip"
+}
+
+=== Changing a member's notifications updates the set in place rather than recreating it
+
+>>> [CLI] bundle plan -o json
+
+>>> set_actions
+{
+  "resources.materialization_sets.set1": "update"
+}
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default/files...
+Updated materialization_sets.set1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> member_notifications
+[
+  {
+    "on_failure": {
+      "email_addresses": [
+        "feature-team@example.com"
+      ]
+    },
+    "on_duration_warning": {
+      "threshold": "7200s",
+      "email_addresses": [
+        "feature-team@example.com"
+      ]
+    }
+  }
+]
+
+>>> [CLI] bundle plan -o json
+
+>>> set_actions
+{
+  "resources.materialization_sets.set1": "skip"
+}
+
+=== Removing them is an update too, and clears them
+
+>>> [CLI] bundle plan -o json
+
+>>> set_actions
+{
+  "resources.materialization_sets.set1": "update"
+}
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default/files...
+Updated materialization_sets.set1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> member_notifications
+[
+  null
+]
+
+>>> [CLI] bundle plan -o json
+
+>>> set_actions
+{
+  "resources.materialization_sets.set1": "skip"
+}
