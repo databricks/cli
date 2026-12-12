@@ -2,7 +2,8 @@
 >>> [CLI] bundle validate -o json
 {
   "exclude": [
-    "data"
+    "data",
+    "logs"
   ],
   "include": [
     "my_folder"
