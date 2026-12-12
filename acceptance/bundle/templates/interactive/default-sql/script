@@ -1,0 +1,25 @@
+trace ptytest --svg -- $CLI bundle init default-sql --output-dir output <<'TAPE'
+wait "project_name [sql_project]:"
+snapshot project-name
+type "my_default_sql"
+key Enter
+wait "Shared Warehouse serverless [DEFAULT] (f00dcafe)"
+snapshot warehouse
+key Enter
+wait "Please provide an initial catalog"
+snapshot default-catalog
+key Enter
+wait "Use a personal schema for each user"
+snapshot personal-schemas
+key Down
+wait-regex "▸ no, I will customize"
+key Enter
+wait "default_schema [default]:"
+snapshot shared-schema
+key Enter
+wait "Your new project has been created"
+snapshot created
+expect-exit 0
+TAPE
+
+rm -rf output

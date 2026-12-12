@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864px" height="624px" viewBox="0 0 8640 6240" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="8640px" height="6240px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="8400px" height="6000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre">Welcome to the default Python template for Declarative Automation Bundles!</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Answer the following questions to customize your project.</div>
+<div style="height:150px;white-space:pre">You can always change your configuration in the databricks.yml file later.</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Note that [DATABRICKS_URL] is used for initialization.</div>
+<div style="height:150px;white-space:pre">(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Unique name for this project [my_project]: my_default_python</div>
+<div style="height:150px;white-space:pre">Include a job that runs a notebook: yes</div>
+<div style="height:150px;white-space:pre">Include an ETL pipeline: no</div>
+<div style="height:150px;white-space:pre">Include a sample Python package that builds into a wheel file: yes</div>
+<div style="height:150px;white-space:pre">Use serverless compute: yes</div>
+<div style="height:150px;white-space:pre">Default catalog for any tables created by this project [hive_metastore]:</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

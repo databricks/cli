@@ -1,0 +1,119 @@
+
+>>> ptytest --svg -- [CLI] bundle init default-sql --output-dir output
+--- snapshot: project-name (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]:
+--- end snapshot ---
+--- snapshot: warehouse (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]: my_default_sql
+
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
+Search: █
+? warehouse
+:
+  ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
+  ○ Starter Warehouse pro
+--- end snapshot ---
+--- snapshot: default-catalog (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]: my_default_sql
+
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
+warehouse_id: f00dcafe (Shared Warehouse)
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]:
+--- end snapshot ---
+--- snapshot: personal-schemas (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]: my_default_sql
+
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
+warehouse_id: f00dcafe (Shared Warehouse)
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'):
+  ▸ yes
+    no, I will customize the schema configuration later in databricks.yml
+--- end snapshot ---
+--- snapshot: shared-schema (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]: my_default_sql
+
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
+warehouse_id: f00dcafe (Shared Warehouse)
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+
+Please provide an initial schema during development.
+default_schema [default]:
+--- end snapshot ---
+--- snapshot: created (120x40) ---
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [sql_project]: my_default_sql
+
+Select a SQL warehouse to use during development (you can change this in databricks.yml later).
+warehouse_id: f00dcafe (Shared Warehouse)
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+
+Please provide an initial schema during development.
+default_schema [default]:
+
+✨ Your new project has been created in the 'my_default_sql' directory!
+
+Please refer to the README.md file for "getting started" instructions.
+See also the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
+--- end snapshot ---
+exit code: 0

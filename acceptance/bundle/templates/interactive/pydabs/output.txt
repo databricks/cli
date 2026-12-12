@@ -1,0 +1,135 @@
+
+>>> ptytest --svg -- [CLI] bundle init pydabs --output-dir output
+--- snapshot: project-name (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]:
+--- end snapshot ---
+--- snapshot: include-job (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: include-pipeline (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: include-python (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline: yes
+Include a sample Python package that builds into a wheel file:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: serverless (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline: yes
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute:
+  ▸ yes
+    no
+--- end snapshot ---
+--- snapshot: default-catalog (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline: yes
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+--- end snapshot ---
+--- snapshot: personal-schemas (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline: yes
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'):
+  ▸ yes
+    no, I will customize the schema configuration later in databricks.yml
+--- end snapshot ---
+--- snapshot: created (120x40) ---
+Welcome to PyDABs template for Declarative Automation Bundles!
+
+Answer the following questions to customize your project.
+You can always change your configuration in the databricks.yml file later.
+
+Note that [DATABRICKS_URL] is used for initialization.
+(For information on how to change your profile, see https://docs.databricks.com/dev-tools/cli/profiles.html.)
+
+Unique name for this project [my_project]: my_pydabs
+Include a job that runs a notebook: yes
+Include an ETL pipeline: yes
+Include a sample Python package that builds into a wheel file: yes
+Use serverless compute: yes
+Default catalog for any tables created by this project [hive_metastore]:
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): yes
+
+✨ Your new project has been created in the 'my_pydabs' directory!
+
+To get started, refer to the project README.md file and the documentation at https://docs.databricks.com/dev-tools/bundl
+es/python/index.html.
+--- end snapshot ---
+exit code: 0

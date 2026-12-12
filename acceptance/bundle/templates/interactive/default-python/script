@@ -1,0 +1,31 @@
+trace ptytest --svg -- $CLI bundle init default-python --output-dir output <<'TAPE'
+wait "Unique name for this project [my_project]:"
+snapshot project-name
+type "my_default_python"
+key Enter
+wait "Include a job that runs a notebook"
+snapshot include-job
+key Enter
+wait "Include an ETL pipeline"
+snapshot include-pipeline
+key Down
+snapshot include-pipeline-no
+key Enter
+wait "Include a sample Python package"
+snapshot include-python
+key Enter
+wait "Use serverless compute"
+snapshot serverless
+key Enter
+wait "Default catalog for any tables"
+snapshot default-catalog
+key Enter
+wait "Use a personal schema for each user"
+snapshot personal-schemas
+key Enter
+wait "Your new project has been created"
+snapshot created
+expect-exit 0
+TAPE
+
+rm -rf output

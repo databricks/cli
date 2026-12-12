@@ -1,0 +1,130 @@
+
+>>> ptytest --svg -- [CLI] bundle init default-scala --output-dir output
+--- snapshot: project-name (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+--- end snapshot ---
+--- snapshot: compute-type (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+
+Please select the compute type.
+compute_type:
+  ▸ standard cluster
+    serverless
+--- end snapshot ---
+--- snapshot: artifacts-dest-path (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+
+Please select the compute type.
+compute_type: standard cluster
+
+Please provide the Unity Catalog volume destination path in Databricks where the directory will be created containing th
+e JAR and other artifacts to store.
+Note: your admin must allowlist the volume JAR path you specify for your workspace (see https://docs.databricks.com/en/d
+ata-governance/unity-catalog/manage-privileges/allowlist.html)
+artifacts_dest_path [example: /Volumes/abcdef1234567890]:
+--- end snapshot ---
+--- snapshot: default-catalog (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+
+Please select the compute type.
+compute_type: standard cluster
+
+Please provide the Unity Catalog volume destination path in Databricks where the directory will be created containing th
+e JAR and other artifacts to store.
+Note: your admin must allowlist the volume JAR path you specify for your workspace (see https://docs.databricks.com/en/d
+ata-governance/unity-catalog/manage-privileges/allowlist.html)
+artifacts_dest_path [example: /Volumes/abcdef1234567890]: /Volumes/main/default/artifacts
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]:
+--- end snapshot ---
+--- snapshot: personal-schemas (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+
+Please select the compute type.
+compute_type: standard cluster
+
+Please provide the Unity Catalog volume destination path in Databricks where the directory will be created containing th
+e JAR and other artifacts to store.
+Note: your admin must allowlist the volume JAR path you specify for your workspace (see https://docs.databricks.com/en/d
+ata-governance/unity-catalog/manage-privileges/allowlist.html)
+artifacts_dest_path [example: /Volumes/abcdef1234567890]: /Volumes/main/default/artifacts
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]: main
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'main.[USERNAME]'):
+  ▸ yes
+    no, I will customize the schema configuration later in databricks.yml
+--- end snapshot ---
+--- snapshot: created (120x40) ---
+
+Welcome to the default-scala template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab
+ricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+
+Please provide a unique name for this project.
+project_name [my_scala_project]:
+
+Please select the compute type.
+compute_type: standard cluster
+
+Please provide the Unity Catalog volume destination path in Databricks where the directory will be created containing th
+e JAR and other artifacts to store.
+Note: your admin must allowlist the volume JAR path you specify for your workspace (see https://docs.databricks.com/en/d
+ata-governance/unity-catalog/manage-privileges/allowlist.html)
+artifacts_dest_path [example: /Volumes/abcdef1234567890]: /Volumes/main/default/artifacts
+
+Please provide an initial catalog.
+default_catalog [hive_metastore]: main
+Use a personal schema for each user working on this project
+(this is recommended, your personal schema will be 'main.[USERNAME]'): yes
+
+✨ Your new project has been created in the 'my_scala_project' directory!
+
+Please refer to the README.md file for "getting started" instructions.
+See also the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
+--- end snapshot ---
+exit code: 0

@@ -1,0 +1,24 @@
+trace ptytest --svg -- $CLI bundle init default-scala --output-dir output <<'TAPE'
+wait "project_name [my_scala_project]:"
+snapshot project-name
+key Enter
+wait "Please select the compute type."
+snapshot compute-type
+key Enter
+wait "artifacts_dest_path [example: /Volumes/abcdef1234567890]:"
+snapshot artifacts-dest-path
+type "/Volumes/main/default/artifacts"
+key Enter
+wait "Please provide an initial catalog"
+snapshot default-catalog
+type "main"
+key Enter
+wait "Use a personal schema for each user"
+snapshot personal-schemas
+key Enter
+wait "Your new project has been created"
+snapshot created
+expect-exit 0
+TAPE
+
+rm -rf output

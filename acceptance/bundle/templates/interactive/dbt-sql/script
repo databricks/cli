@@ -1,0 +1,27 @@
+trace ptytest --svg -- $CLI bundle init dbt-sql --output-dir output <<'TAPE'
+wait "project_name [dbt_project]:"
+snapshot project-name
+type "my_dbt_sql"
+key Enter
+wait "Shared Warehouse serverless [DEFAULT] (f00dcafe)"
+snapshot warehouse
+key Down
+wait "Starter Warehouse pro (deadbeef)"
+snapshot warehouse-down
+key Enter
+wait "Please provide an initial catalog"
+snapshot default-catalog
+type "main"
+key Enter
+wait "Use a personal schema for each user"
+snapshot personal-schemas
+key Enter
+wait "Use serverless compute"
+snapshot serverless
+key Enter
+wait "Your new project has been created"
+snapshot created
+expect-exit 0
+TAPE
+
+rm -rf output
