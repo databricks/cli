@@ -204,7 +204,9 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, isTransientNotPartial, func(context.Context) (any, error) {
+	// DoUpdate takes With's context, so that the transport leaves the retries of the update to
+	// With rather than repeating each attempt itself.
+	remoteState, err := retry.With(ctx, isTransientNotPartial, func(ctx context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
@@ -260,7 +262,8 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
+	// See Update for the context.
+	_, err = retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
 		return struct{}{}, e

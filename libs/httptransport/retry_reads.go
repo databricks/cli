@@ -124,18 +124,23 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	// so reading ahead stops well before the timeout and hands the rest of the body over.
 	readAheadUntil := start.Add(t.httpTimeout() / 2)
 	attemptReq := r
+	// mayHaveApplied says whether an earlier attempt failed after the backend may have applied it:
+	// a 5xx, or a success whose body was cut off.
+	mayHaveApplied := false
 	for attempt := 0; ; attempt++ {
 		attemptStart := time.Now()
 		resp, err := base.RoundTrip(attemptReq)
 		if err != nil {
 			return resp, err
 		}
-		// The earlier attempt failed after the backend may have applied it, so a retried delete
-		// that finds nothing is done. RetriedDelete does the same for the retries of the SDK, but
-		// not after a 200 whose body was cut off, which only this loop repeats.
-		if attempt > 0 && resp.StatusCode == http.StatusNotFound && isDelete(r) {
-			return deletedResponse(r, resp), nil
+		// A retried delete that finds nothing is done. RetriedDelete does the same for the retries
+		// of the SDK, but not after a success whose body was cut off, which only this loop repeats.
+		if mayHaveApplied && resp.StatusCode == http.StatusNotFound && isDelete(r) {
+			if isDeletedAnswer(r, resp) {
+				return deletedResponse(r, resp), nil
+			}
 		}
+		mayHaveApplied = mayHaveApplied || resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode < http.StatusBadRequest
 		failure := checkRead(r, resp, readAheadUntil)
 		if failure == nil {
 			return resp, nil
@@ -159,6 +164,16 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
+}
+
+// isDeletedAnswer reports whether the 404 resp says the target of the delete r is gone, rather than
+// a failure the SDK retries, such as "Unknown worker environment". It leaves resp's body readable,
+// and a 404 whose body is cut off is not taken as an answer.
+func isDeletedAnswer(r *http.Request, resp *http.Response) bool {
+	original := resp.Body
+	body, err := io.ReadAll(io.LimitReader(original, maxErrorBody))
+	resp.Body = rest(body, err, original)
+	return err == nil && !isRetriable(r.Context(), resp, body)
 }
 
 // replay returns r ready to be sent again: the first attempt consumed its body, so it gets a new

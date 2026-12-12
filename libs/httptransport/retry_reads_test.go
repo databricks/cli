@@ -78,7 +78,12 @@ func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method s
 }
 
 func sendRead(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
+	return sendTo(t, ctx, rt, method, "/api/2.0/x", body)
+}
+
+// sendTo sends a request to path through rt, as the SDK sends an API call.
+func sendTo(t *testing.T, ctx context.Context, rt http.RoundTripper, method, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "https://example.test"+path, body)
 	require.NoError(t, err)
 	// What the SDK sends for API calls whose response it decodes as JSON.
 	req.Header.Set("Accept", "application/json")

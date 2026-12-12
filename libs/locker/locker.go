@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/retry/retryfiler"
@@ -483,6 +484,9 @@ func newDeleteLockOnce(w *databricks.WorkspaceClient, lockPath string) (func(ctx
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
 	clientCfg.RetryTimeout = time.Nanosecond
+	// The transport repeats a delete after a 5xx as well; a repeat could remove the lock another
+	// deployer wrote in the meantime.
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	apiClient, err := client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 	if err != nil {
 		return nil, err

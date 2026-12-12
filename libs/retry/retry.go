@@ -159,11 +159,15 @@ func isCutBody(err error) bool {
 
 // With retries fn while check returns true for the error, up to MaxRetries times.
 //
-// A read's fn makes its calls with the context it is given: that context tells
-// libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
-// MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
-// fn ignores it and uses the caller's context, so that the reads the write makes along the way,
-// such as waiting for the resource, keep the transport's retries.
+// fn makes its calls with the context it is given: that context tells
+// libs/httptransport.RetryReads to leave the retries to With, so a call that keeps failing is sent
+// MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. That holds
+// for the writes RetryReads repeats too, so a write that With repeats passes the context on. A read
+// made along the way whose failure fn does not return to With, such as a wait that turns it into
+// another error, uses [WithoutCallerRetries] to keep the transport's retries.
+//
+// A write With must not repeat on the transport's errors, such as a create, may use the caller's
+// context instead: the transport does not repeat it either way.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	return WithPause(ctx, DefaultInterval, check, fn)
 }
@@ -185,6 +189,12 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 }
 
 type retriedByCallerKey struct{}
+
+// WithoutCallerRetries returns ctx for calls that the caller does not retry, although ctx comes from
+// With: the transport retries them again. See With.
+func WithoutCallerRetries(ctx context.Context) context.Context {
+	return context.WithValue(ctx, retriedByCallerKey{}, false)
+}
 
 // RetriedByCaller reports whether ctx comes from With, whose caller retries the call itself.
 func RetriedByCaller(ctx context.Context) bool {

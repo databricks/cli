@@ -15,10 +15,12 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -439,4 +441,26 @@ func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
 	assert.NotEqual(t, first.State.ID, second.State.ID)
 	assert.False(t, first.Active)
 	assert.Equal(t, "tester", second.State.User)
+}
+
+func TestDeleteLockOnceSendsTheDeleteOnce(t *testing.T) {
+	// A repeat after a 504 could remove a lock another deployer wrote after the first attempt
+	// removed the stale one.
+	server := testserver.New(t)
+	deletes := 0
+	server.Handle("POST", "/api/2.0/workspace/delete", func(req testserver.Request) any {
+		deletes++
+		return testserver.Response{StatusCode: 504, Body: "upstream request timeout"}
+	})
+	cfg := &databricks.Config{Host: server.URL, Token: "token"}
+	// As the CLI's clients have it.
+	httptransport.RetryReads((*config.Config)(cfg))
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+
+	deleteOnce, err := newDeleteLockOnce(w, "/a/deploy.lock")
+	require.NoError(t, err)
+	err = deleteOnce(env.Set(t.Context(), retry.IntervalMsVariable, "1"))
+	require.Error(t, err)
+	assert.Equal(t, 1, deletes)
 }

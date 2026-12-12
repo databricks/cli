@@ -54,12 +54,13 @@ func TestFilerRetriesSeekableReader(t *testing.T) {
 	assert.Equal(t, []string{"hello", "hello"}, f.bodies)
 }
 
-func TestFilerWritesWithTheCallersContext(t *testing.T) {
-	// A write's own reads, such as a size check, keep the transport's retries.
+func TestFilerWritesWithWithsContext(t *testing.T) {
+	// The transport leaves the retries of the write's requests, such as a mkdirs, to Write, which
+	// repeats the whole write.
 	f := &flakyFiler{failures: 1, err: errTransient}
 	err := New(f).Write(testContext(t), "a", strings.NewReader("hello"), filer.OverwriteIfExists)
 	require.NoError(t, err)
-	assert.Equal(t, []bool{false, false}, f.retriedByCaller)
+	assert.Equal(t, []bool{true, true}, f.retriedByCaller)
 }
 
 func TestFilerRetriesNonSeekableReader(t *testing.T) {

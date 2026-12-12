@@ -15,11 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bodyRecorder answers with the given statuses in order and records the body of each request.
+// bodyRecorder is scriptedTransport that answers with the given statuses, and also records the
+// body of each request.
 func bodyRecorder(t *testing.T, codes ...int) (http.RoundTripper, *[]string) {
+	scripted, _ := scriptedTransport(t, statuses(codes...)...)
 	var bodies []string
 	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		require.Less(t, len(bodies), len(codes), "unexpected request %d", len(bodies)+1)
 		data := ""
 		if r.Body != nil {
 			b, err := io.ReadAll(r.Body)
@@ -27,21 +28,12 @@ func bodyRecorder(t *testing.T, codes ...int) (http.RoundTripper, *[]string) {
 			data = string(b)
 		}
 		bodies = append(bodies, data)
-		return &http.Response{
-			StatusCode: codes[len(bodies)-1],
-			Header:     http.Header{"Content-Type": {"application/json"}},
-			Body:       io.NopCloser(strings.NewReader("{}")),
-			Request:    r,
-		}, nil
+		return scripted.RoundTrip(r)
 	}), &bodies
 }
 
 func sendWrite(t *testing.T, rt http.RoundTripper, method, path string, body io.Reader) int {
-	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	req, err := http.NewRequestWithContext(ctx, method, "https://example.test"+path, body)
-	require.NoError(t, err)
-	req.Header.Set("Accept", "application/json")
-	resp, err := rt.RoundTrip(req)
+	resp, err := sendTo(t, env.Set(t.Context(), retry.IntervalMsVariable, "1"), rt, method, path, body)
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	return resp.StatusCode
@@ -195,4 +187,42 @@ func TestRetryReadsTreatsADeleteThatFindsNothingAfterACutOffResponseAsDone(t *te
 	status := sendWrite(t, cfg.HTTPTransport, http.MethodDelete, "/api/2.0/alerts/123", nil)
 	assert.Equal(t, 200, status)
 	assert.Len(t, *received, 2)
+}
+
+func TestRetryReadsDeleteRewrite(t *testing.T) {
+	notFound := scriptedResponse{status: 404, body: `{"error_code": "RESOURCE_DOES_NOT_EXIST"}`}
+	for _, tc := range []struct {
+		name      string
+		responses []scriptedResponse
+		want      int
+	}{
+		{
+			name:      "a 404 after a 500 is done",
+			responses: []scriptedResponse{{status: 500}, notFound},
+			want:      200,
+		},
+		{
+			name: "a 404 the SDK retries says nothing about the target",
+			responses: []scriptedResponse{
+				{status: 500},
+				{status: 404, body: `{"message": "Unknown worker environment"}`},
+			},
+			want: 404,
+		},
+		{
+			name: "a 404 after a cut-off 404 is still not found",
+			responses: []scriptedResponse{
+				{status: 404, body: `{"error_code": "RESOURCE_DOES_NOT_EXIST"}`, contentType: "application/json", cut: true},
+				notFound,
+			},
+			want: 404,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, _ := scriptedTransport(t, tc.responses...)
+			cfg := &config.Config{HTTPTransport: base}
+			RetryReads(cfg)
+			assert.Equal(t, tc.want, sendWrite(t, cfg.HTTPTransport, http.MethodDelete, "/api/2.0/alerts/123", nil))
+		})
+	}
 }
