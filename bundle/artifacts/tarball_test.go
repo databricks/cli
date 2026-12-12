@@ -195,3 +195,62 @@ func TestTarballFromGitReportsUnknownRef(t *testing.T) {
 	assert.Contains(t, err.Error(), "git archive no-such-branch")
 	assert.NotContains(t, err.Error(), "is not in the tree")
 }
+
+func TestIsTarballOutput(t *testing.T) {
+	root := t.TempDir()
+	out := filepath.Join(root, "dist", "code.tgz")
+	tests := []struct {
+		name string
+		file string
+		out  string
+		want bool
+	}{
+		{
+			name: "output file",
+			file: out,
+			out:  out,
+			want: true,
+		},
+		{
+			name: "output file, unclean source",
+			file: out,
+			out:  root + string(filepath.Separator) + "." + string(filepath.Separator) + filepath.Join("dist", "code.tgz"),
+			want: true,
+		},
+		{
+			name: "temp file",
+			file: filepath.Join(root, "dist", "code.tgz.123456.tmp"),
+			out:  out,
+			want: true,
+		},
+		{
+			name: "user file with a non-numeric middle",
+			file: filepath.Join(root, "dist", "code.tgz.notes.tmp"),
+			out:  out,
+			want: false,
+		},
+		{
+			name: "user file with an empty middle",
+			file: filepath.Join(root, "dist", "code.tgz..tmp"),
+			out:  out,
+			want: false,
+		},
+		{
+			name: "same name in another directory",
+			file: filepath.Join(root, "src", "code.tgz"),
+			out:  out,
+			want: false,
+		},
+		{
+			name: "source file",
+			file: filepath.Join(root, "src", "main.py"),
+			out:  out,
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isTarballOutput(tt.file, tt.out))
+		})
+	}
+}

@@ -167,6 +167,8 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 // buildTarballArtifact writes it through (including one left by an interrupted build).
 // Packing them would put the archive inside itself and nest every previous build.
 func isTarballOutput(file, out string) bool {
+	// An absolute `files` source is used as written, so it may be unclean.
+	out = filepath.Clean(out)
 	if file == out {
 		return true
 	}
