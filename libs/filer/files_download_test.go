@@ -26,15 +26,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The engine is off unless DATABRICKS_FILES_DOWNLOAD_ENGINE is set to true, so
-// fs cp downloads as on main.
 func TestDownloadEngineEnabled(t *testing.T) {
 	for _, tc := range []struct {
 		value string
 		set   bool
 		want  bool
 	}{
-		{want: false},
+		{want: true},
 		{value: "true", set: true, want: true},
 		{value: "false", set: true, want: false},
 		{value: "0", set: true, want: false},

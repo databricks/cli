@@ -3,8 +3,6 @@
 # POST /__testserver/files/endpoints, so these run locally only.
 RecordRequests = true
 Env.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = "true"
-# The download engine is off by default until it is turned on for everyone.
-Env.DATABRICKS_FILES_DOWNLOAD_ENGINE = "true"
 Ignore = ["big.bin", "local"]
 # The progress lines fs cp prints for an upload to a Volume depend on timing.
 SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '

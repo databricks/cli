@@ -103,7 +103,9 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small
 
 >>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}}
+{"method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
 
 >>> cat local/small.txt
 new contents
