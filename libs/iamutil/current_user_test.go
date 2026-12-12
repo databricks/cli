@@ -2,6 +2,10 @@ package iamutil
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +25,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/net/http2"
 )
 
 func TestGetCurrentUserRetriesOn500(t *testing.T) {
@@ -221,3 +226,143 @@ type noEnvLoader struct{}
 
 func (noEnvLoader) Name() string                   { return "none" }
 func (noEnvLoader) Configure(*config.Config) error { return nil }
+
+// newDeadHTTP2Client returns a client whose server negotiates HTTP/2 and, on its first deadConns
+// connections, sends its SETTINGS and then answers nothing, pings included, so the HTTP/2 health
+// check reports the connection lost; it serves later connections. The health check runs on a short
+// schedule; the counter is the number of connections accepted.
+func newDeadHTTP2Client(t *testing.T, deadConns int32) (*databricks.WorkspaceClient, *atomic.Int32) {
+	var accepted atomic.Int32
+	done := make(chan struct{})
+	srv := httptest.NewUnstartedServer(nil)
+	srv.TLS = &tls.Config{NextProtos: []string{"h2"}}
+	srv.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(base *http.Server, conn *tls.Conn, _ http.Handler) {
+			if accepted.Add(1) > deadConns {
+				// http.Server has no API to hand it one accepted connection.
+				(&http2.Server{}).ServeConn(conn, &http2.ServeConnOpts{ //nolint:staticcheck // SA1019: see above
+					BaseConfig: base,
+					Handler:    http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeUser(w) }),
+				})
+				return
+			}
+			go func() {
+				<-done
+				conn.Close()
+			}()
+			// An empty SETTINGS frame: length 0, type 4, no flags, stream 0.
+			_, _ = conn.Write([]byte{0, 0, 0, 4, 0, 0, 0, 0, 0})
+			_, _ = io.Copy(io.Discard, conn)
+		},
+	}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(done) })
+
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	transport := httptransport.NewHealthChecked(false)
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots}
+	transport.HTTP2.SendPingTimeout = 100 * time.Millisecond
+	transport.HTTP2.PingTimeout = 100 * time.Millisecond
+
+	cfg := &config.Config{
+		Host:          srv.URL,
+		Token:         "token",
+		AuthType:      "pat",
+		Loaders:       []config.Loader{noEnvLoader{}},
+		HTTPTransport: transport,
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+	}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	require.NoError(t, err)
+	return w, &accepted
+}
+
+// shortBudget scales meRetryBudget and lostConnectionGrace down to the test health check, which
+// reports a dead connection after about 200ms instead of 45s.
+func shortBudget(t *testing.T) {
+	budget, grace := meRetryBudget, lostConnectionGrace
+	meRetryBudget, lostConnectionGrace = 10*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { meRetryBudget, lostConnectionGrace = budget, grace })
+}
+
+// meContext is testContext with a deadline, so that a health check that stops firing fails the
+// test instead of waiting for the SDK's inactivity timeout.
+func meContext(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(testContext(t), 10*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+var errConnectionLost = &url.Error{Op: "Get", URL: "https://example.test/api/2.0/preview/scim/v2/Me", Err: errors.New("http2: client connection lost")}
+
+// sleepThen returns a Me that takes d and then fails with err, as a connection the health check
+// finds dead takes a while to fail.
+func sleepThen(d time.Duration, err error) func(context.Context, iam.MeRequest) (*iam.User, error) {
+	return func(context.Context, iam.MeRequest) (*iam.User, error) {
+		time.Sleep(d)
+		return nil, err
+	}
+}
+
+// The health check reports a dead connection past meRetryBudget; it is retried, and a connection
+// found dead on that retry, past the grace, is not.
+func TestGetCurrentUserRetriesALostConnectionOncePastTheBudget(t *testing.T) {
+	shortBudget(t)
+	w, accepted := newDeadHTTP2Client(t, 3)
+	_, err := GetCurrentUser(meContext(t), w)
+	assert.True(t, retry.IsConnectionLost(err), "got %v", err)
+	assert.Equal(t, int32(2), accepted.Load())
+}
+
+func TestGetCurrentUserRecoversFromALostConnection(t *testing.T) {
+	shortBudget(t)
+	w, accepted := newDeadHTTP2Client(t, 1)
+	user, err := GetCurrentUser(meContext(t), w)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", user.UserName)
+	assert.Equal(t, int32(2), accepted.Load())
+}
+
+// The SDK returns a connection lost while the body was read as "response body: ...".
+func TestGetCurrentUserRetriesAConnectionLostReadingTheBody(t *testing.T) {
+	shortBudget(t)
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockCurrentUserAPI()
+	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(20*time.Millisecond, fmt.Errorf("response body: %w", errors.New("http2: client connection lost")))).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).Return(&iam.User{UserName: "test-user"}, nil).Once()
+
+	user, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", user.UserName)
+}
+
+// A connection lost on a later attempt that started within the budget is retried too.
+func TestGetCurrentUserRetriesALostConnectionAfterAnEOF(t *testing.T) {
+	shortBudget(t)
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockCurrentUserAPI()
+	api.EXPECT().Me(mock.Anything, mock.Anything).Return(nil, &url.Error{Op: "Get", URL: "https://example.test/api/2.0/preview/scim/v2/Me", Err: io.EOF}).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(20*time.Millisecond, errConnectionLost)).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).Return(&iam.User{UserName: "test-user"}, nil).Once()
+
+	user, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", user.UserName)
+}
+
+// An attempt that ends in a lost connection after the SDK retried for longer than the grace, such
+// as minutes of 503s, is not repeated (Once enforces it).
+func TestGetCurrentUserDoesNotRetryALostConnectionAfterTheGrace(t *testing.T) {
+	shortBudget(t)
+	lostConnectionGrace = 10 * time.Millisecond
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(50*time.Millisecond, errConnectionLost)).Once()
+
+	_, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
+	assert.True(t, retry.IsConnectionLost(err), "got %v", err)
+}
