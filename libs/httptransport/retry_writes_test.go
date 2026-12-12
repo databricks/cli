@@ -226,3 +226,23 @@ func TestRetryReadsDeleteRewrite(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryReadsLeavesWritesTheCallerRetriesButNotItsReads(t *testing.T) {
+	// A bundle update repeats its writes with retry.With, but not the polls it makes along the way.
+	base, bodies := bodyRecorder(t, 500, 500, 200)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+	ctx := retry.WithWritesRetried(env.Set(t.Context(), retry.IntervalMsVariable, "1"))
+
+	resp, err := sendTo(t, ctx, cfg.HTTPTransport, http.MethodPost, "/api/2.2/jobs/reset", strings.NewReader("{}"))
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, 500, resp.StatusCode)
+	assert.Len(t, *bodies, 1, "the write is left to the caller")
+
+	resp, err = sendTo(t, ctx, cfg.HTTPTransport, http.MethodGet, "/api/2.2/jobs/get", nil)
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.Len(t, *bodies, 3, "the read is retried")
+}

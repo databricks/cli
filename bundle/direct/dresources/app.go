@@ -501,11 +501,8 @@ func isComputeTransitional(app *apps.App) bool {
 	}
 }
 
-// waitForComputeToSettle polls the app until its compute leaves a transitional state. A failed read
-// ends the wait, and retryWhileComputeSettles returns the API's 400 instead, so the reads keep the
-// transport's retries even when the caller's context comes from retry.With.
+// waitForComputeToSettle polls the app until its compute leaves a transitional state.
 func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (*apps.App, error) {
-	ctx = retry.WithoutCallerRetries(ctx)
 	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	return retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
 		app, err := r.client.Apps.GetByName(ctx, name)

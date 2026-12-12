@@ -68,15 +68,14 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 	}
 
 	// An overwrite is idempotent, so it can also retry the transport errors that retry.IsTransientRead covers.
-	// The write takes With's context, so that the transport leaves the retries of its requests, such
-	// as the mkdirs it may send, to With; a read of the write that fails the attempt, which
-	// With repeats.
-	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+	// The transport leaves the writes the write sends, such as a mkdirs, to With, and still retries
+	// its reads.
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		attempt, err := rewind()
 		if err != nil {
 			return struct{}{}, err
 		}
-		return struct{}{}, r.Filer.Write(ctx, path, attempt, mode...)
+		return struct{}{}, r.Filer.Write(retry.WithWritesRetried(ctx), path, attempt, mode...)
 	})
 	return err
 }
