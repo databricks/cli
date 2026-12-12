@@ -3,6 +3,8 @@ $CLI bundle plan --select foo,bar -o json > plan.json
 
 title "--select can't pick a resource the saved plan left out"
 musterr trace $CLI bundle deploy --plan plan.json --select baz
+# Also when a pattern matches it next to a resource that is in the plan.
+musterr trace $CLI bundle deploy --plan plan.json --select 'ba*'
 
 title "A selector that names nothing in the bundle gets the usual error"
 musterr trace $CLI bundle deploy --plan plan.json --select nope

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle"
@@ -113,6 +113,13 @@ func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, err
 // config or state. Deletion targets live only in state, so it must run after the
 // state is open; ResolveSelectors collapses the config/state key overlap.
 func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
+	_, err := resolveSelectedResources(ctx, b)
+	return err
+}
+
+// resolveSelectedResources resolves --select against config and state, like
+// validateSelectedResources, and returns the resource keys it selects.
+func resolveSelectedResources(ctx context.Context, b *bundle.Bundle) ([]string, error) {
 	var keys []string
 	for _, group := range b.Config.Resources.AllResources() {
 		for name := range group.Resources {
@@ -122,8 +129,7 @@ func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
 	for key := range b.DeploymentBundle.ExportState(ctx) {
 		keys = append(keys, key)
 	}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
-	return err
+	return deployplan.ResolveSelectors(slices.Values(keys), b.Select)
 }
 
 func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle, stateDesc *statemgmt.StateDesc, retErr error) {
@@ -510,12 +516,21 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			// --select narrows a saved plan the same way it narrows a fresh one.
 			if len(b.Select) > 0 {
 				// A selector that names nothing in the bundle gets the same error as without --plan.
-				if err := validateSelectedResources(ctx, b); err != nil {
+				selected, err := resolveSelectedResources(ctx, b)
+				if err != nil {
 					logdiag.LogError(ctx, err)
 					return b, stateDesc, root.ErrAlreadyPrinted
 				}
-				if _, err := deployplan.ResolveSelectors(maps.Keys(plan.Plan), b.Select); err != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: %w; it is in the bundle but not in the saved plan, so make the plan with this --select", opts.ReadPlanPath, err))
+				// Everything --select names, by name or by pattern, must be in the saved plan;
+				// otherwise the deploy would silently skip part of the selection.
+				var missing []string
+				for _, key := range selected {
+					if _, ok := plan.Plan[key]; !ok {
+						missing = append(missing, strings.TrimPrefix(key, "resources."))
+					}
+				}
+				if len(missing) > 0 {
+					logdiag.LogError(ctx, fmt.Errorf("%s: the saved plan does not include %s, which --select names; make the plan with this --select", opts.ReadPlanPath, strings.Join(missing, ", ")))
 					return b, stateDesc, root.ErrAlreadyPrinted
 				}
 				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
