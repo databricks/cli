@@ -401,6 +401,7 @@ tasks:
       - go.mod
       - go.sum
       - .goreleaser.yaml
+      - .github/scripts/check-linux-digest.sh
       - .github/scripts/sign-windows.sh
       - "{{.EMBED_SOURCES}}"
     generates:

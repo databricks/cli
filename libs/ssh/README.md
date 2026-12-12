@@ -25,10 +25,17 @@ machine running `ssh connect` needs to reach one of:
   matches the SHA-256 digest the index lists.
 
 On a network that reaches neither, set `DATABRICKS_SSH_PYPI_INDEX_URL` to the HTTPS index URL of a
-PyPI mirror, for example `https://mirror.example.com/simple`. The binary from that index runs as
-the SSH server on your compute and is checked only against the digest the same index lists, so
-name an index you trust for that. pip's own settings (`PIP_INDEX_URL`, pip config files) are not
-read. Credentials in the index URL are sent only to the index host.
+PyPI mirror, for example `https://mirror.example.com/simple`. pip's own settings (`PIP_INDEX_URL`,
+pip config files) are not read. Credentials in the index URL are sent only to the index host.
+
+The binary runs as the SSH server on your compute, so the client checks what it downloaded,
+from GitHub or from an index, against the SHA-256 digest of the Linux binary of its own release.
+The release build links those digests into the macOS and Windows builds of the CLI, and the
+linux/arm64 digest into the linux/amd64 build (a binary cannot hold its own digest, and two
+binaries cannot hold each other's; see `.goreleaser.yaml`). Where the client has no digest (a
+Linux client downloading the linux/amd64 binary, or a CLI built outside the release workflow),
+a binary from an index is checked only against the digest that index lists, so name an index
+you trust for that.
 
 The variable has to be set for the process that runs `ssh connect`. For a host configured by
 `ssh setup` that is the `ssh` client, or the IDE that starts it, which may not see the variables
