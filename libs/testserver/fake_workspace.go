@@ -302,6 +302,9 @@ type FakeWorkspace struct {
 	McpUserCredentials    map[string]catalog.McpServiceUserMappedCredential
 	ModelProviderServices map[string]catalog.ModelProviderService
 
+	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
+	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
+
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
 
@@ -475,14 +478,48 @@ func MapGet[T any](w *FakeWorkspace, collection map[string]T, key string) Respon
 
 	value, ok := collection[key]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
-		}
+		return resourceNotFound[T](key)
 	}
 	return Response{
 		Body: value,
 	}
+}
+
+// resourceNotFound is the 404 that MapGet returns for a missing key of a map of T.
+func resourceNotFound[T any](key string) Response {
+	var value T
+	return Response{
+		StatusCode: 404,
+		Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
+	}
+}
+
+// pageByOffset returns the page of items that a list request's page size, read from its
+// pageSizeParam query parameter, and page_token select, with the offset of a page's first
+// item as its token, and the next page's token, which is empty on the last page. An
+// invalid token gets a 400 response.
+func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, string, *Response) {
+	query := req.URL.Query()
+	pageSize, _ := strconv.Atoi(query.Get(pageSizeParam))
+	if pageSize <= 0 || pageSize > 1000 {
+		pageSize = 1000
+	}
+	offset, err := strconv.Atoi(query.Get("page_token"))
+	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
+		return nil, "", &Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Invalid page_token",
+			},
+		}
+	}
+	end := min(offset+pageSize, len(items))
+	var nextPageToken string
+	if end < len(items) {
+		nextPageToken = strconv.Itoa(end)
+	}
+	return items[offset:end], nextPageToken, nil
 }
 
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
@@ -651,6 +688,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
+		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},

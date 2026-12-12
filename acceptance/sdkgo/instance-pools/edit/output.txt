@@ -1,0 +1,17 @@
+
+>>> [CLI] instance-pools edit [UUID] renamed r5d.large --max-capacity 8 --min-idle-instances 1
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-pools
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-pools/edit",
+  "body": {
+    "instance_pool_id": "[UUID]",
+    "instance_pool_name": "renamed",
+    "max_capacity": 8,
+    "min_idle_instances": 1,
+    "node_type_id": "r5d.large"
+  }
+}

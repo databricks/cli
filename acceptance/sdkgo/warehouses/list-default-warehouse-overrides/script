@@ -1,0 +1,10 @@
+# Two overrides, so a page size of 1 lists them over two pages.
+$CLI warehouses create-default-warehouse-override user-1 CUSTOM --warehouse-id w1 > LOG.user-1
+$CLI warehouses create-default-warehouse-override user-2 LAST_SELECTED > LOG.user-2
+rm -f "$OUT_REQUESTS"
+
+trace $CLI warehouses list-default-warehouse-overrides
+trace $CLI warehouses list-default-warehouse-overrides --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //default-warehouse-overrides
