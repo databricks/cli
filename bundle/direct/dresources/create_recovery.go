@@ -285,12 +285,12 @@ func (e *recoveryError) Error() string {
 func (e *recoveryError) Unwrap() error { return e.err }
 
 // isAlreadyExists reports whether a create request failed because the resource exists. Features,
-// dashboards, vector search endpoints, AI Gateway services (checked for model provider services)
+// dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
 // Lakebase branches and database instances answer with 409 ALREADY_EXISTS (database instances per
-// the backend's CreateDatabaseInstance handler, not observed on a workspace); serving endpoints, Unity Catalog volumes and
-// registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity Catalog catalogs
-// with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400 SCHEMA_ALREADY_EXISTS (observed
-// on AWS, 2026-11).
+// the backend's CreateDatabaseInstance handler, not observed on a workspace); serving endpoints,
+// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
+// and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
+// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11).
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
