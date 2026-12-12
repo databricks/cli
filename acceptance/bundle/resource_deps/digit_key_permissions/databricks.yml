@@ -12,7 +12,17 @@ resources:
       name: "ref=${resources.jobs.00_job.id}"
   pipelines:
     01_pipeline:
-      #ADD_PIPELINE_PERMS#permissions:
-      #ADD_PIPELINE_PERMS#  - level: CAN_VIEW
-      #ADD_PIPELINE_PERMS#    group_name: users
+      #ADD_OTHER_PERMS#permissions: # OTHER_PERMS
+      #ADD_OTHER_PERMS#  - level: CAN_VIEW # OTHER_PERMS
+      #ADD_OTHER_PERMS#    group_name: users # OTHER_PERMS
       name: leading digits
+  schemas:
+    02_schema:
+      #ADD_OTHER_PERMS#grants: # OTHER_PERMS
+      #ADD_OTHER_PERMS#  - principal: users # OTHER_PERMS
+      #ADD_OTHER_PERMS#    privileges: [USE_SCHEMA] # OTHER_PERMS
+      catalog_name: main
+      name: leading_digits
+      #ADD_SCOPE#secret_scopes:
+      #ADD_SCOPE#  03_scope:
+      #ADD_SCOPE#    name: leading-digits

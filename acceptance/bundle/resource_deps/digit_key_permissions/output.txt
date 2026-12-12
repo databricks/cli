@@ -7,8 +7,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Created jobs.00_job
 Created jobs.ref
 Created pipelines.01_pipeline
+Created schemas.02_schema
 Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === A reference to such a key is not resolved: job ref is deployed with the literal name
 
@@ -37,11 +38,22 @@ Files: 1 uploaded, 0 deleted
 json.state.resources.jobs.00_job.state.name = "leading digits";
 json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
 json.state.resources.pipelines.01_pipeline.state.name = "leading digits";
+json.state.resources.schemas.02_schema.state.name = "leading_digits";
 
-=== Pipelines fail the same way
+=== Pipeline permissions and schema grants fail the same way
+
+
+
 
 >>> musterr [CLI] bundle plan
 Error: cannot plan resources.pipelines.01_pipeline.permissions: cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"
+Error: cannot plan resources.schemas.02_schema.grants: cannot parse "${resources.schemas.02_schema.id}"
+Error: planning failed
+
+=== A secret scope fails even without permissions: the CLI always plans its ACLs
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.secret_scopes.03_scope.permissions: cannot parse "${resources.secret_scopes.03_scope.name}"
 
 Error: planning failed
 

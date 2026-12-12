@@ -12,7 +12,13 @@ trace musterr $CLI bundle deploy
 title "The failed deploy added no permissions to the state"
 trace print_state.py | gron.py | contains.py '!permissions' | grep 'state.name ='
 
-title "Pipelines fail the same way"
+title "Pipeline permissions and schema grants fail the same way"
 grep -v JOB_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-update_file.py databricks.yml '#ADD_PIPELINE_PERMS#' ''
+update_file.py databricks.yml '#ADD_OTHER_PERMS#' ''
+# sort_lines.py: the per-resource errors are logged in random order.
+trace musterr $CLI bundle plan 2>&1 | sort_lines.py
+
+title "A secret scope fails even without permissions: the CLI always plans its ACLs"
+grep -v OTHER_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_SCOPE#' ''
 trace musterr $CLI bundle plan
