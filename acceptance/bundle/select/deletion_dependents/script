@@ -16,7 +16,7 @@ replace_ids.py
 # --- error case: consumer is still live and references producer ---
 # Remove only producer from config; consumer stays with its reference intact.
 # Selecting producer for deletion must error: it would leave consumer broken.
-envsubst '$UNIQUE_NAME' < databricks.yml.live_consumer.tmpl > databricks.yml
+grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 musterr trace $CLI bundle plan --select jobs.producer
 
@@ -31,7 +31,7 @@ trace $CLI bundle plan
 
 # --- success case: both producer and consumer are removed from config ---
 # Remove producer and consumer from config; both are now planned for deletion.
-envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
+grep -v REMOVE_CONSUMER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 # Selecting the depended-upon producer for deletion also deletes its dependent
 # consumer (which would otherwise be left referencing a deleted job). 'keep' is
