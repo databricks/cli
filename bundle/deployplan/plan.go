@@ -512,7 +512,8 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		}
 	}
 
-	p.NotSelected = before - len(p.Plan)
+	// += because a saved plan, filtered at plan time, can be filtered again at deploy.
+	p.NotSelected += before - len(p.Plan)
 	return nil
 }
 
