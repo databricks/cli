@@ -44,6 +44,17 @@ const (
 	codeUnauthenticated = "UNAUTHENTICATED"
 )
 
+// statusErrorCodes names a client error whose response carries no error code, as a
+// gateway's answer to a revoked token does. INTERNAL_ERROR would say the server is
+// at fault; these are the codes the server uses for the same statuses.
+var statusErrorCodes = map[int]string{
+	http.StatusBadRequest:      "BAD_REQUEST",
+	http.StatusForbidden:       "PERMISSION_DENIED",
+	http.StatusNotFound:        "NOT_FOUND",
+	http.StatusConflict:        "RESOURCE_CONFLICT",
+	http.StatusTooManyRequests: "REQUEST_LIMIT_EXCEEDED",
+}
+
 // apiErrorCodeRe matches an error code the server sent. The SDK fills ErrorCode
 // with "" or "<nil>" when the response body has none.
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
@@ -111,6 +122,9 @@ func modelErrorCode(err error) (code string, retryable bool) {
 			return codeUnauthenticated, false
 		}
 		if !apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
+			if code, ok := statusErrorCodes[apiErr.StatusCode]; ok {
+				return code, retryable
+			}
 			return codeInternalError, retryable
 		}
 		return apiErr.ErrorCode, retryable

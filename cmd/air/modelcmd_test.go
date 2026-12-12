@@ -116,8 +116,34 @@ func TestModelErrorCode(t *testing.T) {
 			code: "NOT_IMPLEMENTED",
 		},
 		{
-			name: "error body without a code",
+			name: "bad request without a code",
 			err:  &apierr.APIError{ErrorCode: "<nil>", StatusCode: 400},
+			code: "BAD_REQUEST",
+		},
+		{
+			name: "refused token without a code",
+			err:  fmt.Errorf("x: %w", &apierr.APIError{StatusCode: 403, Message: "Invalid access token."}),
+			code: "PERMISSION_DENIED",
+		},
+		{
+			name: "not found without a code",
+			err:  &apierr.APIError{StatusCode: 404},
+			code: "NOT_FOUND",
+		},
+		{
+			name: "conflict without a code",
+			err:  &apierr.APIError{StatusCode: 409},
+			code: "RESOURCE_CONFLICT",
+		},
+		{
+			name:      "too many requests without a code",
+			err:       &apierr.APIError{StatusCode: 429},
+			code:      "REQUEST_LIMIT_EXCEEDED",
+			retryable: true,
+		},
+		{
+			name: "another client error without a code",
+			err:  &apierr.APIError{StatusCode: 422},
 			code: "INTERNAL_ERROR",
 		},
 		{
