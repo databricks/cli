@@ -1,0 +1,65 @@
+bundle:
+  name: resource-key-unsupported
+
+# Each key is in its own target, so one failure does not hide the others.
+targets:
+  open_bracket:
+    resources:
+      jobs:
+        "reports[":
+          name: open-bracket
+  brackets:
+    resources:
+      jobs:
+        "foo[bar]":
+          name: brackets
+  index:
+    resources:
+      jobs:
+        "job[0]":
+          name: index
+  dot:
+    resources:
+      jobs:
+        "a.b":
+          name: dot
+  permissions_space:
+    resources:
+      jobs:
+        "daily job":
+          name: permissions_space
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_quote:
+    resources:
+      jobs:
+        "a'b":
+          name: permissions_quote
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_dquote:
+    resources:
+      jobs:
+        "a\"b":
+          name: permissions_dquote
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_close_bracket:
+    resources:
+      jobs:
+        "x]":
+          name: permissions_close_bracket
+          permissions:
+            - level: CAN_VIEW
+              group_name: users
+  permissions_comma:
+    resources:
+      jobs:
+        "a,b":
+          name: permissions_comma
+          permissions:
+            - level: CAN_VIEW
+              group_name: users

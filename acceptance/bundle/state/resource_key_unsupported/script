@@ -1,0 +1,18 @@
+# Plans and state files write resource keys unquoted and read them back with the dyn
+# path parser, which reads "[" as the start of an index and "." as a separator.
+
+# A key with a "[" that does not start an index cannot be read back.
+musterr trace $CLI bundle plan -t open_bracket
+musterr trace $CLI bundle plan -t brackets
+
+# A key that reads back as a different path finds no job and crashes the CLI. The stack
+# trace after runtime/debug.Stack() is cut, as in acceptance/panic.
+musterr trace $CLI bundle plan -t index 2>&1 | sed '/runtime\/debug\.Stack()/q'
+musterr trace $CLI bundle plan -t dot 2>&1 | sed '/runtime\/debug\.Stack()/q'
+
+# Permissions refer to their job as ${resources.jobs.<key>.id}. A reference cannot hold a
+# space, quotes, "]" or ",", so every key of resource_key_special_chars except the non-ASCII
+# one fails once it has permissions.
+for t in permissions_space permissions_quote permissions_dquote permissions_close_bracket permissions_comma; do
+  musterr trace $CLI bundle plan -t $t
+done
