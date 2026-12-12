@@ -85,7 +85,8 @@ func archiveEntries(t *testing.T, archivePath string) map[string]bool {
 		}
 		require.NoError(t, err)
 		if header.Typeflag == tar.TypeReg {
-			entries[header.Name] = true
+			// CreateArchive names entries with filepath.Join, so they use backslashes on Windows.
+			entries[filepath.ToSlash(header.Name)] = true
 		}
 	}
 	// The tar end marker comes before the gzip trailer; read to EOF so the CRC is checked.
