@@ -40,14 +40,15 @@ func (le *configLoader) Configure(cfg *config.Config) error {
 			continue
 		}
 		for _, k := range a.EnvVars {
-			v := Get(le.ctx, k)
-			if v == "" {
+			v, ok := Lookup(le.ctx, k)
+			if !ok || v == "" {
 				continue
 			}
 			// SetS parses the string for non-string attributes; Set would panic.
 			if err := a.SetS(cfg, v); err != nil {
 				return fmt.Errorf("%s: %w", k, err)
 			}
+			cfg.SetAttrSource(&a, config.Source{Type: config.SourceEnv, Name: k})
 			break
 		}
 	}

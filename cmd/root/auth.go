@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -249,6 +250,9 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 	if shouldSkipTokenRefresh(ctx) {
 		cfg.Credentials = auth.CredentialsWithoutRefresh()
 	}
+	if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
+	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
 
@@ -258,6 +262,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = pr
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
+	applyEnvLoaders(ctx, cfg)
 
 	ctx = cmdctx.SetConfigUsed(ctx, cfg)
 	cmd.SetContext(ctx)
@@ -402,6 +407,8 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	}
 	if newTransport := httpTransport(ctx); newTransport != nil {
 		cfg.HTTPTransport = newTransport(cfg)
+	} else if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
 	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
@@ -412,6 +419,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = profile
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
+	applyEnvLoaders(ctx, cfg)
 	ResolveDefaultProfile(ctx, cfg)
 
 	_, isTargetFlagSet := targetFlagValue(cmd)
@@ -546,4 +554,33 @@ func renderError(ctx context.Context, cfg *config.Config, err error) error {
 		return newErr
 	}
 	return err
+}
+
+// applyEnvLoaders makes cfg read env vars from ctx when ctx carries libs/env
+// overrides or an isolated env, instead of falling back to os.Getenv via the
+// SDK's default ConfigAttributes loader.
+func applyEnvLoaders(ctx context.Context, cfg *config.Config) {
+	if cfg.Loaders != nil {
+		return
+	}
+	if cfg.ConfigFile == "" && envlib.IsIsolated(ctx) {
+		if cf := envlib.Get(ctx, "DATABRICKS_CONFIG_FILE"); cf != "" {
+			cfg.ConfigFile = cf
+		} else if home, err := envlib.UserHomeDir(ctx); err == nil {
+			cfg.ConfigFile = filepath.Join(home, ".databrickscfg")
+		}
+	}
+	switch {
+	case envlib.IsIsolated(ctx):
+		cfg.Loaders = []config.Loader{
+			envlib.NewConfigLoader(ctx),
+			config.ConfigFile,
+		}
+	case envlib.HasOverrides(ctx):
+		cfg.Loaders = []config.Loader{
+			envlib.NewConfigLoader(ctx),
+			config.ConfigAttributes,
+			config.ConfigFile,
+		}
+	}
 }
