@@ -721,10 +721,24 @@ func TestStreamBricklensPrintsWaitingLineOnceAfterSummary(t *testing.T) {
 		quietRunningPolls int
 		wantLine          bool
 	}{
-		{name: "one quiet poll", quietRunningPolls: 1},
-		{name: "two quiet polls", quietRunningPolls: 2},
-		{name: "three quiet polls", quietRunningPolls: bricklensTerminalEmptyPolls, wantLine: true},
-		{name: "more quiet polls add nothing", quietRunningPolls: 6, wantLine: true},
+		{
+			name:              "one quiet poll",
+			quietRunningPolls: 1,
+		},
+		{
+			name:              "two quiet polls",
+			quietRunningPolls: 2,
+		},
+		{
+			name:              "three quiet polls",
+			quietRunningPolls: bricklensTerminalEmptyPolls,
+			wantLine:          true,
+		},
+		{
+			name:              "more quiet polls add nothing",
+			quietRunningPolls: 6,
+			wantLine:          true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -794,6 +808,54 @@ func TestStreamBricklensPrintsWaitingLineOncePerAttemptAcrossRetry(t *testing.T)
 	require.NotEqual(t, -1, attempt1Output)
 	assert.Less(t, first, attempt1Output, "attempt 0's line comes before attempt 1's output")
 	assert.Greater(t, second, strings.LastIndex(got.combined, "================================"), "attempt 1's line follows its summary")
+}
+
+// failureSummaryRecords is attempt 0's execution summary for a failed script.
+const failureSummaryRecords = `{"log_records":[
+	{"record_id":"user","time_unix_nano":20000000000,"body":"training failed"},
+	{"record_id":"time","time_unix_nano":21000000000,"body":"Time in container: 9.0s"},
+	{"record_id":"result","time_unix_nano":21000000001,"body":"ERROR: Script failed with exit code 3 after 9s"},
+	{"record_id":"rule","time_unix_nano":21000000002,"body":"================================"}
+]}`
+
+func TestStreamBricklensWaitingLineAfterFailureSummary(t *testing.T) {
+	// Attempt 0's failure summary arrives on poll 1, then its task still shows
+	// RUNNING for four quiet polls before the run turns terminal. While Jobs may
+	// retry the attempt, the next thing is a new attempt, not the final status.
+	tests := []struct {
+		name       string
+		maxRetries *int
+		wantLine   bool
+	}{
+		{
+			name: "max_retries unknown",
+		},
+		{
+			name:       "retries left",
+			maxRetries: new(1),
+		},
+		{
+			name:       "no retries left",
+			maxRetries: new(0),
+			wantLine:   true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(4), []string{failureSummaryRecords, emptyLogPage}, &logRequests)
+
+			got := streamWaitingLineTestWith(t, srv, logRequest{maxRetries: tt.maxRetries}, &logRequests)
+
+			assert.Contains(t, got.stdout, "ERROR: Script failed with exit code 3")
+			if !tt.wantLine {
+				assert.Empty(t, got.stderr)
+				return
+			}
+			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+			assert.Equal(t, []int{1 + bricklensTerminalEmptyPolls}, got.linePolls)
+		})
+	}
 }
 
 func TestStreamBricklensPrintsNoWaitingLineWhileWaitingForRetry(t *testing.T) {

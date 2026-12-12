@@ -489,9 +489,11 @@ type bricklensStreamer struct {
 	// quiet polls after the summary.
 	quietPollsAfterSummary int
 	// summaryNano is the record time of the closing rule that set summary.ended,
-	// or 0 when the record has none. waitingLineAttempt is the attempt the
-	// waiting line was printed for, -1 before the first.
+	// or 0 when the record has none. summaryFailed is whether that summary
+	// reports a failed script. waitingLineAttempt is the attempt the waiting
+	// line was printed for, -1 before the first.
 	summaryNano        int64
+	summaryFailed      bool
 	waitingLineAttempt int
 }
 
@@ -561,7 +563,8 @@ const waitingForFinalStatus = "Output ended. Waiting for the run's final status.
 // the latest attempt. Called at each non-terminal follow poll after the first.
 // It waits for as many quiet polls as the tail does, so a record indexed late
 // still lands before the line. It is skipped while the latest task waits for a
-// retry or a preemption requeue: a new attempt comes next, not the final status.
+// retry or a preemption requeue, and after a failure summary that may still be
+// retried: a new attempt comes next, not the final status.
 func (st *bricklensStreamer) maybeLogWaitingForFinalStatus() {
 	attempt := st.status.latestAttempt
 	if st.req.jsonOutput ||
@@ -569,12 +572,19 @@ func (st *bricklensStreamer) maybeLogWaitingForFinalStatus() {
 		st.quietPollsAfterSummary < bricklensTerminalEmptyPolls ||
 		st.status.latestTaskLifeCycleState == string(jobs.RunLifeCycleStateWaitingForRetry) ||
 		st.status.preemptionPending ||
+		(st.summaryFailed && st.retriesMayRemain()) ||
 		st.waitingLineAttempt == attempt ||
 		!st.summaryIsFromAttempt(attempt) {
 		return
 	}
 	st.waitingLineAttempt = attempt
 	cmdio.LogProgress(st.ctx, waitingForFinalStatus)
+}
+
+// retriesMayRemain reports whether Jobs may still retry the latest attempt
+// after it fails. Without a known max_retries (air logs --follow) it may.
+func (st *bricklensStreamer) retriesMayRemain() bool {
+	return st.req.maxRetries == nil || st.status.retries < *st.req.maxRetries
 }
 
 // summaryIsFromAttempt reports whether the summary that ended the stream can
@@ -1040,6 +1050,8 @@ func (st *bricklensStreamer) emit(body string) {
 func (st *bricklensStreamer) noteSummaryTime(rec logRecord) {
 	if st.summary.ended {
 		st.summaryNano = rec.nano()
+		// After observe, previous holds the result line and the closing rule.
+		st.summaryFailed = strings.HasPrefix(st.summary.previous[0], summaryFailedPrefix)
 	}
 }
 
