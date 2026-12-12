@@ -54,6 +54,52 @@ type servedEntity struct {
 	Serving servingCompute
 	// Dedicated is the dedicated compute, nil for serving compute.
 	Dedicated *dedicatedCompute
+	// KeepCompute is set when the config names no compute. The compute above is then
+	// the default, for an endpoint that is new or serves nothing yet: one that
+	// serves the model keeps the compute it has (see withComputeOf).
+	KeepCompute bool
+}
+
+// withComputeOf returns e on the compute of served, what the endpoint named name
+// serves, when e names no compute of its own and the endpoint serves one entity of
+// e's model. It fails when the endpoint's compute can't be carried over to e: the
+// default compute would resize the endpoint, which is what keeping its compute is
+// there to prevent, so the config has to say what the endpoint should serve on.
+func (e servedEntity) withComputeOf(name string, served []observedEntity) (servedEntity, error) {
+	if !e.KeepCompute || len(served) != 1 || !strings.EqualFold(served[0].EntityName, e.EntityName) {
+		return e, nil
+	}
+	s := served[0]
+	name = stripControl(name)
+	if e.Dedicated != nil {
+		if s.ProvisionedModelUnits <= 0 || s.ComputeProfile == "" {
+			return e, fmt.Errorf("endpoint %s doesn't report its model units, so they can't be kept: set compute.model_units to say what it should serve on", name)
+		}
+		e.Dedicated = &dedicatedCompute{ComputeProfile: s.ComputeProfile, ProvisionedModelUnits: s.ProvisionedModelUnits}
+		return e, nil
+	}
+	// Where GPU APIs are off, the endpoint reports a CPU entity without its workload
+	// type, the API's default.
+	workloadType := s.WorkloadType
+	if workloadType == "" {
+		workloadType = workloadTypeCPU
+	}
+	// A version whose default is a GPU is served by its command, which needs one.
+	if workloadType == workloadTypeCPU && e.Serving.WorkloadType != workloadTypeCPU {
+		return e, fmt.Errorf("endpoint %s serves on CPU, and this version needs a GPU, so the endpoint's compute can't be kept: set compute.gpu to say what it should serve on", name)
+	}
+	// An endpoint sized by a workload size, as the UI creates one, reports no
+	// concurrency range to send back.
+	if s.MaxProvisionedConcurrency <= 0 {
+		return e, fmt.Errorf("endpoint %s isn't sized in replicas, so its compute can't be kept: set compute.gpu to say what it should serve on", name)
+	}
+	e.Serving = servingCompute{
+		WorkloadType:   workloadType,
+		MinConcurrency: s.MinProvisionedConcurrency,
+		MaxConcurrency: s.MaxProvisionedConcurrency,
+		ScaleToZero:    s.ScaleToZeroEnabled,
+	}
+	return e, nil
 }
 
 // servingInput is the entity as the serving endpoints API takes it: its scale as a
@@ -238,7 +284,8 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 
 // serveOnEndpoint makes the endpoint named name serve only entity, calling progress
 // on every poll. It creates the endpoint if it doesn't exist. An endpoint that
-// already serves entity isn't updated. With watch, it waits until the endpoint is
+// serves the model keeps its compute when entity names none (see withComputeOf). An
+// endpoint that already serves entity isn't updated. With watch, it waits until the endpoint is
 // ready, including for an update to entity that an earlier air serve started;
 // without it, it returns once the endpoint accepts the update. behindUpdate, when
 // set, is called with the endpoint before waiting for an update in progress that
@@ -260,8 +307,10 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		}
 		return watchServes(ctx, e, name, entity, watch, progress)
 	}
-	if updating(endpoint) && servesOnly(pendingEntities(endpoint), entity) {
-		return watchServes(ctx, e, name, entity, watch, progress)
+	// An update to this version that is in progress is the one to wait for, on
+	// whatever compute it asked for when entity names none.
+	if pending, err := entity.withComputeOf(name, pendingEntities(endpoint)); err == nil && updating(endpoint) && servesOnly(pendingEntities(endpoint), pending) {
+		return watchServes(ctx, e, name, pending, watch, progress)
 	}
 	// The checks read the pending config too, so an endpoint air serve won't change is
 	// refused before waiting behind its update.
@@ -282,6 +331,10 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		if err := checkEndpoint(endpoint, entity); err != nil {
 			return false, err
 		}
+	}
+	entity, err = entity.withComputeOf(name, currentEntities(endpoint))
+	if err != nil {
+		return false, withCode(codeInvalidArgs, false, err)
 	}
 	if servesOnly(currentEntities(endpoint), entity) {
 		return checkServes(endpoint, entity)
