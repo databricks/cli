@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -103,9 +104,10 @@ func codeRel(b *bundle.Bundle, a *config.Artifact) (string, error) {
 // narrowed to `include` subpaths (relative to `path`). Entries are named relative to
 // `path`. The bundle's sync walker is used so .gitignore is honored, but the
 // bundle-wide sync.include/sync.exclude are deliberately NOT applied — they scope
-// bundle file sync, not a code artifact. The output file `out` and its temp files are
-// never packed, even when they sit under `path`.
-func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, out string, w io.Writer) error {
+// bundle file sync, not a code artifact. The output file `out`, the temp file `tmp`
+// being written and temp files left by interrupted builds are never packed, even when
+// they sit under `path`.
+func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, out string, tmp *os.File) error {
 	relBase, err := codeRel(b, a)
 	if err != nil {
 		return err
@@ -136,9 +138,21 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 			return !strings.HasPrefix(f.Relative, prefix)
 		})
 	}
-	list = slices.DeleteFunc(list, func(f fileset.File) bool {
-		return isTarballOutput(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)), out)
-	})
+	output, err := newTarballOutput(out, tmp)
+	if err != nil {
+		return err
+	}
+	kept := list[:0]
+	for _, f := range list {
+		skip, err := output.matches(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
+		if err != nil {
+			return err
+		}
+		if !skip {
+			kept = append(kept, f)
+		}
+	}
+	list = kept
 	if len(list) == 0 {
 		return fmt.Errorf("artifact tgz: no files to pack under %q (empty, gitignored, or no `include` match)", a.Path)
 	}
@@ -147,7 +161,7 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 		return strings.Compare(x.Relative, y.Relative)
 	})
 
-	gzw, err := newParallelGzip(w)
+	gzw, err := newParallelGzip(tmp)
 	if err != nil {
 		return err
 	}
@@ -163,36 +177,75 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 	return gzw.Close()
 }
 
-// isTarballOutput reports whether file is out or one of the temp files
-// buildTarballArtifact writes it through (including one left by an interrupted build).
-// Packing them would put the archive inside itself and nest every previous build.
-func isTarballOutput(file, out string) bool {
-	name, base := filepath.Base(file), filepath.Base(out)
-	if name != base && !isTempName(name, base) {
-		return false
-	}
-	// Compare the directories by identity, not by spelling: `out` is used as the user
-	// wrote it, which may differ from the walked path in case (macOS, Windows) or in
-	// "." and ".." elements.
-	fileDir, err := os.Stat(filepath.Dir(file))
-	if err != nil {
-		return false
-	}
-	outDir, err := os.Stat(filepath.Dir(out))
-	if err != nil {
-		return false
-	}
-	return os.SameFile(fileDir, outDir)
+// tarballOutput identifies a tgz artifact's own files, which must not be packed into
+// it: the output file (from an earlier build), the temp file being written and temp
+// files left by interrupted builds. Packing them would nest every previous build in the
+// archive, and copying the temp file while pgzip writes to it fails with
+// "archive/tar: write too long".
+type tarballOutput struct {
+	dir   os.FileInfo   // the directory of the output file
+	base  string        // the output file's name as configured
+	files []os.FileInfo // the output file, if it exists, and the temp file
 }
 
-// isTempName reports whether name is <base>.<digits>.tmp, as os.CreateTemp names the
-// temp files for base, so a user file such as code.tgz.notes.tmp is still packed.
+func newTarballOutput(out string, tmp *os.File) (*tarballOutput, error) {
+	dir, err := os.Stat(filepath.Dir(out))
+	if err != nil {
+		return nil, err
+	}
+	tmpInfo, err := tmp.Stat()
+	if err != nil {
+		return nil, err
+	}
+	o := &tarballOutput{dir: dir, base: filepath.Base(out), files: []os.FileInfo{tmpInfo}}
+	outInfo, err := os.Stat(out)
+	if err == nil {
+		o.files = append(o.files, outInfo)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return o, nil
+}
+
+// matches reports whether file is one of the artifact's own files. Files are compared
+// by identity, not by spelling: the configured output path may differ from the walked
+// one in case where the filesystem ignores it (default macOS and Windows). Only names
+// that could be one of them are stat'ed.
+func (o *tarballOutput) matches(file string) (bool, error) {
+	name := filepath.Base(file)
+	stale := isTempName(name, o.base)
+	if !stale && !strings.EqualFold(name, o.base) && !strings.HasSuffix(name, ".tmp") {
+		return false, nil
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return false, err
+	}
+	for _, own := range o.files {
+		if os.SameFile(info, own) {
+			return true, nil
+		}
+	}
+	if !stale {
+		return false, nil
+	}
+	dir, err := os.Stat(filepath.Dir(file))
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(dir, o.dir), nil
+}
+
+// isTempName reports whether name is <base>.<digits>.tmp, the name os.CreateTemp
+// gives the temp files for base (ignoring case, as the output path may be spelled
+// differently), so a leftover from an interrupted build is recognized while a user file
+// such as code.tgz.notes.tmp is still packed.
 func isTempName(name, base string) bool {
-	digits, ok := strings.CutPrefix(name, base+".")
-	if !ok {
+	prefix := base + "."
+	if len(name) <= len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) {
 		return false
 	}
-	digits, ok = strings.CutSuffix(digits, ".tmp")
+	digits, ok := strings.CutSuffix(name[len(prefix):], ".tmp")
 	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
