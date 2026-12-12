@@ -16,7 +16,7 @@ export DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:$port
 
 # Track the latest release, which the server names in its version file.
 mkdir -p "$DATABRICKS_CACHE_DIR"
-echo '{"0.0.0": {"appkit": "0.24.0", "skills": "latest"}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+echo '{"0.0.0": {"appkit": "0.24.0", "skills": "latest"}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.v2.json"
 
 manifests() { grep -c 'GET /v1.0.0/manifest.json' server.log || true; }
 cached() { find "$DATABRICKS_CACHE_DIR" -path "$1" | wc -l | tr -d ' '; }
