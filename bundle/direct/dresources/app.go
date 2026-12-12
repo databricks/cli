@@ -156,18 +156,11 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return waiter.Response, nil
 	}
 	// App names are chosen by the bundle and unique in the workspace, so a create request that
-	// fails without saying whether it was applied is recovered by name. A DELETING app holds the
-	// name until it is gone; recovery treats it as missing, so its repeated create fails with
-	// "already exists" and that error reaches the wait for the deletion below.
+	// fails without saying whether it was applied is recovered by name.
 	recovery := createRecovery[apps.App, *apps.App]{
-		name:  "app " + config.Name,
-		start: time.Now(),
+		name: "app " + config.Name,
 		get: func(ctx context.Context) (*apps.App, error) {
-			app, err := r.client.Apps.GetByName(ctx, config.Name)
-			if err == nil && app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting {
-				return nil, errAppDeleting
-			}
-			return app, err
+			return r.client.Apps.GetByName(ctx, config.Name)
 		},
 		createTime: func(found *apps.App) (time.Time, bool) {
 			t, err := time.Parse(time.RFC3339, found.CreateTime)
@@ -183,8 +176,16 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 
 	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
+		// Each attempt is a new request, so only an app created since then can be its.
+		recovery.start = time.Now()
 		app, err := create(ctx)
-		if err != nil {
+		if err != nil && isUncertainCreateError(ctx, err) {
+			// An app that is DELETING holds the name but is not ours: wait for the deletion, as
+			// for a create rejected with "already exists", rather than reject it in recovery.
+			existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
+			if getErr == nil && isAppDeleting(existingApp) {
+				return nil, retries.Continues("app is deleting, retrying create")
+			}
 			app, err = recoverCreate(ctx, recovery, err)
 		}
 		if err != nil {
@@ -198,7 +199,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 					}
 					return nil, retries.Halt(err)
 				}
-				if existingApp.ComputeStatus != nil && existingApp.ComputeStatus.State == apps.ComputeStateDeleting {
+				if isAppDeleting(existingApp) {
 					return nil, retries.Continues("app is deleting, retrying create")
 				}
 				// App exists and is not being deleted - this is a hard error
@@ -476,9 +477,10 @@ func isComputeUpdatingError(err error) bool {
 	})
 }
 
-// errAppDeleting is what create recovery's lookup reports for a DELETING app: missing, since the
-// name frees up once the deletion finishes.
-var errAppDeleting = fmt.Errorf("app is being deleted: %w", apierr.ErrNotFound)
+// isAppDeleting reports whether the app is being deleted. It keeps its name until it is gone.
+func isAppDeleting(app *apps.App) bool {
+	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting
+}
 
 // errAppGoneWhileSettling reports that the app disappeared while waiting for its compute.
 var errAppGoneWhileSettling = errors.New("app is gone")

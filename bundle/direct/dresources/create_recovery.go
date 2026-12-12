@@ -287,10 +287,11 @@ func (e *recoveryError) Unwrap() error { return e.err }
 // isAlreadyExists reports whether a create request failed because the resource exists. Features,
 // dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
 // Lakebase branches and database instances answer with 409 ALREADY_EXISTS (database instances per
-// the backend's CreateDatabaseInstance handler, not observed on a workspace); serving endpoints,
-// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
-// and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
-// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11).
+// the backend's CreateDatabaseInstance handler, not observed on a workspace); apps with 409
+// RESOURCE_ALREADY_EXISTS; serving endpoints, Unity Catalog volumes and registered models with 400
+// RESOURCE_ALREADY_EXISTS; database catalogs and Unity Catalog catalogs with 400
+// CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400 SCHEMA_ALREADY_EXISTS (observed on AWS,
+// 2026-11).
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
@@ -301,8 +302,8 @@ func isAlreadyExists(err error) bool {
 
 // createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
 // the principal that created them: a user name, or the application id of a service principal, as
-// Unity Catalog's created_by, a cluster policy's creator_user_name and a database instance's
-// creator do. It compares createdBy with the user name attached by
+// Unity Catalog's created_by, an app's creator, a cluster policy's creator_user_name and a database
+// instance's creator do. It compares createdBy with the user name attached by
 // [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
 // instead of taking the resource over.
 func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
