@@ -30,7 +30,7 @@ trace print_requests.py --sort //jobs/delete --keep
 trace $CLI bundle plan
 
 # --- success case: both producer and consumer are removed from config ---
-# Remove producer and consumer from config; both are now planned for deletion.
+# Also remove consumer (producer is already gone); both are now planned for deletion.
 grep -v REMOVE_CONSUMER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 # Selecting the depended-upon producer for deletion also deletes its dependent
