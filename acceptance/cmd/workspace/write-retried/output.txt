@@ -1,7 +1,7 @@
 
 === mkdirs answered with 504 before the backend applied it is retried
 
->>> [CLI] workspace mkdirs /Users/test/a
+>>> cli workspace mkdirs /Users/test/a
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/mkdirs
 
 >>> print_requests.py --get //workspace/mkdirs --del-field headers --oneline
@@ -10,7 +10,7 @@ Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/mkdirs
 
 === mkdirs answered with 504 after the backend applied it is retried, and the retry finds the directory
 
->>> [CLI] workspace mkdirs /Users/test/b
+>>> cli workspace mkdirs /Users/test/b
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/mkdirs
 
 >>> print_requests.py --get //workspace/mkdirs --del-field headers --oneline
@@ -19,19 +19,19 @@ Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/mkdirs
 
 === delete answered with 504 after the backend applied it: the retry finds nothing, which counts as done
 
->>> [CLI] workspace delete /Users/test/b
+>>> cli workspace delete /Users/test/b
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/delete
 
 >>> print_requests.py --get //workspace/delete --del-field headers --oneline
 {"method": "POST", "path": "/api/2.0/workspace/delete", "body": {"path": "/Users/test/b"}}
 {"method": "POST", "path": "/api/2.0/workspace/delete", "body": {"path": "/Users/test/b"}}
 
->>> musterr [CLI] workspace get-status /Users/test/b
+>>> musterr cli workspace get-status /Users/test/b
 Error: Path (/Users/test/b) doesn't exist.
 
 === delete of a path that never existed still fails
 
->>> musterr [CLI] workspace delete /Users/test/never
+>>> musterr cli workspace delete /Users/test/never
 Error: Path (/Users/test/never) doesn't exist.
 
 >>> print_requests.py --get //workspace/delete --del-field headers --oneline
