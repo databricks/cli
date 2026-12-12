@@ -10,7 +10,7 @@ default_profile = profile-a
 
 === Profiles after first switch
 
->>> [CLI] auth profiles --skip-validate
+>>> [CLI] auth profiles
 Name                 Host
 profile-a (Default)  [DATABRICKS_URL]
 profile-b            [DATABRICKS_URL]
@@ -26,7 +26,7 @@ default_profile = profile-b
 
 === Profiles after second switch
 
->>> [CLI] auth profiles --skip-validate
+>>> [CLI] auth profiles
 Name                 Host
 profile-a            [DATABRICKS_URL]
 profile-b (Default)  [DATABRICKS_URL]

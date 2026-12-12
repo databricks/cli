@@ -1,7 +1,7 @@
 
-=== SPOG account profile should be valid
+=== SPOG account metadata is listed offline
 
->>> [CLI] auth profiles --output json
+>>> [CLI] --profile spog-account --output json auth profiles
 {
   "profiles": [
     {
@@ -10,8 +10,32 @@
       "account_id": "spog-acct-123",
       "workspace_id": "none",
       "cloud": "aws",
-      "auth_type": "pat",
-      "valid": true
+      "auth_type": "pat"
     }
   ]
 }
+
+=== Legacy flag values do not enable validation
+
+>>> [CLI] --profile spog-account --output json auth profiles --skip-validate
+Flag --skip-validate has been deprecated, profiles are listed without validation; use "databricks --profile NAME auth describe" to verify credentials
+json.profiles[0].name = "spog-account";
+json.profiles[0].host = "[DATABRICKS_URL]";
+json.profiles[0].account_id = "spog-acct-123";
+json.profiles[0].workspace_id = "none";
+json.profiles[0].cloud = "aws";
+json.profiles[0].auth_type = "pat";
+
+>>> [CLI] --profile spog-account --output json auth profiles --skip-validate=false
+Flag --skip-validate has been deprecated, profiles are listed without validation; use "databricks --profile NAME auth describe" to verify credentials
+json.profiles[0].name = "spog-account";
+json.profiles[0].host = "[DATABRICKS_URL]";
+json.profiles[0].account_id = "spog-acct-123";
+json.profiles[0].workspace_id = "none";
+json.profiles[0].cloud = "aws";
+json.profiles[0].auth_type = "pat";
+
+=== No HTTP requests
+
+>>> musterr print_requests.py --get //
+File [OUTPUT_DIR]/out.requests.txt not found

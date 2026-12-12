@@ -1,21 +1,21 @@
 
 === Profiles with workspace_id (JSON output)
+
+>>> [CLI] --profile workspace-profile --output json auth profiles
 {
   "profiles": [
     {
       "name": "workspace-profile",
       "host": "https://workspace.cloud.databricks.test",
       "cloud": "aws",
-      "auth_type": "",
-      "valid": false
+      "auth_type": ""
     },
     {
       "name": "account-profile",
       "host": "https://accounts.cloud.databricks.test",
       "account_id": "test-account-123",
       "cloud": "aws",
-      "auth_type": "",
-      "valid": false
+      "auth_type": ""
     },
     {
       "name": "unified-profile",
@@ -23,16 +23,204 @@
       "account_id": "unified-account-456",
       "workspace_id": "987654321",
       "cloud": "aws",
-      "auth_type": "",
-      "valid": false
+      "auth_type": ""
+    },
+    {
+      "name": "unnormalized-profile",
+      "host": "https://workspace.cloud.databricks.test",
+      "workspace_id": "123",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "url-account-profile",
+      "host": "https://accounts.cloud.databricks.test",
+      "account_id": "query-account",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "explicit-ids-profile",
+      "host": "https://workspace.cloud.databricks.test",
+      "account_id": "explicit-account",
+      "workspace_id": "456",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "invalid-ids-profile",
+      "host": "https://workspace.cloud.databricks.test",
+      "account_id": "explicit-account",
+      "workspace_id": "456",
+      "cloud": "",
+      "auth_type": ""
+    },
+    {
+      "name": "oauth-u2m",
+      "host": "https://a.cloud.databricks.test",
+      "cloud": "aws",
+      "auth_type": "databricks-cli"
+    },
+    {
+      "name": "pat-explicit",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "pat"
+    },
+    {
+      "name": "pat-implicit",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "pat"
+    },
+    {
+      "name": "basic-implicit",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "basic"
+    },
+    {
+      "name": "oauth-m2m",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "oauth-m2m"
+    },
+    {
+      "name": "azure-resource-id-profile",
+      "host": "https://private-workspace.example.test",
+      "cloud": "azure",
+      "auth_type": "azure-cli"
+    },
+    {
+      "name": "gcp-cloud-profile",
+      "host": "[DATABRICKS_URL]",
+      "account_id": "gcp-account",
+      "cloud": "gcp",
+      "auth_type": "pat"
+    },
+    {
+      "name": "azure-client-secret",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "azure",
+      "auth_type": "azure-client-secret"
+    },
+    {
+      "name": "azure-msi",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "azure",
+      "auth_type": "azure-msi"
+    },
+    {
+      "name": "azure-msi-account-only",
+      "account_id": "azure-account-only",
+      "cloud": "azure",
+      "auth_type": "azure-msi"
+    },
+    {
+      "name": "conflicting-credentials",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "invalid-attribute-profile",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "",
+      "auth_type": "databricks-cli"
+    },
+    {
+      "name": "invalid-implicit-profile",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "",
+      "auth_type": ""
+    },
+    {
+      "name": "invalid-cloud-profile",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "",
+      "auth_type": ""
+    },
+    {
+      "name": "group-pat",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": ""
+    },
+    {
+      "name": "group-m2m",
+      "host": "[DATABRICKS_URL]",
+      "cloud": "aws",
+      "auth_type": "oauth-m2m"
+    },
+    {
+      "name": "account-only-profile",
+      "account_id": "test-account-only",
+      "cloud": "",
+      "auth_type": ""
     }
   ]
 }
 
 === Profiles with workspace_id (text output)
 
->>> [CLI] auth profiles --skip-validate
-Name               Host
-workspace-profile  https://workspace.cloud.databricks.test
-account-profile    https://accounts.cloud.databricks.test
-unified-profile    https://unified.databricks.test
+>>> [CLI] --profile workspace-profile auth profiles
+Name                       Host
+workspace-profile          https://workspace.cloud.databricks.test
+account-profile            https://accounts.cloud.databricks.test
+unified-profile            https://unified.databricks.test
+unnormalized-profile       https://workspace.cloud.databricks.test
+url-account-profile        https://accounts.cloud.databricks.test
+explicit-ids-profile       https://workspace.cloud.databricks.test
+invalid-ids-profile        https://workspace.cloud.databricks.test
+oauth-u2m                  https://a.cloud.databricks.test
+pat-explicit               [DATABRICKS_URL]
+pat-implicit               [DATABRICKS_URL]
+basic-implicit             [DATABRICKS_URL]
+oauth-m2m                  [DATABRICKS_URL]
+azure-resource-id-profile  https://private-workspace.example.test
+gcp-cloud-profile          [DATABRICKS_URL]
+azure-client-secret        [DATABRICKS_URL]
+azure-msi                  [DATABRICKS_URL]
+azure-msi-account-only     
+conflicting-credentials    [DATABRICKS_URL]
+invalid-attribute-profile  [DATABRICKS_URL]
+invalid-implicit-profile   [DATABRICKS_URL]
+invalid-cloud-profile      [DATABRICKS_URL]
+group-pat                  [DATABRICKS_URL]
+group-m2m                  [DATABRICKS_URL]
+account-only-profile       
+
+=== Legacy --skip-validate flag
+
+>>> [CLI] --profile workspace-profile auth profiles --skip-validate
+Flag --skip-validate has been deprecated, profiles are listed without validation; use "databricks --profile NAME auth describe" to verify credentials
+Name                       Host
+workspace-profile          https://workspace.cloud.databricks.test
+account-profile            https://accounts.cloud.databricks.test
+unified-profile            https://unified.databricks.test
+unnormalized-profile       https://workspace.cloud.databricks.test
+url-account-profile        https://accounts.cloud.databricks.test
+explicit-ids-profile       https://workspace.cloud.databricks.test
+invalid-ids-profile        https://workspace.cloud.databricks.test
+oauth-u2m                  https://a.cloud.databricks.test
+pat-explicit               [DATABRICKS_URL]
+pat-implicit               [DATABRICKS_URL]
+basic-implicit             [DATABRICKS_URL]
+oauth-m2m                  [DATABRICKS_URL]
+azure-resource-id-profile  https://private-workspace.example.test
+gcp-cloud-profile          [DATABRICKS_URL]
+azure-client-secret        [DATABRICKS_URL]
+azure-msi                  [DATABRICKS_URL]
+azure-msi-account-only     
+conflicting-credentials    [DATABRICKS_URL]
+invalid-attribute-profile  [DATABRICKS_URL]
+invalid-implicit-profile   [DATABRICKS_URL]
+invalid-cloud-profile      [DATABRICKS_URL]
+group-pat                  [DATABRICKS_URL]
+group-m2m                  [DATABRICKS_URL]
+account-only-profile       
+
+=== No HTTP requests
+
+>>> musterr print_requests.py --get //
+File [OUTPUT_DIR]/out.requests.txt not found

@@ -1,0 +1,119 @@
+[workspace-profile]
+host = https://workspace.cloud.databricks.test
+
+[account-profile]
+host = https://accounts.cloud.databricks.test
+account_id = test-account-123
+
+[unified-profile]
+host = https://unified.databricks.test
+account_id = unified-account-456
+workspace_id = 987654321
+experimental_is_unified_host = true
+
+[unnormalized-profile]
+host = workspace.cloud.databricks.test/ignored/path?o=123#fragment
+
+[url-account-profile]
+host = accounts.cloud.databricks.test/ignored/path?a=query-account#fragment
+
+[explicit-ids-profile]
+host = workspace.cloud.databricks.test/ignored/path?o=123&a=query-account#fragment
+account_id = explicit-account
+workspace_id = 456
+
+[invalid-ids-profile]
+host = workspace.cloud.databricks.test/ignored/path?o=123&a=query-account#fragment
+account_id = explicit-account
+workspace_id = 456
+oauth_callback_port = not-a-number
+
+[empty-profile]
+token = unused-token
+
+[oauth-u2m]
+host = https://a.cloud.databricks.test
+auth_type = databricks-cli
+
+[pat-explicit]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+auth_type = pat
+
+[pat-implicit]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+
+[basic-implicit]
+host = ${DATABRICKS_HOST}
+username = someone
+password = secret
+
+[oauth-m2m]
+host = ${DATABRICKS_HOST}
+client_id = client-id
+client_secret = client-secret
+
+[azure-resource-id-profile]
+host = https://private-workspace.example.test
+azure_workspace_resource_id = /subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test
+auth_type = azure-cli
+
+[gcp-cloud-profile]
+host = ${DATABRICKS_HOST}
+account_id = gcp-account
+cloud = GCP
+token = dapi-fake
+
+[azure-client-secret]
+host = ${DATABRICKS_HOST}
+cloud = Azure
+azure_client_id = client-id
+azure_client_secret = client-secret
+azure_tenant_id = tenant-id
+
+[azure-msi]
+host = ${DATABRICKS_HOST}
+cloud = Azure
+azure_use_msi = true
+
+[azure-msi-account-only]
+account_id = azure-account-only
+azure_workspace_resource_id = /subscriptions/test/resourceGroups/test/providers/Microsoft.Databricks/workspaces/test
+azure_use_msi = true
+
+[conflicting-credentials]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+client_id = client-id
+client_secret = client-secret
+
+[invalid-attribute-profile]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+oauth_callback_port = not-a-number
+auth_type = databricks-cli
+
+[invalid-implicit-profile]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+oauth_callback_port = not-a-number
+
+[invalid-cloud-profile]
+host = ${DATABRICKS_HOST}
+cloud = GCP
+http_timeout_seconds = not-a-number
+
+[group-pat]
+host = ${DATABRICKS_HOST}
+token = dapi-fake
+group_id = group-id
+
+[group-m2m]
+host = ${DATABRICKS_HOST}
+client_id = client-id
+client_secret = client-secret
+group_id = group-id
+
+[account-only-profile]
+account_id = test-account-only

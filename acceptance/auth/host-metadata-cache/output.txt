@@ -1,29 +1,15 @@
 
 === First invocation populates the cache
-{
-  "profiles": [
-    {
-      "name": "cached",
-      "host": "[DATABRICKS_URL]",
-      "cloud": "aws",
-      "auth_type": "pat",
-      "valid": true
-    }
-  ]
-}
+
+>>> [CLI] --profile cached --output json auth describe
+json.status = "success";
+json.username = "[USERNAME]";
 
 === Second invocation should read from the cache
-{
-  "profiles": [
-    {
-      "name": "cached",
-      "host": "[DATABRICKS_URL]",
-      "cloud": "aws",
-      "auth_type": "pat",
-      "valid": true
-    }
-  ]
-}
+
+>>> [CLI] --profile cached --output json auth describe
+json.status = "success";
+json.username = "[USERNAME]";
 
 === Only one /.well-known/databricks-config request recorded
 {

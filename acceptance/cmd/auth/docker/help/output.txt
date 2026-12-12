@@ -16,7 +16,7 @@ Available Commands:
   docker      (Experimental) Manage Docker authentication for Databricks Artifact Registry
   login       Log into a Databricks workspace or account
   logout      Log out of a Databricks profile
-  profiles    Lists profiles from ~/.databrickscfg
+  profiles    Lists profiles from the Databricks config file
   switch      Set the default profile
   token       Get authentication token
 
