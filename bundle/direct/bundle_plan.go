@@ -356,6 +356,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 		}
+		if err := removeMovedFormerParents(adapter, entry, dbentry.ID, savedState); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: identifying moved parent: %w", errorPrefix, err))
+			return false
+		}
 
 		// We have a choice whether to include remoteState or remoteStateComparable from below.
 		// Including remoteState because in the near future remoteState is expected to become a superset struct of remoteStateComparable
@@ -397,6 +401,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
+		}
+		if remoteState != nil {
+			err = addParentRecreates(b, entry, compactedSavedState, localState, remoteStateComparable)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: classifying parent replacement: %w", errorPrefix, err))
+				return false
+			}
 		}
 
 		if remoteState == nil {
@@ -452,6 +463,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err := b.addParentMoves(plan); err != nil {
 		return nil, err
 	}
+	plan.SetFreshVersion()
 
 	for _, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
@@ -811,6 +823,11 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 		refTypes, _ := b.refTypes.Load(resourceKey)
 		var parents []deployplan.DependsOnEntry
 		for _, dep := range dbentry.DependsOn {
+			if slices.ContainsFunc(entry.DependsOn, func(current deployplan.DependsOnEntry) bool {
+				return current.Node == dep.Node && current.Kind == deployplan.FormerParentDependencyKind
+			}) {
+				continue
+			}
 			rename, err := b.dependencyRename(dep.Label)
 			if err != nil {
 				return fmt.Errorf("%s: %w", resourceKey, err)
@@ -1777,6 +1794,9 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		}
 	}
 
+	if err := addParentDependencies(b, p, db); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 

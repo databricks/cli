@@ -29,6 +29,12 @@ print_requests.py //unity-catalog &> LOG.rename_requests
 title "With the config unchanged, the plan creates the schema and the volume again under their configured names"
 trace $CLI bundle plan
 
+title "A volume already moved to the new schema is re-keyed while the old schema is recreated"
+update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' "schema_name: test-schema-renamed-${UNIQUE_NAME}"
+$CLI bundle plan --output json > .databricks/moved-volume-plan.json
+trace jq -e '.plan["resources.schemas.schema1"].action == "create" and .plan["resources.volumes.volume1"].action == "update_id" and .plan["resources.volumes.volume1"].state_only == true' .databricks/moved-volume-plan.json
+update_file.py databricks.yml "schema_name: test-schema-renamed-${UNIQUE_NAME}" 'schema_name: ${resources.schemas.schema1.name}'
+
 title "With the config renamed to match, the plan finds both at their new names, with the same schema_id and volume_id"
 trace update_file.py databricks.yml test-schema- test-schema-renamed-
 plan

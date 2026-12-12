@@ -51,8 +51,8 @@ func (s VectorSearchIndexState) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(s)
 }
 
-// VectorSearchIndexRemote is remote state. endpoint_uuid is looked up from the
-// endpoint service since the index API itself doesn't return it.
+// VectorSearchIndexRemote is remote state. endpoint_uuid comes from the live
+// endpoint service; the index's endpoint_id identifies its original endpoint.
 type VectorSearchIndexRemote struct {
 	vectorsearch.VectorIndex
 	EndpointUuid string `json:"endpoint_uuid,omitempty"`
@@ -131,13 +131,12 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 	if err != nil {
 		return "", nil, err
 	}
-	// Second API call (also done in DoRead): the index API does not return the
-	// endpoint UUID, but we need to persist it in state so a future plan can
-	// detect that the endpoint was replaced out-of-band (same name, different
-	// UUID -> orphan).
-	endpointUuid, err := r.lookupEndpointUuid(ctx, config.EndpointName)
-	if err != nil {
-		return "", nil, err
+	endpointUuid := index.EndpointId
+	if endpointUuid == "" {
+		endpointUuid, err = r.lookupEndpointUuid(ctx, config.EndpointName)
+		if err != nil {
+			return "", nil, err
+		}
 	}
 	config.EndpointUuid = endpointUuid
 	return config.Name, &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: endpointUuid}, nil
@@ -240,8 +239,8 @@ func (r *ResourceVectorSearchIndex) WaitAfterDelete(ctx context.Context, id stri
 // otherwise leak into the plan.
 //
 // Unlike vector_search_endpoint, this intentionally does NOT require
-// remoteUuid != "". An empty remoteUuid here is the orphan signal: the index
-// still exists by name but its backing endpoint has been deleted out-of-band.
+// remoteUuid != "" when the index exists. An empty remoteUuid is the orphan
+// signal: the index still exists but its backing endpoint was deleted.
 // lookupEndpointUuid distinguishes this (404 -> "") from transient errors
 // (propagated through DoRead/DoCreate), so reaching this branch with empty
 // remoteUuid unambiguously means the endpoint is gone.
@@ -249,11 +248,13 @@ func (*ResourceVectorSearchIndex) OverrideChangeDesc(_ context.Context, path *st
 	if path.String() != "endpoint_uuid" {
 		return nil
 	}
-	savedUuid, _ := change.Old.(string)
-	var remoteUuid string
-	if remote != nil {
-		remoteUuid = remote.EndpointUuid
+	if remote == nil {
+		change.Action = deployplan.Skip
+		change.Reason = "remote index missing"
+		return nil
 	}
+	savedUuid, _ := change.Old.(string)
+	remoteUuid := remote.EndpointUuid
 	if savedUuid != "" && savedUuid != remoteUuid {
 		change.Action = deployplan.Recreate
 		change.Reason = "endpoint replaced out-of-band"

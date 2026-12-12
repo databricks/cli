@@ -36,6 +36,38 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
   "primary_key": "id"
 }
 
+=== A missing endpoint and index are planned as creates, not recreates
+
+>>> [CLI] vector-search-indexes delete-index main.default.vs_index_[UNIQUE_NAME]
+
+>>> [CLI] vector-search-endpoints delete-endpoint vs-endpoint-[UNIQUE_NAME]
+
+>>> jq -e .plan["resources.vector_search_endpoints.my_endpoint"].action == "create" and .plan["resources.vector_search_indexes.my_index"].action == "create" and .plan["resources.vector_search_indexes.my_index"].changes.endpoint_uuid.reason == "remote index missing" .databricks/missing-plan.json
+true
+
+=== One saved-plan deploy restores the index on the new endpoint
+
+>>> [CLI] bundle deploy --auto-approve --plan .databricks/missing-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-index-deleted-[UNIQUE_NAME]/default/files...
+Created vector_search_endpoints.my_endpoint
+Created vector_search_indexes.my_index
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq -e -s .[0].id != .[1].id and (.[1].id | length > 0) and .[2].state["resources.vector_search_indexes.my_index"].state.endpoint_uuid == .[1].id LOG.endpoint_before LOG.endpoint_after LOG.state_after
+true
+
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+{
+  "name": "main.default.vs_index_[UNIQUE_NAME]",
+  "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
+  "index_type": "DIRECT_ACCESS",
+  "primary_key": "id"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.vector_search_endpoints.my_endpoint

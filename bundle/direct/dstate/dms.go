@@ -16,6 +16,14 @@ type RecordedState struct {
 	DependsOn []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
 }
 
+func (recorded RecordedState) MarshalJSON() ([]byte, error) {
+	if err := deployplan.ValidatePersistentDependencies(recorded.DependsOn); err != nil {
+		return nil, err
+	}
+	type recordedState RecordedState
+	return json.Marshal(recordedState(recorded))
+}
+
 // applyDMSState fills in the resource state from what DMS recorded. For a deployment that uses DMS
 // resources.json does not track state. The service is queried for state for resources and then they
 // are filled in-place in DeploymentState.Data.State:
@@ -51,6 +59,9 @@ func stateEntry(res dms.Resource) (ResourceEntry, error) {
 		if err := json.Unmarshal([]byte(res.State), &recorded); err != nil {
 			return ResourceEntry{}, fmt.Errorf("interpreting state recorded for %s: %w", res.Key, err)
 		}
+	}
+	if err := deployplan.ValidatePersistentDependencies(recorded.DependsOn); err != nil {
+		return ResourceEntry{}, fmt.Errorf("interpreting state recorded for %s: %w", res.Key, err)
 	}
 
 	return ResourceEntry{

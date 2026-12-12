@@ -169,7 +169,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	if ok && sv != nil {
 		var dependsOn []deployplan.DependsOnEntry
 		if entry != nil {
-			dependsOn = entry.DependsOn
+			dependsOn = deployplan.PersistentDependencies(entry.DependsOn)
 		}
 
 		// Copy etag from remote state for resources that use etag-based drift

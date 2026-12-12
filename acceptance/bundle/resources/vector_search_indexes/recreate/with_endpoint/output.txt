@@ -9,16 +9,17 @@ Created vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Change endpoint_type (recreates endpoint; index recreate cascade is not yet implemented)
+=== Change endpoint_type and recreate the endpoint and index together
 
 >>> update_file.py databricks.yml endpoint_type: STANDARD endpoint_type: STORAGE_OPTIMIZED
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan --select vector_search_endpoints.my_endpoint
 recreate vector_search_endpoints.my_endpoint
+recreate vector_search_indexes.my_index
 
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged, 0 not selected
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --select vector_search_endpoints.my_endpoint --output json
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -32,20 +33,6 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
           "endpoint_type": "STORAGE_OPTIMIZED",
           "name": "vs-endpoint-[UNIQUE_NAME]"
         }
-      },
-      "remote_state": {
-        "creation_timestamp": [UNIX_TIME_MILLIS],
-        "creator": "[USERNAME]",
-        "endpoint_status": {
-          "state": "ONLINE"
-        },
-        "endpoint_type": "STANDARD",
-        "endpoint_uuid": "[UUID][1]",
-        "id": "[UUID][1]",
-        "last_updated_timestamp": [UNIX_TIME_MILLIS],
-        "last_updated_user": "[USERNAME]",
-        "name": "vs-endpoint-[UNIQUE_NAME]",
-        "scaling_info": {}
       },
       "changes": {
         "endpoint_type": {
@@ -62,28 +49,28 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
         {
           "node": "resources.vector_search_endpoints.my_endpoint",
           "label": "${resources.vector_search_endpoints.my_endpoint.name}"
+        },
+        {
+          "node": "resources.vector_search_endpoints.my_endpoint",
+          "label": "parent:endpoint_name"
         }
       ],
-      "action": "skip",
-      "remote_state": {
-        "creator": "[USERNAME]",
-        "direct_access_index_spec": {
-          "embedding_vector_columns": [
-            {
-              "embedding_dimension": 768,
-              "name": "vector"
-            }
-          ],
-          "schema_json": "{\"id\":\"int\",\"vector\":\"array<float>\"}"
-        },
-        "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
-        "endpoint_uuid": "[UUID][1]",
-        "index_subtype": "HYBRID",
-        "index_type": "DIRECT_ACCESS",
-        "name": "main.default.vs_index_[UNIQUE_NAME]",
-        "primary_key": "id",
-        "status": {
-          "ready": true
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "direct_access_index_spec": {
+            "embedding_vector_columns": [
+              {
+                "embedding_dimension": 768,
+                "name": "vector"
+              }
+            ],
+            "schema_json": "{\"id\":\"integer\",\"vector\":\"array<float>\"}"
+          },
+          "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
+          "index_type": "DIRECT_ACCESS",
+          "name": "main.default.vs_index_[UNIQUE_NAME]",
+          "primary_key": "id"
         }
       },
       "changes": {
@@ -93,6 +80,13 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
           "old": "{\"id\":\"integer\",\"vector\":\"array<float>\"}",
           "new": "{\"id\":\"integer\",\"vector\":\"array<float>\"}",
           "remote": "{\"id\":\"int\",\"vector\":\"array<float>\"}"
+        },
+        "endpoint_name": {
+          "action": "recreate",
+          "reason": "parent_recreated",
+          "old": "vs-endpoint-[UNIQUE_NAME]",
+          "new": "vs-endpoint-[UNIQUE_NAME]",
+          "remote": "vs-endpoint-[UNIQUE_NAME]"
         },
         "endpoint_uuid": {
           "action": "skip",
@@ -112,9 +106,15 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-with-endpoint-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Vector Search indexes.
+Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
+index drops all upserted vectors. Both can be expensive to rebuild:
+  recreate resources.vector_search_indexes.my_index
 Recreated vector_search_endpoints.my_endpoint
+Recreated vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 2 created, 0 changed, 2 deleted, 0 unchanged
 
 >>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
 {
@@ -130,23 +130,10 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "primary_key": "id"
 }
 
-=== Re-plan exposes the leftover drift: the index still points at the old endpoint UUID
+=== One deployment converges both resources
 
 >>> [CLI] bundle plan
-recreate vector_search_indexes.my_index
-
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
-
->>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-with-endpoint-[UNIQUE_NAME]/default/files...
-
-This action will result in the deletion or recreation of the following Vector Search indexes.
-Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
-index drops all upserted vectors. Both can be expensive to rebuild:
-  recreate resources.vector_search_indexes.my_index
-Recreated vector_search_indexes.my_index
-Files: 0 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

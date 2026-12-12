@@ -34,3 +34,25 @@ trace $CLI registered-models get "$NEW_MODEL" | jq '{full_name, comment, created
 
 title "Redeploy is a no-op"
 trace $CLI bundle plan
+
+title "An interrupted model move retains its former parent until the move completes"
+update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' 'schema_name: default'
+update_file.py databricks.yml "  schemas:
+    schema1:
+      catalog_name: main
+      name: test-schema-renamed-${UNIQUE_NAME}
+" ""
+kill_after.py "DELETE /api/2.1/unity-catalog/models/$NEW_MODEL" 0 1
+trace musterr $CLI bundle deploy --auto-approve -q
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+$CLI bundle plan --select schemas.schema1 --select registered_models.model1 --output json > .databricks/recovered-plan.json
+trace jq -e '.plan_version == 3 and .plan["resources.schemas.schema1"].action == "delete" and .plan["resources.registered_models.model1"].action == "recreate" and any(.plan["resources.registered_models.model1"].depends_on[]; .node == "resources.schemas.schema1" and .kind == "former_parent")' .databricks/recovered-plan.json
+kill_after.py "DELETE /api/2.1/unity-catalog/schemas/main.test-schema-renamed-${UNIQUE_NAME}" 0 1
+trace musterr $CLI bundle deploy --auto-approve --force-lock --plan .databricks/recovered-plan.json -q
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+$CLI bundle plan --output json > .databricks/after-move-plan.json
+trace jq -e '.plan_version == 2 and .plan["resources.schemas.schema1"].action == "delete" and .plan["resources.registered_models.model1"].action == "skip"' .databricks/after-move-plan.json
+trace $CLI bundle deploy --auto-approve --force-lock --plan .databricks/after-move-plan.json
+trace print_requests.py //unity-catalog
+trace $CLI registered-models get main.default.mymodel | jq '{full_name}'
+trace $CLI bundle plan

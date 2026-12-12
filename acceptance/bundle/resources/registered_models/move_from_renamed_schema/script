@@ -31,3 +31,31 @@ trace musterr $CLI registered-models get "$RENAMED_MODEL"
 
 title "Redeploy is a no-op"
 trace $CLI bundle plan
+
+title "Select a model moving away from a removed managed schema"
+trace update_file.py databricks.yml 'schema_name: ${resources.schemas.schema2.name}' 'schema_name: ${resources.schemas.schema1.name}'
+update_file.py databricks.yml "    schema2:
+      catalog_name: main
+      name: test-schema2-${UNIQUE_NAME}
+" ""
+$CLI bundle plan --select schemas.schema2 --select registered_models.model1 --output json > .databricks/both-plan.json
+trace jq -e '.plan_version == 3 and .plan["resources.schemas.schema2"].action == "delete" and .plan["resources.registered_models.model1"].action == "recreate" and any(.plan["resources.registered_models.model1"].depends_on[]; .node == "resources.schemas.schema2" and .kind == "former_parent")' .databricks/both-plan.json
+$CLI bundle plan --select registered_models.model1 --output json > .databricks/selected-plan.json
+trace jq -e '.plan_version == 2 and .plan["resources.registered_models.model1"].action == "recreate" and .plan["resources.schemas.schema1"].action == "skip" and (.plan | has("resources.schemas.schema2") | not)' .databricks/selected-plan.json
+trace $CLI bundle deploy --auto-approve --plan .databricks/selected-plan.json
+trace $CLI registered-models get "$RENAMED_MODEL" | jq '{full_name}'
+trace $CLI bundle plan
+
+title "Apply a selected saved v3 plan to move the model before deleting its former schema"
+update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' 'schema_name: default'
+update_file.py databricks.yml 'name: mymodel' "name: moved_${UNIQUE_NAME}"
+update_file.py databricks.yml "    schema1:
+      catalog_name: main
+      name: test-schema1-renamed-${UNIQUE_NAME}
+" ""
+$CLI bundle plan --select schemas.schema1 --select schemas.schema2 --select registered_models.model1 --output json > .databricks/selected-v3-plan.json
+trace jq -e '.plan_version == 3 and .plan["resources.schemas.schema1"].action == "delete" and .plan["resources.registered_models.model1"].action == "recreate" and any(.plan["resources.registered_models.model1"].depends_on[]; .node == "resources.schemas.schema1" and .kind == "former_parent")' .databricks/selected-v3-plan.json
+trace $CLI bundle deploy --auto-approve --plan .databricks/selected-v3-plan.json
+trace $CLI registered-models get "main.default.moved_${UNIQUE_NAME}" | jq '{full_name}'
+trace musterr $CLI schemas get "main.test-schema1-renamed-${UNIQUE_NAME}"
+trace $CLI bundle plan
