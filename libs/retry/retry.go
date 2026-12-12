@@ -201,7 +201,9 @@ func RetriedByCaller(ctx context.Context) bool {
 // transport leaves its retries to Delete.
 func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Context) error) error {
 	retried := false
-	_, err := With(ctx, IsTransient, func(ctx context.Context) (struct{}, error) {
+	// A delete leaves the same result however often it is applied, so the transport errors of a
+	// read are worth repeating too, such as a response cut off after the backend applied it.
+	_, err := With(ctx, IsTransientRead, func(ctx context.Context) (struct{}, error) {
 		err := fn(ctx)
 		if retried && isMissing(err) {
 			return struct{}{}, nil
