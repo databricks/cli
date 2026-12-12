@@ -1,0 +1,11 @@
+bundle:
+  name: migrate-unreferenceable-key
+
+resources:
+  jobs:
+    job_:
+      name: "Test Migration Job"
+      tasks:
+        - task_key: "main"
+          notebook_task:
+            notebook_path: "./notebook.py"

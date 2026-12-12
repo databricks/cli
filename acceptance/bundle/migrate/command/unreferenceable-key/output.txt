@@ -1,0 +1,79 @@
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Deploy stops at the key, and unbind needs a direct state
+
+>>> musterr [CLI] bundle deploy
+Error: resource key "job_" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs.job_
+  in databricks.yml:7:7
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it by doing this in every target it is deployed to (-t TARGET): run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen) before the rename, and run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" after it. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+>>> musterr [CLI] bundle deployment unbind job_
+Error: this deployment's state uses the Terraform engine, which has been removed in Databricks CLI v1.20.0
+
+Run "databricks bundle deploy" to migrate the state to the direct engine, or install Databricks CLI v1.19.x
+
+
+=== Migrate does not plan the permissions, so the key does not stop it
+
+>>> [CLI] bundle deployment migrate
+Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
+
+Validate the migration by running "databricks bundle plan", there should be no actions planned.
+
+The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy".
+
+To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
+
+
+=== Unbind, rename the key and bind the job to it, so deploy keeps the job
+
+>>> [CLI] bundle deployment unbind job_
+
+>>> [CLI] bundle deployment bind job [JOB__ID] --auto-approve
+Successfully bound job with an id '[JOB__ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default/files...
+Created jobs.job.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //jobs //permissions
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none lineage/DIsgyJN5V5G auth/pat"
+    ]
+  },
+  "method": "PUT",
+  "path": "/api/2.0/permissions/jobs/[JOB__ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_VIEW",
+        "user_name": "viewer@databricks.com"
+      },
+      {
+        "permission_level": "IS_OWNER",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle summary
+Name: migrate-unreferenceable-key
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default
+Resources:
+  Jobs:
+    job:
+      Name: Test Migration Job
+      URL:  [DATABRICKS_URL]/jobs/[JOB__ID]?w=[WORKSPACE_ID]

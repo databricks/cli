@@ -1,0 +1,27 @@
+# Replay a terraform deploy of a job whose key "job_" cannot be referenced. Terraform linked
+# its permissions itself; the direct engine links them with a ${resources...} reference.
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+job_id=$(read_id.py job_)
+export DATABRICKS_BUNDLE_ENGINE=
+
+# Added after the replay, which runs bundle validate to find the state path.
+update_file.py databricks.yml '            notebook_path: "./notebook.py"' '            notebook_path: "./notebook.py"
+      permissions:
+        - level: CAN_VIEW
+          user_name: viewer@databricks.com'
+
+title "Deploy stops at the key, and unbind needs a direct state"
+trace musterr $CLI bundle deploy
+trace musterr $CLI bundle deployment unbind job_
+
+title "Migrate does not plan the permissions, so the key does not stop it"
+trace $CLI bundle deployment migrate 2>&1 | contains.py 'Migrated 2 resources'
+
+title "Unbind, rename the key and bind the job to it, so deploy keeps the job"
+trace $CLI bundle deployment unbind job_
+update_file.py databricks.yml "    job_:" "    job:"
+trace $CLI bundle deployment bind job $job_id --auto-approve
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+trace print_requests.py //jobs //permissions
+trace $CLI bundle summary

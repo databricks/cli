@@ -1,0 +1,79 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.0job_
+Created jobs.1job_
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add permissions to both jobs; their keys cannot be referenced
+
+=== Commands that do not plan the permissions keep working
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    0job_:
+      Name: job 0job_
+      URL:  [DATABRICKS_URL]/jobs/[0JOB__ID]?w=[WORKSPACE_ID]
+    1job_:
+      Name: job 1job_
+      URL:  [DATABRICKS_URL]/jobs/[1JOB__ID]?w=[WORKSPACE_ID]
+
+>>> [CLI] bundle run 0job_
+Run URL: [DATABRICKS_URL]/jobs/[0JOB__ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "job 0job_" RUNNING
+[TIMESTAMP] "job 0job_" TERMINATED SUCCESS
+
+>>> [CLI] bundle deployment unbind 1job_
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.0job_
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+=== Deploy plans the permissions, so it stops at the check
+
+>>> [CLI] bundle deploy
+Error: resource key "0job_" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs.0job_
+  in databricks.yml:7:7
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it by doing this in every target it is deployed to (-t TARGET): run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen) before the rename, and run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" after it. Otherwise the next deploy deletes the resource and creates a new one.
+
+Error: resource key "1job_" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs.1job_
+  in databricks.yml:12:7
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it by doing this in every target it is deployed to (-t TARGET): run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen) before the rename, and run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" after it. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+=== Rename the keys and bind the unbound job to its new key, so deploy keeps it
+
+>>> [CLI] bundle deployment bind 1job [1JOB__ID] --auto-approve
+Successfully bound job with an id '[1JOB__ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    0job:
+      Name: job 0job_
+      URL:  [DATABRICKS_URL]/jobs/[0JOB_ID]?w=[WORKSPACE_ID]
+    1job:
+      Name: job 1job_
+      URL:  [DATABRICKS_URL]/jobs/[1JOB__ID]?w=[WORKSPACE_ID]

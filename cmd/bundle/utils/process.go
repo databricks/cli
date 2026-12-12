@@ -91,6 +91,9 @@ type ProcessOptions struct {
 	PreDeployChecks bool
 	Deploy          bool
 
+	// If true, FastValidate runs validate.FastValidateForMigration instead of validate.FastValidate.
+	FastValidateForMigration bool
+
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
 	// pull), and loads the plan from the file instead of calculating it. Artifact
@@ -303,7 +306,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.FastValidate {
 		t1 := time.Now()
-		bundle.ApplyContext(ctx, b, validate.FastValidate())
+		fastValidate := validate.FastValidate()
+		if opts.FastValidateForMigration {
+			fastValidate = validate.FastValidateForMigration()
+		}
+		bundle.ApplyContext(ctx, b, fastValidate)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "validate.FastValidate",
 			Value: time.Since(t1).Milliseconds(),
