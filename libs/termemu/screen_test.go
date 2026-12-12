@@ -492,30 +492,18 @@ func TestScreenCloseWhileSinkBlockedDiscardsQueuedReplies(t *testing.T) {
 	assert.Equal(t, "\x1b[1;1R", sink.delivered(), "queued replies must not be delivered after Close")
 }
 
-func TestScreenReplyQueueIsCappedAndCountsDrops(t *testing.T) {
-	release := make(chan struct{})
-	s := NewScreen(20, 5, WithReplies(blockingWriter{release: release}))
-	t.Cleanup(func() {
-		close(release)
-		_ = s.Close()
-	})
-
-	query := strings.Repeat("\x1b[6n", maxReplyQueue/4)
-	_, err := s.Write([]byte(query))
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return s.replies.droppedBytes() > 0 }, 5*time.Second, time.Millisecond)
-	assert.LessOrEqual(t, s.replies.queuedBytes(), maxReplyQueue)
-}
-
-// Overflow drops whole replies. A sink that receives the tail of a reply whose
-// head was dropped would parse it as a corrupt answer, so every byte the sink
-// gets must belong to a complete reply.
+// Overflow caps the queue and drops whole replies. A sink that receives the
+// tail of a reply whose head was dropped would parse it as a corrupt answer, so
+// every byte the sink gets must belong to a complete reply.
 func TestScreenReplyOverflowDropsWholeReplies(t *testing.T) {
 	const reply = "\x1b[1;1R"
 	sink := newGatedSink()
 	s := NewScreen(20, 5, WithReplies(sink))
 	t.Cleanup(func() { _ = s.Close() })
 
+	// The writer hands the sink everything queued when it wakes, which can be
+	// most of a burst, so the sink must hold exactly one reply before the burst
+	// or the rest may never reach the cap.
 	_, err := s.Write([]byte("\x1b[6n"))
 	require.NoError(t, err)
 	<-sink.entered
@@ -523,6 +511,7 @@ func TestScreenReplyOverflowDropsWholeReplies(t *testing.T) {
 	_, err = s.Write([]byte(strings.Repeat("\x1b[6n", maxReplyQueue/len(reply)+100)))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return s.replies.droppedBytes() > 0 }, 5*time.Second, time.Millisecond)
+	assert.LessOrEqual(t, s.replies.queuedBytes(), maxReplyQueue)
 
 	close(sink.release)
 	// Replies are delivered in order, so the sentinel's reply arrives after every
