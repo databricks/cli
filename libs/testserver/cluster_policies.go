@@ -72,12 +72,27 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	defer s.LockUnlock()()
 
+	// Policy names are unique in the workspace.
+	for _, existing := range s.ClusterPolicies {
+		if existing.Name == policy.Name {
+			return Response{
+				StatusCode: 400,
+				Body: map[string]string{
+					"error_code": "INVALID_PARAMETER_VALUE",
+					"message":    fmt.Sprintf("Cluster Policy with name `%s` already exists", policy.Name),
+				},
+			}
+		}
+	}
+
+	creatorName := userForToken(req.Token).UserName
 	id := nextUUID()
 	policy.PolicyId = id
+	policy.CreatedAtTimestamp = nowMilli()
+	policy.CreatorUserName = creatorName
 	s.ClusterPolicies[id] = policy
 
 	// The backend grants the creator CAN_USE on a new policy.
-	creatorName := userForToken(req.Token).UserName
 	creator := iam.AccessControlResponse{
 		DisplayName:    creatorName,
 		AllPermissions: []iam.Permission{{PermissionLevel: "CAN_USE", ForceSendFields: []string{"Inherited"}}},

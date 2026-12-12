@@ -1,0 +1,11 @@
+bundle:
+  name: cluster-policy-504-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition: '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}'

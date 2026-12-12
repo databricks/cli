@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "The create is applied, but answered with a 504: deploy finds the policy by name and takes it"
+fault.py --after-handler "POST /api/2.0/policies/clusters/create" 504 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get --summary //policies/clusters
+trace $CLI cluster-policies list -o json | jq 'map(select(.name == "test-policy-'$UNIQUE_NAME'")) | length'
+trace $CLI bundle plan
+
+title "Destroy, so the next deploy creates the policy again"
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "The create is answered with a 500 before it is applied: deploy repeats it"
+fault.py "POST /api/2.0/policies/clusters/create" 500 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get --summary //policies/clusters
+trace $CLI bundle plan
