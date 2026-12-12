@@ -10,13 +10,14 @@ trace $CLI bundle deployment bind -t dev raw main.workday_raw --auto-approve
 
 # Badness: the bound schema keeps its name workday_raw, but the plan skips the change of name to
 # dev_[USERNAME]_workday_raw (reason id_changes), because bind recorded the configured name in state.
-# Expected: the plan renames the schema, or bind reports that the configured name differs.
+# Expected: the plan renames the schema, or bind reports that the configured name differs
+# (https://github.com/databricks/cli/issues/3251, OSS-122).
 trace $CLI bundle plan -t dev -o json | plan_filter.py
 
 # Badness: target is rewritten to the schema resource's name, which development mode prefixes, while
 # ingestion_definition.objects[].report.destination_schema keeps the literal workday_raw. The pipelines
-# API rejects such an update: "Schema in the spec does not match the destination_schema"
-# (https://github.com/databricks/cli/issues/3251). Expected: both name the same schema.
+# API rejects such an update: "Schema in the spec does not match the destination_schema".
+# Expected: both name the same schema (https://github.com/databricks/cli/issues/3251, OSS-122).
 trace $CLI bundle deploy -t dev
 trace print_requests.py //pipelines | jq '{method, target: .body.target, destination_schema: .body.ingestion_definition.objects[0].report.destination_schema}'
 
