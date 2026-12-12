@@ -4,12 +4,13 @@
 >>> [CLI] bundle validate -o json
 json.sync.exclude[0] = "app/*.tmp";
 json.sync.include[0] = "app/*.csv";
+json.sync.include[1] = "app/resources/*.json";
 json.sync.paths[0] = "shared";
 json.sync.paths[1] = "app";
 
 >>> [CLI] bundle sync --dry-run --output text
 Warn: Running in dry-run mode. No actual changes will be made.
-Action: PUT: app/.gitignore, app/data/scratch.tmp, app/databricks.yml, app/lookup.csv, app/main.py, shared/lib.py
+Action: PUT: app/.gitignore, app/data/scratch.tmp, app/databricks.yml, app/lookup.csv, app/main.py, app/resources/config.json, app/resources/sync.yml, shared/lib.py
 Initial Sync Complete
 Uploaded app/.gitignore
 Uploaded app/data
@@ -17,6 +18,9 @@ Uploaded app/data/scratch.tmp
 Uploaded app/databricks.yml
 Uploaded app/lookup.csv
 Uploaded app/main.py
+Uploaded app/resources
+Uploaded app/resources/config.json
+Uploaded app/resources/sync.yml
 Uploaded shared
 Uploaded shared/lib.py
 
@@ -25,11 +29,12 @@ Uploaded shared/lib.py
 >>> [CLI] bundle validate -o json
 json.sync.exclude[0] = "*.tmp";
 json.sync.include[0] = "*.csv";
+json.sync.include[1] = "resources/*.json";
 json.sync.paths[0] = ".";
 
 >>> [CLI] bundle sync --dry-run --output text
 Warn: Running in dry-run mode. No actual changes will be made.
-Action: PUT: .gitignore, data/lookup.csv, databricks.yml, lookup.csv, main.py
+Action: PUT: .gitignore, data/lookup.csv, databricks.yml, lookup.csv, main.py, resources/config.json, resources/sync.yml
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded data
@@ -37,3 +42,6 @@ Uploaded data/lookup.csv
 Uploaded databricks.yml
 Uploaded lookup.csv
 Uploaded main.py
+Uploaded resources
+Uploaded resources/config.json
+Uploaded resources/sync.yml

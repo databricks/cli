@@ -3,6 +3,7 @@ cd app
 # The include must add back gitignored files.
 cat > .gitignore << EOF2
 *.csv
+*.json
 EOF2
 
 title "sync.paths reaches outside the bundle root"

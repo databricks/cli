@@ -1,6 +1,9 @@
 bundle:
   name: test-bundle
 
+include:
+  - resources/*.yml
+
 # In .gitignore syntax a pattern without a slash matches at any depth:
 # *.csv matches lookup.csv and data/lookup.csv.
 sync:
