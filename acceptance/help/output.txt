@@ -6,6 +6,9 @@ Usage:
 Lakewatch
   lakewatch                              *Beta* Manage Lakewatch: security-analytics data sources, detection rules, and per-catalog configuration.
 
+Data Ingestion
+  ingest                                 Load JSON records or a file into a Unity Catalog table, with no SQL warehouse
+
 Databricks Workspace
   fs                                     Filesystem related commands
   git-credentials                        Registers personal access token for Databricks to do operations on behalf of the user.

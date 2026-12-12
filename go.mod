@@ -23,6 +23,7 @@ require (
 	github.com/databricks/sdk-go/files v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.18.0 // Apache-2.0
+	github.com/databricks/zerobus-sdk/purego v0.1.1-0.20261210201634-c1e8f03382c3 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
@@ -97,7 +98,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/exp v0.0.0-20240222234643-814bf88cf225 // indirect
+	golang.org/x/exp v0.0.0-20260112195511-716be5621a96 // indirect
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/api v0.265.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
