@@ -1,0 +1,51 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy the principal and defer its folder grant"
+trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
+DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/directories/"))) | .path | split("/")[-1]' "$OUT_REQUESTS" | head -1)
+add_repl "$DIR_ID" DIR_ID
+trace print_requests.py //permissions/directories
+
+envsubst < jobs.yml.tmpl > jobs.yml
+printf '\ninclude:\n  - jobs.yml\n' >> databricks.yml
+rm -f "$OUT_REQUESTS"
+title "Deploy the jobs that run as the principal"
+trace RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry $CLI bundle deploy -qq
+
+title "Redeploy keeps the principal in the folder ACL"
+trace print_requests.py //permissions/directories
+trace $CLI workspace get-permissions directories "$DIR_ID" | jq -r --arg id "$APP_ID" '.access_control_list[] | select(.service_principal_name == $id) | .service_principal_name'
+
+TOP_JOB_ID=$(read_id.py job_top_level_run_as)
+OWN_JOB_ID=$(read_id.py job_own_run_as)
+title "Both jobs run as the principal"
+trace $CLI jobs get "$TOP_JOB_ID" | jq -r .settings.run_as.service_principal_name
+trace $CLI jobs get "$OWN_JOB_ID" | jq -r .settings.run_as.service_principal_name
+
+title "The job tag resolves to the principal ID"
+trace $CLI jobs get "$OWN_JOB_ID" | jq -r .settings.tags.service_principal_id
+
+trace $CLI bundle plan
+
+title "Validate the deployed folder permissions"
+trace $CLI bundle validate
+
+title "Validation skips folder comparison when state is unavailable"
+rm -f "$OUT_REQUESTS"
+fault.py "GET /api/2.0/workspace/export" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle validate
+test "$(jq -r 'select(.method == "GET" and .path == "/api/2.0/workspace/export") | .path' "$OUT_REQUESTS" | wc -l)" -ge 1
+test "$(jq -r 'select(.method == "GET" and (.path | contains("/permissions/directories/"))) | .path' "$OUT_REQUESTS" | wc -l)" -eq 0
+
+title "Destroy the resources"
+trace $CLI bundle destroy --auto-approve
+RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1

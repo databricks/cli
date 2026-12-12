@@ -64,3 +64,23 @@ func TestPrepareInputConfigPassthrough(t *testing.T) {
 	assert.Same(t, input, sv.Value)
 	assert.Nil(t, sv.Refs)
 }
+
+func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	input := []resources.JobPermission{
+		{Level: "IS_OWNER", UserName: principal},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_VIEW", ServicePrincipalName: "bbbbbbbb-cccc-4ddd-eeee-ffffffffffff"},
+	}
+	got, err := toStatePermissions(input)
+	require.NoError(t, err)
+	want := []StatePermission{
+		{Level: "IS_OWNER", ServicePrincipalName: principal},
+		{Level: "CAN_VIEW", UserName: "alice@example.test"},
+		{Level: "CAN_MANAGE", GroupName: "team"},
+		{Level: "CAN_VIEW", ServicePrincipalName: "bbbbbbbb-cccc-4ddd-eeee-ffffffffffff"},
+	}
+	assert.Equal(t, want, got)
+	assert.Equal(t, principal, input[0].UserName)
+}

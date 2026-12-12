@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -240,6 +241,17 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 		}
 	}
 
+	// A deleted service principal can no longer be granted permissions.
+	for _, acl := range updateRequest.AccessControlList {
+		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+		if s.deletedPrincipalApps[principal] {
+			return Response{StatusCode: 400, Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    fmt.Sprintf("service principal %q does not exist", principal),
+			}}
+		}
+	}
+
 	// Cluster policies only support CAN_USE; the real API rejects other levels
 	// with this exact message. Model it so deploys fail the same way on cloud.
 	if requestObjectType == "cluster-policies" {
@@ -271,6 +283,8 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	// Convert AccessControlRequest to AccessControlResponse and replace the ACL.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range updateRequest.AccessControlList {
+		// The permissions API returns service principal grants under service_principal_name.
+		acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 		display := acl.UserName
 		if display == "" {
 			display = acl.ServicePrincipalName
@@ -381,9 +395,11 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	if requestObjectType == "directories" {
 		if owner := s.directoryHomeOwner(objectId); owner != "" {
 			response.AccessControlList = slices.Clone(existingPermissions.AccessControlList)
+			user, sp := iamutil.NormalizePrincipal(owner, "")
 			upsertACL(&response, iam.AccessControlResponse{
-				UserName:       owner,
-				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
+				UserName:             user,
+				ServicePrincipalName: sp,
+				AllPermissions:       []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
 			})
 		}
 	}

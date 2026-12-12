@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI service-principals-v2 delete "$SP_ID" || true
+}
+trap cleanup EXIT
+
+# Create the principal outside the bundle, with the attributes the config declares.
+SP_ID=$($CLI service-principals-v2 create --json '{"displayName":"bound-sp","entitlements":[{"value":"workspace-access"}]}' | jq -r .id)
+add_repl "$SP_ID" SP_ID
+
+trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
+
+# Bind copies the remote principal into state, so the first plan after bind must be clean.
+trace $CLI bundle plan
+
+trace $CLI bundle deploy
+
+trace $CLI bundle deployment unbind sp1
+
+trace $CLI bundle destroy --auto-approve
+
+title "Unbound and destroyed: the principal still exists"
+trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName}'

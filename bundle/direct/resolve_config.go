@@ -2,6 +2,8 @@ package direct
 
 import (
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -59,6 +61,10 @@ func (b *DeploymentBundle) lookupStateField(path dyn.Path) (dyn.Value, bool) {
 	if !ok || len(entry.State) == 0 {
 		return dyn.InvalidValue, false
 	}
+	return lookupStateEntryField(entry, resourceKey, path)
+}
+
+func lookupStateEntryField(entry dstate.ResourceEntry, resourceKey string, path dyn.Path) (dyn.Value, bool) {
 	stateVal, err := jsonloader.LoadJSON(entry.State, resourceKey)
 	if err != nil {
 		return dyn.InvalidValue, false
@@ -68,4 +74,43 @@ func (b *DeploymentBundle) lookupStateField(path dyn.Path) (dyn.Value, bool) {
 		return dyn.InvalidValue, false
 	}
 	return fieldVal, true
+}
+
+// ResolveServicePrincipalPermissions partitions folder permissions by availability in state.
+func (b *DeploymentBundle) ResolveServicePrincipalPermissions(perms []resources.Permission) (ready, deferred []resources.Permission) {
+	return resolveServicePrincipalPermissions(perms, func(path dyn.Path) (dyn.Value, bool) {
+		if !b.StateDB.IsOpen() {
+			return dyn.InvalidValue, false
+		}
+		return b.lookupStateField(path)
+	})
+}
+
+// ResolveServicePrincipalPermissionsFromData resolves against finalized deployment state.
+func ResolveServicePrincipalPermissionsFromData(data dstate.Database, perms []resources.Permission) (ready, deferred []resources.Permission) {
+	return resolveServicePrincipalPermissions(perms, func(path dyn.Path) (dyn.Value, bool) {
+		key := "resources." + path[1].Key() + "." + path[2].Key()
+		entry, ok := data.State[key]
+		if !ok || len(entry.State) == 0 {
+			return dyn.InvalidValue, false
+		}
+		return lookupStateEntryField(entry, key, path)
+	})
+}
+
+func resolveServicePrincipalPermissions(perms []resources.Permission, lookup func(dyn.Path) (dyn.Value, bool)) (ready, deferred []resources.Permission) {
+	for _, p := range perms {
+		path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+		if ok {
+			value, found := lookup(path)
+			name, isString := value.AsString()
+			if !found || !isString || name == "" {
+				deferred = append(deferred, p)
+				continue
+			}
+			p.ServicePrincipalName = name
+		}
+		ready = append(ready, p)
+	}
+	return ready, deferred
 }

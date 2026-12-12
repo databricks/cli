@@ -9,12 +9,14 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/lock"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -59,11 +61,11 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
-func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, applied []resources.Permission) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
-	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
+	state, data, err := b.DeploymentBundle.StateDB.FinalizeWithData(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
 	// did), so telemetry needs no extra read or parse of the state file.
@@ -77,6 +79,14 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
+	if err == nil {
+		resolved, _ := direct.ResolveServicePrincipalPermissionsFromData(data, b.Config.Permissions)
+		if !slices.Equal(applied, resolved) {
+			if grantErr := permissions.SetWorkspaceRootPermissions(ctx, b, resolved); grantErr != nil {
+				logdiag.LogError(ctx, fmt.Errorf("cannot grant the bundle folder to service principals defined in this bundle: %w", grantErr))
+			}
+		}
+	}
 	if logdiag.HasError(ctx) {
 		return
 	}
@@ -227,11 +237,12 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}()
 
+	applied, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
 	bundle.ApplySeqContext(
 		ctx, b,
 		deploy.StateUpdate(),
 		deploy.StatePush(),
-		permissions.ApplyWorkspaceRootPermissions(),
+		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied),
 		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)
@@ -336,7 +347,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	deployCore(ctx, b, plan)
+	deployCore(ctx, b, plan, applied)
 
 	if logdiag.HasError(ctx) {
 		return

@@ -323,7 +323,20 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	if opts.Validate {
-		validate.Validate(ctx, b)
+		// Without state, an existing principal grant cannot be compared reliably.
+		skipFolderPermissions := false
+		_, pending := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+		if len(pending) > 0 && !shouldReadState {
+			stateCtx := logdiag.IsolatedContext(ctx)
+			logdiag.SetCollect(stateCtx, true)
+			desc := statemgmt.PullResourcesState(stateCtx, b, statemgmt.AlwaysPull(true))
+			if logdiag.HasError(stateCtx) || desc == nil {
+				skipFolderPermissions = true
+			} else if desc.Engine.IsDirect() {
+				skipFolderPermissions = OpenDirectStateForRead(stateCtx, b, desc) != nil
+			}
+		}
+		validate.Validate(ctx, b, skipFolderPermissions)
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

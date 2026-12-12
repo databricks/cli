@@ -1,0 +1,37 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_service_principal"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "service_principals": {
+      "my_service_principal_1": {
+        "display_name": "my_service_principal_1 (updated)",
+        "entitlements": [
+          {
+            "value": "workspace-access"
+          }
+        ]
+      },
+      "my_service_principal_2": {
+        "display_name": "my_service_principal_2 (updated)",
+        "entitlements": [
+          {
+            "value": "allow-cluster-create"
+          }
+        ]
+      },
+      "my_service_principal_3": {
+        "display_name": "my_service_principal_3 (updated)"
+      }
+    }
+  }
+}

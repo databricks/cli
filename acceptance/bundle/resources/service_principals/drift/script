@@ -1,0 +1,29 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+
+SP_ID=$(read_id.py sp1)
+SP2_ID=$(read_id.py sp2)
+
+# Grant entitlements out of band.
+title "Change sp1 out of band, and grant sp2 an entitlement its config does not list"
+trace $CLI service-principals-v2 patch "$SP_ID" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"workspace-access"},{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
+trace $CLI service-principals-v2 patch "$SP2_ID" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
+
+title "Plan updates sp1 and leaves sp2 unchanged"
+trace $CLI bundle plan
+
+# sp1 lists its entitlements, so the one granted out of band is a change.
+trace $CLI bundle plan -o json | jq '.plan["resources.service_principals.sp1"].changes | map_values(.action)'
+
+title "Redeploy restores the configured values of sp1"
+trace $CLI bundle deploy
+trace $CLI service-principals-v2 get "$SP_ID" | sp_fields
+
+title "Plan shows no changes after the redeploy"
+trace $CLI bundle plan

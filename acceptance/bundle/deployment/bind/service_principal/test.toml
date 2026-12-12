@@ -1,0 +1,10 @@
+# Service principals are managed by the direct deployment engine.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+]
+
+# Deployment history has no "service_principals." resource-key prefix yet, so the
+# history variant would only record a warning; see the service_principals resource tests.
+EnvMatrixExclude.no_service_principal_dms = ["DMS=true"]

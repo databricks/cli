@@ -309,3 +309,49 @@ func TestWorkspacePathPermissionsUndeclaredWriters(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkspacePathPermissionsServicePrincipalUserName(t *testing.T) {
+	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	tests := []struct {
+		name     string
+		remote   resources.Permission
+		declared resources.Permission
+		match    bool
+	}{
+		{
+			name:     "declared user matches remote service principal",
+			remote:   resources.Permission{ServicePrincipalName: principal, Level: CAN_MANAGE},
+			declared: resources.Permission{UserName: principal, Level: CAN_MANAGE},
+			match:    true,
+		},
+		{
+			name:     "declared service principal matches remote user",
+			remote:   resources.Permission{UserName: principal, Level: CAN_MANAGE},
+			declared: resources.Permission{ServicePrincipalName: principal, Level: CAN_MANAGE},
+			match:    true,
+		},
+		{
+			name:     "different principals do not match",
+			remote:   resources.Permission{ServicePrincipalName: principal, Level: CAN_MANAGE},
+			declared: resources.Permission{UserName: "bbbbbbbb-cccc-4ddd-eeee-ffffffffffff", Level: CAN_MANAGE},
+		},
+		{
+			name:     "group is not a service principal",
+			remote:   resources.Permission{GroupName: principal, Level: CAN_MANAGE},
+			declared: resources.Permission{UserName: principal, Level: CAN_MANAGE},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			wp := WorkspacePathPermissions{Path: "path", Permissions: []resources.Permission{tc.remote}}
+			declared := []resources.Permission{tc.declared}
+			if tc.match {
+				require.Empty(t, wp.Compare(declared))
+				require.Empty(t, wp.UndeclaredWriters(declared))
+			} else {
+				require.Len(t, wp.Compare(declared), 1)
+				require.Equal(t, []resources.Permission{tc.remote}, wp.UndeclaredWriters(declared))
+			}
+		})
+	}
+}

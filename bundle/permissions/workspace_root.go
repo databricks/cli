@@ -2,7 +2,9 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,14 +15,23 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
 
-type workspaceRootPermissions struct{}
+type workspaceRootPermissions struct {
+	applied *[]resources.Permission
+}
 
 func ApplyWorkspaceRootPermissions() bundle.Mutator {
 	return &workspaceRootPermissions{}
+}
+
+// ApplyWorkspaceRootPermissionsWithFallback retries a rejected grant with a shorter ACL
+// without deleted bundle principals. On success it narrows applied so the caller grants the rest after deployment.
+func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission) bundle.Mutator {
+	return &workspaceRootPermissions{applied: applied}
 }
 
 func (*workspaceRootPermissions) Name() string {
@@ -28,7 +39,7 @@ func (*workspaceRootPermissions) Name() string {
 }
 
 // Apply implements bundle.Mutator.
-func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	workspace := b.Config.Workspace
 	if b.IsImmutableFolder() {
 		// For immutable bundles, file_path and artifact_path point into content-addressed
@@ -40,22 +51,75 @@ func (*workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) di
 		workspace.ArtifactPath = ""
 	}
 
-	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace)
+	declared := b.Config.Permissions
+	if m.applied != nil {
+		declared = *m.applied
+	}
+	stateFolderPermissions, err := giveAccessForWorkspaceRoot(ctx, b, workspace, declared)
+	if m.applied != nil && b.DeploymentBundle.StateDB.IsOpen() && isRejectedGrant(err) {
+		var fallback []resources.Permission
+		for _, p := range b.Config.Permissions {
+			if path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName); ok {
+				// Folder grants use application IDs, but SCIM existence checks need the saved resource ID.
+				id := b.DeploymentBundle.StateDB.GetResourceID(path[:3].String())
+				if id == "" {
+					continue
+				}
+				exists, lookupErr := new(resources.ServicePrincipal).Exists(ctx, b.WorkspaceClient(ctx), id)
+				if lookupErr != nil {
+					// Keep the grant error: without the lookup it is unknown which principal is gone.
+					return diag.FromErr(err)
+				}
+				if !exists {
+					continue
+				}
+			}
+			fallback = append(fallback, p)
+		}
+		fallback, _ = b.DeploymentBundle.ResolveServicePrincipalPermissions(fallback)
+		if len(fallback) < len(declared) {
+			stateFolderPermissions, err = giveAccessForWorkspaceRoot(ctx, b, workspace, fallback)
+			if err == nil {
+				declared = fallback
+				*m.applied = fallback
+			}
+		}
+	}
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	recordPermissionMetrics(b, stateFolderPermissions)
+	recordPermissionMetrics(b, stateFolderPermissions, declared)
 	return nil
+}
+
+// SetWorkspaceRootPermissions applies a resolved ACL after deployment.
+func SetWorkspaceRootPermissions(ctx context.Context, b *bundle.Bundle, declared []resources.Permission) error {
+	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, declared)
+	return err
+}
+
+type folderGrantError struct{ error }
+
+func (e folderGrantError) Unwrap() error { return e.error }
+
+// Only a rejected permissions request may narrow the ACL: a failed folder lookup
+// or transient failure could revoke access from principals that still exist.
+func isRejectedGrant(err error) bool {
+	if _, ok := errors.AsType[folderGrantError](err); !ok {
+		return false
+	}
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound)
 }
 
 // giveAccessForWorkspaceRoot applies the bundle's top-level permissions to the
 // workspace folders and returns the resulting permissions of the folder that holds
 // the deployment state. It returns nil only when no permissions are declared, in
 // which case no folders are synced.
-func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig config.Workspace) (*WorkspacePathPermissions, error) {
+func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig config.Workspace, declared []resources.Permission) (*WorkspacePathPermissions, error) {
 	var permissions []workspace.WorkspaceObjectAccessControlRequest
-	for _, p := range b.Config.Permissions {
+	for _, p := range declared {
 		level, err := GetWorkspaceObjectPermissionLevel(string(p.Level))
 		if err != nil {
 			return nil, err
@@ -128,7 +192,7 @@ func setPermissions(ctx context.Context, w workspace.WorkspaceInterface, path st
 		AccessControlList:   permissions,
 	})
 	if err != nil {
-		return nil, err
+		return nil, folderGrantError{err}
 	}
 
 	return ObjectAclToResourcePermissions(path, resp.AccessControlList), nil
@@ -155,7 +219,7 @@ func GetWorkspaceObjectPermissionLevel(bundlePermission string) (workspace.Works
 // Alongside the single auto-migration verdict it emits an independent boolean breakdown
 // (state folder location, whether a permissions section is set, and which principal
 // types have undeclared write access) so the population can be sliced directly.
-func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermissions) {
+func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermissions, declared []resources.Permission) {
 	statePath := b.Config.Workspace.StatePath
 	deployer := deployingUserName(b)
 
@@ -177,7 +241,7 @@ func recordPermissionMetrics(b *bundle.Bundle, stateFolderPerms *WorkspacePathPe
 	// no undeclared writers (the migration mirrors the folder's ACLs).
 	var undeclared []resources.Permission
 	if stateFolderPerms != nil {
-		undeclared = stateFolderPerms.UndeclaredWriters(b.Config.Permissions)
+		undeclared = stateFolderPerms.UndeclaredWriters(declared)
 	}
 	self, otherUser, servicePrincipal, group := undeclaredWriterTypes(undeclared, deployer)
 	b.Telemetry.DMSUndeclaredDeployingUser = new(self)
@@ -230,7 +294,7 @@ func autoMigrationVerdict(b *bundle.Bundle, stateFolderPerms *WorkspacePathPermi
 func undeclaredWriterTypes(undeclared []resources.Permission, deployer string) (self, otherUser, servicePrincipal, group bool) {
 	for _, p := range undeclared {
 		switch {
-		case p.UserName != "" && p.UserName == deployer:
+		case permissionMatchesIdentity(p, deployer):
 			self = true
 		case p.UserName != "":
 			otherUser = true
@@ -270,5 +334,9 @@ func deployingUserName(b *bundle.Bundle) string {
 // isDeployingUser reports whether p is the user performing the deploy.
 func isDeployingUser(b *bundle.Bundle, p resources.Permission) bool {
 	deployer := deployingUserName(b)
-	return p.UserName != "" && p.UserName == deployer
+	return permissionMatchesIdentity(p, deployer)
+}
+
+func permissionMatchesIdentity(p resources.Permission, identity string) bool {
+	return identity != "" && (p.UserName == identity || p.ServicePrincipalName == identity)
 }

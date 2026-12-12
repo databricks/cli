@@ -1,0 +1,36 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# The explicit destroy below is the only one recorded; this only covers a failed run.
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle validate
+trace $CLI bundle validate -o json | jq ".resources.service_principals"
+
+trace $CLI bundle summary
+
+trace $CLI bundle deploy
+
+# The backend assigns the SCIM id; read it from state so the golden does not pin it.
+SP_ID=$(read_id.py sp1)
+
+title "Verify the create request"
+trace print_requests.py //scim/v2/ServicePrincipals
+
+title "Read the service principal"
+trace $CLI service-principals-v2 get "$SP_ID" | sp_fields
+
+title "Plan shows no changes after the deploy"
+trace $CLI bundle plan
+
+trace $CLI bundle summary
+
+title "Destroy the service principal"
+trace $CLI bundle destroy --auto-approve
+
+title "Verify the service principal is gone"
+RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --expect-exit-code 1 $CLI service-principals-v2 get "$SP_ID" >/dev/null 2>&1
+echo "service principal is gone"

@@ -1,0 +1,19 @@
+bundle:
+  name: test-service-principal
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-sp-$UNIQUE_NAME
+      application_id: 11111111-1111-1111-1111-111111111111
+
+  jobs:
+    job1:
+      name: job-$UNIQUE_NAME
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          existing_cluster_id: "0717-132531-5opeqon1"
+          spark_python_task:
+            python_file: ./hello.py

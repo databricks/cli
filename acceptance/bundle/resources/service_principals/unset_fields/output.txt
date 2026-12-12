@@ -1,0 +1,90 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created service_principals.sp1
+Created service_principals.sp2
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An empty entitlement list suppresses workspace defaults
+
+>>> jq -c --arg name test-sp-empty-[UNIQUE_NAME] select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements [OUTPUT_DIR]/out.requests.txt
+[]
+
+>>> [CLI] service-principals-v2 get [SP2_ID]
+[]
+
+=== Remove application_id, active and entitlements from the config
+
+>>> update_file.py databricks.yml       application_id: [UUID]
+      active: false
+      entitlements:
+        - value: allow-cluster-create
+ 
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Deploy sends no request for the principal
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+
+=== The principal keeps its application ID, active flag and entitlements
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "test-sp-[UNIQUE_NAME]",
+  "active": false,
+  "applicationId": "[UUID]",
+  "entitlements": [
+    {
+      "value": "allow-cluster-create"
+    }
+  ]
+}
+
+=== Clear the direct entitlements
+
+>>> update_file.py databricks.yml       display_name: test-sp-[UNIQUE_NAME]       display_name: test-sp-[UNIQUE_NAME]
+      entitlements: []
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Updated service_principals.sp1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "displayName",
+        "value": "test-sp-[UNIQUE_NAME]"
+      },
+      {
+        "op": "replace",
+        "path": "entitlements",
+        "value": []
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+[]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

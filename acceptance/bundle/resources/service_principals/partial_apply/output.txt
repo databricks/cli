@@ -1,0 +1,28 @@
+
+=== A selected resource leaves an undeployed principal out of the folder ACL
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]
+
+=== A failed job still grants the new principal folder access
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[APP_ID]"}]
+
+=== A failed redeploy retains the existing grant
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[APP_ID]"}]
+
+=== The folder ACL follows the recreated principal
+
+>>> folder_acls
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[APP_ID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[UUID]"}]
+
+=== A failed grant is reported alongside the failed job
+Both errors were reported
+
+=== A failed principal create reports only its create error
+Only the create error was reported

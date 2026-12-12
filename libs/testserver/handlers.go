@@ -1421,6 +1421,31 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GroupsCreate(req)
 	})
 
+	// Account access-control proxy:
+	server.Handle("GET", "/api/2.0/preview/accounts/access-control/rule-sets", func(req Request) any {
+		return req.Workspace.GetAccountRuleSet(req)
+	})
+	server.Handle("PUT", "/api/2.0/preview/accounts/access-control/rule-sets", func(req Request) any {
+		return req.Workspace.UpdateAccountRuleSet(req)
+	})
+
+	// Service principals (workspace SCIM):
+	server.Handle("POST", "/api/2.0/preview/scim/v2/ServicePrincipals", func(req Request) any {
+		return req.Workspace.ServicePrincipalsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req Request) any {
+		return req.Workspace.ServicePrincipalsGet(req, req.Vars["id"])
+	})
+
+	server.Handle("PATCH", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req Request) any {
+		return req.Workspace.ServicePrincipalsPatch(req, req.Vars["id"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/preview/scim/v2/ServicePrincipals/{id}", func(req Request) any {
+		return req.Workspace.ServicePrincipalsDelete(req, req.Vars["id"])
+	})
+
 	// Database Instances:
 
 	server.Handle("POST", "/api/2.0/database/instances", func(req Request) any {

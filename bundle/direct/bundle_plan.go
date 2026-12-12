@@ -1700,6 +1700,14 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 						Label: fullRef,
 					})
 				}
+				if !strings.HasSuffix(node, ".permissions") && config.GetResourceTypeFromKey(node) != "service_principals" {
+					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal {
+						dep := deployplan.DependsOnEntry{Node: targetNode + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
+						if !slices.Contains(dependsOn, dep) {
+							dependsOn = append(dependsOn, dep)
+						}
+					}
+				}
 			}
 		}
 
@@ -1762,7 +1770,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	// (e.g. skipped as empty) needs no ordering.
 	for _, entry := range p.Plan {
 		entry.DependsOn = slices.DeleteFunc(entry.DependsOn, func(dep deployplan.DependsOnEntry) bool {
-			return dep.Label == lifecycleDependsOnLabel && p.Plan[dep.Node] == nil
+			return (dep.Label == lifecycleDependsOnLabel || dep.Label == servicePrincipalPermissionsDependencyLabel) && p.Plan[dep.Node] == nil
 		})
 	}
 
@@ -1866,7 +1874,10 @@ func (b *DeploymentBundle) getAdapterForKey(resourceKey string) (*dresources.Ada
 	return adapter, nil
 }
 
-const lifecycleDependsOnLabel = "depends_on"
+const (
+	lifecycleDependsOnLabel                    = "depends_on"
+	servicePrincipalPermissionsDependencyLabel = "service_principal_permissions"
+)
 
 // LifecycleDependsOn returns the edges declared in lifecycle.depends_on of a resource,
 // given its config as returned by [config.Root.GetResourceConfig].

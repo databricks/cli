@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
 )
@@ -31,8 +32,8 @@ func (m *permissionDiagnostics) Name() string {
 }
 
 func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	diags := runAsAccessDiagnostics(b)
-	// Without top-level permissions, only run_as access diagnostics apply.
+	diags := servicePrincipalPermissionFieldDiagnostics(b).Extend(runAsAccessDiagnostics(b)).Extend(immutablePrincipalPermissionDiagnostics(b))
+	// Top-level access recommendations require a permissions block.
 	if len(b.Config.Permissions) == 0 {
 		return diags
 	}
@@ -120,6 +121,71 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 			"      level: CAN_VIEW", identityType, identity),
 		Locations: []diag.Location{b.Config.GetLocation("run_as")},
 	}}
+}
+
+func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	patterns := []dyn.Pattern{
+		dyn.NewPattern(dyn.Key("permissions"), dyn.AnyIndex()),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
+	}
+	for _, pattern := range patterns {
+		_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			if len(p) == 5 && isBundlePermissionCopy(b.Config.Permissions, p[1].Key(), v) {
+				return v, nil
+			}
+			for _, field := range []string{"user_name", "group_name"} {
+				identity, _ := v.Get(field).AsString()
+				if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
+					diags = append(diags, diag.Diagnostic{
+						Severity:  diag.Error,
+						Summary:   field + " cannot reference a service principal defined in this bundle",
+						Detail:    "Use service_principal_name to reference a service principal defined in this bundle.",
+						Locations: v.Locations(),
+						Paths:     dyn.ToStructPaths(p),
+					})
+				}
+			}
+			return v, nil
+		})
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+		}
+	}
+	return diags
+}
+
+// ApplyBundlePermissions copies top-level grants before permission diagnostics run.
+func isBundlePermissionCopy(topLevel []resources.Permission, resourceType string, value dyn.Value) bool {
+	level, _ := value.Get("level").AsString()
+	user, _ := value.Get("user_name").AsString()
+	group, _ := value.Get("group_name").AsString()
+	principal, _ := value.Get("service_principal_name").AsString()
+	for _, permission := range topLevel {
+		convertedLevel, ok := ResourcePermissionLevels[resourceType][string(permission.Level)]
+		if ok && convertedLevel == level && permission.UserName == user && permission.GroupName == group && permission.ServicePrincipalName == principal {
+			return true
+		}
+	}
+	return false
+}
+
+func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics {
+	if !b.IsImmutableFolder() {
+		return nil
+	}
+	var diags diag.Diagnostics
+	for i, permission := range b.Config.Permissions {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName); ok {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled",
+				Detail:    "Use an existing service principal's application ID, or grant folder access outside the bundle.",
+				Locations: []diag.Location{b.Config.GetLocation(fmt.Sprintf("permissions[%d]", i))},
+			})
+		}
+	}
+	return diags
 }
 
 // analyzeBundlePermissions analyzes the top-level permissions of the bundle.

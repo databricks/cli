@@ -1,11 +1,14 @@
 package validate
 
 import (
+	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -200,4 +203,39 @@ func TestValidateFolderPermissionsFailsOnNoRootFolder(t *testing.T) {
 	require.Len(t, diags, 1)
 	require.Equal(t, "folder / and its parent folders do not exist", diags[0].Summary)
 	require.Equal(t, diag.Error, diags[0].Severity)
+}
+
+func TestFolderPermissionsResolvePrincipalFromState(t *testing.T) {
+	for _, deployed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("deployed=%t", deployed), func(t *testing.T) {
+			b := &bundle.Bundle{Config: config.Root{
+				Workspace: config.Workspace{RootPath: "/Workspace/folder"},
+				Permissions: []resources.Permission{
+					{Level: permissions.CAN_MANAGE, UserName: "owner@example.test"},
+					{Level: permissions.CAN_VIEW, ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+				},
+			}}
+			acl := []workspace.WorkspaceObjectAccessControlResponse{{
+				UserName:       "owner@example.test",
+				AllPermissions: []workspace.WorkspaceObjectPermission{{PermissionLevel: "CAN_MANAGE"}},
+			}}
+			if deployed {
+				b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{State: map[string]dstate.ResourceEntry{
+					"resources.service_principals.sp1": {ID: "id", State: json.RawMessage(`{"application_id":"app-id"}`)},
+				}})
+				acl = append(acl, workspace.WorkspaceObjectAccessControlResponse{
+					ServicePrincipalName: "app-id",
+					AllPermissions:       []workspace.WorkspaceObjectPermission{{PermissionLevel: "CAN_READ"}},
+				})
+			}
+			m := mocks.NewMockWorkspaceClient(t)
+			b.SetWorkpaceClient(m.WorkspaceClient)
+			api := m.GetMockWorkspaceAPI()
+			api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/folder").Return(&workspace.ObjectInfo{ObjectId: 1234}, nil)
+			api.EXPECT().GetPermissions(mock.Anything, workspace.GetWorkspaceObjectPermissionsRequest{
+				WorkspaceObjectId: "1234", WorkspaceObjectType: "directories",
+			}).Return(&workspace.WorkspaceObjectPermissions{AccessControlList: acl}, nil)
+			require.Empty(t, ValidateFolderPermissions().Apply(t.Context(), b))
+		})
+	}
 }

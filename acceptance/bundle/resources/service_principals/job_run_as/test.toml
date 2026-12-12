@@ -1,0 +1,5 @@
+Ignore = [
+    "databricks.yml",
+    "jobs.yml",
+    ".databricks",
+]

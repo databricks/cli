@@ -1,0 +1,27 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Created service_principals.sp1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Destroy is refused without approval
+
+>>> musterr [CLI] bundle destroy
+Error: this command will destroy all resources deployed by this bundle, including workspace files in the deployment directory.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve.
+
+=== Destroy names the service principal it removes and what is lost
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.service_principals.sp1
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.sp1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
+
+Destroy: 1 deleted

@@ -1,0 +1,28 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "Deploy principals with folder access"
+trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+OLD_APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$OLD_APP_ID" OLD_APP_ID
+KEPT_SP_ID=$(read_id.py sp2)
+KEPT_APP_ID=$($CLI service-principals-v2 get "$KEPT_SP_ID" | jq -r .applicationId)
+add_repl "$KEPT_APP_ID" KEPT_APP_ID
+trace folder_acls
+
+title "Delete the principal outside the bundle"
+trace $CLI service-principals-v2 delete "$SP_ID"
+
+title "Recreate the principal and restore folder access"
+trace $CLI bundle deploy
+NEW_SP_ID=$(read_id.py sp1)
+NEW_APP_ID=$($CLI service-principals-v2 get "$NEW_SP_ID" | jq -r .applicationId)
+add_repl "$NEW_APP_ID" NEW_APP_ID
+trace folder_acls
+
+title "Redeploy without changes"
+trace $CLI bundle deploy
+trace folder_acls

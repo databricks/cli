@@ -1,0 +1,95 @@
+
+=== Deploy the principal and defer its folder grant
+
+>>> [CLI] bundle deploy
+Bundle "test-sp-permissions-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default/files...
+Created jobs.job1
+Created jobs.job1.permissions
+Created service_principals.sp1
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
+=== Plan shows no changes after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== The principal holds CAN_VIEW on the job
+
+>>> [CLI] jobs get-permissions [JOB1_ID]
+CAN_VIEW
+
+=== Redeploy retains the principal with one folder grant
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> print_requests.py //permissions/directories
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/directories/[DIR_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "[USERNAME]"
+      },
+      {
+        "permission_level": "CAN_READ",
+        "service_principal_name": "[APP_ID]"
+      }
+    ]
+  }
+}
+
+=== Read the principal's folder permission
+
+>>> RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --until [APP_ID] [CLI] workspace get-permissions directories [DIR_ID]
+[APP_ID]
+
+=== Destroy the resources
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job1
+  delete resources.service_principals.sp1
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.sp1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-sp-permissions-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

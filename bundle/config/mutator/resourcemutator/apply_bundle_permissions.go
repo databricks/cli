@@ -16,88 +16,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
-var (
-	allowedLevels = []string{permissions.CAN_MANAGE, permissions.CAN_VIEW, permissions.CAN_RUN}
-	// Map of allowed permission levels to the corresponding permission level of specific resources
-	levelsMap = map[string](map[string]string){
-		"jobs": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_VIEW",
-			permissions.CAN_RUN:    "CAN_MANAGE_RUN",
-		},
-		"pipelines": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_VIEW",
-			permissions.CAN_RUN:    "CAN_RUN",
-		},
-		"experiments": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-		},
-		"models": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-		},
-		"model_serving_endpoints": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_VIEW",
-			permissions.CAN_RUN:    "CAN_QUERY",
-		},
-		"dashboards": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-		},
-		"genie_spaces": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-		},
-		"genie_agents": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-		},
-		"apps": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_USE",
-		},
-		"secret_scopes": {
-			permissions.CAN_MANAGE: "MANAGE",
-			permissions.CAN_VIEW:   "READ",
-		},
-		"alerts": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_READ",
-			permissions.CAN_RUN:    "CAN_RUN",
-		},
-		"sql_warehouses": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_VIEW",
-			permissions.CAN_RUN:    "CAN_MONITOR",
-		},
-		"database_instances": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_USE",
-		},
-		"postgres_projects": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_USE",
-		},
-		"clusters": {
-			// https://docs.databricks.com/aws/en/security/auth/access-control/#compute-acls
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_ATTACH_TO",
-			permissions.CAN_RUN:    "CAN_RESTART",
-		},
-		"vector_search_endpoints": {
-			// https://docs.databricks.com/aws/en/security/auth/access-control/#vector-search-endpoint-acls
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_USE",
-		},
-		"instance_pools": {
-			permissions.CAN_MANAGE: "CAN_MANAGE",
-			permissions.CAN_VIEW:   "CAN_ATTACH_TO",
-		},
-	}
-)
+var allowedLevels = []string{permissions.CAN_MANAGE, permissions.CAN_VIEW, permissions.CAN_RUN}
 
 type bundlePermissions struct{}
 
@@ -113,7 +32,7 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 
 	for _, group := range b.Config.Resources.AllResources() {
 		key := group.Description.PluralName
-		lm, ok := levelsMap[key]
+		lm, ok := permissions.ResourcePermissionLevels[key]
 		if !ok {
 			continue
 		}

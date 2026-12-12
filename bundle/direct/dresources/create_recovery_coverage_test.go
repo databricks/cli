@@ -46,6 +46,8 @@ var createRecoveryOptOut = map[string]string{
 	"secret_scopes":    "the read response has no create time",
 	"quality_monitors": "the read response has no create time",
 
+	"service_principals": "the backend assigns the id, display names are not unique, and the create request takes no idempotency token",
+
 	"data_quality_monitors":  "the read response has no create time",
 	"vector_search_indexes":  "the read response has no create time",
 	"synced_database_tables": "the read response has no create time; the Unity Catalog table it registers would have to be read for one",
@@ -149,6 +151,7 @@ func newFaultClient(t *testing.T) (*databricks.WorkspaceClient, *faultTransport)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{
 		Host:               server.URL,
 		Token:              "testtoken",
+		AccountID:          "test-account",
 		RateLimitPerSecond: math.MaxInt,
 		HTTPTransport:      transport,
 	})

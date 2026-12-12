@@ -1,0 +1,15 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "Deploy an experiment with a principal declared as a user"
+trace $CLI bundle deploy
+experiment_id=$(read_id.py exp)
+
+title "Change the principal permission remotely"
+$CLI permissions set experiments "$experiment_id" --json '{"access_control_list":[{"service_principal_name":"'"$CURRENT_USER_NAME"'","permission_level":"CAN_READ"}]}' > /dev/null
+print_acl experiments "$experiment_id"
+
+title "Sync the remote permission"
+sync_and_show_diff

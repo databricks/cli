@@ -1,0 +1,100 @@
+
+>>> [CLI] bundle validate
+Name: test-sp-basic-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default
+
+Validation OK!
+
+>>> [CLI] bundle validate -o json
+{
+  "sp1": {
+    "display_name": "[acc] sp [UNIQUE_NAME]",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle summary
+Name: test-sp-basic-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default
+Resources:
+  Service Principals:
+    sp1:
+      Name: [acc] sp [UNIQUE_NAME]
+
+>>> [CLI] bundle deploy
+Bundle "test-sp-basic-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default/files...
+Created service_principals.sp1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Verify the create request
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "body": {
+    "displayName": "[acc] sp [UNIQUE_NAME]",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ]
+  }
+}
+
+=== Read the service principal
+
+>>> [CLI] service-principals-v2 get [SP1_ID]
+{
+  "displayName": "[acc] sp [UNIQUE_NAME]",
+  "active": true,
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ]
+}
+
+=== Plan shows no changes after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle summary
+Name: test-sp-basic-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default
+Resources:
+  Service Principals:
+    sp1:
+      Name: [acc] sp [UNIQUE_NAME]
+
+=== Destroy the service principal
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.service_principals.sp1
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.sp1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-sp-basic-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+=== Verify the service principal is gone
+service principal is gone

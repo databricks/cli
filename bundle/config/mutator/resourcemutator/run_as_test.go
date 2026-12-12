@@ -78,6 +78,7 @@ func allResourceTypes(t *testing.T) []string {
 			"schemas",
 			"secret_scopes",
 			"secrets",
+			"service_principals",
 			"sql_warehouses",
 			"synced_database_tables",
 			"vector_search_endpoints",
@@ -224,6 +225,8 @@ var allowList = []string{
 	"vector_search_endpoints",
 	"vector_search_indexes",
 	"volumes",
+	// Accepts a top-level run_as and ignores it: a service principal runs nothing and has no run_as field.
+	"service_principals",
 }
 
 type groupRunAsSupport int

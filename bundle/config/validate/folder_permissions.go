@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/bundle/permissions"
@@ -26,13 +27,14 @@ func (f *folderPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 		workspace.ArtifactPath = ""
 	}
 	bundlePaths := paths.CollectUniqueWorkspacePathPrefixes(workspace).Paths
+	declared, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
 
 	var diags diag.Diagnostics
 	g, ctx := errgroup.WithContext(ctx)
 	results := make([]diag.Diagnostics, len(bundlePaths))
 	for i, p := range bundlePaths {
 		g.Go(func() error {
-			results[i] = checkFolderPermission(ctx, b, p)
+			results[i] = checkFolderPermission(ctx, b, p, declared)
 			return nil
 		})
 	}
@@ -49,7 +51,7 @@ func (f *folderPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 	return diags
 }
 
-func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath string) diag.Diagnostics {
+func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath string, declared []resources.Permission) diag.Diagnostics {
 	// If the folder is shared, then we don't need to check permissions as it was already checked in the other mutator before.
 	if libraries.IsWorkspaceSharedPath(folderPath) {
 		return nil
@@ -61,7 +63,7 @@ func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath str
 		return diag.FromErr(err)
 	}
 
-	return acl.Permissions.Compare(b.Config.Permissions)
+	return acl.Permissions.Compare(declared)
 }
 
 // Name implements bundle.ReadOnlyMutator.

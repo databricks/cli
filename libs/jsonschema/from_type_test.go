@@ -16,6 +16,7 @@ func TestFromTypeBasic(t *testing.T) {
 		I             *int   `json:"i,omitempty"`
 		V             any    `json:"v,omitempty"`
 		TriplePointer ***int `json:"triple_pointer,omitempty"`
+		ZeroOptional  string `json:"zero_optional,omitzero"`
 
 		// These fields should be ignored in the resulting schema.
 		NotAnnotated   string
@@ -88,6 +89,9 @@ func TestFromTypeBasic(t *testing.T) {
 					},
 					"triple_pointer": {
 						Reference: &intRef,
+					},
+					"zero_optional": {
+						Reference: &strRef,
 					},
 				},
 				AdditionalProperties: false,

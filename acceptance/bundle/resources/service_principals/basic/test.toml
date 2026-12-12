@@ -1,0 +1,6 @@
+# Service principals are managed by the direct deployment engine.
+Cloud = true
+
+Ignore = [
+    "databricks.yml",
+]

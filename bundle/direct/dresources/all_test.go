@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -84,6 +85,10 @@ var testConfig map[string]any = map[string]any{
 	"instance_pools": &resources.InstancePool{
 		InstancePoolName: "my-instance-pool",
 		NodeTypeId:       "i3.xlarge",
+	},
+
+	"service_principals": &resources.ServicePrincipal{
+		DisplayName: "my-service-principal",
 	},
 
 	"synced_database_tables": &resources.SyncedDatabaseTable{
@@ -892,6 +897,17 @@ var testDeps = map[string]prepareWorkspace{
 		}, nil
 	},
 
+	"service_principals.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		sp, err := client.ServicePrincipalsV2.Create(ctx, iam.CreateServicePrincipalRequest{DisplayName: "permissions-test"})
+		if err != nil {
+			return nil, err
+		}
+		return &ServicePrincipalPermissionsState{
+			ApplicationID: sp.ApplicationId,
+			EmbeddedSlice: []ServicePrincipalGrant{{Principal: "users/user@example.test", CanUse: true}},
+		}, nil
+	},
+
 	"secret_scopes.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
 		err := client.Secrets.CreateScope(ctx, workspace.CreateScope{
 			Scope:            "permissions_test_scope",
@@ -1102,6 +1118,11 @@ func TestAll(t *testing.T) {
 
 	for resourceType, resource := range SupportedResources {
 		t.Run(resourceType, func(t *testing.T) {
+			if resourceType == "service_principals.permissions" {
+				oldAccountID := client.Config.AccountID
+				client.Config.AccountID = "test-account"
+				t.Cleanup(func() { client.Config.AccountID = oldAccountID })
+			}
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
 			require.NotNil(t, adapter)
@@ -1304,7 +1325,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
+		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
