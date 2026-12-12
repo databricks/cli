@@ -80,6 +80,15 @@ For every new type, function, flag, env var, config field, or code path:
   Under a "keep in sync with X" comment, check every copy, not only the ones
   the comment lists, and check that the parity test has an input that
   exercises the change.
+- When the change deletes or renames something comments refer to by name
+  (a `Badness` entry in `test.toml`, a `Cloud = false` or
+  `CloudEnvs.<cloud> = false` line or an `EnvMatrixExclude` entry that
+  disables a test, a TODO, an issue link),
+  grep for the comments that point at it ("see the test's Badness note").
+  Pointers often name the test instead ("tracked by
+  bundle/dms/empty-grants"), so also grep the test's directory path
+  outside that directory. The pointer is outside the diff, and the change
+  leaves it dangling.
 - For every new option, flag or branch, find the concrete input that makes
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
@@ -178,7 +187,16 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Docstrings and `--help` text in `acceptance/bin/*.py` count, and so does
    the doc comment of a new test function when the change is test-only;
    otherwise those passes come up empty for exactly the changes where the
-   comment is the point.
+   comment is the point. Notes in acceptance tests count too. Grep the
+   added lines of `'*/test.toml'`, `'*/script'`, `'*/script.prepare'`,
+   `'*/script.cleanup'` and `'*/_script'` with
+   `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
+   `title "Badness: ..."` in scripts. Check each against the golden output
+   and the `script` titles, and grep the API or helper names it mentions
+   in the code and the pinned SDK. List the removed lines too
+   (`^-.*(#|Badness)`): a change can delete a note while the output still
+   has the bug, so check that the golden output at `TARGET` no longer
+   shows what each removed note described.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
@@ -187,6 +205,35 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
    a quirk, check that the other callers of the same API agree with it.
+   When a comment or `Badness` note says something is disabled until a bug
+   is fixed ("Re-enable once", "known issue, see #N"), check that the bug
+   still exists. Find the commit that added the disabling line with
+   `git blame -s -L '/^<key> = /,+1' "$TARGET" -- <file>` (or `-L` on the
+   commented-out step), where `<key>` is the setting the note is about:
+   `Cloud`, `CloudEnvs\.<cloud>` or `EnvMatrixExclude\.<name>`. The space
+   after `Cloud` stops it matching `CloudSlow` or `CloudEnvs`. Blame follows
+   renames and the anchored pattern skips comments that mention the
+   setting; `git log -S` can return a later rewording or a rename instead.
+   Blame returns the line's last edit: if that commit only changed a
+   trailing comment on the line, blame again at `<commit>^`. A commit in
+   `$BASE..$TARGET` means the change adds the disable, so there is no fix
+   to look for. Otherwise search `<that commit>..origin/main` with
+   `git log -S '<name>'` (no pathspec) for each API or helper the note names,
+   `git log -L :<func>:<file>` for a fix inside its body,
+   `git log -- <file the note names>`, and a separate
+   `git log -E --grep '(#|/)N\b'` (combined with `-S`, git ANDs the
+   terms); the `/` matches a fix that links the issue by URL.
+   If the note says the failure only shows on a real workspace, a local
+   run passes either way, whatever `Cloud` says. Read the recorded requests
+   in the golden and the code the note names; if they don't settle it, say
+   a cloud run is needed rather than calling the bug fixed or still open.
+   That run needs every disable lifted in a scratch commit: `Cloud = true`
+   in the test's `test.toml`, no `CloudEnvs.<cloud> = false` for the cloud
+   you run on, and no `EnvMatrixExclude` entry for the variant, since
+   naming the test lifts none of them. Check that the log shows the
+   variant ran, not a "Disabled via ..." skip.
+   If the note is not workspace-only, run the disabled steps in a scratch
+   copy.
    Table: `line | what the comment claims | what the code does | precise
    enough?`
 9. **Tests.** Review test code as carefully as the code under test.
