@@ -1,15 +1,22 @@
 # The job runs the wrapper notebook at notebook_path, so the deploy must upload it there.
+# The path is printed only when asked: where it points outside the bundle, it depends on how the OS spells the temp dir.
 check_wrapper() {
     job_id=$($CLI bundle summary -o json | jq -r .resources.jobs.whl.id)
     notebook_path=$($CLI jobs get "$job_id" | jq -r '.settings.tasks[0].notebook_task.notebook_path')
-    echo "notebook_path: $notebook_path"
-    MSYS_NO_PATHCONV=1 trace musterr $CLI workspace get-status "$notebook_path" | jq -r .object_type
+    if [ "${1:-}" = "print_path" ]; then
+        echo "notebook_path: $notebook_path"
+    fi
+    if MSYS_NO_PATHCONV=1 $CLI workspace get-status "$notebook_path" > /dev/null 2>&1; then
+        echo "wrapper notebook at notebook_path: uploaded"
+    else
+        echo "wrapper notebook at notebook_path: missing"
+    fi
 }
 
 title "Bundle in a subdirectory that syncs its parent (sync.paths: [..])"
 cd monorepo/bundle
 trace $CLI bundle deploy
-check_wrapper
+check_wrapper print_path
 cd ../..
 
 title "Cache directory (DATABRICKS_BUNDLE_TMP) outside the bundle"

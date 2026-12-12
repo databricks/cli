@@ -8,9 +8,7 @@ Created jobs.whl
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 notebook_path: /Workspace/Users/[USERNAME]/.bundle/wrapper-sync-parent/default/files/bundle/.databricks/bundle/default/.internal/notebook_3_whl_test_task
-
->>> musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/wrapper-sync-parent/default/files/bundle/.databricks/bundle/default/.internal/notebook_3_whl_test_task
-Error: Path (/Workspace/Users/[USERNAME]/.bundle/wrapper-sync-parent/default/files/bundle/.databricks/bundle/default/.internal/notebook_3_whl_test_task) doesn't exist.
+wrapper notebook at notebook_path: missing
 
 === Cache directory (DATABRICKS_BUNDLE_TMP) outside the bundle
 
@@ -20,7 +18,4 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outs
 Created jobs.whl
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-notebook_path: /Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outside/default/cache/default/.internal/notebook_3_whl_test_task
-
->>> musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outside/default/cache/default/.internal/notebook_3_whl_test_task
-Error: Path (/Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outside/default/cache/default/.internal/notebook_3_whl_test_task) doesn't exist.
+wrapper notebook at notebook_path: missing
