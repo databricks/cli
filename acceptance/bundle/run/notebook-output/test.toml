@@ -4,6 +4,9 @@ CloudSlow = true
 # DMS records deployment history; it doesn't touch what bundle run prints, so one cloud run is enough.
 EnvMatrix.DMS = [""]
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 Old = '/runs/\d+'
 New = '/runs/[RUN_ID]'

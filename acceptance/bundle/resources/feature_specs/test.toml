@@ -5,6 +5,9 @@ Cloud = true
 # mirrors Universe.
 EnvMatrixExclude.no_feature_spec_dms = ["DMS=true"]
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 # A summary URL has ?w=<id> only when the host does not already carry the workspace ID.
 [[Repls]]
 Old = '\?[ow]=\[WORKSPACE_ID\]'

@@ -12,6 +12,9 @@ Ignore = [
     ".databricks",
 ]
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 # Replace snapshot hash with SNAPSHOT_HASH
 Old = "[0-9a-f]{64}"

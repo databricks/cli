@@ -1,3 +1,6 @@
 # Deployment history has no "feature_specs." resource-key prefix; see dmsResourceTypes in
 # libs/testserver/bundledeployments.go.
 EnvMatrixExclude.no_feature_spec_dms = ["DMS=true"]
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

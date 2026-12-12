@@ -11,3 +11,6 @@ Ignore = [".databricks.backup"]
 # Secrets have sensitive fields (json:"-") that are stripped when a plan is serialized to JSON,
 # so deploying from a pre-computed plan file creates the secret with an empty value.
 EnvMatrixExclude.no_secret_with_readplan = ["READPLAN=1", "INPUT_CONFIG=secret.yml.tmpl"]
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

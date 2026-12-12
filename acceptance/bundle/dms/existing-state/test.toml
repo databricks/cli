@@ -1,3 +1,6 @@
 # This test deploys without recording first, then turns it on per-command, so it opts out of
 # the parent's DMS=true and drives DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY inline instead.
 EnvMatrix.DMS = [""]
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

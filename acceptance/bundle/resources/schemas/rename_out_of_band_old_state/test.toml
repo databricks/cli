@@ -13,6 +13,10 @@ Ignore = [
 
 # When READPLAN=1, "bundle deploy" is called as "bundle deploy --plan .databricks/plan.json".
 # Normalize so both variants produce identical output.
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 Old = ' --plan .databricks/plan.json'
 New = ''
