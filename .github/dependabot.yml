@@ -7,6 +7,12 @@ updates:
     cooldown:
       default-days: 14
     groups:
+      # Bubble Tea upgrades can also raise the required ANSI version.
+      # Group them to avoid proposing the same ANSI bump twice.
+      bubbletea-ansi:
+        patterns:
+          - charm.land/bubbletea/v2
+          - github.com/charmbracelet/x/ansi
       # The new Databricks Go SDK ships as ~100 per-service submodules under
       # github.com/databricks/sdk-go. Bumping them individually would open one PR
       # per submodule; group them into a single PR.
