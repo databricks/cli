@@ -9,8 +9,8 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
-POST /api/2.0/postgres/catalogs
+>>> print_requests.py --get --summary //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test
 GET /api/2.1/unity-catalog/catalogs/lakebase_test
 
@@ -24,8 +24,8 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
-POST /api/2.0/postgres/catalogs
+>>> print_requests.py --get --summary //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test
 GET /api/2.1/unity-catalog/catalogs/lakebase_test
 
@@ -40,10 +40,10 @@ Created postgres_catalogs.my_catalog
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
-POST /api/2.0/postgres/catalogs
+>>> print_requests.py --get --summary //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test
-POST /api/2.0/postgres/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test/operations/[UUID]
 
 === The create request times out, the catalog shows up only after the create is repeated: deploy uses the catalog
@@ -57,10 +57,10 @@ Created postgres_catalogs.my_catalog
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
-POST /api/2.0/postgres/catalogs
+>>> print_requests.py --get --summary //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test
-POST /api/2.0/postgres/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test
 GET /api/2.1/unity-catalog/catalogs/lakebase_test
 
@@ -80,6 +80,6 @@ API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
 
->>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
-POST /api/2.0/postgres/catalogs
+>>> print_requests.py --get --summary //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs catalog_id=lakebase_test
 GET /api/2.0/postgres/catalogs/lakebase_test

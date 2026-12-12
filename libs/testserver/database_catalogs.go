@@ -107,7 +107,7 @@ func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
 }
 
 // registerOnlineCatalogLocked registers a catalog that the Database or Postgres API created in Unity
-// Catalog, which is the only place its create time shows.
+// Catalog, which is the only place its create time and creator show.
 func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
 	now := nowMilli()
 	s.Catalogs[name] = catalog.CatalogInfo{

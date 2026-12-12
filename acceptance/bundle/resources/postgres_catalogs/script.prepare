@@ -6,7 +6,7 @@ catalog_fields() {
 }
 
 # uc_catalog_fields projects the Unity Catalog catalog that a postgres catalog registers to what
-# create recovery reads from it: a create time, and a creator that is the deploying user.
+# create recovery reads from it: its create time and creator.
 uc_catalog_fields() {
-    jq --arg me "$CURRENT_USER_NAME" '{name, catalog_type, has_created_at: (.created_at > 0), created_by_deployer: (.created_by == $me)}'
+    jq '{name, catalog_type, created_by, has_created_at: (.created_at > 0)}'
 }
