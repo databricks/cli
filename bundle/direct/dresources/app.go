@@ -159,6 +159,8 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	// fails without saying whether it was applied is recovered by name.
 	recovery := createRecovery[apps.App, *apps.App]{
 		name: "app " + config.Name,
+		// Set before each create request below.
+		start: time.Time{},
 		get: func(ctx context.Context) (*apps.App, error) {
 			return r.client.Apps.GetByName(ctx, config.Name)
 		},
