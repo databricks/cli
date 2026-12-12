@@ -3,8 +3,9 @@
 EXE=$(go env GOEXE)
 
 # go_build OUTPUT [GO BUILD FLAGS...] PACKAGE builds a Go binary. Run it from the module
-# directory the package is relative to. OUTPUT is replaced by a rename, so another go test
-# process that runs it never sees a partial file.
+# directory the package is relative to. Build into $FIXTURE_CACHE_DIR, in place: when
+# OUTPUT from an earlier run is up to date, go build leaves it alone instead of linking
+# again (0.3s instead of 2.5s for the CLI).
 go_build() {
     local out=$1
     shift
@@ -16,6 +17,5 @@ go_build() {
         set -- -buildvcs=false "$@"
     fi
     # The package path goes last: go build reads anything after it as another package.
-    go build -o "$out.$$.tmp" "$@"
-    mv -f "$out.$$.tmp" "$out"
+    go build -o "$out" "$@"
 }

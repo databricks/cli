@@ -11,9 +11,9 @@ else
     if [ -n "$ACC_CLIPATH" ]; then
         cli=$ACC_CLIPATH
     elif [ -n "$ACC_USEVERSION" ]; then
-        cli=$(download_cli.py "$ACC_USEVERSION" "$FIXTURE_OUT/$ACC_USEVERSION")
+        cli=$(download_cli.py "$ACC_USEVERSION" "$FIXTURE_CACHE_DIR/$ACC_USEVERSION")
     else
-        cli="$FIXTURE_OUT/databricks$EXE"
+        cli="$FIXTURE_CACHE_DIR/databricks$EXE"
         cd "$TESTROOT/.."
         go_build "$cli" ${CLI_GOCOVERDIR:+-cover} .
     fi

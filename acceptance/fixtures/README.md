@@ -25,11 +25,14 @@ every test that subscribed to it. The first such test prints the fixture's outpu
 `fixture.sh` runs with `bash -euo pipefail` from the fixture's directory, with the
 environment of the `go test` process, `TESTROOT` (the `acceptance` directory) and
 `acceptance/bin` on `PATH`. It has no network sandbox. These variables tell it where to
-put things:
+put things and what to export:
 
-- `FIXTURE_OUT`: the fixture's own directory under `acceptance/build/<os>_<arch>/`. It is
-  kept between runs, so a download can be reused. Another `go test` process may use it at
-  the same time: write files next to their final name and move them into place.
+- `FIXTURE_CACHE_DIR`: the fixture's cache directory, `acceptance/build/<os>_<arch>/<name>`
+  (one per `Vary` value). It is kept between runs, so put the artifacts there and reuse
+  what an earlier run left: a download that is already there, or a binary that `go build`
+  finds up to date and does not link again. Write a file you replace (rather than
+  rebuild) next to its final name and move it into place: another `go test` process may
+  be reading it.
 - `FIXTURE_ENV`: append `NAME=VALUE` lines to set variables in the tests. A value that is
   an absolute path is replaced with `[NAME]` in their output. A test's own `Env` comes
   later, so it can override an export or refer to it.
@@ -48,5 +51,5 @@ Vary = ["UV_PYTHON"]
 ```
 
 It then runs once per value of the variable among the tests that need it, with the value in
-its environment and a separate `FIXTURE_OUT`. A variable that is the same for the whole
+its environment and a separate `FIXTURE_CACHE_DIR`. A variable that is the same for the whole
 run, such as `CLOUD_ENV`, needs no `Vary`: the fixture reads it directly.

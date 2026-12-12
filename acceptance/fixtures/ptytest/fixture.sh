@@ -3,5 +3,5 @@
 # error than a missing binary.
 source ../lib.sh
 cd "$TESTROOT"
-go_build "$FIXTURE_OUT/ptytest$EXE" ./internal/ptytest
-echo "$FIXTURE_OUT" >> "$FIXTURE_PATH"
+go_build "$FIXTURE_CACHE_DIR/ptytest$EXE" ./internal/ptytest
+echo "$FIXTURE_CACHE_DIR" >> "$FIXTURE_PATH"
