@@ -1110,3 +1110,103 @@ func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
 	require.Len(t, *calls, 1)
 	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
 }
+
+// A check reports a plugin installed with the agent's own CLI instead of
+// failing because no install state records anything.
+func TestUpdateCheckReportsPluginInstalledOutsideAitools(t *testing.T) {
+	noTelemetryAuth(t)
+	isolateAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.28")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	fakeBinsOnPath(t)
+	t.Chdir(t.TempDir())
+	writeClaudeManifest(t, home, "user", "")
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--check"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, stderr.String(), "Claude Code  databricks plugin v0.2.9 (installed outside aitools)")
+}
+
+// Without --check, a plugin installed outside aitools is not something update
+// acts on, so update still says nothing is installed.
+func TestUpdateWithoutCheckIgnoresPluginInstalledOutsideAitools(t *testing.T) {
+	noTelemetryAuth(t)
+	isolateAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.28")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	fakeBinsOnPath(t)
+	t.Chdir(t.TempDir())
+	resetUpdatePluginSeams(t)
+	writeClaudeManifest(t, home, "user", "")
+	updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error { return nil }
+
+	ctx := cmdio.MockDiscard(t.Context())
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs(nil)
+	require.ErrorIs(t, cmd.Execute(), installer.ErrNothingInstalled)
+}
+
+// A check reports a plugin installed outside aitools only for the scope it is
+// installed in, and that scope counts as installed when selected.
+func TestUpdateCheckScopesPluginInstalledOutsideAitools(t *testing.T) {
+	tests := []struct {
+		name          string
+		pluginScope   string
+		args          []string
+		wantErr       bool
+		wantReporting bool
+	}{
+		{"user plugin, global scope", "user", []string{"--check", "--scope=global"}, false, true},
+		{"user plugin, project scope", "user", []string{"--check", "--scope=project"}, true, false},
+		{"project plugin, project scope", "project", []string{"--check", "--scope=project"}, false, true},
+		{"project plugin, global scope", "project", []string{"--check", "--scope=global"}, true, false},
+		{"project plugin, detected scope", "project", []string{"--check"}, false, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			noTelemetryAuth(t)
+			isolateAgents(t)
+			t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.28")
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+			fakeBinsOnPath(t)
+			t.Chdir(t.TempDir())
+			projectPath := ""
+			if tc.pluginScope == "project" {
+				cwd, err := os.Getwd()
+				require.NoError(t, err)
+				projectPath = cwd
+			}
+			writeClaudeManifest(t, home, tc.pluginScope, projectPath)
+
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			cmd := NewUpdateCmd()
+			cmd.SetContext(ctx)
+			cmd.SetArgs(tc.args)
+			err := cmd.Execute()
+			if tc.wantErr {
+				assert.ErrorIs(t, err, installer.ErrNothingInstalled)
+			} else {
+				assert.NoError(t, err)
+			}
+			line := "Claude Code  databricks plugin v0.2.9 (installed outside aitools)"
+			if tc.wantReporting {
+				assert.Contains(t, stderr.String(), line)
+			} else {
+				assert.NotContains(t, stderr.String(), line)
+			}
+		})
+	}
+}

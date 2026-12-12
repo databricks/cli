@@ -1,0 +1,9 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+use_compat_manifest
+mkdir -p "${USERPROFILE:-$HOME}/.claude/plugins"
+cp installed_plugins.json "${USERPROFILE:-$HOME}/.claude/plugins/"
+
+title "A plugin installed with claude plugin install is reported"
+trace $CLI aitools version
+trace $CLI aitools update --check

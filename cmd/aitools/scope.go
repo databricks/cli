@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -247,10 +248,24 @@ func explicitScope(projectFlag, globalFlag bool) string {
 // resolveScopeForUpdate resolves scopes for the update command.
 // Returns one or more scopes to update. When both flags are set, global always passes through
 // (for legacy install detection) and project is checked via state.
-func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, globalDir, projectDir string) ([]string, error) {
+//
+// unrecordedScopes are the scopes of the plugins a check reports that no
+// install state records (see installer.UnrecordedPlugins). The install state
+// picks the scopes; only when no scope has install state do the unrecorded
+// ones count as installed.
+func resolveScopeForUpdate(ctx context.Context, projectFlag, globalFlag bool, globalDir, projectDir string, unrecordedScopes []string) ([]string, error) {
 	hasGlobal, hasProject, err := detectInstalledScopes(globalDir, projectDir)
 	if err != nil {
 		return nil, err
+	}
+	if !hasGlobal && !hasProject {
+		hasGlobal = slices.Contains(unrecordedScopes, installer.ScopeGlobal)
+		hasProject = slices.Contains(unrecordedScopes, installer.ScopeProject)
+		// A check reports the unrecorded plugins of both scopes; there is
+		// no update to choose a scope for.
+		if hasGlobal && hasProject && !projectFlag && !globalFlag {
+			return []string{installer.ScopeGlobal, installer.ScopeProject}, nil
+		}
 	}
 
 	if projectFlag && globalFlag {
