@@ -211,6 +211,10 @@ func FindTestDirs(root string) ([]string, error) {
 // committed. The three-dot form origin/main...HEAD only covers committed
 // changes and misses unstaged edits, which breaks the "touch a config, run
 // the test" local dev workflow (same reason lintdiff.py uses --merge-base).
+//
+// tools/testmask makes the same comparison to skip the PR cloud run when it has no test to
+// run (GetFilesChangedFromMain; the tools module cannot import this package). Keep the two
+// in sync.
 func FromGit(root string, testDirs map[string]bool, limit int) (Result, error) {
 	out, err := exec.Command("git", "diff", "--name-status", "--merge-base", "-M", "origin/main").Output()
 	if err != nil {
@@ -506,6 +510,10 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 // FromDiff selects among testDirs the tests touched by `git diff --name-status` output,
 // keeping at most limit of them in the order documented on the score constants. root is the
 // acceptance directory, read for the variants each test dir runs.
+//
+// tools/testmask/cloud.go repeats which files select a test, to skip the PR cloud run when it
+// has no test to run. A file that selects a test here must select one there too; keep the
+// two in sync.
 func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 	dirs := changedDirs{}
 
