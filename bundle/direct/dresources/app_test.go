@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -130,6 +131,66 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 2, createCallCount, "expected Create to be called twice")
 	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
+}
+
+// TestAppDoCreate_RecoversWhileAppIsDeleting verifies that a create request that times out while
+// an earlier app of the same name is DELETING waits for the deletion, as a create rejected with
+// "already exists" does, rather than failing because the app found predates the request.
+func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
+	server := testserver.New(t)
+
+	// The old app is DELETING until the fifth create request.
+	const deletedAtCreate = 5
+	createCallCount := 0
+
+	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
+		createCallCount++
+		switch {
+		case createCallCount == 1:
+			return testserver.Response{
+				StatusCode: 504,
+				Body:       map[string]string{"error_code": "DEADLINE_EXCEEDED", "message": ""},
+			}
+		case createCallCount < deletedAtCreate:
+			return testserver.Response{
+				StatusCode: 409,
+				Body: map[string]string{
+					"error_code": "RESOURCE_ALREADY_EXISTS",
+					"message":    "An app with the same name already exists.",
+				},
+			}
+		}
+		return apps.App{
+			Name:          "test-app",
+			ComputeStatus: &apps.ComputeStatus{State: apps.ComputeStateActive},
+		}
+	})
+
+	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		return apps.App{
+			Name:          req.Vars["name"],
+			CreateTime:    "2020-01-01T00:00:00Z",
+			Creator:       testserver.TestUser.UserName,
+			ComputeStatus: &apps.ComputeStatus{State: apps.ComputeStateDeleting},
+		}
+	})
+
+	testserver.AddDefaultHandlers(server)
+
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+	})
+	require.NoError(t, err)
+
+	r := (&ResourceApp{}).New(client)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
+	name, _, err := r.DoCreate(ctx, &AppState{App: apps.App{Name: "test-app"}})
+
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, deletedAtCreate, createCallCount)
 }
 
 func TestAppDoUpdate_UpdateMaskHasAllFields(t *testing.T) {
