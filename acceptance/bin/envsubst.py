@@ -9,6 +9,7 @@ Usage: envsubst.py [SHELL-FORMAT]
 Substitutes environment variables in shell format strings.
 Reads from stdin and writes to stdout. Like GNU envsubst, with a SHELL-FORMAT
 argument only the variables it names are replaced and others are kept as written.
+Unlike GNU envsubst, an argument that names no variable is an error.
 
 Examples:
   echo 'Hello $USER' | python envsubst.py
