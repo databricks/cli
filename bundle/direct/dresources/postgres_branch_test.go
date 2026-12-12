@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -211,6 +212,8 @@ func TestPostgresBranchCreateFailsOnBranchThatWillNotBecomeReady(t *testing.T) {
 
 	require.ErrorContains(t, err, testBranchTimeoutMessage)
 	require.ErrorContains(t, err, `exists in state "DELETED"`)
+	_, ok := errors.AsType[logdiag.UserError](err)
+	assert.True(t, ok)
 	assert.Equal(t, 1, s.getCount)
 }
 

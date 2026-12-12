@@ -17,6 +17,9 @@ Error: migrating Terraform state to the direct engine: the migrated state failed
 The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
 
 
+>>> jq -c . result.json
+{"error_class":"USER","error_code":"INJECTED"}
+
 >>> print_migration_telemetry
 direct_migrate_plan_error true
 
@@ -33,6 +36,21 @@ direct_migrate_plan_error true
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate
+
+=== A service error from the migration plan check is SERVICE
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct musterr [CLI] bundle deploy
+Warn: migration to direct: cannot plan resources.jobs.test_job: reading id="[TEST_JOB_ID]": Fault injected by test. (500 INTERNAL_ERROR): Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[TEST_JOB_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+Error: migrating Terraform state to the direct engine: the migrated state failed its plan check: planning failed
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
+
+>>> jq -c . result.json
+{"error_class":"SERVICE","error_code":"INTERNAL_ERROR"}
 
 === Retry: plan check passes this time, migration succeeds
 

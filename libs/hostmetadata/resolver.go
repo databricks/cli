@@ -11,7 +11,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
@@ -173,35 +172,17 @@ func isClosedConnection(err error) bool {
 	return ok && opErr.Op == "read"
 }
 
-// transientAPIErrors are the sentinels the SDK's refresh client unwraps a
-// transient HTTP status to (see tokenError in the SDK's config package).
-var transientAPIErrors = []error{
-	apierr.ErrTooManyRequests,
-	apierr.ErrInternalError,
-	apierr.ErrTemporarilyUnavailable,
-	apierr.ErrDeadlineExceeded,
-}
-
 // isTransientHTTPError reports whether err is an HTTP response with a status
 // that a later attempt may not repeat: 408, 429 or 5xx other than 501. The
 // SDK's refresh client unwraps statuses it knows to an apierr sentinel and
 // leaves others (e.g. 502) as an [httpclient.HttpError].
 func isTransientHTTPError(err error) bool {
-	for _, sentinel := range transientAPIErrors {
-		if errors.Is(err, sentinel) {
-			return true
-		}
+	if _, ok := retry.OAuthTokenStatus(err); ok {
+		return true
 	}
 	herr, ok := errors.AsType[*httpclient.HttpError](err)
 	if !ok || herr.Response == nil {
 		return false
 	}
-	switch herr.StatusCode {
-	case http.StatusRequestTimeout, http.StatusTooManyRequests:
-		return true
-	case http.StatusNotImplemented:
-		return false
-	default:
-		return herr.StatusCode >= 500
-	}
+	return retry.IsServiceStatus(herr.StatusCode)
 }

@@ -33,6 +33,9 @@ API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
 
+>>> jq -c . result.json
+{"error_class":"USER"}
+
 >>> [CLI] bundle plan
 create vector_search_endpoints.my_endpoint
 

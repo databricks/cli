@@ -62,18 +62,18 @@ func describeAPIError(err error) error {
 	}
 
 	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
-	if code := sdkGoErrorCode(apiErr); code != "" {
+	if code := ErrorCode(apiErr); code != "" {
 		desc += " (" + code + ")"
 	}
 	return &describedError{msg: desc, err: err}
 }
 
-// sdkGoErrorCode returns the error_code of the JSON body of an sdk-go API error as the
+// ErrorCode returns the error_code of the JSON body of an sdk-go API error as the
 // classic SDK formats it, or "" when the body has none. sdk-go keeps only the canonical
 // code that it maps the error_code to. Like the classic SDK (standardErrorParser in
 // apierr/errors.go), it formats the decoded JSON value with %v, so a legacy API's integer
 // code reads as a number, such as 400.
-func sdkGoErrorCode(apiErr *sdkgoapierr.APIError) string {
+func ErrorCode(apiErr *sdkgoapierr.APIError) string {
 	var body struct {
 		ErrorCode any `json:"error_code"`
 	}

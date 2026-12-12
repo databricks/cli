@@ -1,0 +1,15 @@
+bundle:
+  name: result-file-ids
+
+sync:
+  exclude:
+    - result.json
+
+resources:
+  jobs:
+    foo:
+      name: foo
+
+targets:
+  default:
+    default: true

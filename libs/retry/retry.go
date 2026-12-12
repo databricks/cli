@@ -52,7 +52,7 @@ func Interval(ctx context.Context, d time.Duration) time.Duration {
 // The SDK retries 504s matching its allTransientErrors patterns (e.g. "deadline exceeded");
 // this covers the remaining 504s like TEMPORARILY_UNAVAILABLE.
 func IsTransient(ctx context.Context, err error) bool {
-	if isInactivityTimeout(err) || isConnectionLost(err) {
+	if IsInactivityTimeout(err) || IsConnectionLost(err) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
@@ -66,14 +66,14 @@ func IsTransient(ctx context.Context, err error) bool {
 	return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout
 }
 
-// isInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
+// IsInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
 // for HTTPTimeout ("request timed out after 1m30s of inactivity"). The SDK does not retry it. The
 // workspace files API stalls like this for a few minutes at a time; the server may or may not have
 // applied the request, which is the same uncertainty as a 504.
 //
 // We match the message because the SDK builds it with fmt.Errorf in httpclient/api_client.go
 // and exports no sentinel error or type for it.
-func isInactivityTimeout(err error) bool {
+func IsInactivityTimeout(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	if !ok {
 		return false
@@ -86,16 +86,34 @@ func isInactivityTimeout(err error) bool {
 // connection whose ping went unanswered.
 const connectionLostMessage = "http2: client connection lost"
 
-// isConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
+// IsConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
 // unanswered (see libs/httptransport). It replaces the inactivity timeout for a request on
 // a dead connection, with the same uncertainty about whether the server applied it, and the retry
 // goes out on a new connection.
 //
 // We match the message because net/http builds it with errors.New in closeForLostPing and exports
 // no sentinel error or type for it.
-func isConnectionLost(err error) bool {
+func IsConnectionLost(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	return ok && urlErr.Err.Error() == connectionLostMessage
+}
+
+// IsResponseBodyEOF reports whether the connection closed while the SDK read a response body. Other
+// unexpected EOFs, such as a truncated local file, do not match.
+//
+// We match the wrapper message because the SDK builds it with fmt.Errorf in common/response.go and
+// httpclient/response.go and exports no sentinel error or type for it.
+func IsResponseBodyEOF(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if !errors.Is(errors.Unwrap(err), io.ErrUnexpectedEOF) {
+			continue
+		}
+		msg := err.Error()
+		if strings.HasPrefix(msg, "response body: ") || strings.HasPrefix(msg, "failed to read response body: ") {
+			return true
+		}
+	}
+	return false
 }
 
 // transientReadMessages are the transport errors, matched by message, that are worth retrying on
@@ -118,6 +136,11 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	if IsTransient(ctx, err) || isCutBody(err) {
 		return true
 	}
+	return IsTransientReadTransport(err)
+}
+
+// IsTransientReadTransport matches the transport failures the SDK does not retry on reads.
+func IsTransientReadTransport(err error) bool {
 	if _, ok := errors.AsType[*url.Error](err); !ok {
 		return false
 	}
@@ -128,7 +151,7 @@ func IsTransientRead(ctx context.Context, err error) bool {
 
 // isCutBody reports whether err is a response body cut off mid-read: the connection closed early
 // (unexpected EOF), an HTTP/2 stream reset, a TCP reset, or a connection the HTTP/2 health check
-// dropped (see isConnectionLost). libs/httptransport.RetryReads retries these for reads outside
+// dropped (see IsConnectionLost). libs/httptransport.RetryReads retries these for reads outside
 // retry.With, and the SDK returns them as "response body: <error>". Beyond the dropped connection,
 // it matches what libs/hostmetadata treats as a closed connection. The http2 errors are matched by
 // message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
@@ -152,7 +175,45 @@ func isCutBody(err error) bool {
 	return ok && opErr.Op == "read"
 }
 
-// With retries fn while check returns true for the error, up to MaxRetries times.
+// StatusCanceled is the non-standard status the API returns with CANCELLED when the backend
+// cancels its own handling of a request.
+const StatusCanceled = 499
+
+// IsServiceStatus reports HTTP statuses that can indicate a transient service failure. Unlike
+// IsTransient, which only adds retries the SDK doesn't do, it includes 429 (the SDK retries it
+// itself) and excludes 501 (the API is not enabled in the workspace).
+func IsServiceStatus(status int) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests ||
+		(status >= http.StatusInternalServerError && status != http.StatusNotImplemented)
+}
+
+// oauthTokenStatuses are the transient statuses the SDK's refresh client reports as an apierr
+// sentinel instead of an HTTP error.
+var oauthTokenStatuses = []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
+
+// OAuthTokenStatus matches any error unwrapping to a transient OAuth token sentinel from the SDK.
+// Callers must check *apierr.APIError first, since it may unwrap to a sentinel for a different status.
+func OAuthTokenStatus(err error) (int, bool) {
+	for _, status := range oauthTokenStatuses {
+		if sentinel, ok := apierr.ByStatusCode(status); ok && errors.Is(err, sentinel) {
+			return status, true
+		}
+	}
+	return 0, false
+}
+
+// CutBodyError is the error With returns for a response body cut off mid-read. The bare unexpected
+// EOF also comes from decoding a truncated local file, so callers need the mark to tell them apart.
+// Error and Unwrap pass the wrapped error through unchanged.
+type CutBodyError struct {
+	Err error
+}
+
+func (e CutBodyError) Error() string { return e.Err.Error() }
+func (e CutBodyError) Unwrap() error { return e.Err }
+
+// With retries fn while check returns true for the error, up to MaxRetries times. An error it
+// gives up on is a CutBodyError if it is a response body cut off mid-read.
 //
 // A read's fn makes its calls with the context it is given: that context tells
 // libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
@@ -163,7 +224,13 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
 		result, err := fn(fnCtx)
-		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
+		if err == nil {
+			return result, nil
+		}
+		if attempt >= MaxRetries || !check(ctx, err) {
+			if isCutBody(err) {
+				err = CutBodyError{Err: err}
+			}
 			return result, err
 		}
 		if err := Pause(ctx, err); err != nil {
