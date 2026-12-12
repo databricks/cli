@@ -74,8 +74,10 @@ func (r *jobRunner) logFailedTasks(ctx context.Context, runId int64) {
 				log.Errorf(ctx, "task %s failed. Unable to fetch error trace: %s", cmdio.Red(ctx, task.TaskKey), err)
 				continue
 			}
-			// A notebook's trace is colored, so its colors are kept whether or not
-			// the CLI's own are on. LogString would escape them with colors off.
+			// LogString would keep colors in the whole line. Here only the trace keeps
+			// them (a notebook's trace is colored), and the task key and the error are
+			// escaped strictly. The stderr writer removes the trace's colors when
+			// stderr has no color.
 			cmdio.LogRawString(ctx, progress.NewTaskErrorEvent(
 				textutil.EscapeControlOneLine(task.TaskKey),
 				textutil.EscapeControl(taskInfo.Error),
