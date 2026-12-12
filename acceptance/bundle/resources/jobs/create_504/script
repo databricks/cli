@@ -1,0 +1,32 @@
+# The jobs named etl, and how many deployments and versions they come from.
+jobs_named_etl() {
+    $CLI jobs list --name etl -o json | jq -c '{jobs: length, deployments: (map(.settings.deployment.deployment_id) | unique | length), versions: (map(.settings.deployment.version_id) | unique)}'
+}
+
+title "The create request times out but the job was created: deploy uses the job"
+fault.py --after-handler "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --get //jobs | jq -r '.method + " " + .path'
+trace jobs_named_etl
+$CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+title "The create request times out and the job was not created: deploy repeats the create"
+fault.py "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --get //jobs | jq -r '.method + " " + .path'
+trace jobs_named_etl
+$CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+title "A clone of the bundle has a job with the same name and version: deploy does not take it"
+trace $CLI bundle deploy -t clone
+rm -f "$OUT_REQUESTS"
+fault.py "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --get //jobs | jq -r '.method + " " + .path'
+trace jobs_named_etl
+trace $CLI bundle destroy --auto-approve
+trace $CLI bundle destroy -t clone --auto-approve
+trace jobs_named_etl
+rm -f "$OUT_REQUESTS"

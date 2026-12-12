@@ -1,0 +1,19 @@
+pipelines_named_ingest_raw() {
+    $CLI pipelines list-pipelines --filter "name LIKE 'ingest_raw'" -o json | jq -c 'map(select(.name == "ingest_raw")) | length'
+}
+
+title "The create request times out but the pipeline was created: deploy uses the pipeline"
+fault.py --after-handler "POST /api/2.0/pipelines" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --get //api/2.0/pipelines | jq -r '.method + " " + .path'
+trace pipelines_named_ingest_raw
+$CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+
+title "The create request times out and the pipeline was not created: deploy repeats the create"
+fault.py "POST /api/2.0/pipelines" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --get //api/2.0/pipelines | jq -r '.method + " " + .path'
+trace pipelines_named_ingest_raw
+$CLI bundle destroy --auto-approve > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"

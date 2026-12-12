@@ -1,0 +1,80 @@
+
+=== The create request times out but the job was created: deploy uses the job
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.etl
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //jobs
+POST /api/2.2/jobs/create
+GET /api/2.2/jobs/list
+GET /api/2.2/jobs/get
+
+>>> jobs_named_etl
+{"jobs":1,"deployments":1,"versions":["1"]}
+
+=== The create request times out and the job was not created: deploy repeats the create
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.jobs.etl: retrying after 504 Gateway Timeout from POST /api/2.2/jobs/create
+Created jobs.etl
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //jobs
+POST /api/2.2/jobs/create
+GET /api/2.2/jobs/list
+POST /api/2.2/jobs/create
+
+>>> jobs_named_etl
+{"jobs":1,"deployments":1,"versions":["1"]}
+
+=== A clone of the bundle has a job with the same name and version: deploy does not take it
+
+>>> [CLI] bundle deploy -t clone
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-clone
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-clone/files...
+Created jobs.etl
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.jobs.etl: retrying after 504 Gateway Timeout from POST /api/2.2/jobs/create
+Created jobs.etl
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //jobs
+POST /api/2.2/jobs/create
+GET /api/2.2/jobs/list
+GET /api/2.2/jobs/get
+POST /api/2.2/jobs/create
+
+>>> jobs_named_etl
+{"jobs":2,"deployments":2,"versions":["1"]}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.etl
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> [CLI] bundle destroy -t clone --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.etl
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-clone
+
+Destroy: 1 deleted
+
+>>> jobs_named_etl
+{"jobs":0,"deployments":0,"versions":[]}

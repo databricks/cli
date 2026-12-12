@@ -3,6 +3,8 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -22,6 +24,53 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 		Body: value,
 	}
 }
+
+// PipelineList lists the pipelines. Of the filters the Pipelines API supports, it implements
+// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others.
+func (s *FakeWorkspace) PipelineList(req Request) Response {
+	defer s.LockUnlock()()
+
+	var match *regexp.Regexp
+	if filter := req.URL.Query().Get("filter"); filter != "" {
+		m := pipelineNameFilter.FindStringSubmatch(filter)
+		if m == nil {
+			return Response{
+				StatusCode: 400,
+				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
+			}
+		}
+		var pattern strings.Builder
+		for _, r := range m[1] {
+			switch r {
+			case '%':
+				pattern.WriteString(".*")
+			case '_':
+				pattern.WriteString(".")
+			default:
+				pattern.WriteString(regexp.QuoteMeta(string(r)))
+			}
+		}
+		match = regexp.MustCompile("(?s)^" + pattern.String() + "$")
+	}
+
+	statuses := make([]pipelines.PipelineStateInfo, 0, len(s.Pipelines))
+	for _, p := range s.Pipelines {
+		if match != nil && !match.MatchString(p.Name) {
+			continue
+		}
+		statuses = append(statuses, pipelines.PipelineStateInfo{
+			CreatorUserName: p.CreatorUserName,
+			Name:            p.Name,
+			PipelineId:      p.PipelineId,
+			RunAsUserName:   p.RunAsUserName,
+			State:           p.State,
+		})
+	}
+	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int { return strings.Compare(a.PipelineId, b.PipelineId) })
+	return Response{Body: pipelines.ListPipelinesResponse{Statuses: statuses}}
+}
+
+var pipelineNameFilter = regexp.MustCompile(`^name LIKE '([^']*)'$`)
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	defer s.LockUnlock()()

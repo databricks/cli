@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -156,11 +158,78 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 	if err != nil {
 		return "", nil, err
 	}
-	response, err := r.client.Jobs.Create(ctx, request)
+	create := func(ctx context.Context) (*jobs.CreateResponse, error) {
+		return r.client.Jobs.Create(ctx, request)
+	}
+	response, err := create(ctx)
 	if err != nil {
-		return "", nil, err
+		stamp := jobStamp(config)
+		if !canRecoverByStamp(ctx, "jobs", config.Name, stamp) {
+			return "", nil, err
+		}
+		response, err = recoverStampedCreate(ctx, createRecovery[jobs.Job, *jobs.CreateResponse]{
+			name:  fmt.Sprintf("job %q", config.Name),
+			start: time.Time{},
+			get: func(ctx context.Context) (*jobs.Job, error) {
+				return r.findStampedJob(ctx, config.Name, stamp)
+			},
+			createTime:      nil,
+			createdByCaller: nil,
+			// Job names are not unique, so a repeated create request is never rejected. If the lookup
+			// misses a job the first request did create, the repeat makes a second one, as a deploy
+			// without recovery would on its next run.
+			alreadyExists: func(error) bool { return false },
+			use: func(_ context.Context, found *jobs.Job) (*jobs.CreateResponse, error) {
+				return &jobs.CreateResponse{JobId: found.JobId, ForceSendFields: nil}, nil
+			},
+			create: repeatCreate(create),
+		}, func(found *jobs.Job) bool { return found.Settings != nil && jobStamp(found.Settings) == stamp }, err)
+		if err != nil {
+			return "", nil, err
+		}
 	}
 	return strconv.FormatInt(response.JobId, 10), nil, nil
+}
+
+func jobStamp(settings *jobs.JobSettings) deploymentStamp {
+	if settings.Deployment == nil {
+		return deploymentStamp{deploymentID: "", versionID: ""}
+	}
+	return deploymentStamp{deploymentID: settings.Deployment.DeploymentId, versionID: settings.Deployment.VersionId}
+}
+
+// findStampedJob returns the job named name that carries stamp. The list response may leave out
+// settings, so each job with the name is read.
+func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (*jobs.Job, error) {
+	listed, err := r.client.Jobs.ListAll(ctx, jobs.ListJobsRequest{
+		Name:            name,
+		ExpandTasks:     false,
+		Limit:           0,
+		Offset:          0,
+		PageToken:       "",
+		ForceSendFields: nil,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var candidates []*jobs.Job
+	for _, base := range listed {
+		// The name filter is case insensitive.
+		if base.Settings != nil && base.Settings.Name != name {
+			continue
+		}
+		job, err := r.client.Jobs.GetByJobId(ctx, base.JobId)
+		if apierr.IsMissing(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if job.Settings != nil && job.Settings.Name == name {
+			candidates = append(candidates, job)
+		}
+	}
+	return findStamped(candidates, func(j *jobs.Job) deploymentStamp { return jobStamp(j.Settings) }, stamp)
 }
 
 func (r *ResourceJob) DoUpdate(ctx context.Context, id string, config *jobs.JobSettings, _ *PlanEntry) (*JobRemote, error) {

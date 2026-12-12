@@ -20,7 +20,8 @@ import (
 const createTimeSkew = time.Minute
 
 // createRecovery describes a create request that failed, for a resource whose name the bundle
-// chooses and the API keeps unique. T is the SDK type the lookup returns and R the result of
+// chooses and the API keeps unique, or whose create request marks it as this deploy's (see
+// recoverStampedCreate). T is the SDK type the lookup returns and R the result of
 // DoCreate's create step; for most resources R is *T (see useFound and repeatCreate).
 type createRecovery[T, R any] struct {
 	// name identifies the resource in messages, e.g. the endpoint name or the dashboard path.
@@ -30,6 +31,7 @@ type createRecovery[T, R any] struct {
 	// get looks the resource up by name. It must fail with a 404 when the resource is missing.
 	get func(ctx context.Context) (*T, error)
 	// createTime returns when the found resource was created, or false if the response omits it.
+	// Unused by recoverStampedCreate.
 	createTime func(found *T) (time.Time, bool)
 	// use turns a found resource that this deployment created into the result, e.g. by waiting for
 	// it to become ready.
@@ -76,6 +78,25 @@ func repeatCreate[T any](create func(ctx context.Context) (*T, error)) func(ctx 
 // resource either uses it, marks an idempotent create retrySafe, or is listed in
 // createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
+	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, createErr)
+}
+
+// recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
+// deploy's: ours reports whether the found resource carries that mark. It replaces the create-time
+// window and createdByCaller, which cannot tell this deploy from another bundle with the same
+// source, such as a clone deployed by the same user at the same time.
+func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], ours func(found *T) bool, createErr error) (R, error) {
+	return recoverCreateChecked(ctx, rc, func(_ context.Context, found *T, createErr error) error {
+		if !ours(found) {
+			return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
+		}
+		return nil
+	}, createErr)
+}
+
+// recoverCreateChecked implements recoverCreate. check returns nil if the found resource was
+// created by this deployment, and otherwise the error to return instead of using it.
+func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, createErr error) (R, error) {
 	var zero R
 	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) {
 		return zero, createErr
@@ -90,24 +111,8 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 			return zero, ctx.Err()
 		}
 		if err == nil {
-			// Without the time check, a resource that existed before the deploy would be taken over:
-			// our request would have failed with "already exists" only if it reached that check.
-			created, ok := rc.createTime(found)
-			if !ok {
-				return zero, &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
-			}
-			if created.Before(rc.start.Add(-createTimeSkew)) {
-				return zero, &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
-			}
-			if rc.createdByCaller != nil {
-				ours, err := rc.createdByCaller(ctx, found)
-				if err != nil {
-					log.Warnf(ctx, "checking who created %s: %s", rc.name, err)
-					return zero, createErr
-				}
-				if !ours {
-					return zero, &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
-				}
+			if err := check(ctx, found, createErr); err != nil {
+				return zero, err
 			}
 			result, err := rc.use(ctx, found)
 			if err != nil {
@@ -136,6 +141,31 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 		}
 		lastErr = err
 	}
+}
+
+// checkCreatedInWindow is recoverCreate's check: found was created no earlier than the first
+// request, allowing for clock skew, and by the deploying user when createdByCaller says so.
+func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *T, createErr error) error {
+	// Without the time check, a resource that existed before the deploy would be taken over:
+	// our request would have failed with "already exists" only if it reached that check.
+	created, ok := rc.createTime(found)
+	if !ok {
+		return &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+	}
+	if created.Before(rc.start.Add(-createTimeSkew)) {
+		return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
+	}
+	if rc.createdByCaller != nil {
+		ours, err := rc.createdByCaller(ctx, found)
+		if err != nil {
+			log.Warnf(ctx, "checking who created %s: %s", rc.name, err)
+			return createErr
+		}
+		if !ours {
+			return &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
+		}
+	}
+	return nil
 }
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
