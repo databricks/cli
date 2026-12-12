@@ -1,0 +1,14 @@
+bundle:
+  name: updated-tag-reference
+
+resources:
+  experiments:
+    e:
+      name: /Users/${workspace.current_user.userName}/updated-tag-reference
+      tags:
+        - key: owner
+          value: initial
+
+  models:
+    m:
+      name: model-${resources.experiments.e.tags[0].value}

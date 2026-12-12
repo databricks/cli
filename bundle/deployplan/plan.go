@@ -9,16 +9,26 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+// currentPlanVersion is the version this CLI writes. Version 3 keeps new_state for a skipped entry that still
+// holds a reference, which apply resolves; an earlier CLI would ignore it, so it rejects these plans.
+const currentPlanVersion = 3
+
+// oldestPlanVersion is the oldest version this CLI applies. A version 2 plan has no skipped entry with
+// new_state, and its references to skipped resources resolve from their remote state as before.
+const oldestPlanVersion = 2
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -111,7 +121,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// Validate plan version
-	if plan.PlanVersion != currentPlanVersion {
+	if plan.PlanVersion < oldestPlanVersion || plan.PlanVersion > currentPlanVersion {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 
@@ -155,6 +165,190 @@ type PlanEntry struct {
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+	// RemoteValueRefs are the fields whose references planning resolved to a value a target holds
+	// remotely in place of its configured one, because the target ignores changes to that field (an
+	// experiment's tags). Such a value can make the resource be recreated after an upgrade, with no
+	// configuration change (see RemoteValueRecreates).
+	RemoteValueRefs []RemoteValueRef `json:"remote_value_refs,omitempty"`
+}
+
+// RemoteValueRef is a field of a resource whose reference resolved to the value Target holds remotely,
+// directly or through a field of another resource that did.
+type RemoteValueRef struct {
+	Field  string `json:"field"`
+	Ref    string `json:"ref"`
+	Target string `json:"target"`
+	// Template is the field's configured value when it is a string that holds more than the reference, with the
+	// references that took a configured value substituted. A deployed value that no longer fits it means the
+	// configuration changed the field.
+	Template string `json:"template,omitempty"`
+}
+
+// RemoteValueRecreate is a resource the plan deletes and recreates because of a RemoteValueRef.
+type RemoteValueRecreate struct {
+	ResourceKey string
+	RemoteValueRef
+}
+
+// RemoteValueRecreates returns the resources the plan recreates because a field that requires it took a
+// value a target holds remotely in place of its configured one, sorted by resource key.
+func (p *Plan) RemoteValueRecreates() []RemoteValueRecreate {
+	var result []RemoteValueRecreate
+	for resourceKey, entry := range p.Plan {
+		if entry.Action != Recreate {
+			continue
+		}
+		for _, ref := range entry.RemoteValueRefs {
+			if recreatesField(entry.Changes, ref) {
+				result = append(result, RemoteValueRecreate{ResourceKey: resourceKey, RemoteValueRef: ref})
+			}
+		}
+	}
+	slices.SortFunc(result, func(a, b RemoteValueRecreate) int {
+		return cmp.Or(strings.Compare(a.ResourceKey, b.ResourceKey), strings.Compare(a.Field, b.Field), strings.Compare(a.Ref, b.Ref))
+	})
+	return result
+}
+
+// recreatesField reports whether a change at the ref's field, or at a path containing it or contained in it,
+// recreates the resource, unless the field's configured value would recreate it too.
+func recreatesField(c Changes, ref RemoteValueRef) bool {
+	field := ref.Field
+	for path, ch := range c {
+		if ch.Action != Recreate {
+			continue
+		}
+		if path == field {
+			if reflect.DeepEqual(ch.Old, ch.New) {
+				// The configured value is what was deployed: the field drifted remotely.
+				continue
+			}
+			return fitsTemplate(ch.Old, ref.Template)
+		}
+		if isSubPath(field, path) {
+			rel := field[len(path):]
+			deployed, present, read := deployedSubField(ch.Old, rel)
+			if !read {
+				// The deployed value cannot be read (a key selector into a plan's JSON), so the recreate is flagged.
+				return true
+			}
+			if !present {
+				// The configuration added the block that holds the field, unless it is a list element whose key
+				// the remote value may give (a materialization set member named after a tag).
+				if endsInKeySelector(path) {
+					return true
+				}
+				continue
+			}
+			if !fitsTemplate(deployed, ref.Template) {
+				// The configuration changed the field.
+				continue
+			}
+			if keepsValue(ch, rel) {
+				// The field keeps its value: something else in the block recreates the resource.
+				continue
+			}
+			return true
+		}
+		if isSubPath(path, field) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepsValue reports whether the field at rel of the change's block has the same deployed and planned value.
+// A field that cannot be read on either side (a key selector into a plan's JSON) does not count as kept.
+func keepsValue(ch *ChangeDesc, rel string) bool {
+	deployed, _, deployedRead := deployedSubField(ch.Old, rel)
+	planned, _, plannedRead := deployedSubField(ch.New, rel)
+	return deployedRead && plannedRead && reflect.DeepEqual(planned, deployed)
+}
+
+// deployedSubField reads the field at rel (".name", "[0].name") of a deployed value. It reports the field absent
+// only when the value, or a map on the way, lacks it; when the value cannot be read (read is false) the field
+// counts as present, so the recreate is still flagged.
+func deployedSubField(deployed any, rel string) (value any, present, read bool) {
+	if isNilValue(deployed) {
+		return nil, false, true
+	}
+	path, err := structpath.ParsePath(strings.TrimPrefix(rel, "."))
+	if err != nil {
+		return nil, true, false
+	}
+	value, err = structaccess.Get(deployed, path)
+	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
+		return nil, false, true
+	}
+	if err != nil {
+		return nil, true, false
+	}
+	return value, value != nil, true
+}
+
+func endsInKeySelector(path string) bool {
+	node, err := structpath.ParsePath(path)
+	if err != nil {
+		return false
+	}
+	_, _, ok := node.KeyValue()
+	return ok
+}
+
+func isNilValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	kind := rv.Kind()
+	return (kind == reflect.Pointer || kind == reflect.Map || kind == reflect.Slice || kind == reflect.Interface) && rv.IsNil()
+}
+
+// fitsTemplate reports whether the deployed value could come from template with some values for its
+// references: then the configuration left the field as it was, and a value a reference took (an experiment tag
+// edited out of band, or taken from the remote state after an upgrade) is what changes it. A field without a
+// template is a whole reference and always fits.
+func fitsTemplate(deployed any, template string) bool {
+	if template == "" {
+		return true
+	}
+	if deployed == nil {
+		// A deployed empty string is omitted.
+		deployed = ""
+	}
+	str, ok := deployed.(string)
+	if !ok {
+		return true
+	}
+	ref, ok := dynvar.NewRef(dyn.V(template))
+	if !ok {
+		return str == dynvar.Unescape(template)
+	}
+	// The literals between references must appear in order, the first at the start and the last at the end.
+	var literals []string
+	pos := 0
+	for _, span := range ref.Spans {
+		literals = append(literals, dynvar.Unescape(template[pos:span[0]]))
+		pos = span[1]
+	}
+	first, last := literals[0], dynvar.Unescape(template[pos:])
+	if len(str) < len(first)+len(last) || !strings.HasPrefix(str, first) || !strings.HasSuffix(str, last) {
+		return false
+	}
+	rest := str[len(first) : len(str)-len(last)]
+	for _, literal := range literals[1:] {
+		i := strings.Index(rest, literal)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(literal):]
+	}
+	return true
+}
+
+func isSubPath(path, prefix string) bool {
+	rest, ok := strings.CutPrefix(path, prefix)
+	return ok && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, "["))
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the

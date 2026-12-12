@@ -1,0 +1,120 @@
+
+=== Deploy an experiment tagged 'initial', and a job and models named after 'changed', as an earlier CLI deployed them after the experiment's configured tag became 'changed'
+
+>>> [CLI] bundle deploy
+Bundle "recreate-from-remote-tag" path: /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Created experiments.e
+Created experiments.edited
+Created jobs.j
+Created jobs.k
+Created jobs.lit
+Created jobs.named
+Created jobs.other
+Created models.m
+Created models.mixed
+Created models.out_of_band
+Created models.renamed
+Created models.via_job
+Created models.via_renamed_job
+Created models.via_task
+Files: 1 uploaded, 0 deleted
+Resources: 14 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Name them after the tag, configured as 'changed': tag changes are ignored, so the experiment keeps 'initial'
+
+>>> [CLI] bundle plan
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.out_of_band will be deleted and recreated: its name references ${resources.experiments.edited.tags[0].value}, which resolves to the value resources.experiments.edited holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+update jobs.j
+update jobs.k
+update jobs.lit
+update jobs.named
+recreate models.m
+recreate models.mixed
+recreate models.out_of_band
+recreate models.renamed
+recreate models.via_job
+recreate models.via_renamed_job
+recreate models.via_task
+
+Plan: 7 to add, 4 to change, 7 to delete, 3 unchanged
+
+>>> jq -c .plan | with_entries(select(.value.remote_value_refs)) | map_values(.remote_value_refs | map({field, ref, template})) plan.json
+{"resources.jobs.j":[{"field":"name","ref":"${resources.experiments.e.tags[0].value}","template":"job-${resources.experiments.e.tags[0].value}"},{"field":"tasks[task_key='task-initial'].task_key","ref":"${resources.experiments.e.tags[0].value}","template":"task-${resources.experiments.e.tags[0].value}"}],"resources.jobs.k":[{"field":"name","ref":"${resources.experiments.e.tags[0].value}","template":"jobk2-${resources.experiments.e.tags[0].value}"}],"resources.jobs.lit":[{"field":"description","ref":"${resources.experiments.e.tags[0].value}","template":null}],"resources.models.m":[{"field":"description","ref":"${resources.experiments.e.tags[0].value}","template":null},{"field":"name","ref":"${resources.experiments.e.tags[0].value}","template":"model-${resources.experiments.e.tags[0].value}"}],"resources.models.mixed":[{"field":"description","ref":"${resources.experiments.e.tags[0].value}","template":null},{"field":"name","ref":"${resources.experiments.e.tags[0].value}","template":"job-renamed-${resources.experiments.e.tags[0].value}"}],"resources.models.out_of_band":[{"field":"name","ref":"${resources.experiments.edited.tags[0].value}","template":"model-${resources.experiments.edited.tags[0].value}"}],"resources.models.renamed":[{"field":"name","ref":"${resources.experiments.e.tags[0].value}","template":"renamed-again-${resources.experiments.e.tags[0].value}"}],"resources.models.via_job":[{"field":"name","ref":"${resources.jobs.j.name}","template":"model-via-job-${resources.experiments.e.tags[0].value}"}],"resources.models.via_renamed_job":[{"field":"name","ref":"${resources.jobs.k.name}","template":"model-via-jobk2-${resources.experiments.e.tags[0].value}"}],"resources.models.via_task":[{"field":"name","ref":"${resources.jobs.j.task[0].task_key}","template":"model-via-task-${resources.experiments.e.tags[0].value}"}]}
+
+=== Selecting another resource: no warning about the models
+
+>>> [CLI] bundle plan --select jobs.other
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 13 not selected
+
+=== m, via_job, via_task and out_of_band are recreated because of the remote tag: the deploy asks for approval. renamed, via_renamed_job and mixed are recreated by configuration changes, which need no approval
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.out_of_band will be deleted and recreated: its name references ${resources.experiments.edited.tags[0].value}, which resolves to the value resources.experiments.edited holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+
+This action will result in the recreation of the following resources, because a
+reference resolves to the value its target holds remotely (changes to that field
+in the configuration are not applied), not to the one they were deployed with.
+Recreating deletes what the resource holds, such as a model's versions:
+  recreate resources.models.m
+  recreate resources.models.out_of_band
+  recreate resources.models.via_job
+  recreate resources.models.via_task
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-from-remote-tag/default/files...
+Warning: resources.models.m will be deleted and recreated: its name references ${resources.experiments.e.tags[0].value}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.out_of_band will be deleted and recreated: its name references ${resources.experiments.edited.tags[0].value}, which resolves to the value resources.experiments.edited holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_job will be deleted and recreated: its name references ${resources.jobs.j.name}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+Warning: resources.models.via_task will be deleted and recreated: its name references ${resources.jobs.j.task[0].task_key}, which resolves to the value resources.experiments.e holds remotely, because changes to that field in the configuration are not applied
+
+
+This action will result in the recreation of the following resources, because a
+reference resolves to the value its target holds remotely (changes to that field
+in the configuration are not applied), not to the one they were deployed with.
+Recreating deletes what the resource holds, such as a model's versions:
+  recreate resources.models.m
+  recreate resources.models.out_of_band
+  recreate resources.models.via_job
+  recreate resources.models.via_task
+Recreated models.m
+Recreated models.mixed
+Recreated models.out_of_band
+Recreated models.renamed
+Recreated models.via_job
+Recreated models.via_renamed_job
+Recreated models.via_task
+Updated jobs.j
+Updated jobs.k
+Updated jobs.lit
+Updated jobs.named
+Files: 0 uploaded, 0 deleted
+Resources: 7 created, 4 changed, 7 deleted, 3 unchanged
+
+=== Plan again: nothing changes, and there is no warning
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 14 unchanged

@@ -16,16 +16,24 @@ tag is initial
 
 >>> [CLI] bundle plan
 create jobs.new_job
-update jobs.reader
 
-Plan: 1 to add, 1 to change, 0 to delete, 1 unchanged
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/files...
 Created jobs.new_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+=== A plan saved by an earlier CLI delays the reader's reference to after apply; apply resolves it from the experiment's remote state in the plan, without reading the experiment
+
+>>> [CLI] bundle deploy --plan old_plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/files...
 Updated jobs.reader
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py --get //experiments
 
 === The reader still has the tag the experiment holds
 
@@ -35,11 +43,9 @@ tag is initial
 === Plan after the deploy
 
 >>> [CLI] bundle plan
-update jobs.reader
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
-
-=== The entry the second plan updates
+=== The reader's entry in that plan: skipped, it keeps the tag the experiment holds
 
 >>> [CLI] bundle plan -o json
 {
@@ -49,30 +55,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
       "label": "${resources.experiments.e.tags[0].value}"
     }
   ],
-  "action": "update",
-  "new_state": {
-    "value": {
-      "deployment": {
-        "kind": "BUNDLE",
-        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/state/metadata.json"
-      },
-      "description": "tag is [NEW_JOB_ID]",
-      "edit_mode": "UI_LOCKED",
-      "format": "MULTI_TASK",
-      "max_concurrent_runs": 1,
-      "name": "reader",
-      "queue": {
-        "enabled": true
-      }
-    }
-  },
+  "action": "skip",
   "changes": {
-    "description": {
-      "action": "update",
-      "old": "tag is initial",
-      "new": "tag is [NEW_JOB_ID]",
-      "remote": "tag is initial"
-    },
     "email_notifications": {
       "action": "skip",
       "reason": "empty",
@@ -88,5 +72,37 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
       "reason": "empty",
       "remote": {}
     }
-  }
+  },
+  "remote_value_refs": [
+    {
+      "field": "description",
+      "ref": "${resources.experiments.e.tags[0].value}",
+      "target": "resources.experiments.e",
+      "template": "tag is ${resources.experiments.e.tags[0].value}"
+    }
+  ]
 }
+
+=== Rename the experiment: it is updated, which does not send tags, so the reader still gets the tag the experiment holds
+
+>>> [CLI] bundle plan
+update experiments.e
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/files...
+Updated experiments.e
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+>>> [CLI] experiments get-experiment [E_ID]
+[{"key":"owner","value":"initial"},{"key":"mlflow.ownerId","value":"[USERID]"},{"key":"mlflow.experiment.sourceName","value":"/Users/[USERNAME]/skipped-tag-reference-renamed"},{"key":"mlflow.ownerId","value":"[USERID]"},{"key":"mlflow.ownerEmail","value":"[USERNAME]"},{"key":"mlflow.experimentType","value":"MLFLOW_EXPERIMENT"}]
+
+=== Deploy again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

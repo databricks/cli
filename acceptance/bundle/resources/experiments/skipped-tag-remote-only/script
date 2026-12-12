@@ -1,0 +1,18 @@
+title "Deploy an experiment with two tags and a job that reads the second"
+trace $CLI bundle deploy
+reader_id=$(read_id.py reader)
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Drop the first tag from the config and point the owner tag at a new job: experiment tag changes are ignored, so the experiment keeps both tags, and the reader's tags[0] is matched to the remote owner tag by key"
+update_file.py databricks.yml "        - key: system
+          value: remote-only
+" ""
+update_file.py databricks.yml "value: initial" 'value: "${resources.jobs.new_job.id}"'
+update_file.py databricks.yml "tags[1]" "tags[0]"
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Plan after the deploy"
+trace $CLI bundle plan

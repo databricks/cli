@@ -1,0 +1,50 @@
+bundle:
+  name: recreate-from-remote-tag
+
+resources:
+  experiments:
+    e:
+      name: /Users/${workspace.current_user.userName}/recreate-from-remote-tag
+      tags:
+        - key: owner
+          value: initial
+    edited:
+      name: /Users/${workspace.current_user.userName}/recreate-from-remote-tag-edited
+      tags:
+        - key: owner
+          value: edited
+
+  jobs:
+    j:
+      name: job-changed
+      tasks:
+        - task_key: task-changed
+          notebook_task:
+            notebook_path: /Workspace/nb
+    other:
+      name: other
+    named:
+      name: job-to-rename
+    k:
+      name: jobk-changed
+    lit:
+      name: lit-plain
+      description: lit-description
+
+  models:
+    m:
+      name: model-changed
+      description: changed
+    via_job:
+      name: model-via-job-changed
+    via_task:
+      name: model-via-task-changed
+    renamed:
+      name: renamed-changed
+    out_of_band:
+      name: model-unedited
+    via_renamed_job:
+      name: model-via-jobk-changed
+    mixed:
+      name: job-to-rename-changed
+      description: changed

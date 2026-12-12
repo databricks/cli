@@ -106,3 +106,33 @@ func logApprovalGroups(ctx context.Context, actions []deployplan.Action, groups 
 	}
 	return total
 }
+
+// logRemoteValueRecreates prints the recreates that a value a target holds remotely causes (see
+// Plan.RemoteValueRecreates) and that the approval table does not already list, and returns their number.
+// After an upgrade such a recreate can come with no configuration change, so it always asks for approval.
+func logRemoteValueRecreates(ctx context.Context, plan *deployplan.Plan, actions []deployplan.Action) int {
+	listed := make(map[string]bool)
+	for _, g := range deployApprovalGroups() {
+		for _, a := range filterGroup(actions, g.group, deployplan.Recreate) {
+			listed[a.ResourceKey] = true
+		}
+	}
+	recreated := make(map[string]bool)
+	for _, r := range plan.RemoteValueRecreates() {
+		recreated[r.ResourceKey] = true
+	}
+	var matched []deployplan.Action
+	for _, a := range actions {
+		if a.ActionType == deployplan.Recreate && recreated[a.ResourceKey] && !listed[a.ResourceKey] {
+			matched = append(matched, a)
+		}
+	}
+	if len(matched) == 0 {
+		return 0
+	}
+	cmdio.LogString(ctx, remoteValueRecreateMessage)
+	for _, a := range matched {
+		cmdio.Log(ctx, a)
+	}
+	return len(matched)
+}

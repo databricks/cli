@@ -1,0 +1,9 @@
+title "Deploy an experiment with a tag and one without"
+trace $CLI bundle deploy
+
+title "Add experiments that copy their tags: e0 and e1 are skipped, and the copies get the configured tags, not the remote ones with the system tags the backend adds"
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan -o json | jq -c '.plan["resources.experiments.e2"].new_state.value.tags, .plan["resources.experiments.e3"].new_state.value.tags'
+trace $CLI bundle deploy
+trace $CLI experiments get-experiment $(read_id.py e2) | jq -c '[.experiment.tags[] | select(.key | startswith("mlflow.") | not)]'
+trace $CLI experiments get-experiment $(read_id.py e3) | jq -c '[.experiment.tags[] | select(.key | startswith("mlflow.") | not)]'

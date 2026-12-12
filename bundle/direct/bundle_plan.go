@@ -164,6 +164,7 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
+	b.remoteOverConfigured.Clear()
 
 	err := b.init(client)
 	if err != nil {
@@ -454,7 +455,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	for _, entry := range plan.Plan {
-		if entry.Action == deployplan.Skip {
+		// A skipped entry keeps new_state only while it holds an unresolved reference: apply resolves it
+		// for a dependent whose field its remote state lacks (see resolveSkippedReferences).
+		if entry.Action == deployplan.Skip && len(entry.NewState.Refs) == 0 {
 			entry.NewState = nil
 		}
 	}
@@ -1418,18 +1421,64 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
 	}
 
+	adapter, err := b.getAdapterForKey(targetResourceKey)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+
 	_, isUnresolved := sv.Refs[fieldPathS]
-	if isUnresolved {
+	// A whole list or object (such as all of an experiment's tags) keeps the configured value: its remote
+	// form also holds what the backend adds (system tags), which the configuration never had.
+	composite := isComposite(sv.Value, fieldPath)
+	isIgnored := ignoresLocalChanges(adapter, fieldPath) && !composite
+	keptByUpdate := isIgnored && !updateChangesIgnoredField(adapter, fieldPath)
+	switch {
+	case (targetAction == deployplan.Skip && ((isUnresolved && !composite) || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
+		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
+		// still a reference, or one whose local changes the resource ignores (its configured value may be
+		// a reference that now resolves, or point at another skipped resource, and never reaches it). An
+		// update in place does not send such a field either (experiment and model tags), so the same holds.
+		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
+		if !ok {
+			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
+		}
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			if isUnresolved {
+				// A list element's key is still a reference, so which remote element it is known only at
+				// apply (see resolveSkippedReferences).
+				return nil, errDelayed
+			}
+			// Only the element's key is a reference: the configured value applies, as it did before
+			// references read the remote value.
+			break
+		}
+		if targetAction != deployplan.Skip && lacksElement(sv.Value, fieldPath) {
+			// An element the configuration does not hold (a system tag) is matched by position, and the
+			// update may change it (an experiment rename renames its source tag), so it is read after it.
+			return nil, errDelayed
+		}
+		if value, present := remoteFieldValue(remoteState, remotePath); present {
+			if isIgnored {
+				// Even a remote value equal to the configured one may differ from the value deployed, so every
+				// such read is recorded; RemoteValueRecreates tells which recreates the configuration caused.
+				b.remoteOverConfigured.Store(targetResourceKey+"."+fieldPathS, remoteOrigin{target: targetResourceKey})
+			}
+			return value, nil
+		}
+		if isUnresolved {
+			// The remote state lacks the field (e.g. a model with no tags, or a tag added only in the
+			// config), so the configured value applies, as for a resolved one below; it is known only once
+			// the reference resolves at apply (see resolveSkippedReferences).
+			return nil, errDelayed
+		}
+		// The configured value applies below.
+	case isUnresolved:
 		// The value that is requested is itself a reference; this means it will be resolved after apply
 		return nil, errDelayed
 	}
 
 	localConfig := sv.Value
-
-	adapter, err := b.getAdapterForKey(targetResourceKey)
-	if err != nil {
-		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
-	}
 
 	configValidErr := structaccess.ValidatePath(reflect.TypeOf(localConfig), fieldPath)
 	remoteValidErr := structaccess.ValidatePath(adapter.RemoteType(), fieldPath)
@@ -1477,21 +1526,242 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// Field is present in both: try local, fallback to remote (if skip) then delayed.
 
 	value, err := structaccess.Get(localConfig, fieldPath)
+	if isIgnored {
+		// The configured value applies to an ignored field, an empty one included (a tag with an empty value).
+		value, err = configuredFieldValue(localConfig, fieldPath)
+	}
 
 	if err == nil && value != nil {
+		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetAction.KeepsID() {
+			// The update in place sets the field (a job's deployment version_id), so only the read after
+			// it knows the value.
+			return nil, errDelayed
+		}
+		return value, nil
+	}
+
+	if composite && ignoresLocalChanges(adapter, fieldPath) && err == nil {
+		// An empty list or object whose changes the resource ignores (no tags configured): the remote one also
+		// holds what the backend adds, so the configured, empty value applies.
 		return value, nil
 	}
 
 	if canReadRemoteCache {
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
-		if ok {
-			return structaccess.Get(remoteState, fieldPath)
-		} else {
+		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			return nil, errDelayed
+		}
+		return structaccess.Get(remoteState, remotePath)
 	}
 
 	return nil, errDelayed
+}
+
+// remoteListPath returns path with each list index replaced by a [key='...'] selector holding the key of
+// the configured element at that index, so the remote element is found by key: the remote list can hold
+// elements the config does not (such as an experiment's system tags) or lack ones it does (a tag added only
+// in the config). An index into an element without a key is kept. ok is false when a key is itself an
+// unresolved reference, so the remote element cannot be identified yet.
+func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*structpath.PathNode, bool) {
+	var configPrefix, remotePath *structpath.PathNode
+	for _, node := range path.AsSlice() {
+		if index, ok := node.Index(); ok {
+			configPrefix = structpath.NewIndex(configPrefix, index)
+			keyPath := structpath.NewDotString(configPrefix, "key")
+			if _, isUnresolved := sv.Refs[keyPath.String()]; isUnresolved {
+				return nil, false
+			}
+			key, err := structaccess.Get(sv.Value, keyPath)
+			if keyString, isString := key.(string); err == nil && isString && keyString != "" {
+				remotePath = structpath.NewKeyValue(remotePath, "key", keyString)
+			} else {
+				remotePath = structpath.NewIndex(remotePath, index)
+			}
+			continue
+		}
+		field, ok := node.StringKey()
+		if !ok {
+			return nil, false
+		}
+		configPrefix = structpath.NewStringKey(configPrefix, field)
+		remotePath = structpath.NewStringKey(remotePath, field)
+	}
+	return remotePath, true
+}
+
+// lacksElement reports whether the configuration lacks a list element path indexes.
+func lacksElement(config any, path *structpath.PathNode) bool {
+	for _, node := range path.AsSlice() {
+		if _, ok := node.Index(); !ok {
+			continue
+		}
+		if _, err := structaccess.Get(config, node); err != nil {
+			_, notFound := errors.AsType[*structaccess.NotFoundError](err)
+			return notFound
+		}
+	}
+	return false
+}
+
+// ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
+// or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
+var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
+
+// remoteOrigin is where a field's value came from when it took a value a target holds remotely.
+type remoteOrigin struct {
+	target string
+	// template is the field's configured value with the references that took a configured value substituted,
+	// when the field took the remote value through a reference; empty when it is the remote field itself.
+	template string
+}
+
+// remoteOriginOf returns the origin of the value the field a reference path points at took, when it is a value a
+// target holds remotely, looked up by the DABs path planning records it under.
+func (b *DeploymentBundle) remoteOriginOf(path *structpath.PathNode) (remoteOrigin, bool) {
+	targetResourceKey, fieldPath := splitResourcePath(path)
+	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(config.GetResourceTypeFromKey(targetResourceKey), fieldPath)
+	if err != nil {
+		return remoteOrigin{}, false
+	}
+	origin, ok := b.remoteOverConfigured.Load(targetResourceKey + "." + fieldPath.String())
+	if !ok {
+		return remoteOrigin{}, false
+	}
+	return origin.(remoteOrigin), true
+}
+
+// containsReference reports whether template holds ref other than as an escaped literal ("$${...}").
+func containsReference(template, ref string) bool {
+	return dynvar.ReplaceRef(template, ref, "") != template
+}
+
+// substituteTemplate replaces each reference in template that has an entry in configuredValues or
+// remoteTemplates, in one pass so that a substituted value is not substituted again. A configured value is
+// escaped so that it reads as a literal. It reports false when a substituted value ends in "$", which would
+// escape what follows it, so the result could not be read back as the field's template.
+func substituteTemplate(template string, configuredValues, remoteTemplates map[string]string) (string, bool) {
+	ref, ok := dynvar.NewRef(dyn.V(template))
+	if !ok {
+		return template, true
+	}
+	var sb strings.Builder
+	pos := 0
+	for _, span := range ref.Spans {
+		sb.WriteString(template[pos:span[0]])
+		reference := template[span[0]:span[1]]
+		value, isConfigured := configuredValues[reference]
+		if isConfigured {
+			value = strings.ReplaceAll(value, "${", "$${")
+		} else if remote, ok := remoteTemplates[reference]; ok {
+			value = remote
+		} else {
+			value = reference
+		}
+		if strings.HasSuffix(value, "$") {
+			return "", false
+		}
+		sb.WriteString(value)
+		pos = span[1]
+	}
+	sb.WriteString(template[pos:])
+	return sb.String(), true
+}
+
+// remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
+// is zero, in a list element it holds (an experiment tag with an empty value), is present with that zero value.
+func remoteFieldValue(remoteState any, remotePath *structpath.PathNode) (any, bool) {
+	value, err := structaccess.Get(remoteState, remotePath)
+	if err != nil {
+		return nil, false
+	}
+	if value != nil {
+		return value, true
+	}
+	return zeroInHeldElement(remoteState, remotePath, func() (int, bool) {
+		// An element matched by key, or by position when the configuration does not hold it (a system tag).
+		parent := remotePath.Parent()
+		_, _, isKeyed := parent.KeyValue()
+		_, isIndexed := parent.Index()
+		return 0, isKeyed || isIndexed
+	})
+}
+
+// configuredFieldValue reads the field at path of a configuration. A field omitted because it is zero, in a
+// list element the configuration holds (a tag with an empty value), is that zero value.
+func configuredFieldValue(localConfig any, path *structpath.PathNode) (any, error) {
+	value, err := structaccess.Get(localConfig, path)
+	if err != nil || value != nil {
+		return value, err
+	}
+	if zero, ok := zeroInHeldElement(localConfig, path, path.Parent().Index); ok {
+		return zero, nil
+	}
+	return nil, nil
+}
+
+// zeroInHeldElement returns the zero value of the field at path when its list element, selected by an index
+// or key (isElement), is in v.
+func zeroInHeldElement(v any, path *structpath.PathNode, isElement func() (int, bool)) (any, bool) {
+	if _, ok := isElement(); !ok {
+		return nil, false
+	}
+	held, err := structaccess.Get(v, path.Parent())
+	if err != nil || held == nil {
+		return nil, false
+	}
+	fieldType, err := structaccess.TypeAt(reflect.TypeOf(v), path)
+	if err != nil {
+		return nil, false
+	}
+	return reflect.Zero(fieldType).Interface(), true
+}
+
+// isComposite reports whether the field at path of a configuration is a list, map or struct rather than a scalar.
+func isComposite(localConfig any, path *structpath.PathNode) bool {
+	fieldType, err := structaccess.TypeAt(reflect.TypeOf(localConfig), path)
+	if err != nil {
+		return false
+	}
+	for fieldType.Kind() == reflect.Pointer {
+		fieldType = fieldType.Elem()
+	}
+	switch fieldType.Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map, reflect.Struct:
+		return true
+	default:
+		return false
+	}
+}
+
+// updateChangesIgnoredField reports whether an update in place changes the ignored field.
+func updateChangesIgnoredField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if reason, ok := findMatchingRule(path, cfg.IgnoreLocalChanges); ok && slices.Contains(ignoredFieldsChangedByUpdate, reason) {
+			return true
+		}
+	}
+	return false
+}
+
+// ignoresLocalChanges reports whether the adapter's resource type ignores local changes to the field,
+// so a deployed resource keeps its remote value whatever the config says.
+func ignoresLocalChanges(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if _, ok := findMatchingRule(path, cfg.IgnoreLocalChanges); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
@@ -1503,6 +1773,14 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	}
 
 	var resolved bool
+	// The fields whose references took a remote value.
+	remoteRefs := make(map[string][]deployplan.RemoteValueRef)
+	// ResolveRef rewrites sv.Refs as references resolve, and map order decides which resolve first, so
+	// templates are built from the configured values with the configured (not remote) values substituted.
+	configuredRefs := maps.Clone(sv.Refs)
+	configuredValues := make(map[string]string)
+	// The templates of other resources' fields through which a reference took a remote value.
+	remoteTemplates := make(map[string]string)
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
@@ -1552,8 +1830,60 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 				return false
 			}
 			resolved = true
+			if !isPreDeploy {
+				continue
+			}
+			origin, isRemote := b.remoteOriginOf(targetPath)
+			if !isRemote {
+				if str, err := structaccess.ConvertToString(value); err == nil {
+					configuredValues[ref] = str
+				}
+				continue
+			}
+			if origin.template != "" {
+				remoteTemplates[ref] = origin.template
+			}
+			// ResolveRef substitutes ref in every field that holds it, not only this one.
+			for field, template := range configuredRefs {
+				if containsReference(template, ref) {
+					remoteRefs[field] = append(remoteRefs[field], deployplan.RemoteValueRef{Field: field, Ref: ref, Target: origin.target})
+				}
+			}
 		}
 	}
+
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil && len(remoteRefs) > 0 {
+		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", errorPrefix, err))
+		return false
+	}
+	for field, refs := range remoteRefs {
+		// A reference that took the remote value through another resource's field is replaced by that field's
+		// template, so a configuration change to that field shows in this one's template too. With no template
+		// that can be read back, every value fits.
+		template, ok := substituteTemplate(configuredRefs[field], configuredValues, remoteTemplates)
+		if ok && !dynvar.IsPureVariableReference(template) {
+			for i := range refs {
+				refs[i].Template = template
+			}
+		}
+		// The plan's changes name an element of a list compared by key by its key, not its index.
+		if path, err := structpath.ParsePath(field); err == nil {
+			if keyed, err := structdiff.ChangePath(sv.Value, path, adapter.KeyedSlices()); err == nil {
+				for i := range refs {
+					refs[i].Field = keyed.String()
+				}
+			}
+		}
+		slices.SortFunc(refs, func(a, b deployplan.RemoteValueRef) int { return strings.Compare(a.Ref, b.Ref) })
+		entry.RemoteValueRefs = append(entry.RemoteValueRefs, refs...)
+		// A reference to this field carries the same origin.
+		b.remoteOverConfigured.Store(resourceKey+"."+field, remoteOrigin{target: refs[0].Target, template: template})
+	}
+	// Maps are iterated in random order, so keep the plan's output stable.
+	slices.SortFunc(entry.RemoteValueRefs, func(a, b deployplan.RemoteValueRef) int {
+		return cmp.Or(strings.Compare(a.Field, b.Field), strings.Compare(a.Ref, b.Ref))
+	})
 
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {
