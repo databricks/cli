@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// minimalServeConfig serves the newest READY version on the compute it was
-// registered for.
+// minimalServeConfig serves the newest READY version on the compute the endpoint
+// has, or the default compute if the endpoint is new.
 const minimalServeConfig = `uc_model: main.models.qwen
 endpoint_name: qwen-chat
 `
@@ -55,17 +55,17 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		{
 			name: "a command",
 			pkg:  commandPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
 		},
 		{
 			name: "a dedicated checkpoint",
 			pkg:  dedicatedPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}, KeepCompute: true},
 		},
 		{
 			name: "any other version",
 			pkg:  otherPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
 		},
 	}
 	for _, tt := range tests {
@@ -75,6 +75,13 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 			assert.Equal(t, tt.want, entity)
 		})
 	}
+
+	// A config that names compute replaces the endpoint's, defaults included.
+	cfg, err = loadServeConfigText(t, gpuServeConfig)
+	require.NoError(t, err)
+	entity, err := cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.False(t, entity.KeepCompute)
 }
 
 func TestServeConfigGPU(t *testing.T) {

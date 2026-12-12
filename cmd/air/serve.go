@@ -88,11 +88,14 @@ endpoint with --uc-model and --endpoint-name. It serves the newest READY
 version unless model_version names one, and creates the endpoint if it doesn't
 exist. The compute follows from what the version was registered for: dedicated
 inference for a checkpoint registered without engine, and replicas for any
-other version. Anything the file leaves out of compute takes a default.
+other version. Without compute in the file, an endpoint that exists keeps the
+compute it has, and a new endpoint gets the default for the version. With it,
+anything the file leaves out of compute takes a default.
 
 Updating an existing endpoint replaces its configuration instead of merging
-into it: the endpoint then serves only this version, on this compute, and
-environment variables set on it, for example in the UI, are removed.
+into it: the endpoint then serves only this version, on the file's compute if
+it names any, and environment variables set on it, for example in the UI, are
+removed.
 
 air serve returns once the endpoint accepts the update; with --watch it waits
 until the endpoint is ready. If the endpoint has another update in progress, air
@@ -291,7 +294,7 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute it was registered for.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new.", version, cfg.UCModel, cfg.Endpoint))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil

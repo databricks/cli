@@ -54,6 +54,43 @@ type servedEntity struct {
 	Serving servingCompute
 	// Dedicated is the dedicated compute, nil for serving compute.
 	Dedicated *dedicatedCompute
+	// KeepCompute is set when the config names no compute. The compute above is then
+	// the default, which only a new endpoint gets: one that exists keeps its own.
+	KeepCompute bool
+}
+
+// withComputeOf returns e on the compute of served, what an endpoint serves, when e
+// keeps the endpoint's compute. It applies when the endpoint serves one entity of
+// the same model and of the same kind: dedicated, on GPUs, or on CPU. Otherwise e
+// is returned as is, with the default compute.
+func (e servedEntity) withComputeOf(served []observedEntity) servedEntity {
+	if !e.KeepCompute || len(served) != 1 || !strings.EqualFold(served[0].EntityName, e.EntityName) {
+		return e
+	}
+	s := served[0]
+	if e.Dedicated != nil {
+		if s.ProvisionedModelUnits > 0 && s.ComputeProfile != "" {
+			e.Dedicated = &dedicatedCompute{ComputeProfile: s.ComputeProfile, ProvisionedModelUnits: s.ProvisionedModelUnits}
+		}
+		return e
+	}
+	// An endpoint sized by a workload size, as the UI creates one, reports no
+	// concurrency range to copy.
+	workloadType := s.WorkloadType
+	if workloadType == "" {
+		workloadType = workloadTypeCPU
+	}
+	onCPU := workloadType == workloadTypeCPU
+	if s.MaxProvisionedConcurrency <= 0 || onCPU != (e.Serving.WorkloadType == workloadTypeCPU) {
+		return e
+	}
+	e.Serving = servingCompute{
+		WorkloadType:   workloadType,
+		MinConcurrency: s.MinProvisionedConcurrency,
+		MaxConcurrency: s.MaxProvisionedConcurrency,
+		ScaleToZero:    s.ScaleToZeroEnabled,
+	}
+	return e
 }
 
 // servingInput is the entity as the serving endpoints API takes it: its scale as a
@@ -238,7 +275,8 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 
 // serveOnEndpoint makes the endpoint named name serve only entity, calling progress
 // on every poll. It creates the endpoint if it doesn't exist. An endpoint that
-// already serves entity isn't updated. With watch, it waits until the endpoint is
+// exists keeps its compute when entity names none (see withComputeOf). An endpoint
+// that already serves entity isn't updated. With watch, it waits until the endpoint is
 // ready, including for an update to entity that an earlier air serve started;
 // without it, it returns once the endpoint accepts the update. behindUpdate, when
 // set, is called with the endpoint before waiting for an update in progress that
@@ -260,8 +298,8 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		}
 		return watchServes(ctx, e, name, entity, watch, progress)
 	}
-	if updating(endpoint) && servesOnly(pendingEntities(endpoint), entity) {
-		return watchServes(ctx, e, name, entity, watch, progress)
+	if pending := entity.withComputeOf(pendingEntities(endpoint)); updating(endpoint) && servesOnly(pendingEntities(endpoint), pending) {
+		return watchServes(ctx, e, name, pending, watch, progress)
 	}
 	// The checks read the pending config too, so an endpoint air serve won't change is
 	// refused before waiting behind its update.
@@ -283,6 +321,7 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 			return false, err
 		}
 	}
+	entity = entity.withComputeOf(currentEntities(endpoint))
 	if servesOnly(currentEntities(endpoint), entity) {
 		return checkServes(endpoint, entity)
 	}

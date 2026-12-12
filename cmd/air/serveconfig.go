@@ -10,8 +10,8 @@ import (
 )
 
 // This file defines the `air serve` YAML schema and its validation. Only the model
-// and the endpoint are required: what compute is used, and its defaults, follow from
-// what the version was registered for, which air serve reads from the version.
+// and the endpoint are required: the kind of compute and its defaults follow from
+// how the version was registered, which air serve reads from the version.
 
 // Compute modes, as compute.mode names them.
 const (
@@ -80,7 +80,7 @@ type serveConfig struct {
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Every field defaults from what the version was registered for."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -241,7 +241,7 @@ func (m *serveModelUnitsConfig) units() (int64, error) {
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
 func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEntity, error) {
-	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version}
+	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version, KeepCompute: c.Compute == nil}
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
@@ -292,7 +292,7 @@ func serveSchema() configField {
 
     databricks air serve -h config.compute
 
-  The newest READY version, on the compute it was registered for:
+  The newest READY version, on the endpoint's compute, or the default if it is new:
     uc_model: main.serving.qwen30b_sglang
     endpoint_name: qwen3-30b-sglang
 

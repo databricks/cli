@@ -451,7 +451,7 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute it was registered for.")
+	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new.")
 	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
 
 	buf.Reset()
