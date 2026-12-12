@@ -859,8 +859,19 @@ tasks:
   dbr-integration:
     desc: Run DBR acceptance tests on Databricks Runtime
     deps: [install-pythons]
+    # output.json, which CI uploads, gets the `go test -json` output of the tests that ran on the
+    # cluster, then TestDbrAcceptance's own. A `defer`, so it is written when the tests fail too.
+    # The cluster's file starts empty: the test appends to it, and only once the job has finished.
     cmds:
-      - "DBR_ENABLED=true go test -v -timeout 12h -run TestDbrAcceptance$ ./acceptance"
+      - ": > dbr-output-cluster.json"
+      - defer: cat dbr-output-cluster.json dbr-output-runner.json > output.json
+      - |
+        DBR_ENABLED=true DBR_TEST_OUTPUT={{.ROOT_DIR}}/dbr-output-cluster.json \
+        {{.GO_TOOL}} gotestsum \
+          --format standard-verbose \
+          --jsonfile dbr-output-runner.json \
+          --packages "./acceptance" \
+          -- -timeout 12h -run 'TestDbrAcceptance$'
 
   dbr-test:
     desc: Run DBR tests via deco env (requires deco + aws-prod-ucws access)
