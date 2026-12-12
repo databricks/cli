@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakefs"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/retry/retryfiler"
@@ -439,4 +440,68 @@ func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
 	assert.NotEqual(t, first.State.ID, second.State.ID)
 	assert.False(t, first.Active)
 	assert.Equal(t, "tester", second.State.User)
+}
+
+// failingReadFiler fails every Read, standing in for a lock-file read that timed out.
+type failingReadFiler struct {
+	filer.Filer
+	err error
+}
+
+func (f failingReadFiler) Read(context.Context, string) (io.ReadCloser, error) {
+	return nil, f.err
+}
+
+func TestUnlockReportsMissingLockAsNotHeld(t *testing.T) {
+	l := &Locker{
+		filer:  filer.NewFakeFiler(map[string]fakefs.FileInfo{}),
+		Active: true,
+		State:  &LockState{ID: uuid.New()},
+	}
+	err := l.Unlock(t.Context())
+	assert.ErrorContains(t, err, "unlock called when lock is not held: no active lock on target dir")
+}
+
+func TestUnlockReportsReadFailureAsCheckFailure(t *testing.T) {
+	readErr := errors.New(`Get "https://example.com/api/2.0/workspace/export": request timed out after 1m30s of inactivity`)
+	l := &Locker{
+		filer:  failingReadFiler{Filer: filer.NewFakeFiler(map[string]fakefs.FileInfo{LockFileName: {}}), err: readErr},
+		Active: true,
+		State:  &LockState{ID: uuid.New()},
+	}
+	err := l.Unlock(t.Context())
+	assert.ErrorIs(t, err, readErr)
+	assert.ErrorContains(t, err, "deploy lock not released: failed to check that this deployment still holds it")
+	assert.NotContains(t, err.Error(), "not held")
+}
+
+func TestUnlockReportsLockHeldByAnotherDeployerAsNotHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		isForced bool
+		message  string
+	}{
+		{"normal", false, "unlock called when lock is not held: deploy lock acquired by other@example.com"},
+		{"forced", true, "unlock called when lock is not held: deploy lock force-acquired by other@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			local, err := filer.NewLocalClient(t.TempDir())
+			require.NoError(t, err)
+			ours := newTestLocker(t, local)
+			require.NoError(t, ours.Lock(t.Context(), false))
+
+			// Another deployer replaces our lock with theirs.
+			other := LockState{ID: uuid.New(), User: "other@example.com", IsForced: tc.isForced}
+			body, err := json.Marshal(other)
+			require.NoError(t, err)
+			require.NoError(t, local.Write(t.Context(), LockFileName, bytes.NewReader(body), filer.OverwriteIfExists))
+
+			err = ours.Unlock(t.Context())
+			assert.ErrorContains(t, err, tc.message)
+			// Their lock is left in place.
+			state, err := ours.GetActiveLockState(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, other.ID, state.ID)
+		})
+	}
 }

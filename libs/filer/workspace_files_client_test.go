@@ -181,3 +181,27 @@ func TestWorkspaceFilesClientStatNotFound(t *testing.T) {
 	err := statWithError(t, 404, "RESOURCE_DOES_NOT_EXIST")
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
+
+func TestWorkspaceFilesClientReadFileDeletedAfterStat(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		return map[string]string{"path": "/test/file", "object_type": "FILE"}
+	})
+	// The file is deleted between the stat and the export.
+	server.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
+		return testserver.Response{
+			StatusCode: 404,
+			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Path (/test/file) doesn't exist."},
+		}
+	})
+	testserver.AddDefaultHandlers(server)
+
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	f, err := NewWorkspaceFilesClient(client, "/test")
+	require.NoError(t, err)
+
+	_, err = f.Read(t.Context(), "file")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.EqualError(t, err, "file does not exist: /test/file")
+}
