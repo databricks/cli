@@ -32,7 +32,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === The volume's full_name and id change with the schema, so the job is updated too
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.job1
 update schemas.schema1
 
@@ -76,7 +76,7 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
 
 === Redeploy is a no-op
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

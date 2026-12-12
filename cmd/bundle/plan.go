@@ -2,12 +2,12 @@ package bundle
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
-	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
@@ -29,16 +29,21 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 
 	var force bool
 	var quiet int
+	var verbose bool
 	var clusterId string
 	var selectResources []string
 	cmd.Flags().BoolVar(&force, "force", false, "Force-override Git branch validation.")
-	cmd.Flags().CountVarP(&quiet, "quiet", "q", "Reduce output: -q prints only the summary, -qq prints nothing on success.")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Also print the changes the plan skips, and why the plan takes each action.")
+	cmd.Flags().CountVarP(&quiet, "quiet", "q", "Reduce output: -q prints one line per resource, -qq prints only the summary, -qqq prints nothing on success.")
 	cmd.Flags().StringVar(&clusterId, "compute-id", "", "Override cluster in the deployment with the given compute ID.")
 	cmd.Flags().StringVarP(&clusterId, "cluster-id", "c", "", "Override cluster in the deployment with the given cluster ID.")
 	cmd.Flags().MarkDeprecated("compute-id", "use --cluster-id instead")
 	cmd.Flags().StringSliceVar(&selectResources, "select", nil, "Plan only the specified resource (e.g. 'my_job' or 'jobs.my_job') or the resources matching a pattern (e.g. 'jobs.*' or 'etl_*'). Can be repeated or comma-separated.")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if verbose && quiet > 0 {
+			return errors.New("--verbose and --quiet cannot be used together")
+		}
 		opts := utils.ProcessOptions{
 			AlwaysPull:      true,
 			FastValidate:    true,
@@ -81,25 +86,25 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 
 		switch root.OutputType(cmd) {
 		case flags.OutputText:
-			// Print summary line and actions to stdout
-			totalChanges := counts.Create + counts.Change + counts.Delete
-			if totalChanges > 0 && bundle.QuietLevel(quiet) < bundle.QuietSummary {
-				// Print all actions in the order they were processed
-				for _, action := range plan.GetActions() {
-					if action.ActionType == deployplan.Skip {
-						continue
-					}
-					// A state-only action has no backend effect; keep it in the JSON
-					// plan but omit it from the human-readable action list.
-					if action.IsStateOnly() {
-						continue
-					}
-					key := strings.TrimPrefix(action.ResourceKey, "resources.")
-					fmt.Fprintf(out, "%s %s\n", action.ActionType.StringShort(), key)
+			// Each -q drops one more part: the fields (-q), the resource lines
+			// (-qq), then the summary line (-qqq).
+			if quiet < 2 {
+				opts := plantext.Options{Detail: plantext.Fields}
+				switch {
+				case quiet == 1:
+					opts.Detail = plantext.Resources
+				case verbose:
+					opts.Detail = plantext.SkippedFields
 				}
-				fmt.Fprintln(out)
+				shown, err := plantext.Render(ctx, out, plan, opts)
+				if err != nil {
+					return err
+				}
+				if shown {
+					fmt.Fprintln(out)
+				}
 			}
-			if bundle.QuietLevel(quiet) >= bundle.QuietAll {
+			if quiet >= 3 {
 				break
 			}
 			// Note, this string should not be changed, "bundle deployment migrate" depends on this format:

@@ -47,7 +47,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
 
 >>> update_file.py databricks.yml target: ${resources.schemas.bar.name} #target: ${resources.schemas.bar.name}
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.foo.development
   in databricks.yml:14:20

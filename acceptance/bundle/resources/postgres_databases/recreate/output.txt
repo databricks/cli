@@ -33,7 +33,7 @@ resources:
       postgres_database: app_db
       role: ${resources.postgres_roles.owner.id}
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create postgres_branches.main
 create postgres_databases.my_database
 create postgres_projects.my_project
@@ -138,7 +138,7 @@ resources:
       postgres_database: app_db
       role: ${resources.postgres_roles.owner.id}
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate postgres_databases.my_database
 
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged

@@ -20,4 +20,4 @@ title "Permissions API still returns the ACLs for the trashed space (no 404)"
 trace $CLI api get /api/2.0/permissions/genie/$SID | jq '{object_type, access_control_list}'
 
 title "Plan recreates the gone space"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

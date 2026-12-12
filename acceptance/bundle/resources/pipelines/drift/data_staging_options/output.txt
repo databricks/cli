@@ -52,6 +52,9 @@ json[1].body.ingestion_definition.data_staging_options.volume_name = "staging_vo
 
 >>> [CLI] bundle plan
 update pipelines.explicit_staging
+  ~ ingestion_definition.data_staging_options.volume_name:
+      = "staging_volume"
+      @ "changed_volume"
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

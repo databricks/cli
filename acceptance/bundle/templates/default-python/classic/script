@@ -8,8 +8,8 @@ trace $CLI bundle validate -t prod
 # size=N header: N grows with every field appended to the schema.
 $CLI bundle bitmap bitmap -o text -t dev | tail -n +2 > ../../out.bitmap.txt
 
-trace $CLI bundle plan -t dev
-trace $CLI bundle plan -t prod
+trace $CLI bundle plan -q -t dev
+trace $CLI bundle plan -q -t prod
 
 $CLI bundle plan -o json -t dev | nostamp > ../../out.plan_dev.json
 $CLI bundle plan -o json -t prod | nostamp > ../../out.plan_prod.json
@@ -28,13 +28,13 @@ grep -v ' telemetry\.' ../../out.bitmap.txt > ../../LOG.bitmap.dev.txt
 trace diff.py ../../LOG.bitmap.dev.txt ../../LOG.bitmap.deploy.dev.txt
 print_requests.py --sort '^//import-file/' '^//telemetry-ext' > ../../out.requests.dev.txt
 read_id.py -t dev sample_job > /dev/null
-trace $CLI bundle plan -t dev  # check if if there is drift
+trace $CLI bundle plan -q -t dev  # check if if there is drift
 trace $CLI bundle plan -t dev -o json | nostamp > ../../out.plan_after_deploy_dev.json
 
 $CLI bundle deploy -t prod $(readplanarg ../../out.plan_prod.json) 2>&1 | grep -vE '^Building python_artifact|^Uploading dist'
 print_requests.py --sort '^//import-file/' '^//telemetry-ext' > ../../out.requests.prod.txt
 read_id.py -t prod sample_job > /dev/null
-trace $CLI bundle plan -t prod  # check if there is drift
+trace $CLI bundle plan -q -t prod  # check if there is drift
 trace $CLI bundle plan -t prod -o json | nostamp > ../../out.plan_after_deploy_prod.json
 
 # Do not affect this repository's git behavior #2318

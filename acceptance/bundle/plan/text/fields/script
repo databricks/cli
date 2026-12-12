@@ -1,0 +1,33 @@
+trace $CLI bundle deploy
+
+title "Change, add and remove fields at every depth; add a job and remove one"
+update_file.py databricks.yml "by order_id" "by event_id"
+update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
+update_file.py databricks.yml "max_concurrent_runs: 1" "max_concurrent_runs: 4"
+update_file.py databricks.yml "interval: 6" "interval: 12"
+update_file.py databricks.yml "level: CAN_VIEW" "level: CAN_MANAGE"
+update_file.py databricks.yml "num_workers: 2" "num_workers: 4"
+update_file.py databricks.yml "memory: 4g" "memory: 8g"
+update_file.py databricks.yml "timeout_seconds: 600" "timeout_seconds: 3600"
+update_file.py databricks.yml "env: staging" "env: prod"
+update_file.py databricks.yml "pandas==2.1.0" "pandas==2.2.0"
+grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD#' ''
+
+trace ptytest --svg --size 120x29 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot fields
+TAPE
+
+title "-q prints one line per resource"
+trace $CLI bundle plan -q
+
+title "-qq prints only the summary"
+trace $CLI bundle plan -qq
+
+title "-qqq prints nothing"
+trace $CLI bundle plan -qqq
+
+title "After the deploy there is nothing to show"
+trace $CLI bundle deploy
+trace $CLI bundle plan

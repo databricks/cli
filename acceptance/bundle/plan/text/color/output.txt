@@ -1,0 +1,81 @@
+
+=== On a terminal the plan is colored
+
+>>> ptytest --svg --size 100x22 -- [CLI] bundle plan
+--- snapshot: color (100x22) ---
+update apps.portal
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
+
+update jobs.etl
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
+
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
+--- end snapshot ---
+exit code: 0
+
+=== With NO_COLOR it is the same text without colors
+
+>>> ptytest --svg --size 100x22 --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (100x22) ---
+update apps.portal
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
+
+update jobs.etl
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
+
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged
+--- end snapshot ---
+exit code: 0
+
+=== Redirected, it has no colors either
+
+>>> [CLI] bundle plan
+update apps.portal
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
+
+update jobs.etl
+  ~ description:
+      - "Nightly ETL for sales data"
+      + "Hourly ETL for sales and returns data"
+  ~ max_concurrent_runs: 1 (remote: 5)
+  - tags['owner']: "alice"
+  + tags['team']: "data"
+
+create jobs.nightly
+delete jobs.retired
+
+recreate pipelines.events
+  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)
+
+Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged

@@ -32,14 +32,14 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan -t dev
+>>> [CLI] bundle plan -q -t dev
 Building python_artifact...
 create jobs.sample_job
 create pipelines.my_default_python_etl
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -t prod
+>>> [CLI] bundle plan -q -t prod
 Building python_artifact...
 create jobs.sample_job
 create jobs.sample_job.permissions
@@ -58,7 +58,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> diff.py ../../LOG.bitmap.dev.txt ../../LOG.bitmap.deploy.dev.txt
 
->>> [CLI] bundle plan -t dev
+>>> [CLI] bundle plan -q -t dev
 Building python_artifact...
 update jobs.sample_job
 
@@ -75,7 +75,7 @@ Created pipelines.my_default_python_etl.permissions
 Files: 20 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -t prod
+>>> [CLI] bundle plan -q -t prod
 Building python_artifact...
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 

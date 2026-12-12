@@ -68,7 +68,7 @@ sync-snapshots
 
 === Deploy creates the new upstream and updates the bound job
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.job_1
 create jobs.new_upstream
 
@@ -86,5 +86,5 @@ runs after [DEPLOYED_ID] and [NEW_UPSTREAM_ID]
 
 === Nothing is left to deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

@@ -12,7 +12,7 @@ Created job with ID: [JOB_ID]
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create internal_immutable_snapshots.immutable
 update jobs.foo
 create schemas.schema1
@@ -37,7 +37,7 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 Successfully bound schema with an id 'main.test-schema-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update schemas.schema1
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged

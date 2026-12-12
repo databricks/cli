@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864px" height="459px" viewBox="0 0 8640 4590" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="8640px" height="4590px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="8400px" height="4350px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">jobs.etl</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">description:</span></div>
+<div style="height:150px;white-space:pre">      <span style="color:#cd3131">-</span> "<span style="color:#808080">…</span> deduplicates them by <span style="color:#cd3131;font-weight:bold">order</span>_id, joins them with <span style="color:#808080">…</span> table every <span style="color:#cd3131;font-weight:bold">night at 02:00 UTC</span>. Owned by the data <span style="color:#808080">…</span>"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#0dbc79">+</span> "<span style="color:#808080">…</span> deduplicates them by <span style="color:#0dbc79;font-weight:bold">event</span>_id, joins them with <span style="color:#808080">…</span> table every <span style="color:#0dbc79;font-weight:bold">hour</span>. Owned by the data <span style="color:#808080">…</span>"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">job_clusters[job_cluster_key='main'].new_cluster:</span></div>
+<div style="height:150px;white-space:pre">    <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">num_workers:</span> 2<span style="color:#8b8b8b"> → </span>4</div>
+<div style="height:150px;white-space:pre">    <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">spark_conf['spark.executor.memory']:</span> "4g"<span style="color:#8b8b8b"> → </span>"8g"</div>
+<div style="height:150px;white-space:pre">    <span style="color:#cd3131">-</span> <span style="color:#8b8b8b">spark_conf['spark.sql.shuffle.partitions']:</span> "200"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">max_concurrent_runs:</span> 1<span style="color:#8b8b8b"> → </span>4</div>
+<div style="height:150px;white-space:pre">  <span style="color:#cd3131">-</span> <span style="color:#8b8b8b">tags['owner']:</span> "alice"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#0dbc79">+</span> <span style="color:#8b8b8b">tags['team']:</span> "data"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">tasks[task_key='ingest']:</span></div>
+<div style="height:150px;white-space:pre">    <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">libraries[0].pypi.package:</span> "pandas==2.<span style="color:#cd3131;font-weight:bold">1</span>.0"<span style="color:#8b8b8b"> → </span>"pandas==2.<span style="color:#0dbc79;font-weight:bold">2</span>.0"</div>
+<div style="height:150px;white-space:pre">    <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">notebook_task.base_parameters['env']:</span> "staging"<span style="color:#8b8b8b"> → </span>"prod"</div>
+<div style="height:150px;white-space:pre">    <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">timeout_seconds:</span> 600<span style="color:#8b8b8b"> → </span>3600</div>
+<div style="height:150px;white-space:pre">  <span style="color:#0dbc79">+</span> <span style="color:#8b8b8b">tasks[task_key='report']:</span></div>
+<div style="height:150px;white-space:pre">      <span style="color:#0dbc79">+</span> {job_cluster_key: "main", notebook_task: {notebook_path: "/Workspace/Shared/etl/report"}, task_key: "report"}</div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">trigger.periodic.interval:</span> 6<span style="color:#8b8b8b"> → </span>12</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">jobs.etl.permissions</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">[group_name='analysts'].level:</span> "CAN_<span style="color:#cd3131;font-weight:bold">VIEW</span>"<span style="color:#8b8b8b"> → </span>"CAN_<span style="color:#0dbc79;font-weight:bold">MANAGE</span>"</div>
+<div style="height:150px;white-space:pre">  <span style="color:#0dbc79">+</span> <span style="color:#8b8b8b">[group_name='data-team']:</span></div>
+<div style="height:150px;white-space:pre">      <span style="color:#0dbc79">+</span> {group_name: "data-team", level: "CAN_MANAGE_RUN"}</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#0dbc79;font-weight:bold">create</span> <span style="color:#d4d4d4;font-weight:bold">jobs.nightly</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#cd3131;font-weight:bold">delete</span> <span style="color:#d4d4d4;font-weight:bold">jobs.retired</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Plan: 1 to add, 2 to change, 1 to delete, 1 unchanged</div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

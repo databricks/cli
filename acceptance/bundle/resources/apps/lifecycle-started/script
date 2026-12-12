@@ -24,7 +24,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Stop app externally while config says started=true: plan detects drift"
 trace $CLI apps stop $UNIQUE_NAME | jq '.compute_status.state'
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Deploy fixes the drift: compute restarted"
 trace $CLI bundle deploy

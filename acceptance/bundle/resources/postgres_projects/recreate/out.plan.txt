@@ -1,3 +1,6 @@
 recreate postgres_projects.my_project
+  ~ project_id: (forces recreate)
+      - "test-pg-old-[UNIQUE_NAME]"
+      + "test-pg-new-[UNIQUE_NAME]"
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

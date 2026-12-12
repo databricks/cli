@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create dashboards.my_dashboard
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -21,10 +21,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "pageType": "PAGE_TYPE_CANVAS"
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update dashboards.my_dashboard
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

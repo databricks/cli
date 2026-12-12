@@ -13,7 +13,7 @@ print_requests_short() {
     rm "$OUT_REQUESTS"
 }
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace print_requests
 
 $CLI bundle plan -o json | nostamp > out.plan_create.json
@@ -29,7 +29,7 @@ trace update_file.py databricks.yml prefix new_prefix
 $CLI bundle plan -o json | nostamp > out.plan_update.json
 trace print_requests
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace print_requests
 
 trace $CLI bundle deploy

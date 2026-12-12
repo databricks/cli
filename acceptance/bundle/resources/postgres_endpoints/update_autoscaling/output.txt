@@ -95,6 +95,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
+  ~ autoscaling_limit_max_cu: 8 → 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
@@ -129,6 +130,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
+  ~ autoscaling_limit_max_cu: 4 → 8
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 

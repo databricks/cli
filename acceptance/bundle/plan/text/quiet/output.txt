@@ -1,0 +1,57 @@
+
+=== Warnings are shown at every level
+
+>>> [CLI] bundle plan
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+update jobs.etl
+  ~ description: "first" → "second"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -q
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+update jobs.etl
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -qq
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -qqq
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+
+=== Errors are shown at every level
+
+>>> [CLI] bundle plan -qq
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+Error: reference does not exist: ${var.does_not_exist}
+
+
+>>> [CLI] bundle plan -qqq
+Warning: unknown field: unknown_field_for_a_warning
+  at resources.jobs.etl
+  in databricks.yml:11:7
+
+Error: reference does not exist: ${var.does_not_exist}
+
+
+=== -v and -q together are rejected
+
+>>> [CLI] bundle plan -v -q
+Error: --verbose and --quiet cannot be used together
