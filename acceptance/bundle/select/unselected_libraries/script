@@ -1,7 +1,7 @@
-# Plain deploy --select empties the upload directory and then uploads only the
-# libraries the current local files produce. The resources it leaves out still name the
-# files of their last deploy, which are gone once those names change (a version bump
-# here; a rebuild with dynamic_version, see ../unselected_dynamic_wheel).
+# deploy --select keeps the files already in the upload directory: the resources it
+# leaves out still name the files of their last deploy, which the current local files
+# need not reproduce (a version bump here; a rebuild with dynamic_version, see
+# ../unselected_dynamic_wheel). Only a full deploy empties the directory.
 envsubst '$UNIQUE_NAME $DEFAULT_SPARK_VERSION $NODE_TYPE_ID' < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
@@ -26,23 +26,18 @@ update_file.py databricks.yml "description: first" "description: second"
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --select jobs.a
 
-title "The upload directory is emptied before the upload"
+title "The upload directory is not emptied before the upload"
 trace print_requests.py //workspace/delete //.internal/my_test_code | jq -c '[.method, .path, .body.path]'
 
-title "The resources that were not selected still name the wheel of their last deploy"
+title "The resources that were not selected keep the wheel of their last deploy"
 trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
 trace $CLI jobs get "$(read_id.py c)" | jq -r '.settings.environments[].spec.dependencies[]'
 trace $CLI pipelines get "$(read_id.py p)" | jq -r '.spec.environment.dependencies[]'
 
-title "That wheel is gone from the upload directory, so their next run fails to install it"
+title "That wheel is still in the upload directory next to the new one"
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
-# Badness: jobs b and c and pipeline p were not selected, so they keep
-# my_test_code-0.0.1-py3-none-any.whl, but the deploy deleted it with the rest of
-# .internal and uploaded only 0.0.2. deploy --plan with a partial plan keeps the
-# directory's files (bundle/deploy/readplan/select-unselected-wheel); plain --select
-# should at least do the same.
 
-title "A full deploy moves them to 0.0.2"
+title "A full deploy moves them to 0.0.2 and empties the directory first"
 trace $CLI bundle deploy
 trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
 trace $CLI jobs get "$(read_id.py c)" | jq -r '.settings.environments[].spec.dependencies[]'
