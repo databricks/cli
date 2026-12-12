@@ -45,8 +45,11 @@ func TestRequestFaultStatusKinds(t *testing.T) {
 	for kind, wantStatus := range map[string]int{
 		testserver.FaultTooManyRequests:    429,
 		testserver.FaultInternalError:      500,
+		testserver.FaultInternalErrorLate:  500,
 		testserver.FaultBadGateway:         502,
+		testserver.FaultBadGatewayLate:     502,
 		testserver.FaultUnavailable:        503,
+		testserver.FaultUnavailableLate:    503,
 		testserver.FaultGatewayTimeout:     504,
 		testserver.FaultGatewayTimeoutLate: 504,
 	} {
@@ -66,9 +69,9 @@ func TestRequestFaultStatusKinds(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 200, status)
 
-			// Only the -after kind lets the handler apply the failed request.
+			// Only the -after kinds let the handler apply the failed request.
 			wantApplied := 2
-			if kind == testserver.FaultGatewayTimeoutLate {
+			if strings.HasSuffix(kind, "-after") {
 				wantApplied = 3
 			}
 			assert.Equal(t, wantApplied, *applied)

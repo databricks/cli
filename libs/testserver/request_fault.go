@@ -16,12 +16,16 @@ import (
 // Request fault kinds, each a backend failure we have seen from a real workspace. Status kinds
 // answer instead of the handler, so the request has no effect. Kinds ending in "-after" run the
 // handler first and lose its response, as when a gateway times out or a connection drops after
-// the backend applied the request.
+// the backend applied the request. Every 5xx comes in both forms: the CLI can't tell them apart,
+// so it has to recover a create that may have been applied.
 const (
 	FaultTooManyRequests    = "429"
 	FaultInternalError      = "500"
+	FaultInternalErrorLate  = "500-after"
 	FaultBadGateway         = "502"
+	FaultBadGatewayLate     = "502-after"
 	FaultUnavailable        = "503"
+	FaultUnavailableLate    = "503-after"
 	FaultGatewayTimeout     = "504"
 	FaultGatewayTimeoutLate = "504-after"
 	FaultReset              = "reset"
@@ -33,8 +37,11 @@ const (
 var RequestFaultKinds = []string{
 	FaultTooManyRequests,
 	FaultInternalError,
+	FaultInternalErrorLate,
 	FaultBadGateway,
+	FaultBadGatewayLate,
 	FaultUnavailable,
+	FaultUnavailableLate,
 	FaultGatewayTimeout,
 	FaultGatewayTimeoutLate,
 	FaultReset,
@@ -252,8 +259,8 @@ func faultRunsHandler(kind string) bool {
 // the kinds that run it.
 func (s *Server) writeRequestFault(w http.ResponseWriter, request *Request, kind string, resp EncodedResponse) {
 	switch kind {
-	case FaultGatewayTimeoutLate:
-		s.writeResponse(w, request, faultStatusResponses[FaultGatewayTimeout])
+	case FaultInternalErrorLate, FaultBadGatewayLate, FaultUnavailableLate, FaultGatewayTimeoutLate:
+		s.writeResponse(w, request, faultStatusResponses[strings.TrimSuffix(kind, "-after")])
 	case FaultReset, FaultResetLate:
 		s.notifyResponse(request, EncodedResponse{})
 		if err := ResetConnection(w); err != nil {
