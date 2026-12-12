@@ -7,13 +7,13 @@ EXE=$(go env GOEXE)
 go_build() {
     local out=$1
     shift
-    local flags=()
     if [ "$(go env GOHOSTOS)" = windows ]; then
         # Get this error on my local Windows:
         # error obtaining VCS status: exit status 128
         # Use -buildvcs=false to disable VCS stamping.
-        flags+=(-buildvcs=false)
+        # Prepended rather than kept in an array: bash 3.2 (macOS) treats an empty array as unset under -u.
+        set -- -buildvcs=false "$@"
     fi
     # The package path goes last: go build reads anything after it as another package.
-    go build -o "$out" "${flags[@]}" "$@"
+    go build -o "$out" "$@"
 }
