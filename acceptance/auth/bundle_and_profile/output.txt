@@ -26,6 +26,28 @@ Error: Get "https://non.existing.subdomain.databricks.test/api/2.0/preview/scim/
 Error: cannot resolve bundle auth configuration: the host in the profile (https://non.existing.subdomain.databricks.test) doesn’t match the host configured in the bundle ([DATABRICKS_TARGET]). The profile "DEFAULT" has host="[DATABRICKS_TARGET]" that matches host in the bundle. To select it, pass "-p DEFAULT"
 
 
+=== Inside the bundle, host env var set to non.existing.subdomain.databricks.test, no flags
+
+>>> [CLI] current-user me
+"[USERNAME]"
+
+=== Outside the bundle, the same host env var is used
+
+>>> musterr [CLI] current-user me
+Error: Get "https://non.existing.subdomain.databricks.test/api/2.0/preview/scim/v2/Me": (redacted)
+
+=== Bundle commands with host env var set to non.existing.subdomain.databricks.test, no flags
+
+>>> [CLI] bundle validate
+Name: test-auth
+Target: dev
+Workspace:
+  Host: [DATABRICKS_TARGET]
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-auth/dev
+
+Validation OK!
+
 === Bundle commands load bundle configuration when no flags, validation OK
 
 >>> [CLI] bundle validate

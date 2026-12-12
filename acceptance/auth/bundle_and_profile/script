@@ -21,6 +21,24 @@ trace musterr $CLI current-user me -p profile_name | jq .userName
 title "Inside the bundle, target and not matching profile"
 trace musterr $CLI current-user me -t dev -p profile_name
 
+# Not traced: the Repls above rewrite the variable's name in the output.
+export DATABRICKS_HOST=https://non.existing.subdomain.databricks.test
+
+# Badness: a non-bundle command ignores DATABRICKS_HOST and authenticates against the bundle's default target
+# (https://github.com/databricks/cli/issues/4502). Expected: like -p without -t, the host from the environment wins,
+# so the request goes to non.existing.subdomain.databricks.test and fails.
+title "Inside the bundle, host env var set to non.existing.subdomain.databricks.test, no flags"
+trace $CLI current-user me | jq .userName
+
+title "Outside the bundle, the same host env var is used"
+withdir .. trace musterr $CLI current-user me
+
+# Undefined: whether DATABRICKS_HOST should override workspace.host of the selected target for bundle commands.
+title "Bundle commands with host env var set to non.existing.subdomain.databricks.test, no flags"
+trace $CLI bundle validate
+
+unset DATABRICKS_HOST
+
 title "Bundle commands load bundle configuration when no flags, validation OK"
 trace $CLI bundle validate
 
