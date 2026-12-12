@@ -9,7 +9,7 @@ Created materialization_sets.set1
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== The create was sent twice with one request_id, and the second got the first one's set
+=== The create was sent twice with one request_id
 
 >>> print_requests.py --summary //materialization-sets
 POST /api/2.0/feature-engineering/materialization-sets request_id=[REQUEST_ID]
