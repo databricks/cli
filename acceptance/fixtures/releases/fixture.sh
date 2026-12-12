@@ -7,7 +7,7 @@ fi
 cd "$TESTROOT/.."
 # arm64 first: by the time amd64 builds, the cli fixture has compiled its objects on a linux/amd64 host.
 for arch in arm64 amd64; do
-    GOOS=linux GOARCH=$arch go_build "$FIXTURE_OUT/$arch/databricks" ${CLI_GOCOVERDIR:+-cover} .
-    zip_file.py "$FIXTURE_OUT/databricks_cli_linux_$arch.zip" "$FIXTURE_OUT/$arch/databricks" databricks
+    GOOS=linux GOARCH=$arch go_build "$FIXTURE_CACHE_DIR/$arch/databricks" ${CLI_GOCOVERDIR:+-cover} .
+    zip_file.py "$FIXTURE_CACHE_DIR/databricks_cli_linux_$arch.zip" "$FIXTURE_CACHE_DIR/$arch/databricks" databricks
 done
-echo "CLI_RELEASES_DIR=$FIXTURE_OUT" >> "$FIXTURE_ENV"
+echo "CLI_RELEASES_DIR=$FIXTURE_CACHE_DIR" >> "$FIXTURE_ENV"

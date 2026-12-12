@@ -212,13 +212,13 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 		}
 		varyEnv = append(varyEnv, v+"="+value)
 	}
-	outDir := filepath.Join(f.buildDir, name)
+	cacheDir := filepath.Join(f.buildDir, name)
 	if len(varyEnv) > 0 {
 		key += "[" + strings.Join(varyEnv, ",") + "]"
 		// The values may not be valid in a path, e.g. UV_PYTHON=/usr/bin/python3.
 		h := fnv.New32a()
 		h.Write([]byte(key))
-		outDir = filepath.Join(outDir, fmt.Sprintf("%08x", h.Sum32()))
+		cacheDir = filepath.Join(cacheDir, fmt.Sprintf("%08x", h.Sum32()))
 	}
 
 	if inst, ok := f.instances[key]; ok {
@@ -229,7 +229,7 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 	f.wg.Go(func() {
 		defer close(inst.done)
 		start := time.Now()
-		inst.exports, inst.output, inst.err = runFixture(f.ctx, filepath.Join(f.srcDir, name), outDir, append(slices.Clone(f.env), varyEnv...))
+		inst.exports, inst.output, inst.err = runFixture(f.ctx, filepath.Join(f.srcDir, name), cacheDir, append(slices.Clone(f.env), varyEnv...))
 		inst.elapsed = time.Since(start)
 	})
 	return inst, nil
@@ -252,9 +252,9 @@ func (i *FixtureInstance) Wait(ctx context.Context) (FixtureExports, error) {
 	return FixtureExports{}, fmt.Errorf("fixture %s failed: %w (output in the first test that waited for it)", i.name, i.err)
 }
 
-func runFixture(ctx context.Context, srcDir, outDir string, env []string) (FixtureExports, string, error) {
+func runFixture(ctx context.Context, srcDir, cacheDir string, env []string) (FixtureExports, string, error) {
 	var exports FixtureExports
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return exports, "", err
 	}
 	tmpDir, err := os.MkdirTemp("", "fixture")
@@ -282,7 +282,7 @@ func runFixture(ctx context.Context, srcDir, outDir string, env []string) (Fixtu
 	// Forward slashes: scripts build paths from these, and Git Bash on Windows mangles a
 	// backslash path inside double quotes.
 	cmd.Env = append(env,
-		"FIXTURE_OUT="+filepath.ToSlash(outDir),
+		"FIXTURE_CACHE_DIR="+filepath.ToSlash(cacheDir),
 		"FIXTURE_ENV="+filepath.ToSlash(envFile),
 		"FIXTURE_PATH="+filepath.ToSlash(pathFile),
 		"ACC_REPLS="+filepath.ToSlash(replsFile),
@@ -312,9 +312,9 @@ func runFixture(ctx context.Context, srcDir, outDir string, env []string) (Fixtu
 }
 
 // nativePath returns an absolute path with the separators of the OS, and anything else
-// as is. Scripts build paths from $FIXTURE_OUT, which has forward slashes, but on Windows
-// a test may pass a path to cmd.exe (Python's os.system), which reads "C:/x" as "C:" and
-// a switch.
+// as is. Scripts build paths from $FIXTURE_CACHE_DIR, which has forward slashes, but on
+// Windows a test may pass a path to cmd.exe (Python's os.system), which reads "C:/x" as
+// "C:" and a switch.
 func nativePath(value string) string {
 	if filepath.IsAbs(value) {
 		return filepath.FromSlash(value)

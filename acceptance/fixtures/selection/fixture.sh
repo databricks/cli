@@ -3,5 +3,5 @@
 # no module cache, so building inside one fails to resolve imports.
 source ../lib.sh
 cd "$TESTROOT"
-go_build "$FIXTURE_OUT/selection$EXE" ./internal/selection/cmd
-echo "SELECTION=$FIXTURE_OUT/selection$EXE" >> "$FIXTURE_ENV"
+go_build "$FIXTURE_CACHE_DIR/selection$EXE" ./internal/selection/cmd
+echo "SELECTION=$FIXTURE_CACHE_DIR/selection$EXE" >> "$FIXTURE_ENV"

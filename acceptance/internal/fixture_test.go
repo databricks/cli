@@ -22,8 +22,8 @@ func writeFixture(t *testing.T, srcDir, name, script, config string) {
 
 func TestFixturesRunOncePerVaryValue(t *testing.T) {
 	srcDir := t.TempDir()
-	// Each run appends to a log outside FIXTURE_OUT, so the test can count the runs.
-	writeFixture(t, srcDir, "counted", `echo "$V" >> "$RUN_LOG"; echo "OUT=$FIXTURE_OUT/x" >> "$FIXTURE_ENV"; echo "$FIXTURE_OUT" >> "$FIXTURE_PATH"`, `Vary = ["V"]`)
+	// Each run appends to a log outside FIXTURE_CACHE_DIR, so the test can count the runs.
+	writeFixture(t, srcDir, "counted", `echo "$V" >> "$RUN_LOG"; echo "OUT=$FIXTURE_CACHE_DIR/x" >> "$FIXTURE_ENV"; echo "$FIXTURE_CACHE_DIR" >> "$FIXTURE_PATH"`, `Vary = ["V"]`)
 	runLog := filepath.Join(t.TempDir(), "runs")
 	f := NewFixtures(t.Context(), srcDir, t.TempDir(), append(os.Environ(), "RUN_LOG="+runLog, "V=default"))
 
@@ -73,7 +73,7 @@ func TestFixturesUnknown(t *testing.T) {
 func TestFixturesExportNativePaths(t *testing.T) {
 	srcDir := t.TempDir()
 	// Only the separators change: a trailing one is kept, so "${P}name" stays inside the directory.
-	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_OUT/x/" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_OUT/bin" >> "$FIXTURE_PATH"`, "")
+	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_CACHE_DIR/x/" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_CACHE_DIR/bin" >> "$FIXTURE_PATH"`, "")
 	buildDir := t.TempDir()
 	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
 	defer f.Close()
