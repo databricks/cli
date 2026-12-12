@@ -72,3 +72,13 @@ title "With skill hints on, a command that hands off through execv prints the hi
 cd run-bundle
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-9 $CLI bundle run -- echo hello
 cd ..
+
+# A bundle file the agent changes names its skill on the agent's next command. The
+# fixture skills declare the bundle files. The first command starts the session's
+# record, and touch then makes the file newer than it.
+title "With skill hints on, a bundle file the agent changes names its skill on the next command"
+cd run-bundle
+trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-13 $CLI jobs list -o json > LOG.edit-first
+touch databricks.yml
+trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-13 $CLI jobs list -o json > LOG.edit-second
+cd ..

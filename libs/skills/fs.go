@@ -95,6 +95,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 			Files:        meta.Files,
 			Commands:     meta.Commands,
 			ProjectFiles: meta.ProjectFiles,
+			ProjectKind:  meta.ProjectKind,
 			Experimental: meta.IsExperimental(),
 		})
 	}

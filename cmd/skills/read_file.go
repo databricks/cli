@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
@@ -55,18 +56,33 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 	}
 	mediaType := http.DetectContentType(data)
 	if root.OutputType(cmd) == flags.OutputJSON {
-		return cmdio.Render(ctx, readFileOutput{
+		if err := cmdio.Render(ctx, readFileOutput{
 			Skill:         name,
 			Path:          file,
 			MediaType:     mediaType,
 			ContentBase64: base64.StdEncoding.EncodeToString(data),
-		})
+		}); err != nil {
+			return err
+		}
+		if file == skillFile {
+			agents.RecordSkillRead(ctx, name)
+		}
+		return nil
 	}
 	if !isText(data) {
 		return fmt.Errorf("%q in skill %q is not text (%s); use --output json to read it base64-encoded with its media type", file, name, mediaType)
 	}
-	_, err = cmd.OutOrStdout().Write(data)
-	return err
+	pointer := agents.SkillsReadPointer(ctx, name)
+	if err := writePointer(cmd.ErrOrStderr(), pointer); err != nil {
+		return err
+	}
+	if _, err = cmd.OutOrStdout().Write(data); err != nil {
+		return err
+	}
+	if file == skillFile {
+		agents.RecordSkillRead(ctx, name)
+	}
+	return nil
 }
 
 // isText reports whether data is text: valid UTF-8 with no NUL byte.

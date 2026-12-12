@@ -1,12 +1,15 @@
 package skills
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle/config"
 	bundleenv "github.com/databricks/cli/bundle/env"
@@ -28,11 +31,33 @@ const (
 	databricksFolder = ".databricks"
 )
 
+// ChangedFile is a project file that matches a skill and changed after the time
+// the scan was given.
+type ChangedFile struct {
+	// Path is relative to the scanned folder, with forward slashes.
+	Path string
+
+	// Skill is the first skill whose ProjectFiles match Path.
+	Skill string
+
+	// ModTime is when Path last changed.
+	ModTime time.Time
+}
+
 // ProjectScan is what ScanProject found in a folder.
 type ProjectScan struct {
 	// Skills are the skills a project file matches. Those a bundle file matches
 	// come first. Each group is sorted by name.
 	Skills []string
+
+	// Files holds, for each of Skills, the first project file that matches it,
+	// relative to the scanned folder.
+	Files map[string]string
+
+	// Changed lists the matching project files that changed after the scan's
+	// since time, newest first. LocalProjectScan keeps it only in a Databricks
+	// project, where a MUST line may name the skill.
+	Changed []ChangedFile
 
 	// Databricks reports that the folder has a bundle file or a .databricks
 	// folder.
@@ -59,16 +84,16 @@ type projectGlob struct {
 // projectScanMaxEntries entries, for files that match the ProjectFiles of the
 // skills. Hidden folders, node_modules and __pycache__ are not read. It reads
 // nothing when no skill declares project files, so a catalog without them
-// costs nothing. Errors reading a folder end its scan quietly: a hint must not
-// fail.
-func ScanProject(dir string, skills []Skill) ProjectScan {
-	return scanProject(dir, skills, false)
+// costs nothing. A matching file modified after since (when it is not zero) is
+// a change. Errors reading a folder end its scan quietly: a hint must not fail.
+func ScanProject(dir string, skills []Skill, since time.Time) ProjectScan {
+	return scanProject(dir, skills, false, since)
 }
 
 // scanProject is ScanProject. home says that dir is the home folder: its
 // .databricks folder is the CLI's own store, and its bundle files are no signal
 // (see LocalProjectScan).
-func scanProject(dir string, skills []Skill, home bool) ProjectScan {
+func scanProject(dir string, skills []Skill, home bool, since time.Time) ProjectScan {
 	var globs []projectGlob
 	for _, s := range skills {
 		for _, pattern := range s.ProjectFiles {
@@ -78,7 +103,7 @@ func scanProject(dir string, skills []Skill, home bool) ProjectScan {
 	if len(globs) == 0 {
 		return ProjectScan{}
 	}
-	w := &projectWalk{globs: globs, matched: map[string]bool{}, strong: map[string]bool{}, home: home}
+	w := &projectWalk{globs: globs, files: map[string]string{}, strong: map[string]bool{}, since: since, home: home}
 	w.visit(dir, "")
 	return w.scan()
 }
@@ -87,9 +112,13 @@ func scanProject(dir string, skills []Skill, home bool) ProjectScan {
 type projectWalk struct {
 	globs      []projectGlob
 	entries    int
-	matched    map[string]bool
+	files      map[string]string
 	strong     map[string]bool
+	changed    []ChangedFile
 	databricks bool
+
+	// since is the time after which a matching file counts as changed.
+	since time.Time
 
 	// home says that the scanned folder is the home folder (see scanProject).
 	home bool
@@ -123,7 +152,7 @@ func (w *projectWalk) visit(dir, rel string) bool {
 			}
 			continue
 		}
-		w.match(child)
+		w.match(child, e)
 	}
 	for _, name := range subdirs {
 		if !w.visit(filepath.Join(dir, name), path.Join(rel, name)) {
@@ -133,9 +162,10 @@ func (w *projectWalk) visit(dir, rel string) bool {
 	return true
 }
 
-// match records the skills whose globs match the file at rel. A file with a
-// bundle file name is a Databricks signal, so the skills it matches are strong.
-func (w *projectWalk) match(rel string) {
+// match records the skills whose globs match the file at rel, and whether the
+// file is a change. A file with a bundle file name is a Databricks signal, so the
+// skills it matches are strong.
+func (w *projectWalk) match(rel string, e os.DirEntry) {
 	// The bundle file names are the bundle commands' own (config.FileNames). A
 	// bundle file is a Databricks signal only where a skill's glob names it, so a
 	// nested bundle that no glob names gets no project skill. app.yaml (Google App
@@ -143,25 +173,38 @@ func (w *projectWalk) match(rel string) {
 	// matches only rank skills (see ProjectScan.MustSkills).
 	// A bundle file that sits directly in the home folder is no signal.
 	bundle := slices.Contains(config.FileNames, path.Base(rel)) && (!w.home || path.Dir(rel) != ".")
+	first := ""
 	for _, g := range w.globs {
 		// A malformed pattern matches nothing, and the other patterns still apply.
 		if ok, err := path.Match(g.pattern, rel); err != nil || !ok {
 			continue
 		}
-		w.matched[g.skill] = true
+		if _, ok := w.files[g.skill]; !ok {
+			w.files[g.skill] = rel
+		}
+		if first == "" {
+			first = g.skill
+		}
 		if bundle {
 			w.strong[g.skill] = true
 			w.databricks = true
 		}
 	}
+	if first == "" || w.since.IsZero() {
+		return
+	}
+	info, err := e.Info()
+	if err != nil || !info.ModTime().After(w.since) {
+		return
+	}
+	w.changed = append(w.changed, ChangedFile{Path: rel, Skill: first, ModTime: info.ModTime()})
 }
 
 // scan returns what the walk found, strong matches first.
 func (w *projectWalk) scan() ProjectScan {
-	var scan ProjectScan
-	scan.Databricks = w.databricks
+	scan := ProjectScan{Databricks: w.databricks, Files: w.files, Changed: w.changed}
 	var weak []string
-	for name := range w.matched {
+	for name := range w.files {
 		if w.strong[name] {
 			scan.Skills = append(scan.Skills, name)
 		} else {
@@ -171,7 +214,15 @@ func (w *projectWalk) scan() ProjectScan {
 	slices.Sort(scan.Skills)
 	slices.Sort(weak)
 	scan.Skills = append(scan.Skills, weak...)
+	sortChanged(scan.Changed)
 	return scan
+}
+
+// sortChanged orders changes newest first, then by path.
+func sortChanged(changed []ChangedFile) {
+	slices.SortFunc(changed, func(a, b ChangedFile) int {
+		return cmp.Or(b.ModTime.Compare(a.ModTime), strings.Compare(a.Path, b.Path))
+	})
 }
 
 // depth returns how many folder levels rel reaches: 1 for "a", 2 for "a/b".
@@ -187,38 +238,87 @@ func skipProjectDir(name string) bool {
 // LocalProjectScan scans the project of dir for the project files of the local
 // catalog's skills (see ScanProject). The project is the bundle root above dir when
 // there is one (see bundleRoot), since a subfolder such as src/ is part of that
-// bundle; a bundle root is a Databricks signal. It finds nothing when hints are off
-// or no local catalog is set. The home folder is no project: its .databricks
-// folder is the CLI's own shared store, and its bundle files are no signal. A
-// bundle root at or above it is ignored too. Otherwise every home folder would
-// make its app.yaml and *.sql files name skills.
-func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
+// bundle; a bundle root is a Databricks signal. Its paths are relative to the
+// bundle root. It finds nothing when hints are off or no local catalog is set.
+// The home folder is no project: its .databricks folder is the CLI's own shared
+// store, and its bundle files are no signal. A bundle root at or above it is
+// ignored too. Otherwise every home folder would make its app.yaml and *.sql
+// files name skills. Changed is kept only in a Databricks project.
+func LocalProjectScan(ctx context.Context, dir string, since time.Time) ProjectScan {
 	catalog := hintCatalog(ctx)
 	if catalog == nil {
 		return ProjectScan{}
 	}
 	root, found := bundleRoot(ctx, dir)
-	scan := scanProject(root, catalog.Skills, isHomeFolder(ctx, root))
+	scan := scanProject(root, catalog.Skills, isHomeFolder(ctx, root), since)
 	if found {
 		scan.Databricks = true
 	}
 	// The working folder may sit below the root's second level, where the root scan
 	// does not reach: its own files count too.
 	if root != dir {
-		scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir)))
+		if below, ok := folderBelow(root, dir); ok {
+			scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir), since), below)
+		}
+	}
+	if !scan.Databricks {
+		scan.Changed = nil
 	}
 	return scan
 }
 
-// mergeScans joins two scans of one project: the skills of both, a's first, and a
-// Databricks signal from either.
-func mergeScans(a, b ProjectScan) ProjectScan {
-	out := ProjectScan{Databricks: a.Databricks || b.Databricks, Skills: slices.Clone(a.Skills)}
+// folderBelow returns dir's path below root, with forward slashes, for a dir inside
+// root. Both are made absolute first: filepath.Rel rejects a mix of relative and absolute paths, and
+// DATABRICKS_BUNDLE_ROOT may be relative. It reports false when a path has no
+// absolute form.
+func folderBelow(root, dir string) (string, bool) {
+	absRoot, errRoot := filepath.Abs(root)
+	absDir, errDir := filepath.Abs(dir)
+	if errRoot != nil || errDir != nil {
+		return "", false
+	}
+	below, err := filepath.Rel(absRoot, absDir)
+	if err != nil {
+		return "", false
+	}
+	// A working folder outside the root is no part of the project, so its own files are
+	// not merged in with "../" paths.
+	if below == ".." || strings.HasPrefix(below, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.ToSlash(below), true
+}
+
+// mergeScans joins the scan of a project's root, a, with the scan of a folder
+// below that root, b. The paths of b are relative to that folder, so they get
+// prefix, the folder's path from the root.
+func mergeScans(a, b ProjectScan, prefix string) ProjectScan {
+	out := ProjectScan{
+		Databricks: a.Databricks || b.Databricks,
+		Skills:     slices.Clone(a.Skills),
+		Files:      maps.Clone(a.Files),
+		Changed:    slices.Clone(a.Changed),
+	}
+	if out.Files == nil {
+		out.Files = map[string]string{}
+	}
 	for _, name := range b.Skills {
 		if !slices.Contains(out.Skills, name) {
 			out.Skills = append(out.Skills, name)
 		}
 	}
+	for name, file := range b.Files {
+		if _, ok := out.Files[name]; !ok {
+			out.Files[name] = path.Join(prefix, file)
+		}
+	}
+	for _, c := range b.Changed {
+		c.Path = path.Join(prefix, c.Path)
+		if !slices.ContainsFunc(out.Changed, func(o ChangedFile) bool { return o.Path == c.Path }) {
+			out.Changed = append(out.Changed, c)
+		}
+	}
+	sortChanged(out.Changed)
 	return out
 }
 

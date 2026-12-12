@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,7 +134,7 @@ func TestSessionRecordDue(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.record.due(tc.named, tc.failed))
+			assert.Equal(t, tc.want, tc.record.due(tc.named, tc.failed, false))
 		})
 	}
 }
@@ -329,7 +330,7 @@ func TestSkillsHintLines(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, names := skillsHint(tc.ctx, tc.named, false, sessionRecord{Count: 1})
+			text, names := skillsHint(tc.ctx, "jobs list", tc.named, false, sessionRecord{Count: 1}, skills.ProjectScan{}, nil)
 			assert.Equal(t, tc.wantText, text)
 			assert.Equal(t, tc.wantNames, names)
 		})

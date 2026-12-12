@@ -47,3 +47,31 @@ trace $CLI skills read-file guide-skill demo-skill/SKILL.md | head -n 1
 musterr trace $CLI skills read-file guide-skill guide.md
 musterr trace $CLI skills read-file guide-skill ../no-such-skill/SKILL.md
 musterr trace $CLI skills read-file guide-skill ../../etc/passwd
+
+# A coding agent that reads a skill in a bundle folder starts the read with a pointer
+# to the bundle skill, demo-skill, until the session reads that skill. A person gets none.
+cd project
+title "A person's read in a bundle folder has no pointer"
+trace $CLI skills read guide-skill | contains.py '!This folder is' > LOG.person-read
+
+title "A coding agent's first read in a bundle folder starts with the pointer to the bundle skill"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 $CLI skills read guide-skill | head -n 3
+
+title "Once the session reads the pointed skill, the pointer stops"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 $CLI skills read demo-skill | head -n 3
+trace CODEX_CI=1 CODEX_THREAD_ID=read-1 DATABRICKS_SKILLS_HINTS=1 $CLI skills read guide-skill | head -n 3
+
+title "read-file starts with the pointer too, and JSON output carries none"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-2 DATABRICKS_SKILLS_HINTS=1 $CLI skills read-file guide-skill references/guide.md | head -n 3
+trace CODEX_CI=1 CODEX_THREAD_ID=read-3 DATABRICKS_SKILLS_HINTS=1 $CLI skills read guide-skill -o json | contains.py '!This folder is' > LOG.read-json
+
+# The pointer goes to stderr, so a redirect of read-file to a file keeps the file's bytes.
+title "read-file redirected to a file: the file starts with its own first line, and the pointer stays on stderr"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-4 DATABRICKS_SKILLS_HINTS=1 $CLI skills read-file guide-skill references/guide.md > LOG.read-file-out
+head -n 1 LOG.read-file-out
+
+# A supporting file read does not count as reading its skill: the pointer stays until SKILL.md is read.
+title "A reference read leaves the pointer to the bundle skill in place"
+trace CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 $CLI skills read-file guide-skill references/guide.md > LOG.ref-only
+trace CODEX_CI=1 CODEX_THREAD_ID=read-5 DATABRICKS_SKILLS_HINTS=1 $CLI skills read guide-skill | head -n 1
+cd ..

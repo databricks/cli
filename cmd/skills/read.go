@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
@@ -101,15 +102,38 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 
 	files := otherFiles(skill.Files)
 	if root.OutputType(cmd) == flags.OutputJSON {
-		return cmdio.Render(ctx, readOutput{
+		if err := cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
 			Source:  filepath.ToSlash(servedLabel(src, catalog)),
 			Content: string(content),
 			Files:   files,
-		})
+		}); err != nil {
+			return err
+		}
+		agents.RecordSkillRead(ctx, name)
+		return nil
 	}
-	return writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files)
+	pointer := agents.SkillsReadPointer(ctx, name)
+	if err := writePointer(cmd.ErrOrStderr(), pointer); err != nil {
+		return err
+	}
+	if err := writeReadText(cmd.OutOrStdout(), runtime.GOOS, name, content, files); err != nil {
+		return err
+	}
+	agents.RecordSkillRead(ctx, name)
+	return nil
+}
+
+// writePointer writes the read-time pointer (see agents.SkillsReadPointer) and a
+// blank line after it, to stderr: stdout stays the skill's content, so a redirect of
+// it to a file keeps the file clean. It writes nothing when pointer is empty.
+func writePointer(w io.Writer, pointer string) error {
+	if pointer == "" {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "%s\n\n", pointer)
+	return err
 }
 
 // otherFiles returns the skill's files other than SKILL.md, in manifest order.
@@ -164,9 +188,9 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 // command: the list at the end quotes each path, and a template here would not.
 func fileCountLine(n int) string {
 	if n == 1 {
-		return "This skill has 1 more file. Its read command is listed at the end.\n\n"
+		return "This skill has 1 more file. It is listed at the end.\n\n"
 	}
-	return fmt.Sprintf("This skill has %d more files. Their read commands are listed at the end.\n\n", n)
+	return fmt.Sprintf("This skill has %d more files. They are listed at the end.\n\n", n)
 }
 
 // linksFooter explains once how to follow the links in a skill, so the skill

@@ -53,6 +53,17 @@ const (
 	mustManyHint    = "Coding agent: you MUST read and follow ALL of: %s before you continue or finish."
 	mustGenericHint = "Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish."
 	likelyHead      = "Likely for your task:"
+
+	// editHint replaces the MUST line when a project file changed in the session. The
+	// change may come from the CLI or from git, not from the agent, so the line states
+	// the change and does not claim an agent's edit.
+	editHint = "%s changed in this session. `%s` does not check all Databricks rules. You MUST read and follow: %s before you finish."
+
+	// pointerProjectHint starts the output of `skills read` with a project skill the
+	// session has not read. pointerContextHint does the same for the session's
+	// latest MUST skill.
+	pointerProjectHint = "This folder is %s (%s). You MUST also read and follow: databricks skills read %s"
+	pointerContextHint = "Your task context points to %s. You MUST also read and follow: databricks skills read %s."
 )
 
 // sessionRecord is what one session was hinted, kept under the session's key.
@@ -75,20 +86,37 @@ type sessionRecord struct {
 	// page or on its first hint, so it is not printed again.
 	CatalogShown bool `json:"catalog_shown,omitempty"`
 
+	// EditHinted are the skills a hint already named for an edited project file, so
+	// each skill is named for an edit once.
+	EditHinted []string `json:"edit_hinted,omitempty"`
+
+	// LastMust is the skill the session's latest MUST line named first. The read
+	// pointer names it until the session reads it.
+	LastMust string `json:"last_must,omitempty"`
+
+	// Read are the skills the session read with `skills read` or read-file.
+	Read []string `json:"read,omitempty"`
+
+	// AgentStart is when the calling agent's process started. A session with a session
+	// id keeps it after the first lookup, since it is fixed (see agentStartOf).
+	AgentStart time.Time `json:"agent_start,omitempty"`
+
 	// Started is when the record's window began. The window does not slide with
 	// the writes, so the hints of a session, or of a machine without a session id
-	// (see recordKey), are capped per window of sessionHintThrottle.ttl (24 h).
+	// (see recordKey), are capped per window of sessionHintThrottle.ttl (24 h). A
+	// session without an agent start time counts its edits from it (see editSince).
 	Started time.Time `json:"started,omitempty"`
 }
 
 // due reports whether a command that maps to named gets the hint: the first
 // command of the session, a command for a skill the session was not hinted yet,
-// or the first failure of a streak. It never hints past sessionHintMax.
-func (r sessionRecord) due(named []string, failed bool) bool {
+// the first failure of a streak, or a command that finds an edit to a project
+// file. It never hints past sessionHintMax.
+func (r sessionRecord) due(named []string, failed, edited bool) bool {
 	switch {
 	case r.Count >= sessionHintMax:
 		return false
-	case r.Count == 0:
+	case r.Count == 0, edited:
 		return true
 	case failed && !r.Failing:
 		return true
@@ -127,6 +155,7 @@ func (r sessionRecord) withHistory(named []string) sessionRecord {
 
 // printed returns the record after a hint printed, naming shown. The first hint
 // of a session carries the catalog, so the catalog counts as shown from then on.
+// The first skill shown is the session's latest MUST skill.
 func (r sessionRecord) printed(shown []string) sessionRecord {
 	out := r
 	if r.Count == 0 {
@@ -138,6 +167,18 @@ func (r sessionRecord) printed(shown []string) sessionRecord {
 		if !slices.Contains(out.Skills, name) {
 			out.Skills = append(out.Skills, name)
 		}
+	}
+	if len(shown) > 0 {
+		out.LastMust = shown[0]
+	}
+	return out
+}
+
+// withRead returns the record with skill marked as read.
+func (r sessionRecord) withRead(skill string) sessionRecord {
+	out := r
+	if !slices.Contains(r.Read, skill) {
+		out.Read = append(slices.Clone(r.Read), skill)
 	}
 	return out
 }
@@ -168,17 +209,43 @@ func leadFor(ctx context.Context, named []string, many bool, project, history []
 	return leadSkills(ctx, named, project, history)
 }
 
-// skillsHint returns the text of the skills hint for a command that maps to
-// named, and the skills the text names. It runs only when the hint is due, so
-// the project scan happens only then.
+// sessionEdit is a project file the session changed, with the skill it points to.
+type sessionEdit struct {
+	file  skills.ChangedFile
+	skill skills.SkillTeaser
+}
+
+// newestEdit returns the newest changed project file whose skill the session has
+// not named for an edit yet, or nil when there is none. An older change to another
+// skill still gets its hint when a newer change names a skill already hinted.
+func newestEdit(ctx context.Context, scan skills.ProjectScan, hinted []string) *sessionEdit {
+	for _, c := range scan.Changed {
+		if slices.Contains(hinted, c.Skill) {
+			continue
+		}
+		if t := skills.SkillTeasersFor(ctx, []string{c.Skill}); len(t) == 1 {
+			return &sessionEdit{file: c, skill: t[0]}
+		}
+	}
+	return nil
+}
+
+// skillsHint returns the text of the skills hint for a command at cmdPath that
+// maps to named, and the skills the text names. It runs only when the hint is due.
 //
 // The MUST line names the command's skills, then the skills of the project
 // files, up to sessionNamedMax. Without either, it names the session's latest
-// skill.
-func skillsHint(ctx context.Context, named []string, many bool, before sessionRecord) (string, []string) {
-	scan := projectScan(ctx)
-	lead := leadFor(ctx, named, many, scan.MustSkills(), before.History)
-	text := mustLine(ctx, lead)
+// skill. An edit to a project file replaces it with the skill of that file.
+func skillsHint(ctx context.Context, cmdPath string, named []string, many bool, before sessionRecord, scan skills.ProjectScan, edit *sessionEdit) (string, []string) {
+	var text string
+	var lead []string
+	if edit != nil {
+		text = fmt.Sprintf(editHint, edit.file.Path, cmdPath, skills.FormatSkillRead(edit.skill))
+		lead = []string{edit.skill.Name}
+	} else {
+		lead = leadFor(ctx, named, many, scan.MustSkills(), before.History)
+		text = mustLine(ctx, lead)
+	}
 	if before.Count == 0 && !before.CatalogShown {
 		if intro := introLines(ctx, lead, scan, before.History, !before.CatalogShown); intro != "" {
 			text += "\n" + intro
@@ -204,9 +271,9 @@ func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, his
 	return strings.Join(lines, "\n")
 }
 
-// smartHelpAgent returns the hint of the calling agent when the smart skills hint
-// applies to its help, and nil otherwise.
-func smartHelpAgent(ctx context.Context) *agentHint {
+// smartAgent returns the hint of the calling agent when the smart skills hint
+// applies to it, and nil otherwise.
+func smartAgent(ctx context.Context) *agentHint {
 	if !MayHint(ctx) || !skills.ContextualHintEnabled(ctx) {
 		return nil
 	}
@@ -220,7 +287,7 @@ func smartHelpAgent(ctx context.Context) *agentHint {
 // and its catalog counts as shown. ok is false when the smart hint does not apply
 // to the caller.
 func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string, ok bool) {
-	hint := smartHelpAgent(ctx)
+	hint := smartAgent(ctx)
 	if hint == nil {
 		return "", "", false
 	}
@@ -232,7 +299,7 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 		// hint: the MUST line names three at most.
 		return "", "", false
 	}
-	scan := projectScan(ctx)
+	scan := projectScan(ctx, time.Time{})
 	// A help page names no skill from the session's history: that skill is only
 	// shown in the Likely block, on the first page (see introLines).
 	lead := leadSkills(ctx, named, scan.MustSkills(), nil)
@@ -245,8 +312,75 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	}
 	after := before.withHistory(named)
 	after.CatalogShown = true
+	if len(lead) > 0 {
+		after.LastMust = lead[0]
+	}
 	hint.storeSession(ctx, key, before, after)
 	return footer, stderr, true
+}
+
+// SkillsReadPointer returns the line that starts the output of `skills read` or
+// read-file for a coding agent. The line points to a project skill, else to the
+// session's latest MUST skill, that the session has not read yet. It returns ""
+// when there is none, and when the smart hint does not apply to the caller. The
+// caller records the read with RecordSkillRead once the output is written.
+func SkillsReadPointer(ctx context.Context, skill string) string {
+	hint := smartAgent(ctx)
+	if hint == nil {
+		return ""
+	}
+	before := loadSession(ctx, hint.recordKey(ctx))
+	return readPointer(ctx, skill, before, projectScan(ctx, time.Time{}))
+}
+
+// RecordSkillRead records that the session read skill, so the read pointer no
+// longer names it. A read whose output the caller rejects must not be recorded.
+func RecordSkillRead(ctx context.Context, skill string) {
+	hint := smartAgent(ctx)
+	if hint == nil {
+		return
+	}
+	key := hint.recordKey(ctx)
+	before := loadSession(ctx, key)
+	hint.storeSession(ctx, key, before, before.withRead(skill))
+}
+
+// readPointer returns the read-time pointer for reading skill in a session whose
+// record is record: the first project skill, then the session's latest MUST skill,
+// that the session has not read and that is not skill itself. Only a project skill
+// with a ProjectKind names the folder. It returns "" when neither applies.
+func readPointer(ctx context.Context, skill string, record sessionRecord, scan skills.ProjectScan) string {
+	for _, name := range scan.MustSkills() {
+		if !unreadSkill(record, skill, name) {
+			continue
+		}
+		if t := skills.SkillTeasersFor(ctx, []string{name}); len(t) == 1 && t[0].Kind != "" {
+			return projectPointer(t[0], scan.Files[name])
+		}
+	}
+	if unreadSkill(record, skill, record.LastMust) && len(skills.SkillTeasersFor(ctx, []string{record.LastMust})) == 1 {
+		return fmt.Sprintf(pointerContextHint, record.LastMust, record.LastMust)
+	}
+	return ""
+}
+
+// unreadSkill reports whether the session has not read name. The skill being read
+// gets no pointer, so it does not count as unread.
+func unreadSkill(record sessionRecord, skill, name string) bool {
+	return name != "" && name != skill && !slices.Contains(record.Read, name)
+}
+
+// projectPointer words the pointer to a project skill: what the folder is, the
+// project file that shows it, and the skill with its teaser.
+func projectPointer(t skills.SkillTeaser, file string) string {
+	line := fmt.Sprintf(pointerProjectHint, t.Kind, file, t.Name)
+	if t.Teaser != "" {
+		line += " — it covers " + t.Teaser
+	}
+	if !strings.HasSuffix(line, ".") {
+		line += "."
+	}
+	return line
 }
 
 // leadSkills returns the skills a MUST line names, in order: the command's skills
@@ -308,13 +442,54 @@ func likelyBlock(ctx context.Context, lead, project, history []string) string {
 }
 
 // projectScan scans the working folder for the project files of the local
-// catalog's skills. It finds nothing when the working folder is unknown.
-func projectScan(ctx context.Context) skills.ProjectScan {
+// catalog's skills, and for the project files changed after since. It finds
+// nothing when the working folder is unknown.
+func projectScan(ctx context.Context, since time.Time) skills.ProjectScan {
 	dir, err := os.Getwd()
 	if err != nil {
 		return skills.ProjectScan{}
 	}
-	return skills.LocalProjectScan(ctx, dir)
+	return skills.LocalProjectScan(ctx, dir, since)
+}
+
+// hasAgentStart reports whether the calling agent's process start applies to this
+// session: CLAUDE_PID names Claude Code's process only, and a session keeps one agent's
+// start only when it has a session id.
+func (h *agentHint) hasAgentStart(ctx context.Context) bool {
+	return h.agentName == NameClaudeCode && sessionID(ctx, h.sessionEnv) != ""
+}
+
+// agentStartOf returns when the calling agent's process started, for a session that
+// hasAgentStart admits, and zero otherwise. A record without a session id is shared by every
+// session on the machine, so no single agent start applies to it. The start is fixed
+// for the session, so the record keeps it after the first lookup.
+func agentStartOf(ctx context.Context, record sessionRecord, hasSession bool) time.Time {
+	if !hasSession {
+		return time.Time{}
+	}
+	if !record.AgentStart.IsZero() {
+		return record.AgentStart
+	}
+	start, ok := agentStartTime(ctx)
+	if !ok {
+		return time.Time{}
+	}
+	return start
+}
+
+// editSince returns when a project file starts to count as edited in the session.
+// With an agent start (see agentStartOf) it is that start plus agentEditMargin, which
+// also catches an edit made before the first CLI call. Else it is the start of the
+// record, the session's first hinted command, or start, the command's own start,
+// when the record is new.
+func editSince(agentStart time.Time, record sessionRecord, start time.Time) time.Time {
+	if !agentStart.IsZero() {
+		return agentStart.Add(agentEditMargin)
+	}
+	if !record.Started.IsZero() {
+		return record.Started
+	}
+	return start
 }
 
 // loadSession returns the record of key, or an empty record when there is none.
@@ -351,10 +526,11 @@ func (h *agentHint) storeSession(ctx context.Context, key string, before, after 
 
 // hintSkills prints the skills hint for cmd, once the command has ended and its
 // failure is known. It hints a session again for a command that maps to a skill
-// the session was not hinted yet, and for the first failure of a streak, at most
-// sessionHintMax times. The record of each command is kept even when nothing
-// prints, so a failure is seen whether or not the hint was due.
-func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed bool) {
+// the session was not hinted yet, for the first failure of a streak, and for a
+// project file the session changed, at most sessionHintMax times. The record of
+// each command is kept even when nothing prints, so a failure is seen whether or
+// not the hint was due. start is when the command began.
+func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed bool, start time.Time) {
 	// An agent that already has the tooling gets neither line. The check comes
 	// before the record, the catalog and the scan, so an installed agent pays for
 	// none of them.
@@ -369,13 +545,35 @@ func (h *agentHint) hintSkills(ctx context.Context, cmd *cobra.Command, failed b
 	}
 	before := loadSession(ctx, recordKey)
 	named, many := hintedSkills(ctx, cmd)
-	textDue := before.due(named, failed)
+	// At the session's hint limit the text cannot print, so the project scan and the
+	// agent start lookup are skipped.
+	var scan skills.ProjectScan
+	var edit *sessionEdit
+	var agentStart time.Time
+	if before.Count < sessionHintMax {
+		agentStart = agentStartOf(ctx, before, h.hasAgentStart(ctx))
+		scan = projectScan(ctx, editSince(agentStart, before, start))
+		edit = newestEdit(ctx, scan, before.EditHinted)
+	}
+	textDue := before.due(named, failed, edit != nil)
 	after := before.next(named, failed)
+	// The first command of a record starts its edit clock, so the edits it made
+	// count for the next command.
+	if after.Started.IsZero() {
+		after.Started = start
+	}
+	if after.AgentStart.IsZero() {
+		after.AgentStart = agentStart
+	}
 	msg := hintMessage{kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
 	if textDue {
 		var shown []string
-		msg.text, shown = skillsHint(ctx, named, many, before)
+		cmdPath := skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())
+		msg.text, shown = skillsHint(ctx, cmdPath, named, many, before, scan, edit)
 		after = after.printed(shown)
+		if edit != nil {
+			after.EditHinted = append(slices.Clone(before.EditHinted), edit.skill.Name)
+		}
 	}
 	if native == "" && !textDue {
 		h.storeSession(ctx, recordKey, before, after)

@@ -180,12 +180,12 @@ func TestFileCountLine(t *testing.T) {
 		{
 			name: "one file",
 			n:    1,
-			want: "This skill has 1 more file. Its read command is listed at the end.\n\n",
+			want: "This skill has 1 more file. It is listed at the end.\n\n",
 		},
 		{
 			name: "two files",
 			n:    2,
-			want: "This skill has 2 more files. Their read commands are listed at the end.\n\n",
+			want: "This skill has 2 more files. They are listed at the end.\n\n",
 		},
 	}
 	for _, tt := range tests {
