@@ -9,9 +9,25 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs
+>>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
 POST /api/2.0/postgres/catalogs
 GET /api/2.0/postgres/catalogs/lakebase_test
+GET /api/2.1/unity-catalog/catalogs/lakebase_test
+
+=== The create request times out but the catalog was created: deploy uses the catalog
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created postgres_catalogs.my_catalog
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs
+GET /api/2.0/postgres/catalogs/lakebase_test
+GET /api/2.1/unity-catalog/catalogs/lakebase_test
 
 === The create request times out and the catalog was not created: deploy repeats the create
 
@@ -24,11 +40,29 @@ Created postgres_catalogs.my_catalog
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/catalogs
+>>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
 POST /api/2.0/postgres/catalogs
 GET /api/2.0/postgres/catalogs/lakebase_test
 POST /api/2.0/postgres/catalogs
 GET /api/2.0/postgres/catalogs/lakebase_test/operations/[UUID]
+
+=== The create request times out, the catalog shows up only after the create is repeated: deploy uses the catalog
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created postgres_projects.my_project
+Warn: deploying resources.postgres_catalogs.my_catalog: retrying after 504 Gateway Timeout from POST /api/2.0/postgres/catalogs
+Created postgres_catalogs.my_catalog
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
+POST /api/2.0/postgres/catalogs
+GET /api/2.0/postgres/catalogs/lakebase_test
+POST /api/2.0/postgres/catalogs
+GET /api/2.0/postgres/catalogs/lakebase_test
+GET /api/2.1/unity-catalog/catalogs/lakebase_test
 
 === The catalog cannot be read after the create request fails: deploy fails with the create error
 
@@ -46,6 +80,6 @@ API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
 
->>> print_requests.py --get //postgres/catalogs
+>>> print_requests.py --get //postgres/catalogs //unity-catalog/catalogs
 POST /api/2.0/postgres/catalogs
 GET /api/2.0/postgres/catalogs/lakebase_test

@@ -135,6 +135,7 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 type foundPostgresCatalog struct {
 	catalog   *postgres.Catalog
 	createdAt int64
+	createdBy string
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog
@@ -160,16 +161,18 @@ func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req p
 			if apierr.IsMissing(err) {
 				// The postgres catalog exists, so repeating the create would only fail. Without
 				// a create time it is not known to be ours, which recoverCreate reports.
-				return &foundPostgresCatalog{catalog: pgCatalog, createdAt: 0}, nil
+				return &foundPostgresCatalog{catalog: pgCatalog, createdAt: 0, createdBy: ""}, nil
 			}
 			if err != nil {
 				return nil, err
 			}
-			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: ucCatalog.CreatedAt}, nil
+			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: ucCatalog.CreatedAt, createdBy: ucCatalog.CreatedBy}, nil
 		},
-		createTime:      func(found *foundPostgresCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *foundPostgresCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
+		alreadyExists: isPostgresAlreadyExists,
+		createdByCaller: func(ctx context.Context, found *foundPostgresCatalog) (bool, error) {
+			return createdByCurrentUser(ctx, found.createdBy)
+		},
 		use: func(_ context.Context, found *foundPostgresCatalog) (*PostgresCatalogRemote, error) {
 			return makePostgresCatalogRemote(found.catalog), nil
 		},
