@@ -1,0 +1,18 @@
+# cmdio.AskYesOrNo appends [y/N] and takes only "y" as yes.
+trace ptytest --svg -- $CLI selftest tui ask-yes-no <<'TAPE'
+wait "Continue [y/N]:"
+snapshot question
+type "y"
+key Enter
+wait "Answer: yes"
+snapshot yes
+expect-exit 0
+TAPE
+
+trace ptytest --svg -- $CLI selftest tui ask-yes-no <<'TAPE'
+wait "Continue [y/N]:"
+key Enter
+wait "Answer: no"
+snapshot no
+expect-exit 0
+TAPE

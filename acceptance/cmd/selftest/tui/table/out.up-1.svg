@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="324px" viewBox="0 0 7240 3240" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="3240px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="3000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre">col-01     col-02     col-03     col-04</div>
+<div style="height:150px;white-space:pre">─────────  ─────────  ─────────  ─────────</div>
+<div style="height:150px;white-space:pre">r0001-c01  r0001-c02  r0001-c03  r0001-c04</div>
+<div style="height:150px;white-space:pre">r0002-c01  r0002-c02  r0002-c03  r0002-c04</div>
+<div style="height:150px;white-space:pre"><span style="color:#ffffaf;background-color:#5f00ff">r0003-c01  r0003-c02  r0003-c03  r0003-c04</span></div>
+<div style="height:150px;white-space:pre">r0004-c01  r0004-c02  r0004-c03  r0004-c04</div>
+<div style="height:150px;white-space:pre">r0005-c01  r0005-c02  r0005-c03  r0005-c04</div>
+<div style="height:150px;white-space:pre">r0006-c01  r0006-c02  r0006-c03  r0006-c04</div>
+<div style="height:150px;white-space:pre">r0007-c01  r0007-c02  r0007-c03  r0007-c04</div>
+<div style="height:150px;white-space:pre">r0008-c01  r0008-c02  r0008-c03  r0008-c04</div>
+<div style="height:150px;white-space:pre">r0009-c01  r0009-c02  r0009-c03  r0009-c04</div>
+<div style="height:150px;white-space:pre">r0010-c01  r0010-c02  r0010-c03  r0010-c04</div>
+<div style="height:150px;white-space:pre">r0011-c01  r0011-c02  r0011-c03  r0011-c04</div>
+<div style="height:150px;white-space:pre">r0012-c01  r0012-c02  r0012-c03  r0012-c04</div>
+<div style="height:150px;white-space:pre">r0013-c01  r0013-c02  r0013-c03  r0013-c04</div>
+<div style="height:150px;white-space:pre">r0014-c01  r0014-c02  r0014-c03  r0014-c04</div>
+<div style="height:150px;white-space:pre">r0015-c01  r0015-c02  r0015-c03  r0015-c04</div>
+<div style="height:150px;white-space:pre">r0016-c01  r0016-c02  r0016-c03  r0016-c04</div>
+<div style="height:150px;white-space:pre">r0017-c01  r0017-c02  r0017-c03  r0017-c04</div>
+<div style="height:150px;white-space:pre"><span style="color:#626262">100 rows | ←→↑↓ scroll | g/G top/bottom | / search | q quit | 0%</span></div>
+</div></foreignObject>
+</svg>

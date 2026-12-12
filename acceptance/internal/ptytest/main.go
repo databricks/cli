@@ -66,6 +66,10 @@ import (
 // directory first, so the replays in it are this run's.
 const replayDirEnv = "ACC_REPLAY_DIR"
 
+// sizeEnv gives the size when --size is not set, so a test directory can set one
+// size for all its tapes with an Env entry in test.toml.
+const sizeEnv = "PTYTEST_SIZE"
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
@@ -96,7 +100,7 @@ func defaultCreateRaw(name string) (io.WriteCloser, error) {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ptytest", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	size := fs.String("size", "", "terminal size as COLSxROWS (default: ptyterm's, 120x40)")
+	size := fs.String("size", "", "terminal size as COLSxROWS (default: $"+sizeEnv+", else ptyterm's, 120x40)")
 	termType := fs.String("term", "xterm-256color", "TERM for the program")
 	background := fs.String("background", "dark", "background the screen reports to OSC 10 and 11 queries, as the SVG images draw it: dark (light gray on near-black) or light (black on white)")
 	timeout := fs.Duration("timeout", 60*time.Second, "bound on the whole run")
@@ -115,13 +119,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Without --size the size is ptyterm's default, so there is one default to change.
+	// Without --size or sizeEnv the size is ptyterm's default, so there is one default to change.
+	sizeSource, sizeValue := "--size", *size
+	if sizeValue == "" {
+		sizeSource, sizeValue = sizeEnv, env.Get(context.Background(), sizeEnv)
+	}
 	var cols, rows int
-	if *size != "" {
+	if sizeValue != "" {
 		var err error
-		cols, rows, err = parseSize(*size)
+		cols, rows, err = parseSize(sizeValue)
 		if err != nil {
-			return fail(stderr, err)
+			return fail(stderr, fmt.Errorf("%s %w", sizeSource, err))
 		}
 	}
 	// A zero or negative bound would end the run or the settle at once, and fail or
@@ -296,9 +304,10 @@ func canonicalEnv(environ []string) []string {
 	out := make([]string, 0, len(environ))
 	for _, kv := range ptyterm.ScrubEnv(environ) {
 		key, _, _ := strings.Cut(kv, "=")
-		// The replay directory is the harness's instruction to this binary, not to
-		// the program; a ptytest the program runs would write into this run's replay.
-		if !pinnedEnvVars[key] && key != replayDirEnv {
+		// The replay directory and the size are instructions to this binary, not to
+		// the program; a ptytest the program runs would write into this run's replay,
+		// or start at this run's size.
+		if !pinnedEnvVars[key] && key != replayDirEnv && key != sizeEnv {
 			out = append(out, kv)
 		}
 	}
@@ -329,6 +338,7 @@ var pinnedEnvVars = map[string]bool{
 	"CLICOLOR":               true,
 	"CLICOLOR_FORCE":         true,
 	"TERM_PROGRAM":           true,
+	"WT_SESSION":             true,
 	"GOOGLE_CLOUD_SHELL":     true,
 	"ConEmuANSI":             true,
 	"ANSICON":                true,
@@ -368,7 +378,7 @@ func parseSize(s string) (int, int, error) {
 	cols, cerr := strconv.Atoi(c)
 	rows, rerr := strconv.Atoi(r)
 	if !ok || cerr != nil || rerr != nil || cols <= 0 || rows <= 0 {
-		return 0, 0, fmt.Errorf("--size %q: want COLSxROWS, such as 120x40", s)
+		return 0, 0, fmt.Errorf("%q: want COLSxROWS, such as 120x40", s)
 	}
 	return cols, rows, nil
 }

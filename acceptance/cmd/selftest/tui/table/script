@@ -1,0 +1,17 @@
+# tableview draws the rows in a scrollable view. Down and Up move the highlighted row, which only the images show, and
+# G jumps to the last row, which the footer's percentage shows. q quits.
+trace ptytest --svg -- $CLI selftest tui table <<'TAPE'
+wait "r0001-c01"
+snapshot initial
+key Down 3
+snapshot down-3
+key Up
+snapshot up-1
+type "G"
+wait "100%"
+snapshot bottom
+type "q"
+wait "tableview.Run returned without error"
+snapshot quit
+expect-exit 0
+TAPE

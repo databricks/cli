@@ -1,0 +1,18 @@
+# cmdio.Select sorts its items by name and shows the id of the selected item, so each wait checks where a key moved
+# the selection. The keys go one at a time, so every move is drawn.
+trace ptytest --svg -- $CLI selftest tui select <<'TAPE'
+wait "Pick an item"
+snapshot initial
+key Down
+wait "delta-sharing (id-03)"
+key Down
+wait "mlflow (id-05)"
+snapshot down-2
+key Up
+wait "delta-sharing (id-03)"
+snapshot up-1
+key Enter
+wait "Selected:"
+snapshot selected
+expect-exit 0
+TAPE
