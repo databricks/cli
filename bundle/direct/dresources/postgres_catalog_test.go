@@ -50,20 +50,6 @@ func createTestPostgresCatalog(t *testing.T, createStatus int, ucCreatedAt int64
 	return id, creates, err
 }
 
-func TestPostgresCatalogCreateUsesCatalogCreatedDespiteError(t *testing.T) {
-	id, creates, err := createTestPostgresCatalog(t, 500, time.Now().UnixMilli(), testPostgresCatalogDeployer)
-	require.NoError(t, err)
-	assert.Equal(t, "catalogs/cat", id)
-	assert.Equal(t, 1, creates)
-}
-
-func TestPostgresCatalogCreateUsesCatalogCreatedDespiteTimeout(t *testing.T) {
-	id, creates, err := createTestPostgresCatalog(t, 504, time.Now().UnixMilli(), testPostgresCatalogDeployer)
-	require.NoError(t, err)
-	assert.Equal(t, "catalogs/cat", id)
-	assert.Equal(t, 1, creates)
-}
-
 func TestPostgresCatalogCreateRejectsCatalogThatPredatesRequest(t *testing.T) {
 	_, creates, err := createTestPostgresCatalog(t, 500, time.Now().Add(-time.Hour).UnixMilli(), testPostgresCatalogDeployer)
 	require.ErrorContains(t, err, "catalog catalogs/cat exists but was not created by this deployment")

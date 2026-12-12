@@ -68,16 +68,11 @@ func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name 
 			if err != nil {
 				return nil, err
 			}
-			ucCatalog, err := r.client.Catalogs.GetByName(ctx, name)
-			if apierr.IsMissing(err) {
-				// The database catalog exists, so repeating the create would only fail. Without
-				// a create time it is not known to be ours, which recoverCreate reports.
-				return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: 0}, nil
-			}
+			createdAt, _, err := onlineCatalogCreation(ctx, r.client, name)
 			if err != nil {
 				return nil, err
 			}
-			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: ucCatalog.CreatedAt}, nil
+			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: createdAt}, nil
 		},
 		createTime:      func(found *foundDatabaseCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
 		alreadyExists:   isAlreadyExists,
@@ -85,6 +80,22 @@ func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name 
 		use:             useFound[foundDatabaseCatalog],
 		create:          repeatCreate(create),
 	}, createErr)
+}
+
+// onlineCatalogCreation returns the create time (Unix milliseconds) and creator of the Unity
+// Catalog catalog name, which a database or postgres catalog registers; their own APIs return
+// neither. A missing Unity Catalog catalog gives zero values: the online catalog exists, so
+// repeating the create would only fail, and without a create time recoverCreate reports that it is
+// not known to be ours.
+func onlineCatalogCreation(ctx context.Context, client *databricks.WorkspaceClient, name string) (int64, string, error) {
+	ucCatalog, err := client.Catalogs.GetByName(ctx, name)
+	if apierr.IsMissing(err) {
+		return 0, "", nil
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	return ucCatalog.CreatedAt, ucCatalog.CreatedBy, nil
 }
 
 func (r *ResourceDatabaseCatalog) DoDelete(ctx context.Context, id string, _ *database.DatabaseCatalog) error {
