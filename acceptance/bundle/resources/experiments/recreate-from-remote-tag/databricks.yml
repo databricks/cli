@@ -25,6 +25,11 @@ resources:
       name: other
     named:
       name: job-to-rename
+    k:
+      name: jobk-changed
+    lit:
+      name: lit-plain
+      description: lit-description
 
   models:
     m:
@@ -38,6 +43,8 @@ resources:
       name: renamed-changed
     out_of_band:
       name: model-unedited
+    via_renamed_job:
+      name: model-via-jobk-changed
     mixed:
       name: job-to-rename-changed
       description: changed

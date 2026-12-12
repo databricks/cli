@@ -1435,7 +1435,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			if isIgnored {
 				// Even a remote value equal to the configured one may differ from the value deployed, so every
 				// such read is recorded; RemoteValueRecreates tells which recreates the configuration caused.
-				b.remoteOverConfigured.Store(targetResourceKey+"."+fieldPathS, targetResourceKey)
+				b.remoteOverConfigured.Store(targetResourceKey+"."+fieldPathS, remoteOrigin{target: targetResourceKey})
 			}
 			return value, nil
 		}
@@ -1570,19 +1570,58 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 // or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
 var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
 
-// remoteOriginOf returns the target whose remote value the field a reference path points at took, looked up
-// by the DABs path planning records it under.
-func (b *DeploymentBundle) remoteOriginOf(path *structpath.PathNode) (string, bool) {
+// remoteOrigin is where a field's value came from when it took a value a target holds remotely.
+type remoteOrigin struct {
+	target string
+	// template is the field's configured value with the references that took a configured value substituted,
+	// when the field took the remote value through a reference; empty when it is the remote field itself.
+	template string
+}
+
+// remoteOriginOf returns the origin of the value the field a reference path points at took, when it is a value a
+// target holds remotely, looked up by the DABs path planning records it under.
+func (b *DeploymentBundle) remoteOriginOf(path *structpath.PathNode) (remoteOrigin, bool) {
 	targetResourceKey, fieldPath := splitResourcePath(path)
 	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(config.GetResourceTypeFromKey(targetResourceKey), fieldPath)
 	if err != nil {
-		return "", false
+		return remoteOrigin{}, false
 	}
-	target, ok := b.remoteOverConfigured.Load(targetResourceKey + "." + fieldPath.String())
+	origin, ok := b.remoteOverConfigured.Load(targetResourceKey + "." + fieldPath.String())
 	if !ok {
-		return "", false
+		return remoteOrigin{}, false
 	}
-	return target.(string), true
+	return origin.(remoteOrigin), true
+}
+
+// containsReference reports whether template holds ref other than as an escaped literal ("$${...}").
+func containsReference(template, ref string) bool {
+	return dynvar.ReplaceRef(template, ref, "") != template
+}
+
+// substituteTemplate replaces each reference in template that has an entry in configuredValues or
+// remoteTemplates, in one pass so that a substituted value is not substituted again. A configured value is
+// escaped so that it reads as a literal.
+func substituteTemplate(template string, configuredValues, remoteTemplates map[string]string) string {
+	ref, ok := dynvar.NewRef(dyn.V(template))
+	if !ok {
+		return template
+	}
+	var sb strings.Builder
+	pos := 0
+	for _, span := range ref.Spans {
+		sb.WriteString(template[pos:span[0]])
+		reference := template[span[0]:span[1]]
+		if value, ok := configuredValues[reference]; ok {
+			sb.WriteString(strings.ReplaceAll(value, "${", "$${"))
+		} else if value, ok := remoteTemplates[reference]; ok {
+			sb.WriteString(value)
+		} else {
+			sb.WriteString(reference)
+		}
+		pos = span[1]
+	}
+	sb.WriteString(template[pos:])
+	return sb.String()
 }
 
 // remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
@@ -1690,6 +1729,8 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	// templates are built from the configured values with the configured (not remote) values substituted.
 	configuredRefs := maps.Clone(sv.Refs)
 	configuredValues := make(map[string]string)
+	// The templates of other resources' fields through which a reference took a remote value.
+	remoteTemplates := make(map[string]string)
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
@@ -1742,34 +1783,38 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 			if !isPreDeploy {
 				continue
 			}
-			target, isRemote := b.remoteOriginOf(targetPath)
+			origin, isRemote := b.remoteOriginOf(targetPath)
 			if !isRemote {
 				if str, err := structaccess.ConvertToString(value); err == nil {
 					configuredValues[ref] = str
 				}
 				continue
 			}
+			if origin.template != "" {
+				remoteTemplates[ref] = origin.template
+			}
 			// ResolveRef substitutes ref in every field that holds it, not only this one.
 			for field, template := range configuredRefs {
-				if strings.Contains(template, ref) {
-					remoteRefs[field] = append(remoteRefs[field], deployplan.RemoteValueRef{Field: field, Ref: ref, Target: target})
+				if containsReference(template, ref) {
+					remoteRefs[field] = append(remoteRefs[field], deployplan.RemoteValueRef{Field: field, Ref: ref, Target: origin.target})
 				}
 			}
 		}
 	}
 
 	for field, refs := range remoteRefs {
-		if template := configuredRefs[field]; template != refs[0].Ref {
-			for ref, value := range configuredValues {
-				template = dynvar.ReplaceRef(template, ref, value)
-			}
+		// A reference that took the remote value through another resource's field is replaced by that field's
+		// template, so a configuration change to that field shows in this one's template too.
+		template := substituteTemplate(configuredRefs[field], configuredValues, remoteTemplates)
+		if !dynvar.IsPureVariableReference(template) {
 			for i := range refs {
 				refs[i].Template = template
 			}
 		}
+		slices.SortFunc(refs, func(a, b deployplan.RemoteValueRef) int { return strings.Compare(a.Ref, b.Ref) })
 		entry.RemoteValueRefs = append(entry.RemoteValueRefs, refs...)
 		// A reference to this field carries the same origin.
-		b.remoteOverConfigured.Store(resourceKey+"."+field, refs[0].Target)
+		b.remoteOverConfigured.Store(resourceKey+"."+field, remoteOrigin{target: refs[0].Target, template: template})
 	}
 	// Maps are iterated in random order, so keep the plan's output stable.
 	slices.SortFunc(entry.RemoteValueRefs, func(a, b deployplan.RemoteValueRef) int {

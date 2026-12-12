@@ -5,6 +5,9 @@ title "Name them after the tag, configured as 'changed': tag changes are ignored
 # m: name and description reference the tag; via_job: named after the job's name; via_task: named after the
 # job's task key, referenced with the Terraform spelling 'task'; renamed: its name changes in the configuration too;
 # out_of_band: named after the tag of an experiment edited out of band to the configured value, 'edited';
+# via_renamed_job: named after a job whose name template changes in the configuration;
+# lit: a job whose description references the tag and whose name holds it only as an escaped literal, which
+# takes no remote value;
 # mixed: named after a job renamed in the configuration and the tag, with its description also referencing the tag.
 update_file.py databricks.yml "value: initial" "value: changed"
 update_file.py databricks.yml "name: job-changed" 'name: job-${resources.experiments.e.tags[0].value}'
@@ -15,6 +18,10 @@ update_file.py databricks.yml "name: model-via-job-changed" 'name: model-via-${r
 update_file.py databricks.yml "name: model-via-task-changed" 'name: model-via-${resources.jobs.j.task[0].task_key}'
 update_file.py databricks.yml "name: renamed-changed" 'name: renamed-again-${resources.experiments.e.tags[0].value}'
 update_file.py databricks.yml "name: model-unedited" 'name: model-${resources.experiments.edited.tags[0].value}'
+update_file.py databricks.yml "name: jobk-changed" 'name: jobk2-${resources.experiments.e.tags[0].value}'
+update_file.py databricks.yml "name: model-via-jobk-changed" 'name: model-via-${resources.jobs.k.name}'
+update_file.py databricks.yml "description: lit-description" 'description: ${resources.experiments.e.tags[0].value}'
+update_file.py databricks.yml "name: lit-plain" 'name: lit-$${resources.experiments.e.tags[0].value}-${resources.jobs.other.name}'
 update_file.py databricks.yml "name: job-to-rename-changed" 'name: ${resources.jobs.named.name}-${resources.experiments.e.tags[0].value}'
 update_file.py databricks.yml "name: job-to-rename" "name: job-renamed"
 trace $CLI bundle plan
@@ -25,7 +32,7 @@ rm plan.json
 title "Selecting another resource: no warning about the models"
 trace $CLI bundle plan --select jobs.other
 
-title "m, via_job, via_task and out_of_band are recreated because of the remote tag: the deploy asks for approval. renamed and mixed are recreated by their configuration changes, which need no approval"
+title "m, via_job, via_task and out_of_band are recreated because of the remote tag: the deploy asks for approval. renamed, via_renamed_job and mixed are recreated by configuration changes, which need no approval"
 trace musterr $CLI bundle deploy
 trace $CLI bundle deploy --auto-approve
 
