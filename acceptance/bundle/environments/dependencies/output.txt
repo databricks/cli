@@ -36,6 +36,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "test_package==2.0.1",
         "test_package>=2.0.1",
         "test_package==2.0.*",
+        " azure-communication-email==1.0.0b1",
+        "com.databricks:spark-xml_2.12:0.17.0",
+        "org.example:lib:[1.0,2.0)",
         "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/test.whl",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",
@@ -50,7 +53,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "spec": {
       "client": "1",
       "dependencies": [
-        "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt"
+        "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt",
+        " azure-communication-email==1.0.0b1"
       ]
     }
   }
@@ -73,6 +77,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/file.py",
         "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/project",
         "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/project[test]",
+        " azure-communication-email==1.0.0b1",
+        "com.databricks:spark-xml_2.12:0.17.0",
         "-i http://myindexurl.com",
         "--index-url http://myindexurl.com",
         "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/test.whl",
@@ -109,6 +115,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "test_package==2.0.1",
         "test_package>=2.0.1",
         "test_package==2.0.*",
+        " azure-communication-email==1.0.0b1",
+        "com.databricks:spark-xml_2.12:0.17.0",
+        "org.example:lib:[1.0,2.0)",
         "./dist/*.whl",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",
@@ -123,7 +132,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "spec": {
       "client": "1",
       "dependencies": [
-        "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt"
+        "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt",
+        " azure-communication-email==1.0.0b1"
       ]
     }
   }
@@ -136,6 +146,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/file.py",
     "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/project",
     "-e /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/project[test]",
+    " azure-communication-email==1.0.0b1",
+    "com.databricks:spark-xml_2.12:0.17.0",
     "-i http://myindexurl.com",
     "--index-url http://myindexurl.com",
     "./dist/*.whl",
