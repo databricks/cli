@@ -152,7 +152,7 @@ type logRunStatus struct {
 	stateMessage             string
 	startTimeMs              int64
 	endTimeMs                int64
-	// latestAttempt is the highest attempt_number across the run's tasks.
+	// latestAttempt is the highest attempt_number for the task whose logs are read.
 	latestAttempt     int
 	retries           int
 	preemptions       int
@@ -316,15 +316,25 @@ func (req logRequest) resolveStatus(ctx context.Context, w *databricks.Workspace
 	return projectRunStatus(run), nil
 }
 
-// projectRunStatus extracts logRunStatus from a run. Split out so it can be
-// tested without an API client.
 // attemptOutcome is how one finished attempt of a run ended.
 type attemptOutcome struct {
 	resultState string
 	message     string
 }
 
+// Keep run-level state and timing while projecting the task whose logs are read.
+func logStatusTaskRun(run *jobs.Run) *jobs.Run {
+	if len(run.Tasks) == 0 {
+		return run
+	}
+	selected := *run
+	selected.Tasks = taskRun(run, run.Tasks[len(run.Tasks)-1].TaskKey).Tasks
+	return &selected
+}
+
+// projectRunStatus extracts logRunStatus from a run.
 func projectRunStatus(run *jobs.Run) logRunStatus {
+	run = logStatusTaskRun(run)
 	s := logRunStatus{
 		startTimeMs: run.StartTime,
 		endTimeMs:   run.EndTime,
