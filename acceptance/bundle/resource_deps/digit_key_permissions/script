@@ -1,12 +1,18 @@
 title "Resource keys starting with digits deploy without permissions"
 trace $CLI bundle deploy
 
-update_file.py databricks.yml '#ADD_PERMISSIONS#' ''
+title "A reference to such a key is not resolved and stays a literal string"
+trace $CLI bundle summary -o json | jq -r '.resources.jobs.ref.name'
 
-# Not traced: the trace line would join the first block, and the per-resource
-# errors come in random order, so sort_blocks.py needs the errors alone.
-title "With permissions added, bundle plan fails"
-musterr $CLI bundle plan 2>&1 | sort_blocks.py
+title "With permissions on the job, plan and deploy fail"
+update_file.py databricks.yml '#ADD_JOB_PERMS#' ''
+trace musterr $CLI bundle plan
+trace musterr $CLI bundle deploy
 
-title "bundle deploy fails with the same errors"
-musterr $CLI bundle deploy 2>&1 | contains.py 'cannot parse "/jobs/${resources.jobs.00_job.id}"' 'cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"' 'Error: planning failed' > LOG.deploy
+title "The failed deploy added no permissions to the state"
+trace print_state.py | jq -r '.state | keys[]'
+
+title "Pipelines fail the same way"
+grep -v JOB_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_PIPELINE_PERMS#' ''
+trace musterr $CLI bundle plan

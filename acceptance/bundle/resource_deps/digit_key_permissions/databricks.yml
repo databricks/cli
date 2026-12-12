@@ -4,13 +4,15 @@ bundle:
 resources:
   jobs:
     00_job:
-      #ADD_PERMISSIONS#permissions:
-      #ADD_PERMISSIONS#  - level: CAN_VIEW
-      #ADD_PERMISSIONS#    group_name: users
+      #ADD_JOB_PERMS#permissions: # JOB_PERMS
+      #ADD_JOB_PERMS#  - level: CAN_VIEW # JOB_PERMS
+      #ADD_JOB_PERMS#    group_name: users # JOB_PERMS
       name: leading digits
+    ref:
+      name: "ref=${resources.jobs.00_job.id}"
   pipelines:
     01_pipeline:
-      #ADD_PERMISSIONS#permissions:
-      #ADD_PERMISSIONS#  - level: CAN_VIEW
-      #ADD_PERMISSIONS#    group_name: users
+      #ADD_PIPELINE_PERMS#permissions:
+      #ADD_PIPELINE_PERMS#  - level: CAN_VIEW
+      #ADD_PIPELINE_PERMS#    group_name: users
       name: leading digits
