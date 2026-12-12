@@ -22,6 +22,10 @@ const (
 	http2PingTimeout     = 15 * time.Second
 )
 
+// DeadConnectionDetection is how long the HTTP/2 health check can take to report a connection that
+// stopped answering ("http2: client connection lost").
+const DeadConnectionDetection = http2SendPingTimeout + http2PingTimeout
+
 // NewDefault returns a new transport that mirrors the SDK's default transport
 // (httpclient.makeDefaultTransport, which is unexported), which the SDK uses when the config has no
 // HTTPTransport. Keep the two in sync on SDK upgrades.

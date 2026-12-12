@@ -300,3 +300,13 @@ type noEnvLoader struct{}
 
 func (noEnvLoader) Name() string                   { return "none" }
 func (noEnvLoader) Configure(*config.Config) error { return nil }
+
+func TestIsConnectionLost(t *testing.T) {
+	lost := errors.New("http2: client connection lost")
+	assert.True(t, IsConnectionLost(&url.Error{Op: "Get", URL: "https://x", Err: lost}))
+	// The SDK wraps an error from reading the body this way (common/response.go).
+	assert.True(t, IsConnectionLost(fmt.Errorf("response body: %w", lost)))
+	assert.False(t, IsConnectionLost(&url.Error{Op: "Get", URL: "https://x", Err: io.EOF}))
+	assert.False(t, IsConnectionLost(fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
+	assert.False(t, IsConnectionLost(nil))
+}

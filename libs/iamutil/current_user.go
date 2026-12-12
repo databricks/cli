@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -23,7 +24,12 @@ import (
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	start := time.Now()
 	check := func(ctx context.Context, err error) bool {
-		return time.Since(start) < meRetryBudget && isRetriableMeError(ctx, err)
+		budget := meRetryBudget
+		if retry.IsConnectionLost(err) {
+			// The HTTP/2 health check reports a dead connection only this long after it went silent.
+			budget += lostConnectionGrace
+		}
+		return time.Since(start) < budget && isRetriableMeError(ctx, err)
 	}
 	// The call uses ctx, not the context retry.With passes in, so that
 	// libs/httptransport.RetryReads keeps retrying a 500 on its short schedule, including a 500
@@ -36,8 +42,14 @@ func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 
 // meRetryBudget bounds when another attempt may start, as the 30s retries.Poll loop this replaced
 // did. An attempt that took longer is not repeated: the SDK retrying SCIM's "500
-// REQUEST_LIMIT_EXCEEDED" for its whole RetryTimeout, or an inactivity timeout.
-var meRetryBudget = 30 * time.Second
+// REQUEST_LIMIT_EXCEEDED" for its whole RetryTimeout, or an inactivity timeout. A lost connection
+// gets lostConnectionGrace more, so that one found dead after 45s is retried, and one found dead
+// on that retry is not: a /Me whose connections keep dying fails after about 1m45s (45s + 15s +
+// 45s).
+var (
+	meRetryBudget       = 30 * time.Second
+	lostConnectionGrace = httptransport.DeadConnectionDetection
+)
 
 func isRetriableMeError(ctx context.Context, err error) bool {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
