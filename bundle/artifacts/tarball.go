@@ -138,10 +138,7 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 			return !strings.HasPrefix(f.Relative, prefix)
 		})
 	}
-	output, err := newTarballOutput(out)
-	if err != nil {
-		return err
-	}
+	output := newTarballOutput(out)
 	kept := list[:0]
 	for _, f := range list {
 		skip, err := output.matches(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
@@ -183,52 +180,41 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 // the archive, and copying the temp file while pgzip writes to it fails with
 // "archive/tar: write too long".
 type tarballOutput struct {
-	dir  os.FileInfo // the directory of the output file
-	base string      // the output file's name as configured
-	out  os.FileInfo // the output file; nil before the first build
+	dir  string // the directory of the output file, as configured
+	base string // the output file's name, as configured
 }
 
-func newTarballOutput(out string) (*tarballOutput, error) {
-	dir, err := os.Stat(filepath.Dir(out))
-	if err != nil {
-		return nil, err
-	}
-	o := &tarballOutput{dir: dir, base: filepath.Base(out)}
-	o.out, err = os.Stat(out)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	return o, nil
+func newTarballOutput(out string) *tarballOutput {
+	return &tarballOutput{dir: filepath.Dir(out), base: filepath.Base(out)}
 }
 
-// matches reports whether file is one of the artifact's own files. Files are compared
-// by identity, not by spelling: the configured output path may differ from the walked
-// one in case where the filesystem ignores it (default macOS and Windows). Only names
-// that could be one of them are stat'ed.
+// matches reports whether file is one of the artifact's own files. A candidate name is
+// compared by identity with the same name spelled as configured, so a `files` source
+// spelled with different case still matches where the filesystem ignores case
+// (default macOS and Windows), and a user file differing only in case is still packed
+// where it doesn't. Only candidate names are stat'ed.
 func (o *tarballOutput) matches(file string) (bool, error) {
 	name := filepath.Base(file)
-	if isTempName(name, o.base) {
-		dir, err := os.Stat(filepath.Dir(file))
-		if err != nil {
-			return false, err
-		}
-		return os.SameFile(dir, o.dir), nil
-	}
-	if o.out == nil || !strings.EqualFold(name, o.base) {
+	if len(name) < len(o.base) || (!strings.EqualFold(name, o.base) && !isTempName(name, o.base)) {
 		return false, nil
 	}
 	info, err := os.Stat(file)
 	if err != nil {
 		return false, err
 	}
-	return os.SameFile(info, o.out), nil
+	own, err := os.Stat(filepath.Join(o.dir, o.base+name[len(o.base):]))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(info, own), nil
 }
 
-// isTempName reports whether name is <base>.<digits>.tmp, the name os.CreateTemp gives
-// the temp files buildTarballArtifact creates for base (ignoring case, as the output
-// path may be spelled differently), while a user file such as code.tgz.notes.tmp is
-// still packed. If os.CreateTemp ever named them differently, the in-progress temp
-// file would show up in acceptance/bundle/artifacts/tgz_include_self.
+// isTempName reports whether name, ignoring case, is <base>.<digits>.tmp: the name
+// os.CreateTemp gives the temp files buildTarballArtifact creates for base, while a
+// user file such as code.tgz.notes.tmp is still packed.
 func isTempName(name, base string) bool {
 	prefix := base + "."
 	if len(name) <= len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) {

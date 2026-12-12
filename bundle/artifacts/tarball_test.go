@@ -206,9 +206,7 @@ func newTestTarballOutput(t *testing.T, root, out string) *tarballOutput {
 	tmp, err := os.CreateTemp(filepath.Join(root, "dist"), "code.tgz.*.tmp")
 	require.NoError(t, err)
 	require.NoError(t, tmp.Close())
-	o, err := newTarballOutput(out)
-	require.NoError(t, err)
-	return o
+	return newTarballOutput(out)
 }
 
 func TestTarballOutputMatches(t *testing.T) {
@@ -239,7 +237,8 @@ func TestTarballOutputMatches(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "temp file being written",
+			// Fails if os.CreateTemp stops naming temp files <base>.<digits>.tmp.
+			name: "temp file named by os.CreateTemp",
 			file: filepath.ToSlash(strings.TrimPrefix(tmps[0], root+string(filepath.Separator))),
 			want: true,
 		},
@@ -301,9 +300,11 @@ func TestTarballOutputMatchesOtherCase(t *testing.T) {
 		return
 	}
 	o := newTestTarballOutput(t, root, filepath.Join(root, "dist", "code.tgz"))
-	upper := filepath.Join(root, "dist", "CODE.TGZ")
-	require.NoError(t, os.WriteFile(upper, nil, 0o644))
-	got, err := o.matches(upper)
-	require.NoError(t, err)
-	assert.False(t, got)
+	for _, name := range []string{"CODE.TGZ", "CODE.TGZ.42.tmp"} {
+		file := filepath.Join(root, "dist", name)
+		require.NoError(t, os.WriteFile(file, nil, 0o644))
+		got, err := o.matches(file)
+		require.NoError(t, err)
+		assert.False(t, got, name)
+	}
 }
