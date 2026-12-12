@@ -1,0 +1,1 @@
+* `databricks air run --watch` and `databricks air logs --follow` now print `Output ended. Waiting for the run's final status...` on stderr once per attempt, when the attempt's execution summary has printed and the run has not finished yet. Stdout is unchanged, and `-o json` and quiet mode don't print the line.
