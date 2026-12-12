@@ -1,0 +1,4 @@
+Cloud = false
+Ignore = ["cache", "monorepo/bundle/.databricks", "cache_outside/.databricks"]
+
+Badness = "With python_wheel_wrapper, bundle deploy points the task at a wrapper notebook it never uploads when the bundle cache directory is outside the sync include pattern: (1) with sync.paths: [..], the .internal include pattern is relative to the bundle root, not the sync root, so it matches nothing; (2) with DATABRICKS_BUNDLE_TMP outside the sync root, the notebook path is built from ../ segments outside the bundle files. The deploy reports success and the job fails at run time. The notebook should be uploaded to notebook_path (1), or the deploy should fail with a clear error (2)."
