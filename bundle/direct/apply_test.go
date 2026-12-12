@@ -3,8 +3,10 @@ package direct
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -212,4 +215,105 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	assert.Equal(t, 1, resource.deleteCalls)
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
 	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")
+}
+
+// seedDeploymentState writes a state file at path that holds key saved at id, as an earlier deploy
+// left it.
+func seedDeploymentState(t *testing.T, path, key, id string, state any, dependsOn []deployplan.DependsOnEntry) {
+	t.Helper()
+	db := &dstate.DeploymentState{}
+	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	require.NoError(t, db.SaveState(t.Context(), key, id, state, dependsOn))
+	_, err := db.Finalize(t.Context())
+	require.NoError(t, err)
+}
+
+// finalizedStateEntry finalizes db, which was opened on path, and returns what it wrote for key.
+func finalizedStateEntry(t *testing.T, db *dstate.DeploymentState, path, key string) dstate.ResourceEntry {
+	t.Helper()
+	_, err := db.Finalize(t.Context())
+	require.NoError(t, err)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var database dstate.Database
+	require.NoError(t, json.Unmarshal(data, &database))
+	return database.State[key]
+}
+
+// schemaState is the state of the schema main.src with the given backend-assigned fields.
+func schemaState(storageRoot, schemaID string) *dresources.SchemaState {
+	state := &dresources.SchemaState{SchemaId: schemaID}
+	state.CatalogName = "main"
+	state.Name = "src"
+	state.StorageRoot = storageRoot
+	return state
+}
+
+// A state-only update for a changed depends_on keeps the saved state, which can hold fields the config
+// does not (storage_root here, which the backend assigns), and changes only the edges. A saved state
+// that lacks the internal ID takes the config-derived state, as it always did, and records the ID.
+func TestRecordStateStateOnlyUpdate(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*dresources.ResourceSchema)(nil), "schemas", nil)
+	require.NoError(t, err)
+
+	const key = "resources.schemas.src"
+	const id = "main.src"
+	edges := []deployplan.DependsOnEntry{{Node: "resources.jobs.job1", Label: "depends_on"}}
+	remote := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-1", StorageRoot: "s3://root/src"}
+	configState := schemaState("", "")
+
+	t.Run("depends_on only keeps the saved state", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "schema-id-1")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: remote}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "s3://root/src", got.StorageRoot)
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+	})
+
+	t.Run("depends_on only keeps the saved id after replacement", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "schema-id-1")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		replaced := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-2"}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: replaced}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "s3://root/src", got.StorageRoot)
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+	})
+
+	t.Run("missing internal id saves the config-derived state with the id", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "resources.json")
+		saved := schemaState("s3://root/src", "")
+		seedDeploymentState(t, path, key, id, saved, nil)
+
+		db := &dstate.DeploymentState{}
+		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+		d := &DeploymentUnit{ResourceKey: key, Adapter: adapter, DependsOn: edges}
+		require.NoError(t, d.RecordState(t.Context(), db, id, configState, &deployplan.PlanEntry{RemoteState: remote}))
+
+		entry := finalizedStateEntry(t, db, path, key)
+		assert.Equal(t, edges, entry.DependsOn)
+		var got dresources.SchemaState
+		require.NoError(t, json.Unmarshal(entry.State, &got))
+		assert.Equal(t, "schema-id-1", got.SchemaId)
+		assert.Empty(t, got.StorageRoot)
+	})
 }

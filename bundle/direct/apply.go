@@ -364,11 +364,38 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 	return nil
 }
 
-// RecordState saves the state at its ID without a backend call. A state-only update does this to
-// record the internal ID the state lacks or holds stale (see staleInternalID), from the plan's remote
-// state.
+// RecordState saves the resource's state at its ID without a backend call, for a state-only update
+// (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState,
+//     the config-derived state, is saved and the ID is recorded from the remote state.
+//   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
+//     the config does not, such as a dashboard's etag, and only the edges are saved.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
-	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
+	persisted, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+
+	state := persisted
+	stale := false
+	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
+		if err != nil {
+			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
+		}
+		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		if err != nil {
+			return fmt.Errorf("checking internal id id=%s: %w", id, err)
+		}
+	}
+	// An edge-only update must keep the saved ID used to find moved resources.
+	var planRemote any
+	if stale {
+		state = newState
+		planRemote = planEntry.RemoteState
+	}
+
+	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
