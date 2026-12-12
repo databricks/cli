@@ -1600,28 +1600,34 @@ func containsReference(template, ref string) bool {
 
 // substituteTemplate replaces each reference in template that has an entry in configuredValues or
 // remoteTemplates, in one pass so that a substituted value is not substituted again. A configured value is
-// escaped so that it reads as a literal.
-func substituteTemplate(template string, configuredValues, remoteTemplates map[string]string) string {
+// escaped so that it reads as a literal. It reports false when a substituted value ends in "$", which would
+// escape what follows it, so the result could not be read back as the field's template.
+func substituteTemplate(template string, configuredValues, remoteTemplates map[string]string) (string, bool) {
 	ref, ok := dynvar.NewRef(dyn.V(template))
 	if !ok {
-		return template
+		return template, true
 	}
 	var sb strings.Builder
 	pos := 0
 	for _, span := range ref.Spans {
 		sb.WriteString(template[pos:span[0]])
 		reference := template[span[0]:span[1]]
-		if value, ok := configuredValues[reference]; ok {
-			sb.WriteString(strings.ReplaceAll(value, "${", "$${"))
-		} else if value, ok := remoteTemplates[reference]; ok {
-			sb.WriteString(value)
+		value, isConfigured := configuredValues[reference]
+		if isConfigured {
+			value = strings.ReplaceAll(value, "${", "$${")
+		} else if remote, ok := remoteTemplates[reference]; ok {
+			value = remote
 		} else {
-			sb.WriteString(reference)
+			value = reference
 		}
+		if strings.HasSuffix(value, "$") {
+			return "", false
+		}
+		sb.WriteString(value)
 		pos = span[1]
 	}
 	sb.WriteString(template[pos:])
-	return sb.String()
+	return sb.String(), true
 }
 
 // remoteFieldValue reads the field at remotePath of a remote state. A field the remote state omits because it
@@ -1802,13 +1808,27 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 	}
 
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil && len(remoteRefs) > 0 {
+		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", errorPrefix, err))
+		return false
+	}
 	for field, refs := range remoteRefs {
 		// A reference that took the remote value through another resource's field is replaced by that field's
-		// template, so a configuration change to that field shows in this one's template too.
-		template := substituteTemplate(configuredRefs[field], configuredValues, remoteTemplates)
-		if !dynvar.IsPureVariableReference(template) {
+		// template, so a configuration change to that field shows in this one's template too. With no template
+		// that can be read back, every value fits.
+		template, ok := substituteTemplate(configuredRefs[field], configuredValues, remoteTemplates)
+		if ok && !dynvar.IsPureVariableReference(template) {
 			for i := range refs {
 				refs[i].Template = template
+			}
+		}
+		// The plan's changes name an element of a list compared by key by its key, not its index.
+		if path, err := structpath.ParsePath(field); err == nil {
+			if keyed, err := structdiff.KeyedPath(sv.Value, path, adapter.KeyedSlices()); err == nil {
+				for i := range refs {
+					refs[i].Field = keyed.String()
+				}
 			}
 		}
 		slices.SortFunc(refs, func(a, b deployplan.RemoteValueRef) int { return strings.Compare(a.Ref, b.Ref) })
