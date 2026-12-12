@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,18 +20,18 @@ func TestStderrPin_LogStringStyles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
-		opts termtest.Options
+		opts cmdiotest.Options
 	}{
-		{"stdout-tty-stderr-redirected", termtest.Options{StderrNotTTY: true}},
-		{"stdout-redirected-stderr-tty", termtest.Options{StdoutNotTTY: true}},
+		{"stdout-tty-stderr-redirected", cmdiotest.Options{StderrNotTTY: true}},
+		{"stdout-redirected-stderr-tty", cmdiotest.Options{StdoutNotTTY: true}},
 		// NO_COLOR with both streams on a terminal: the helpers and the
 		// renderer bound to stderr are plain.
-		{"no-color-both-tty", termtest.Options{Env: colorEnvNamed("no-color"), ColorFromEnv: true}},
+		{"no-color-both-tty", cmdiotest.Options{Env: colorEnvNamed("no-color"), ColorFromEnv: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tm := termtest.RunWith(t, tc.opts, func(ctx context.Context) (struct{}, error) {
-				_, stderr := termtest.Streams(ctx)
+			tm := cmdiotest.StartOnPipetermWith(t, tc.opts, func(ctx context.Context) (struct{}, error) {
+				_, stderr := cmdiotest.Streams(ctx)
 				r, color := cmdio.NewRenderer(ctx, stderr)
 				cmdio.LogString(ctx, fmt.Sprintf("renderer color: %t", color))
 				cmdio.LogString(ctx, "helper: "+cmdio.Red(ctx, "red"))
@@ -40,7 +40,7 @@ func TestStderrPin_LogStringStyles(t *testing.T) {
 			})
 			_, err := tm.Result()
 			require.NoError(t, err)
-			termtest.GoldenText(t, "01-stderr-bytes", quoted([]byte(tm.Raw())))
+			goldenText(t, "01-stderr-bytes", quoted([]byte(tm.Raw())))
 		})
 	}
 }

@@ -1,0 +1,147 @@
+package ssh
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
+)
+
+// The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
+// `ssh connect` uses. The caller decides the order of the steps and what to clean up.
+// TODO (v.chen): each attach needs a new name and leaves a secret scope, key pair, known_hosts
+// file and ~/.ssh/config host per name; decide who removes them, and when, without breaking an
+// IDE's reconnects.
+
+const scopeCleanupTimeout = 30 * time.Second
+
+// AttachOptions is a connection to an SSH server the caller starts.
+type AttachOptions struct {
+	// Must be new: the first server found under the name is used.
+	ConnectionName string
+	// Returns an error once the server can no longer come up, for example when its run ended.
+	Check func(ctx context.Context) error
+	// Includes the time the run waits for compute.
+	Timeout time.Duration
+	// "vscode" or "cursor"; empty for a terminal session.
+	IDE string
+	// Terminal sessions only.
+	AdditionalArgs []string
+	// As `ssh connect --auto-approve` and `--skip-settings-check`.
+	AutoApprove       bool
+	SkipSettingsCheck bool
+}
+
+// CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
+	opts, err := attachOptions(w.Config.Profile, a)
+	if err != nil {
+		return err
+	}
+	return client.CheckExternalServerPreconditions(ctx, w, opts)
+}
+
+// UploadServerBinaries uploads the binaries the caller's server runs, from releasesDir if set.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, releasesDir string) error {
+	err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, releasesDir, time.Time{})
+	if err != nil {
+		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryBinaryUploadFailed, err)
+	}
+	return err
+}
+
+// CreateSessionKeys creates a new secret scope with the client key; it deletes the scope if the key fails.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (string, error) {
+	scope, err := keys.CreateNewKeysSecretScope(ctx, w, a.ConnectionName)
+	if err != nil {
+		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategorySecretScopeFailed, err)
+		return "", err
+	}
+	if _, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, clientPrivateKeyName, clientPublicKeyName); err != nil {
+		DeleteSessionScope(ctx, w, scope)
+		err = fmt.Errorf("failed to create the SSH client key: %w", err)
+		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
+		return "", err
+	}
+	return scope, nil
+}
+
+// DeleteSessionScope is best effort, on its own context: it often follows a Ctrl-C.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
+	defer cancel()
+	if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope}); err != nil {
+		log.Warnf(ctx, "Failed to delete secret scope %s: %v", scope, err)
+	}
+}
+
+// Attach waits for the caller's server and connects; see IsNotConnected for its errors.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
+	opts, err := attachOptions(w.Config.Profile, a)
+	if err != nil {
+		// The caller already started the server, which nobody will use.
+		return client.NotConnected(err)
+	}
+	return client.Run(ctx, w, opts)
+}
+
+// IsNotConnected reports whether an Attach error came before a session started.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func IsNotConnected(err error) bool {
+	return client.IsNotConnected(err)
+}
+
+func logAttachFailure(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, category protos.SshTunnelErrorCategory, err error) {
+	opts, _ := attachOptions(w.Config.Profile, a)
+	client.LogExternalServerFailure(ctx, opts, category, err)
+}
+
+// The server's own flags decide its settings; these defaults reach only the IDE's ProxyCommand,
+// which reconnects through `ssh connect`.
+func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error) {
+	// Without a check the client would submit a server job of its own instead of waiting.
+	if a.Check == nil {
+		return client.ClientOptions{}, errors.New("attaching to an SSH server needs a Check")
+	}
+	if a.IDE != "" && len(a.AdditionalArgs) > 0 {
+		return client.ClientOptions{}, errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
+	}
+	opts := client.ClientOptions{
+		Profile:               profile,
+		ConnectionName:        a.ConnectionName,
+		IDE:                   a.IDE,
+		AdditionalArgs:        a.AdditionalArgs,
+		AutoApprove:           a.AutoApprove,
+		SkipSettingsCheck:     a.SkipSettingsCheck,
+		ExternalServerCheck:   a.Check,
+		ExternalServerTimeout: a.Timeout,
+		ShutdownDelay:         defaultShutdownDelay,
+		MaxClients:            defaultMaxClients,
+		HandoverTimeout:       defaultHandoverTimeout,
+		KeepaliveInterval:     defaultKeepaliveInterval,
+		ServerTimeout:         defaultServerTimeout,
+		ClientPublicKeyName:   clientPublicKeyName,
+		ClientPrivateKeyName:  clientPrivateKeyName,
+		ServerPublicKeyName:   serverPublicKeyName,
+	}
+	return opts, opts.Validate()
+}

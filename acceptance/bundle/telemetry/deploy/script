@@ -1,5 +1,6 @@
 trace $CLI bundle deploy
 replace_ids.py
+read_lineage.py
 
 trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson' > telemetry.json
 

@@ -77,3 +77,7 @@ EnvMatrixExclude.no_secret = ["INPUT_CONFIG=secret.yml.tmpl"]
 
 # Terraform types sampling_fraction as an integer and truncates 0.5; covered by no_drift.
 EnvMatrixExclude.no_model_serving_endpoint_telemetry = ["INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl"]
+
+# The terraform fixtures predate thumbnail_path, so the migrated app has no thumbnail while the
+# config sets one: no drift after migrate is not expected. app.yml.tmpl keeps migrate coverage for apps.
+EnvMatrixExclude.no_app_thumbnail = ["INPUT_CONFIG=app_thumbnail.yml.tmpl"]

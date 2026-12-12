@@ -1,6 +1,10 @@
 package execv
 
-import "github.com/databricks/cli/libs/exec"
+import (
+	"context"
+
+	"github.com/databricks/cli/libs/exec"
+)
 
 // Shell executes a shell script by replacing the current process.
 //
@@ -17,13 +21,13 @@ import "github.com/databricks/cli/libs/exec"
 // periodically cleaned up by the system.
 //
 // This function does not return on success.
-func Shell(content, dir string, env []string) error {
+func Shell(ctx context.Context, content, dir string, env []string) error {
 	prep, err := exec.PrepareShellCommand(content)
 	if err != nil {
 		return err
 	}
 
-	return Execv(Options{
+	return Execv(ctx, Options{
 		Args:    prep.Args,
 		Env:     env,
 		Dir:     dir,

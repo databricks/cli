@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"golang.org/x/oauth2"
 )
@@ -24,19 +26,40 @@ type InvalidRefreshTokenError struct {
 	error
 }
 
+// NeedsLogin reports whether err is a U2M token failure that running
+// `databricks auth login` fixes: an invalid refresh token, no cached token
+// (including a pending device-code login), a cached token without a refresh
+// token, or an HTTP 400 or 401 `invalid_grant` response. 5xx `invalid_grant`
+// responses are excluded because a server failure does not indicate a revoked
+// grant.
+func NeedsLogin(err error) bool {
+	if _, ok := errors.AsType[*InvalidRefreshTokenError](err); ok {
+		return true
+	}
+	if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrMissingRefreshToken) {
+		return true
+	}
+	if oauthErr, ok := errors.AsType[*oauthResponseError](err); ok {
+		return (oauthErr.status == http.StatusBadRequest || oauthErr.status == http.StatusUnauthorized) &&
+			oauthErr.code == "invalid_grant"
+	}
+	return false
+}
+
 // oauthError extracts the RFC 6749 §5.2 error response from err so that users
 // see the server's explanation instead of a raw HTTP response body.
 func oauthError(err error) error {
-	_, code, description := oauthErrorResponse(err)
+	status, code, description := oauthErrorResponse(err)
 	if code == "" {
 		return err
 	}
-	return &oauthResponseError{code: code, description: description, err: err}
+	return &oauthResponseError{status: status, code: code, description: description, err: err}
 }
 
 // oauthResponseError shows an RFC 6749 §5.2 error response and keeps the
 // error that carried it, so that callers can still inspect the HTTP response.
 type oauthResponseError struct {
+	status      int
 	code        string
 	description string
 	err         error

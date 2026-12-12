@@ -1,6 +1,9 @@
 package keys_test
 
 import (
+	"context"
+	"errors"
+	"net"
 	"testing"
 
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -9,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +24,7 @@ const (
 
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(t.Context(), iam.MeRequest{}).Return(&iam.User{UserName: testUserName}, nil)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: testUserName}, nil)
 	return m
 }
 
@@ -41,7 +45,7 @@ func TestCreateKeysSecretScopeCreatesMissingScope(t *testing.T) {
 		StatusCode: 404,
 		ErrorCode:  "RESOURCE_DOES_NOT_EXIST",
 	})
-	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(nil)
+	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(nil)
 
 	scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
 	require.NoError(t, err)
@@ -213,4 +217,72 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
 	require.Error(t, err)
 	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
+}
+
+func TestCreateNewKeysSecretScopeCreatesScope(t *testing.T) {
+	m := newScopeMock(t)
+	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(nil)
+
+	scope, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+
+	require.NoError(t, err)
+	assert.Equal(t, testScopeName, scope)
+}
+
+func TestCreateNewKeysSecretScopeFinishesAfterCtrlC(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	m := newScopeMock(t)
+	// A Ctrl-C mid-create still lets it finish, so the caller learns the name to delete.
+	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).RunAndReturn(func(ctx context.Context, _ workspace.CreateScope) error {
+		cancel()
+		return ctx.Err()
+	})
+
+	scope, err := keys.CreateNewKeysSecretScope(ctx, m.WorkspaceClient, testSessionID)
+
+	require.NoError(t, err)
+	assert.Equal(t, testScopeName, scope)
+}
+
+func TestCreateNewKeysSecretScopeRefusesExistingScope(t *testing.T) {
+	m := newScopeMock(t)
+	// Never adopts an existing scope: it could be another session's, and the caller deletes it on failure.
+	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(&apierr.APIError{
+		StatusCode: 400,
+		ErrorCode:  "RESOURCE_ALREADY_EXISTS",
+	})
+
+	_, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+
+	assert.ErrorContains(t, err, "failed to create secret scope "+testScopeName)
+}
+
+func TestCheckAndGenerateSSHKeyPairFromSecretsGeneratesMissingPair(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, apierr.ErrResourceDoesNotExist)
+	var stored []string
+	secrets.EXPECT().PutSecret(t.Context(), mock.Anything).RunAndReturn(func(_ context.Context, req workspace.PutSecret) error {
+		stored = append(stored, req.Key)
+		return nil
+	}).Times(2)
+
+	privateKey, publicKey, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	require.NoError(t, err)
+	assert.NotEmpty(t, privateKey)
+	assert.NotEmpty(t, publicKey)
+	assert.Equal(t, []string{"client-private-key", "client-public-key"}, stored)
+}
+
+// A failure to read the private key other than its absence, e.g. a read that never reached the
+// workspace, must not replace the stored pair.
+func TestCheckAndGenerateSSHKeyPairFromSecretsKeepsPairOnReadFailure(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	readErr := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: network is unreachable")}
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, readErr)
+
+	_, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	assert.ErrorIs(t, err, readErr)
 }

@@ -1156,3 +1156,32 @@ func TestBindHostMetadataLoggerFallsBackToSDKFetch(t *testing.T) {
 	require.NoError(t, MustWorkspaceClient(cmd, nil))
 	assert.Equal(t, 1, fetches)
 }
+
+func TestMustWorkspaceClientWithHTTPTransport(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_HOST", "https://tst.cloud.databricks.test")
+	t.Setenv("DATABRICKS_TOKEN", "tst-token")
+
+	// A pointer, so the test can tell it is the transport the client got.
+	transport := &http.Transport{}
+	var gotConfig *config.Config
+	ctx := cmdio.MockDiscard(t.Context())
+	ctx = SkipLoadBundle(ctx)
+	ctx = WithHTTPTransport(ctx, func(cfg *config.Config) http.RoundTripper {
+		gotConfig = cfg
+		cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		}
+		return transport
+	})
+	cmd := newRootCommand(ctx)
+
+	err := MustWorkspaceClient(cmd, []string{})
+	require.NoError(t, err)
+
+	w := cmdctx.WorkspaceClient(cmd.Context())
+	require.NotNil(t, w)
+	assert.Same(t, w.Config, gotConfig)
+	// MustWorkspaceClient adds its DELETE rewrite and read retries on top of the transport.
+	assert.Same(t, transport, httptransport.Unwrap(httptransport.ConfiguredTransport(w.Config.HTTPTransport)))
+}

@@ -2,7 +2,7 @@
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
 >>> musterr [CLI] bundle deployment migrate
-Error: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
+Error: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${databricks_job.job_b.name}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: unexpected reference format (too short): "databricks_job.job_b.name"
 
 >>> find .databricks/bundle/default -name resources.json*
 
