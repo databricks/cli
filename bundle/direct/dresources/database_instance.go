@@ -61,13 +61,6 @@ func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *databas
 	return instance.Name, nil, nil
 }
 
-// rfc3339Time converts a create time the API sends as an RFC 3339 string for
-// createRecovery.createTime. An empty or unparsable value means it is not known.
-func rfc3339Time(s string) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339, s)
-	return t, err == nil
-}
-
 func (d *ResourceDatabaseInstance) DoUpdate(ctx context.Context, id string, config *database.DatabaseInstance, _ *PlanEntry) (*database.DatabaseInstance, error) {
 	request := database.UpdateDatabaseInstanceRequest{
 		DatabaseInstance: *config,

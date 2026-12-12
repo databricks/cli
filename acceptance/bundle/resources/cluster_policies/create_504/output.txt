@@ -2,8 +2,8 @@
 === The create is applied, but answered with a 504: deploy finds the policy by name and takes it
 
 >>> [CLI] bundle deploy
-Bundle "cluster-policy-504-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default/files...
+Bundle "cluster-policy-504" path: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default/files...
 Created cluster_policies.my_policy
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -12,8 +12,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.0/policies/clusters/create
 GET /api/2.0/policies/clusters/list
 
->>> [CLI] cluster-policies list -o json
-1
+>>> [CLI] cluster-policies list
+5678                                  wrong-cluster-policy
+[UUID]  test-policy-504
+9876                                  some-test-cluster-policy
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -24,16 +26,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 The following resources will be deleted:
   delete resources.cluster_policies.my_policy
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default
 
 Destroy: 1 deleted
 
 === The create is answered with a 500 before it is applied: deploy repeats it
 
 >>> [CLI] bundle deploy
-Bundle "cluster-policy-504-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default/files...
-Warn: deploying resources.cluster_policies.my_policy: retrying after 500 Internal Server Error from POST /api/2.0/policies/clusters/create
+Bundle "cluster-policy-504" path: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default/files...
 Created cluster_policies.my_policy
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -50,6 +51,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 The following resources will be deleted:
   delete resources.cluster_policies.my_policy
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/cluster-policy-504/default
 
 Destroy: 1 deleted

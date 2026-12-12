@@ -1,5 +1,5 @@
 bundle:
-  name: cluster-policy-504-$UNIQUE_NAME
+  name: cluster-policy-504
 
 sync:
   paths: []
@@ -7,5 +7,5 @@ sync:
 resources:
   cluster_policies:
     my_policy:
-      name: test-policy-$UNIQUE_NAME
+      name: test-policy-504
       definition: '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}'
