@@ -134,3 +134,37 @@ func (s *FakeWorkspace) ExperimentDelete(req Request) Response {
 
 	return MapDelete(s, s.Experiments, deleteReq.ExperimentId)
 }
+
+func (s *FakeWorkspace) ExperimentSetTag(req Request) Response {
+	defer s.LockUnlock()()
+
+	var setReq ml.SetExperimentTag
+	if err := json.Unmarshal(req.Body, &setReq); err != nil {
+		return Response{
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+			StatusCode: http.StatusBadRequest,
+		}
+	}
+
+	experiment, exists := s.Experiments[setReq.ExperimentId]
+	if !exists {
+		return Response{
+			StatusCode: http.StatusNotFound,
+			Body:       map[string]string{"message": fmt.Sprintf("Experiment %s not found", setReq.ExperimentId)},
+		}
+	}
+
+	experiment.Experiment.Tags = upsertExperimentTag(experiment.Experiment.Tags, setReq.Key, setReq.Value)
+	s.Experiments[setReq.ExperimentId] = experiment
+	return Response{}
+}
+
+func upsertExperimentTag(tags []ml.ExperimentTag, key, value string) []ml.ExperimentTag {
+	for i := range tags {
+		if tags[i].Key == key {
+			tags[i].Value = value
+			return tags
+		}
+	}
+	return append(tags, ml.ExperimentTag{Key: key, Value: value})
+}

@@ -1,0 +1,4 @@
+RecordRequests = true
+Ignore = ["tmp.plan.json"]
+
+EnvMatrix.READPLAN = ["", "1"]

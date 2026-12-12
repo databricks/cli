@@ -1,8 +1,4 @@
 
->>> export MODEL_NAME=original-name-[UNIQUE_NAME]
-
->>> export MODEL_DESCRIPTION=original-description-[UNIQUE_NAME]
-
 === create a model
 
 >>> [CLI] bundle plan
@@ -24,9 +20,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
   ]
 }
 
->>> export MODEL_DESCRIPTION=new-description-[UNIQUE_NAME]
-
 === update the description, this should update the description remotely as well
+
+>>> update_file.py databricks.yml original-description- new-description-
 
 >>> [CLI] bundle plan
 update models.my_model
@@ -47,9 +43,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   ]
 }
 
->>> export MODEL_NAME=new-name-[UNIQUE_NAME]
-
 === update the name, this should recreate the model with the new name
+
+>>> update_file.py databricks.yml original-name- new-name-
 
 >>> [CLI] bundle plan
 recreate models.my_model
@@ -70,7 +66,9 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
   ]
 }
 
-=== add a new tag, this should be a no-op; terraform does make an update request but since update request has no tags in it, it does nothing; direct skips request completely
+=== add a new tag, this sets it on the existing model
+
+>>> update_file.py databricks.yml #ADD_KEY2# 
 
 >>> [CLI] bundle plan
 
@@ -84,6 +82,63 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
     {
       "key": "key1",
       "value": "value1"
+    },
+    {
+      "key": "key2",
+      "value": "value2"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== remove a tag from the config, this deletes it from the model
+
+>>> [CLI] bundle plan
+update models.my_model
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> [CLI] model-registry get-model new-name-[UNIQUE_NAME]
+{
+  "name": "new-name-[UNIQUE_NAME]",
+  "description": "new-description-[UNIQUE_NAME]",
+  "tags": [
+    {
+      "key": "key1",
+      "value": "value1"
+    }
+  ]
+}
+
+=== a tag the config declares is restored after an out-of-band delete; a tag set out of band is left alone
+
+>>> [CLI] model-registry delete-model-tag new-name-[UNIQUE_NAME] key1
+
+>>> [CLI] model-registry set-model-tag new-name-[UNIQUE_NAME] other_tool value
+
+>>> [CLI] bundle plan
+update models.my_model
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> [CLI] model-registry get-model new-name-[UNIQUE_NAME]
+{
+  "name": "new-name-[UNIQUE_NAME]",
+  "description": "new-description-[UNIQUE_NAME]",
+  "tags": [
+    {
+      "key": "key1",
+      "value": "value1"
+    },
+    {
+      "key": "other_tool",
+      "value": "value"
     }
   ]
 }
