@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -157,7 +158,7 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 
 	t.Run("an empty path is still a file that can't be read", func(t *testing.T) {
 		_, err := loadRunConfigWithOverrides(t.Context(), "", []string{"experiment_name=smoke", "command=nvidia-smi"})
-		require.ErrorContains(t, err, "no such file or directory")
+		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 
 	t.Run("unknown path errors before mutation", func(t *testing.T) {
