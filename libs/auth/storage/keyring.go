@@ -98,6 +98,7 @@ type keyringEntry struct {
 type entryFields struct {
 	Token        *oauth2.Token `json:"token"`
 	PendingLogin *PendingLogin `json:"pending_login,omitempty"`
+	Host         string        `json:"host,omitempty"`
 }
 
 // splitToken is the part of an oversized token that stays in its entry.

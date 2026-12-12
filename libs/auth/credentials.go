@@ -5,6 +5,9 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/databricks/cli/libs/log"
+	"golang.org/x/oauth2"
+
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/env"
@@ -171,10 +174,31 @@ func (c CLICredentials) Configure(ctx context.Context, cfg *config.Config) (cred
 	if err != nil {
 		return nil, err
 	}
+	// Without an auth_type the default chain reports this strategy's error at
+	// debug level only; with one, the error itself reaches the user.
+	if cfg.AuthType == "" {
+		ts = hostMismatchWarning{ts}
+	}
 	cp := credentials.NewOAuthCredentialsProviderFromTokenSource(
 		auth.NewCachedTokenSource(ts, auth.WithAsyncRefresh(!cfg.DisableOAuthRefreshToken)),
 	)
 	return cp, nil
+}
+
+// hostMismatchWarning warns when the store holds a token for another host, for
+// a profile without an auth_type: the default chain reports a strategy's error
+// at debug level only, and a token that must not be sent to this host is a
+// reason the user has to see.
+type hostMismatchWarning struct {
+	auth.TokenSource
+}
+
+func (w hostMismatchWarning) Token(ctx context.Context) (*oauth2.Token, error) {
+	t, err := w.TokenSource.Token(ctx)
+	if mismatch, ok := errors.AsType[*u2m.TokenHostMismatchError](err); ok {
+		log.Warnf(ctx, "%s", mismatch.Error())
+	}
+	return t, err
 }
 
 // persistentAuth returns a token source. It is a convenience function that

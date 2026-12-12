@@ -22,7 +22,8 @@ auth_type = databricks-cli
 ENDCFG
 
 mkdir -p "$HOME/.databricks"
-cp "$TESTDIR/token-cache.json" "$HOME/.databricks/token-cache.json"
+# The entry records the test server as the host it was issued for, as a login to it would.
+jq --arg host "$DATABRICKS_HOST_ORIG" '.tokens |= with_entries(.value.host = $host)' "$TESTDIR/token-cache.json" > "$HOME/.databricks/token-cache.json"
 
 # configure installs docker-credential-databricks next to the running CLI, so run a copy outside the shared build directory.
 mkdir -p "$HOME/bin"

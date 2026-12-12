@@ -275,11 +275,11 @@ func TestMustWorkspaceClientRewritesInvalidRefreshTokenForPickedProfile(t *testi
 		[]byte("[only-workspace]\nhost = "+server.URL+"\nauth_type = databricks-cli\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 
-	// Expired cached token (keyed by profile name) so the command triggers a
-	// refresh, which the server rejects.
+	// Expired cached token (keyed by profile name, recording the profile's host
+	// as a login does) so the command triggers a refresh, which the server rejects.
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks", "token-cache.json"),
-		[]byte(`{"version":1,"tokens":{"only-workspace":{"access_token":"x","token_type":"Bearer","refresh_token":"rt","expiry":"2020-01-01T00:00:00Z"}}}`), 0o600))
+		[]byte(`{"version":1,"tokens":{"only-workspace":{"access_token":"x","token_type":"Bearer","refresh_token":"rt","expiry":"2020-01-01T00:00:00Z","host":"`+server.URL+`"}}}`), 0o600))
 
 	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	t.Cleanup(tt.Done)

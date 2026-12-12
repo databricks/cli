@@ -1,5 +1,5 @@
 setup_docker_auth
-cp token-cache.json "$HOME/.databricks/token-cache.json"
+install_token_cache token-cache.json
 export DOCKER_CONFIG="$HOME/docker"
 
 title "Unresolved workspace ID"

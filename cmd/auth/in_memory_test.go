@@ -7,6 +7,9 @@ import (
 
 type inMemoryStore struct {
 	Tokens map[string]*oauth2.Token
+	// Hosts records the host each entry was issued for, by key. A key without
+	// one is an entry written by a CLI version that recorded no host.
+	Hosts map[string]string
 }
 
 // Lookup returns a copy to match real (file-backed) cache behavior, where
@@ -19,7 +22,7 @@ func (i *inMemoryStore) Lookup(key string) (storage.Entry, error) {
 		return storage.Entry{}, storage.ErrNotFound
 	}
 	cp := *token
-	return storage.Entry{Token: &cp}, nil
+	return storage.Entry{Token: &cp, Host: i.Hosts[key]}, nil
 }
 
 // Put stores a copy to prevent callers from mutating cached entries after
@@ -27,6 +30,10 @@ func (i *inMemoryStore) Lookup(key string) (storage.Entry, error) {
 func (i *inMemoryStore) Put(key string, e storage.Entry) error {
 	cp := *e.Token
 	i.Tokens[key] = &cp
+	if i.Hosts == nil {
+		i.Hosts = map[string]string{}
+	}
+	i.Hosts[key] = e.Host
 	return nil
 }
 

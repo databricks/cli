@@ -81,6 +81,13 @@ func (s *DualWritingStore) Delete(key string) error {
 	return nil
 }
 
+// HostKey returns the host key of arg: the host the token is issued for, with
+// the account ID for account and unified hosts, or "" when arg has none (a
+// discovery login before its host is known). It is what Entry.Host records.
+func HostKey(arg TokenKeyProvider) string {
+	return hostCacheKey(arg)
+}
+
 // hostCacheKey mirrors the SDK's former PersistentAuth.hostCacheKey:
 // discovery arguments expose the host via GetDiscoveredHost (populated by
 // Challenge); static arguments expose it via HostCacheKeyProvider.
