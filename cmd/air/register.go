@@ -15,6 +15,8 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/listing"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/spf13/cobra"
 )
 
@@ -226,6 +228,14 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	ctx, stop := notifyInterrupt(ctx)
 	defer stop()
 
+	// With a key, the registration may have copied its weights already, and the
+	// folder is free to change after that.
+	if !opts.idempotencyKeySet {
+		if err := checkSourceHasFiles(ctx, w, cfg.ModelSource); err != nil {
+			return withCode(codeInvalidArgs, false, err)
+		}
+	}
+
 	key := effectiveIdempotencyToken(opts.idempotencyKey, nil)
 	resp, err := registerVersion(ctx, w, cfg, opts, key, pollInterval, !jsonOut)
 	if err != nil {
@@ -250,6 +260,22 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		serve = append(serve, "-p", shellquote.BashArg(profile))
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Version %s of %s is ready. To serve it, run:\n  %s\n", stripControl(resp.ModelVersion), cfg.UCModel, strings.Join(serve, " "))
+	return nil
+}
+
+// checkSourceHasFiles refuses a checkpoint folder with nothing in it. The server
+// accepts one and fails only when it copies the weights, which reads as a problem
+// with the files' permissions and leaves a version behind. Any other answer, such
+// as a folder the caller may not list, is left to the server, which reads the
+// folder itself.
+func checkSourceHasFiles(ctx context.Context, w *databricks.WorkspaceClient, source string) error {
+	if strings.HasPrefix(source, loggedModelSourcePrefix) {
+		return nil
+	}
+	entries := w.Files.ListDirectoryContents(ctx, files.ListDirectoryContentsRequest{DirectoryPath: source, PageSize: 1})
+	if _, err := entries.Next(ctx); errors.Is(err, listing.ErrNoMoreItems) {
+		return fmt.Errorf("model_source %s is empty: copy the checkpoint's files into it, then register", source)
+	}
 	return nil
 }
 

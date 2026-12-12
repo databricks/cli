@@ -25,12 +25,14 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	forbiddenResponse      = "forbidden"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
 // API with statuses, and finalizeModelPackage with finalizations, each in turn and
 // then repeating the last; statuses default to SUCCEEDED, and finalizations to the
-// finalized version. It records every request. Other paths are served by endpoints
+// finalized version. It records every request. A listing of the checkpoint's folder
+// gets sourceListing, by default one file. Other paths are served by endpoints
 // when set, else get an empty object (the SDK's config probe).
 type fakeModelServing struct {
 	t                *testing.T
@@ -42,7 +44,17 @@ type fakeModelServing struct {
 	statusRequests   []stagingStatusRequest
 	finalizeRequests []finalizeModelPackageRequest
 	endpoints        http.HandlerFunc
+	// sourceListing is the body of a listing of the checkpoint's folder, or one of
+	// the canned responses; sourceListings counts the listings.
+	sourceListing  string
+	sourceListings int
 }
+
+const (
+	sourceDirectoriesPath = "/api/2.0/fs/directories/Volumes/"
+	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
+	emptyListing          = `{}`
+)
 
 func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
 	return &fakeModelServing{t: t, responses: responses}
@@ -86,6 +98,17 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.respond(w, finalizations, len(f.finalizeRequests))
 	default:
+		if strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.sourceListings++
+			listing := f.sourceListing
+			if listing == "" {
+				listing = oneFileListing
+			}
+			f.respond(w, []string{listing}, 1)
+			return
+		}
 		if f.endpoints != nil {
 			f.endpoints(w, r)
 			return
@@ -120,6 +143,9 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notImplementedResponse:
 		w.WriteHeader(http.StatusNotImplemented)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case forbiddenResponse:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))
 	case cutOffResponse:
 		// The server closes a connection whose handler wrote less than it declared,
 		// so the client's read of the body ends early.
