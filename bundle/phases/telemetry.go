@@ -667,8 +667,9 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 
 	// Iterate over all tasks in bundle
 	for _, job := range b.Config.Resources.Jobs {
+		continuous := isContinuousJob(job)
 		for _, task := range job.Tasks {
-			if job.Continuous != nil && (task.NewCluster != nil || task.JobClusterKey != "" || task.ExistingClusterId != "") {
+			if continuous && (usesClassicCompute(task) || task.ForEachTask != nil && usesClassicCompute(task.ForEachTask.Task)) {
 				continuousJobClassicCompute = true
 			}
 
@@ -703,6 +704,24 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	b.Telemetry.ContinuousJobClassicCompute = new(continuousJobClassicCompute)
 
 	return nil
+}
+
+// isContinuousJob reports whether the job runs continuously, through either the
+// top-level continuous field or a continuous entry in triggers.
+func isContinuousJob(job *resources.Job) bool {
+	if job.Continuous != nil {
+		return true
+	}
+	for _, trigger := range job.Triggers {
+		if trigger.Continuous != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func usesClassicCompute(task jobs.Task) bool {
+	return task.NewCluster != nil || task.JobClusterKey != "" || task.ExistingClusterId != ""
 }
 
 func trackUsedComputeMutator() bundle.Mutator {

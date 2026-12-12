@@ -15,4 +15,16 @@ deploy_bit serverless
 title "Non-continuous job on classic compute"
 deploy_bit not_continuous
 
-rm -r classic/.databricks serverless/.databricks not_continuous/.databricks
+title "Continuous trigger in the triggers list on classic compute"
+deploy_bit triggers_list
+
+title "Continuous job with a for_each_task on a job cluster"
+deploy_bit for_each
+
+title "Continuous job on an existing cluster"
+deploy_bit existing_cluster
+
+title "Continuous job on serverless plus a non-continuous job on classic compute"
+deploy_bit mixed_jobs
+
+rm -r */.databricks

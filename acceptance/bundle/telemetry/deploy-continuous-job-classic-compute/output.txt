@@ -28,3 +28,44 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 P F telemetry.continuous_job_classic_compute
+
+=== Continuous trigger in the triggers list on classic compute
+
+>>> [CLI] bundle deploy
+Bundle "triggers-list" path: /Workspace/Users/[USERNAME]/.bundle/triggers-list/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/triggers-list/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+PT  telemetry.continuous_job_classic_compute
+
+=== Continuous job with a for_each_task on a job cluster
+
+>>> [CLI] bundle deploy
+Bundle "for-each" path: /Workspace/Users/[USERNAME]/.bundle/for-each/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/for-each/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+PT  telemetry.continuous_job_classic_compute
+
+=== Continuous job on an existing cluster
+
+>>> [CLI] bundle deploy
+Bundle "existing-cluster" path: /Workspace/Users/[USERNAME]/.bundle/existing-cluster/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/existing-cluster/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+PT  telemetry.continuous_job_classic_compute
+
+=== Continuous job on serverless plus a non-continuous job on classic compute
+
+>>> [CLI] bundle deploy
+Bundle "mixed-jobs" path: /Workspace/Users/[USERNAME]/.bundle/mixed-jobs/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/mixed-jobs/default/files...
+Created jobs.continuous_serverless
+Created jobs.scheduled_classic
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+P F telemetry.continuous_job_classic_compute
