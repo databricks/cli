@@ -1,0 +1,13 @@
+
+=== Without an argument, every variable is replaced, unset ones with an empty string
+
+>>> envsubst
+foo bar  $$FOO ${resources.jobs.x.id}
+
+=== With an argument, only the variables it names are replaced
+
+>>> envsubst $FOO
+foo ${BAR} $UNSET $$FOO ${resources.jobs.x.id}
+
+>>> envsubst ${BAR} $UNSET
+$FOO bar  $$FOO ${resources.jobs.x.id}
