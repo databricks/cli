@@ -7,7 +7,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -130,8 +129,8 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 	return makePostgresCatalogRemote(result), nil
 }
 
-// foundPostgresCatalog is a postgres catalog with the create time of the Unity Catalog catalog it
-// registers, which the Postgres API does not return (observed on AWS and Azure, 2026-12).
+// foundPostgresCatalog is a postgres catalog with the create time and creator of the Unity Catalog
+// catalog it registers, which the Postgres API does not return (observed on AWS, 2026-12).
 type foundPostgresCatalog struct {
 	catalog   *postgres.Catalog
 	createdAt int64
@@ -157,16 +156,11 @@ func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			ucCatalog, err := r.client.Catalogs.GetByName(ctx, req.CatalogId)
-			if apierr.IsMissing(err) {
-				// The postgres catalog exists, so repeating the create would only fail. Without
-				// a create time it is not known to be ours, which recoverCreate reports.
-				return &foundPostgresCatalog{catalog: pgCatalog, createdAt: 0, createdBy: ""}, nil
-			}
+			createdAt, createdBy, err := onlineCatalogCreation(ctx, r.client, req.CatalogId)
 			if err != nil {
 				return nil, err
 			}
-			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: ucCatalog.CreatedAt, createdBy: ucCatalog.CreatedBy}, nil
+			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: createdAt, createdBy: createdBy}, nil
 		},
 		createTime:    func(found *foundPostgresCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
 		alreadyExists: isPostgresAlreadyExists,
