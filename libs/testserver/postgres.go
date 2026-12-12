@@ -11,7 +11,6 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
-	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 )
 
@@ -1592,9 +1591,9 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	// The SDK sends request.Catalog (the inner struct) as the body — NOT a
 	// {"catalog": ...} wrapper. Unmarshal directly into postgres.Catalog.
-	var pgCatalog postgres.Catalog
+	var catalog postgres.Catalog
 	if len(req.Body) > 0 {
-		if err := json.Unmarshal(req.Body, &pgCatalog); err != nil {
+		if err := json.Unmarshal(req.Body, &catalog); err != nil {
 			return Response{
 				StatusCode: 400,
 				Body:       fmt.Sprintf("cannot unmarshal request body: %v", err),
@@ -1612,43 +1611,31 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	}
 
 	// The real API returns neither create_time nor update_time for a catalog.
-	pgCatalog.Name = name
-	pgCatalog.CatalogId = catalogID
-	pgCatalog.Uid = nextUUID()
+	catalog.Name = name
+	catalog.CatalogId = catalogID
+	catalog.Uid = nextUUID()
 
 	status := &postgres.CatalogCatalogStatus{}
-	if pgCatalog.Spec != nil {
-		status.Branch = pgCatalog.Spec.Branch
-		status.PostgresDatabase = pgCatalog.Spec.PostgresDatabase
+	if catalog.Spec != nil {
+		status.Branch = catalog.Spec.Branch
+		status.PostgresDatabase = catalog.Spec.PostgresDatabase
 		// Project portion of the status is "projects/{project_id}", derived
 		// from the branch name "projects/{project_id}/branches/{branch_id}".
-		if idx := strings.Index(pgCatalog.Spec.Branch, "/branches/"); idx > 0 {
-			status.Project = pgCatalog.Spec.Branch[:idx]
+		if idx := strings.Index(catalog.Spec.Branch, "/branches/"); idx > 0 {
+			status.Project = catalog.Spec.Branch[:idx]
 		}
 	}
-	pgCatalog.Status = status
+	catalog.Status = status
 
 	// Real API only returns status on GET (no spec). Match that to keep
 	// acceptance test output stable between local and cloud.
-	pgCatalog.Spec = nil
+	catalog.Spec = nil
 
-	s.PostgresCatalogs[name] = pgCatalog
+	s.PostgresCatalogs[name] = catalog
 
-	// The catalog is registered in Unity Catalog, which is the only place its create time shows.
-	now := nowMilli()
-	s.Catalogs[catalogID] = catalog.CatalogInfo{
-		Name:        catalogID,
-		FullName:    catalogID,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		CreatedBy:   s.CurrentUser().UserName,
-		UpdatedBy:   s.CurrentUser().UserName,
-		Owner:       s.CurrentUser().UserName,
-		MetastoreId: nextUUID(),
-		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
-	}
+	s.registerOnlineCatalogLocked(catalogID)
 
-	return Response{Body: s.createOperationLocked(name, pgCatalog)}
+	return Response{Body: s.createOperationLocked(name, catalog)}
 }
 
 // PostgresCatalogGet retrieves a postgres catalog by name.
