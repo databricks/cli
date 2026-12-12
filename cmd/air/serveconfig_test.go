@@ -433,6 +433,32 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 	}
 }
 
+// A template that leaves model_version blank must not end up serving the newest version.
+func TestLoadServeConfigRejectsAnEmptyModelVersion(t *testing.T) {
+	const want = "model_version is empty: set it to a version number such as 3, or remove it to serve the newest READY version"
+	for _, line := range []string{"model_version:", "model_version: # the release", "model_version: ~", "model_version: null"} {
+		t.Run(line, func(t *testing.T) {
+			_, err := loadServeConfigText(t, minimalServeConfig+line+"\n")
+			assert.EqualError(t, err, want)
+		})
+	}
+
+	_, err := loadServeConfigText(t, gpuServeConfig, "model_version=")
+	assert.EqualError(t, err, want)
+
+	// --model-version names the version, so what the file leaves blank doesn't matter.
+	file := writeConfigFile(t, "serve.yaml", minimalServeConfig+"model_version:\n")
+	cfg, err := loadServeConfig(t.Context(), serveOptions{file: file, modelVersion: "7"})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.ModelVersion)
+	assert.Equal(t, "7", *cfg.ModelVersion)
+
+	// A file without the field still means the newest READY version.
+	cfg, err = loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	assert.Nil(t, cfg.ModelVersion)
+}
+
 func TestLoadServeConfigOverride(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig, "compute.gpu.max_replicas=4")
 	require.NoError(t, err)

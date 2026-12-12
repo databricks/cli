@@ -175,9 +175,14 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	cfg := &serveConfig{}
 	switch {
 	case opts.file != "":
-		loaded, _, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
+		loaded, document, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
+		}
+		// YAML reads a model_version with no value as no model_version, which would
+		// serve the newest READY version in place of the one a template left blank.
+		if node, _ := mappingValue(document.Content[0], "model_version"); loaded.ModelVersion == nil && node != nil && opts.modelVersion == "" {
+			return nil, errors.New("model_version is empty: set it to a version number such as 3, or remove it to serve the newest READY version")
 		}
 		cfg = loaded
 	case len(opts.overrides) > 0:
