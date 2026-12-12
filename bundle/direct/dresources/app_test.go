@@ -166,7 +166,16 @@ func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
 		}
 	})
 
+	getCallCount := 0
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		getCallCount++
+		// The lookup after the timed-out create fails too; it is retried, not skipped.
+		if getCallCount == 1 {
+			return testserver.Response{
+				StatusCode: 500,
+				Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": ""},
+			}
+		}
 		return apps.App{
 			Name:          req.Vars["name"],
 			CreateTime:    "2020-01-01T00:00:00Z",

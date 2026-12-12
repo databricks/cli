@@ -26,7 +26,7 @@ const createTimeSkew = time.Minute
 type createRecovery[T, R any] struct {
 	// name identifies the resource in messages, e.g. the endpoint name or the dashboard path.
 	name string
-	// start is when the first create request was sent.
+	// start is when the first create request this recovery covers was sent.
 	start time.Time
 	// get looks the resource up by name. It must fail with a 404 when the resource is missing.
 	get func(ctx context.Context) (*T, error)

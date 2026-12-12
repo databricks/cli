@@ -1,6 +1,4 @@
-envsubst < databricks.yml.tmpl > databricks.yml
-
-APP="app-504-foreign-$UNIQUE_NAME"
+APP="app-504-foreign"
 TEST_SP_APPLICATION_ID=$(as-test-sp $CLI current-user me | jq -r .userName)
 add_repl "$TEST_SP_APPLICATION_ID" TEST_SP_APPLICATION_ID
 

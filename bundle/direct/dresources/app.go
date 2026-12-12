@@ -155,6 +155,9 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		}
 		return waiter.Response, nil
 	}
+	// found is the app the DELETING check below looked up, handed to recovery's first lookup so
+	// that it does not send the same GET again.
+	var found *apps.App
 	// App names are chosen by the bundle and unique in the workspace, so a create request that
 	// fails without saying whether it was applied is recovered by name.
 	recovery := createRecovery[apps.App, *apps.App]{
@@ -162,6 +165,10 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		// Set before each create request below.
 		start: time.Time{},
 		get: func(ctx context.Context) (*apps.App, error) {
+			if app := found; app != nil {
+				found = nil
+				return app, nil
+			}
 			return r.client.Apps.GetByName(ctx, config.Name)
 		},
 		createTime: func(found *apps.App) (time.Time, bool) {
@@ -178,15 +185,22 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 
 	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
-		// Each attempt is a new request, so only an app created since then can be its.
+		// An earlier attempt ended because a DELETING app held the name, and that app is not
+		// ours; only an app created since this attempt's request can be.
 		recovery.start = time.Now()
 		app, err := create(ctx)
 		if err != nil && isUncertainCreateError(ctx, err) {
 			// An app that is DELETING holds the name but is not ours: wait for the deletion, as
-			// for a create rejected with "already exists", rather than reject it in recovery.
-			existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
+			// for a create rejected with "already exists", rather than reject it in recovery. The
+			// lookup is retried as recovery's own is, so a transient failure does not skip the wait.
+			existingApp, getErr := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*apps.App, error) {
+				return r.client.Apps.GetByName(ctx, config.Name)
+			})
 			if getErr == nil && isAppDeleting(existingApp) {
 				return nil, retries.Continues("app is deleting, retrying create")
+			}
+			if getErr == nil {
+				found = existingApp
 			}
 			app, err = recoverCreate(ctx, recovery, err)
 		}
