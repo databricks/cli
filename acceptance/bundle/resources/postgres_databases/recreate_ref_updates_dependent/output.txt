@@ -27,6 +27,13 @@ Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged
 
 === Deploy and record the requests (see out.requests.txt): my_database is updated
 
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-ref-update-[UNIQUE_NAME]/default/files...
+Recreated postgres_roles.my_role
+Updated postgres_databases.my_database
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
+
 >>> print_requests.py --sort //postgres
 
 >>> [CLI] bundle destroy --auto-approve
