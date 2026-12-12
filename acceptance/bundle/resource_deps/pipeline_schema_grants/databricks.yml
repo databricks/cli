@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: my_schema
+      grants:
+        - principal: deployer-sp
+          privileges:
+            - USE_SCHEMA
+            - CREATE_TABLE
+  pipelines:
+    my_pipeline:
+      name: my_pipeline
+      catalog: main
+      schema: ${resources.schemas.my_schema.name}
+      #ADD_DEPENDS_ON#lifecycle:
+      #ADD_DEPENDS_ON#  depends_on:
+      #ADD_DEPENDS_ON#    - resource: schemas.my_schema.grants
+      libraries:
+        - file:
+            path: ./transformations.py

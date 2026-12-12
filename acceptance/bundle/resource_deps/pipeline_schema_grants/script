@@ -1,0 +1,10 @@
+title "The pipeline depends on the schema, not on the schema's grants"
+trace $CLI bundle plan -o json | jq '.plan | map_values(.depends_on)'
+
+# The test server does not check UC privileges, so the pipeline create succeeds here whatever the order.
+title "Deploy"
+trace $CLI bundle deploy
+
+title "Workaround: lifecycle.depends_on on the grants adds the edge"
+update_file.py databricks.yml '#ADD_DEPENDS_ON#' ''
+trace $CLI bundle plan -o json | jq '.plan["resources.pipelines.my_pipeline"].depends_on'

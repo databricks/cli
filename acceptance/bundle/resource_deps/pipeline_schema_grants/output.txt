@@ -1,0 +1,44 @@
+
+=== The pipeline depends on the schema, not on the schema's grants
+
+>>> [CLI] bundle plan -o json
+{
+  "resources.pipelines.my_pipeline": [
+    {
+      "node": "resources.schemas.my_schema",
+      "label": "${resources.schemas.my_schema.name}"
+    }
+  ],
+  "resources.schemas.my_schema": null,
+  "resources.schemas.my_schema.grants": [
+    {
+      "node": "resources.schemas.my_schema",
+      "label": "${resources.schemas.my_schema.id}"
+    }
+  ]
+}
+
+=== Deploy
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created pipelines.my_pipeline
+Created schemas.my_schema
+Created schemas.my_schema.grants
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Workaround: lifecycle.depends_on on the grants adds the edge
+
+>>> [CLI] bundle plan -o json
+[
+  {
+    "node": "resources.schemas.my_schema",
+    "label": "${resources.schemas.my_schema.name}"
+  },
+  {
+    "node": "resources.schemas.my_schema.grants",
+    "label": "depends_on"
+  }
+]
