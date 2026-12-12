@@ -609,8 +609,9 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // macOS sh sometimes did not finish the trap within the grace period, so the
 // test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	env := append(ptyterm.ScrubEnv(os.Environ()), "PTYTERM_HELPER=slow-term")
-	s := startSession(t, []string{os.Args[0], "-test.run=^TestHelperSlowTERMHandler$"}, ptyterm.Options{Env: env})
+	// exec keeps the helper as the session's child, so Close signals it directly.
+	helper := "PTYTERM_HELPER=slow-term exec '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMHandler$'"
+	s := startSession(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
 	waitForText(t, s, "ready")
 
 	began := time.Now()
@@ -652,6 +653,7 @@ func TestHelperSlowTERMHandler(t *testing.T) {
 // HUP, which the kernel sends to the foreground group when the session leader
 // exits; without that it would die before its handler runs.
 func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
+	skipUnlessLinuxOrDarwin(t)
 	marker := filepath.Join(t.TempDir(), "marker")
 	member := "PTYTERM_HELPER=slow-member PTYTERM_MARKER='" + marker + "' '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMMember$'"
 	s := startSession(t, []string{"/bin/sh", "-c", member + " & exec sleep 100"}, ptyterm.Options{})
