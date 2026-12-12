@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -508,6 +509,15 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 			// --select narrows a saved plan the same way it narrows a fresh one.
 			if len(b.Select) > 0 {
+				// A selector that names nothing in the bundle gets the same error as without --plan.
+				if err := validateSelectedResources(ctx, b); err != nil {
+					logdiag.LogError(ctx, err)
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				if _, err := deployplan.ResolveSelectors(maps.Keys(plan.Plan), b.Select); err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w; it is in the bundle but not in the saved plan, so make the plan with this --select", opts.ReadPlanPath, err))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
 				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
 					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
 					return b, stateDesc, root.ErrAlreadyPrinted

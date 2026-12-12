@@ -2,7 +2,13 @@
 === --select can't pick a resource the saved plan left out
 
 >>> [CLI] bundle deploy --plan plan.json --select baz
-Error: plan.json: no such resource: baz
+Error: plan.json: no such resource: baz; it is in the bundle but not in the saved plan, so make the plan with this --select
+
+
+=== A selector that names nothing in the bundle gets the usual error
+
+>>> [CLI] bundle deploy --plan plan.json --select nope
+Error: no such resource: nope
 
 
 === --select narrows the saved plan further
