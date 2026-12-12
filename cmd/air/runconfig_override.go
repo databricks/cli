@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -42,9 +43,9 @@ func parseOverrides(overrides []string) ([]overrideEntry, error) {
 type overrideEntry struct {
 	path string
 	raw  string
-	// text is set by validateOverridePaths when the path names a text field, whose
-	// value applyOverrides keeps as written.
-	text bool
+	// shell is set by validateOverridePaths when the path names a shell command,
+	// whose value applyOverrides keeps as written.
+	shell bool
 }
 
 // validateOverridePaths checks every dotted path against a config schema
@@ -56,7 +57,7 @@ func validateOverridePaths(entries []overrideEntry, schema configField) error {
 		if err != nil {
 			return err
 		}
-		entries[i].text = field.typeName == "string"
+		entries[i].shell = field.shell
 	}
 	return nil
 }
@@ -88,8 +89,8 @@ func checkOverridePath(parts []string, node configField, fullPath string) (confi
 }
 
 // applyOverrides walks each dotted path into the parsed YAML tree and sets the
-// leaf to the RHS parsed as YAML, or for a text field to the RHS as written (see
-// textOverrideNode). Intermediate maps are auto-created so
+// leaf to the RHS parsed as YAML, or for a shell command to the RHS as written (see
+// commandOverrideNode). Intermediate maps are auto-created so
 // an override can add a field the YAML omits; the later re-decode rejects paths
 // absent from the schema. Changes are logged to stderr to keep JSON stdout clean.
 func applyOverrides(ctx context.Context, document *yaml.Node, entries []overrideEntry) error {
@@ -103,8 +104,8 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 
 	for _, e := range entries {
 		value, err := parseOverrideNode(e.raw)
-		if e.text {
-			value = textOverrideNode(e.raw, value, err)
+		if e.shell {
+			value = commandOverrideNode(e.raw, value, err)
 		} else if err != nil {
 			return fmt.Errorf("invalid --override %q: cannot parse value %q: %w", e.path, e.raw, err)
 		}
@@ -155,16 +156,24 @@ func parseOverrideNode(raw string) (*yaml.Node, error) {
 	return document.Content[0], nil
 }
 
-// textOverrideNode returns the value of a text field. YAML syntax in the value
-// would change the text: " #" starts a comment and ": " makes a mapping, and both
-// are common in a shell command. So the parsed node is used only where parsing
-// kept the text: a quoted scalar, a plain scalar that reads the same, or null,
-// which unsets the field. Anything else is the text as written.
-func textOverrideNode(raw string, parsed *yaml.Node, parseErr error) *yaml.Node {
+// commandOverrideNode returns the value of a field that holds a shell command. A
+// command is full of YAML syntax: " #" starts a comment, ": " makes a mapping, and
+// a leading "#", "!", "&" or quote is a comment, a tag, an anchor or the start of
+// a string that has to close. Read as YAML, such a command loses part of its text
+// or is refused. So the parsed node is used only where YAML reads the same text: a
+// quoted or block scalar, a plain scalar that differs at most in its white space,
+// or an explicit null, which unsets the field. Anything else is the text as written.
+func commandOverrideNode(raw string, parsed *yaml.Node, parseErr error) *yaml.Node {
 	text := strings.TrimSpace(raw)
 	if parseErr == nil && parsed.Kind == yaml.ScalarNode {
-		quoted := parsed.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0
-		if quoted || parsed.Tag == "!!null" || parsed.Value == text {
+		const quotedOrBlock = yaml.SingleQuotedStyle | yaml.DoubleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
+		switch {
+		case parsed.Tag == "!!null":
+			// A value that is only a comment parses as null too, and is text here.
+			if text == "" || text == "~" || strings.EqualFold(text, "null") {
+				return parsed
+			}
+		case parsed.Style&quotedOrBlock != 0, slices.Equal(strings.Fields(parsed.Value), strings.Fields(text)):
 			return parsed
 		}
 	}
