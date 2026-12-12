@@ -224,7 +224,11 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 		}
 		if isSubPath(field, path) {
 			rel := field[len(path):]
-			deployed, present, _ := deployedSubField(ch.Old, rel)
+			deployed, present, read := deployedSubField(ch.Old, rel)
+			if !read {
+				// The deployed value cannot be read (a key selector into a plan's JSON), so the recreate is flagged.
+				return true
+			}
 			if !present {
 				// The configuration added the block that holds the field, unless it is a list element whose key
 				// the remote value may give (a materialization set member named after a tag).

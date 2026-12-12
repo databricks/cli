@@ -80,6 +80,16 @@ func TestRemoteValueRecreates(t *testing.T) {
 			}},
 			RemoteValueRefs: []RemoteValueRef{{Field: "members[member='initial'].feature_name", Ref: ref.Ref, Target: ref.Target}},
 		},
+		// The deployed field cannot be read, and the template has a literal: still flagged.
+		"resources.models.unreadable_template": {
+			Action: Recreate,
+			Changes: Changes{"members": {
+				Action: Recreate,
+				Old:    []any{map[string]any{"feature_name": "f-initial"}},
+				New:    []any{map[string]any{"feature_name": "f-initial"}, map[string]any{"feature_name": "other"}},
+			}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "members[member='initial'].feature_name", Ref: ref.Ref, Target: ref.Target, Template: "f-" + ref.Ref}},
+		},
 		// Not recreated.
 		"resources.models.updated": {Action: Update, Changes: Changes{"name": {Action: Update}}, RemoteValueRefs: []RemoteValueRef{ref}},
 		// Recreated with no remote value.
@@ -110,6 +120,7 @@ func TestRemoteValueRecreates(t *testing.T) {
 		"resources.models.nested tags[0].value",
 		"resources.models.new_member members[member='initial'].feature_name",
 		"resources.models.unreadable members[member='initial'].feature_name",
+		"resources.models.unreadable_template members[member='initial'].feature_name",
 	}, keys)
 }
 

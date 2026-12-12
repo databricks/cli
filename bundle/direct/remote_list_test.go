@@ -54,3 +54,13 @@ func TestLookupReferencePreDeploy_TagKeyIsReference(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "v", value)
 }
+
+// A configured element without a plain key is still the configuration's own, so an update does not delay it.
+func TestLookupReferencePreDeploy_ConfiguredTagWithoutKey(t *testing.T) {
+	config := &ml.CreateExperiment{Tags: []ml.ExperimentTag{{Value: "configured"}}}
+	b := bundleWithExperiment(t, deployplan.Update, config, nil)
+
+	value, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(experimentKey+".tags[0].value"))
+	require.NoError(t, err)
+	assert.Equal(t, "remote", value)
+}

@@ -1436,7 +1436,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			// references read the remote value.
 			break
 		}
-		if targetAction != deployplan.Skip && hasIndex(remotePath) {
+		if targetAction != deployplan.Skip && lacksElement(sv.Value, fieldPath) {
 			// An element the configuration does not hold (a system tag) is matched by position, and the
 			// update may change it (an experiment rename renames its source tag), so it is read after it.
 			return nil, errDelayed
@@ -1576,13 +1576,34 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 	return remotePath, true
 }
 
-func hasIndex(path *structpath.PathNode) bool {
+// lacksElement reports whether the configuration lacks a list element path indexes.
+func lacksElement(config any, path *structpath.PathNode) bool {
+	var prefix *structpath.PathNode
 	for _, node := range path.AsSlice() {
-		if _, ok := node.Index(); ok {
-			return true
+		prefix = appendPathNode(prefix, node)
+		if _, ok := node.Index(); !ok {
+			continue
+		}
+		if _, err := structaccess.Get(config, prefix); err != nil {
+			_, notFound := errors.AsType[*structaccess.NotFoundError](err)
+			return notFound
 		}
 	}
 	return false
+}
+
+func appendPathNode(prev, node *structpath.PathNode) *structpath.PathNode {
+	if index, ok := node.Index(); ok {
+		return structpath.NewIndex(prev, index)
+	}
+	if key, value, ok := node.KeyValue(); ok {
+		return structpath.NewKeyValue(prev, key, value)
+	}
+	if key, ok := node.DotString(); ok {
+		return structpath.NewDotString(prev, key)
+	}
+	key, _ := node.BracketString()
+	return structpath.NewBracketString(prev, key)
 }
 
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
