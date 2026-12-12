@@ -8,7 +8,7 @@ require (
 	charm.land/bubbles/v2 v2.2.1 // MIT
 	charm.land/bubbletea/v2 v2.1.1 // MIT
 	charm.land/huh/v2 v2.0.3 // MIT
-	charm.land/lipgloss/v2 v2.1.0 // MIT
+	charm.land/lipgloss/v2 v2.1.1 // MIT
 	dario.cat/mergo v1.0.2 // BSD-3-Clause
 	github.com/BurntSushi/toml v1.6.0 // MIT
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
