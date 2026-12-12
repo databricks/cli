@@ -173,10 +173,14 @@ func isTarballOutput(file, out string) bool {
 	if filepath.Dir(file) != filepath.Dir(out) {
 		return false
 	}
-	// os.CreateTemp names them <base>.<random>.tmp; not a glob, so a base with glob
-	// characters such as [ still matches.
-	name := filepath.Base(file)
-	return strings.HasPrefix(name, filepath.Base(out)+".") && strings.HasSuffix(name, ".tmp")
+	// os.CreateTemp names them <base>.<digits>.tmp; match exactly that, so a user file
+	// such as code.tgz.notes.tmp is still packed.
+	digits, ok := strings.CutPrefix(filepath.Base(file), filepath.Base(out)+".")
+	if !ok {
+		return false
+	}
+	digits, ok = strings.CutSuffix(digits, ".tmp")
+	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
 // tarballFromGit snapshots a git ref via `git archive`, so the archive reflects the
