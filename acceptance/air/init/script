@@ -1,0 +1,62 @@
+sethome home
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
+
+# A local Git repository exercises Git template resolution without network access.
+mkdir remote
+cp -r custom remote/nested
+git -C remote init -q -b main
+git -C remote config user.name Tester
+git -C remote config user.email tester@example.test
+git -C remote add nested
+git -C remote commit -qm 'Add template'
+git -C remote tag v1
+git config --global url."file://$(pwd)/remote".insteadOf https://example.test/air-template
+
+mkdir work
+cd work
+
+title "built-in quickstart in the current directory"
+trace $CLI air init
+trace ls python-quickstart
+trace cat python-quickstart/workload.yaml
+trace cat python-quickstart/main.py
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "the quickstart passes AIR validation from its directory"
+withdir python-quickstart trace $CLI air run --file workload.yaml --dry-run
+
+title "output directory and JSON result"
+trace $CLI air init air-basic --output-dir configured -o json
+trace ls configured/python-quickstart
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+for file in README.md main.py workload.yaml; do
+  title "existing $file is not overwritten and no other files are written"
+  mkdir -p "collision/$file/python-quickstart"
+  cp ../existing.yaml "collision/$file/python-quickstart/$file"
+  musterr trace $CLI air init --output-dir "collision/$file"
+  trace ls "collision/$file/python-quickstart"
+  trace cat "collision/$file/python-quickstart/$file"
+done
+
+title "invalid custom template input is rejected"
+musterr trace $CLI air init ../custom --config-file ../invalid.json --output-dir invalid
+
+title "local template with config file"
+trace $CLI air init ../custom --config-file ../config.json --output-dir local
+trace cat local/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "Git template and branch"
+trace $CLI air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
+trace cat git-output/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "Git template and tag"
+trace $CLI air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
+trace cat git-tag-output/example.txt
+
+title "incompatible options"
+musterr trace $CLI air init --config-file ../config.json
+musterr trace $CLI air init --branch main
+musterr trace $CLI air init https://example.test/air-template --tag v1 --branch main

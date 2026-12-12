@@ -12,6 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
+  init            Initialize an AI Runtime project from a template
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -44,6 +45,42 @@ Learn more:
   Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
   Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
+
+=== init help
+
+>>> [CLI] air init --help
+Initialize an AI Runtime project. By default, use the built-in air-basic
+quickstart template to write README.md, main.py, and workload.yaml to a
+python-quickstart directory. No template download or input prompts are required.
+
+TEMPLATE_PATH can be air-basic, a local template directory, or a Git repository
+URL containing a Databricks template. Use --template-dir for a template in a
+subdirectory of a Git repository. Custom template inputs can be supplied with
+--config-file.
+
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+
+Usage:
+  databricks air init [TEMPLATE_PATH] [flags]
+
+Examples:
+  databricks air init
+  databricks air init air-basic --output-dir projects  # creates projects/python-quickstart
+  databricks air init https://github.com/my/repository --template-dir my-template --config-file input.json
+
+Flags:
+      --branch string         Git branch to use for template initialization
+      --config-file string    JSON file containing template input parameters
+  -h, --help[=true|false]     help for init
+      --output-dir string     Directory to write the initialized template to
+      --tag string            Git tag to use for template initialization
+      --template-dir string   Directory within a Git repository containing the template
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === list help
 

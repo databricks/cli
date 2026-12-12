@@ -1,0 +1,10 @@
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Example name",
+      "default": "custom_value",
+      "order": 0
+    }
+  }
+}

@@ -1,0 +1,144 @@
+
+=== built-in quickstart in the current directory
+
+>>> [CLI] air init
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+
+>>> ls python-quickstart
+README.md
+main.py
+workload.yaml
+
+>>> cat python-quickstart/workload.yaml
+experiment_name: python-quickstart
+
+environment:
+  version: databricks_ai_v6
+
+compute:
+  num_accelerators: 1
+  accelerator_type: GPU_1xA10
+
+code_source:
+  root_path: .
+
+command: python "$CODE_SOURCE_PATH/main.py"
+
+>>> cat python-quickstart/main.py
+import torch
+
+print("Hello from Python on AI Runtime")
+print(f"GPU: {torch.cuda.get_device_name(0)}")
+{"template_name":"air-basic"}
+
+=== the quickstart passes AIR validation from its directory
+
+>>> [CLI] air run --file workload.yaml --dry-run
+Dry run: code_source snapshot would include 3 file(s).
+Dry run: configuration for "python-quickstart" (workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== output directory and JSON result
+
+>>> [CLI] air init air-basic --output-dir configured -o json
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+{
+  "outputs": [
+    "python-quickstart/README.md",
+    "python-quickstart/main.py",
+    "python-quickstart/workload.yaml"
+  ]
+}
+
+>>> ls configured/python-quickstart
+README.md
+main.py
+workload.yaml
+{"template_name":"air-basic"}
+
+=== existing README.md is not overwritten and no other files are written
+
+>>> [CLI] air init --output-dir collision/README.md
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: python-quickstart/README.md
+
+>>> ls collision/README.md/python-quickstart
+README.md
+
+>>> cat collision/README.md/python-quickstart/README.md
+existing content
+
+=== existing main.py is not overwritten and no other files are written
+
+>>> [CLI] air init --output-dir collision/main.py
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: python-quickstart/main.py
+
+>>> ls collision/main.py/python-quickstart
+main.py
+
+>>> cat collision/main.py/python-quickstart/main.py
+existing content
+
+=== existing workload.yaml is not overwritten and no other files are written
+
+>>> [CLI] air init --output-dir collision/workload.yaml
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: python-quickstart/workload.yaml
+
+>>> ls collision/workload.yaml/python-quickstart
+workload.yaml
+
+>>> cat collision/workload.yaml/python-quickstart/workload.yaml
+existing content
+
+=== invalid custom template input is rejected
+
+>>> [CLI] air init ../custom --config-file ../invalid.json --output-dir invalid
+Error: failed to load config from file ../invalid.json: incorrect type for property name: expected type string, but value is 123
+
+=== local template with config file
+
+>>> [CLI] air init ../custom --config-file ../config.json --output-dir local
+✨ Successfully initialized template
+
+>>> cat local/example.txt
+configured_value
+{"template_name":"custom"}
+
+=== Git template and branch
+
+>>> [CLI] air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
+✨ Successfully initialized template
+
+>>> cat git-output/example.txt
+custom_value
+{"template_name":"custom"}
+
+=== Git template and tag
+
+>>> [CLI] air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
+✨ Successfully initialized template
+
+>>> cat git-tag-output/example.txt
+custom_value
+
+=== incompatible options
+
+>>> [CLI] air init --config-file ../config.json
+Error: --config-file cannot be used with air-basic: it has no template inputs
+
+>>> [CLI] air init --branch main
+Error: --template-dir, --tag, and --branch require a Git repository URL
+
+>>> [CLI] air init https://example.test/air-template --tag v1 --branch main
+Error: only one of --tag or --branch can be specified

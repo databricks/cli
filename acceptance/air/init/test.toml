@@ -1,0 +1,7 @@
+Env.DATABRICKS_AITOOLS_AUTO_INSTALL = "false"
+RecordRequests = true
+Ignore = ["work", "home", "remote"]
+
+[[Server]]
+Pattern = "POST /api/2.0/ai-training/config:validate"
+Response.Body = '{}'

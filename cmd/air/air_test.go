@@ -23,7 +23,7 @@ func TestNewRegistersAllSubcommands(t *testing.T) {
 		registered[c.Name()] = true
 	}
 
-	want := []string{"run", "get", "list", "pools", "logs", "cancel", "models", "serve", "convert-to-dabs", "images", "recap2026"}
+	want := []string{"init", "run", "get", "list", "pools", "logs", "cancel", "models", "serve", "convert-to-dabs", "images", "recap2026"}
 	for _, name := range want {
 		assert.True(t, registered[name], "subcommand %q is not registered", name)
 	}
@@ -50,6 +50,7 @@ func TestNewGroupsSubcommands(t *testing.T) {
 	}
 	assert.Equal(t, capacityGroupID, findSubcommand(t, cmd, "pools").GroupID)
 	assert.Equal(t, runGroupID, findSubcommand(t, cmd, "run").GroupID)
+	assert.Equal(t, runGroupID, findSubcommand(t, cmd, "init").GroupID)
 }
 
 func TestHelpFooterOnlyOnAirCommand(t *testing.T) {
