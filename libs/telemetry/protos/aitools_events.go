@@ -26,12 +26,15 @@ const (
 	// AitoolsHintKindAppsInitPrompt is the interactive "install skills now?"
 	// prompt shown by `databricks apps init`.
 	AitoolsHintKindAppsInitPrompt AitoolsHintKind = "APPS_INIT_PROMPT"
+	// AitoolsHintKindGenieCodeCliTip is the stderr tip suggesting Genie Code
+	// CLI to a person who runs the CLI by hand (see geniecode.MaybeShowTip).
+	AitoolsHintKindGenieCodeCliTip AitoolsHintKind = "GENIE_CODE_CLI_TIP"
 )
 
 // AitoolsHintEvent is emitted once for each hint line the CLI prints
-// for a coding agent (Claude Code's native and text lines are one event each)
-// and for the `apps init` skills tip or install prompt; other messages that
-// mention `databricks aitools install` log nothing. It carries no
+// for a coding agent (Claude Code's native and text lines are one event each),
+// for the `apps init` skills tip or install prompt, and for the Genie Code CLI
+// tip; other messages that mention `databricks aitools install` log nothing. It carries no
 // user-authored strings. The command it was shown on is ExecutionContext.Command
 // of the enclosing log entry. The CLI sets no calling-agent field on this
 // event: the calling agent is reported by the User-Agent of the telemetry

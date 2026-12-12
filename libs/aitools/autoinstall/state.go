@@ -15,6 +15,7 @@ import (
 
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/databricks/cli/libs/log"
 )
 
@@ -94,6 +95,12 @@ type State struct {
 	// decides anything. Only its Bucket is used, and it never leaves the
 	// machine. The CLI has no other stable machine identifier.
 	ID string `json:"id,omitempty"`
+
+	// GenieCodeTip is the state of the Genie Code CLI tip that the root
+	// command prints for people who run the CLI by hand (see
+	// geniecode.MaybeShowTip). It shares this file and its lock rather than
+	// adding another state file.
+	GenieCodeTip geniecode.TipState `json:"genie_code_tip,omitzero"`
 }
 
 // statePath returns ~/.databricks/aitools/auto-install.json.
@@ -237,7 +244,53 @@ func MarkConsentAsked(ctx context.Context) (marked bool, err error) {
 			marked = true
 		}
 	})
-	return marked && err == nil, err
+	marked = marked && err == nil
+	if marked {
+		consentAskedNow.Store(true)
+	}
+	return marked, err
+}
+
+// consentAskedNow is set once MarkConsentAsked marked the question as asked in
+// this process.
+var consentAskedNow atomic.Bool
+
+// ConsentAskedNow reports whether this process asked the question of
+// `databricks auth login`, so that other nudges stay out of that run.
+func ConsentAskedNow() bool {
+	return consentAskedNow.Load()
+}
+
+// UpdateGenieCodeTip applies change to State.GenieCodeTip and saves the state
+// when change reports that it changed it. The tip is best-effort, so unlike
+// the other updates it does not wait for the state lock: it fails when another
+// CLI process holds it. Where the state does not exist, a change that changes
+// nothing, as for most runs by coding agents and scripts, creates neither the
+// state nor its lock.
+func UpdateGenieCodeTip(ctx context.Context, change func(*geniecode.TipState) bool) error {
+	path, err := statePath(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		var tip geniecode.TipState
+		if !change(&tip) {
+			return nil
+		}
+	}
+	unlock, err := lock(ctx, stateLockFileName, 0)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	s, err := load(ctx)
+	if err != nil {
+		return err
+	}
+	if !change(&s.GenieCodeTip) {
+		return nil
+	}
+	return save(ctx, s)
 }
 
 // declined is set once the user turned the tools down in this process.
