@@ -1391,6 +1391,8 @@ func resolveAgentNames(_ context.Context, names string) ([]*agents.Agent, error)
 
 // printNoAgentsMessage prints the "no agents detected" message. Its commands
 // repeat rerun, so a named agent is set up in the scope and mode this run used.
+// The --path command keeps only --skills and --experimental, the flags --path
+// uses: it ignores --scope and rejects --skills-only.
 func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 	// --skills-only detects an agent by its config dir only, not by its CLI.
 	found := "No supported coding agents found on PATH."
@@ -1402,6 +1404,8 @@ func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 	cmdio.LogString(ctx, "Supported: "+strings.Join(agents.SupportedNames(), ", ")+".")
 	named, _ := commandText(runtime.GOOS, rerun, nil, "--agents=<name>")
 	cmdio.LogString(ctx, "Install one, then re-run "+rerunPhrase(runtime.GOOS, rerun)+". To set up an agent that was not detected, name it: "+named)
+	dir, _ := commandText(runtime.GOOS, installInvocation{skills: rerun.skills, experimental: rerun.experimental}, nil, "--path=<dir>")
+	cmdio.LogString(ctx, "To write the skill files to a directory instead, run: "+dir)
 }
 
 // storeInstallConsent records a global install as the user's consent to

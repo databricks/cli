@@ -31,28 +31,10 @@ ls_bin=$(command -v ls)
 # depend on a random id. The user has not agreed to auto-install yet.
 #
 # Auto-install acts only on agents whose config directory exists, and installs
-# plugins through agent CLIs found on PATH. Keep both inside the test: point
-# every agent config dir at the test HOME, and drop every PATH entry holding an
-# agent CLI. Windows also finds a command under each PATHEXT extension.
+# plugins through agent CLIs found on PATH. without_agents keeps both inside the test.
 use_home() {
     sethome "$1"
-    unset CLAUDE_CONFIG_DIR CODEX_HOME COPILOT_HOME PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
-    export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
-    export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
-    local exts="" filtered_path="" dir bin ext keep
-    if [ -n "${PATHEXT:-}" ]; then exts=$(printf '%s' "$PATHEXT" | tr ';' ':'); fi
-    local IFS=:
-    for dir in $PATH; do
-        keep=1
-        for bin in claude cursor-agent codex opencode copilot pi gemini goose kiro; do
-            if [ -x "$dir/$bin" ]; then keep=; fi
-            for ext in $exts; do
-                if [ -f "$dir/$bin$ext" ]; then keep=; fi
-            done
-        done
-        if [ -n "$keep" ]; then filtered_path="$filtered_path:$dir"; fi
-    done
-    export PATH="${filtered_path#:}"
+    without_agents
     "$mkdir_bin" -p "${USERPROFILE:-$HOME}/.cursor" "${USERPROFILE:-$HOME}/.databricks/aitools"
     echo "{\"id\": \"${2:-treatment-machine}\"}" > "${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
 }
