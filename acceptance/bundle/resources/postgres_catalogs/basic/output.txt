@@ -47,8 +47,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {
   "name": "lakebase_test_[UNIQUE_NAME]",
   "catalog_type": "MANAGED_ONLINE_CATALOG",
-  "has_created_at": true,
-  "created_by_deployer": true
+  "created_by": "[USERNAME]",
+  "has_created_at": true
 }
 
 >>> [CLI] bundle summary
