@@ -299,12 +299,11 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		if err != nil {
 			// The gate is unknown. A machine that cannot reach the manifest
 			// (no route to GitHub) would wait for the lookup after every
-			// command, so the version gets no other attempt; the next version
-			// looks the gate up again, as does a run after a yes at login.
+			// command, so no other attempt runs until CheckInterval passes (or
+			// a newer CLI runs, or the user says yes at login).
 			// The feature may be off, so nothing is reported.
-			log.Debugf(ctx, "auto-install: could not resolve the gate, not trying again for this version: %v", err)
-			// No install started, so there is no last attempt.
-			if err := autoinstall.Record(ctx, version, autoinstall.MaxAttempts, id, time.Time{}); err != nil {
+			log.Debugf(ctx, "auto-install: could not resolve the gate, waiting before retrying: %v", err)
+			if err := autoinstall.RecordGateFailure(ctx, version, id, in.Now); err != nil {
 				log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 			}
 			return sig, false
@@ -345,7 +344,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 // install, if one did, and whether it installed or updated the
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
-	attempt := autoinstall.NextAttempt(prior, r.version)
+	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
 	qctx := quietContext(ctx)
 	tools, err := planTools(qctx, prior, r.afterYes)
 	// Count the attempt before making it: an attempt that never finishes (the
@@ -638,7 +637,7 @@ func (r autoInstallRun) settle(ctx context.Context, outcome protos.AitoolsAutoIn
 // it as a first install instead of updating what it recorded.
 func (r autoInstallRun) settleUnfinished(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s, the first install is unfinished", strings.ToLower(string(outcome)))
-	if err := autoinstall.RecordUnfinished(ctx, r.version, r.id); err != nil {
+	if err := autoinstall.RecordUnfinished(ctx, r.version, r.id, r.now); err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)

@@ -20,10 +20,10 @@ func newAutoInstallCmd() *cobra.Command {
 		Short: "Turn the automatic installation of Databricks AI tools on or off",
 		Long: `Turn the automatic installation of Databricks AI tools on or off.
 
-On the first run of a new CLI version, the CLI can install the Databricks
-skills for the coding agents already on this machine, as 'databricks aitools
-install --scope=global --skills-only' does, or update the skills of an
-existing installation, as 'databricks aitools update' does. It runs no coding
+At most once a day, or on the first run of a new CLI version, the CLI can
+install the Databricks skills for the coding agents already on this machine, as
+'databricks aitools install --scope=global --skills-only' does, or update the
+skills of an existing installation, as 'databricks aitools update' does. It runs no coding
 agent's CLI: an agent that has the Databricks plugin keeps it as it is, and
 'databricks aitools update' updates it. It never runs in CI or on Databricks
 Runtime, only touches the global scope, and asks nothing while it runs.
