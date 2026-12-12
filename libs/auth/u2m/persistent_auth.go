@@ -147,6 +147,9 @@ type PersistentAuth struct {
 	// noRefresh makes Token() return the cached access token only while it is
 	// valid, and never refresh it.
 	noRefresh bool
+
+	// genieCodeInstallCardShown is set by WithGenieCodeInstallCardShown.
+	genieCodeInstallCardShown func()
 }
 
 type PersistentAuthOption func(*PersistentAuth)
@@ -187,6 +190,16 @@ func WithOAuthEndpointSupplier(c OAuthEndpointSupplier) PersistentAuthOption {
 func WithOAuthArgument(arg OAuthArgument) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.oAuthArgument = arg
+	}
+}
+
+// WithGenieCodeInstallCardShown sets a function that the callback server
+// calls after it rendered a success page with the Genie Code CLI install card.
+// It runs on the server's goroutine, before Challenge returns. This package
+// can't log telemetry itself: libs/telemetry imports it.
+func WithGenieCodeInstallCardShown(f func()) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.genieCodeInstallCardShown = f
 	}
 }
 

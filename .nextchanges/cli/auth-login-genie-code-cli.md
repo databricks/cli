@@ -1,0 +1,1 @@
+* `databricks auth login` now suggests Genie Code CLI on the browser success page, with its install command, or says it is ready when `genie` is already installed. ([#8569](https://github.com/databricks/cli/pull/8569))

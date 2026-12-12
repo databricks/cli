@@ -26,6 +26,9 @@ const (
 	// AitoolsHintKindAppsInitPrompt is the interactive "install skills now?"
 	// prompt shown by `databricks apps init`.
 	AitoolsHintKindAppsInitPrompt AitoolsHintKind = "APPS_INIT_PROMPT"
+	// AitoolsHintKindGenieCodeCliAuthPage is the Genie Code CLI install card on
+	// the page the browser shows after `databricks auth login` succeeds.
+	AitoolsHintKindGenieCodeCliAuthPage AitoolsHintKind = "GENIE_CODE_CLI_AUTH_PAGE"
 )
 
 // AitoolsHintEvent is emitted once for each hint line the CLI prints
