@@ -477,8 +477,9 @@ type bricklensStreamer struct {
 	onFirstLog func()
 	// updateSpinner, when set, refreshes the waiting-spinner text each poll.
 	updateSpinner func(string)
-	// summary tracks whether the stream ends with the latest attempt's
-	// execution summary; summarySeenAt is when that summary ended it.
+	// summary tracks whether the last emitted lines are an execution summary,
+	// from any attempt; tailComplete limits the rule to single-attempt runs.
+	// summarySeenAt is when that summary ended the stream.
 	summary       summaryTracker
 	summarySeenAt time.Time
 	// quietPollsAfterSummary counts consecutive polls that emitted nothing; the

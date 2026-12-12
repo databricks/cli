@@ -435,7 +435,7 @@ func streamSummaryTestWithDebugLog(t *testing.T, srv *httptest.Server, floor tim
 	t.Cleanup(func() { bricklensPollInterval, bricklensSummarySettleFloor = originalInterval, originalFloor })
 
 	var stdout, stderr, debugLog bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, &stderr, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	ctx = log.NewContext(ctx, slog.New(slog.NewTextHandler(&debugLog, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), &stdout,
 		logRequest{runID: 1, node: 0, attempt: -1, tailLines: -1},
