@@ -1,0 +1,18 @@
+bundle:
+  name: create-deploy-fails
+
+resources:
+  apps:
+    myapp:
+      name: create-deploy-fails
+      description: my_app_description
+      source_code_path: ./app
+      config:
+        command:
+          - python
+          - app.py
+        env:
+          - name: MY_VAR
+            value: my_value
+      lifecycle:
+        started: true

@@ -23,9 +23,12 @@ title "Terminate the cluster before applying the saved plan"
 $CLI clusters delete "$CLUSTER_ID" > /dev/null
 trace $CLI clusters get "$CLUSTER_ID" | jq '{cluster_name,num_workers,state}'
 
-title "Apply saved plan: resize fails with INVALID_STATE, falls back to edit"
+title "Apply saved plan: resize fails with INVALID_STATE, falls back to edit without waiting for RUNNING"
 trace $CLI bundle deploy --plan plan.json
 trace print_requests.py //clusters/resize //clusters/edit
 
 title "Cluster should have new num_workers"
 trace $CLI clusters get "$CLUSTER_ID" | jq '{cluster_name,num_workers}'
+
+title "The next plan starts the cluster"
+trace $CLI bundle plan

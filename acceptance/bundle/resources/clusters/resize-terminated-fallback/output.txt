@@ -20,7 +20,7 @@ resize
   "state": "TERMINATED"
 }
 
-=== Apply saved plan: resize fails with INVALID_STATE, falls back to edit
+=== Apply saved plan: resize fails with INVALID_STATE, falls back to edit without waiting for RUNNING
 
 >>> [CLI] bundle deploy --plan plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -57,6 +57,13 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "cluster_name": "test-cluster-[UNIQUE_NAME]",
   "num_workers": 3
 }
+
+=== The next plan starts the cluster
+
+>>> [CLI] bundle plan
+update clusters.test_cluster
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

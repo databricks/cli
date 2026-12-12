@@ -99,7 +99,7 @@ func createTestBranch(t *testing.T, s *branchCreateScript, ctx context.Context, 
 	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
 	setForTest(t, &branchReadyPollInterval, time.Millisecond)
 	r := (&ResourcePostgresBranch{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresBranchState{BranchId: "dev", Parent: testBranchParent, ReplaceExisting: &replaceExisting})
+	return r.DoCreate(ctx, nil, &PostgresBranchState{BranchId: "dev", Parent: testBranchParent, ReplaceExisting: &replaceExisting})
 }
 
 func setForTest[T any](t *testing.T, v *T, value T) {

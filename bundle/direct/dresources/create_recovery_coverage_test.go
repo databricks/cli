@@ -164,7 +164,7 @@ func doCreateLikeApply(ctx context.Context, adapter *Adapter, state any) (id str
 		repeated = repeated || safe
 		return safe
 	}, func(ctx context.Context) (string, error) {
-		id, _, err := adapter.DoCreate(ctx, state)
+		id, _, err := adapter.DoCreate(ctx, nil, state)
 		return id, err
 	})
 	return id, repeated, UnwrapRetrySafe(err)
@@ -187,7 +187,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 			require.NoError(t, err)
 			state := prepareTestState(t, resourceType, adapter, client)
 			transport.arm(-1, false)
-			_, _, err = adapter.DoCreate(ctx, state)
+			_, _, err = adapter.DoCreate(ctx, nil, state)
 			require.NoError(t, err)
 			requests := transport.recorded()
 			require.NotEmpty(t, requests, "DoCreate sent no mutating request")

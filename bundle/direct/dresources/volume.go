@@ -63,7 +63,7 @@ func (r *ResourceVolume) DoRead(ctx context.Context, id string) (*catalog.Volume
 	return r.client.Volumes.ReadByName(ctx, id)
 }
 
-func (r *ResourceVolume) DoCreate(ctx context.Context, config *VolumeState) (string, *catalog.VolumeInfo, error) {
+func (r *ResourceVolume) DoCreate(ctx context.Context, _ *StateSaver, config *VolumeState) (string, *catalog.VolumeInfo, error) {
 	create := func(ctx context.Context) (*catalog.VolumeInfo, error) {
 		return r.client.Volumes.Create(ctx, config.CreateVolumeRequestContent)
 	}
@@ -96,7 +96,7 @@ func (r *ResourceVolume) DoCreate(ctx context.Context, config *VolumeState) (str
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.
 var volumeForceSend = []string{"Comment"}
 
-func (r *ResourceVolume) DoUpdate(ctx context.Context, id string, config *VolumeState, _ *PlanEntry) (*catalog.VolumeInfo, error) {
+func (r *ResourceVolume) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *VolumeState, _ *PlanEntry) (*catalog.VolumeInfo, error) {
 	updateRequest := catalog.UpdateVolumeRequestContent{
 		Comment: config.Comment,
 		Name:    id,

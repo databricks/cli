@@ -1,0 +1,1 @@
+* Fix `bundle deploy` failing with "already exists" after a Lakebase project, branch, endpoint, database, role, catalog, synced table or Data API was created by a deploy that stopped before its create operation finished. ([#5391](https://github.com/databricks/cli/pull/5391))

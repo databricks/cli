@@ -31,7 +31,7 @@ func TestResourceSchema_DoUpdate_WithUnsupportedForceSendFields(t *testing.T) {
 		SchemaId:        "",
 	}
 
-	id, _, err := adapter.DoCreate(ctx, config)
+	id, _, err := adapter.DoCreate(ctx, nil, config)
 	require.NoError(t, err)
 
 	config.Comment = "updated comment"
@@ -44,7 +44,7 @@ func TestResourceSchema_DoUpdate_WithUnsupportedForceSendFields(t *testing.T) {
 		"Owner",                        // Unsupported - should be filtered out
 	}
 
-	_, err = adapter.DoUpdate(ctx, id, config, &PlanEntry{})
+	_, err = adapter.DoUpdate(ctx, nil, id, config, &PlanEntry{})
 	require.NoError(t, err)
 
 	result, err := adapter.DoRead(ctx, id)
@@ -120,7 +120,7 @@ func (s *schemaCreateScript) createSchema(t *testing.T) (*catalog.SchemaInfo, er
 	if s.currentUser != "" {
 		ctx = WithCurrentUser(ctx, s.currentUser)
 	}
-	_, remote, err := (*ResourceSchema)(nil).New(client).DoCreate(ctx, &SchemaState{
+	_, remote, err := (*ResourceSchema)(nil).New(client).DoCreate(ctx, nil, &SchemaState{
 		CatalogName: "main", Name: "s",
 	})
 	return remote, err

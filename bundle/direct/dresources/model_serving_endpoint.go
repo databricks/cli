@@ -170,7 +170,7 @@ func (r *ResourceModelServingEndpoint) DoRead(ctx context.Context, id string) (*
 	return newModelServingEndpointRemote(endpoint), nil
 }
 
-func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *serving.CreateServingEndpoint) (string, *ModelServingEndpointRemote, error) {
+func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, saver *StateSaver, config *serving.CreateServingEndpoint) (string, *ModelServingEndpointRemote, error) {
 	create := func(ctx context.Context) (*serving.ServingEndpointDetailed, error) {
 		waiter, err := r.client.ServingEndpoints.Create(ctx, *config)
 		if err != nil {
@@ -181,8 +181,8 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 	start := time.Now()
 	endpoint, err := create(ctx)
 	if err != nil {
-		// Endpoint names are chosen by the bundle and unique in the workspace. WaitAfterCreate waits
-		// for a recovered endpoint as it does for one the first request created.
+		// Endpoint names are chosen by the bundle and unique in the workspace. The wait below
+		// covers a recovered endpoint as it does one the first request created.
 		endpoint, err = recoverCreate(ctx, createRecovery[serving.ServingEndpointDetailed, *serving.ServingEndpointDetailed]{
 			name:  "serving endpoint " + config.Name,
 			start: start,
@@ -202,7 +202,10 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 		}
 	}
 
-	return endpoint.Name, nil, nil
+	remote, err := waitAfterCreate(ctx, saver, endpoint.Name, config, func(ctx context.Context) (*ModelServingEndpointRemote, error) {
+		return r.waitForEndpointReady(ctx, config.Name)
+	})
+	return endpoint.Name, remote, err
 }
 
 // waitForEndpointReady waits for the serving endpoint to be ready (not updating)
@@ -212,14 +215,6 @@ func (r *ResourceModelServingEndpoint) waitForEndpointReady(ctx context.Context,
 		return nil, err
 	}
 	return newModelServingEndpointRemote(details), nil
-}
-
-func (r *ResourceModelServingEndpoint) WaitAfterCreate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
-}
-
-func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
-	return r.waitForEndpointReady(ctx, config.Name)
 }
 
 func (r *ResourceModelServingEndpoint) updateAiGateway(ctx context.Context, id string, aiGateway *serving.AiGatewayConfig) error {
@@ -367,7 +362,7 @@ func (r *ResourceModelServingEndpoint) updateTags(ctx context.Context, id string
 	return nil
 }
 
-func (r *ResourceModelServingEndpoint) DoUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint, entry *PlanEntry) (*ModelServingEndpointRemote, error) {
+func (r *ResourceModelServingEndpoint) DoUpdate(ctx context.Context, saver *StateSaver, id string, config *serving.CreateServingEndpoint, entry *PlanEntry) (*ModelServingEndpointRemote, error) {
 	var err error
 
 	// Terraform makes these API calls sequentially. We do the same here.
@@ -414,7 +409,12 @@ func (r *ResourceModelServingEndpoint) DoUpdate(ctx context.Context, id string, 
 		}
 	}
 
-	return nil, nil
+	if err := saver.SaveState(ctx, id, config); err != nil {
+		return nil, err
+	}
+	return waitAfterUpdate(ctx, id, func(ctx context.Context) (*ModelServingEndpointRemote, error) {
+		return r.waitForEndpointReady(ctx, config.Name)
+	})
 }
 
 func (r *ResourceModelServingEndpoint) DoDelete(ctx context.Context, id string, _ *serving.CreateServingEndpoint) error {

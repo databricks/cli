@@ -1,0 +1,1 @@
+* Fix `bundle deploy` failing with "modified remotely" after a dashboard update whose publish failed: the next deploy now republishes the dashboard. ([#5391](https://github.com/databricks/cli/pull/5391))

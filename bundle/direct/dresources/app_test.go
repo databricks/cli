@@ -49,6 +49,10 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 	})
 
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		if createCallCount > 1 {
+			// The wait after the create: the new app is ready.
+			return apps.App{Name: req.Vars["name"], ComputeStatus: &apps.ComputeStatus{State: apps.ComputeStateStopped}}
+		}
 		getCallCount++
 		return apps.App{
 			Name: req.Vars["name"],
@@ -68,7 +72,7 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 
 	r := (&ResourceApp{}).New(client)
 	ctx := t.Context()
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	name, _, err := r.DoCreate(ctx, nil, &AppState{Name: "test-app"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
@@ -104,6 +108,10 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 	})
 
 	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		if createCallCount > 1 {
+			// The wait after the create: the new app is ready.
+			return apps.App{Name: req.Vars["name"], ComputeStatus: &apps.ComputeStatus{State: apps.ComputeStateStopped}}
+		}
 		getCallCount++
 		return testserver.Response{
 			StatusCode: 404,
@@ -124,7 +132,7 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 
 	r := (&ResourceApp{}).New(client)
 	ctx := t.Context()
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	name, _, err := r.DoCreate(ctx, nil, &AppState{Name: "test-app"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
@@ -593,7 +601,7 @@ func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
 				Changes:     deployplan.Changes{"description": {Action: deployplan.Update}},
 				RemoteState: &AppRemote{Lifecycle: &StateLifecycle{Started: new(tc.planStarted)}},
 			}
-			_, err := r.DoUpdate(t.Context(), "test-app", config, entry)
+			_, err := r.DoUpdate(t.Context(), nil, "test-app", config, entry)
 			if tc.wantMissing {
 				require.ErrorContains(t, err, "app is gone")
 				assert.True(t, apierr.IsMissing(err), "want a not-found error, got %v", err)

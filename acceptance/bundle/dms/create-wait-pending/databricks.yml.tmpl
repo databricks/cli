@@ -1,0 +1,13 @@
+bundle:
+  name: dms-create-wait-pending-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+resources:
+  sql_warehouses:
+    mywarehouse:
+      name: $UNIQUE_NAME
+      cluster_size: "2X-Small"
+      auto_stop_mins: 10
+      lifecycle:
+        started: true

@@ -1,0 +1,88 @@
+
+=== The deployment after the create fails
+
+>>> fault.py POST /api/2.0/apps/*/deployments 400 0 2
+
+>>> [CLI] bundle deploy
+Bundle "create-deploy-fails" path: /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default/files...
+Error: cannot create resources.apps.myapp: waiting after creating id=create-deploy-fails: Fault injected by test. (400 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/apps/create-deploy-fails/deployments
+HTTP Status: 400 Bad Request
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+
+>>> [CLI] apps get create-deploy-fails
+{
+  "compute": "ACTIVE",
+  "deployment": {
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default/files/app",
+    "command": null,
+    "env_vars": null
+  }
+}
+
+=== The next deploy deploys the app with its config
+
+>>> [CLI] bundle plan
+update apps.myapp
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default/files...
+✓ Deployment succeeded
+Updated apps.myapp
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps ^//api/2.0/bundle --del-body url
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/create-deploy-fails/deployments",
+  "body": {
+    "command": [
+      "python",
+      "app.py"
+    ],
+    "env_vars": [
+      {
+        "name": "MY_VAR",
+        "value": "my_value"
+      }
+    ],
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default/files/app"
+  }
+}
+
+>>> [CLI] apps get create-deploy-fails
+{
+  "compute": "ACTIVE",
+  "deployment": {
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default/files/app",
+    "command": [
+      "python",
+      "app.py"
+    ],
+    "env_vars": [
+      {
+        "name": "MY_VAR"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.myapp
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/create-deploy-fails/default
+
+Destroy: 1 deleted

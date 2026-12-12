@@ -90,7 +90,7 @@ func (r *ResourceMcpService) DoRead(ctx context.Context, id string) (*resources.
 	return responseToMcpServiceConfig(ms)
 }
 
-func (r *ResourceMcpService) DoCreate(ctx context.Context, config *resources.McpServiceConfig) (string, *resources.McpServiceConfig, error) {
+func (r *ResourceMcpService) DoCreate(ctx context.Context, _ *StateSaver, config *resources.McpServiceConfig) (string, *resources.McpServiceConfig, error) {
 	create := func(ctx context.Context) (*catalog.McpService, error) {
 		return r.client.AiGateway.CreateMcpService(ctx, catalog.CreateMcpServiceRequest{
 			Parent:       config.Parent,
@@ -135,7 +135,7 @@ func (r *ResourceMcpService) DoCreate(ctx context.Context, config *resources.Mcp
 // If-Match precondition (last-write-wins), matching the Terraform provider,
 // which also does not send etag. We deliberately do not do optimistic
 // concurrency on these resources.
-func (r *ResourceMcpService) DoUpdate(ctx context.Context, id string, config *resources.McpServiceConfig, _ *PlanEntry) (*resources.McpServiceConfig, error) {
+func (r *ResourceMcpService) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *resources.McpServiceConfig, _ *PlanEntry) (*resources.McpServiceConfig, error) {
 	resp, err := r.client.AiGateway.UpdateMcpService(ctx, catalog.UpdateMcpServiceRequest{
 		Etag:            "",
 		McpService:      mcpServiceBody(config),

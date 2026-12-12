@@ -1,0 +1,18 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The create request is applied, but the wait for its operation fails.
+title "The wait for the create operation fails"
+trace fault.py "GET /api/2.0/postgres/projects/*/operations/*" 400 0 1
+musterr trace $CLI bundle deploy
+trace read_state.py postgres_projects my_project id
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy uses the project instead of creating it again"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --get --summary //postgres/projects
+trace $CLI bundle plan

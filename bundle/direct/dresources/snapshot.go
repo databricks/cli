@@ -88,7 +88,7 @@ func (s *ResourceSnapshot) DoRead(ctx context.Context, id string) (*SnapshotRemo
 	}, nil
 }
 
-func (s *ResourceSnapshot) DoCreate(ctx context.Context, state *SnapshotState) (string, *SnapshotRemote, error) {
+func (s *ResourceSnapshot) DoCreate(ctx context.Context, _ *StateSaver, state *SnapshotState) (string, *SnapshotRemote, error) {
 	content, err := os.ReadFile(state.ZipPath)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading snapshot zip: %w", err)

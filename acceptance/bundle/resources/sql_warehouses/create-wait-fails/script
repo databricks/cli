@@ -1,0 +1,21 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The warehouse is created, but the wait for it to start fails, so lifecycle.started=false
+# is not applied: the warehouse keeps running.
+title "The wait after the create fails"
+trace fault.py "GET /api/2.0/sql/warehouses/*" 400 0 1
+musterr trace $CLI bundle deploy
+WAREHOUSE_ID=$(read_id.py mywarehouse)
+trace $CLI warehouses get "$WAREHOUSE_ID" | jq .state
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy stops the warehouse"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //sql/warehouses
+trace $CLI warehouses get "$WAREHOUSE_ID" | jq .state
+trace $CLI bundle plan

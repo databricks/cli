@@ -73,12 +73,14 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 
 // Create creates the resource and records its state.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
+	saver := d.newStateSaver(db, nil)
+	ctx = dresources.WithResourceMaxWait(ctx, d.MaxWait)
 	var newID string
 	var remoteState any
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
 	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
+		newID, remoteState, e = d.Adapter.DoCreate(ctx, saver, newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)
@@ -98,44 +100,11 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	// Recorded before the wait so the new resource stays tracked if the wait fails, without
-	// what only the wait does (see StateBeforeWait).
-	stateBeforeWait, err := d.Adapter.StateBeforeWait(newState)
-	if err != nil {
-		return err
-	}
-	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
+	err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
-
-	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
-	// WaitAfterCreate itself succeeded.
-	waited := false
-	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
-		})
-		waited = err == nil
-		return remoteState, err
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
-	}
-	d.createNotWaited = !waited
-
-	err = d.SetRemoteState(waitRemoteState)
-	if err != nil {
-		return err
-	}
-
-	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
-	if waited && stateBeforeWait != newState {
-		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
-		if err != nil {
-			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
-		}
-	}
+	d.createNotWaited = saver.CreateWaitSkipped()
 
 	return nil
 }
@@ -190,9 +159,19 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
-		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
+	saver := d.newStateSaver(db, planEntry.RemoteState)
+	// A failed wait is not retried by repeating the update: the update was applied, and the wait
+	// already retried transient read errors.
+	retryUpdate := func(ctx context.Context, err error) bool {
+		return !dresources.IsWaitError(err) && retry.IsTransient(ctx, err)
+	}
+	remoteState, err := retry.With(ctx, retryUpdate, func(context.Context) (any, error) {
+		return d.Adapter.DoUpdate(ctx, saver, id, newState, planEntry)
 	})
+	if dresources.IsWaitError(err) {
+		// Already says which id it waited for.
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("updating id=%s: %w", id, err)
 	}
@@ -220,19 +199,6 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		if err != nil {
 			return fmt.Errorf("saving state id=%s: %w", id, err)
 		}
-	}
-
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
-	}
-
-	// Update remote state with the result from wait operation
-	err = d.SetRemoteState(waitRemoteState)
-	if err != nil {
-		return err
 	}
 
 	return nil
@@ -273,19 +239,6 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	err = d.saveState(ctx, db, newID, newState, d.DependsOn, planEntry.RemoteState)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
-	}
-
-	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after updating id=%s: %w", newID, err)
-	}
-
-	// Update remote state with the result from wait operation
-	err = d.SetRemoteState(waitRemoteState)
-	if err != nil {
-		return err
 	}
 
 	return nil
@@ -477,22 +430,60 @@ func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState,
 // remote state the operation returned or else from planRemote, the object as the plan read it (nil
 // for a new object).
 func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any) error {
+	compacted, err := d.prepareStateForSave(state, planRemote)
+	if err != nil {
+		return err
+	}
+	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+// newStateSaver returns the saver DoCreate and DoUpdate record an unfinished operation's state
+// with (see dresources.StateSaver). It prepares the state as saveState does; DMS records the
+// operation as pending until the final save.
+func (d *DeploymentUnit) newStateSaver(db *dstate.DeploymentState, planRemote any) *dresources.StateSaver {
+	return dresources.NewStateSaver(func(ctx context.Context, id string, state any) error {
+		// Same reason as in Create: an entry with an empty id would be planned as missing.
+		if id == "" {
+			return errors.New("internal error: saving state with an empty resource id")
+		}
+		if reflect.TypeOf(state) != d.Adapter.StateType() {
+			return fmt.Errorf("internal error: state type mismatch: expected %s, got %T", d.Adapter.StateType(), state)
+		}
+		// Redaction clears sensitive fields on the value itself, which the operation still uses
+		// after this save.
+		if len(d.Adapter.GetSensitiveFields()) > 0 {
+			return errors.New("internal error: saving state before the operation finishes is not supported for resources with sensitive fields")
+		}
+		compacted, err := d.prepareStateForSave(state, planRemote)
+		if err == nil {
+			err = db.SavePendingState(ctx, d.ResourceKey, id, compacted, d.DependsOn)
+		}
+		if err != nil {
+			return fmt.Errorf("saving state id=%s: %w", id, err)
+		}
+		return nil
+	})
+}
+
+// prepareStateForSave returns state as it is persisted: with the internal ID recorded, hashed
+// fields compacted and sensitive fields cleared.
+func (d *DeploymentUnit) prepareStateForSave(state, planRemote any) (any, error) {
 	remote := d.RemoteState
 	if remote == nil {
 		remote = planRemote
 	}
 	err := d.Adapter.RecordInternalID(state, remote)
 	if err != nil {
-		return fmt.Errorf("recording internal id: %w", err)
+		return nil, fmt.Errorf("recording internal id: %w", err)
 	}
 	compacted, err := dresources.CompactState(d.Adapter.ResourceConfig(), state)
 	if err != nil {
-		return fmt.Errorf("compacting state: %w", err)
+		return nil, fmt.Errorf("compacting state: %w", err)
 	}
 	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
-		return fmt.Errorf("redacting state: %w", err)
+		return nil, fmt.Errorf("redacting state: %w", err)
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+	return compacted, nil
 }
 
 func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {

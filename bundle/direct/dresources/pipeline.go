@@ -159,7 +159,7 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 	}
 }
 
-func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) (string, *PipelineRemote, error) {
+func (r *ResourcePipeline) DoCreate(ctx context.Context, _ *StateSaver, config *PipelineState) (string, *PipelineRemote, error) {
 	response, err := r.client.Pipelines.Create(ctx, config.CreatePipeline)
 	if err != nil {
 		return "", nil, err
@@ -167,7 +167,7 @@ func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) 
 	return response.PipelineId, nil, nil
 }
 
-func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *PipelineState, entry *PlanEntry) (*PipelineRemote, error) {
+func (r *ResourcePipeline) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PipelineState, entry *PlanEntry) (*PipelineRemote, error) {
 	// cascade_on_destroy is a delete-time-only setting with no update API, so a change to it
 	// alone must persist to state without a pipeline Update call.
 	if !entry.Changes.HasChangeExcept("cascade_on_destroy") {

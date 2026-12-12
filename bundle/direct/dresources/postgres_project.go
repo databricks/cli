@@ -121,7 +121,7 @@ func (r *ResourcePostgresProject) DoRead(ctx context.Context, id string) (*Postg
 	return makePostgresProjectRemote(project), nil
 }
 
-func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *PostgresProjectState) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresProjectState) (string, *PostgresProjectRemote, error) {
 	req := postgres.CreateProjectRequest{
 		ProjectId: config.ProjectId,
 		Project: postgres.Project{
@@ -144,7 +144,14 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.ProjectId != "" {
+		if err := saver.SaveState(ctx, "projects/"+req.ProjectId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -166,7 +173,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 // the request without looking first fails with "already exists" when the failed request did create
 // the project, so look for it before repeating. Without a project_id there is no name to look up;
 // the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresProjectState, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
 	if req.ProjectId == "" {
 		return "", nil, createErr
 	}
@@ -182,6 +189,9 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 		alreadyExists:   isPostgresAlreadyExists,
 		createdByCaller: nil,
 		use: func(ctx context.Context, project *postgres.Project) (*PostgresProjectRemote, error) {
+			if err := saver.SaveState(ctx, name, config); err != nil {
+				return nil, err
+			}
 			if err := r.waitDefaultBranchReady(ctx, project); err != nil {
 				return nil, err
 			}
@@ -190,6 +200,9 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 		create: func(ctx context.Context) (func() (*PostgresProjectRemote, error), error) {
 			waiter, err := r.client.Postgres.CreateProject(ctx, req)
 			if err != nil {
+				return nil, err
+			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
 				return nil, err
 			}
 			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
@@ -230,7 +243,7 @@ var projectOneofGroups = map[string]string{
 	"default_endpoint_settings.suspend_timeout_duration": "default_endpoint_settings.suspension",
 }
 
-func (r *ResourcePostgresProject) DoUpdate(ctx context.Context, id string, config *PostgresProjectState, entry *PlanEntry) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresProjectState, entry *PlanEntry) (*PostgresProjectRemote, error) {
 	// Build the mask from the plan's change list and prefix with "spec." (the
 	// API expects paths relative to Project). The API rejects mask entries
 	// that aren't also populated in the request body, and a wildcard "*"

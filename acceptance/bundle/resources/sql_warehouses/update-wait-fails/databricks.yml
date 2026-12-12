@@ -1,0 +1,11 @@
+bundle:
+  name: update-wait-fails
+
+resources:
+  sql_warehouses:
+    mywarehouse:
+      name: update-wait-fails
+      cluster_size: "2X-Small"
+      auto_stop_mins: 10
+      lifecycle:
+        started: false

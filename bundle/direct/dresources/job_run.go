@@ -185,28 +185,27 @@ func (*ResourceJobRun) RemapState(remote *JobRunRemote) *JobRunState {
 	}
 }
 
-func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (string, *JobRunRemote, error) {
+func (r *ResourceJobRun) DoCreate(ctx context.Context, saver *StateSaver, config *JobRunState) (string, *JobRunRemote, error) {
 	// Mint a token so an SDK retry of a lost response returns the same run. Set it
 	// on a copy: recording it in state would drift from the empty config and recreate.
 	req := config.RunNow
 	req.IdempotencyToken = uuid.New().String()
-	// RunNow returns only the new run id, so we return a nil remote and let the
-	// framework read it back via DoRead.
+	// RunNow returns only the new run id; the remote comes from the wait below.
 	wait, err := r.client.Jobs.RunNow(ctx, req)
 	if err != nil {
 		return "", nil, err
 	}
 	config.ResultState = ""
-	return strconv.FormatInt(wait.RunId, 10), nil, nil
+	id := strconv.FormatInt(wait.RunId, 10)
+
+	remote, err := waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (*JobRunRemote, error) {
+		return r.waitForRun(ctx, id)
+	})
+	return id, remote, err
 }
 
-// WaitAfterCreate blocks until the run finishes, so a resource referencing its
+// waitForRun blocks until the run finishes, so a resource referencing its
 // output (e.g. state.result_state) sees a settled run. Only SUCCESS continues the deploy.
-func (r *ResourceJobRun) WaitAfterCreate(ctx context.Context, id string, _ *JobRunState) (*JobRunRemote, error) {
-	return r.waitForRun(ctx, id)
-}
-
-// waitForRun polls the run until it stops, and fails unless it succeeded.
 func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemote, error) {
 	runID, err := parseRunID(id)
 	if err != nil {

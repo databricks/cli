@@ -85,7 +85,7 @@ func createTestFeature(t *testing.T, s *featureCreateScript, ctx context.Context
 	t.Helper()
 	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
 	r := (&ResourceFeature{}).New(s.client())
-	return r.DoCreate(ctx, &ml.Feature{FullName: testFeatureName, Description: "d"})
+	return r.DoCreate(ctx, nil, &ml.Feature{FullName: testFeatureName, Description: "d"})
 }
 
 func TestCreateRecoveryUsesResourceCreatedDespiteTimeout(t *testing.T) {

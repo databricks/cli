@@ -2,21 +2,19 @@ package direct
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle/direct/dresources"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/dagrun"
-	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/databricks-sdk-go/retries"
 )
 
 // maxWaitUnset means "no cap configured", which must stay distinguishable from an explicit
 // 0 ("do not wait at all").
-const maxWaitUnset = time.Duration(-1)
+const maxWaitUnset = dresources.MaxWaitUnset
 
 // resourceMaxWait returns the cap on waiting for a resource to reach its target state, or
 // maxWaitUnset when the environment variable is absent. Unlike the retry interval, a malformed
@@ -51,46 +49,7 @@ func hasBlockingDependents(g *dagrun.Graph, resourceKey string) bool {
 	return false
 }
 
-// waitCapped runs wait under maxWait. When the cap expires the wait is abandoned with a
-// warning instead of failing the deployment: state is written before the wait, so the
-// resource stays tracked and the next plan reconciles it. Genuine failures still propagate,
-// since retries reports those without a timeout error.
+// waitCapped runs wait under maxWait; see dresources.WaitCapped.
 func waitCapped[T any](ctx context.Context, maxWait time.Duration, description string, wait func(context.Context) (T, error)) (T, error) {
-	if maxWait == maxWaitUnset {
-		return wait(ctx)
-	}
-
-	if maxWait == 0 {
-		// Skip the call rather than starting a poll that is already out of time, which would
-		// spend one request to learn what the caller has already said it does not care about.
-		log.Warnf(ctx, "Not waiting for %s (%s=0); it may still be in progress", description, bundleenv.ResourceMaxWaitVariable)
-		var zero T
-		return zero, nil
-	}
-
-	waitCtx, cancel := context.WithTimeout(ctx, maxWait)
-	defer cancel()
-
-	result, err := wait(waitCtx)
-
-	// waitCtx expired but ctx did not: the cap fired rather than the whole deployment being
-	// canceled, which must keep failing so an interrupt is not swallowed.
-	if err != nil && waitCtx.Err() != nil && ctx.Err() == nil && isWaitTimeout(err) {
-		log.Warnf(ctx, "Stopped waiting for %s after %s (%s); it may still be in progress", description, maxWait, bundleenv.ResourceMaxWaitVariable)
-		var zero T
-		return zero, nil
-	}
-
-	return result, err
-}
-
-// isWaitTimeout reports whether err is a wait that ran out of time rather than a resource
-// that failed. Two shapes reach here: retries.Poll reports a deadline as ErrTimedOut wrapping
-// the last poll message, while retry.With returns a bare context error when the deadline lands
-// while it sleeps between transient-error retries.
-func isWaitTimeout(err error) bool {
-	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
-		return true
-	}
-	return errors.Is(err, context.DeadlineExceeded)
+	return dresources.WaitCapped(ctx, maxWait, description, wait)
 }

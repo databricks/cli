@@ -1,0 +1,75 @@
+
+=== The wait after the create fails
+
+>>> fault.py GET /api/2.1/clusters/get 400 0 1
+
+>>> [CLI] bundle deploy
+Bundle "create-wait-fails-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Error: cannot create resources.clusters.mycluster: waiting after creating id=[MYCLUSTER_ID]: Fault injected by test. (400 INJECTED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.1/clusters/get?cluster_id=[MYCLUSTER_ID]
+HTTP Status: 400 Bad Request
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+
+>>> [CLI] clusters get [MYCLUSTER_ID]
+"RUNNING"
+
+>>> [CLI] libraries cluster-status [MYCLUSTER_ID]
+[]
+
+=== The next deploy installs the libraries and stops the cluster
+
+>>> [CLI] bundle plan
+update clusters.mycluster
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated clusters.mycluster
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //clusters //libraries
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/install",
+  "body": {
+    "cluster_id": "[MYCLUSTER_ID]",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "requests"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/delete",
+  "body": {
+    "cluster_id": "[MYCLUSTER_ID]"
+  }
+}
+
+>>> [CLI] clusters get [MYCLUSTER_ID]
+"TERMINATED"
+
+>>> [CLI] libraries cluster-status [MYCLUSTER_ID]
+[{"pypi":{"package":"requests"}}]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.clusters.mycluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted
