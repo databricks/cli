@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -60,6 +61,13 @@ func newProxyModeTestClient(t *testing.T, srv *httptest.Server) *mocks.MockWorks
 	return m
 }
 
+func addTestIdentityMe(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/2.0/identity/me", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"user":{"user_id":"1","username":"me@example.test","account_user_status":"ACTIVE"}}`))
+	})
+}
+
 func proxyModeTestOptions(t *testing.T) ClientOptions {
 	return ClientOptions{
 		ProxyMode:            true,
@@ -76,8 +84,6 @@ func proxyModeTestOptions(t *testing.T) ClientOptions {
 // expectProxyModeStartup sets up the API calls of a proxy-mode Run with server metadata, up to
 // the capabilities probe.
 func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil).Once()
-
 	const scope = "me@example.test-my-conn-ssh-tunnel-keys"
 	secrets := m.GetMockSecretsAPI().EXPECT()
 	secrets.ListSecretsByScope(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
@@ -94,14 +100,15 @@ func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
 // exiting on its first API call, so the IDE's reconnect can reattach to the running server.
 func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
+	iamutiltest.IsolateNotEnabledMemo(t)
 
-	// Serves nothing: the capabilities probe and the websocket dial both get 404, so Run ends
-	// with ErrConnectFailed, which proves every startup API call before the dial went through.
-	srv := httptest.NewServer(http.NotFoundHandler())
+	// Only identity/me succeeds; the capabilities probe and websocket dial get 404.
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, offlineDialError()).Once()
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
 	expectProxyModeStartup(m)
 
 	opts := proxyModeTestOptions(t)
@@ -113,12 +120,14 @@ func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 // Without a deadline (outside proxy mode) the startup keeps failing on the first offline error.
 func TestRunProxyModeWithoutDeadlineFailsFastWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
+	iamutiltest.IsolateNotEnabledMemo(t)
 
-	srv := httptest.NewServer(http.NotFoundHandler())
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, offlineDialError()).Once()
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
 
 	err := Run(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, proxyModeTestOptions(t))
 	var dnsErr *net.DNSError
@@ -394,17 +403,18 @@ func TestRetryInitialDialWhileOffline(t *testing.T) {
 // the test.
 func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 	shortenOfflineBackoff(t)
+	iamutiltest.IsolateNotEnabledMemo(t)
 
 	// The server's /metadata endpoint, reached through the driver proxy.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("spark-user"))
-	}))
+	})
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-
-	me := m.GetMockCurrentUserAPI().EXPECT()
-	me.Me(mock.Anything, iam.MeRequest{}).Return(nil, offlineDialError()).Once()
-	me.Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil).Once()
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
 	m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
 		Return(io.NopCloser(strings.NewReader(`{"port": 7772}`)), nil).Once()
 
@@ -419,8 +429,13 @@ func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 // A lookup still offline when the retries end fails the startup instead of reading as "no
 // server running". Jobs.Submit has no mock expectation, so a submit fails the test.
 func TestEnsureSSHServerIsRunningFailsOnOfflineLookupAfterDeadline(t *testing.T) {
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, offlineDialError()).Once()
+	iamutiltest.IsolateNotEnabledMemo(t)
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	m := newProxyModeTestClient(t, srv)
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
 
 	// The deadline has passed, so the failed lookup is not retried.
 	opts := ClientOptions{ClusterID: "cluster-123", StartupDeadline: time.Now()}
@@ -672,13 +687,26 @@ func (f *failFirstCapabilitiesProbe) RoundTrip(req *http.Request) (*http.Respons
 	return http.DefaultTransport.RoundTrip(req)
 }
 
+type failFirstIdentityMeRequest struct {
+	failed atomic.Bool
+}
+
+func (f *failFirstIdentityMeRequest) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path == "/api/2.0/identity/me" && f.failed.CompareAndSwap(false, true) {
+		return nil, offlineDialError()
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
 // A capabilities probe that never reached the server is retried: giving up on it would run the
 // whole session without resume, and the next network drop would end it.
 func TestRunProxyModeRetriesOfflineCapabilitiesProbe(t *testing.T) {
 	shortenOfflineBackoff(t)
+	iamutiltest.IsolateNotEnabledMemo(t)
 
 	var dialedResumable atomic.Bool
 	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
 	mux.HandleFunc("GET /driver-proxy-api/o/123/cluster-123/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"resume_version": %d}`, proxy.ResumeProtocolVersion)
 	})

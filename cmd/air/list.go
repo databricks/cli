@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/listing"
@@ -253,6 +254,9 @@ func (e *listFilterValidationError) Unwrap() error {
 }
 
 func renderListFilterValidationError(ctx context.Context, cmd *cobra.Command, err error) error {
+	if errors.Is(err, iamutil.ErrGroupPrincipal) {
+		return renderGroupPrincipalError(ctx, cmd, err)
+	}
 	validationErr, ok := errors.AsType[*listFilterValidationError](err)
 	if !ok {
 		return err

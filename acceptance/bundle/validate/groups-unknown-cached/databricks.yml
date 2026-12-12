@@ -1,0 +1,8 @@
+bundle:
+  name: groups-unknown-cached
+
+# The CAN_MANAGE entry names a group. With the groups unknown it cannot be matched, so no
+# recommendation is shown.
+permissions:
+  - group_name: admins
+    level: CAN_MANAGE

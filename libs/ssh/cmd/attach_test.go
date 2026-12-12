@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -78,12 +78,21 @@ func TestAttachInvalidIsNotConnected(t *testing.T) {
 	assert.False(t, IsNotConnected(errors.New("ssh exited with status 1")))
 }
 
+func newSessionKeysMock(t *testing.T) *mocks.MockWorkspaceClient {
+	m := mocks.NewMockWorkspaceClient(t)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": "me@example.test", "account_user_status": "ACTIVE"}}
+	})
+	m.WorkspaceClient.Config = &config.Config{Host: server.URL, Token: "token"}
+	return m
+}
+
 func TestCreateSessionKeysDeletesTheScopeWhenTheKeyFails(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
-	m.WorkspaceClient.Config = &config.Config{}
+	m := newSessionKeysMock(t)
 	const scope = "me@example.test-air-ssh-1-ssh-tunnel-keys"
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
 	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
@@ -99,9 +108,8 @@ func TestCreateSessionKeysDeletesTheScopeWhenTheKeyFails(t *testing.T) {
 
 func TestCreateSessionKeys(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
+	m := newSessionKeysMock(t)
 	const scope = "me@example.test-air-ssh-1-ssh-tunnel-keys"
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
 	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)

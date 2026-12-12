@@ -22,7 +22,7 @@ SECRET_SCOPE_FAILED
 
 >>> print_requests.py --get --oneline //api
 {"method": "GET", "path": "/api/2.1/settings/port_fwd_serverless_enabled"}
-{"method": "GET", "path": "/api/2.0/preview/scim/v2/Me"}
+{"method": "GET", "path": "/api/2.0/identity/me"}
 {"method": "GET", "path": "/api/2.0/secrets/list", "q": {"scope": "[USERNAME]-scope-not-owned-ssh-tunnel-keys"}}
 {"method": "GET", "path": "/api/2.0/secrets/scopes/list"}
 {"method": "GET", "path": "/api/2.0/secrets/acls/list", "q": {"scope": "[USERNAME]-scope-not-owned-ssh-tunnel-keys"}}

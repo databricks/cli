@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -17,7 +17,7 @@ import (
 // sessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
 // serverless only selects the recovery advice given when an existing scope is refused.
 func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string, serverless bool) (string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetUserPrincipal(ctx, client)
 	if err != nil {
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}
@@ -147,7 +147,7 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 // CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a
 // failure can't delete another session's keys.
 func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetUserPrincipal(ctx, client)
 	if err != nil {
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}

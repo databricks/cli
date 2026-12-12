@@ -29,6 +29,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/tailwriter"
@@ -45,7 +46,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/files"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -742,7 +742,7 @@ func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, k
 	// Open the workspace home folder unless --folder names another one.
 	remotePath := opts.Folder
 	if remotePath == "" {
-		currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+		currentUser, err := iamutil.GetUserPrincipal(ctx, client)
 		if err != nil {
 			return fmt.Errorf("failed to get current user: %w", err)
 		}

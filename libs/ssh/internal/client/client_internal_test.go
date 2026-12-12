@@ -20,17 +20,18 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/files"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
@@ -1210,14 +1211,35 @@ func fakeIDECommand(t *testing.T) (command, argsFile string) {
 	return command, argsFile
 }
 
+// identityMeClient returns a workspace client whose server answers identity/me with
+// me@example.com and counts those lookups, so a test can check that a path which needs no
+// user never asks for one.
+func identityMeClient(t *testing.T) (*databricks.WorkspaceClient, *atomic.Int32) {
+	t.Helper()
+	iamutiltest.IsolateNotEnabledMemo(t)
+	var lookups atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/2.0/identity/me" {
+			http.NotFound(w, r)
+			return
+		}
+		lookups.Add(1)
+		_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "me@example.com", "account_user_status": "ACTIVE"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
+	require.NoError(t, err)
+	return w, &lookups
+}
+
 // runIDE must open opts.Folder in the IDE, and fall back to the workspace home folder only
 // without it. The fake IDE records the arguments of the real child process.
 func TestRunIDEOpensFolder(t *testing.T) {
 	tests := []struct {
-		name     string
-		folder   string
-		mockMe   bool
-		wantArgs string
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantArgs        string
 	}{
 		{
 			name:     "folder from options",
@@ -1225,9 +1247,9 @@ func TestRunIDEOpensFolder(t *testing.T) {
 			wantArgs: "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/proj",
 		},
 		{
-			name:     "workspace home by default",
-			mockMe:   true,
-			wantArgs: "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/",
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantArgs:        "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/",
 		},
 	}
 	for _, tt := range tests {
@@ -1237,15 +1259,12 @@ func TestRunIDEOpensFolder(t *testing.T) {
 			ctx = env.WithUserHomeDir(ctx, t.TempDir())
 			ctx = env.Set(ctx, vscode.IDECommandEnv, command)
 
-			// Without an expectation, a call to Me fails the test: --folder needs no user lookup.
-			m := mocks.NewMockWorkspaceClient(t)
-			if tt.mockMe {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
-			}
+			w, userLookups := identityMeClient(t)
 
 			opts := ClientOptions{ConnectionName: "my-conn", IDE: vscode.VSCodeOption, Folder: tt.folder}
-			err := runIDE(ctx, m.WorkspaceClient, "spark-user", filepath.Join(t.TempDir(), "key"), filepath.Join(t.TempDir(), "known_hosts"), 2222, "cluster-123", opts)
+			err := runIDE(ctx, w, "spark-user", filepath.Join(t.TempDir(), "key"), filepath.Join(t.TempDir(), "known_hosts"), 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
 
 			got, err := os.ReadFile(argsFile)
 			require.NoError(t, err)
@@ -1259,10 +1278,10 @@ func TestRunIDEOpensFolder(t *testing.T) {
 func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 	const bashCmd = `command -v bash >/dev/null 2>&1 && exec bash -i || exec "${SHELL:-/bin/sh}" -i`
 	tests := []struct {
-		name          string
-		folder        string
-		mockMe        bool
-		wantRemoteCmd string
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantRemoteCmd   string
 	}{
 		{
 			name:          "folder from options",
@@ -1270,9 +1289,9 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			wantRemoteCmd: `cd '/Workspace/Users/me@example.com/it'\''s a project' 2>/dev/null; ` + bashCmd,
 		},
 		{
-			name:          "workspace home by default",
-			mockMe:        true,
-			wantRemoteCmd: `cd '/Workspace/Users/me@example.com' 2>/dev/null; ` + bashCmd,
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantRemoteCmd:   `cd '/Workspace/Users/me@example.com' 2>/dev/null; ` + bashCmd,
 		},
 	}
 	for _, tt := range tests {
@@ -1286,15 +1305,12 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			ctx := cmdio.MockDiscard(t.Context())
-			// Without an expectation, a call to Me fails the test: --folder needs no user lookup.
-			m := mocks.NewMockWorkspaceClient(t)
-			if tt.mockMe {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
-			}
+			w, userLookups := identityMeClient(t)
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			err := spawnSSHClient(ctx, w, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
 			assert.Equal(t, "ssh", gotArgs[0])
