@@ -22,7 +22,7 @@ trace musterr $CLI clusters start "$CLUSTER_ID" --log-file LOG.start --log-level
 # The log goes before the next deploy, which would upload it with the bundle files.
 contains.py '"error_code": "INVALID_STATE"' < LOG.start > /dev/null
 rm LOG.start
-rm -f "$OUT_REQUESTS"
+trace print_requests.py //clusters/start
 trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
 
 title "Stop cluster externally while config says started=true: plan detects drift"

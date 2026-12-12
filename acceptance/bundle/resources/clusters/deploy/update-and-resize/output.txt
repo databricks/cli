@@ -11,6 +11,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Terminating the cluster
+
+>>> [CLI] clusters delete [CLUSTER_ID]
 {
   "cluster_id": "[CLUSTER_ID]"
 }

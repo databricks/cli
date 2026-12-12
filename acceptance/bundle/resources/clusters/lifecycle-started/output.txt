@@ -29,6 +29,15 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> musterr [CLI] clusters start [UUID] --log-file LOG.start --log-level debug
 Error: Cluster [UUID] is in unexpected state Running.
 
+>>> print_requests.py //clusters/start
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/start",
+  "body": {
+    "cluster_id": "[UUID]"
+  }
+}
+
 >>> [CLI] clusters get [UUID]
 "RUNNING"
 
