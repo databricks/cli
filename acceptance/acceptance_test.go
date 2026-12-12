@@ -838,10 +838,15 @@ func runTest(t *testing.T,
 
 	// Start the fixtures, or join the ones another test started, and wait for them before
 	// the test's own timeout starts and before it creates its directories (see above).
-	var fixtureExports []internal.FixtureExports
+	// All are started before waiting for any, so that they run at the same time.
+	var instances []*internal.FixtureInstance
 	for _, name := range enabledFixtures(config) {
 		inst, err := fixtures.Start(name, testEnv)
 		require.NoError(t, err)
+		instances = append(instances, inst)
+	}
+	var fixtureExports []internal.FixtureExports
+	for _, inst := range instances {
 		exports, err := inst.Wait(t.Context())
 		if err != nil {
 			t.Fatal(err)
