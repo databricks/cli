@@ -80,11 +80,21 @@ type runConfig struct {
 
 	// artifactYAML is the source-derived config serialized for upload after overrides.
 	artifactYAML []byte
+	// interactive is set by `air ssh` only, never from YAML: it runs the task as an
+	// interactive session the user connects to.
+	interactive *interactiveSettings
 }
 
 // validate runs structural validation over the whole config, returning the first
 // failure. Fields are checked in declaration order to keep error output stable.
 func (c *runConfig) validate() error {
+	return c.validateFor(false)
+}
+
+// validateFor validates c; sshSession validates it for `air ssh`. A user command or containers are
+// refused there: the session's only command is the no-op setup script makeInteractive adds, and
+// commands run over SSH.
+func (c *runConfig) validateFor(sshSession bool) error {
 	if err := validateExperimentName(c.ExperimentName); err != nil {
 		return err
 	}
@@ -102,7 +112,13 @@ func (c *runConfig) validate() error {
 		}
 	}
 
-	if c.Command == nil && len(c.Containers) == 0 {
+	if sshSession && c.Command != nil {
+		return errors.New("command cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	if sshSession && len(c.Containers) > 0 {
+		return errors.New("containers cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	if !sshSession && c.Command == nil && len(c.Containers) == 0 {
 		return errors.New("command is required when containers is not set")
 	}
 	if c.Command != nil && len(c.Containers) > 0 {

@@ -263,6 +263,59 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
+=== ssh help: hidden from air --help, documented and marked experimental here
+
+>>> [CLI] air ssh --help
+EXPERIMENTAL: air ssh is an experimental command. Its behavior, flags and config
+fields may change or be removed without notice, and it is available only in
+workspaces where interactive sessions are enabled.
+
+Start an interactive run from a workload YAML config and connect to it over SSH.
+
+The config uses air run's fields, and its compute, environment dependencies,
+env_variables and secrets reach the session's node. It takes no command, no
+timeout_minutes, no containers, no idempotency_token and no max_retries above 0:
+the session runs no command of its own, and its length is --time-limit (within
+the workspace's limits; the default is set by the server).
+
+The run's node stays up until the time limit or until the run is canceled, even
+after the ssh client exits. Arguments after -- are passed to the ssh client.
+
+Examples:
+  # Open a terminal on the session's node.
+  databricks air ssh -f session.yaml
+
+  # Run one command on the node and print its output.
+  databricks air ssh -f session.yaml -- nvidia-smi
+
+  # A two-hour session in VS Code.
+  databricks air ssh -f session.yaml --time-limit 2h --ide vscode
+
+  # Change a config field for this session only.
+  databricks air ssh -f session.yaml --override compute.num_accelerators=8
+
+The session ends at the time limit; cancel it sooner with:
+  databricks air cancel RUN_ID
+
+Usage:
+  databricks air ssh -f FILE [-- SSH_ARGS...] [flags]
+
+Flags:
+      --auto-approve[=true|false]          Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking
+  -f, --file string                        Path to the workload YAML config
+  -h, --help[=true|false]                  help for ssh
+      --ide string                         Open a remote IDE window instead of a terminal: vscode or cursor
+      --override stringArray               Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
+      --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect
+      --startup-timeout duration           How long to wait for compute and the SSH server to start (default 1h0m0s)
+      --time-limit duration                How long the session may run, e.g. 2h (default: set by the server)
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
 === recap help
 
 >>> [CLI] air recap2026 --help

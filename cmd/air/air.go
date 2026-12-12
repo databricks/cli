@@ -58,7 +58,7 @@ see your active runs with "databricks air list".`
 	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
-	addToGroup(cmd, runGroupID, runCommand)
+	addToGroup(cmd, runGroupID, runCommand, newSSHCommand(libsSSHTunnel()))
 	recapCommand := newRecap2026Command()
 	wrapRunErrorWithDebugTip(recapCommand)
 	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand(), recapCommand)
