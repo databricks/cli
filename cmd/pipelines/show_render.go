@@ -200,7 +200,7 @@ func cutToWidth(s string, w int) string {
 
 // detectWidth returns the terminal width, or 0 (meaning "no cap") when out is not an interactive terminal.
 func detectWidth(out io.Writer) int {
-	f, ok := out.(*os.File)
+	f, ok := cmdio.RawWriter(out).(*os.File)
 	if !ok {
 		return 0
 	}

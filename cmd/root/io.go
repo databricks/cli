@@ -49,6 +49,10 @@ func (f *outputFlag) initializeIO(ctx context.Context, cmd *cobra.Command) (cont
 
 	cmdIO := cmdio.NewIO(ctx, f.output, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), headerTemplate, template)
 	ctx = cmdio.InContext(ctx, cmdIO)
+	// Installed on the root so every subcommand's OutOrStdout and ErrOrStderr
+	// strip escapes off a non-color stream. Set after NewIO, which keeps the raw streams.
+	cmd.Root().SetOut(cmdio.Stdout(ctx))
+	cmd.Root().SetErr(cmdio.Stderr(ctx))
 	cmd.SetContext(ctx)
 	return ctx, nil
 }
