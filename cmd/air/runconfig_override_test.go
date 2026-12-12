@@ -155,6 +155,11 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		assert.Equal(t, "main.air.training:prod", cfg.Environment.UnityCatalogImage)
 	})
 
+	t.Run("an empty path is still a file that can't be read", func(t *testing.T) {
+		_, err := loadRunConfigWithOverrides(t.Context(), "", []string{"experiment_name=smoke", "command=nvidia-smi"})
+		require.ErrorContains(t, err, "no such file or directory")
+	})
+
 	t.Run("unknown path errors before mutation", func(t *testing.T) {
 		_, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"bogus=1"})
 		require.ErrorContains(t, err, `"bogus" is not a known field`)

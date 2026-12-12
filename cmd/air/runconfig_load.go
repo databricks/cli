@@ -73,8 +73,7 @@ func loadRunConfigWithOverrides(ctx context.Context, path string, overrides []st
 	return finishRunConfigLoad(path, document, validationYAML)
 }
 
-// readConfigWithOverrides reads a YAML config, or starts from an empty one when
-// path is empty, and applies --override KEY=VALUE
+// readConfigWithOverrides reads a YAML config and applies --override KEY=VALUE
 // entries, checked against schema, to its ordered YAML tree. It returns the tree
 // and its serialization, which the caller decodes with unknown keys rejected.
 // ctx is used only to log applied overrides.
@@ -86,12 +85,9 @@ func readConfigWithOverrides(ctx context.Context, path string, overrides []strin
 	if err := validateOverridePaths(entries, schema); err != nil {
 		return nil, nil, err
 	}
-	// Without a file, the overrides alone make up the config.
-	document := &yaml.Node{}
-	if path != "" {
-		if document, _, err = readRunConfigDocument(path); err != nil {
-			return nil, nil, err
-		}
+	document, _, err := readRunConfigDocument(path)
+	if err != nil {
+		return nil, nil, err
 	}
 	if len(document.Content) == 0 {
 		document.Kind = yaml.DocumentNode
