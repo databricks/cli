@@ -2,7 +2,7 @@
 === Feedback help explains content guidance and agent submissions
 
 >>> [CLI] feedback --help
-Send feedback about the Databricks CLI to Databricks.
+Report a CLI issue or suggestion to Databricks.
 
 Describe the command you ran, what happened, what you expected, and any
 workaround. Use --command to name the command the feedback is about so it
