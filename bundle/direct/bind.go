@@ -288,37 +288,53 @@ func (result *BindResult) Cancel() {
 
 // Unbind removes a resource from direct engine state without deleting
 // the workspace resource. Also removes associated permissions/grants entries.
-func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) error {
+func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) (*DMSUnbindMetadata, error) {
 	if err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Delete the main resource
-	err := b.StateDB.DeleteState(ctx, resourceKey, false)
-	if err != nil {
-		return err
+	// Delete the main resource. An already unbound resource is still deleted so the serial moves,
+	// as it always has, but only entries the state held are recorded as removed.
+	_, held := b.StateDB.Data.State[resourceKey]
+	if err := b.StateDB.DeleteState(ctx, resourceKey, false); err != nil {
+		return nil, err
 	}
-
 	log.Infof(ctx, "Unbound %s", resourceKey)
+	var removed []string
+	if held {
+		removed = append(removed, resourceKey)
+	}
 
 	// Also delete associated permissions/grants if they exist
 	// These are stored as "resources.jobs.foo.permissions" or "resources.schemas.bar.grants"
-	permissionsKey := resourceKey + ".permissions"
-	grantsKey := resourceKey + ".grants"
-
-	for key := range b.StateDB.Data.State {
-		if key == permissionsKey || key == grantsKey || strings.HasPrefix(key, resourceKey+".") {
-			err = b.StateDB.DeleteState(ctx, key, false)
-			if err != nil {
-				return err
-			}
-			log.Infof(ctx, "Unbound %s", key)
+	for _, key := range []string{resourceKey + ".permissions", resourceKey + ".grants"} {
+		if _, ok := b.StateDB.Data.State[key]; !ok {
+			continue
 		}
+		if err := b.StateDB.DeleteState(ctx, key, false); err != nil {
+			return nil, err
+		}
+		log.Infof(ctx, "Unbound %s", key)
+		removed = append(removed, key)
 	}
 
-	_, err = b.StateDB.Finalize(ctx)
-	return err
+	// Finalize commits the WAL under the next serial and then clears Data, so take it now.
+	serial := b.StateDB.Data.Serial + 1
+	if _, err := b.StateDB.Finalize(ctx); err != nil {
+		return nil, err
+	}
+	if !b.StateDB.RecordsHistory() || len(removed) == 0 {
+		return nil, nil
+	}
+	return &DMSUnbindMetadata{Serial: serial, Removed: removed}, nil
+}
+
+// DMSUnbindMetadata holds unbinding data to publish after the unbind commits. It is nil when
+// deployment history is disabled or nothing was removed. Removed lists the dropped state keys.
+type DMSUnbindMetadata struct {
+	Serial  int
+	Removed []string
 }
