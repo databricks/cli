@@ -1,0 +1,17 @@
+cleanup() {
+    rm -fr .databricks __pycache__
+}
+trap cleanup EXIT
+
+title "Deploy without the triggers, as v1.30.0 sends TableTrigger(), ExternalTrigger() and StreamingMode()"
+uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'
+# The sets are created concurrently, in no fixed order.
+print_requests.py //feature-engineering | jq -c '.body.materialized_features[0] | {feature_name, external_trigger, table_trigger, streaming_mode}' | sort
+
+title "The same sets with the triggers: plan"
+# An empty trigger counts as unset in the plan, as it does for YAML {}, except that
+# StreamingMode() changes the member key.
+WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py
+
+title "The same sets with the triggers: deploy"
+WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle deploy --auto-approve 2>&1 | grep '^Resources:'
