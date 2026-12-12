@@ -1578,32 +1578,16 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 
 // lacksElement reports whether the configuration lacks a list element path indexes.
 func lacksElement(config any, path *structpath.PathNode) bool {
-	var prefix *structpath.PathNode
 	for _, node := range path.AsSlice() {
-		prefix = appendPathNode(prefix, node)
 		if _, ok := node.Index(); !ok {
 			continue
 		}
-		if _, err := structaccess.Get(config, prefix); err != nil {
+		if _, err := structaccess.Get(config, node); err != nil {
 			_, notFound := errors.AsType[*structaccess.NotFoundError](err)
 			return notFound
 		}
 	}
 	return false
-}
-
-func appendPathNode(prev, node *structpath.PathNode) *structpath.PathNode {
-	if index, ok := node.Index(); ok {
-		return structpath.NewIndex(prev, index)
-	}
-	if key, value, ok := node.KeyValue(); ok {
-		return structpath.NewKeyValue(prev, key, value)
-	}
-	if key, ok := node.DotString(); ok {
-		return structpath.NewDotString(prev, key)
-	}
-	key, _ := node.BracketString()
-	return structpath.NewBracketString(prev, key)
 }
 
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
@@ -1681,8 +1665,11 @@ func remoteFieldValue(remoteState any, remotePath *structpath.PathNode) (any, bo
 		return value, true
 	}
 	return zeroInHeldElement(remoteState, remotePath, func() (int, bool) {
-		_, _, isKeyed := remotePath.Parent().KeyValue()
-		return 0, isKeyed
+		// An element matched by key, or by position when the configuration does not hold it (a system tag).
+		parent := remotePath.Parent()
+		_, _, isKeyed := parent.KeyValue()
+		_, isIndexed := parent.Index()
+		return 0, isKeyed || isIndexed
 	})
 }
 

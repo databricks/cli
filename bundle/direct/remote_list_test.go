@@ -64,3 +64,18 @@ func TestLookupReferencePreDeploy_ConfiguredTagWithoutKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "remote", value)
 }
+
+// After an update, an unconfigured tag read by position whose remote value is empty (and so omitted) is that
+// empty value.
+func TestLookupReferencePostDeploy_UnconfiguredEmptyTag(t *testing.T) {
+	config := &ml.CreateExperiment{Tags: []ml.ExperimentTag{{Key: "owner", Value: "configured"}}}
+	b := bundleWithExperiment(t, deployplan.Update, config, nil)
+	b.RemoteStateCache.Store(experimentKey, &ml.Experiment{Tags: []ml.ExperimentTag{
+		{Key: "owner", Value: "remote"},
+		{Key: "mlflow.note.content"},
+	}})
+
+	value, err := b.LookupReferencePostDeploy(t.Context(), structpath.MustParsePath(experimentKey+".tags[1].value"))
+	require.NoError(t, err)
+	assert.Empty(t, value)
+}
