@@ -68,8 +68,8 @@ type BindResult struct {
 	StatePath string
 }
 
-// Bind adds an existing workspace resource to the state and calculates the changes a deploy would
-// make to it afterwards. It reuses the regular plan and apply:
+// Bind adds an existing workspace resource to a copy of the state and calculates the changes a
+// deploy would make to it afterwards. It reuses the regular plan and apply:
 //
 //  1. Plan against the current state with the resource recorded at resourceID and an empty state.
 //     The bound resource's entry is turned into a state-only update: applying it records the
