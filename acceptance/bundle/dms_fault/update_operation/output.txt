@@ -17,6 +17,8 @@
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=2
   Updated jobs.foo
   Updated pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Files: 3 uploaded, 0 deleted
   Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
@@ -53,6 +55,8 @@
 
 >>> bundle generate job --existing-job-id [FOO_ID] --key foo --config-dir resources --source-dir src --force --bind
   Job configuration successfully saved to resources/foo.job.yml
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/operations/jobs.foo
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/operations/jobs.foo
   Warn: Failed to record deployment history for bind: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Successfully bound job with an id '[FOO_ID]'
 
@@ -74,6 +78,8 @@
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir resources --source-dir src --force --bind
   File successfully saved to src/pipeline.sql
   Pipeline configuration successfully saved to resources/bar.pipeline.yml
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/operations/pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/8/operations/pipelines.bar
   Warn: Failed to record deployment history for bind: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Successfully bound pipeline with an id '[BAR_ID]'
 
@@ -90,6 +96,8 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
   Updated pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/operations/pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/operations/pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -109,7 +117,9 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
   Updated jobs.foo
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.foo
   Updated pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.foo
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Files: 2 uploaded, 0 deleted
   Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
@@ -125,6 +135,8 @@
 
   All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]
 
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/12/operations/jobs.foo
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/12/operations/jobs.foo
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Destroy: 2 deleted
 
