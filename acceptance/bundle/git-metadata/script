@@ -21,3 +21,20 @@ jq .bundle.git < ../LOG.validate
 contains.py 'failed to read .git' < ../LOG.stderr > /dev/null
 cd ..
 rm -fr broken
+
+title "a git submodule: its .git file points to a git dir with no commondir file"
+mkdir super sub
+cd sub
+cp ../databricks.yml .
+git-repo-init
+cd ../super
+git init -qb main
+git config core.hooksPath no-hooks
+git -c protocol.file.allow=always submodule --quiet add ../sub sub
+cd sub
+# The clone's origin is the local path of ../sub; a fixed URL keeps the output the same on every platform.
+git remote set-url origin https://github.com/databricks/cli
+trace cat .git
+musterr trace $CLI bundle validate -o json | jq .bundle.git
+cd ../..
+rm -fr super sub
