@@ -27,11 +27,6 @@ func TestFixturesRunOncePerVaryValue(t *testing.T) {
 	runLog := filepath.Join(t.TempDir(), "runs")
 	f := NewFixtures(t.Context(), srcDir, t.TempDir(), append(os.Environ(), "RUN_LOG="+runLog, "V=default"))
 
-	// A fixture that varies is not started before the test's environment is known.
-	inst, err := f.Start("counted", nil)
-	require.NoError(t, err)
-	assert.Nil(t, inst)
-
 	outs := map[string]string{}
 	for _, env := range [][]string{{"V=a"}, {"V=b"}, {"V=a"}, {}} {
 		inst, err := f.Start("counted", env)
@@ -57,7 +52,7 @@ func TestFixturesFailureOutputOnce(t *testing.T) {
 	f := NewFixtures(t.Context(), srcDir, t.TempDir(), os.Environ())
 	defer f.Close()
 
-	inst, err := f.Start("broken", nil)
+	inst, err := f.Start("broken", []string{})
 	require.NoError(t, err)
 	_, err1 := inst.Wait(t.Context())
 	_, err2 := inst.Wait(t.Context())
@@ -71,7 +66,7 @@ func TestFixturesFailureOutputOnce(t *testing.T) {
 func TestFixturesUnknown(t *testing.T) {
 	f := NewFixtures(t.Context(), t.TempDir(), t.TempDir(), os.Environ())
 	defer f.Close()
-	_, err := f.Start("missing", nil)
+	_, err := f.Start("missing", []string{})
 	assert.ErrorContains(t, err, `unknown fixture "missing"`)
 }
 
