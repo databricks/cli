@@ -264,7 +264,11 @@ func TestIsUncertainCreateError(t *testing.T) {
 	}{
 		{"504", &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "Storage timeout"}, true},
 		{"499", &apierr.APIError{StatusCode: 499, ErrorCode: "CANCELLED"}, true},
-		{"cut response body", fmt.Errorf("response body: %w", io.ErrUnexpectedEOF), true},
+		{
+			name: "cut response body",
+			err:  fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
+			want: true,
+		},
 		{"stream reset", fmt.Errorf("response body: %w", errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")), true},
 		{"499 with mapped code", &apierr.APIError{StatusCode: 499, ErrorCode: "UNKNOWN"}, true},
 		{"API error quoting a stream error", &apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "upstream: stream error: stream ID 1; PROTOCOL_ERROR"}, false},

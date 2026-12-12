@@ -1,1 +1,1 @@
-* Fix `bundle deploy` failing with "already exists" for a resource it created when the connection was reset before the response arrived. ([#8779](https://github.com/databricks/cli/pull/8779))
+* Fix `bundle deploy` failing with "already exists" for a resource it created when the create request's response was lost or failed after the backend applied it. ([#8779](https://github.com/databricks/cli/pull/8779))

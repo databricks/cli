@@ -28,9 +28,8 @@ func WithWriteTracking(ctx context.Context) context.Context {
 	return context.WithValue(ctx, writeTrackerKey{}, &writeTracker{uncertain: map[string]bool{}})
 }
 
-// WriteMayHaveApplied reports whether an earlier attempt of the latest write sent with ctx, a
-// context from [WithWriteTracking], failed in a way that leaves it unknown whether the backend
-// applied it. Other writes made with ctx don't count: a failed write before a create, or a token
+// WriteMayHaveApplied reports whether any attempt of the latest write sent with ctx, a context
+// from [WithWriteTracking], failed in a way that leaves it unknown whether the backend applied it. Other writes made with ctx don't count: a failed write before a create, or a token
 // refresh, says nothing about the create. It is false for a context without tracking.
 func WriteMayHaveApplied(ctx context.Context) bool {
 	tracker, _ := ctx.Value(writeTrackerKey{}).(*writeTracker)
