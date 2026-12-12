@@ -76,8 +76,8 @@ func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx c
 // Errors that leave no doubt about the outcome, and a done context, are returned as is.
 //
 // This is the one implementation of this recovery; TestCreateRecoveryCoverage checks that every
-// resource either uses it, marks an idempotent create retrySafe, or is listed in
-// createRecoveryOptOut.
+// resource either uses it, marks an idempotent create retrySafe, repeats a create that carries an
+// idempotency token with repeatTokenCreate, or is listed in createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
 	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, false, createErr)
 }
