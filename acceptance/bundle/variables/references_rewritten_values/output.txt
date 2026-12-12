@@ -1,0 +1,18 @@
+
+>>> [CLI] bundle validate -o json --include-references
+{
+  "libraries": [
+    "/Workspace/Users/[USERNAME]/.bundle/references_rewritten_values/default/files/a/one.py",
+    "/Workspace/Users/[USERNAME]/.bundle/references_rewritten_values/default/files/a/two.py",
+    "/Workspace/Users/[USERNAME]/.bundle/references_rewritten_values/default/files/b/three.py"
+  ],
+  "definition": "{\"spark_version\":{\"type\":\"fixed\",\"value\":\"15.4.x-scala2.12\"}}",
+  "variables": {
+    "first": [
+      "resources.pipelines.globs.libraries[0].file.path"
+    ],
+    "second": [
+      "resources.pipelines.globs.libraries[1].file.path"
+    ]
+  }
+}

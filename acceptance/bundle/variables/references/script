@@ -1,0 +1,33 @@
+title "Without the flag there is no __references"
+trace $CLI bundle validate -o json --var from_cli=cli-value | contains.py '!__references' > /dev/null
+
+title "The flag needs JSON output"
+trace musterr $CLI bundle validate --include-references --var from_cli=cli-value
+trace musterr $CLI bundle summary --include-references --var from_cli=cli-value
+
+title "References of the default target"
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value | jq '.__references'
+
+title "The values at some of these paths"
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value | jq '.resources.jobs.etl | {name, description, new_cluster: .job_clusters[0].new_cluster, task: .tasks[0] | {max_retries, timeout_seconds, parameters: .spark_python_task.parameters}}'
+
+title "Another target: the job name and the schema variable come from other expressions"
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value -t prod | gron.py | grep -E 'expressions\.(resources\.jobs\.etl\.(name|tasks)|variables\.schema)'
+
+title "A value from --var replaces the default, so only the default keeps its expression"
+trace $CLI bundle validate -o json --include-references --var from_cli=cli-value --var schema=other | gron.py | grep '__references.variables.catalog.*"variables'
+
+title "After an error during initialization, __locations and __references are still printed"
+trace musterr $CLI bundle validate -o json --include-locations --include-references | contains.py '"__locations"' '"__references"' > /dev/null
+
+title "Paths join with __locations"
+trace $CLI bundle validate -o json --include-references --include-locations --var from_cli=cli-value | jq '.__locations as $l | .__references.resources | with_entries(.key as $k | .value = {defined: ($l.locations[$k] | map("\($l.files[.[0]]):\(.[1]):\(.[2])")), used: .value})'
+
+title "Before deploy, summary resolves a reference to a configured field, but not to an id"
+trace $CLI bundle summary -o json --include-references --var from_cli=cli-value | jq '.resources.jobs.downstream | {name, job_id: .tasks[0].run_job_task.job_id}'
+
+title "After deploy, summary shows their values, and __references the expressions"
+trace $CLI bundle deploy --var from_cli=cli-value &> LOG.deploy
+trace $CLI bundle summary -o json --include-references --var from_cli=cli-value | jq '{name: .resources.jobs.downstream.name, job_id_type: .resources.jobs.downstream.tasks[0].run_job_task.job_id | type, resources: .__references.resources, expressions: .__references.expressions | with_entries(select(.key | startswith("resources.jobs.downstream")))}'
+
+trace $CLI bundle destroy --auto-approve --var from_cli=cli-value &> LOG.destroy

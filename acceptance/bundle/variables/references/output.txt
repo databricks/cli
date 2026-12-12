@@ -1,0 +1,177 @@
+
+=== Without the flag there is no __references
+
+>>> [CLI] bundle validate -o json --var from_cli=cli-value
+
+=== The flag needs JSON output
+
+>>> musterr [CLI] bundle validate --include-references --var from_cli=cli-value
+Error: --include-references requires --output json
+
+>>> musterr [CLI] bundle summary --include-references --var from_cli=cli-value
+Error: --include-references requires --output json
+
+=== References of the default target
+
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value
+{
+  "expressions": {
+    "resources.jobs.downstream.name": "after ${resources.jobs.etl.name}",
+    "resources.jobs.downstream.tasks[0].run_job_task.job_id": "${resources.jobs.etl.id}",
+    "resources.jobs.etl.description": "${var.from_cli}",
+    "resources.jobs.etl.job_clusters[0].new_cluster": "${var.cluster}",
+    "resources.jobs.etl.job_clusters[0].new_cluster.node_type_id": "${var.node_type}",
+    "resources.jobs.etl.name": "${var.catalog}-etl",
+    "resources.jobs.etl.permissions[0].service_principal_name": "${var.service_principal}",
+    "resources.jobs.etl.tasks[0].max_retries": "${var.retries}",
+    "resources.jobs.etl.tasks[0].spark_python_task.parameters[1]": "${var.catalog}.${var.schema}.orders",
+    "resources.jobs.etl.tasks[0].timeout_seconds": "${var.timeout}",
+    "resources.schemas.sales.catalog_name": "${var.catalog}",
+    "resources.schemas.sales.comment": "${var.catalog}.sales for ${var.env} in ${bundle.target}, not $${var.escaped}",
+    "resources.schemas.sales.name": "${var.schema}",
+    "variables.cluster.default.node_type_id": "${var.node_type}",
+    "variables.cluster.value.node_type_id": "${var.node_type}",
+    "variables.schema.default": "${var.catalog}_${var.env}",
+    "variables.schema.value": "${var.catalog}_${var.env}",
+    "variables.service_principal.lookup.service_principal": "deco-test-${var.spn_suffix}"
+  },
+  "other": {
+    "bundle.target": [
+      "resources.schemas.sales.comment"
+    ]
+  },
+  "resources": {
+    "resources.jobs.etl": [
+      "resources.jobs.downstream.name",
+      "resources.jobs.downstream.tasks[0].run_job_task.job_id"
+    ]
+  },
+  "variables": {
+    "catalog": [
+      "resources.jobs.etl.name",
+      "resources.jobs.etl.tasks[0].spark_python_task.parameters[1]",
+      "resources.schemas.sales.catalog_name",
+      "resources.schemas.sales.comment",
+      "variables.schema.default",
+      "variables.schema.value"
+    ],
+    "cluster": [
+      "resources.jobs.etl.job_clusters[0].new_cluster"
+    ],
+    "env": [
+      "resources.schemas.sales.comment",
+      "variables.api_token.default",
+      "variables.api_token.value",
+      "variables.schema.default",
+      "variables.schema.value"
+    ],
+    "from_cli": [
+      "resources.jobs.etl.description"
+    ],
+    "node_type": [
+      "resources.jobs.etl.job_clusters[0].new_cluster.node_type_id",
+      "variables.cluster.default.node_type_id",
+      "variables.cluster.value.node_type_id"
+    ],
+    "retries": [
+      "resources.jobs.etl.tasks[0].max_retries"
+    ],
+    "schema": [
+      "resources.jobs.etl.tasks[0].spark_python_task.parameters[1]",
+      "resources.schemas.sales.name"
+    ],
+    "service_principal": [
+      "resources.jobs.etl.permissions[0].service_principal_name"
+    ],
+    "spn_suffix": [
+      "variables.service_principal.lookup.service_principal"
+    ],
+    "timeout": [
+      "resources.jobs.etl.tasks[0].timeout_seconds"
+    ]
+  },
+  "version": 1
+}
+
+=== The values at some of these paths
+
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value
+{
+  "name": "main-etl",
+  "description": "cli-value",
+  "new_cluster": {
+    "node_type_id": "[NODE_TYPE_ID]",
+    "num_workers": 1,
+    "spark_version": "15.4.x-scala2.12"
+  },
+  "task": {
+    "max_retries": 2,
+    "timeout_seconds": 600,
+    "parameters": [
+      "--table",
+      "main.main_development.orders"
+    ]
+  }
+}
+
+=== Another target: the job name and the schema variable come from other expressions
+
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value -t prod
+json.__references.expressions.resources.jobs.etl.name = "etl-${var.env}";
+json.__references.expressions.resources.jobs.etl.tasks[0].max_retries = "${var.retries}";
+json.__references.expressions.resources.jobs.etl.tasks[0].spark_python_task.parameters[1] = "${var.catalog}.${var.schema}.orders";
+json.__references.expressions.variables.schema.default = "${var.catalog}_prod";
+json.__references.expressions.variables.schema.value = "${var.catalog}_prod";
+
+=== A value from --var replaces the default, so only the default keeps its expression
+
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value --var schema=other
+json.__references.variables.catalog[4] = "variables.schema.default";
+
+=== After an error during initialization, __locations and __references are still printed
+
+>>> musterr [CLI] bundle validate -o json --include-locations --include-references
+Error: no value assigned to required variable from_cli. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_from_cli environment variable, or .databricks/bundle/<target>/variable-overrides.json
+
+
+=== Paths join with __locations
+
+>>> [CLI] bundle validate -o json --include-references --include-locations --var from_cli=cli-value
+{
+  "resources.jobs.etl": {
+    "defined": [
+      "resources/resources.yml:10:7",
+      "targets.yml:10:11"
+    ],
+    "used": [
+      "resources.jobs.downstream.name",
+      "resources.jobs.downstream.tasks[0].run_job_task.job_id"
+    ]
+  }
+}
+
+=== Before deploy, summary resolves a reference to a configured field, but not to an id
+
+>>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value
+{
+  "name": "after main-etl",
+  "job_id": "${resources.jobs.etl.id}"
+}
+
+=== After deploy, summary shows their values, and __references the expressions
+
+>>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value
+{
+  "name": "after main-etl",
+  "job_id_type": "number",
+  "resources": {
+    "resources.jobs.etl": [
+      "resources.jobs.downstream.name",
+      "resources.jobs.downstream.tasks[0].run_job_task.job_id"
+    ]
+  },
+  "expressions": {
+    "resources.jobs.downstream.name": "after ${resources.jobs.etl.name}",
+    "resources.jobs.downstream.tasks[0].run_job_task.job_id": "${resources.jobs.etl.id}"
+  }
+}
