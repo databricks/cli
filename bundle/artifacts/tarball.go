@@ -77,7 +77,7 @@ func buildTarballArtifact(ctx context.Context, b *bundle.Bundle, name string, a 
 	if a.Git != nil {
 		err = tarballFromGit(ctx, b, a, tmp)
 	} else {
-		err = tarballFromInclude(ctx, b, a, tmp)
+		err = tarballFromInclude(ctx, b, a, out, tmp)
 	}
 	if err != nil {
 		return err
@@ -103,8 +103,9 @@ func codeRel(b *bundle.Bundle, a *config.Artifact) (string, error) {
 // narrowed to `include` subpaths (relative to `path`). Entries are named relative to
 // `path`. The bundle's sync walker is used so .gitignore is honored, but the
 // bundle-wide sync.include/sync.exclude are deliberately NOT applied — they scope
-// bundle file sync, not a code artifact.
-func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, w io.Writer) error {
+// bundle file sync, not a code artifact. The output file `out` and its temp files are
+// never packed, even when they sit under `path`.
+func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, out string, w io.Writer) error {
 	relBase, err := codeRel(b, a)
 	if err != nil {
 		return err
@@ -135,6 +136,9 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 			return !strings.HasPrefix(f.Relative, prefix)
 		})
 	}
+	list = slices.DeleteFunc(list, func(f fileset.File) bool {
+		return isTarballOutput(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)), out)
+	})
 	if len(list) == 0 {
 		return fmt.Errorf("artifact tgz: no files to pack under %q (empty, gitignored, or no `include` match)", a.Path)
 	}
@@ -157,6 +161,22 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 		return err
 	}
 	return gzw.Close()
+}
+
+// isTarballOutput reports whether file is out or one of the temp files
+// buildTarballArtifact writes it through (including one left by an interrupted build).
+// Packing them would put the archive inside itself and nest every previous build.
+func isTarballOutput(file, out string) bool {
+	if file == out {
+		return true
+	}
+	if filepath.Dir(file) != filepath.Dir(out) {
+		return false
+	}
+	// os.CreateTemp names them <base>.<random>.tmp; not a glob, so a base with glob
+	// characters such as [ still matches.
+	name := filepath.Base(file)
+	return strings.HasPrefix(name, filepath.Base(out)+".") && strings.HasSuffix(name, ".tmp")
 }
 
 // tarballFromGit snapshots a git ref via `git archive`, so the archive reflects the
