@@ -182,13 +182,3 @@ func TestRetriedDeleteKeysPostDeletesByBody(t *testing.T) {
 	status = sendWrite(t, rt, http.MethodPost, "/api/2.0/workspace/delete", strings.NewReader(`{"path":"/b"}`))
 	assert.Equal(t, 404, status)
 }
-
-func TestRetriedDeleteWrapsOnce(t *testing.T) {
-	rt := RetriedDelete(nil, func() bool { return false })
-	assert.Same(t, rt, RetriedDelete(rt, nil))
-
-	cfg := &config.Config{HTTPTransport: rt}
-	RetryReads(cfg)
-	again := RetriedDelete(cfg.HTTPTransport, nil)
-	assert.Same(t, rt, again.(*readRetrier).base, "no second rewrite beneath the retries")
-}

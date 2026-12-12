@@ -38,11 +38,6 @@ func RetriedDelete(base http.RoundTripper, insecureSkipVerify func() bool) http.
 	if r, ok := base.(*readRetrier); ok {
 		return &readRetrier{cfg: r.cfg, base: RetriedDelete(r.base, insecureSkipVerify)}
 	}
-	// The bundle's client config gets the rewrite when it is built, and cmd/root adds it to the
-	// same config again.
-	if _, ok := base.(*retriedDeleteTransport); ok {
-		return base
-	}
 	return &retriedDeleteTransport{
 		base:               base,
 		insecureSkipVerify: insecureSkipVerify,
