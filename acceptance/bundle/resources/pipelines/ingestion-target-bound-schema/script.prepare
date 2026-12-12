@@ -1,0 +1,4 @@
+# schema_fields is the allow-list of schema fields this test asserts on.
+schema_fields() {
+    jq '{full_name}'
+}
