@@ -1,0 +1,45 @@
+bundle:
+  name: test-bundle
+
+variables:
+  job_spec:
+    type: complex
+    default:
+      name: from-var
+
+resources:
+  pipelines:
+    p:
+      name: p
+      id: abc
+  schemas:
+    s:
+      catalog_name: main
+      name: s
+      url: my_schema_url
+  apps:
+    # apps declare url twice (own field and the embedded base); one warning is expected.
+    app:
+      name: app
+      source_code_path: ./app
+      url: my_app_url
+  jobs:
+    # A resource given as a variable must not stop the check for the ones after it.
+    a_from_var: ${var.job_spec}
+    j:
+      modified_status: created
+  external_locations:
+    # url is a real field of external locations, not the internal one.
+    loc:
+      name: loc
+      url: s3://bucket/path
+      credential_name: cred
+
+targets:
+  dev:
+    resources:
+      jobs:
+        j:
+          id: 456
+        k:
+          id: ${var.some_id}
