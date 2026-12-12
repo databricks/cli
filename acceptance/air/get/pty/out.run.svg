@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="564px" viewBox="0 0 7240 5640" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="5640px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="5400px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">╭─</span> <span style="color:#afafd7">Configuration</span> <span style="color:#afafd7">────────────────────────────────────────────────╮</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>                                                                <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#87afd7">experiment_name:</span> <span style="color:#ffffff">my-exp</span>                                       <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#87afd7">compute:</span>                                                      <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>    <span style="color:#87afd7">accelerator_type:</span> <span style="color:#ffffff">a10</span>                                       <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>    <span style="color:#87afd7">num_accelerators:</span> <span style="color:#ffffff">1</span>                                         <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#87afd7">command:</span> <span style="color:#6c6c6c">|</span>                                                    <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>    <span style="color:#ffffff">for i in $(seq 1 10); do</span>                                    <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>      <span style="color:#ffffff">echo "step $i"</span>                                            <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>    <span style="color:#ffffff">done</span>                                                        <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>                                                                <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">╰────────────────────────────────────────────────────────────────╯</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">╭─</span> <span style="color:#afafd7">Metadata</span> <span style="color:#afafd7">─────────────────────────────────────────────────────╮</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>                                                                <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Run ID      </span>  <span style="color:#87afd7;text-decoration:underline">123</span>                                             <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Status      </span>  <span style="color:#87d787">● SUCCESS</span>                                       <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Submitted   </span>  <span style="color:#ffffff">2023-11-14 22:13 UTC</span>                            <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Retries     </span>  <span style="color:#ffffff">0</span>                                               <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Max Retries </span>  <span style="color:#ffffff">N/A</span>                                             <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Duration    </span>  <span style="color:#ffffff">12s</span>                                             <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Experiment  </span>  <span style="color:#ffffff">my-exp</span>                                          <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">MLflow Run  </span>  <span style="color:#87afd7;text-decoration:underline">my-run</span>                                          <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">User        </span>  <span style="color:#ffffff">user@example.com</span>                                <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Accelerators</span>  <span style="color:#ffffff">1x A10</span>                                          <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>  <span style="color:#8a8a8a">Environment </span>  <span style="color:#ffffff">N/A</span>                                             <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">│</span>                                                                <span style="color:#afafd7">│</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#afafd7">╰────────────────────────────────────────────────────────────────╯</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Run URL:    [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]</div>
+<div style="height:150px;white-space:pre">MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

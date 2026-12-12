@@ -1,0 +1,14 @@
+GOOS.windows = false
+
+# The logs pane reads the selected run's logs, newest first.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/workflows/by-run-id/334747067049496/logs"
+Response.Body = '''
+{"log_records": [
+  {"time_unix_nano": 1717608771000000000, "body": "training complete, checkpoint saved", "node_index": 0},
+  {"time_unix_nano": 1717608768000000000, "body": "step 300/300 loss=1.07", "node_index": 0},
+  {"time_unix_nano": 1717608765000000000, "body": "step 200/300 loss=1.42", "node_index": 0},
+  {"time_unix_nano": 1717608762000000000, "body": "step 100/300 loss=2.31", "node_index": 0},
+  {"time_unix_nano": 1717608760000000000, "body": "loading Qwen2.5-7B on 8 GPUs", "node_index": 0}
+]}
+'''

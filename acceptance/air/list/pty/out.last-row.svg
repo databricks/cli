@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="724px" height="324px" viewBox="0 0 7240 3240" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="7240px" height="3240px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="7000px" height="3000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre">   <span style="color:#a8a8a8">Run ID</span>                 <span style="color:#a8a8a8">Experiment    </span>  <span style="color:#a8a8a8">Status   </span>  <span style="color:#a8a8a8">Started    </span>  <span style="color:#a8a8a8">Duration</span>  <span style="color:#a8a8a8">Progress</span>  <span style="color:#a8a8a8">MLflow</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#6c6c6c"> </span>  <span style="color:#afafd7;text-decoration:underline">334747067049496</span>        <span style="color:#e4e4e4;text-decoration:underline">qwen-train</span>      <span style="color:#5fd75f">● SUCCESS</span>  <span style="color:#a8a8a8">06-05 17:32</span>       <span style="color:#a8a8a8">12s</span>         <span style="color:#d7af5f">-</span>  <span style="color:#5fafff;text-decoration:underline">qwen-train-001</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#6c6c6c"> </span>  <span style="color:#afafd7;text-decoration:underline">334747067049500</span>        <span style="color:#e4e4e4;text-decoration:underline">…multitask-dag</span>  <span style="color:#5fd75f">● SUCCESS</span>  <span style="color:#a8a8a8">06-05 17:31</span>       <span style="color:#a8a8a8">20s</span>         <span style="color:#d7af5f">-</span>  <span style="color:#5fafff;text-decoration:underline">qwen-train-001</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#6c6c6c"> </span>  <span style="color:#afafd7;text-decoration:underline">334747067049510 train</span>  <span style="color:#e4e4e4;text-decoration:underline">…ain-then-eval</span>  <span style="color:#5fd75f">● SUCCESS</span>  <span style="color:#a8a8a8">06-05 17:30</span>       <span style="color:#a8a8a8">40s</span>         <span style="color:#d7af5f">-</span>  <span style="color:#5fafff;text-decoration:underline">qwen-train-001</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#eeeeee;background-color:#1c1c1c">▸</span><span style="color:#d4d4d4;background-color:#1c1c1c">  </span><span style="color:#eeeeee;background-color:#1c1c1c;text-decoration:underline">334747067049510 eval</span><span style="color:#d4d4d4;background-color:#1c1c1c">   </span><span style="color:#eeeeee;background-color:#1c1c1c;text-decoration:underline">…ain-then-eval</span><span style="color:#d4d4d4;background-color:#1c1c1c">  </span><span style="color:#eeeeee;background-color:#1c1c1c">● FAILED</span><span style="color:#d4d4d4;background-color:#1c1c1c">   </span><span style="color:#eeeeee;background-color:#1c1c1c">06-05 17:30</span><span style="color:#d4d4d4;background-color:#1c1c1c">       </span><span style="color:#eeeeee;background-color:#1c1c1c">15s</span><span style="color:#d4d4d4;background-color:#1c1c1c">         </span><span style="color:#eeeeee;background-color:#1c1c1c">-</span><span style="color:#d4d4d4;background-color:#1c1c1c">  </span><span style="color:#eeeeee;background-color:#1c1c1c;text-decoration:underline">qwen-train-001</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#6c6c6c">↑/↓ ←/→ ↵ i L q  ·  row 4/4  ·  hidden: User, Accelerators</span></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

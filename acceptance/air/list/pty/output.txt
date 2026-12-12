@@ -1,0 +1,40 @@
+
+>>> ptytest --svg --size 100x20 -- [CLI] air list
+--- snapshot: table (100x20) ---
+   Run ID                 Experiment      Status     Started      Duration  Progress  MLflow
+▸  334747067049496        qwen-train      ● SUCCESS  06-05 17:32       12s         -  qwen-train-001
+   334747067049500        …multitask-dag  ● SUCCESS  06-05 17:31       20s         -  qwen-train-001
+   334747067049510 train  …ain-then-eval  ● SUCCESS  06-05 17:30       40s         -  qwen-train-001
+   334747067049510 eval   …ain-then-eval  ● FAILED   06-05 17:30       15s         -  qwen-train-001
+↑/↓ ←/→ ↵ i L q  ·  row 1/4  ·  hidden: User, Accelerators
+--- end snapshot ---
+--- snapshot: last-row (100x20) ---
+   Run ID                 Experiment      Status     Started      Duration  Progress  MLflow
+   334747067049496        qwen-train      ● SUCCESS  06-05 17:32       12s         -  qwen-train-001
+   334747067049500        …multitask-dag  ● SUCCESS  06-05 17:31       20s         -  qwen-train-001
+   334747067049510 train  …ain-then-eval  ● SUCCESS  06-05 17:30       40s         -  qwen-train-001
+▸  334747067049510 eval   …ain-then-eval  ● FAILED   06-05 17:30       15s         -  qwen-train-001
+↑/↓ ←/→ ↵ i L q  ·  row 4/4  ·  hidden: User, Accelerators
+--- end snapshot ---
+--- snapshot: logs (100x20) ---
+Logs Snapshot
+loading Qwen2.5-7B on 8 GPUs
+step 100/300 loss=2.31
+step 200/300 loss=1.42
+step 300/300 loss=1.07
+training complete, checkpoint saved
+
+MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1/logs
+
+
+
+
+
+
+
+
+
+
+↑/↓ scroll · ←/→ pan · esc back · q quit
+--- end snapshot ---
+exit code: 0

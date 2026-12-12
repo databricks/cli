@@ -1,0 +1,28 @@
+# On a terminal, air list opens an interactive table: status colors, links, the selected row and columns hidden to fit
+# the width, none of which the piped golden in the parent test shows. The tape moves the selection, opens a run's
+# details and its logs, and goes back to the table each time.
+trace ptytest --svg --size 100x20 -- $CLI air list <<'TAPE'
+wait "334747067049496"
+snapshot table
+key Down
+wait "row 2/4"
+key Down
+wait "row 3/4"
+type "G"
+wait "row 4/4"
+snapshot last-row
+type "g"
+wait "row 1/4"
+type "i"
+wait "MLflow Run"
+key Esc
+wait "row 1/4"
+type "l"
+wait "Logs Snapshot"
+settle
+snapshot logs
+key Esc
+wait "row 1/4"
+type "q"
+expect-exit 0
+TAPE
