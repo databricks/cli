@@ -1,3 +1,7 @@
+# MSYS2 on Windows turns absolute paths such as /Users/test/a into C:/Program Files/Git/Users/test/a
+# before passing them to the CLI; this keeps them as written.
+export MSYS_NO_PATHCONV=1
+
 # Commands get their workspace client from cmd/root, which repeats a write that leaves the same
 # result however often it is applied, such as mkdirs, when it is answered with 500, 502 or 504.
 title "mkdirs answered with 504 before the backend applied it is retried"

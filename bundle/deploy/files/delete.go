@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/sync"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -22,9 +24,13 @@ func (m *delete) Name() string {
 }
 
 func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	err := b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
-		Path:      b.Config.Workspace.RootPath,
-		Recursive: true,
+	// A retry that finds the directory gone succeeds: the earlier attempt may have deleted it
+	// before its response was lost.
+	err := retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
+		return b.WorkspaceClient(ctx).Workspace.Delete(ctx, workspace.Delete{
+			Path:      b.Config.Workspace.RootPath,
+			Recursive: true,
+		})
 	})
 	if err != nil {
 		return diag.FromErr(err)
