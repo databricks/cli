@@ -1,1 +1,1 @@
-* Fix `bundle deploy` not uploading `python_wheel_wrapper` notebooks when `sync.paths` includes the bundle's parent directory, and reject a `DATABRICKS_BUNDLE_TMP` outside the sync root with the wrapper enabled. ([#8772](https://github.com/databricks/cli/pull/8772))
+* Fix `bundle deploy` not uploading `python_wheel_wrapper` notebooks when `sync.paths` reaches outside the bundle root, and reject a `DATABRICKS_BUNDLE_TMP` outside the sync root with the wrapper enabled. ([#8772](https://github.com/databricks/cli/pull/8772))
