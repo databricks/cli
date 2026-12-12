@@ -19,7 +19,8 @@ import (
 // errors.Is(err, ErrNotFound) continues to return true because the
 // wrap uses %w; PersistentAuth's branches on ErrNotFound still fire.
 //
-// Put and Delete are delegated unchanged; only Lookup needs the message polish.
+// Put, Delete and putRotated are delegated unchanged; only Lookup needs the
+// message polish.
 type notFoundHintStore struct {
 	inner           Store
 	mode            StorageMode
@@ -42,6 +43,10 @@ func (s *notFoundHintStore) Lookup(key string) (Entry, error) {
 }
 
 func (s *notFoundHintStore) Delete(key string) error { return s.inner.Delete(key) }
+
+func (s *notFoundHintStore) putRotated(key string, e Entry, oldRefreshToken string) error {
+	return PutRotated(s.inner, key, e, oldRefreshToken)
+}
 
 // notFoundHint replaces ErrNotFound's terse "token not found" string
 // with an actionable message while still satisfying errors.Is(err,
