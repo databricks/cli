@@ -99,9 +99,6 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		ctx = InjectTestPidToUserAgent(ctx)
 		ctx = withSkillsInUserAgent(ctx, cmd)
 		cmd.SetContext(ctx)
-		if active, ok := ctx.Value(activeCommandKey{}).(**cobra.Command); ok {
-			*active = cmd
-		}
 
 		// Recommend installing Databricks AI tooling to the calling coding agent
 		// when it drives the CLI without the tooling installed (best-effort: a
@@ -161,11 +158,6 @@ type caughtSignalKey struct{}
 // withheld for auto-install (see agents.MaybeHint).
 type deferredHintKey struct{}
 
-// activeCommandKey is the context key of the *cobra.Command that execute puts
-// in the context. The pre-run hook stores the command that is running, so that a
-// panic, which unwinds past the command execute returns, still knows it.
-type activeCommandKey struct{}
-
 // raise is process.Raise; tests replace it.
 var raise = process.Raise
 
@@ -180,9 +172,9 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
 func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error) {
-	// The command that is running, set by the pre-run hook; see activeCommandKey.
+	// The command the args select, for a panic, which unwinds past the command
+	// ExecuteContextC returns. Nil when the args select none.
 	var active *cobra.Command
-	ctx = context.WithValue(ctx, activeCommandKey{}, &active)
 	defer func() {
 		r := recover()
 
@@ -225,6 +217,9 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		args = []string{}
 	}
 	cmd.SetArgs(args)
+	if found, _, findErr := cmd.Find(args); findErr == nil {
+		active = found
+	}
 
 	startTime := time.Now()
 

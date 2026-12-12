@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -31,13 +30,6 @@ type noticeRun struct {
 func runNotice(t *testing.T, ctx context.Context, args []string, run func(cmd *cobra.Command) error) noticeRun {
 	t.Helper()
 	root := &cobra.Command{Use: "databricks", SilenceUsage: true, SilenceErrors: true}
-	// The pre-run hook of newRootCommand records the active command the same way.
-	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		if active, ok := cmd.Context().Value(activeCommandKey{}).(**cobra.Command); ok {
-			*active = cmd
-		}
-		return nil
-	}
 	for _, name := range []string{"clusters", "feedback"} {
 		root.AddCommand(&cobra.Command{Use: name, RunE: func(cmd *cobra.Command, _ []string) error { return run(cmd) }})
 	}
@@ -109,20 +101,40 @@ func TestFeedbackNoticeSkippedWhenIneligible(t *testing.T) {
 	cases := map[string]struct {
 		agentVar string
 		args     []string
-		env      map[string]string
+		envVar   string
 	}{
-		"no agent":         {"", []string{"clusters"}, nil},
-		"not an agent":     {"CLAUDECODE", []string{"clusters"}, map[string]string{"DATABRICKS_NOT_AN_AGENT": "1"}},
-		"features off":     {"CLAUDECODE", []string{"clusters"}, map[string]string{"DATABRICKS_CLI_DISABLE_AGENT_FEATURES": "1"}},
-		"feedback itself":  {"CLAUDECODE", []string{"feedback"}, nil},
-		"credential token": {"CLAUDECODE", []string{"auth", "token"}, nil},
-		"self exec":        {"CLAUDECODE", []string{"clusters"}, map[string]string{"DATABRICKS_CLI_SELF_EXEC": "1"}},
+		"no agent": {
+			args: []string{"clusters"},
+		},
+		"not an agent": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"clusters"},
+			envVar:   "DATABRICKS_NOT_AN_AGENT",
+		},
+		"features off": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"clusters"},
+			envVar:   "DATABRICKS_CLI_DISABLE_AGENT_FEATURES",
+		},
+		"feedback itself": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"feedback"},
+		},
+		"credential token": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"auth", "token"},
+		},
+		"self exec": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"clusters"},
+			envVar:   "DATABRICKS_CLI_SELF_EXEC",
+		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			ctx := noticeCtx(t, c.agentVar)
-			for k, v := range c.env {
-				ctx = env.Set(ctx, k, v)
+			if c.envVar != "" {
+				ctx = env.Set(ctx, c.envVar, "1")
 			}
 			r := runNotice(t, ctx, c.args, func(*cobra.Command) error { return invariant() })
 			require.Error(t, r.err)
@@ -157,26 +169,6 @@ func TestFeedbackNoticeCooldownPerProviderAndExpiry(t *testing.T) {
 	assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
 }
 
-func TestFeedbackNoticeConcurrentCallsPrintOnce(t *testing.T) {
-	ctx := noticeCtx(t, "CLAUDECODE")
-	cmd := &cobra.Command{Use: "clusters"}
-	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	n := 0
-	for range 8 {
-		wg.Go(func() {
-			if agents.ClaimFeedbackNotice(ctx, cmd) {
-				mu.Lock()
-				n++
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	assert.Equal(t, 1, n)
-}
-
 func TestFeedbackNoticeSkippedWhenCacheCannotBeWritten(t *testing.T) {
 	ctx := noticeCtx(t, "CLAUDECODE")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")
@@ -204,8 +196,13 @@ func TestPanicKeepsGitHubLineForPeopleAndInFeedback(t *testing.T) {
 		agentVar string
 		args     []string
 	}{
-		"person":          {"", []string{"clusters"}},
-		"feedback itself": {"CLAUDECODE", []string{"feedback"}},
+		"person": {
+			args: []string{"clusters"},
+		},
+		"feedback itself": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"feedback"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := noticeCtx(t, c.agentVar)

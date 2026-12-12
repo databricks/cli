@@ -2,7 +2,6 @@ package agents
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/log"
@@ -21,18 +20,11 @@ const feedbackCommandName = "feedback"
 // It has its own bucket: a cache expires every file in its bucket by one ttl.
 var feedbackNoticeThrottle = hintThrottle{component: "aitools-feedback-notice", ttl: 24 * time.Hour}
 
-// feedbackNoticeMu makes the check and the claim of the cooldown one step for
-// callers in this process.
-var feedbackNoticeMu sync.Mutex
-
 // ClaimFeedbackNotice reports whether the caller should print FeedbackNoticeText
-// to stderr, and starts the cooldown when it does. The caller has established that the CLI itself failed (a panic or an error
-// marked as a CLI invariant failure); this decides only whether the caller
-// gets the notice: a supported coding agent, neither opt-out set, not a
-// self-invocation, not `databricks feedback` or a credential helper (cmd is nil
-// when the active command is unknown), and no notice to this provider within
-// 24 hours. It needs no installed skills. It reads no auth and makes no network
-// call. A cache that cannot keep the cooldown marker skips the notice.
+// to stderr, and starts the cooldown when it does. The caller has established
+// that the CLI itself failed. cmd is the active command, or nil when unknown.
+// It reads no auth and makes no network call; a cache that cannot keep the
+// cooldown marker skips the notice.
 func ClaimFeedbackNotice(ctx context.Context, cmd *cobra.Command) bool {
 	if !MayHint(ctx) || IsSelfExec(ctx) {
 		return false
@@ -42,8 +34,6 @@ func ClaimFeedbackNotice(ctx context.Context, cmd *cobra.Command) bool {
 	}
 	key := useragent.AgentProvider()
 
-	feedbackNoticeMu.Lock()
-	defer feedbackNoticeMu.Unlock()
 	if feedbackNoticeThrottle.seen(ctx, key) {
 		return false
 	}

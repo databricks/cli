@@ -73,7 +73,7 @@ var Spec = root.CommandSpec{
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `Send feedback about the Databricks CLI to Databricks.
+	cmd.Long = `Report a CLI issue or suggestion to Databricks.
 
 Describe the command you ran, what happened, what you expected, and any
 workaround. Use --command to name the command the feedback is about so it
