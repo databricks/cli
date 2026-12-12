@@ -97,6 +97,10 @@ var testConfig map[string]any = map[string]any{
 		Comment:     "Test volume",
 	},
 
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
+	},
+
 	"database_instances": &resources.DatabaseInstance{
 		Name: "mydbinstance",
 	},

@@ -76,14 +76,8 @@ func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.Cr
 			createdByCaller: func(ctx context.Context, found *compute.Policy) (bool, error) {
 				return createdByCurrentUser(ctx, found.CreatorUserName)
 			},
-			use: func(_ context.Context, found *compute.Policy) (string, error) { return found.PolicyId, nil },
-			create: func(ctx context.Context) (func() (string, error), error) {
-				id, err := create(ctx)
-				if err != nil {
-					return nil, err
-				}
-				return func() (string, error) { return id, nil }, nil
-			},
+			use:    func(_ context.Context, found *compute.Policy) (string, error) { return found.PolicyId, nil },
+			create: repeatCreate(create),
 		}, err)
 	}
 	if err != nil {
@@ -93,7 +87,8 @@ func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.Cr
 }
 
 // findByName returns the policy named name, or an error apierr.IsMissing accepts if there is none.
-// The API has no lookup by name, so it lists the policies.
+// The SDK's ClusterPolicies.GetByName lists the policies too, but reports a missing one with a
+// plain error that apierr.IsMissing rejects, so recovery could not tell it from a failed lookup.
 func (r *ResourceClusterPolicy) findByName(ctx context.Context, name string) (*compute.Policy, error) {
 	policies, err := r.client.ClusterPolicies.ListAll(ctx, compute.ListClusterPoliciesRequest{SortColumn: "", SortOrder: ""})
 	if err != nil {
