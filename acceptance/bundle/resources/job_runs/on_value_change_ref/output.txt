@@ -94,7 +94,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 recreate job_runs.my_run
 create jobs.other
 
-Plan: 2 to add, 0 to change, 1 to delete, 2 unchanged
+Plan: 2 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref/default/files...
@@ -103,7 +103,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 1 deleted, 2 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> read_id.py other
 [OTHER_ID_3]

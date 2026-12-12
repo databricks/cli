@@ -56,7 +56,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 >>> [CLI] bundle plan
 recreate job_runs.my_run
 
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -64,7 +64,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {
@@ -81,7 +81,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 >>> [CLI] bundle plan
 recreate job_runs.my_run
 
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -89,7 +89,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {

@@ -43,7 +43,7 @@ type Plan struct {
 }
 
 // ActionCounts summarizes a plan's actions by category. A recreate counts as
-// both a create and a delete, matching how plan and deploy report changes.
+// a create and, if the resource has a backend delete operation, a delete.
 type ActionCounts struct {
 	Create    int
 	Change    int
@@ -76,14 +76,94 @@ func (p *Plan) CountActions() ActionCounts {
 			}
 			c.Delete++
 		case Recreate:
-			// A recreate counts as both a delete and a create.
-			c.Delete++
+			if !entry.DeleteStateOnly {
+				c.Delete++
+			}
 			c.Create++
 		case Skip, Undefined:
 			c.Unchanged++
 		}
 	}
 	return c
+}
+
+// AppliedCounts reports completed operations and failed attempts.
+type AppliedCounts struct {
+	ActionCounts
+	Failed int
+}
+
+// CountApplied tallies completed operations from deployDurations and failed attempts
+// from Attempted. Entries Apply never reached count as neither applied nor failed;
+// a failed recreate can still count its completed deletion.
+func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, false)
+}
+
+// CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
+func (p *Plan) CountAppliedTopLevelDeletes(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, true)
+}
+
+func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool) AppliedCounts {
+	var c AppliedCounts
+	for key, entry := range p.Plan {
+		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
+			continue
+		}
+		_, applied := deployDurations.Load(key)
+		switch entry.Action {
+		case Create:
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Update, UpdateWithID, Resize:
+			switch {
+			case applied && entry.StateOnly:
+				// A re-key changes nothing in the backend.
+				c.Unchanged++
+			case applied:
+				c.Change++
+			case entry.Attempted:
+				c.Failed++
+			}
+		case Delete:
+			if entry.IsStateOnly() {
+				continue
+			}
+			if applied {
+				c.Delete++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Recreate:
+			// The old resource can be gone even if creating its replacement failed.
+			if entry.RecreateDeleted {
+				c.Delete++
+			}
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Skip, Undefined:
+			c.Unchanged++
+		}
+	}
+	return c
+}
+
+// HasAttempted reports whether Apply reached any plan entry, including skipped entries.
+// It returns false for an empty plan or an error before graph processing begins.
+func (p *Plan) HasAttempted() bool {
+	for _, entry := range p.Plan {
+		if entry.Attempted {
+			return true
+		}
+	}
+	return false
 }
 
 // NewPlanDirect creates a new Plan for direct engine with plan_version set.
@@ -155,6 +235,18 @@ type PlanEntry struct {
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+
+	// DeleteStateOnly excludes a recreate's delete from plan counts when its adapter has no
+	// backend delete operation. The recreate still creates a resource and needs approval.
+	DeleteStateOnly bool `json:"-"`
+
+	// Attempted is set when Apply starts processing this entry. It is runtime-only,
+	// and together with DeployDurations distinguishes failed attempts from operations
+	// the graph never reached (e.g. a config error before the graph ran).
+	Attempted bool `json:"-"`
+	// RecreateDeleted records completion of a recreate's backend delete step, even if
+	// creating the replacement subsequently fails.
+	RecreateDeleted bool `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the

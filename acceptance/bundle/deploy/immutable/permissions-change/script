@@ -20,6 +20,7 @@ permissions:
     group_name: admins
 EOF
 
+trace $CLI bundle plan
 trace $CLI bundle deploy
 
 SNAPSHOT_PATH_2=$($CLI jobs get "$JOB_ID" | jq -r '.settings.tasks[0].spark_python_task.python_file')

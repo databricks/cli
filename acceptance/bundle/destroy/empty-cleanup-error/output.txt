@@ -1,0 +1,41 @@
+
+>>> [CLI] bundle deploy
+Bundle "destroy-empty-cleanup-error" path: /Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An empty destroy still prints its zero summary after file cleanup fails
+
+>>> musterr [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default
+
+Error: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/delete
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Destroy: 0 deleted
+
+=== An empty destroy -qq keeps the cleanup error without a summary
+
+>>> musterr [CLI] bundle destroy --auto-approve -qq
+Error: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/delete
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+
+=== Retry the empty destroy cleanup
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default
+
+Destroy: 0 deleted
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/destroy-empty-cleanup-error/default) doesn't exist.

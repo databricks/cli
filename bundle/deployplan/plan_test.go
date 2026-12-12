@@ -1,7 +1,10 @@
 package deployplan_test
 
 import (
+	"encoding/json"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -111,5 +114,232 @@ func TestHasOnlySingleReason(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.changes.HasOnlySingleReason(deployplan.ReasonParentRenamed))
 		})
+	}
+}
+
+func TestCountActionsRecreateWithoutDelete(t *testing.T) {
+	entry := &deployplan.PlanEntry{
+		Action:          deployplan.Recreate,
+		DeleteStateOnly: true,
+	}
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.job_runs.a": entry}}
+	assert.Equal(t, deployplan.ActionCounts{Create: 1}, plan.CountActions())
+	// A recreate still creates a resource, so it must remain visible in plan output
+	// and approval prompts even though its delete step only cleans up state.
+	assert.False(t, entry.IsStateOnly())
+	assert.False(t, plan.GetActions()[0].IsStateOnly())
+	serialized, err := json.Marshal(entry)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"action":"recreate"}`, string(serialized))
+}
+
+func TestCountApplied(t *testing.T) {
+	assert.False(t, (&deployplan.Plan{}).HasAttempted())
+
+	tests := []struct {
+		name    string
+		entry   deployplan.PlanEntry
+		applied bool
+		want    deployplan.AppliedCounts
+	}{
+		{
+			name:    "create applied with zero duration",
+			entry:   deployplan.PlanEntry{Action: deployplan.Create, Attempted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Create: 1}},
+		},
+		{
+			name:  "create attempted but failed",
+			entry: deployplan.PlanEntry{Action: deployplan.Create, Attempted: true},
+			want:  deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name:  "create never reached is neither applied nor failed",
+			entry: deployplan.PlanEntry{Action: deployplan.Create},
+			want:  deployplan.AppliedCounts{},
+		},
+		{
+			name:    "update applied counts as changed",
+			entry:   deployplan.PlanEntry{Action: deployplan.Update, Attempted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Change: 1}},
+		},
+		{
+			name:    "re-key applied is unchanged",
+			entry:   deployplan.PlanEntry{Action: deployplan.UpdateWithID, StateOnly: true, Attempted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
+		},
+		{
+			name:    "delete applied",
+			entry:   deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Delete: 1}},
+		},
+		{
+			name:  "delete attempted but failed",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
+			want:  deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name:  "state-only delete is excluded",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete, StateOnly: true, Attempted: true},
+			want:  deployplan.AppliedCounts{},
+		},
+		{
+			name:    "recreate applied counts as both create and delete",
+			entry:   deployplan.PlanEntry{Action: deployplan.Recreate, Attempted: true, RecreateDeleted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Create: 1, Delete: 1}},
+		},
+		{
+			name:    "recreate parent-managed resource without deleting it",
+			entry:   deployplan.PlanEntry{Action: deployplan.Recreate, Attempted: true},
+			applied: true,
+			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Create: 1}},
+		},
+		{
+			name:  "recreate delete failed",
+			entry: deployplan.PlanEntry{Action: deployplan.Recreate, Attempted: true},
+			want:  deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name:  "recreate create failed after deleting old resource",
+			entry: deployplan.PlanEntry{Action: deployplan.Recreate, Attempted: true, RecreateDeleted: true},
+			want:  deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Delete: 1}, Failed: 1},
+		},
+		{
+			name:  "skip is unchanged regardless of attempt",
+			entry: deployplan.PlanEntry{Action: deployplan.Skip},
+			want:  deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
+		},
+		{
+			name: "skip attempted is unchanged",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Skip,
+				Attempted: true,
+			},
+			applied: true,
+			want: deployplan.AppliedCounts{
+				ActionCounts: deployplan.ActionCounts{Unchanged: 1},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.a": &tt.entry}}
+			var deployDurations sync.Map
+			if tt.applied {
+				deployDurations.Store("resources.jobs.a", time.Duration(0))
+			}
+			assert.Equal(t, tt.want, p.CountApplied(&deployDurations))
+			assert.Equal(t, tt.entry.Attempted, p.HasAttempted())
+		})
+	}
+}
+
+func TestCountAppliedTopLevelDeletes(t *testing.T) {
+	var deployDurations sync.Map
+	assert.Empty(t, (&deployplan.Plan{}).CountAppliedTopLevelDeletes(&deployDurations))
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.deleted": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.failed": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.deleted.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.failed.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.gone": {
+			Action:    deployplan.Delete,
+			Gone:      true,
+			Attempted: true,
+		},
+		"resources.job_runs.state_only": {
+			Action:    deployplan.Delete,
+			StateOnly: true,
+			Attempted: true,
+		},
+		"resources.jobs.unreached": {
+			Action: deployplan.Delete,
+		},
+		"resources.jobs.created": {
+			Action:    deployplan.Create,
+			Attempted: true,
+		},
+		"resources.jobs.failed_create": {
+			Action:    deployplan.Create,
+			Attempted: true,
+		},
+		"resources.jobs.changed": {
+			Action:    deployplan.Update,
+			Attempted: true,
+		},
+		"resources.jobs.failed_update": {
+			Action:    deployplan.Update,
+			Attempted: true,
+		},
+		"resources.jobs.failed_recreate_after_delete": {
+			Action:          deployplan.Recreate,
+			Attempted:       true,
+			RecreateDeleted: true,
+		},
+		"resources.jobs.failed_recreate_delete": {
+			Action:    deployplan.Recreate,
+			Attempted: true,
+		},
+		"resources.jobs.rekeyed": {
+			Action:    deployplan.UpdateWithID,
+			StateOnly: true,
+			Attempted: true,
+		},
+		"resources.jobs.skipped": {
+			Action: deployplan.Skip,
+		},
+		"resources.jobs.undefined": {},
+	}}
+	for _, key := range []string{
+		"resources.jobs.deleted",
+		"resources.jobs.deleted.permissions",
+		"resources.jobs.gone",
+		"resources.job_runs.state_only",
+		"resources.jobs.created",
+		"resources.jobs.changed",
+		"resources.jobs.rekeyed",
+		"resources.jobs.unplanned",
+	} {
+		deployDurations.Store(key, time.Duration(0))
+	}
+	originalEntries := make(map[string]deployplan.PlanEntry, len(plan.Plan))
+	for key, entry := range plan.Plan {
+		originalEntries[key] = *entry
+	}
+	unrestricted := plan.CountApplied(&deployDurations)
+	assert.Equal(t, deployplan.AppliedCounts{
+		Create:    1,
+		Change:    1,
+		Delete:    3,
+		Unchanged: 3,
+		Failed:    6,
+	}, unrestricted)
+	want := deployplan.AppliedCounts{Delete: 1, Failed: 1}
+	assert.Equal(t, want, plan.CountAppliedTopLevelDeletes(&deployDurations))
+	deletes := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.deleted": plan.Plan["resources.jobs.deleted"],
+		"resources.jobs.failed":  plan.Plan["resources.jobs.failed"],
+	}}
+	assert.Equal(t, deletes.CountApplied(&deployDurations), plan.CountAppliedTopLevelDeletes(&deployDurations))
+	assert.Equal(t, unrestricted, plan.CountApplied(&deployDurations))
+	assert.Len(t, plan.Plan, len(originalEntries))
+	for key, original := range originalEntries {
+		assert.Equal(t, original, *plan.Plan[key], key)
 	}
 }
