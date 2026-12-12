@@ -609,7 +609,8 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // macOS sh sometimes did not finish the trap within the grace period, so the
 // test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	// exec keeps the helper as the session's child, so Close signals it directly.
+	// exec makes the helper the process Close waits for; without it Close would
+	// return as soon as sh exits.
 	helper := "PTYTERM_HELPER=slow-term exec '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMHandler$'"
 	s := startSession(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
 	waitForText(t, s, "ready")
