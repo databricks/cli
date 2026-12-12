@@ -86,6 +86,46 @@ func TestWriteMayHaveApplied(t *testing.T) {
 	}
 }
 
+func TestWriteMayHaveAppliedCountsOnlyTheLatestWrite(t *testing.T) {
+	type step struct {
+		path   string
+		status int
+	}
+	for _, tc := range []struct {
+		name  string
+		steps []step
+		want  bool
+	}{
+		{
+			name:  "another write failed before this one was rejected",
+			steps: []step{{"/api/2.0/workspace/mkdirs", http.StatusServiceUnavailable}, {"/api/2.0/x", http.StatusConflict}},
+		},
+		{
+			name:  "another write in between the attempts of this one",
+			steps: []step{{"/api/2.0/x", statusReset}, {"/oidc/v1/token", http.StatusOK}, {"/api/2.0/x", http.StatusConflict}},
+			want:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := WithWriteTracking(t.Context())
+			var statuses []int
+			for _, s := range tc.steps {
+				statuses = append(statuses, s.status)
+			}
+			rt := withReadRetries(&scriptedDeleteTransport{statuses: statuses})
+			for _, s := range tc.steps {
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://example.test"+s.path, nil)
+				require.NoError(t, err)
+				resp, err := rt.RoundTrip(req)
+				if err == nil {
+					resp.Body.Close()
+				}
+			}
+			assert.Equal(t, tc.want, WriteMayHaveApplied(ctx))
+		})
+	}
+}
+
 func TestWriteMayHaveAppliedWithoutTracking(t *testing.T) {
 	rt := withReadRetries(&scriptedDeleteTransport{statuses: []int{statusReset}})
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.test/api/2.0/x", nil)

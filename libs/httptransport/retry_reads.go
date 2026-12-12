@@ -32,6 +32,9 @@ import (
 // is the only place to add this. Errors the SDK retries pass through to it. Remove this once the
 // SDK retries such reads.
 //
+// It also records the outcome of each write attempt for [WriteMayHaveApplied], which needs the
+// attempts the SDK repeats without telling its caller; that part stays when the read retries go.
+//
 // To see a cut-off body, it reads ahead inside RoundTrip the JSON bodies that the SDK reads into
 // memory anyway, up to maxBufferedBody and for at most half the SDK's inactivity timeout.
 //
@@ -109,7 +112,6 @@ var sdkTransientErrors = []string{"REQUEST_LIMIT_EXCEEDED"}
 
 func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	base := t.Unwrap()
-	// A read made inside retry.With is retried there, on a longer schedule.
 	if !isRetriableRead(r) {
 		// Every attempt the SDK makes passes here, including the ones it repeats without telling
 		// its caller.
@@ -117,6 +119,7 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		trackWrite(r, resp, err)
 		return resp, err
 	}
+	// A read made inside retry.With is retried there, on a longer schedule.
 	if retry.RetriedByCaller(r.Context()) {
 		return base.RoundTrip(r)
 	}
