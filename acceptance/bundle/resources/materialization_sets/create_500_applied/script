@@ -12,6 +12,8 @@ title "The deploy succeeds, though its create was answered with a 500"
 trace $CLI bundle deploy
 replace_ids.py
 
-title "The create was sent twice with one request_id, and the second got the first one's set"
+# The API has no list call, so the test cannot count the sets; TestTokenCreateGetsTheResourceOfTheLostRequest
+# checks that the repeat gets the set the first request created.
+title "The create was sent twice with one request_id"
 trace print_requests.py --summary //materialization-sets
 trace $CLI bundle plan

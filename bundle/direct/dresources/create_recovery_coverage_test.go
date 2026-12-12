@@ -97,6 +97,8 @@ type faultTransport struct {
 	failAt   int
 	applied  bool
 	injected *mutatingRequest
+	// lost is the response body the server sent to the injected request when it was applied.
+	lost     []byte
 	requests []mutatingRequest
 }
 
@@ -122,8 +124,14 @@ func (f *faultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+		f.lost = body
+		f.mu.Unlock()
 	}
 	return &http.Response{
 		StatusCode: http.StatusGatewayTimeout,

@@ -231,9 +231,10 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 //   - an HTTP/2 stream reset before any response, e.g. `Post "https://...": stream error: stream
 //     ID N; INTERNAL_ERROR`. It may come before or after the request was handled.
 //
-// Recovery looks the resource up right before repeating the request, so treating these as uncertain
-// makes a duplicate only when the earlier request lands after that lookup, and not at all for a
-// resource whose name the API keeps unique.
+// recoverCreate looks the resource up right before repeating the request, so treating these as
+// uncertain makes a duplicate only when the earlier request lands after that lookup, and not at all
+// for a resource whose name the API keeps unique. repeatTokenCreate repeats the request with the
+// same idempotency token, which the backend answers with what the first request created.
 func isUncertainCreateError(ctx context.Context, err error) bool {
 	if retry.IsTransientRead(ctx, err) {
 		return true
