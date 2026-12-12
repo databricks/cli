@@ -5,11 +5,11 @@ Warning: expected string, found map
   in databricks.yml:15:40
 
 Warning: expected string, found map
-  at resources.jobs.j.email_notifications.on_failure[2]
+  at resources.jobs.j.email_notifications.on_failure[3]
   in databricks.yml:15:72
 
 Warning: expected string, found map
-  at resources.jobs.j.email_notifications.on_failure[2]
+  at resources.jobs.j.email_notifications.on_failure[4]
   in databricks.yml:15:86
 
 {

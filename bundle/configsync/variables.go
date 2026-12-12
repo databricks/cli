@@ -3,27 +3,26 @@ package configsync
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// varPrefix is the dyn.Path prefix for the ${var.X} shorthand.
-var varPrefix = dyn.NewPath(dyn.Key("var"))
+// varPrefix is the path prefix for the ${var.X} shorthand.
+var varPrefix = structpath.NewStringKey(nil, "var")
 
 // RestoreVariableReferences replaces hardcoded change values with variable
 // references (${var.foo}, ${bundle.target}, ${resources.X.Y.id}) when the
 // value can be traced back to a reference in the original YAML. Resource IDs
 // are injected from state since they aren't materialized into the resolved
-// config's dyn.Value tree.
+// config's tree.
 //
 // For Replace operations, restoration consults the pre-resolved YAML at the
 // field position, its lists aligned by source location (see alignBySource), and
@@ -57,11 +56,11 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // Restoration counts by mechanism are accumulated into stats (used for
 // telemetry); pass nil when counters are not needed (the counter methods are
 // nil-safe).
-func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange, preResolved, unselected dyn.Value, stats *RestoreStats) error {
+func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange, preResolved, unselected structvar.View, stats *RestoreStats) error {
 	if !preResolved.IsValid() {
 		return errors.New("pre-resolved config unavailable; variable-backed fields will be hardcoded")
 	}
-	resolved := b.Config.Value()
+	resolved := resolvedConfig{view: b.Config.View(), overrides: map[string]any{}}
 
 	// Mirror mutator.lookup's source-linked deployment override: when enabled,
 	// ${workspace.file_path} resolves to b.SyncRootPath rather than the typed
@@ -70,21 +69,18 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 	// actual deployed path and variables are lost on Replace. Keep this in
 	// sync with mutator.lookup if new overrides are added there.
 	if b.IsSourceLinkedDeployment() {
-		fpPath := dyn.NewPath(dyn.Key("workspace"), dyn.Key("file_path"))
-		if updated, err := dyn.SetByPath(resolved, fpPath, dyn.V(b.SyncRootPath)); err == nil {
-			resolved = updated
-		}
+		resolved.overrides["workspace.file_path"] = b.SyncRootPath
 	}
 
 	// Augment resolved with resource IDs from state — only when the config
 	// actually uses ${resources.X.Y.id} references. The IDs aren't materialized
-	// into b.Config.Value() (they live in the StateDB), so we inject them here
+	// into b.Config (they live in the StateDB), so we inject them here
 	// to enable sibling-based restoration. Skipped entirely for bundles with
 	// no resource refs to avoid opening state DB files unnecessarily.
 	resourceRefs := collectResourceIDRefs(preResolved)
 	if len(resourceRefs) > 0 {
 		if lookup := resourceIDLookup(b); lookup != nil {
-			resolved = injectResourceIDs(ctx, resolved, resourceRefs, lookup)
+			injectResourceIDs(ctx, resolved, resourceRefs, lookup)
 		} else {
 			log.Debugf(ctx, "variable restoration: state DB unavailable, skipping resource ID injection for %d refs", len(resourceRefs))
 		}
@@ -128,18 +124,20 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 
 // LoadPreResolvedConfig loads the bundle's configuration through the standard
 // loader mutators (entry point, includes, target overrides) but without
-// variable resolution. The resulting dyn.Value is fully merged across files
+// variable resolution. The resulting configuration is fully merged across files
 // and targets, yet retains ${...} references as literal strings, with its lists
 // in the order of b's (see alignBySource). unselected is the same configuration
 // before target selection, which still holds every target's overrides. Returns
-// InvalidValue if loading fails (restoration is then skipped).
-func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unselected dyn.Value) {
+// invalid views if loading fails (restoration is then skipped).
+func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unselected structvar.View) {
 	fresh := &bundle.Bundle{
 		BundleRootPath: b.BundleRootPath,
 		BundleRoot:     b.BundleRoot,
 	}
 	mutator.DefaultMutators(ctx, fresh)
-	unselected = fresh.Config.Value()
+	// Target selection changes the configuration in place: keep a copy of it before.
+	tree := fresh.Config.View().AsAny()
+	unselected = structvar.NewView(&tree, nil, nil)
 	if target := b.Config.Bundle.Target; target != "" {
 		if _, ok := fresh.Config.Targets[target]; ok {
 			bundle.ApplyContext(ctx, fresh, mutator.SelectTarget(target))
@@ -155,7 +153,26 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return alignBySource(b.Config.Value(), fresh.Config.Value()), unselected
+	return alignBySource(b.Config.View(), fresh.Config.View()), unselected
+}
+
+// resolvedConfig is the bundle's resolved configuration plus values that are known
+// only outside of it (the source-linked file path, resource IDs from state).
+type resolvedConfig struct {
+	view      structvar.View
+	overrides map[string]any // by path
+}
+
+// lookup returns the value at path as a Go value, and whether it exists.
+func (c resolvedConfig) lookup(path *structpath.PathNode) (any, bool) {
+	if v, ok := c.overrides[path.String()]; ok {
+		return v, true
+	}
+	v := c.view.Lookup(path)
+	if !v.IsValid() {
+		return nil, false
+	}
+	return v.AsAny(), true
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their
@@ -172,20 +189,17 @@ func resourceIDLookup(b *bundle.Bundle) func(string) string {
 // ${resources.<kind>.<name>.id} references. Returns the unique set of paths
 // so the caller can inject IDs at those positions; returns nil if no such
 // references exist.
-func collectResourceIDRefs(preResolved dyn.Value) []dyn.Path {
+func collectResourceIDRefs(preResolved structvar.View) []*structpath.PathNode {
 	seen := map[string]bool{}
-	var paths []dyn.Path
-	_ = dyn.WalkReadOnly(preResolved, func(_ dyn.Path, v dyn.Value) error {
+	var paths []*structpath.PathNode
+	_ = structvar.Walk(preResolved, func(_ *structpath.PathNode, v structvar.View) error {
 		s, ok := v.AsString()
-		if !ok || !dynvar.IsPureVariableReference(s) || seen[s] {
+		if !ok || !structvar.IsPureVariableReference(s) || seen[s] {
 			return nil
 		}
 		seen[s] = true
-		p, ok := dynvar.PureReferenceToPath(s)
-		if !ok {
-			return nil
-		}
-		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "id" {
+		p, ok := structpath.PureReferenceToPath(s)
+		if !ok || p.Len() != 4 || p.KeyAt(0) != "resources" || p.KeyAt(3) != "id" {
 			return nil
 		}
 		paths = append(paths, p)
@@ -194,47 +208,33 @@ func collectResourceIDRefs(preResolved dyn.Value) []dyn.Path {
 	return paths
 }
 
-// injectResourceIDs populates the resolved dyn.Value with IDs from state for
-// the given resource reference paths. Skips references whose IDs aren't in
-// state or that can't be written back into the dyn.Value tree.
-func injectResourceIDs(ctx context.Context, resolved dyn.Value, paths []dyn.Path, lookupID func(string) string) dyn.Value {
+// injectResourceIDs records IDs from state for the given resource reference paths in
+// resolved. Skips references whose IDs aren't in state.
+func injectResourceIDs(ctx context.Context, resolved resolvedConfig, paths []*structpath.PathNode, lookupID func(string) string) {
 	for _, p := range paths {
-		resourceKey := p[:3].String()
+		resourceKey := p.Prefix(3).KeyString()
 		id := lookupID(resourceKey)
 		if id == "" {
 			log.Debugf(ctx, "variable restoration: no state entry for resource %q", resourceKey)
 			continue
 		}
-		updated, err := dyn.SetByPath(resolved, p, dyn.V(id))
-		if err != nil {
-			log.Debugf(ctx, "variable restoration: SetByPath failed for %s: %v", p, err)
-			continue
-		}
-		resolved = updated
+		resolved.overrides[p.String()] = id
 	}
-	return resolved
 }
 
-// resolveReferencePath converts a variable reference string to the dyn.Path
+// resolveReferencePath converts a variable reference string to the path
 // where its resolved value can be found in the bundle config. It applies the
 // same ${var.X} → variables.X.value shorthand rewriting as the variable
 // resolution mutator.
-func resolveReferencePath(refStr string) (dyn.Path, bool) {
-	p, ok := dynvar.PureReferenceToPath(refStr)
+func resolveReferencePath(refStr string) (*structpath.PathNode, bool) {
+	p, ok := structpath.PureReferenceToPath(refStr)
 	if !ok {
 		return nil, false
 	}
 
-	if p.HasPrefix(varPrefix) && len(p) >= 2 {
-		newPath := dyn.NewPath(
-			dyn.Key("variables"),
-			p[1],
-			dyn.Key("value"),
-		)
-		if len(p) > 2 {
-			newPath = newPath.Append(p[2:]...)
-		}
-		return newPath, true
+	if p.HasPrefix(varPrefix) && p.Len() >= 2 {
+		newPath := structpath.NewPath(nil, "variables", p.KeyAt(1), "value")
+		return structpath.Join(newPath, p.AsSlice()[2:]...), true
 	}
 
 	return p, true
@@ -248,7 +248,7 @@ func resolveReferencePath(refStr string) (dyn.Path, bool) {
 // new value, falls back to a global lookup: if the new value uniquely matches
 // a different variable, that variable is used instead. The field's prior use
 // of a variable is the false-positive guard.
-func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *RestoreStats) any {
+func restoreOriginalRefs(value any, preResolved structvar.View, resolved resolvedConfig, stats *RestoreStats) any {
 	switch v := value.(type) {
 	case string, bool, int64:
 		if ref, ok := matchOriginalRef(value, preResolved, resolved); ok {
@@ -268,26 +268,14 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return value
 
 	case map[string]any:
-		preMap, _ := preResolved.AsMap()
 		for key, val := range v {
-			var childPre dyn.Value
-			if preMap.Len() > 0 {
-				if p, ok := preMap.GetPairByString(key); ok {
-					childPre = p.Value
-				}
-			}
-			v[key] = restoreOriginalRefs(val, childPre, resolved, stats)
+			v[key] = restoreOriginalRefs(val, preResolved.Get(key), resolved, stats)
 		}
 		return v
 
 	case []any:
-		preSeq, _ := preResolved.AsSequence()
 		for i, val := range v {
-			var childPre dyn.Value
-			if i < len(preSeq) {
-				childPre = preSeq[i]
-			}
-			v[i] = restoreOriginalRefs(val, childPre, resolved, stats)
+			v[i] = restoreOriginalRefs(val, preResolved.Index(i), resolved, stats)
 		}
 		return v
 
@@ -301,37 +289,34 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 // relative path: if exactly one unique pure variable reference across siblings
 // resolves to the leaf value, that reference is substituted. Multiple
 // different matching references are treated as ambiguous and skipped.
-func restoreFromSiblings(value any, siblings []dyn.Value, resolved dyn.Value, stats *RestoreStats) any {
-	return restoreFromSiblingsAt(value, siblings, resolved, dyn.EmptyPath, stats)
+func restoreFromSiblings(value any, siblings []structvar.View, resolved resolvedConfig, stats *RestoreStats) any {
+	return restoreFromSiblingsAt(value, siblings, resolved, nil, stats)
 }
 
-func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, relPath dyn.Path, stats *RestoreStats) any {
+func restoreFromSiblingsAt(value any, siblings []structvar.View, resolved resolvedConfig, relPath *structpath.PathNode, stats *RestoreStats) any {
 	switch v := value.(type) {
 	case string, bool, int64:
 		refs := map[string]struct{}{}
 		strVal, isStr := value.(string)
 		for _, sib := range siblings {
-			sv, err := dyn.GetByPath(sib, relPath)
-			if err != nil {
-				continue
-			}
+			sv := sib.Lookup(relPath)
 			s, ok := sv.AsString()
 			if !ok {
 				continue
 			}
-			if dynvar.IsPureVariableReference(s) {
+			if structvar.IsPureVariableReference(s) {
 				rp, ok := resolveReferencePath(s)
 				if !ok {
 					continue
 				}
-				rv, getErr := dyn.GetByPath(resolved, rp)
-				if getErr != nil {
+				rv, found := resolved.lookup(rp)
+				if !found {
 					continue
 				}
-				if rv.AsAny() == value {
+				if equalValues(rv, value) {
 					refs[s] = struct{}{}
 				}
-			} else if isStr && dynvar.ContainsVariableReference(s) {
+			} else if isStr && structvar.ContainsVariableReference(s) {
 				// Compound interpolation in sibling: try to align the new
 				// value against the sibling's template. If all variables
 				// match at their positions, the template (possibly with
@@ -351,13 +336,13 @@ func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, 
 
 	case map[string]any:
 		for key, val := range v {
-			v[key] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Key(key)), stats)
+			v[key] = restoreFromSiblingsAt(val, siblings, resolved, structpath.NewStringKey(relPath, key), stats)
 		}
 		return v
 
 	case []any:
 		for i, val := range v {
-			v[i] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Index(i)), stats)
+			v[i] = restoreFromSiblingsAt(val, siblings, resolved, structpath.NewIndex(relPath, i), stats)
 		}
 		return v
 
@@ -369,51 +354,33 @@ func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, 
 // isPureVarRef reports whether the pre-resolved value at the field is a pure
 // ${var.X} reference. Used to gate the fallback substitution: only fields that
 // already used a variable can be re-targeted to a different variable.
-func isPureVarRef(preResolved dyn.Value) bool {
+func isPureVarRef(preResolved structvar.View) bool {
 	if !preResolved.IsValid() {
 		return false
 	}
 	s, ok := preResolved.AsString()
-	if !ok || !dynvar.IsPureVariableReference(s) {
+	if !ok || !structvar.IsPureVariableReference(s) {
 		return false
 	}
-	p, ok := dynvar.PureReferenceToPath(s)
-	if !ok {
-		return false
-	}
-	return p.HasPrefix(varPrefix)
+	p, ok := structpath.PureReferenceToPath(s)
+	return ok && p.HasPrefix(varPrefix)
 }
 
 // matchAnyVariable searches all bundle variables for a unique scalar value that
 // equals remoteValue. Returns the ${var.X} reference on a unique match, ""
 // otherwise. Multiple matches are treated as ambiguous and skipped.
-func matchAnyVariable(remoteValue any, resolved dyn.Value) (string, bool) {
-	variables, err := dyn.GetByPath(resolved, dyn.NewPath(dyn.Key("variables")))
-	if err != nil {
-		return "", false
-	}
-	vmap, ok := variables.AsMap()
-	if !ok {
-		return "", false
-	}
+func matchAnyVariable(remoteValue any, resolved resolvedConfig) (string, bool) {
 	var match string
 	count := 0
-	for _, pair := range vmap.Pairs() {
-		name, ok := pair.Key.AsString()
-		if !ok {
-			continue
-		}
-		v, getErr := dyn.GetByPath(pair.Value, dyn.NewPath(dyn.Key("value")))
-		if getErr != nil {
-			continue
-		}
+	for name, variable := range resolved.view.Get("variables").MapItems() {
+		v := variable.Get("value")
 		switch v.Kind() {
-		case dyn.KindString, dyn.KindInt, dyn.KindBool:
-			if v.AsAny() == remoteValue {
-				match = pathToRef(varPrefix.Append(dyn.Key(name)))
+		case structvar.KindString, structvar.KindInt, structvar.KindBool:
+			if equalValues(v.AsAny(), remoteValue) {
+				match = pathToRef(structpath.NewStringKey(varPrefix, name))
 				count++
 			}
-		case dyn.KindInvalid, dyn.KindMap, dyn.KindSequence, dyn.KindFloat, dyn.KindTime, dyn.KindNil:
+		case structvar.KindInvalid, structvar.KindMap, structvar.KindSequence, structvar.KindFloat, structvar.KindTime, structvar.KindNil:
 			// Skip non-scalar / unsupported variable values.
 		}
 	}
@@ -423,19 +390,19 @@ func matchAnyVariable(remoteValue any, resolved dyn.Value) (string, bool) {
 	return "", false
 }
 
-// pathToRef formats a dyn.Path as a "${...}" interpolation reference.
-func pathToRef(p dyn.Path) string {
+// pathToRef formats a path as a "${...}" interpolation reference.
+func pathToRef(p *structpath.PathNode) string {
 	return "${" + p.String() + "}"
 }
 
 // matchOriginalRef checks if the pre-resolved config value at this position
 // was a pure variable reference whose resolved value equals remoteValue.
-func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string, bool) {
+func matchOriginalRef(remoteValue any, preResolved structvar.View, resolved resolvedConfig) (string, bool) {
 	if !preResolved.IsValid() {
 		return "", false
 	}
 	s, ok := preResolved.AsString()
-	if !ok || !dynvar.IsPureVariableReference(s) {
+	if !ok || !structvar.IsPureVariableReference(s) {
 		return "", false
 	}
 
@@ -444,12 +411,12 @@ func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string,
 		return "", false
 	}
 
-	resolvedV, err := dyn.GetByPath(resolved, resolvedPath)
-	if err != nil {
+	resolvedV, found := resolved.lookup(resolvedPath)
+	if !found {
 		return "", false
 	}
 
-	if resolvedV.AsAny() == remoteValue {
+	if equalValues(resolvedV, remoteValue) {
 		return s, true
 	}
 	return "", false
@@ -469,12 +436,12 @@ func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string,
 // new value contains "in" inside an unrelated word, that occurrence is still
 // rewritten to ${var.X}. Variables in the template are processed in order of
 // appearance, which is usually what the user expects.
-func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.Value) (string, bool) {
+func restoreCompoundInterpolation(remoteValue string, preResolved structvar.View, resolved resolvedConfig) (string, bool) {
 	if !preResolved.IsValid() {
 		return "", false
 	}
 	template, ok := preResolved.AsString()
-	if !ok || !dynvar.ContainsVariableReference(template) || dynvar.IsPureVariableReference(template) {
+	if !ok || !structvar.ContainsVariableReference(template) || structvar.IsPureVariableReference(template) {
 		return "", false
 	}
 
@@ -495,7 +462,7 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 		result = result[:idx] + seg.raw + result[idx+len(seg.resolvedValue):]
 	}
 
-	if !dynvar.ContainsVariableReference(result) {
+	if !structvar.ContainsVariableReference(result) {
 		return "", false
 	}
 	return result, true
@@ -512,8 +479,8 @@ type templateSegment struct {
 // parseTemplateSegments splits a template string like "/mnt/${var.X}/raw"
 // into alternating literal and variable segments, resolving each variable.
 // Returns nil if any variable can't be resolved.
-func parseTemplateSegments(template string, resolved dyn.Value) []templateSegment {
-	ref, ok := dynvar.NewRef(dyn.V(template))
+func parseTemplateSegments(template string, resolved resolvedConfig) []templateSegment {
+	ref, ok := structvar.NewRef(template)
 	if !ok {
 		return nil
 	}
@@ -540,12 +507,12 @@ func parseTemplateSegments(template string, resolved dyn.Value) []templateSegmen
 			return nil
 		}
 
-		resolvedV, err := dyn.GetByPath(resolved, resolvedPath)
-		if err != nil {
+		resolvedV, found := resolved.lookup(resolvedPath)
+		if !found {
 			return nil
 		}
 
-		resolvedStr, ok := resolvedV.AsString()
+		resolvedStr, ok := resolvedV.(string)
 		if !ok {
 			return nil
 		}
@@ -568,87 +535,105 @@ func parseTemplateSegments(template string, resolved dyn.Value) []templateSegmen
 	return segments
 }
 
-// preResolvedValueAt returns the pre-resolved dyn.Value at the field path,
+// preResolvedValueAt returns the pre-resolved value at the field path,
 // if the field exists in the merged pre-resolved config.
-func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, bool) {
-	node, err := structpath.ParsePath(fieldPath)
+func preResolvedValueAt(preResolved structvar.View, fieldPath string) (structvar.View, bool) {
+	p, err := structpath.ParsePath(fieldPath)
 	if err != nil {
-		return dyn.InvalidValue, false
+		return structvar.View{}, false
 	}
-	p, ok := dyn.FromStructPath(node)
-	if !ok {
-		return dyn.InvalidValue, false
-	}
-	v, err := dyn.GetByPath(preResolved, p)
-	if err != nil {
-		return dyn.InvalidValue, false
-	}
-	return v, true
+	v := preResolved.Lookup(p)
+	return v, v.IsValid()
 }
 
 // alignBySource returns preResolved with the elements of each list in the order of
 // the same list in config, the resolved config, each matched to the element of config
 // defined at the same source location. Tasks are sorted by key, and a key written as a
 // reference sorts elsewhere once it is resolved, so the same position can hold another
-// task in each. An element of config that matches none, or several, is left invalid.
-func alignBySource(config, preResolved dyn.Value) dyn.Value {
+// task in each. An element of config that matches none, or several, is left null.
+func alignBySource(config, preResolved structvar.View) structvar.View {
+	tree, locs := alignTree(config, preResolved)
+	return structvar.NewView(&tree, nil, locs)
+}
+
+// alignTree returns the configuration tree of preResolved aligned to config (see
+// [alignBySource]) and its locations.
+func alignTree(config, preResolved structvar.View) (any, *structvar.Locations) {
+	if !preResolved.IsValid() {
+		return nil, nil
+	}
 	switch preResolved.Kind() {
-	case dyn.KindMap:
-		out := dyn.NewMapping()
-		for _, pair := range preResolved.MustMap().Pairs() {
-			key := pair.Key.MustString()
-			out.SetLoc(key, pair.Key.Locations(), alignBySource(config.Get(key), pair.Value))
+	case structvar.KindMap:
+		out := map[string]any{}
+		locs := (*structvar.Locations)(nil).WithLocations(preResolved.Locations())
+		for key, child := range preResolved.MapItems() {
+			tree, childLocs := alignTree(config.Get(key), child)
+			out[key] = tree
+			locs = locs.With(structpath.NewStringKey(nil, key), childLocs)
 		}
-		return dyn.NewValue(out, preResolved.Locations())
-	case dyn.KindSequence:
-		configElems, ok := config.AsSequence()
-		if !ok {
-			return preResolved
+		return out, locs
+	case structvar.KindSequence:
+		if config.Kind() != structvar.KindSequence {
+			return preResolved.AsAny(), preResolved.Locs()
 		}
-		elems, _ := preResolved.AsSequence()
-		out := make([]dyn.Value, len(configElems))
-		for i, configElem := range configElems {
-			out[i] = alignBySource(configElem, sameSource(elems, configElem))
+		var elems []structvar.View
+		for _, e := range preResolved.Sequence() {
+			elems = append(elems, e)
 		}
-		return dyn.NewValue(out, preResolved.Locations())
+		out := []any{} //nolint:gocritic // an empty list stays a list, not null
+		locs := (*structvar.Locations)(nil).WithLocations(preResolved.Locations())
+		i := 0
+		for _, configElem := range config.Sequence() {
+			tree, elemLocs := alignTree(configElem, sameSource(elems, configElem))
+			out = append(out, tree)
+			locs = locs.With(structpath.NewIndex(nil, i), elemLocs)
+			i++
+		}
+		return out, locs
 	default:
-		return preResolved
+		return preResolved.AsAny(), preResolved.Locs()
 	}
 }
 
-// sameSource returns the element of elems defined where elem is, or an invalid value. An
+// sameSource returns the element of elems defined where elem is, or an invalid view. An
 // element merged from several definitions has the locations of each, in merge order. Keys
 // that only became equal once resolved, such as k and ${var.x} with x set to k, leave those
 // definitions apart in elems, so they are merged here in that order.
-func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
+func sameSource(elems []structvar.View, elem structvar.View) structvar.View {
 	locations := elem.Locations()
-	merged := dyn.InvalidValue
+	var merged *structvar.StructVar
 	for len(locations) > 0 {
-		part := dyn.InvalidValue
+		var part structvar.View
 		for _, e := range elems {
 			n := len(e.Locations())
 			if n == 0 || n > len(locations) || !slices.Equal(e.Locations(), locations[:n]) {
 				continue
 			}
 			if part.IsValid() {
-				return dyn.InvalidValue
+				return structvar.View{}
 			}
 			part = e
 		}
 		if !part.IsValid() {
-			return dyn.InvalidValue
+			return structvar.View{}
 		}
 		locations = locations[len(part.Locations()):]
-		if !merged.IsValid() {
-			merged = part
+		if merged == nil {
+			var tree any
+			merged = &structvar.StructVar{Value: &tree}
+			if _, err := merged.Assign(nil, part); err != nil {
+				return structvar.View{}
+			}
 			continue
 		}
-		var err error
-		if merged, err = merge.Merge(merged, part); err != nil {
-			return dyn.InvalidValue
+		if err := merged.Merge(nil, part); err != nil {
+			return structvar.View{}
 		}
 	}
-	return merged
+	if merged == nil {
+		return structvar.View{}
+	}
+	return merged.View()
 }
 
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a
@@ -656,7 +641,7 @@ func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
 // ${var.spark_conf}). A nested key or index cannot be written into such a scalar,
 // so config-remote-sync skips the change. fieldPath is a merged-index path, the
 // same space as FieldChange.originalPath.
-func ancestorIsVariableReference(preResolved dyn.Value, fieldPath string) bool {
+func ancestorIsVariableReference(preResolved structvar.View, fieldPath string) bool {
 	node, err := structpath.ParsePattern(fieldPath)
 	if err != nil {
 		return false
@@ -667,7 +652,7 @@ func ancestorIsVariableReference(preResolved dyn.Value, fieldPath string) bool {
 			continue
 		}
 		s, ok := v.AsString()
-		return ok && dynvar.ContainsVariableReference(s)
+		return ok && structvar.ContainsVariableReference(s)
 	}
 	return false
 }
@@ -675,13 +660,13 @@ func ancestorIsVariableReference(preResolved dyn.Value, fieldPath string) bool {
 // definedField returns the field a key path addresses in the pre-resolved config.
 // Index paths are left to the sibling lookup: an added element is new even when
 // another one sits at its position.
-func definedField(preResolved dyn.Value, fieldPath string) (dyn.Value, bool) {
+func definedField(preResolved structvar.View, fieldPath string) (structvar.View, bool) {
 	node, err := structpath.ParsePattern(fieldPath)
 	if err != nil {
-		return dyn.InvalidValue, false
+		return structvar.View{}, false
 	}
 	if _, ok := node.StringKey(); !ok {
-		return dyn.InvalidValue, false
+		return structvar.View{}, false
 	}
 	return preResolvedValueAt(preResolved, fieldPath)
 }
@@ -691,7 +676,7 @@ func definedField(preResolved dyn.Value, fieldPath string) (dyn.Value, bool) {
 // last component must be an index ([*] or [N]) and the parent must resolve
 // to a sequence in the pre-resolved config. Returns false for non-sequence
 // Adds (e.g., new map fields).
-func sequenceSiblings(preResolved dyn.Value, fieldPath string) ([]dyn.Value, bool) {
+func sequenceSiblings(preResolved structvar.View, fieldPath string) ([]structvar.View, bool) {
 	node, err := structpath.ParsePattern(fieldPath)
 	if err != nil {
 		return nil, false
@@ -701,12 +686,12 @@ func sequenceSiblings(preResolved dyn.Value, fieldPath string) ([]dyn.Value, boo
 		return nil, false
 	}
 	parentValue, ok := preResolvedValueAt(preResolved, node.Parent().String())
-	if !ok {
+	if !ok || parentValue.Kind() != structvar.KindSequence {
 		return nil, false
 	}
-	seq, ok := parentValue.AsSequence()
-	if !ok {
-		return nil, false
+	var seq []structvar.View
+	for _, elem := range parentValue.Sequence() {
+		seq = append(seq, elem)
 	}
 	return seq, true
 }
@@ -720,18 +705,36 @@ func writesToOverride(fc FieldChange) bool {
 // withoutTargetScopedReferences blanks the strings in each sibling that reference
 // something another target lacks. They are replaced rather than dropped so that
 // sequence positions inside a sibling stay where restoreFromSiblings looks for them.
-func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) []dyn.Value {
-	filtered := make([]dyn.Value, len(siblings))
+func withoutTargetScopedReferences(siblings []structvar.View, unselected structvar.View) []structvar.View {
+	filtered := make([]structvar.View, len(siblings))
 	for i, sibling := range siblings {
-		filtered[i], _ = dyn.Walk(sibling, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
-			ref, ok := dynvar.NewRef(v)
-			if ok && slices.ContainsFunc(ref.References(), func(r string) bool { return !existsInEveryTarget(r, unselected) }) {
-				return dyn.NilValue, nil
-			}
-			return v, nil
-		})
+		tree := blankTargetScopedReferences(sibling.AsAny(), unselected)
+		filtered[i] = structvar.NewView(&tree, nil, sibling.Locs())
 	}
 	return filtered
+}
+
+func blankTargetScopedReferences(v any, unselected structvar.View) any {
+	switch v := v.(type) {
+	case string:
+		ref, ok := structvar.NewRef(v)
+		if ok && slices.ContainsFunc(ref.References(), func(r string) bool { return !existsInEveryTarget(r, unselected) }) {
+			return nil
+		}
+		return v
+	case map[string]any:
+		for k, c := range v {
+			v[k] = blankTargetScopedReferences(c, unselected)
+		}
+		return v
+	case []any:
+		for i, c := range v {
+			v[i] = blankTargetScopedReferences(c, unselected)
+		}
+		return v
+	default:
+		return v
+	}
 }
 
 // existsInEveryTarget reports whether every target of the unselected config defines
@@ -748,47 +751,50 @@ func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) [
 // that Python code defines, is kept, since the configuration cannot tell which
 // targets have it. Every target assigns every declared variable, so a plain
 // ${var.X} always exists, as do the other roots.
-func existsInEveryTarget(reference string, unselected dyn.Value) bool {
-	p, err := dyn.NewPathFromString(reference)
+func existsInEveryTarget(reference string, unselected structvar.View) bool {
+	p, err := structpath.ParsePath(reference)
 	if err != nil {
 		return false
 	}
-	has := func(v dyn.Value, p dyn.Path) bool {
-		_, err := dyn.GetByPath(v, p)
-		return err == nil
+	has := func(v structvar.View, p *structpath.PathNode) bool {
+		return v.Lookup(p).IsValid()
 	}
-	targets, _ := unselected.Get("targets").AsMap()
+	var targets []structvar.View
+	for _, target := range unselected.Get("targets").MapItems() {
+		targets = append(targets, target)
+	}
 
 	if name, field, fromDefault, ok := parseVarReference(p); ok {
-		if len(field) == 0 && !fromDefault {
+		if field == nil && !fromDefault {
 			return true
 		}
-		for _, target := range targets.Pairs() {
-			if !varFieldExistsInTarget(name, field, fromDefault, target.Value, unselected, nil) {
+		for _, target := range targets {
+			if !varFieldExistsInTarget(name, field, fromDefault, target, unselected, nil) {
 				return false
 			}
 		}
 		return true
 	}
 
-	if len(p) >= 3 && p[0].Key() == "resources" || len(p) >= 2 && p[0].Key() == "artifacts" {
-		resource := p[:2]
-		if p[0].Key() == "resources" {
-			resource = p[:3]
+	root := p.KeyAt(0)
+	if p.Len() >= 3 && root == "resources" || p.Len() >= 2 && root == "artifacts" {
+		resource := p.Prefix(2)
+		if root == "resources" {
+			resource = p.Prefix(3)
 		}
 		defined, written := has(unselected, resource), has(unselected, p)
-		for _, target := range targets.Pairs() {
-			defined = defined || has(target.Value, resource)
-			written = written || has(target.Value, p)
+		for _, target := range targets {
+			defined = defined || has(target, resource)
+			written = written || has(target, p)
 		}
 		if !defined {
 			return true
 		}
-		for _, target := range targets.Pairs() {
-			if !has(unselected, resource) && !has(target.Value, resource) {
+		for _, target := range targets {
+			if !has(unselected, resource) && !has(target, resource) {
 				return false
 			}
-			if written && !has(unselected, p) && !has(target.Value, p) {
+			if written && !has(unselected, p) && !has(target, p) {
 				return false
 			}
 		}
@@ -798,18 +804,21 @@ func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 	return true
 }
 
-func parseVarReference(p dyn.Path) (name string, field dyn.Path, fromDefault, ok bool) {
+// parseVarReference splits a reference to a variable into the variable's name, the
+// path of a field below its value (nil for the whole value), and whether it reads the
+// default.
+func parseVarReference(p *structpath.PathNode) (name string, field *structpath.PathNode, fromDefault, ok bool) {
 	switch {
-	case len(p) >= 2 && p[0].Key() == "var" && p[1].Key() != "":
-		return p[1].Key(), p[2:], false, true
-	case len(p) >= 3 && p[0].Key() == "variables" && p[1].Key() != "" && (p[2].Key() == "value" || p[2].Key() == "default"):
-		return p[1].Key(), p[3:], p[2].Key() == "default", true
+	case p.Len() >= 2 && p.KeyAt(0) == "var" && p.KeyAt(1) != "":
+		return p.KeyAt(1), p.SkipPrefix(2), false, true
+	case p.Len() >= 3 && p.KeyAt(0) == "variables" && p.KeyAt(1) != "" && (p.KeyAt(2) == "value" || p.KeyAt(2) == "default"):
+		return p.KeyAt(1), p.SkipPrefix(3), p.KeyAt(2) == "default", true
 	default:
 		return "", nil, false, false
 	}
 }
 
-func varFieldExistsInTarget(name string, field dyn.Path, fromDefault bool, target, unselected dyn.Value, seen []string) bool {
+func varFieldExistsInTarget(name string, field *structpath.PathNode, fromDefault bool, target, unselected structvar.View, seen []string) bool {
 	value := unselected.Get("variables").Get(name)
 	if assigned := target.Get("variables").Get(name); assigned.IsValid() && (assigned.Get("default").IsValid() || assigned.Get("lookup").IsValid()) {
 		value = assigned
@@ -818,40 +827,62 @@ func varFieldExistsInTarget(name string, field dyn.Path, fromDefault bool, targe
 		return false
 	}
 	def := value.Get("default")
-	if def.Kind() == dyn.KindInvalid || def.Kind() == dyn.KindNil {
+	if def.Kind() == structvar.KindInvalid || def.Kind() == structvar.KindNil {
 		if fromDefault {
 			return false
 		}
-		if lookup := value.Get("lookup"); lookup.IsValid() && lookup.Kind() != dyn.KindNil {
-			return len(field) == 0
+		if lookup := value.Get("lookup"); lookup.IsValid() && lookup.Kind() != structvar.KindNil {
+			return field == nil
 		}
 		return true
 	}
 
 	cur := def
-	for len(field) > 0 {
+	for field != nil {
 		if s, ok := cur.AsString(); ok {
-			if refPath, ok := dynvar.PureReferenceToPath(s); ok {
+			if refPath, ok := structpath.PureReferenceToPath(s); ok {
 				if refName, refField, refFromDefault, ok := parseVarReference(refPath); ok {
 					kind := "value"
 					if refFromDefault {
 						kind = "default"
 					}
-					key := dyn.NewPath(dyn.Key("variables"), dyn.Key(refName), dyn.Key(kind)).Append(refField...).String()
+					key := structpath.Join(structpath.NewPath(nil, "variables", refName, kind), refField.AsSlice()...).String()
 					if slices.Contains(seen, key) {
 						return false
 					}
-					return varFieldExistsInTarget(refName, refField.Append(field...), refFromDefault, target, unselected, append(seen, key))
+					return varFieldExistsInTarget(refName, structpath.Join(refField, field.AsSlice()...), refFromDefault, target, unselected, append(seen, key))
 				}
 			}
 			return false
 		}
-		next, err := dyn.GetByPath(cur, field[:1])
-		if err != nil {
+		next := cur.Lookup(field.Prefix(1))
+		if !next.IsValid() {
 			return false
 		}
 		cur = next
-		field = field[1:]
+		field = field.SkipPrefix(1)
 	}
 	return true
+}
+
+// equalValues reports whether two configuration values are equal, treating integers of
+// different Go types as equal: variables decoded from YAML hold int, while typed
+// fields of the remote resource hold int64.
+func equalValues(a, b any) bool {
+	ai, aok := asInt64(a)
+	bi, bok := asInt64(b)
+	if aok || bok {
+		return aok && bok && ai == bi
+	}
+	return a == b
+}
+
+func asInt64(v any) (int64, bool) {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int(), true
+	default:
+		return 0, false
+	}
 }

@@ -5,32 +5,42 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/libraries"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 )
 
 // LocalLibraryFields returns the library fields that hold a local path. After a failed
 // build these are all the fields with a local library, which the plan compares with the
 // deployed path.
-func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
-	var paths []dyn.Path
-	for _, pattern := range libraries.FieldPatterns() {
-		_, _ = dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if holdsLocalLibrary(v) {
-				paths = append(paths, p)
-			}
-			return v, nil
-		})
+func LocalLibraryFields(b *bundle.Bundle) []*structpath.PathNode {
+	var paths []*structpath.PathNode
+	r := &b.Config.Resources
+	libs := func(p *structpath.PathNode, libs *[]compute.Library) bool {
+		if slices.ContainsFunc(*libs, func(l compute.Library) bool {
+			return libraries.IsLibraryLocal(l.Whl) || libraries.IsLibraryLocal(l.Jar)
+		}) {
+			paths = append(paths, p)
+		}
+		return true
 	}
+	deps := func(p *structpath.PathNode, deps *[]string) bool {
+		if slices.ContainsFunc(*deps, libraries.IsLibraryLocal) {
+			paths = append(paths, p)
+		}
+		return true
+	}
+	value := func(p *structpath.PathNode, s *string) bool {
+		if libraries.IsLibraryLocal(*s) {
+			paths = append(paths, p)
+		}
+		return true
+	}
+	r.IterateTaskLibraries(false, libs)
+	r.IterateTaskLibraries(true, libs)
+	r.IterateAiRuntimeCodeSources(false, value)
+	r.IterateAiRuntimeCodeSources(true, value)
+	r.IterateJobEnvironmentDependencies(deps)
+	r.IteratePipelineEnvironmentDependencies(deps)
+	r.IterateClusterLibraries(libs)
 	return paths
-}
-
-func holdsLocalLibrary(v dyn.Value) bool {
-	isLocal := func(v dyn.Value) bool {
-		s, ok := v.AsString()
-		return ok && libraries.IsLibraryLocal(s)
-	}
-	seq, _ := v.AsSequence()
-	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {
-		return isLocal(lib) || isLocal(lib.Get("whl")) || isLocal(lib.Get("jar"))
-	})
 }

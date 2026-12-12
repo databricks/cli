@@ -6,7 +6,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,20 +41,13 @@ func TestResolveResourceReferencesForDisplay(t *testing.T) {
 	}
 
 	// Set fields whose typed form can't hold a reference.
-	require.NoError(t, b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		for path, value := range map[string]string{
-			"resources.secrets.s.value":                           "s3cr3t",
-			"resources.jobs.bad_type.max_concurrent_runs":         "${resources.jobs.a.name}",
-			"resources.jobs.run_job.tasks[0].run_job_task.job_id": "${resources.jobs.a.id}",
-		} {
-			var err error
-			v, err = dyn.SetByPath(v, dyn.MustPathFromString(path), dyn.V(value))
-			if err != nil {
-				return v, err
-			}
-		}
-		return dyn.SetByPath(v, dyn.MustPathFromString("resources.jobs.null_schedule.schedule"), dyn.NilValue)
-	}))
+	require.NoError(t, b.Config.Set(structpath.MustParsePath("resources.secrets.s.value"), "s3cr3t"))
+	for path, ref := range map[string]string{
+		"resources.jobs.bad_type.max_concurrent_runs":         "${resources.jobs.a.name}",
+		"resources.jobs.run_job.tasks[0].run_job_task.job_id": "${resources.jobs.a.id}",
+	} {
+		require.NoError(t, b.Config.SetReference(structpath.MustParsePath(path), ref))
+	}
 
 	diags := bundle.Apply(t.Context(), b, ResolveResourceReferencesForDisplay())
 	require.NoError(t, diags.Error())
@@ -71,7 +64,7 @@ func TestResolveResourceReferencesForDisplay(t *testing.T) {
 	assert.Equal(t, "schedule ${resources.jobs.null_schedule.schedule}", j["ref_null"].Name)
 
 	// A name does not fit the int field: the resource keeps its references.
-	v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.jobs.bad_type.max_concurrent_runs"))
-	require.NoError(t, err)
-	assert.Equal(t, "${resources.jobs.a.name}", v.MustString())
+	v, ok := b.Config.View().Lookup(structpath.MustParsePath("resources.jobs.bad_type.max_concurrent_runs")).AsString()
+	require.True(t, ok)
+	assert.Equal(t, "${resources.jobs.a.name}", v)
 }

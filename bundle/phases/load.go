@@ -6,11 +6,12 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/bitmap"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // The load phase loads configuration from disk and performs
@@ -60,7 +61,7 @@ func recordConfig(ctx context.Context, b *bundle.Bundle) {
 	// initialize merges them. Mark the merged result, or the base task's values
 	// would be counted too. When the merge fails, initialize reports it; no
 	// bitmap is sent rather than one that double counts.
-	cfg, err := resourcemutator.MergeKeyedLists(b.Config.Value())
+	cfg, err := resourcemutator.MergeKeyedLists(ctx, &b.Config)
 	if err != nil {
 		log.Debugf(ctx, "bundle bitmap not recorded: %s", err)
 		return
@@ -74,41 +75,23 @@ func recordConfig(ctx context.Context, b *bundle.Bundle) {
 	}
 	computeIdUsed := inScope(b.ComputeIdWrittenIn)
 	if computeIdUsed && !inScope(b.ClusterIdWrittenIn) {
-		cfg, err = dropBundleClusterId(cfg)
-		if err != nil {
+		if err := cfg.Delete(structpath.NewPath(nil, "bundle", "cluster_id")); err != nil {
 			log.Debugf(ctx, "bundle bitmap not recorded: %s", err)
 			return
 		}
 	}
 
 	b.Bitmap = bitmap.NewBuilder(bitmap.EmbeddedSchema())
-	b.Bitmap.Mark(cfg)
+	b.Bitmap.Mark(cfg.View())
 	if computeIdUsed {
-		b.Bitmap.Mark(dyn.V(map[string]dyn.Value{
-			"bundle": dyn.V(map[string]dyn.Value{"compute_id": dyn.V("")}),
-		}))
+		marked := config.Root{Bundle: config.Bundle{ComputeId: "set"}}
+		b.Bitmap.Mark(marked.View())
 	}
 
 	// Include patterns were replaced by the files they match (none, for a glob
 	// that matches nothing).
 	if patterns := b.IncludePatterns(); len(patterns) > 0 {
-		values := make([]dyn.Value, len(patterns))
-		for i, pattern := range patterns {
-			values[i] = dyn.V(pattern)
-		}
-		b.Bitmap.Mark(dyn.V(map[string]dyn.Value{"include": dyn.V(values)}))
+		marked := config.Root{Include: patterns}
+		b.Bitmap.Mark(marked.View())
 	}
-}
-
-func dropBundleClusterId(v dyn.Value) (dyn.Value, error) {
-	clusterIdPath := dyn.NewPath(dyn.Key("bundle"), dyn.Key("cluster_id"))
-	return dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if p.Equal(clusterIdPath) {
-			return v, dyn.ErrDrop
-		}
-		if len(p) > 0 && !clusterIdPath.HasPrefix(p) {
-			return v, dyn.ErrSkip
-		}
-		return v, nil
-	})
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // NoStarInResourceKey rejects resource keys containing "*". Such a resource is
@@ -28,35 +28,29 @@ func (m *noStarInResourceKey) Name() string {
 func (m *noStarInResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	_, err := dyn.MapByPattern(
-		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
-		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			key := p[len(p)-1].Key()
+	for _, group := range b.Config.Resources.AllResources() {
+		for key := range group.Resources {
 			if !strings.Contains(key, "*") {
-				return v, nil
+				continue
 			}
 			b.Telemetry.ResourceKeyHasStar = true
 			severity := diag.Error
 			if b.AllowStarInResourceKey {
 				severity = diag.Warning
 			}
+			p := structpath.NewPath(nil, "resources", group.Description.PluralName, key)
 			diags = append(diags, diag.Diagnostic{
 				Severity:  severity,
 				Summary:   fmt.Sprintf("resource key %q contains \"*\", which is not allowed", key),
 				Detail:    "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
+				Locations: b.Config.GetLocationsOfExact(p),
+				Paths:     []*structpath.PathNode{p},
 			})
-			return v, nil
-		},
-	)
+		}
+	}
 	// Map iteration order is random; keep the output stable.
 	slices.SortFunc(diags, func(a, b diag.Diagnostic) int {
 		return strings.Compare(a.Paths[0].String(), b.Paths[0].String())
 	})
-	if err != nil {
-		diags = append(diags, diag.FromErr(err)...)
-	}
 	return diags
 }

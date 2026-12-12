@@ -2,12 +2,14 @@ package config
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,7 +103,6 @@ func TestRootMergeTargetOverridesWithMode(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, root.initializeDynamicValue())
 	require.NoError(t, root.MergeTargetOverrides("development"))
 	assert.Equal(t, Development, root.Bundle.Mode)
 }
@@ -157,7 +158,6 @@ func TestRootMergeTargetOverridesWithVariables(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, root.initializeDynamicValue())
 	require.NoError(t, root.MergeTargetOverrides("development"))
 	assert.Equal(t, "bar", root.Variables["foo"].Default)
 	assert.Equal(t, "foo var", root.Variables["foo"].Description)
@@ -173,120 +173,182 @@ func TestRootMergeTargetOverridesWithVariables(t *testing.T) {
 
 func TestIsFullVariableOverrideDef(t *testing.T) {
 	testCases := []struct {
-		value    dyn.Value
+		value    map[string]any
 		expected bool
 	}{
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type":        dyn.V("string"),
-				"default":     dyn.V("foo"),
-				"description": dyn.V("foo var"),
-			}),
+			value: map[string]any{
+				"type":        "string",
+				"default":     "foo",
+				"description": "foo var",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type":        dyn.V("string"),
-				"lookup":      dyn.V("foo"),
-				"description": dyn.V("foo var"),
-			}),
+			value: map[string]any{
+				"type":        "string",
+				"lookup":      "foo",
+				"description": "foo var",
+			},
 			expected: false,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type":    dyn.V("string"),
-				"default": dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"type":    "string",
+				"default": "foo",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type":   dyn.V("string"),
-				"lookup": dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"type":   "string",
+				"lookup": "foo",
+			},
 			expected: false,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"description": dyn.V("string"),
-				"default":     dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"description": "string",
+				"default":     "foo",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"description": dyn.V("string"),
-				"lookup":      dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"description": "string",
+				"lookup":      "foo",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"default": dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"default": "foo",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"lookup": dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"lookup": "foo",
+			},
 			expected: true,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type": dyn.V("string"),
-			}),
+			value: map[string]any{
+				"type": "string",
+			},
 			expected: false,
 		},
 		{
-			value: dyn.V(map[string]dyn.Value{
-				"type":        dyn.V("string"),
-				"default":     dyn.V("foo"),
-				"description": dyn.V("foo var"),
-				"lookup":      dyn.V("foo"),
-			}),
+			value: map[string]any{
+				"type":        "string",
+				"default":     "foo",
+				"description": "foo var",
+				"lookup":      "foo",
+			},
 			expected: false,
 		},
 	}
 
 	for i, tc := range testCases {
-		assert.Equal(t, tc.expected, isFullVariableOverrideDef(tc.value), "test case %d", i)
+		keys := slices.Collect(maps.Keys(tc.value))
+		assert.Equal(t, tc.expected, isFullVariableOverrideDef(keys), "test case %d", i)
+	}
+}
+
+func TestLoadFromBytesNotAMap(t *testing.T) {
+	for _, content := range []string{"hello\n", "- a\n- b\n"} {
+		r, diags := LoadFromBytes("databricks.yml", []byte(content))
+		assert.Nil(t, r)
+		assert.ErrorContains(t, diags.Error(), "failed to load databricks.yml")
+	}
+}
+
+func TestMergeComplexVariableSequenceDefaults(t *testing.T) {
+	a, diags := LoadFromBytes("a.yml", []byte("variables:\n  v:\n    type: complex\n    default: [1, 2]\n"))
+	require.NoError(t, diags.Error())
+	b, diags := LoadFromBytes("b.yml", []byte("variables:\n  v:\n    type: complex\n    default: [3]\n"))
+	require.NoError(t, diags.Error())
+	require.NoError(t, a.Merge(b))
+	assert.Equal(t, []any{1, 2, 3}, a.Variables["v"].Default)
+}
+
+func TestTargetVariableShorthandThroughAliases(t *testing.T) {
+	r, diags := LoadFromBytes("a.yml", []byte(`
+x: &dev dev_value
+y: &common {b: from_anchor, c: from_anchor}
+variables:
+  a: {default: d}
+  b: {default: d}
+  c: {default: d}
+targets:
+  dev:
+    variables:
+      <<: *common
+      a: *dev
+      c: explicit
+`))
+	require.NoError(t, diags.Error())
+	require.NoError(t, r.MergeTargetOverrides("dev"))
+	assert.Equal(t, "dev_value", r.Variables["a"].Default)
+	assert.Equal(t, "from_anchor", r.Variables["b"].Default)
+	assert.Equal(t, "explicit", r.Variables["c"].Default)
+}
+
+func TestNestedYAMLAnchorCycle(t *testing.T) {
+	_, diags := LoadFromBytes("a.yml", []byte("variables:\n  v:\n    default: &x {a: [*x]}\n"))
+	assert.ErrorContains(t, diags.Error(), `cyclic reference to anchor "x"`)
+}
+
+func TestSetReferenceAtPointerField(t *testing.T) {
+	r, diags := LoadFromBytes("a.yml", []byte("resources:\n  jobs:\n    j:\n      name: j\n"))
+	require.NoError(t, diags.Error())
+	path := structpath.MustParsePath("resources.jobs.j.trigger")
+	require.NoError(t, r.SetReference(path, "${var.t}"))
+	s, ok := r.View().Lookup(path).AsString()
+	require.True(t, ok)
+	assert.Equal(t, "${var.t}", s)
+}
+
+func TestLoadRejectsScalarTargets(t *testing.T) {
+	for _, yml := range []string{
+		"targets: false\n",
+		"targets:\n  dev:\n    variables: 5\n",
+	} {
+		_, diags := LoadFromBytes("databricks.yml", []byte(yml))
+		require.True(t, diags.HasError(), yml)
+	}
+	_, diags := LoadFromBytes("databricks.yml", []byte("targets: false\n"))
+	assert.Equal(t, "expected map, found bool", diags.Error().Error())
+	_, diags = LoadFromBytes("databricks.yml", []byte("targets:\n  dev:\n    variables: 5\n"))
+	assert.Contains(t, diags.Error().Error(), "failed to rewrite databricks.yml: expected a map or sequence, found int")
+	for _, yml := range []string{"targets: null\n", "targets:\n  dev:\n    variables: null\n"} {
+		_, diags := LoadFromBytes("databricks.yml", []byte(yml))
+		assert.False(t, diags.HasError(), yml)
 	}
 }
 
 func TestIsLegacyVariableOverrideDef(t *testing.T) {
-	m := func(kv ...string) dyn.Value {
-		out := map[string]dyn.Value{}
-		for _, k := range kv {
-			out[k] = dyn.V("x")
-		}
-		return dyn.V(out)
-	}
-
 	testCases := []struct {
 		name     string
-		value    dyn.Value
+		keys     []string
 		expected bool
 	}{
-		{"string", dyn.V("x"), false},
-		{"sequence", dyn.V([]dyn.Value{dyn.V("x")}), false},
-		{"nil", dyn.NilValue, false},
 		// Normalization reads an empty map as a definition with no fields.
-		{"empty map", m(), true},
-		{"default with unknown key", m("default", "workers"), true},
-		{"lookup with unknown key", m("lookup", "workers"), true},
-		{"default and sensitive", m("default", "sensitive"), true},
-		{"sensitive only", m("sensitive"), true},
-		{"description and sensitive", m("description", "sensitive"), true},
-		{"type only", m("type"), true},
-		{"value only", m("value"), true},
-		{"unknown key only", m("workers"), false},
-		{"sensitive with unknown key", m("sensitive", "workers"), false},
+		{"empty map", nil, true},
+		{"default with unknown key", []string{"default", "workers"}, true},
+		{"lookup with unknown key", []string{"lookup", "workers"}, true},
+		{"default and sensitive", []string{"default", "sensitive"}, true},
+		{"sensitive only", []string{"sensitive"}, true},
+		{"description and sensitive", []string{"description", "sensitive"}, true},
+		{"type only", []string{"type"}, true},
+		{"value only", []string{"value"}, true},
+		{"unknown key only", []string{"workers"}, false},
+		{"sensitive with unknown key", []string{"sensitive", "workers"}, false},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, isLegacyVariableOverrideDef(tc.value))
+			assert.Equal(t, tc.expected, isLegacyVariableOverrideDef(tc.keys))
 		})
 	}
 }
