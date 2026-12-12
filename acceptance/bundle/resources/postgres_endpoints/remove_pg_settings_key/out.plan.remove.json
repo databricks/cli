@@ -1,0 +1,30 @@
+{
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "autoscaling_limit_max_cu": 2,
+      "autoscaling_limit_min_cu": 0.5,
+      "endpoint_id": "my-endpoint",
+      "endpoint_type": "ENDPOINT_TYPE_READ_ONLY",
+      "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
+      "settings": {
+        "pg_settings": {
+          "statement_timeout": "8000"
+        }
+      }
+    }
+  },
+  "changes": {
+    "settings.pg_settings['lock_timeout']": {
+      "action": "update",
+      "old": "5000",
+      "remote": "5000"
+    }
+  }
+}

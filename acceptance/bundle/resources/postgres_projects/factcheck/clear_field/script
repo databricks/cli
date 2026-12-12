@@ -1,0 +1,136 @@
+# How the postgres Update APIs clear a field, via raw $CLI (no bundle). Each case sets
+# a field, then clears it three ways: masking the field itself with the field omitted
+# from the body, masking the whole spec with the field omitted, and masking the whole
+# spec with the zero value sent explicitly. After setting the field and after clearing
+# it, the field is read back from spec and from status.
+#
+# The bundle removes a field from the config by omitting it from the body, so
+# "omitted" is the shape that matters. Scalars cannot be cleared that way under either
+# mask: the field mask is rejected, the spec mask leaves the value in place. Repeated
+# fields are cleared by the field mask, while under the spec mask project custom_tags
+# are kept but role membership_roles are cleared. Maps are kept under either mask. A
+# database keeps an omitted postgres_database under spec, rejects it under * and under a
+# field mask, and needs a role in the body whenever the mask covers the role.
+#
+# Repeated fields and maps have no explicit-zero case: the SDK drops an empty list or
+# map from the body, so "custom_tags": [] sends the same request as omitting it.
+#
+# To run this outside the acceptance harness (against a real workspace), stub the
+# harness-provided helpers, then `bash` this file:
+#   export CLI=databricks UNIQUE_NAME=$(date +%s)
+#   title()   { printf '\n=== %s\n' "$*"; }
+
+pid="factcheck-clear-${UNIQUE_NAME}"
+project="projects/${pid}"
+branch="${project}/branches/production"
+endpoint="${branch}/endpoints/primary"
+role="${branch}/roles/factcheck-role"
+database="${branch}/databases/factcheck-db"
+
+cleanup() {
+    $CLI postgres delete-project "$project" --purge --no-wait &> LOG.cleanup || true
+}
+trap cleanup EXIT
+
+# update KIND NAME MASK BODY: send one update, report only whether it was accepted.
+update() {
+    echo "update-$1 update_mask=$3 body=$4"
+    $CLI postgres update-$1 "$2" "$3" --json "$4" > /dev/null || >&2 printf '\nExit code: %s\n' $?
+}
+
+$CLI postgres create-project "$pid" --json '{"spec":{"display_name":"factcheck","pg_version":16}}' &> LOG.create
+$CLI postgres create-role "$branch" --role-id factcheck-role --json '{"spec":{"postgres_role":"factcheck_role"}}' &> LOG.create-role
+$CLI postgres create-database "$branch" --database-id factcheck-db --json '{"spec":{"postgres_database":"factcheck_db","role":"'"$role"'"}}' &> LOG.create-database
+
+# FIELD PATH: print the field from spec (what the API echoes back, which the bundle plan
+# compares with the config) and from status (what is in effect).
+field() { jq -c "{spec: (.spec // {} | $1), status: (.status | $1)}"; }
+project_field() { $CLI postgres get-project "$project" | field "$1"; }
+branch_field() { $CLI postgres get-branch "$branch" | field "$1"; }
+endpoint_field() { $CLI postgres get-endpoint "$endpoint" | field "$1"; }
+role_field() { $CLI postgres get-role "$role" | field "$1"; }
+database_field() { $CLI postgres get-database "$database" | field "$1"; }
+
+title "project enable_pg_native_login (bool)"
+P='"display_name":"factcheck","pg_version":16'
+for clear in "spec.enable_pg_native_login|{\"spec\":{}}" "spec|{\"spec\":{$P}}" "spec|{\"spec\":{$P,\"enable_pg_native_login\":false}}"; do
+    update project "$project" spec.enable_pg_native_login '{"spec":{"enable_pg_native_login":true}}'
+    project_field .enable_pg_native_login
+    update project "$project" "${clear%%|*}" "${clear#*|}"
+    project_field .enable_pg_native_login
+done
+
+title "project custom_tags (repeated)"
+for clear in "spec.custom_tags|{\"spec\":{}}" "spec|{\"spec\":{$P}}"; do
+    update project "$project" spec.custom_tags '{"spec":{"custom_tags":[{"key":"team","value":"data"}]}}'
+    project_field .custom_tags
+    update project "$project" "${clear%%|*}" "${clear#*|}"
+    project_field .custom_tags
+done
+
+title "project default_endpoint_settings.pg_settings (map)"
+for clear in "spec.default_endpoint_settings.pg_settings|{\"spec\":{\"default_endpoint_settings\":{}}}" "spec|{\"spec\":{$P}}"; do
+    update project "$project" spec.default_endpoint_settings.pg_settings '{"spec":{"default_endpoint_settings":{"pg_settings":{"statement_timeout":"8000"}}}}'
+    project_field .default_endpoint_settings.pg_settings
+    update project "$project" "${clear%%|*}" "${clear#*|}"
+    project_field .default_endpoint_settings.pg_settings
+done
+
+title "branch is_protected (bool)"
+for clear in "spec.is_protected|{\"spec\":{}}" "spec|{\"spec\":{\"no_expiry\":true}}" "spec|{\"spec\":{\"no_expiry\":true,\"is_protected\":false}}"; do
+    update branch "$branch" spec.is_protected '{"spec":{"is_protected":true}}'
+    branch_field .is_protected
+    update branch "$branch" "${clear%%|*}" "${clear#*|}"
+    branch_field .is_protected
+done
+
+title "endpoint disabled (bool)"
+E='"endpoint_type":"ENDPOINT_TYPE_READ_WRITE"'
+for clear in "spec.disabled|{\"spec\":{}}" "spec|{\"spec\":{$E}}" "spec|{\"spec\":{$E,\"disabled\":false}}"; do
+    update endpoint "$endpoint" spec.disabled '{"spec":{"disabled":true}}'
+    endpoint_field .disabled
+    update endpoint "$endpoint" "${clear%%|*}" "${clear#*|}"
+    endpoint_field .disabled
+done
+
+title "endpoint settings.pg_settings (map)"
+for clear in "spec.settings.pg_settings|{\"spec\":{\"settings\":{}}}" "spec|{\"spec\":{$E}}"; do
+    update endpoint "$endpoint" spec.settings.pg_settings '{"spec":{"settings":{"pg_settings":{"statement_timeout":"8000"}}}}'
+    endpoint_field .settings.pg_settings
+    update endpoint "$endpoint" "${clear%%|*}" "${clear#*|}"
+    endpoint_field .settings.pg_settings
+done
+
+title "role attributes.createdb (bool in a message)"
+R='"postgres_role":"factcheck_role"'
+for clear in "spec.attributes.createdb|{\"spec\":{\"attributes\":{}}}" "spec|{\"spec\":{$R,\"attributes\":{}}}" "spec|{\"spec\":{$R,\"attributes\":{\"createdb\":false}}}"; do
+    update role "$role" spec.attributes.createdb '{"spec":{"attributes":{"createdb":true}}}'
+    role_field .attributes.createdb
+    update role "$role" "${clear%%|*}" "${clear#*|}"
+    role_field .attributes.createdb
+done
+
+title "role attributes (message): a mask covering the whole message needs every attribute"
+for clear in "spec.attributes|{\"spec\":{\"attributes\":{\"createdb\":false}}}" "*|{\"spec\":{\"attributes\":{\"createdb\":false}}}" "spec.attributes|{\"spec\":{\"attributes\":{\"bypassrls\":false,\"createdb\":false,\"createrole\":false}}}"; do
+    update role "$role" spec.attributes.createdb '{"spec":{"attributes":{"createdb":true}}}'
+    role_field .attributes.createdb
+    update role "$role" "${clear%%|*}" "${clear#*|}"
+    role_field .attributes.createdb
+done
+
+title "role membership_roles (repeated)"
+for clear in "spec.membership_roles|{\"spec\":{}}" "spec|{\"spec\":{$R}}"; do
+    update role "$role" spec.membership_roles '{"spec":{"membership_roles":["DATABRICKS_SUPERUSER"]}}'
+    role_field .membership_roles
+    update role "$role" "${clear%%|*}" "${clear#*|}"
+    role_field .membership_roles
+done
+
+title "database postgres_database (scalar), role is required in the body whenever the mask covers it"
+O="\"role\":\"$role\""
+for clear in "spec.postgres_database|{\"spec\":{$O}}" "spec|{\"spec\":{$O}}" "*|{\"spec\":{$O}}"; do
+    update database "$database" spec.postgres_database '{"spec":{"postgres_database":"factcheck_db2"}}'
+    database_field .postgres_database
+    update database "$database" "${clear%%|*}" "${clear#*|}"
+    database_field .postgres_database
+done

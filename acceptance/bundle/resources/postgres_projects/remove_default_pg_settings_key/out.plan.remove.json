@@ -1,0 +1,37 @@
+{
+  "action": "update",
+  "new_state": {
+    "value": {
+      "default_endpoint_settings": {
+        "autoscaling_limit_max_cu": 4,
+        "autoscaling_limit_min_cu": 0.5,
+        "pg_settings": {
+          "statement_timeout": "8000"
+        }
+      },
+      "display_name": "Test Project for Default pg_settings Key Removal",
+      "history_retention_duration": "604800s",
+      "pg_version": 16,
+      "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    }
+  },
+  "changes": {
+    "default_endpoint_settings.pg_settings['lock_timeout']": {
+      "action": "update",
+      "old": "5000",
+      "remote": "5000"
+    },
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    },
+    "uid": {
+      "action": "skip",
+      "reason": "internal_id",
+      "old": "[UUID]",
+      "remote": "[UUID]"
+    }
+  }
+}

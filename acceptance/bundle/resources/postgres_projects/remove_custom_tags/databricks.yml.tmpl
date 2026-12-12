@@ -1,0 +1,18 @@
+bundle:
+  name: remove-custom-tags-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    my_project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      display_name: "Test Project for Custom Tags Removal"
+      pg_version: 16
+      history_retention_duration: 604800s
+      custom_tags: # REMOVE_ALL_TAGS
+        - key: env # REMOVE_ALL_TAGS
+          value: test # REMOVE_ALL_TAGS
+        - key: team # REMOVE_ONE_TAG
+          value: data # REMOVE_ONE_TAG

@@ -1,0 +1,19 @@
+bundle:
+  name: remove-default-pg-settings-key-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    my_project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      display_name: "Test Project for Default pg_settings Key Removal"
+      pg_version: 16
+      history_retention_duration: 604800s
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 4
+        pg_settings: # REMOVE_MAP
+          statement_timeout: "8000" # REMOVE_MAP
+          lock_timeout: "5000" # REMOVE_ONE_KEY
