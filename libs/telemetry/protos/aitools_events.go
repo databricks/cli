@@ -16,8 +16,9 @@ const (
 	// AitoolsHintKindAgentInstallText is the stderr line asking a non-Claude
 	// coding agent to run `databricks aitools install` for itself.
 	AitoolsHintKindAgentInstallText AitoolsHintKind = "AGENT_INSTALL_TEXT"
-	// AitoolsHintKindSkillsListText is the stderr line asking the agent to run
-	// `databricks skills list`, shown in place of the install text (of either
+	// AitoolsHintKindSkillsListText is the stderr line pointing the agent to
+	// `databricks skills search` and `databricks skills read` (or, with contextual
+	// hints, to the skills to read), shown in place of the install text (of either
 	// kind) when skill hints are on.
 	AitoolsHintKindSkillsListText AitoolsHintKind = "SKILLS_LIST_TEXT"
 	// AitoolsHintKindAppsInitTip is the non-interactive tip printed by

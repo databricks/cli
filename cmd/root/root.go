@@ -346,7 +346,7 @@ func helpFallbackExempt(c *cobra.Command) bool {
 	return agents.HelpFallbackExempt(c)
 }
 
-// skillsHelp renders the smart skills hint of the help of c for a coding agent
+// skillsHelp renders the skills hint of the help of c for a coding agent
 // (see agents.SkillsHelp). help.go reaches it through here, as the agents package
 // is imported only here.
 func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {

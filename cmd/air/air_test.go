@@ -146,10 +146,6 @@ func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
-	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
-	// Exercise the human-facing group footer independently of the host's agent.
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	// Under a databricks root, the group key is "air pools", as in the CLI.
@@ -181,9 +177,6 @@ func TestRunFieldHelpHasSkillsFooter(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
-	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	databricks := &cobra.Command{Use: "databricks"}

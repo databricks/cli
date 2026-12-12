@@ -154,7 +154,8 @@ type agentHint struct {
 
 	// fallbackKey keys the throttle when there is no session id, so the hint
 	// prints at most once per text throttle on this machine. Empty means no
-	// throttle without a session id (Claude Code).
+	// throttle without a session id (Claude Code); skill hints then use the
+	// per-machine key of recordKey.
 	fallbackKey string
 
 	// durableThrottle prints the text only once its throttle marker is
