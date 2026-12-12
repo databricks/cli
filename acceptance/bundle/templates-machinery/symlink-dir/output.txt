@@ -12,3 +12,4 @@ shared file
 >>> [CLI] bundle init . --output-dir out
 Error: [COPY_ERROR] linked_dir: is a directory
 out/linked_dir
+out/linked_dir size: 0

@@ -1,3 +1,5 @@
+Badness = "bundle init treats a directory symlink in template/ as a file to copy: it fails with an internal I/O error (\"is a directory\") and leaves an empty out/linked_dir file behind. Expected: render the linked directory's contents, as for a file symlink, or reject it up front with an error that says directory symlinks are not supported."
+
 # Git Bash on Windows makes ln -s copy instead of link.
 GOOS.windows = false
 
