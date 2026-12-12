@@ -15,6 +15,8 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/listing"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/spf13/cobra"
 )
 
@@ -226,6 +228,21 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	ctx, stop := notifyInterrupt(ctx)
 	defer stop()
 
+	if sourceIsEmpty(ctx, w, cfg.ModelSource) {
+		empty := "model_source " + cfg.ModelSource + " is empty"
+		// A registration continued with its key may have copied its weights already,
+		// after which the folder is free to change. A new key can't be told from
+		// one that is continued, so with a key this only warns.
+		if !opts.idempotencyKeySet {
+			return withCode(codeInvalidArgs, false, fmt.Errorf("%s: copy the checkpoint's files into it, then register", empty))
+		}
+		cmdio.LogString(ctx, fmt.Sprintf("Warning: %s. Unless this registration has copied its weights already, it fails when it copies them.", empty))
+	}
+	// Nothing has been registered yet, so there is nothing to continue.
+	if stopped := stoppedWaiting(ctx, nil); stopped != nil {
+		return fmt.Errorf("air models register %w before it registered anything", stopped)
+	}
+
 	key := effectiveIdempotencyToken(opts.idempotencyKey, nil)
 	resp, err := registerVersion(ctx, w, cfg, opts, key, pollInterval, !jsonOut)
 	if err != nil {
@@ -251,6 +268,23 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Version %s of %s is ready. To serve it, run:\n  %s\n", stripControl(resp.ModelVersion), cfg.UCModel, strings.Join(serve, " "))
 	return nil
+}
+
+// sourceProbeTimeout bounds the look at the checkpoint's folder, which runs before
+// anything is printed: the SDK repeats a throttled request for minutes.
+const sourceProbeTimeout = 15 * time.Second
+
+// sourceIsEmpty reports whether the checkpoint's folder was listed and has no
+// entries. The server accepts such a folder and fails only when it copies the
+// weights, which reads as a problem with the files' permissions and leaves a
+// version behind. Any other answer, such as a folder the caller may not list or no
+// answer in time, isn't empty: the server reads the folder itself.
+func sourceIsEmpty(ctx context.Context, w *databricks.WorkspaceClient, source string) bool {
+	ctx, cancel := context.WithTimeout(ctx, sourceProbeTimeout)
+	defer cancel()
+	entries := w.Files.ListDirectoryContents(ctx, files.ListDirectoryContentsRequest{DirectoryPath: strings.TrimRight(source, "/"), PageSize: 1})
+	_, err := entries.Next(ctx)
+	return errors.Is(err, listing.ErrNoMoreItems)
 }
 
 // renderRegisterDryRun reports the registration of a valid config, without
