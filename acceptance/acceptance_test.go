@@ -1483,6 +1483,24 @@ func usesTerminal(script string) bool {
 	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
 }
 
+// readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
+// builds; the release pipeline pins the same value independently in
+// .goreleaser.yaml.
+func readGOFIPS140(t *testing.T, cwd string) string {
+	path := filepath.Join(cwd, "..", "Taskfile.yml")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var taskfile struct {
+		Env struct {
+			GOFIPS140 string `yaml:"GOFIPS140"`
+		} `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &taskfile))
+	require.NotEmpty(t, taskfile.Env.GOFIPS140, "GOFIPS140 not set in Taskfile.yml")
+	return taskfile.Env.GOFIPS140
+}
+
 // resolveLatestVersion returns the latest released CLI version (e.g. "0.293.0"),
 // using a file-based cache in buildDir valid for 1 hour.
 func resolveLatestVersion(t *testing.T, buildDir string) string {
@@ -1921,22 +1939,4 @@ func enabledFixtures(config internal.TestConfig) []string {
 		}
 	}
 	return names
-}
-
-// readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
-// builds; the release pipeline pins the same value independently in
-// .goreleaser.yaml.
-func readGOFIPS140(t *testing.T, cwd string) string {
-	path := filepath.Join(cwd, "..", "Taskfile.yml")
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-
-	var taskfile struct {
-		Env struct {
-			GOFIPS140 string `yaml:"GOFIPS140"`
-		} `yaml:"env"`
-	}
-	require.NoError(t, yaml.Unmarshal(data, &taskfile))
-	require.NotEmpty(t, taskfile.Env.GOFIPS140, "GOFIPS140 not set in Taskfile.yml")
-	return taskfile.Env.GOFIPS140
 }
