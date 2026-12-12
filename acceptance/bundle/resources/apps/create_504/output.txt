@@ -12,6 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.0/apps no_compute=true
 GET /api/2.0/apps/app-504-[UNIQUE_NAME]-1
 GET /api/2.0/apps/app-504-[UNIQUE_NAME]-1
+GET /api/2.0/apps/app-504-[UNIQUE_NAME]-1
 
 >>> [CLI] bundle plan --var attempt=1
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -28,6 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --get --summary //api/2.0/apps
 POST /api/2.0/apps no_compute=true
+GET /api/2.0/apps/app-504-[UNIQUE_NAME]-2
 GET /api/2.0/apps/app-504-[UNIQUE_NAME]-2
 POST /api/2.0/apps no_compute=true
 GET /api/2.0/apps/app-504-[UNIQUE_NAME]-2
