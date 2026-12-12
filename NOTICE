@@ -4,6 +4,10 @@ This Software includes software developed at Databricks (https://www.databricks.
 
 This Software contains code from the following open source projects, licensed under the Apache 2.0 license:
 
+databricks-solutions/ai-runtime-cookbook - https://github.com/databricks-solutions/ai-runtime-cookbook
+Copyright (2026) Databricks, Inc.
+License - https://github.com/databricks-solutions/ai-runtime-cookbook/blob/main/LICENSE
+
 grpc/grpc-go - https://github.com/grpc/grpc-go
 Copyright The gRPC Authors
 License - https://github.com/grpc/grpc-go/blob/master/LICENSE

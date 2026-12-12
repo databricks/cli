@@ -50,11 +50,13 @@ Learn more:
 
 >>> [CLI] air init --help
 Initialize an AI Runtime project. By default, use the built-in air-basic
-starter template; no template download is required.
+quickstart template to write README.md, main.py, and workload.yaml to the
+current directory. No template download or input prompts are required.
 
 TEMPLATE_PATH can be air-basic, a local template directory, or a Git repository
 URL containing a Databricks template. Use --template-dir for a template in a
-subdirectory of a Git repository.
+subdirectory of a Git repository. Custom template inputs can be supplied with
+--config-file.
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
 
@@ -63,8 +65,8 @@ Usage:
 
 Examples:
   databricks air init
-  databricks air init air-basic --config-file input.json --output-dir projects
-  databricks air init https://github.com/my/repository --template-dir my-template
+  databricks air init air-basic --output-dir my-project
+  databricks air init https://github.com/my/repository --template-dir my-template --config-file input.json
 
 Flags:
       --branch string         Git branch to use for template initialization

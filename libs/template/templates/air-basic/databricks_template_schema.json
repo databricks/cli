@@ -1,14 +1,5 @@
 {
-    "welcome_message": "Welcome to AI Runtime!",
-    "properties": {
-        "project_name": {
-            "type": "string",
-            "default": "my_air_project",
-            "description": "Name for this project",
-            "order": 0,
-            "pattern": "^[A-Za-z0-9_]+$",
-            "pattern_match_failure_message": "Name must consist of letters, numbers, and underscores."
-        }
-    },
-    "success_message": "Your AI Runtime project has been created in the '{{.project_name}}' directory.\n\nFrom the project directory, run: databricks air run --file workload.yaml\nExplore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook."
+    "welcome_message": "Welcome to the AI Runtime CLI quickstart!",
+    "properties": {},
+    "success_message": "The AI Runtime CLI quickstart files have been created.\n\nThe workload uploads files from the output directory; review them before running.\nFrom the output directory, run: databricks air run -f workload.yaml --watch"
 }

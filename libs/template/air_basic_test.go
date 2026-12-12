@@ -2,7 +2,9 @@ package template
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +19,7 @@ import (
 
 func TestAirBasicInteractiveInit(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("bad/name\nexample\n"), &stdout, &stderr))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader(""), &stdout, &stderr))
 	ctx = cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{
 		Config: &workspaceConfig.Config{Host: "https://myhost.test"},
 	})
@@ -26,10 +28,16 @@ func TestAirBasicInteractiveInit(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, tmpl.Writer.Materialize(ctx, tmpl.Reader))
 
-	assert.Contains(t, stderr.String(), "Name for this project [my_air_project]: ")
-	assert.Contains(t, stderr.String(), "Name must consist of letters, numbers, and underscores.")
-	workload, err := os.ReadFile(filepath.Join(dir, "example", "workload.yaml"))
+	names := []string{"README.md", "main.py", "workload.yaml"}
+	assert.Equal(t, names, tmpl.Writer.InitResult().Outputs)
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.Contains(t, string(workload), "experiment_name: example")
-	assert.Equal(t, []string{"example/AGENTS.md", "example/workload.yaml"}, tmpl.Writer.InitResult().Outputs)
+	require.Len(t, entries, len(names))
+	for _, name := range names {
+		want, err := fs.ReadFile(builtinTemplates, path.Join("templates/air-basic/template", name))
+		require.NoError(t, err)
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		assert.Equal(t, want, got, name)
+	}
 }

@@ -1,85 +1,92 @@
 
-=== built-in template with non-interactive defaults
+=== built-in quickstart in the current directory
 
 >>> [CLI] air init
-Welcome to AI Runtime!
-Your AI Runtime project has been created in the 'my_air_project' directory.
+Welcome to the AI Runtime CLI quickstart!
+The AI Runtime CLI quickstart files have been created.
 
-From the project directory, run: databricks air run --file workload.yaml
-Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+The workload uploads files from the output directory; review them before running.
+From the output directory, run: databricks air run -f workload.yaml --watch
 
->>> cat my_air_project/workload.yaml
-experiment_name: my_air_project
-command: nvidia-smi
+>>> ls
+README.md
+main.py
+workload.yaml
+
+>>> cat workload.yaml
+experiment_name: python-quickstart
+
+environment:
+  version: databricks_ai_v6
+
 compute:
-  accelerator_type: GPU_1xA10
   num_accelerators: 1
+  accelerator_type: GPU_1xA10
 
->>> cat my_air_project/AGENTS.md
-# AI Runtime Project
+code_source:
+  root_path: .
 
-This project runs workloads on Databricks AI Runtime. Add project-specific instructions below.
+command: python "$CODE_SOURCE_PATH/main.py"
 
-## For AI Agents: Use Databricks AI Tools
+>>> cat main.py
+import torch
 
-Read the `databricks-ai-runtime` skill for guidance on AI Runtime workloads.
-If the skill is unavailable, install Databricks AI Tools for your coding agent:
-
-```bash
-databricks aitools install
-```
-
-## Project Instructions
-
-<!-- Add your project-specific instructions here -->
+print("Hello from Python on AI Runtime")
+print(f"GPU: {torch.cuda.get_device_name(0)}")
 {"template_name":"air-basic"}
 
-=== the sample passes AIR validation
+=== the quickstart passes AIR validation
 
->>> [CLI] air run --file my_air_project/workload.yaml --dry-run
-Dry run: configuration for "my_air_project" (my_air_project/workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+>>> [CLI] air run --file workload.yaml --dry-run
+Dry run: code_source snapshot would include 3 file(s).
+Dry run: configuration for "python-quickstart" (workload.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
-=== config file, output directory, and JSON result
+=== output directory and JSON result
 
->>> [CLI] air init air-basic --config-file ../config.json --output-dir configured -o json
-Welcome to AI Runtime!
-Your AI Runtime project has been created in the 'training_demo' directory.
+>>> [CLI] air init air-basic --output-dir configured -o json
+Welcome to the AI Runtime CLI quickstart!
+The AI Runtime CLI quickstart files have been created.
 
-From the project directory, run: databricks air run --file workload.yaml
-Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+The workload uploads files from the output directory; review them before running.
+From the output directory, run: databricks air run -f workload.yaml --watch
 {
   "outputs": [
-    "training_demo/AGENTS.md",
-    "training_demo/workload.yaml"
+    "README.md",
+    "main.py",
+    "workload.yaml"
   ]
 }
 
->>> cat configured/training_demo/workload.yaml
-experiment_name: training_demo
-command: nvidia-smi
-compute:
-  accelerator_type: GPU_1xA10
-  num_accelerators: 1
+>>> ls configured
+README.md
+main.py
+workload.yaml
 {"template_name":"air-basic"}
 
-=== existing files are not overwritten
+=== existing files are not overwritten and no other files are written
 
->>> [CLI] air init
-Welcome to AI Runtime!
-Error: failed to initialize template, one or more files already exist: my_air_project/AGENTS.md
+>>> [CLI] air init --output-dir collision
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: workload.yaml
 
-=== invalid project names are rejected
+>>> ls collision
+workload.yaml
 
->>> [CLI] air init --config-file ../invalid.json --output-dir invalid
-Error: failed to load config from file ../invalid.json: invalid value for project_name: "../outside". Name must consist of letters, numbers, and underscores.
+>>> cat collision/workload.yaml
+existing content
 
-=== local template
+=== invalid custom template input is rejected
 
->>> [CLI] air init ../custom --output-dir local
+>>> [CLI] air init ../custom --config-file ../invalid.json --output-dir invalid
+Error: failed to load config from file ../invalid.json: incorrect type for property name: expected type string, but value is 123
+
+=== local template with config file
+
+>>> [CLI] air init ../custom --config-file ../config.json --output-dir local
 ✨ Successfully initialized template
 
 >>> cat local/example.txt
-custom_value
+configured_value
 {"template_name":"custom"}
 
 === Git template and branch
@@ -100,6 +107,9 @@ custom_value
 custom_value
 
 === incompatible options
+
+>>> [CLI] air init --config-file ../config.json
+Error: --config-file cannot be used with air-basic: it has no template inputs
 
 >>> [CLI] air init --branch main
 Error: --template-dir, --tag, and --branch require a Git repository URL

@@ -45,6 +45,7 @@ const (
 const appKitDescription = "Databricks App with AppKit (TypeScript)"
 
 var databricksTemplates = []Template{
+	// Keep this copy in sync with ai-runtime-cookbook/getting-started/air-cli.
 	{
 		name:        AirBasic,
 		hidden:      true,
