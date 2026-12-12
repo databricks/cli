@@ -366,7 +366,7 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 
 // RecordState saves the state at its ID without a backend call. A state-only update does this to
 // record the internal ID the state lacks or holds stale (see staleInternalID), from the plan's remote
-// state.
+// state, and a downgraded skip to record the saved state with the current dependencies.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
 	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
 	if err != nil {
