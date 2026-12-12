@@ -4,15 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,6 +33,8 @@ type featureCreateScript struct {
 	gets    []any
 	// onGet runs when a get request arrives, before its response is sent.
 	onGet func()
+	// transport, if set, is the client's HTTP transport.
+	transport http.RoundTripper
 
 	createCount int
 	getCount    int
@@ -50,7 +57,12 @@ func (s *featureCreateScript) client() *databricks.WorkspaceClient {
 	})
 	testserver.AddDefaultHandlers(server)
 
-	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	cfg := &databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: s.transport}
+	if s.transport != nil {
+		// As the CLI's clients have it, so that the writes are tracked.
+		httptransport.RetryReads((*config.Config)(cfg))
+	}
+	client, err := databricks.NewWorkspaceClient(cfg)
 	require.NoError(s.t, err)
 	return client
 }
@@ -184,6 +196,50 @@ func TestCreateRecoveryReturnsNonTransientRepeatError(t *testing.T) {
 	require.ErrorContains(t, err, "invalid")
 }
 
+// resetFirstCreate sends the first create request to the server and then fails it as a connection
+// reset while waiting for the response, as when the backend applied it and the response was lost.
+// The SDK repeats a request that failed this way on its own.
+type resetFirstCreate struct {
+	resets int
+}
+
+func (r *resetFirstCreate) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil || req.Method != http.MethodPost || r.resets > 0 {
+		return resp, err
+	}
+	r.resets++
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return nil, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset by peer")}
+}
+
+func TestCreateRecoveryUsesResourceAfterSDKRetriedReset(t *testing.T) {
+	s := &featureCreateScript{
+		t:         t,
+		creates:   []any{testFeature(time.Now()), featureAlreadyExists},
+		gets:      []any{testFeature(time.Now())},
+		transport: &resetFirstCreate{},
+	}
+	id, _, err := createTestFeature(t, s, httptransport.WithWriteTracking(t.Context()))
+	require.NoError(t, err)
+	assert.Equal(t, testFeatureName, id)
+	assert.Equal(t, 2, s.createCount, "the SDK repeats the reset create")
+	assert.Equal(t, 1, s.getCount)
+}
+
+func TestCreateRecoveryRejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
+	s := &featureCreateScript{
+		t:         t,
+		creates:   []any{featureAlreadyExists, featureAlreadyExists},
+		gets:      []any{testFeature(time.Now().Add(-time.Hour))},
+		transport: &resetFirstCreate{},
+	}
+	_, _, err := createTestFeature(t, s, httptransport.WithWriteTracking(t.Context()))
+	require.ErrorContains(t, err, "feature main.default.feat exists but was not created by this deployment")
+	requireStatus(t, err, 409)
+}
+
 func TestCreateRecoveryIgnoresNonTransientError(t *testing.T) {
 	s := &featureCreateScript{t: t, creates: []any{featureAlreadyExists}}
 	_, _, err := createTestFeature(t, s, t.Context())
@@ -208,6 +264,7 @@ func TestIsUncertainCreateError(t *testing.T) {
 	}{
 		{"504", &apierr.APIError{StatusCode: 504, ErrorCode: "DEADLINE_EXCEEDED", Message: "Storage timeout"}, true},
 		{"499", &apierr.APIError{StatusCode: 499, ErrorCode: "CANCELLED"}, true},
+		{"cut response body", fmt.Errorf("response body: %w", io.ErrUnexpectedEOF), true},
 		{"stream reset", fmt.Errorf("response body: %w", errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")), true},
 		{"499 with mapped code", &apierr.APIError{StatusCode: 499, ErrorCode: "UNKNOWN"}, true},
 		{"API error quoting a stream error", &apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "upstream: stream error: stream ID 1; PROTOCOL_ERROR"}, false},

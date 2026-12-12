@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -78,7 +79,9 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
 	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
+		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
+		// repeated on its own (see httptransport.WriteMayHaveApplied).
+		newID, remoteState, e = d.Adapter.DoCreate(httptransport.WithWriteTracking(ctx), newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)

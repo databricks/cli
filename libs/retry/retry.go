@@ -144,6 +144,10 @@ func isCutBody(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
+	// A server's answer, whose message may quote a transport error of its own.
+	if _, ok := errors.AsType[*apierr.APIError](err); ok {
+		return false
+	}
 	msg := err.Error()
 	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(msg, "stream error: stream ID ") || strings.HasSuffix(msg, connectionLostMessage) {
 		return true

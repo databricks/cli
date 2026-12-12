@@ -70,6 +70,8 @@ func TestIsTransientRead(t *testing.T) {
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusNotFound}))
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusForbidden}))
 	assert.False(t, IsTransientRead(ctx, errors.New("boom")))
+	// A server's answer that quotes a transport error is not a cut-off body.
+	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "upstream: stream error: stream ID 1; PROTOCOL_ERROR"}))
 }
 
 // errTransient is a 504 the SDK does not retry.

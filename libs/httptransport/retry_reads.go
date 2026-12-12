@@ -110,7 +110,14 @@ var sdkTransientErrors = []string{"REQUEST_LIMIT_EXCEEDED"}
 func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	base := t.Unwrap()
 	// A read made inside retry.With is retried there, on a longer schedule.
-	if !isRetriableRead(r) || retry.RetriedByCaller(r.Context()) {
+	if !isRetriableRead(r) {
+		// Every attempt the SDK makes passes here, including the ones it repeats without telling
+		// its caller.
+		resp, err := base.RoundTrip(r)
+		trackWrite(r, resp, err)
+		return resp, err
+	}
+	if retry.RetriedByCaller(r.Context()) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()
