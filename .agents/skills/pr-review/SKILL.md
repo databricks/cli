@@ -285,6 +285,14 @@ in the Evidence section.
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
   vague comment, the presence check, the copied block).
+- Sit on an added or context line of the diff, since GitHub rejects an inline
+  comment outside the diff, and the output has no side for removed lines.
+  When the line where a reader would trip is not an added or context line (a
+  removed line, a line outside the hunks, a file the PR doesn't touch), use
+  the added or context line nearest the change that causes the finding, and
+  name the real location. When the diff has no such line (a deleted file, a
+  missing test), the finding goes in the review body. Never drop it for lack
+  of an anchor.
 - Say what is wrong in terms of behavior, with a concrete input and outcome:
   "With a plan saved while the snapshot was clean, `deploy --plan --force`
   stays on the modified snapshot, while `bundle deploy --force` moves to a
