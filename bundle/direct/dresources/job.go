@@ -198,8 +198,8 @@ func jobStamp(settings *jobs.JobSettings) deploymentStamp {
 	return deploymentStamp{deploymentID: settings.Deployment.DeploymentId, versionID: settings.Deployment.VersionId}
 }
 
-// findStampedJob returns the job named name that carries stamp. The list response may leave out
-// settings, so each job with the name is read.
+// findStampedJob returns the job named name that carries stamp. A listed job whose settings show
+// another stamp is skipped; the others are read, since the list response may leave settings out.
 func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (*jobs.Job, error) {
 	listed, err := r.client.Jobs.ListAll(ctx, jobs.ListJobsRequest{
 		Name:            name,
@@ -215,7 +215,7 @@ func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp dep
 	var candidates []*jobs.Job
 	for _, base := range listed {
 		// The name filter is case insensitive.
-		if base.Settings != nil && base.Settings.Name != name {
+		if base.Settings != nil && (base.Settings.Name != name || (base.Settings.Deployment != nil && jobStamp(base.Settings) != stamp)) {
 			continue
 		}
 		job, err := r.client.Jobs.GetByJobId(ctx, base.JobId)
