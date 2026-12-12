@@ -109,6 +109,15 @@ Dry run: configuration for "smoke-test" (torch-standard.yaml) passed static and 
 Dry run: code_source snapshot would include 1 file(s).
 Dry run: configuration for "smoke-test" (torch-databricks-ai.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
+=== a script path relative to root_path warns to use CODE_SOURCE_PATH
+
+>>> [CLI] air run -f relative-script.yaml --dry-run
+Warning: command may refer to "train.py" relative to code_source.root_path. If it does, "$CODE_SOURCE_PATH/train.py" is safer. If the command already handles its working directory, ignore this. Docs on command paths and $CODE_SOURCE_PATH:
+  AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#command
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#command
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (relative-script.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
 === passing a run ID to mlflow.start_run before training a Trainer that reports to MLflow warns before submitting
 
 >>> [CLI] air run -f hf-mlflow.yaml --dry-run
