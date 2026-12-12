@@ -1,0 +1,56 @@
+
+>>> [CLI] schemas create workday_raw main
+{
+  "full_name": "main.workday_raw"
+}
+
+=== Deploy the ingestion pipeline while the schema is not in the bundle
+
+>>> [CLI] bundle deploy -t dev
+Bundle "ingestion-target-bound-schema" path: /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev/files...
+Created pipelines.report_ingestion
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //pipelines
+{
+  "method": "POST",
+  "target": "workday_raw",
+  "destination_schema": "workday_raw"
+}
+
+=== Add the existing schema to the bundle and bind it
+
+>>> [CLI] bundle deployment bind -t dev raw main.workday_raw --auto-approve
+Successfully bound schema with an id 'main.workday_raw'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan -t dev -o json
+{
+  "action": "skip",
+  "reason": "id_changes",
+  "old": "dev_[USERNAME]_workday_raw",
+  "new": "dev_[USERNAME]_workday_raw",
+  "remote": "workday_raw"
+}
+
+>>> [CLI] bundle deploy -t dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev/files...
+Updated pipelines.report_ingestion
+Updated schemas.raw
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //pipelines
+{
+  "method": "PUT",
+  "target": "dev_[USERNAME]_workday_raw",
+  "destination_schema": "workday_raw"
+}
+
+>>> [CLI] schemas get main.workday_raw
+{
+  "full_name": "main.workday_raw"
+}
+Error: Schema 'main.dev_[USERNAME]_workday_raw' does not exist.
