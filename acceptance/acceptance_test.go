@@ -29,6 +29,7 @@ import (
 
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
@@ -355,10 +356,13 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if inprocessMode {
 		cmdServer := internal.StartCmdServer(t)
 		t.Setenv("CMD_SERVER_URL", cmdServer.URL)
+		// In-process mode runs the CLI code directly; the test binary's own build
+		// info is the correct version.
+		t.Setenv("ACC_INPROCESS_VERSION", build.GetInfo().Version)
 	}
 	t.Setenv("ACC_CLIPATH", CLIPath)
 	useVersion := UseVersion
-	if useVersion == "latest" {
+	if useVersion == "latest" && !inprocessMode && CLIPath == "" {
 		useVersion = resolveLatestVersion(t, buildDir)
 	}
 	t.Setenv("ACC_USEVERSION", useVersion)
