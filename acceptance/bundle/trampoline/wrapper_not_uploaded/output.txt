@@ -5,18 +5,13 @@
 Bundle "wrapper-sync-parent" path: /Workspace/Users/[USERNAME]/.bundle/wrapper-sync-parent/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/wrapper-sync-parent/default/files...
 Created jobs.whl
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 notebook_path: [FILE_PATH]/bundle/.databricks/bundle/default/.internal/notebook_3_whl_test_task
-wrapper notebook at notebook_path: missing
+wrapper notebook at notebook_path: uploaded
 
 === Cache directory (DATABRICKS_BUNDLE_TMP) outside the sync root
 
->>> [CLI] bundle deploy
-Bundle "wrapper-cache-outside" path: /Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outside/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/wrapper-cache-outside/default/files...
-Created jobs.whl
-Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-notebook_path: outside [FILE_PATH]
-wrapper notebook at notebook_path: missing
+>>> musterr [CLI] bundle deploy
+Error: python_wheel_wrapper needs DATABRICKS_BUNDLE_TMP to be an absolute path inside the sync root [TEST_TMP_DIR]/cache_outside, or unset; the bundle cache directory is [TEST_TMP_DIR]/cache/default/.internal
+

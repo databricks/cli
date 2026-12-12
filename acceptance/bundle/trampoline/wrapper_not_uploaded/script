@@ -29,6 +29,5 @@ cd ../..
 title "Cache directory (DATABRICKS_BUNDLE_TMP) outside the sync root"
 cd cache_outside
 export DATABRICKS_BUNDLE_TMP="$PWD/../cache"
-trace $CLI bundle deploy
-check_wrapper
+trace musterr $CLI bundle deploy
 unset DATABRICKS_BUNDLE_TMP
