@@ -8,24 +8,35 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// createTestPostgresCatalog runs DoCreate against a server whose create request fails with 500
-// while a catalog created at created exists.
-func createTestPostgresCatalog(t *testing.T, created time.Time) (string, int, error) {
+// createTestPostgresCatalog runs DoCreate against a server whose create request fails with
+// createStatus while the catalog exists, with the UC catalog reporting ucCreatedAt (milliseconds)
+// as its create time. A negative ucCreatedAt makes the UC lookup fail with 404. Like the real API,
+// the postgres catalog itself has no create time.
+func createTestPostgresCatalog(t *testing.T, createStatus int, ucCreatedAt int64) (string, int, error) {
 	t.Helper()
 	creates := 0
 	server := testserver.New(t)
 	server.Handle("POST", "/api/2.0/postgres/catalogs", func(req testserver.Request) any {
 		creates++
+		if createStatus == 504 {
+			return branchError(504, "DEADLINE_EXCEEDED", "")
+		}
 		return branchError(500, "INTERNAL_ERROR", "The request could not be processed.")
 	})
 	server.Handle("GET", "/api/2.0/postgres/catalogs/{id}", func(req testserver.Request) any {
-		return postgres.Catalog{Name: "catalogs/cat", CatalogId: "cat", CreateTime: sdktime.New(created)}
+		return postgres.Catalog{Name: "catalogs/cat", CatalogId: "cat"}
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		if ucCreatedAt < 0 {
+			return branchError(404, "CATALOG_DOES_NOT_EXIST", "Catalog 'cat' does not exist.")
+		}
+		return catalog.CatalogInfo{Name: "cat", CreatedAt: ucCreatedAt}
 	})
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
@@ -37,15 +48,28 @@ func createTestPostgresCatalog(t *testing.T, created time.Time) (string, int, er
 }
 
 func TestPostgresCatalogCreateUsesCatalogCreatedDespiteError(t *testing.T) {
-	id, creates, err := createTestPostgresCatalog(t, time.Now())
+	id, creates, err := createTestPostgresCatalog(t, 500, time.Now().UnixMilli())
+	require.NoError(t, err)
+	assert.Equal(t, "catalogs/cat", id)
+	assert.Equal(t, 1, creates)
+}
+
+func TestPostgresCatalogCreateUsesCatalogCreatedDespiteTimeout(t *testing.T) {
+	id, creates, err := createTestPostgresCatalog(t, 504, time.Now().UnixMilli())
 	require.NoError(t, err)
 	assert.Equal(t, "catalogs/cat", id)
 	assert.Equal(t, 1, creates)
 }
 
 func TestPostgresCatalogCreateRejectsCatalogThatPredatesRequest(t *testing.T) {
-	_, creates, err := createTestPostgresCatalog(t, time.Now().Add(-time.Hour))
+	_, creates, err := createTestPostgresCatalog(t, 500, time.Now().Add(-time.Hour).UnixMilli())
 	require.ErrorContains(t, err, "catalog catalogs/cat exists but was not created by this deployment")
 	requireStatus(t, err, 500)
+	assert.Equal(t, 1, creates)
+}
+
+func TestPostgresCatalogCreateDoesNotRepeatCreateWhenOnlyUCLookupMisses(t *testing.T) {
+	_, creates, err := createTestPostgresCatalog(t, 504, -1)
+	require.EqualError(t, err, "catalog catalogs/cat exists but has no create time, so it is not known to be created by this deployment")
 	assert.Equal(t, 1, creates)
 }

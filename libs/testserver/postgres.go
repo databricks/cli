@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 )
 
@@ -1591,9 +1592,9 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	// The SDK sends request.Catalog (the inner struct) as the body — NOT a
 	// {"catalog": ...} wrapper. Unmarshal directly into postgres.Catalog.
-	var catalog postgres.Catalog
+	var pgCatalog postgres.Catalog
 	if len(req.Body) > 0 {
-		if err := json.Unmarshal(req.Body, &catalog); err != nil {
+		if err := json.Unmarshal(req.Body, &pgCatalog); err != nil {
 			return Response{
 				StatusCode: 400,
 				Body:       fmt.Sprintf("cannot unmarshal request body: %v", err),
@@ -1603,36 +1604,51 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	name := "catalogs/" + catalogID
 
-	if _, exists := s.PostgresCatalogs[name]; exists {
+	// The catalog id is the Unity Catalog catalog name, unique in the metastore.
+	_, pgExists := s.PostgresCatalogs[name]
+	_, ucExists := s.Catalogs[catalogID]
+	if pgExists || ucExists {
 		return postgresErrorResponse(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
 	}
 
-	now := nowTime()
-	catalog.Name = name
-	catalog.CatalogId = catalogID
-	catalog.Uid = nextUUID()
-	catalog.CreateTime = now
-	catalog.UpdateTime = now
+	// The real API returns neither create_time nor update_time for a catalog.
+	pgCatalog.Name = name
+	pgCatalog.CatalogId = catalogID
+	pgCatalog.Uid = nextUUID()
 
 	status := &postgres.CatalogCatalogStatus{}
-	if catalog.Spec != nil {
-		status.Branch = catalog.Spec.Branch
-		status.PostgresDatabase = catalog.Spec.PostgresDatabase
+	if pgCatalog.Spec != nil {
+		status.Branch = pgCatalog.Spec.Branch
+		status.PostgresDatabase = pgCatalog.Spec.PostgresDatabase
 		// Project portion of the status is "projects/{project_id}", derived
 		// from the branch name "projects/{project_id}/branches/{branch_id}".
-		if idx := strings.Index(catalog.Spec.Branch, "/branches/"); idx > 0 {
-			status.Project = catalog.Spec.Branch[:idx]
+		if idx := strings.Index(pgCatalog.Spec.Branch, "/branches/"); idx > 0 {
+			status.Project = pgCatalog.Spec.Branch[:idx]
 		}
 	}
-	catalog.Status = status
+	pgCatalog.Status = status
 
 	// Real API only returns status on GET (no spec). Match that to keep
 	// acceptance test output stable between local and cloud.
-	catalog.Spec = nil
+	pgCatalog.Spec = nil
 
-	s.PostgresCatalogs[name] = catalog
+	s.PostgresCatalogs[name] = pgCatalog
 
-	return Response{Body: s.createOperationLocked(name, catalog)}
+	// The catalog is registered in Unity Catalog, which is the only place its create time shows.
+	now := nowMilli()
+	s.Catalogs[catalogID] = catalog.CatalogInfo{
+		Name:        catalogID,
+		FullName:    catalogID,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		CreatedBy:   s.CurrentUser().UserName,
+		UpdatedBy:   s.CurrentUser().UserName,
+		Owner:       s.CurrentUser().UserName,
+		MetastoreId: nextUUID(),
+		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
+	}
+
+	return Response{Body: s.createOperationLocked(name, pgCatalog)}
 }
 
 // PostgresCatalogGet retrieves a postgres catalog by name.
@@ -1654,6 +1670,7 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 		return postgresNotFoundResponse("catalog")
 	}
 	delete(s.PostgresCatalogs, name)
+	delete(s.Catalogs, strings.TrimPrefix(name, "catalogs/"))
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 
