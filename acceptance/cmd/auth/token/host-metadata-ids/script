@@ -1,0 +1,372 @@
+sethome "./home"
+export HOST_ORIG="$DATABRICKS_HOST"
+unset DATABRICKS_HOST
+unset DATABRICKS_TOKEN
+unset DATABRICKS_CONFIG_PROFILE
+unset DATABRICKS_ACCOUNT_ID
+unset DATABRICKS_WORKSPACE_ID
+
+# The Go SDK runs `auth token --host H` when no profile name is configured.
+# Each token is cached under its profile name only, as in secure storage, so it
+# is found only if the host resolves to the profile.
+mkdir -p "./home/.databricks"
+cp token-cache.json "./home/.databricks/token-cache.json"
+
+title "profile without account_id and workspace_id, as saved when login could not discover them, or by hand"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "IDs other than the host's: not the profile without IDs"
+trace musterr $CLI auth token --host $HOST_ORIG -o text --workspace-id 1002
+trace musterr $CLI auth token --host $HOST_ORIG -o text --account-id acc-999
+trace musterr $CLI auth token --host "$HOST_ORIG/?o=1002" -o text
+trace musterr $CLI auth token --host "$HOST_ORIG/?o=1002/" -o text
+trace musterr $CLI auth token --host "$HOST_ORIG/?a=acc-999" -o text
+export DATABRICKS_WORKSPACE_ID=1002
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+unset DATABRICKS_WORKSPACE_ID
+export DATABRICKS_ACCOUNT_ID=acc-999
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+unset DATABRICKS_ACCOUNT_ID
+
+title "IDs equal to the host's: the profile without IDs"
+trace musterr $CLI auth token --host "$HOST_ORIG/?o=1001" -o text
+export DATABRICKS_ACCOUNT_ID=acc-123
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+unset DATABRICKS_ACCOUNT_ID
+
+title "profile with the IDs that the host reports"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1001
+auth_type = databricks-cli
+
+[ws2]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1002
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG -o text
+trace $CLI auth token --host $HOST_ORIG -o text --workspace-id 1002
+
+title "account-level request with a profile for the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text --workspace-id none
+
+title "M2M profile for the host"
+cat > "./home/.databrickscfg" <<ENDCFG
+[sp]
+host = $HOST_ORIG
+client_id = sp-id
+client_secret = sp-secret
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to a profile for another workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws2]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = 1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to a profile for another workspace, with a third workspace named by the user"
+trace musterr $CLI auth token --host $HOST_ORIG -o text --workspace-id 1003
+
+title "two profiles without IDs for the host"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[other]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL names another workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL names another workspace with a trailing slash"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002/
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL names the host's workspace with a trailing slash"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG/?o=1001/
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to a profile whose host URL names the host's workspace with a trailing slash"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws1]
+host = $HOST_ORIG/?o=1001/
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL has a workspace ID with invalid escaping"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=%zz
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL has a workspace ID that is not a number"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=ws-1002
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile that records the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL names the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG/?o=1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to a profile that records the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws1]
+host = $HOST_ORIG
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to a profile whose host URL names the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[ws1]
+host = $HOST_ORIG/?o=1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "two profiles that record the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+workspace_id = 1001
+auth_type = databricks-cli
+
+[other]
+host = $HOST_ORIG/?o=1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose workspace_id and host URL name different workspaces"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose account_id and host URL name different accounts"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG/?o=1001&a=acc-999
+account_id = acc-123
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile without IDs next to an M2M profile that records the host's workspace"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[sp]
+host = $HOST_ORIG
+workspace_id = 1001
+client_id = sp-id
+client_secret = sp-secret
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile with a workspace ID that can't be compared with the host's"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG
+workspace_id = conn-abc
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "profile for the host's workspace in another account"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws1]
+host = $HOST_ORIG
+account_id = acc-999
+workspace_id = 1001
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "account profile for the host: account_id and workspace_id = none"
+cat > "./home/.databrickscfg" <<ENDCFG
+[acct]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = none
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "account profile for the host: account_id without workspace_id"
+cat > "./home/.databrickscfg" <<ENDCFG
+[acct]
+host = $HOST_ORIG
+account_id = acc-123
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "account profile for the host: workspace_id = none without account_id"
+cat > "./home/.databrickscfg" <<ENDCFG
+[acct]
+host = $HOST_ORIG
+workspace_id = none
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "account profile for the host: ?w=none in its host URL"
+cat > "./home/.databrickscfg" <<ENDCFG
+[acct]
+host = $HOST_ORIG/?w=none
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+title "account profile next to a profile without IDs"
+cat > "./home/.databrickscfg" <<ENDCFG
+[acct]
+host = $HOST_ORIG
+account_id = acc-123
+workspace_id = none
+auth_type = databricks-cli
+
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace musterr $CLI auth token --host $HOST_ORIG -o text
+
+# Plaintext storage also writes the login token under the host key, which
+# older SDKs and the lookup without a profile still read.
+cat > "./home/.databricks/token-cache.json" <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "$HOST_ORIG": {
+      "access_token": "host-key-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "legacy": {
+      "access_token": "legacy-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "other": {
+      "access_token": "other-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws2": {
+      "access_token": "ws2-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "two profiles without IDs for the host: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+
+[other]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG -o text
+
+title "profile whose host URL names another workspace: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[ws2]
+host = $HOST_ORIG/?o=1002
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG -o text
+
+title "one profile without IDs, token also under the host key: the host-key token"
+cat > "./home/.databrickscfg" <<ENDCFG
+[legacy]
+host = $HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host $HOST_ORIG -o text
