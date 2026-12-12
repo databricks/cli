@@ -205,8 +205,8 @@ func newTestTarballOutput(t *testing.T, root, out string) *tarballOutput {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "dist", "code.tgz"), nil, 0o644))
 	tmp, err := os.CreateTemp(filepath.Join(root, "dist"), "code.tgz.*.tmp")
 	require.NoError(t, err)
-	t.Cleanup(func() { tmp.Close() })
-	o, err := newTarballOutput(out, tmp)
+	require.NoError(t, tmp.Close())
+	o, err := newTarballOutput(out)
 	require.NoError(t, err)
 	return o
 }
