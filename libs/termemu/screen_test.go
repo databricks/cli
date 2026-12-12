@@ -493,15 +493,22 @@ func TestScreenCloseWhileSinkBlockedDiscardsQueuedReplies(t *testing.T) {
 }
 
 func TestScreenReplyQueueIsCappedAndCountsDrops(t *testing.T) {
-	release := make(chan struct{})
-	s := NewScreen(20, 5, WithReplies(blockingWriter{release: release}))
+	const reply = "\x1b[1;1R"
+	sink := newGatedSink()
+	s := NewScreen(20, 5, WithReplies(sink))
 	t.Cleanup(func() {
-		close(release)
+		close(sink.release)
 		_ = s.Close()
 	})
 
-	query := strings.Repeat("\x1b[6n", maxReplyQueue/4)
-	_, err := s.Write([]byte(query))
+	// The writer hands the sink everything queued when it wakes, which can be
+	// most of a burst, so the sink must hold exactly one reply before the burst
+	// or the rest may never reach the cap.
+	_, err := s.Write([]byte("\x1b[6n"))
+	require.NoError(t, err)
+	<-sink.entered
+
+	_, err = s.Write([]byte(strings.Repeat("\x1b[6n", maxReplyQueue/len(reply)+100)))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return s.replies.droppedBytes() > 0 }, 5*time.Second, time.Millisecond)
 	assert.LessOrEqual(t, s.replies.queuedBytes(), maxReplyQueue)
