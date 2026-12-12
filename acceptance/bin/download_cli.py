@@ -35,7 +35,8 @@ def main():
         tmp.write_bytes(archive.read(name))
         tmp.chmod(0o755)
         os.replace(tmp, path)
-    print(path.as_posix())
+    # No newline: on Windows it would be "\r\n", and bash's $(...) strips only the "\n".
+    sys.stdout.write(path.as_posix())
 
 
 if __name__ == "__main__":

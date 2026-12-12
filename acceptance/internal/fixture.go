@@ -280,6 +280,9 @@ func runFixture(ctx context.Context, srcDir, outDir string, env []string) (Fixtu
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", "-euo", "pipefail", FixtureScript)
 	cmd.Dir = srcDir
+	// The context kills only bash: a process it started that keeps the output pipe open
+	// (a go build, a download) would otherwise hold up Wait for as long as it runs.
+	cmd.WaitDelay = time.Minute
 	// Forward slashes: scripts build paths from these, and Git Bash on Windows mangles a
 	// backslash path inside double quotes.
 	cmd.Env = append(env,
