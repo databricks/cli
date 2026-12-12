@@ -64,7 +64,8 @@ type Server struct {
 	*httptest.Server
 	*Router
 
-	t testing.TB
+	t        testing.TB
+	inMemory bool
 
 	fakeWorkspaces map[string]*FakeWorkspace
 	fakeOidc       *FakeOidc
@@ -239,18 +240,35 @@ func getHeaders(value []byte) http.Header {
 	}
 }
 
+// New starts a testserver listening on a loopback TCP port.
 func New(t testing.TB) *Server {
+	return newServer(t, false)
+}
+
+// NewInMemory creates a testserver that serves requests in memory without
+// opening any sockets. Call [Server.RoundTripper] to route HTTP clients to it.
+func NewInMemory(t testing.TB) *Server {
+	return newServer(t, true)
+}
+
+func newServer(t testing.TB, inMemory bool) *Server {
 	router := NewRouter()
 	kills := newKillRules()
 	faults := NewFaultRules()
 
-	server := NewLoopbackServer(t, withKillRules(t, kills, router, getToken))
-	t.Cleanup(server.Close)
+	var server *httptest.Server
+	if inMemory {
+		server = &httptest.Server{URL: "http://testserver.test"}
+	} else {
+		server = NewLoopbackServer(t, withKillRules(t, kills, router, getToken))
+		t.Cleanup(server.Close)
+	}
 
 	s := &Server{
 		Server:         server,
 		Router:         router,
 		t:              t,
+		inMemory:       inMemory,
 		fakeWorkspaces: map[string]*FakeWorkspace{},
 		fakeOidc:       &FakeOidc{url: server.URL},
 		hosts:          map[string]*namedHost{},
@@ -449,10 +467,69 @@ func (s *Server) AddHost(name string, notFound HandlerFunc) string {
 		}
 		s.serve(name, w, r, notFound, nil)
 	}
-	server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
-	s.t.Cleanup(server.Close)
-	s.hosts[name] = &namedHost{url: server.URL, router: router}
-	return server.URL
+	var url string
+	if s.inMemory {
+		url = "http://" + name + ".testserver.test"
+	} else {
+		server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
+		s.t.Cleanup(server.Close)
+		url = server.URL
+	}
+	s.hosts[name] = &namedHost{url: url, router: router}
+	return url
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+// RoundTripper returns an http.RoundTripper that dispatches requests directly to
+// this server's workspace and named-host routers in memory, without network sockets.
+func (s *Server) RoundTripper() http.RoundTripper {
+	workspaceHandler := withKillRules(s.t, s.kills, s.Router, getToken)
+	workspaceHost := hostFromURL(s.URL)
+	return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Body != nil {
+			defer req.Body.Close()
+		}
+		var handler http.Handler
+		if req.URL.Host == workspaceHost {
+			handler = workspaceHandler
+		} else {
+			s.mu.Lock()
+			for _, h := range s.hosts {
+				if hostFromURL(h.url) == req.URL.Host {
+					handler = withKillRules(s.t, s.kills, h.router, s.requestToken)
+					break
+				}
+			}
+			s.mu.Unlock()
+		}
+		if handler == nil {
+			return nil, fmt.Errorf("in-memory testserver: unexpected external request to %s", req.URL)
+		}
+		r := req.Clone(req.Context())
+		if r.Body == nil {
+			r.Body = http.NoBody
+		}
+		r.Host = req.URL.Host
+		r.RequestURI = req.URL.RequestURI()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+		resp := rec.Result()
+		resp.Request = req
+		return resp, nil
+	})
+}
+
+func hostFromURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return u.Host
 }
 
 // HostURLs returns the URLs of the hosts AddHost added, by name.
