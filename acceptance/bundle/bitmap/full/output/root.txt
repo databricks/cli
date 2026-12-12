@@ -333,3 +333,6 @@
 5413 telemetry.yaml_duplicate_keys
 5444 telemetry.resource_key_has_star
 5481 variables.*.lookup.usage_policy
+5482 telemetry.continuous_job_classic_compute
+5483 telemetry.continuous_job_classic_compute=true
+5484 telemetry.continuous_job_classic_compute=false
