@@ -3,5 +3,5 @@ cat > .gitignore << EOF2
 my_folder/
 EOF2
 
-trace $CLI bundle validate -o json | jq '.sync'
+trace $CLI bundle validate -o json | gron.py | grep '^json.sync'
 trace $CLI bundle sync --dry-run --output text | sort

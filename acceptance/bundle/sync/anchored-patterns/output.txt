@@ -1,17 +1,9 @@
 
 >>> [CLI] bundle validate -o json
-{
-  "exclude": [
-    "data",
-    "logs"
-  ],
-  "include": [
-    "my_folder"
-  ],
-  "paths": [
-    "."
-  ]
-}
+json.sync.exclude[0] = "data";
+json.sync.exclude[1] = "logs";
+json.sync.include[0] = "my_folder";
+json.sync.paths[0] = ".";
 
 >>> [CLI] bundle sync --dry-run --output text
 Warn: Running in dry-run mode. No actual changes will be made.
