@@ -553,17 +553,22 @@ func (st *bricklensStreamer) tailComplete(terminalPolls, terminalEmptyPolls int,
 }
 
 // waitingForFinalStatus is printed once per attempt when that attempt's
-// summary has printed, a later poll was quiet and the run is still active, so
-// the wait for Jobs to report the final status doesn't look hung.
+// summary has printed, three later polls were quiet and the run is still
+// active, so the wait for Jobs to report the final status doesn't look hung.
 const waitingForFinalStatus = "Output ended. Waiting for the run's final status..."
 
 // maybeLogWaitingForFinalStatus prints waitingForFinalStatus on stderr once for
 // the latest attempt. Called at each non-terminal follow poll after the first.
+// It waits for as many quiet polls as the tail does, so a record indexed late
+// still lands before the line. It is skipped while the latest task waits for a
+// retry or a preemption requeue: a new attempt comes next, not the final status.
 func (st *bricklensStreamer) maybeLogWaitingForFinalStatus() {
 	attempt := st.status.latestAttempt
 	if st.req.jsonOutput ||
 		!st.summary.ended ||
-		st.quietPollsAfterSummary < 1 ||
+		st.quietPollsAfterSummary < bricklensTerminalEmptyPolls ||
+		st.status.latestTaskLifeCycleState == string(jobs.RunLifeCycleStateWaitingForRetry) ||
+		st.status.preemptionPending ||
 		st.waitingLineAttempt == attempt ||
 		!st.summaryIsFromAttempt(attempt) {
 		return
