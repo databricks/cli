@@ -202,7 +202,18 @@ func OAuthTokenStatus(err error) (int, bool) {
 	return 0, false
 }
 
-// With retries fn while check returns true for the error, up to MaxRetries times.
+// CutBodyError is the error With returns for a response body cut off mid-read. The bare unexpected
+// EOF also comes from decoding a truncated local file, so callers need the mark to tell them apart.
+// Error and Unwrap pass the wrapped error through unchanged.
+type CutBodyError struct {
+	Err error
+}
+
+func (e CutBodyError) Error() string { return e.Err.Error() }
+func (e CutBodyError) Unwrap() error { return e.Err }
+
+// With retries fn while check returns true for the error, up to MaxRetries times. An error it
+// gives up on is a CutBodyError if it is a response body cut off mid-read.
 //
 // A read's fn makes its calls with the context it is given: that context tells
 // libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
@@ -213,7 +224,13 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
 		result, err := fn(fnCtx)
-		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
+		if err == nil {
+			return result, nil
+		}
+		if attempt >= MaxRetries || !check(ctx, err) {
+			if isCutBody(err) {
+				err = CutBodyError{Err: err}
+			}
 			return result, err
 		}
 		if err := Pause(ctx, err); err != nil {

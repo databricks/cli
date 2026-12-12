@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	libsenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -55,6 +56,11 @@ func TestErrorClass(t *testing.T) {
 			name: "core API rate limited",
 			err:  coreapierr.FromHTTPError(429, nil, nil),
 			want: errorClassService,
+		},
+		{
+			name: "core API quota exceeded",
+			err:  coreapierr.FromHTTPError(429, nil, []byte(`{"error_code": "REQUEST_LIMIT_EXCEEDED"}`)),
+			want: errorClassUser,
 		},
 		{
 			name: "rate limited by error code",
@@ -154,6 +160,11 @@ func TestErrorClass(t *testing.T) {
 		{
 			name: "unexpected EOF reading response body in HTTP client",
 			err:  fmt.Errorf("failed to read response body: %w", io.ErrUnexpectedEOF),
+			want: errorClassService,
+		},
+		{
+			name: "unexpected EOF downloading a file",
+			err:  retry.CutBodyError{Err: fmt.Errorf("reading state.json: %w", io.ErrUnexpectedEOF)},
 			want: errorClassService,
 		},
 		{
@@ -353,6 +364,13 @@ func TestWriteDeployResultOnExitErrorCode(t *testing.T) {
 				{Severity: diag.Error, Cause: &apierr.APIError{StatusCode: 503, ErrorCode: "TEMPORARILY_UNAVAILABLE"}},
 			},
 			want: `{"error_class":"SERVICE","error_code":"TEMPORARILY_UNAVAILABLE"}`,
+		},
+		{
+			name: "core API error code",
+			diagnostics: []diag.Diagnostic{
+				{Severity: diag.Error, Cause: coreapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED"}`))},
+			},
+			want: `{"error_class":"USER","error_code":"PERMISSION_DENIED"}`,
 		},
 		{
 			name: "user cause's code over service cause",

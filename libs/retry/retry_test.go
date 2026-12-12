@@ -133,6 +133,19 @@ func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 	assert.Equal(t, 1, calls)
 }
 
+func TestWithMarksACutOffBodyItGivesUpOn(t *testing.T) {
+	ctx := testContext(t)
+	cut := fmt.Errorf("reading state: %w", io.ErrUnexpectedEOF)
+	_, err := With(ctx, IsTransientRead, func(context.Context) (int, error) { return 0, cut })
+	var marked CutBodyError
+	require.ErrorAs(t, err, &marked)
+	assert.EqualError(t, err, cut.Error())
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+
+	_, err = With(ctx, IsTransientRead, func(context.Context) (int, error) { return 0, errTransient })
+	assert.NotErrorAs(t, err, &marked)
+}
+
 func TestWithStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(env.Set(t.Context(), IntervalMsVariable, "3600000"))
 	calls := 0
