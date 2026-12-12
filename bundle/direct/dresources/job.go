@@ -167,10 +167,10 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 		if !canRecoverByStamp(ctx, "jobs", config.Name, stamp) {
 			return "", nil, err
 		}
-		response, err = recoverStampedCreate(ctx, createRecovery[jobs.Job, *jobs.CreateResponse]{
+		response, err = recoverStampedCreate(ctx, createRecovery[jobs.CreateResponse, *jobs.CreateResponse]{
 			name:  fmt.Sprintf("job %q", config.Name),
 			start: time.Time{},
-			get: func(ctx context.Context) (*jobs.Job, error) {
+			get: func(ctx context.Context) (*jobs.CreateResponse, error) {
 				return r.findStampedJob(ctx, config.Name, stamp)
 			},
 			createTime:      nil,
@@ -179,11 +179,9 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 			// misses a job the first request did create, the repeat makes a second one, as a deploy
 			// without recovery would on its next run.
 			alreadyExists: func(error) bool { return false },
-			use: func(_ context.Context, found *jobs.Job) (*jobs.CreateResponse, error) {
-				return &jobs.CreateResponse{JobId: found.JobId, ForceSendFields: nil}, nil
-			},
-			create: repeatCreate(create),
-		}, func(found *jobs.Job) bool { return found.Settings != nil && jobStamp(found.Settings) == stamp }, err)
+			use:           useFound[jobs.CreateResponse],
+			create:        repeatCreate(create),
+		}, err)
 		if err != nil {
 			return "", nil, err
 		}
@@ -198,9 +196,10 @@ func jobStamp(settings *jobs.JobSettings) deploymentStamp {
 	return deploymentStamp{deploymentID: settings.Deployment.DeploymentId, versionID: settings.Deployment.VersionId}
 }
 
-// findStampedJob returns the job named name that carries stamp. A listed job whose settings show
-// another stamp is skipped; the others are read, since the list response may leave settings out.
-func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (*jobs.Job, error) {
+// findStampedJob returns the id of the job named name that carries stamp. A listed job whose
+// settings include the deployment is matched from the list; others are read, since the list
+// response may leave settings out.
+func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (*jobs.CreateResponse, error) {
 	listed, err := r.client.Jobs.ListAll(ctx, jobs.ListJobsRequest{
 		Name:            name,
 		ExpandTasks:     false,
@@ -212,24 +211,33 @@ func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp dep
 	if err != nil {
 		return nil, err
 	}
-	var candidates []*jobs.Job
+	type candidate struct {
+		id    int64
+		stamp deploymentStamp
+	}
+	var candidates []*candidate
 	for _, base := range listed {
+		settings := base.Settings
+		if settings == nil || settings.Deployment == nil {
+			job, err := r.client.Jobs.GetByJobId(ctx, base.JobId)
+			if apierr.IsMissing(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			settings = job.Settings
+		}
 		// The name filter is case insensitive.
-		if base.Settings != nil && (base.Settings.Name != name || (base.Settings.Deployment != nil && jobStamp(base.Settings) != stamp)) {
-			continue
-		}
-		job, err := r.client.Jobs.GetByJobId(ctx, base.JobId)
-		if apierr.IsMissing(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if job.Settings != nil && job.Settings.Name == name {
-			candidates = append(candidates, job)
+		if settings != nil && settings.Name == name {
+			candidates = append(candidates, &candidate{id: base.JobId, stamp: jobStamp(settings)})
 		}
 	}
-	return findStamped(candidates, func(j *jobs.Job) deploymentStamp { return jobStamp(j.Settings) }, stamp)
+	found, err := findStamped(candidates, func(c *candidate) deploymentStamp { return c.stamp }, stamp)
+	if err != nil {
+		return nil, err
+	}
+	return &jobs.CreateResponse{JobId: found.id, ForceSendFields: nil}, nil
 }
 
 func (r *ResourceJob) DoUpdate(ctx context.Context, id string, config *jobs.JobSettings, _ *PlanEntry) (*JobRemote, error) {

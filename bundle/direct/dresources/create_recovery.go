@@ -82,16 +82,13 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 }
 
 // recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
-// deploy's: ours reports whether the found resource carries that mark. It replaces the create-time
-// window and createdByCaller, which cannot tell this deploy from another bundle with the same
-// source, such as a clone deployed by the same user at the same time.
-func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], ours func(found *T) bool, createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, func(_ context.Context, found *T, createErr error) error {
-		if !ours(found) {
-			return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
-		}
-		return nil
-	}, createErr)
+// deploy's, such as a job or pipeline stamped with its deployment history version. rc.get must
+// return only a resource with that mark, so the found resource is used as is: the create-time window
+// and createdByCaller, which cannot tell this deploy from another bundle with the same source (a
+// clone deployed by the same user at the same time), are not checked, and rc.start,
+// rc.createTime and rc.createdByCaller are ignored.
+func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
+	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, createErr)
 }
 
 // recoverCreateChecked implements recoverCreate. check returns nil if the found resource was

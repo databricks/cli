@@ -11,7 +11,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --get //jobs
 POST /api/2.2/jobs/create
 GET /api/2.2/jobs/list
-GET /api/2.2/jobs/get
 
 >>> jobs_named_etl
 {"jobs":1,"deployments":1,"versions":["1"]}

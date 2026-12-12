@@ -21,6 +21,9 @@ type stampedCreateServer struct {
 	failCount int
 	applied   bool
 	creates   int
+	// staleLists is the number of pipeline list requests answered with no pipelines, as a list that
+	// does not yet show a pipeline just created.
+	staleLists int
 }
 
 func (s *stampedCreateServer) client(t *testing.T) *databricks.WorkspaceClient {
@@ -43,6 +46,13 @@ func (s *stampedCreateServer) client(t *testing.T) *databricks.WorkspaceClient {
 	server.Handle("POST", "/api/2.0/pipelines", create(func(req testserver.Request) testserver.Response {
 		return req.Workspace.PipelineCreate(req)
 	}))
+	server.Handle("GET", "/api/2.0/pipelines", func(req testserver.Request) any {
+		if s.staleLists > 0 {
+			s.staleLists--
+			return pipelines.ListPipelinesResponse{} //nolint:exhaustruct // an empty list
+		}
+		return req.Workspace.PipelineList(req)
+	})
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
@@ -243,32 +253,92 @@ func TestPipelineCreateRecovery(t *testing.T) {
 }
 
 // TestPipelineCreateRecoveryIgnoresOtherDeployments: a pipeline named like ours from another
-// bundle is not taken. The name filter's _ wildcard also selects a pipeline with another name,
-// which is skipped.
+// bundle is not taken. Two pipelines can only share a name with allow_duplicate_names. The name
+// filter's _ wildcard also selects a pipeline with another name, which is skipped.
 func TestPipelineCreateRecoveryIgnoresOtherDeployments(t *testing.T) {
 	s := &stampedCreateServer{failCount: 0}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"ingest_raw"})
 	r := (&ResourcePipeline{}).New(client)
-	cloneID, _, err := r.DoCreate(ctx, stampedPipeline("ingest_raw", "2002", testVersionID))
+	clone := stampedPipeline("ingest_raw", "2002", testVersionID)
+	clone.AllowDuplicateNames = true
+	cloneID, _, err := r.DoCreate(ctx, clone)
 	require.NoError(t, err)
 	_, _, err = r.DoCreate(ctx, stampedPipeline("ingestXraw", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 
 	s.failCount, s.creates = 1, 0
-	id, _, err := r.DoCreate(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
+	ours := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
+	ours.AllowDuplicateNames = true
+	id, _, err := r.DoCreate(ctx, ours)
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.NotEqual(t, cloneID, id)
 	assert.Len(t, listPipelineIDs(t, client, "ingest_raw"), 3)
 }
 
-func TestPipelineCreateNotRecoveredForQuotedName(t *testing.T) {
+// TestPipelineCreateRecoveryAfterNameCollision: the first request created the pipeline but the
+// list does not show it yet, so the repeat is rejected because the name is taken; the next lookup
+// finds the pipeline, and no second one is created.
+func TestPipelineCreateRecoveryAfterNameCollision(t *testing.T) {
+	s := &stampedCreateServer{failCount: 1, applied: true, staleLists: 1}
+	client := s.client(t)
+	ctx := recoveryContext(t, nil, []string{"ingest_raw"})
+	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
+	require.NoError(t, err)
+	assert.Equal(t, 2, s.creates)
+	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "ingest_raw"))
+}
+
+func TestPipelineCreateRecoveryOfQuotedName(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, applied: true}
+	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"it's"})
-	_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(ctx, stampedPipeline("it's", testDeploymentID, testVersionID))
-	requireStatus(t, err, 504)
+	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("it's", testDeploymentID, testVersionID))
+	require.NoError(t, err)
 	assert.Equal(t, 1, s.creates)
+	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "it's"))
+}
+
+func TestPipelineCreateNotRecoveredForWildcardName(t *testing.T) {
+	for _, name := range []string{"100%", `a\b`} {
+		t.Run(name, func(t *testing.T) {
+			s := &stampedCreateServer{failCount: 1, applied: true}
+			ctx := recoveryContext(t, nil, []string{name})
+			_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(ctx, stampedPipeline(name, testDeploymentID, testVersionID))
+			requireStatus(t, err, 504)
+			assert.Equal(t, 1, s.creates)
+		})
+	}
+}
+
+func TestPipelineNameFilter(t *testing.T) {
+	filter, ok := pipelineNameFilter("it's_ok")
+	assert.True(t, ok)
+	assert.Equal(t, "name LIKE 'it''s_ok'", filter)
+	_, ok = pipelineNameFilter("100%")
+	assert.False(t, ok)
+}
+
+// TestJobCreateRecoveryMatchesFromList: a listed job whose settings carry the deployment is matched
+// without reading it.
+func TestJobCreateRecoveryMatchesFromList(t *testing.T) {
+	gets := 0
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.2/jobs/create", func(req testserver.Request) any {
+		req.Workspace.JobsCreate(req)
+		return featureTimeout
+	})
+	server.Handle("GET", "/api/2.2/jobs/get", func(req testserver.Request) any {
+		gets++
+		return req.Workspace.JobsGet(req)
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	_, _, err = (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	require.NoError(t, err)
+	assert.Equal(t, 0, gets)
 }
 
 func TestFindStampedRejectsAmbiguousMatch(t *testing.T) {

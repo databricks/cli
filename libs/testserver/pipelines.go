@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -32,7 +33,7 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 
 	var match *regexp.Regexp
 	if filter := req.URL.Query().Get("filter"); filter != "" {
-		m := pipelineNameFilter.FindStringSubmatch(filter)
+		m := pipelineNameFilter().FindStringSubmatch(filter)
 		if m == nil {
 			return Response{
 				StatusCode: 400,
@@ -40,7 +41,7 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 			}
 		}
 		var pattern strings.Builder
-		for _, r := range m[1] {
+		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
 			switch r {
 			case '%':
 				pattern.WriteString(".*")
@@ -70,7 +71,10 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 	return Response{Body: pipelines.ListPipelinesResponse{Statuses: statuses}}
 }
 
-var pipelineNameFilter = regexp.MustCompile(`^name LIKE '([^']*)'$`)
+// pipelineNameFilter matches the name filter; a quote in the value is doubled.
+var pipelineNameFilter = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^name LIKE '((?:[^']|'')*)'$`)
+})
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -114,6 +118,22 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	r.Parameters = create.Parameters
 	if response := validatePipelineRunAs(create.RunAs); response != nil {
 		return *response
+	}
+
+	// Like the Pipelines API, reject a name another pipeline has unless allow_duplicate_names is set.
+	// Pipelines in a workspace folder (parent_path) are checked by the folder instead.
+	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
+		for _, p := range s.Pipelines {
+			if p.Name == spec.Name {
+				return Response{
+					StatusCode: 409,
+					Body: map[string]string{
+						"error_code": "RESOURCE_CONFLICT",
+						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
+					},
+				}
+			}
+		}
 	}
 
 	pipelineId := nextUUID()

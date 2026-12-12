@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -50,49 +49,52 @@ func findStamped[T any](candidates []*T, stamp func(*T) deploymentStamp, want de
 	return found, nil
 }
 
-// plannedNames counts, per resource type, the names of the jobs and pipelines this deploy creates
-// or updates. Those are the only ones that carry this deploy's version, so a name they share is
-// the one case where the stamp does not tell this resource from another of the bundle's.
-type plannedNames struct {
-	counts map[string]int
-	// unknown holds the resource types with a name that was not resolved when the plan was made.
-	unknown map[string]bool
+type plannedNameKey struct {
+	resourceType string
+	name         string
 }
 
-type plannedNamesKey struct{}
+type plannedNamesContextKey struct{}
 
-// PlannedNames collects the names for [WithPlannedNames].
+// PlannedNames counts, per resource type, the names of the jobs and pipelines a deploy creates or
+// updates. Those are the only ones that carry the deploy's version, so a name they share is the one
+// case where the stamp does not tell a resource from another of the bundle's.
 type PlannedNames struct {
-	names plannedNames
+	counts map[plannedNameKey]int
+	// unresolved holds the resource types with a name that was not resolved when the plan was made.
+	unresolved map[string]bool
 }
 
 func NewPlannedNames() *PlannedNames {
-	return &PlannedNames{names: plannedNames{counts: map[string]int{}, unknown: map[string]bool{}}}
+	return &PlannedNames{counts: map[plannedNameKey]int{}, unresolved: map[string]bool{}}
 }
 
-// Add records a resource of resourceType that this deploy creates or updates. resolved is false
+// Add records a resource of resourceType that the deploy creates or updates. resolved is false
 // when its name holds a reference that is resolved during the deploy.
 func (p *PlannedNames) Add(resourceType, name string, resolved bool) {
 	if !resolved {
-		p.names.unknown[resourceType] = true
+		p.unresolved[resourceType] = true
 		return
 	}
-	p.names.counts[resourceType+"\x00"+name]++
+	p.counts[plannedNameKey{resourceType: resourceType, name: name}]++
 }
 
-// WithPlannedNames attaches the names of the jobs and pipelines in this deploy's plan, which create
+// WithPlannedNames attaches the names of the jobs and pipelines in the deploy's plan, which create
 // recovery needs to tell them apart. Without it, jobs and pipelines do not recover.
 func WithPlannedNames(ctx context.Context, p *PlannedNames) context.Context {
-	return context.WithValue(ctx, plannedNamesKey{}, p.names)
+	return context.WithValue(ctx, plannedNamesContextKey{}, p)
 }
 
-// nameUniqueInDeploy reports whether name is used by one resource of resourceType in this deploy.
+// nameUniqueInDeploy reports whether name is used by one resource of resourceType in the deploy.
+// A name that is only known once the deploy resolves its reference could equal any other, so one
+// such name turns recovery off for every resource of its type. That is rare, and it errs on the
+// side of returning the create error.
 func nameUniqueInDeploy(ctx context.Context, resourceType, name string) bool {
-	names, ok := ctx.Value(plannedNamesKey{}).(plannedNames)
-	if !ok || names.unknown[resourceType] {
+	names, ok := ctx.Value(plannedNamesContextKey{}).(*PlannedNames)
+	if !ok || names.unresolved[resourceType] {
 		return false
 	}
-	return names.counts[resourceType+"\x00"+name] == 1
+	return names.counts[plannedNameKey{resourceType: resourceType, name: name}] == 1
 }
 
 // canRecoverByStamp reports whether a failed create of a resourceType named name with stamp can be
@@ -105,12 +107,14 @@ func canRecoverByStamp(ctx context.Context, resourceType, name string, stamp dep
 	return nameUniqueInDeploy(ctx, resourceType, name)
 }
 
-// pipelineNameFilter returns the pipelines list filter that selects pipelines named name, or false
-// if name holds a quote, which the filter syntax cannot express. LIKE also treats _ and % as
-// wildcards, so the filter may select more pipelines; the caller compares the names.
+// pipelineNameFilter returns the pipelines list filter that selects pipelines named name. The
+// filter syntax escapes a quote by doubling it. The value goes to a SQL LIKE that has no portable
+// escape for its wildcards, so false is returned for a name with % or a backslash, which the
+// backend may treat as an escape. An unescaped _ matches any one character, so the filter may also
+// select pipelines whose names differ there; the caller compares the names.
 func pipelineNameFilter(name string) (string, bool) {
-	if strings.ContainsAny(name, `'\`) {
+	if strings.ContainsAny(name, `%\`) {
 		return "", false
 	}
-	return fmt.Sprintf("name LIKE '%s'", name), true
+	return "name LIKE '" + strings.ReplaceAll(name, "'", "''") + "'", true
 }
