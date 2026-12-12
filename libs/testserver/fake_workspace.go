@@ -387,6 +387,9 @@ type FakeWorkspace struct {
 	MaterializationSets map[string]ml.MaterializationSet
 	// Operations belongs to MaterializationSets: the operations its handlers return, keyed by name.
 	Operations map[string]ml.Operation
+	// MaterializationSetCreates maps the request_id of each materialization set create to the
+	// response it got, which a repeat with the same request_id gets again.
+	MaterializationSetCreates map[string]Response
 
 	FeatureSpecs map[string]ml.FeatureSpec
 
@@ -817,26 +820,27 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				Region:      "us-west-2",
 			},
 		},
-		Tables:                map[string]catalog.TableInfo{},
-		Schemas:               map[string]catalog.SchemaInfo{},
-		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},
-		OnlineTables:          map[string]catalog.OnlineTable{},
-		ModelServices:         map[string]catalog.ModelService{},
-		McpServices:           map[string]catalog.McpService{},
-		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
-		ModelProviderServices: map[string]catalog.ModelProviderService{},
-		Features:              map[string]ml.Feature{},
-		MaterializationSets:   map[string]ml.MaterializationSet{},
-		Operations:            map[string]ml.Operation{},
-		FeatureSpecs:          map[string]ml.FeatureSpec{},
-		Volumes:               map[string]catalog.VolumeInfo{},
-		Dashboards:            NewEventualMap[string, *fakeDashboard](eventualConsistency),
-		PublishedDashboards:   map[string]dashboards.PublishedDashboard{},
-		GenieSpaces:           map[string]dashboards.GenieSpace{},
-		GenieAgents:           map[string]genieagents.GenieAgent{},
-		GenieAgentIDsInTrash:  map[string]bool{},
-		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
-		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+		Tables:                    map[string]catalog.TableInfo{},
+		Schemas:                   map[string]catalog.SchemaInfo{},
+		RegisteredModels:          map[string]catalog.RegisteredModelInfo{},
+		OnlineTables:              map[string]catalog.OnlineTable{},
+		ModelServices:             map[string]catalog.ModelService{},
+		McpServices:               map[string]catalog.McpService{},
+		McpUserCredentials:        map[string]catalog.McpServiceUserMappedCredential{},
+		ModelProviderServices:     map[string]catalog.ModelProviderService{},
+		Features:                  map[string]ml.Feature{},
+		MaterializationSets:       map[string]ml.MaterializationSet{},
+		Operations:                map[string]ml.Operation{},
+		FeatureSpecs:              map[string]ml.FeatureSpec{},
+		Volumes:                   map[string]catalog.VolumeInfo{},
+		Dashboards:                NewEventualMap[string, *fakeDashboard](eventualConsistency),
+		PublishedDashboards:       map[string]dashboards.PublishedDashboard{},
+		GenieSpaces:               map[string]dashboards.GenieSpace{},
+		GenieAgents:               map[string]genieagents.GenieAgent{},
+		GenieAgentIDsInTrash:      map[string]bool{},
+		ZeroOpsAgents:             map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:      map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+		MaterializationSetCreates: map[string]Response{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,

@@ -1,0 +1,8 @@
+# The lost response is staged by injecting a fault into the testserver.
+Cloud = false
+
+[[Repls]]
+Old = 'request_id=[0-9a-f-]{36}'
+New = 'request_id=[REQUEST_ID]'
+Distinct = true
+Order = -1
