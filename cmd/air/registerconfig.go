@@ -220,7 +220,7 @@ func registerSchema() configField {
 
 // loadModelConfig reads a model command's YAML, applies --override entries against
 // schema, and decodes it with unknown keys rejected, naming command's -h for the
-// list of fields. It also returns the document, in
+// list of fields. With an empty path, the overrides alone make up the config. It also returns the document, in
 // which a key set to null is still present. ctx is used only to log applied overrides.
 // The caller validates the result.
 func loadModelConfig[T any](ctx context.Context, path string, overrides []string, schema configField, command string) (*T, *yaml.Node, error) {
@@ -237,12 +237,17 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(document.Content) == 0 {
-		return nil, nil, fmt.Errorf("config %s is empty", path)
+	// Errors name the file, or the flag when the overrides are the whole config.
+	name := path
+	if name == "" {
+		name = "from --override"
 	}
-	if err := checkUnknownSchemaFields(path, document.Content[0], schema, command); err != nil {
+	if len(document.Content) == 0 {
+		return nil, nil, fmt.Errorf("config %s is empty", name)
+	}
+	if err := checkUnknownSchemaFields(name, document.Content[0], schema, command); err != nil {
 		return nil, nil, err
 	}
-	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), path)
+	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
 	return cfg, document, err
 }

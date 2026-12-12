@@ -151,7 +151,8 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 	}
 	cfg := &registerConfig{}
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, document, err := loadModelConfig[registerConfig](ctx, opts.file, opts.overrides, registerSchema(), registerCommandPath)
 		if err != nil {
 			return nil, err
@@ -162,8 +163,6 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
 		}
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
 	case opts.modelSource == "" || opts.ucModel == "":
 		return nil, errors.New("set --file, or both --model-source and --uc-model")
 	}

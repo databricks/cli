@@ -166,8 +166,31 @@ func TestLoadRegisterConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadRegisterConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --model-source and --uc-model")
 	}
-	_, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: []string{"engine.task=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can register a checkpoint served by a command without writing a file.
+func TestLoadRegisterConfigFromOverridesWithoutAFile(t *testing.T) {
+	engine := []string{"engine.command=python serve.py --port 8080", "engine.environment.version=6"}
+	cfg, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: engine})
+	require.NoError(t, err)
+	assert.Equal(t, variantCommand, cfg.variant())
+	request := cfg.registrationRequest("k")
+	assert.Equal(t, "/Volumes/a/b/c/w", request.ModelSource)
+	assert.Equal(t, "python serve.py --port 8080", request.Engine.Command)
+	assert.Equal(t, "6", request.Engine.Environment.Version)
+
+	// The overrides can carry every field.
+	cfg, err = loadRegisterConfig(t.Context(), registerOptions{overrides: append([]string{"model_source=/Volumes/a/b/c/w", "uc_model=a.b.c"}, engine...)})
+	require.NoError(t, err)
+	assert.Equal(t, "a.b.c", cfg.UCModel)
+
+	// What is missing or unknown is named as it would be in a file.
+	_, err = loadRegisterConfig(t.Context(), registerOptions{overrides: engine})
+	assert.ErrorContains(t, err, "model_source must be")
+	_, err = loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: []string{"engine.workers=2"}})
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	_, err = loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: []string{"engine.environment.version=6"}})
+	assert.ErrorContains(t, err, "command")
 }
 
 func TestRegisterConfigValidation(t *testing.T) {

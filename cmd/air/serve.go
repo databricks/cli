@@ -174,14 +174,13 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	}
 	cfg := &serveConfig{}
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, _, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
 		}
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
 	case opts.ucModel == "" || opts.endpoint == "":
 		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
 	}
