@@ -3,6 +3,10 @@ list_tgz() {
     tar -tzf dist/code.tgz | sed -E 's/\.[0-9]+\.tmp$/.[RANDOM].tmp/' | sort
 }
 
+# A temp file left by an earlier interrupted build.
+mkdir -p dist
+echo partial > dist/code.tgz.123.tmp
+
 trace $CLI bundle deploy
 title "Contents of code.tgz after the first deploy"
 list_tgz

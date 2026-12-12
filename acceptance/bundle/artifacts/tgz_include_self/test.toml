@@ -1,4 +1,4 @@
-Badness = "A tgz artifact whose output file is under its own path packs itself: the first build archives its in-progress temp file dist/code.tgz.<random>.tmp, and every later build also archives the previous dist/code.tgz, so the tarball nests old builds and is not reproducible. The output file and its temp file should never be packed; only databricks.yml and src/main.py belong in the archive."
+Badness = "A tgz artifact whose output file is under its own path packs itself: the first build archives its in-progress temp file dist/code.tgz.<random>.tmp (and any left by an interrupted build), and every later build also archives the previous dist/code.tgz, so the tarball nests old builds and is not reproducible. The output file and its temp file should never be packed; only databricks.yml and src/main.py belong in the archive."
 EnvMatrix.DMS = []
 Ignore = [
     ".databricks",
