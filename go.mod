@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.1 // MIT
-	charm.land/bubbletea/v2 v2.1.1 // MIT
+	charm.land/bubbletea/v2 v2.2.0 // MIT
 	charm.land/huh/v2 v2.0.3 // MIT
 	charm.land/lipgloss/v2 v2.1.0 // MIT
 	dario.cat/mergo v1.0.2 // BSD-3-Clause
@@ -14,7 +14,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/colorprofile v0.4.3 // MIT
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
-	github.com/charmbracelet/x/ansi v0.11.10 // MIT
+	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
