@@ -43,6 +43,36 @@ PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
 different question, say which.
 
+If you reviewed an earlier commit of this PR, this is a re-review. First look
+only at which commit your own earlier reviews covered, not at their comments,
+so the passes stay your own view: `<reviewed-sha>` is the latest
+`Reviewed at:` line in your review bodies. If none has one, use the commit id
+of your latest review that is not only replies to earlier threads: GitHub
+records each reply as a review at the head of that moment, read or not.
+Review what changed since then:
+`git diff <reviewed-sha> "$TARGET"`. If `git merge-base <reviewed-sha>
+origin/<baseRefName>` is not `$BASE`, the base moved, by a rebase or by a
+merge of the base, and that diff holds the base's changes too. Then take the
+PR-only diff, which replays the reviewed commit onto `$BASE` and shows only
+what the author changed (a fix commit, a squash, a conflict resolution):
+`git diff "$(git merge-tree --write-tree <reviewed-sha> "$BASE" | head -1)"
+"$TARGET"`. This needs git 2.38 or later. The `head -1` hides a conflict, so
+also run `git merge-tree --write-tree --name-only --no-messages <reviewed-sha>
+"$BASE"`. If it exits 1, the replay conflicted and the paths after the tree id
+are the conflicted files: the tree holds conflict markers or one side's
+version for them, so compare each at `<reviewed-sha>`, `$BASE` and `$TARGET`
+instead of trusting the diff. Without a conflict, an empty PR-only diff means
+only the base moved.
+A hunk in a file outside `git diff --no-renames --name-only "$BASE"
+"$TARGET"` is not new code from the author: the PR leaves that file as
+`$BASE` has it, so the hunk is a change the author dropped or, on a stacked
+PR, the parent's change. Keep `--no-renames`: rename detection lists only the
+new name, so a file the PR deletes would drop out.
+If the reviewed commit is gone after a force-push, run
+`git fetch origin <reviewed-sha>` first. After the passes, check each
+earlier ask was answered or addressed, as step 5 under Before printing says.
+Re-check the description against the new commits.
+
 Judge the code at `TARGET`. Separately, check what a merge into the PR's
 base branch would hit: `git rev-list --count "$BASE"..origin/main` and
 `git merge-tree --write-tree "$TARGET" origin/main`, with
@@ -274,13 +304,30 @@ and questions about defensive checks.
 
 ## 4. Write the comments
 
-**Coverage.** Every problem you confirmed gets a comment. There is no target
-count: a small change may need one comment and a large one fifteen or more.
-Never drop a real finding to keep the review short, and never pad a review
-with weak ones to look thorough. A problem row in the worksheet is dropped
-only if re-checking the code shows it is wrong, already handled, or
-documented as intended (in a comment, a test, or the description); say which
-in the Evidence section.
+**Coverage.** Every problem you confirmed gets a comment, unless the drop
+rule below applies. There is no target count: a small change may need one
+comment and a large one fifteen or more. Never drop a real finding to keep
+the review short, and never pad a review with weak ones to look thorough. A
+problem row in the worksheet is dropped only if re-checking the code shows it
+is wrong, already handled, or documented as intended (in a comment, a test,
+or the description), or, for a problem already there at `<reviewed-sha>`
+that the new commits leave as it was, below the re-review bar; say which in
+the Evidence section.
+
+On a re-review the bar is higher for a problem that was already there at
+`<reviewed-sha>` and that the new commits leave as it was. Comment on it only
+for what users can hit, data loss, a security or compatibility problem, or an
+earlier ask of another reviewer's left unanswered. Code the new commits add,
+change or remove gets the coverage above, as on a first review: every hunk in
+the diff from section 1 (`git diff <reviewed-sha> "$TARGET" -- <path>`, or
+the PR-only diff when the base moved). So does a problem the new commits
+introduce or expose in a line they leave as it was, such as a comment in
+another file that a fix makes wrong.
+An earlier ask of yours that the new commits leave
+unanswered or incomplete gets one follow-up across all rounds, then its open
+thread goes in the review body. List the rest, and that ask once it has had
+its follow-up, under Evidence as not raised. If nothing remains, leave Inline
+comments empty.
 
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
@@ -315,7 +362,8 @@ short list if there are several.
 
 **Before printing:**
 1. Check coverage: every problem row in the worksheet appears either as a
-   comment or under "Not raised" in the Evidence section with the reason.
+   comment or under "Not raised" in the Evidence section, with a reason from
+   Coverage.
 2. Re-check each comment against the code once more; fix or drop any that
    misread it.
 3. Edit each comment: cut what doesn't help the author act, remove praise
@@ -329,11 +377,17 @@ short list if there are several.
    a later round. The review body doesn't repeat inline comments; use it
    for cross-cutting asks (missing tests, a design question that spans
    files).
-5. If the PR already has review threads, yours or another reviewer's, read
-   them now. Drop a comment that repeats a point already raised there or
-   that the author already answered (verification evidence often lives in a
-   thread, not in the description), and add a short one where an earlier
-   ask was not addressed. If an earlier thread of yours asked for a fix and
+5. If the PR already has reviews, review threads or conversation comments,
+   yours or another reviewer's, read the review bodies, the threads and the
+   conversation comments now. `gh pr view --comments` prints the review
+   bodies and conversation comments but not the threads; read those with
+   `gh api --paginate repos/{owner}/{repo}/pulls/<N>/comments`. Drop a
+   comment that repeats a point already raised there or that the author
+   already answered (verification evidence often lives in a thread, not in
+   the description), and add a short one where another reviewer's earlier
+   ask was not addressed.
+   Your own earlier asks follow the limit in Coverage.
+   If an earlier thread of yours asked for a fix and
    the new code shows the same hazard one layer down, your ask was
    incomplete: write one follow-up with every remaining layer, say which
    the design can close, and give your position. Print it under its own
@@ -356,15 +410,18 @@ Print, do not post:
 
 ## Review body
 <cross-cutting asks and grouped nits, or nothing>
+Reviewed at: <full commit id of TARGET>
 
 ## Evidence (not for posting)
 - path/to/file.go:LINE: <what in the code backs each comment>
 
 Not raised:
-- <worksheet row>: <why: wrong on re-check, already handled, or documented as intended>
+- <worksheet row>: <why: wrong on re-check, already handled, documented as intended, or below the re-review bar>
 
 ## Worksheet (not for posting)
 <the tables from the passes>
 ```
 
-Use line numbers from `TARGET`. Only post to GitHub if asked.
+Use line numbers from `TARGET`. Keep the `Reviewed at:` line even when the
+review body is otherwise empty: the next re-review starts from it. Only post
+to GitHub if asked.
