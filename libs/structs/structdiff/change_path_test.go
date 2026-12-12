@@ -14,6 +14,30 @@ type keyedTask struct {
 	Tags      []string       `json:"tags,omitempty"`
 }
 
+type keyedMember struct {
+	Name  string            `json:"name"`
+	Store string            `json:"store"`
+	Opts  map[string]string `json:"opts,omitempty"`
+}
+
+type keyedSet struct {
+	Members []keyedMember `json:"members"`
+}
+
+// A key that is not a field of the element, as a materialization set member's.
+func TestChangePathSyntheticKey(t *testing.T) {
+	set := keyedSet{Members: []keyedMember{{Name: "f", Store: "s", Opts: map[string]string{"k": "v"}}}}
+	sliceKeys := map[string]KeyFunc{"members": func(x keyedMember) (string, string) { return "member", x.Name + "|" + x.Store }}
+	for in, want := range map[string]string{
+		"members[0].name":   "members[member='f|s'].name",
+		"members[0].opts.k": "members[member='f|s'].opts['k']",
+	} {
+		got, err := ChangePath(set, structpath.MustParsePath(in), sliceKeys)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got.String(), in)
+	}
+}
+
 type keyedDepends struct {
 	TaskKey string `json:"task_key"`
 }

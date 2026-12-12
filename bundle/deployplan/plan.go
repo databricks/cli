@@ -219,8 +219,22 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 			return fitsTemplate(ch.Old, ref.Template)
 		}
 		if isSubPath(field, path) {
-			if deployed, present := deployedSubField(ch.Old, field[len(path):]); !present || !fitsTemplate(deployed, ref.Template) {
-				// The configuration added the block that holds the field, or changed the field.
+			rel := field[len(path):]
+			deployed, present := deployedSubField(ch.Old, rel)
+			if !present {
+				// The configuration added the block that holds the field, unless it is a list element whose key
+				// the remote value may give (a materialization set member named after a tag).
+				if endsInKeySelector(path) {
+					return true
+				}
+				continue
+			}
+			if !fitsTemplate(deployed, ref.Template) {
+				// The configuration changed the field.
+				continue
+			}
+			if planned, ok := deployedSubField(ch.New, rel); ok && reflect.DeepEqual(planned, deployed) {
+				// The field keeps its value: something else in the block recreates the resource.
 				continue
 			}
 			return true
@@ -251,6 +265,15 @@ func deployedSubField(deployed any, rel string) (any, bool) {
 		return nil, true
 	}
 	return value, value != nil
+}
+
+func endsInKeySelector(path string) bool {
+	node, err := structpath.ParsePath(path)
+	if err != nil {
+		return false
+	}
+	_, _, ok := node.KeyValue()
+	return ok
 }
 
 func isNilValue(v any) bool {

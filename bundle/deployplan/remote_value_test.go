@@ -42,6 +42,22 @@ func TestRemoteValueRecreates(t *testing.T) {
 			Changes:         Changes{"config": {Action: Recreate, Old: map[string]any{"catalog_name": "main-initial"}}},
 			RemoteValueRefs: []RemoteValueRef{{Field: "config.catalog_name", Ref: ref.Ref, Target: ref.Target, Template: "main-" + ref.Ref}},
 		},
+		// The configuration adds a sibling entry; the field keeps its value.
+		"resources.models.sibling": {
+			Action: Recreate,
+			Changes: Changes{"versions": {
+				Action: Recreate,
+				Old:    []any{"v-initial"},
+				New:    []any{"v-initial", "v-other"},
+			}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "versions[0]", Ref: ref.Ref, Target: ref.Target, Template: "v-" + ref.Ref}},
+		},
+		// An element added at a key the remote value gives.
+		"resources.models.new_member": {
+			Action:          Recreate,
+			Changes:         Changes{"members[member='initial']": {Action: Recreate}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "members[member='initial'].feature_name", Ref: ref.Ref, Target: ref.Target}},
+		},
 		// Not recreated.
 		"resources.models.updated": {Action: Update, Changes: Changes{"name": {Action: Update}}, RemoteValueRefs: []RemoteValueRef{ref}},
 		// Recreated with no remote value.
@@ -70,6 +86,7 @@ func TestRemoteValueRecreates(t *testing.T) {
 		"resources.models.edited name",
 		"resources.models.in_block config.catalog_name",
 		"resources.models.nested tags[0].value",
+		"resources.models.new_member members[member='initial'].feature_name",
 	}, keys)
 }
 
