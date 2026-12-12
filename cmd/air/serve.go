@@ -309,7 +309,7 @@ func resolveModelVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg
 		return "", fmt.Errorf("listing the versions of %s: %w\nCheck the model name. If the model doesn't exist yet, register a version of it with %s", cfg.UCModel, err, registerCommandPath)
 	}
 	if err != nil {
-		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, err)
+		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, root.DescribeEmptyAPIError(err))
 	}
 	newest := 0
 	for _, v := range versions {
@@ -333,7 +333,7 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s doesn't exist; register one with %s, or leave out model_version to serve the newest READY version", version, model, registerCommandPath))
 	}
 	if err != nil {
-		return fmt.Errorf("reading version %s of %s: %w", version, model, err)
+		return fmt.Errorf("reading version %s of %s: %w", version, model, root.DescribeEmptyAPIError(err))
 	}
 	if info.Status != catalog.ModelVersionInfoStatusReady {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, stripControl(string(info.Status)), registerCommandPath))

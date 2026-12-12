@@ -23,6 +23,8 @@ func newAPIError(message, code string) *apierr.APIError {
 }
 
 func TestDescribeEmptyAPIError(t *testing.T) {
+	assert.NoError(t, DescribeEmptyAPIError(nil))
+
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -37,7 +39,7 @@ func TestDescribeEmptyAPIError(t *testing.T) {
 		{"wrapped without own text", fmt.Errorf("%w", newAPIError("", "INTERNAL_ERROR")), "API request failed with 500 Internal Server Error (INTERNAL_ERROR) from POST /api/2.0/x"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := describeEmptyAPIError(tc.err)
+			got := DescribeEmptyAPIError(tc.err)
 			assert.Equal(t, tc.want, got.Error())
 			assert.ErrorIs(t, got, tc.err)
 		})
@@ -46,5 +48,5 @@ func TestDescribeEmptyAPIError(t *testing.T) {
 
 func TestDescribeEmptyAPIErrorWithoutRequest(t *testing.T) {
 	err := &apierr.APIError{StatusCode: 499}
-	assert.Equal(t, "API request failed with 499", describeEmptyAPIError(err).Error())
+	assert.Equal(t, "API request failed with 499", DescribeEmptyAPIError(err).Error())
 }
