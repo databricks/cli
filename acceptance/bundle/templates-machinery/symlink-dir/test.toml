@@ -1,0 +1,14 @@
+Badness = "bundle init treats a directory symlink in template/ as a file to copy: it fails with an internal I/O error (\"is a directory\") and leaves an empty out/linked_dir file behind. Expected: render the linked directory's contents, as for a file symlink, or reject it up front with an error that says directory symlinks are not supported."
+
+# Git Bash on Windows makes ln -s copy instead of link.
+GOOS.windows = false
+
+# bundle init does not deploy.
+EnvMatrix.DMS = []
+
+[[Repls]]
+# Copying a directory fails differently per OS: Linux reports the write to the output file
+# ("write <out>/linked_dir: copy_file_range: is a directory"), macOS the read from the template
+# ("read <template>/linked_dir: is a directory").
+Old = '(?:write \S*out|read \S*template)/linked_dir: (?:copy_file_range: )?is a directory'
+New = '[COPY_ERROR] linked_dir: is a directory'
