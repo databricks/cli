@@ -32,9 +32,9 @@ read. Credentials in the index URL are sent only to the index host.
 
 The variable has to be set for the process that runs `ssh connect`. For a host configured by
 `ssh setup` that is the `ssh` client, or the IDE that starts it, which may not see the variables
-of your shell profile. The upload happens once per CLI version, so running
-`databricks ssh connect` once from a shell that has the variable set is enough until the next
-CLI upgrade.
+of your shell profile. The upload happens once per CLI version and workspace, so running
+`databricks ssh connect` once from a shell that has the variable set is enough for that workspace
+until the next CLI upgrade.
 
 Development builds are not published, so they need `--releases-dir` (see [Development](#development)).
 
