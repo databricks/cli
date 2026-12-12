@@ -50,6 +50,7 @@ func TestCredentialChainOrder(t *testing.T) {
 		"azure-msi",
 		"azure-client-secret",
 		"azure-cli",
+		"runtime",
 		"google-credentials",
 		"google-id",
 	}

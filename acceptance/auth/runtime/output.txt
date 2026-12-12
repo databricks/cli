@@ -1,0 +1,26 @@
+
+>>> [CLI] bundle deploy
+Bundle "runtime-auth" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading dist/[CLI_WHEEL]...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.runtime_auth
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The CLI in a job task authenticates as the run's user, with no configuration
+
+>>> [CLI] bundle run runtime_auth
+Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "runtime auth [UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "runtime auth [UNIQUE_NAME]" TERMINATED SUCCESS
+auth type: runtime
+user: [USERNAME]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.runtime_auth
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted

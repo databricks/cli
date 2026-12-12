@@ -16,7 +16,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.11.10 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.209.1-0.20261211161522-6da6f2e27755 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
