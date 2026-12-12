@@ -237,3 +237,17 @@ func TestIsTransientReadOfNoError(t *testing.T) {
 	// Callers classify the result of every attempt, successful ones included.
 	assert.False(t, IsTransientRead(t.Context(), nil))
 }
+
+func TestWithPauseWaitsTheGivenPause(t *testing.T) {
+	attempts := 0
+	start := time.Now()
+	_, err := WithPause(t.Context(), 10*time.Millisecond, IsTransient, func(context.Context) (struct{}, error) {
+		attempts++
+		return struct{}{}, errTransient
+	})
+	require.ErrorIs(t, err, errTransient)
+	assert.Equal(t, 1+MaxRetries, attempts)
+	elapsed := time.Since(start)
+	assert.GreaterOrEqual(t, elapsed, MaxRetries*10*time.Millisecond)
+	assert.Less(t, elapsed, DefaultInterval)
+}

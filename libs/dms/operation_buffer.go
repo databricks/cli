@@ -22,6 +22,11 @@ const bufferedOperations = 10
 
 const historyDrainTimeoutPerOperation = 5 * time.Second
 
+// bestEffortRetryPause is the pause between attempts of a shadow history write. Two retries and
+// their pauses fit in historyDrainTimeoutPerOperation when the attempts are quick, as they are
+// when the service answers with an error.
+const bestEffortRetryPause = time.Second
+
 type recordingState uint8
 
 const (
@@ -272,16 +277,20 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	name := OperationName(b.deploymentID, b.versionNum, key)
 	sequenceID := b.sequenceIDs[key]
 	check, readCheck := retry.IsTransient, retry.IsTransientRead
+	pause := retry.DefaultInterval
 	if b.gaveUp {
 		// The service is down: a read-back that retries would stall each queued write as long.
 		check, readCheck = neverRetry, neverRetry
 	}
 	if b.bestEffort {
-		// The pause between attempts outlasts Drain's budget per operation, so a retry would
-		// never be sent: Drain would cancel it and report its deadline instead of the API error.
-		check, readCheck = neverRetry, neverRetry
+		// The default pause between attempts outlasts Drain's budget per operation, so a retry
+		// would never be sent: Drain would cancel it and report its deadline instead of the API
+		// error. A short pause leaves room for the retries inside that budget, and a single
+		// read-back per attempt keeps them there.
+		pause = bestEffortRetryPause
+		readCheck = neverRetry
 	}
-	result, err := retry.With(ctx, check, func(context.Context) (*bundledeployments.Operation, error) {
+	result, err := retry.WithPause(ctx, pause, check, func(context.Context) (*bundledeployments.Operation, error) {
 		operation, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
 			Name:       name,
 			Operation:  entry.update.operation(sequenceID),
@@ -295,7 +304,7 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 		b.markRetrying()
 		// Read back before the pause between attempts: an update that was applied needs no retry.
 		if !b.failedKeys[key] && mayHaveApplied(ctx, err) {
-			if recovered := recoverAppliedUpdate(ctx, w, readCheck, name, sequenceID, entry.update); recovered != nil {
+			if recovered := recoverAppliedUpdate(ctx, w, readCheck, pause, name, sequenceID, entry.update); recovered != nil {
 				return recovered, nil
 			}
 		}
@@ -344,8 +353,8 @@ func mayHaveApplied(ctx context.Context, err error) bool {
 // writer of the version's operations, so while no earlier write for the resource failed, an
 // operation one past sequenceID with the status sent holds this update. The read retries while
 // check allows: after an outdated rejection the caller's loop makes no further attempt.
-func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
-	operation, err := retry.With(ctx, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, pause time.Duration, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
+	operation, err := retry.WithPause(ctx, pause, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
 		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
 	})
 	if err != nil {

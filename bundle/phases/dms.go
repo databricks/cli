@@ -256,18 +256,21 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 
 // createDeployment registers the deployment under the bundle's state path and returns its id,
 // which is the workspace node the server makes there. A create whose response was lost may still
-// have created it, so a failed create looks the deployment up before giving up.
+// have created it, so a failed create looks the deployment up, and repeats the create while the
+// lookup finds none and the error was transient.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
 	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
-	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
-	if err != nil {
-		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
-			return deploymentID, nil
+	deploymentID, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (string, error) {
+		created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+		if err != nil {
+			if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
+				return deploymentID, nil
+			}
+			return "", err
 		}
-		return "", fmt.Errorf("failed to create deployment: %w", err)
-	}
-	deploymentID, err := dms.DeploymentIDFromName(created.Name)
+		return dms.DeploymentIDFromName(created.Name)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to create deployment: %w", err)
 	}

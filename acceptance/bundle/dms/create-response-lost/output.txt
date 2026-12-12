@@ -68,3 +68,35 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Destroy, so the next deploy creates a new deployment
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+=== A create answered with a 502 the service did not apply is repeated
+
+>>> fault.py POST /api/2.0/bundle/deployments 502 0 1
+
+>>> [CLI] bundle deploy
+Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [JOB_ID_3]
+{
+  "deployment_id": "[DEPLOYMENT_ID_3]",
+  "kind": "BUNDLE",
+  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default/state/metadata.json",
+  "version_id": "1"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

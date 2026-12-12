@@ -26,11 +26,12 @@ const MaxRetries = 2
 // IntervalMsVariable names the environment variable that overrides the pause between attempts.
 const IntervalMsVariable = "DATABRICKS_BUNDLE_RETRY_INTERVAL_MS"
 
-const defaultInterval = 15 * time.Second
+// DefaultInterval is the pause between attempts of With.
+const DefaultInterval = 15 * time.Second
 
 // interval returns the pause between attempts: the override in milliseconds if set and valid, 15s otherwise.
 func interval(ctx context.Context) time.Duration {
-	return Interval(ctx, defaultInterval)
+	return Interval(ctx, DefaultInterval)
 }
 
 // Interval returns the override from IntervalMsVariable if set and valid, d otherwise. It lets
@@ -160,13 +161,19 @@ func isCutBody(err error) bool {
 // fn ignores it and uses the caller's context, so that the reads the write makes along the way,
 // such as waiting for the resource, keep the transport's retries.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
+	return WithPause(ctx, DefaultInterval, check, fn)
+}
+
+// WithPause is With with pause between attempts instead of the default 15s, for callers whose
+// time budget a 15s pause would outlast. IntervalMsVariable overrides it as it does With's.
+func WithPause[T any](ctx context.Context, pause time.Duration, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
 		result, err := fn(fnCtx)
 		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
 			return result, err
 		}
-		if err := Pause(ctx, err); err != nil {
+		if err := PauseFor(ctx, err, Interval(ctx, pause)); err != nil {
 			var zero T
 			return zero, err
 		}
