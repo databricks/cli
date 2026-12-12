@@ -139,6 +139,13 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	})
 }
 
+// IsConnectionLost reports whether the HTTP/2 health check closed the connection, before the
+// response arrived (isConnectionLost) or while its body was read (isCutBody). The check takes
+// about 45s to notice a dead connection, which callers with a time budget may need to allow for.
+func IsConnectionLost(err error) bool {
+	return isConnectionLost(err) || (isCutBody(err) && strings.HasSuffix(err.Error(), connectionLostMessage))
+}
+
 // isCutBody reports whether err is a response body cut off mid-read: the connection closed early
 // (unexpected EOF), an HTTP/2 stream reset, a TCP reset, or a connection the HTTP/2 health check
 // dropped (see isConnectionLost). libs/httptransport.RetryReads retries these for reads outside
