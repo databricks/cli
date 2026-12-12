@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deploy/terraform"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -93,7 +94,7 @@ func parseTFStateAttrsFromRaw(s *rawTFState) TFStateAttrs {
 func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath.PathNode) (any, error) {
 	tfType, ok := terraform.GroupToTerraformName[group]
 	if !ok {
-		return nil, fmt.Errorf("unknown resource group %q", group)
+		return nil, safeerr.Errorf("unknown resource group %q", config.ResourceGroupName(group))
 	}
 
 	// Translate field path to TF naming.
@@ -106,7 +107,7 @@ func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath
 
 	attrsJSON, ok := state[tfType][name]
 	if !ok {
-		return nil, &missingFieldError{msg: fmt.Sprintf("%s.%s not found in TF state", tfType, name)}
+		return nil, &missingFieldError{err: safeerr.Errorf("%s.%s not found in TF state", safeerr.Safe(tfType), name)}
 	}
 
 	// Unmarshal into map[string]any to handle TF list-blocks: in TF state, single-block
@@ -119,7 +120,7 @@ func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath
 	dec := json.NewDecoder(bytes.NewReader(attrsJSON))
 	dec.UseNumber()
 	if err := dec.Decode(&attrs); err != nil {
-		return nil, fmt.Errorf("cannot parse TF state for %s.%s: %w", tfType, name, err)
+		return nil, safeerr.Errorf("cannot parse TF state for %s.%s: %w", safeerr.Safe(tfType), name, err)
 	}
 
 	return navigateTFState(attrs, tfFieldPath)
@@ -129,11 +130,15 @@ func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath
 // missing list element, for example a task added to the config since the last deploy; a missing key
 // can also come from a field stored under another name, so it does not prove the field is undeployed.
 type missingFieldError struct {
-	msg         string
+	err         error
 	listElement bool
 }
 
-func (e *missingFieldError) Error() string { return e.msg }
+func (e *missingFieldError) Error() string { return e.err.Error() }
+
+// SafeString implements safeerr.SafeStringer, so a safeerr error wrapping this one keeps its
+// safe message.
+func (e *missingFieldError) SafeString() string { return safeerr.SafeError(e.err) }
 
 // navigateTFState walks the TF state map using the given path.
 // TF stores single-block fields as single-element arrays ([{…}]).  When a string-key
@@ -157,18 +162,18 @@ func navigateTFState(data map[string]any, path *structpath.PathNode) (any, error
 			}
 			m, ok := current.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("expected map at %q, got %T", key, current)
+				return nil, safeerr.Errorf("expected map at %q, got %T", key, current)
 			}
 			val, ok := m[key]
 			if !ok {
-				return nil, &missingFieldError{msg: fmt.Sprintf("%q: key not found", key)}
+				return nil, &missingFieldError{err: safeerr.Errorf("%q: key not found", key)}
 			}
 			current = val
 		} else if idx, ok := node.Index(); ok {
 			switch v := current.(type) {
 			case []any:
 				if idx < 0 || idx >= len(v) {
-					return nil, &missingFieldError{msg: fmt.Sprintf("index %d out of range (len %d)", idx, len(v)), listElement: true}
+					return nil, &missingFieldError{err: safeerr.Errorf("index %d out of range (len %d)", idx, len(v)), listElement: true}
 				}
 				current = v[idx]
 			default:
@@ -176,7 +181,7 @@ func navigateTFState(data map[string]any, path *structpath.PathNode) (any, error
 				if idx == 0 {
 					continue
 				}
-				return nil, fmt.Errorf("index %d: not a slice (%T)", idx, current)
+				return nil, safeerr.Errorf("index %d: not a slice (%T)", idx, current)
 			}
 		}
 	}

@@ -2,12 +2,12 @@ package validate
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -44,9 +44,11 @@ func (v *validateEngine) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnos
 
 	parsed, ok := engine.Parse(string(configEngine))
 	if !ok {
+		msg := safeerr.Sprintf("invalid value %q for bundle.engine (expected %q)", configEngine, safeerr.Safe(engine.EngineDirect))
 		return diags.Append(diag.Diagnostic{
 			Severity:  diag.Error,
-			Summary:   fmt.Sprintf("invalid value %q for bundle.engine (expected %q)", configEngine, engine.EngineDirect),
+			Summary:   msg.String(),
+			Safe:      msg.SafeString(),
 			Locations: []diag.Location{loc},
 		})
 	}
@@ -59,6 +61,7 @@ func (v *validateEngine) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnos
 		return diags.Append(diag.Diagnostic{
 			Severity:  severity,
 			Summary:   engine.TerraformRemovedSummary,
+			Safe:      engine.TerraformRemovedSummary,
 			Detail:    engine.TerraformRemovedConfigDetail,
 			Locations: []diag.Location{loc},
 		})

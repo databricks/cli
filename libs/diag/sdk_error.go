@@ -69,3 +69,50 @@ func FormatAPIErrorEndpoint(apiErr *apierr.APIError) string {
 	req := rw.Response.Request
 	return req.Method + " " + req.URL.Path
 }
+
+// safeErrorCodes are the canonical platform error codes, as mapped by the SDK's
+// apierr package (error_mapping.go). Any service can set error_code, so only
+// these are reported to telemetry; for any other code only the status is.
+var safeErrorCodes = map[string]bool{
+	"BAD_REQUEST":             true,
+	"UNAUTHENTICATED":         true,
+	"PERMISSION_DENIED":       true,
+	"NOT_FOUND":               true,
+	"RESOURCE_CONFLICT":       true,
+	"TOO_MANY_REQUESTS":       true,
+	"CANCELLED":               true,
+	"INTERNAL_ERROR":          true,
+	"NOT_IMPLEMENTED":         true,
+	"TEMPORARILY_UNAVAILABLE": true,
+	"DEADLINE_EXCEEDED":       true,
+	"INVALID_STATE":           true,
+	"INVALID_PARAMETER_VALUE": true,
+	"RESOURCE_DOES_NOT_EXIST": true,
+	"ABORTED":                 true,
+	"ALREADY_EXISTS":          true,
+	"RESOURCE_ALREADY_EXISTS": true,
+	"RESOURCE_EXHAUSTED":      true,
+	"REQUEST_LIMIT_EXCEEDED":  true,
+	"UNKNOWN":                 true,
+	"DATA_LOSS":               true,
+}
+
+// SafeAPIErrorDescription returns the HTTP status and error code of the API error
+// in err's chain (e.g. "403 PERMISSION_DENIED"), or "" when there is none. The
+// API error's message is left out: it echoes resource names, paths and
+// principals back to the caller.
+func SafeAPIErrorDescription(err error) string {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok {
+		return ""
+	}
+
+	var parts []string
+	if apiErr.StatusCode != 0 {
+		parts = append(parts, strconv.Itoa(apiErr.StatusCode))
+	}
+	if safeErrorCodes[apiErr.ErrorCode] {
+		parts = append(parts, apiErr.ErrorCode)
+	}
+	return strings.Join(parts, " ")
+}

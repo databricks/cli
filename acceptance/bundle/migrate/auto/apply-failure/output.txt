@@ -23,6 +23,7 @@ Files: 1 uploaded, 0 deleted
 
 >>> print_migration_telemetry
 direct_migrated_via_env true
+safe_error_message: cannot update jobs.*: %w [403]
 
 === On direct despite the failed apply: resources.json present, terraform state retired
 

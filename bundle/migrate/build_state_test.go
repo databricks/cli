@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/safeerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -443,4 +444,37 @@ resources:
 		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
 	)
 	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+}
+
+// TestBuildStateFromTFErrorSafeMessage checks that a failed conversion names the
+// resource in its message but only its type in the safe message telemetry gets.
+func TestBuildStateFromTFErrorSafeMessage(t *testing.T) {
+	root := rootFromYAML(t, `
+resources:
+  pipelines:
+    src_secret:
+      name: source
+  jobs:
+    dst_secret:
+      name: "${resources.pipelines.src_secret.name}"
+`)
+	// Neither the job's own name nor the pipeline's is in the TF state, so the
+	// reference cannot be resolved either way.
+	tfAttrs := migrate.TFStateAttrs{
+		"databricks_pipeline": {"src_secret": json.RawMessage(`{"id": "p1"}`)},
+		"databricks_job":      {"dst_secret": json.RawMessage(`{"id": "j1"}`)},
+	}
+	tfIDs := map[string]string{"resources.pipelines.src_secret": "p1", "resources.jobs.dst_secret": "j1"}
+
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	var db dstate.DeploymentState
+	db.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), dstate.NewDatabase("lineage", 1))
+	require.NoError(t, db.UpgradeToWrite())
+	t.Cleanup(func() { _, _ = db.Finalize(t.Context()) })
+
+	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "dst_secret")
+	assert.Equal(t, "jobs.*: cannot resolve field %q (template %q): jobs.%s field %s: method A: %q: key not found; method B: cannot look up %q: %q: key not found", safeerr.SafeError(err))
 }

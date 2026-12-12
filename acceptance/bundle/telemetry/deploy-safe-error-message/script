@@ -1,0 +1,10 @@
+title "A resource that fails to deploy: the safe message keeps the resource type and the API status and code"
+fault.py "POST /api/2.2/jobs/create" 400 0 1 INVALID_PARAMETER_VALUE
+musterr trace $CLI bundle deploy
+trace print_telemetry_safe_error
+rm "$OUT_REQUESTS"
+
+title "A successful deploy reports no safe error message"
+trace $CLI bundle deploy
+trace print_telemetry_safe_error
+rm "$OUT_REQUESTS"

@@ -62,6 +62,15 @@ var actionOrder = map[ActionType]int{
 	Delete:       7,
 }
 
+// SafeString implements safeerr.SafeStringer: a saved plan can carry any action
+// string, so only the actions defined above are reported to telemetry.
+func (a ActionType) SafeString() string {
+	if _, ok := actionOrder[a]; !ok || a == Undefined {
+		return "*"
+	}
+	return string(a)
+}
+
 func (a ActionType) KeepsID() bool {
 	switch a {
 	case Create, UpdateWithID, Recreate, Delete:

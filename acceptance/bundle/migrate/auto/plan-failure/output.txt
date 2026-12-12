@@ -19,6 +19,7 @@ The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migr
 
 >>> print_migration_telemetry
 direct_migrate_plan_error true
+safe_error_message: migrating Terraform state to the direct engine: the migrated state failed its plan check: planning failed: cannot plan jobs.*: reading id=%q: %w [403]
 
 >>> print_request_paths
 2 GET /api/2.0/workspace/export
