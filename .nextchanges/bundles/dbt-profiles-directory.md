@@ -1,0 +1,1 @@
+* Report an error in `bundle validate`, `plan` and `deploy` when a dbt task sets an absolute `profiles_directory`, which the Jobs API only accepts relative to `project_directory`, instead of failing at job creation. ([#8699](https://github.com/databricks/cli/pull/8699))

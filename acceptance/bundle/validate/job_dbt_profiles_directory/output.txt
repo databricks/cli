@@ -1,0 +1,94 @@
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: valid
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/valid
+
+Validation OK!
+
+>>> [CLI] bundle validate -t invalid
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[1].for_each_task.task.dbt_task.profiles_directory
+  in databricks.yml:67:41
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[2].dbt_task.profiles_directory
+  in databricks.yml:39:37
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[3].dbt_task.profiles_directory
+  in databricks.yml:55:37
+
+Move the profiles inside project_directory and set it to a path relative to project_directory, or set it to a dbfs:/, s3:/, gs:/, abfs:/ or abfss:/ URI.
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[4].dbt_task.profiles_directory
+  in databricks.yml:47:37
+
+It is project_directory itself: set it to ".".
+
+Name: test-bundle
+Target: invalid
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/invalid
+
+Found 4 errors
+
+>>> [CLI] bundle plan -t invalid
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[1].for_each_task.task.dbt_task.profiles_directory
+  in databricks.yml:67:41
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[2].dbt_task.profiles_directory
+  in databricks.yml:39:37
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[3].dbt_task.profiles_directory
+  in databricks.yml:55:37
+
+Move the profiles inside project_directory and set it to a path relative to project_directory, or set it to a dbfs:/, s3:/, gs:/, abfs:/ or abfss:/ URI.
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[4].dbt_task.profiles_directory
+  in databricks.yml:47:37
+
+It is project_directory itself: set it to ".".
+
+
+>>> [CLI] bundle deploy -t invalid
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[1].for_each_task.task.dbt_task.profiles_directory
+  in databricks.yml:67:41
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[2].dbt_task.profiles_directory
+  in databricks.yml:39:37
+
+It is inside project_directory: set it to "dbt_profiles".
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[3].dbt_task.profiles_directory
+  in databricks.yml:55:37
+
+Move the profiles inside project_directory and set it to a path relative to project_directory, or set it to a dbfs:/, s3:/, gs:/, abfs:/ or abfss:/ URI.
+
+Error: dbt_task.profiles_directory must be relative to project_directory
+  at resources.jobs.dbt_job.tasks[4].dbt_task.profiles_directory
+  in databricks.yml:47:37
+
+It is project_directory itself: set it to ".".
+
