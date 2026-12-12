@@ -14,11 +14,11 @@ Fixtures.wheel = true
 
 `acceptance/test.toml` enables `cli` for every test.
 
-The harness runs only the fixtures of the tests selected for the run. It runs each fixture
-at most once per run, in the background, at the same time as other fixtures and as the
-tests that do not need it. A test starts once its fixtures are done; its `Timeout` does not
-include the wait. A fixture that fails fails every test that subscribed to it. The first
-such test prints the fixture's output.
+The harness runs only the fixtures of the tests that run. A fixture starts when the first
+test that needs it does, and runs at most once per run, in the background, at the same
+time as other fixtures and as the tests that do not need it. A test starts once its
+fixtures are done; its `Timeout` does not include the wait. A fixture that fails fails
+every test that subscribed to it. The first such test prints the fixture's output.
 
 ## Writing a fixture
 

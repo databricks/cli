@@ -360,7 +360,13 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		// info is the correct version.
 		t.Setenv("ACC_INPROCESS_VERSION", build.GetInfo().Version)
 	}
-	t.Setenv("ACC_CLIPATH", CLIPath)
+	cliPath := CLIPath
+	if cliPath != "" {
+		// Fixtures run from their own directory.
+		cliPath, err = filepath.Abs(cliPath)
+		require.NoError(t, err)
+	}
+	t.Setenv("ACC_CLIPATH", cliPath)
 	useVersion := UseVersion
 	if useVersion == "latest" && !inprocessMode && CLIPath == "" {
 		useVersion = resolveLatestVersion(t, buildDir)
@@ -385,9 +391,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	uvInstall := getUVPythonInstallDir(t)
 	t.Setenv("UV_PYTHON_INSTALL_DIR", uvInstall)
 
-	// Fixtures start while the tests are discovered, and run in the background. Close kills
-	// the ones no test waited for; it runs after all the parallel tests. Created before the
-	// test server sandboxes HOME, see NewFixtures.
+	// A fixture starts when the first test that needs it does, and runs in the background.
+	// Close runs after all the parallel tests. Created before the test server sandboxes
+	// HOME, see NewFixtures.
 	fixtures := internal.NewFixtures(t.Context(), filepath.Join(cwd, "fixtures"), buildDir, append(os.Environ(), "TESTROOT="+cwd))
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
@@ -568,14 +574,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
-			}
-
-			// Start the fixtures that do not depend on the variant now, so they overlap with
-			// the discovery of the remaining tests. runTest starts the others and waits for all.
-			for _, name := range enabledFixtures(config) {
-				if _, err := fixtures.Start(name, nil); err != nil {
-					t.Fatalf("%s: %s", configPath, err)
-				}
 			}
 
 			runParallel := !inprocessMode
@@ -838,8 +836,8 @@ func runTest(t *testing.T,
 	testEnv := buildTestEnv(config.Env, customEnv)
 	checkEnvFilters(t, testEnv, envFilters)
 
-	// Wait for the fixtures before the test's own timeout starts and before it creates
-	// its directories (see the comment above).
+	// Start the fixtures, or join the ones another test started, and wait for them before
+	// the test's own timeout starts and before it creates its directories (see above).
 	var fixtureExports []internal.FixtureExports
 	for _, name := range enabledFixtures(config) {
 		inst, err := fixtures.Start(name, testEnv)
@@ -1829,20 +1827,14 @@ func loadScriptReplacements(t *testing.T, repls *testdiff.ReplacementsContext, r
 			continue
 		}
 		// Scripts only add literal replacements; regular expressions come from the harness.
-		var entry struct {
-			Literal string
-			New     string
-			Order   int
-		}
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			t.Errorf("Error parsing %s: %#v: %s", ReplsEnvVar, line, err)
+		entries, err := internal.ParseScriptRepls([]string{line})
+		if err != nil {
+			t.Errorf("Error in %s: %s", ReplsEnvVar, err)
 			continue
 		}
-		if entry.Literal == "" || entry.New == "" {
-			t.Errorf("Incomplete entry in %s: %#v", ReplsEnvVar, line)
-			continue
+		for _, entry := range entries {
+			repls.SetWithOrder(entry.Literal, entry.New, entry.Order)
 		}
-		repls.SetWithOrder(entry.Literal, entry.New, entry.Order)
 	}
 }
 

@@ -152,8 +152,8 @@ func NewFixtures(ctx context.Context, srcDir, buildDir string, env []string) *Fi
 	}
 }
 
-// Close kills the fixtures still running and waits for them to exit. It returns a
-// summary line per fixture run.
+// Close kills the fixtures still running, which no test waits for any more (a test timed
+// out), and waits for them to exit. It returns a summary line per fixture run.
 func (f *Fixtures) Close() []string {
 	f.cancel()
 	f.wg.Wait()
@@ -192,9 +192,7 @@ func (f *Fixtures) config(name string) (*FixtureConfig, error) {
 }
 
 // Start starts the fixture name for a test whose environment is testEnv (KEY=VALUE pairs
-// from its Env and EnvMatrix), unless that instance was already started. A nil testEnv
-// starts the fixture only if it does not vary, since its instance is then known before
-// the test's variants are.
+// from its Env and EnvMatrix), unless that instance was already started.
 func (f *Fixtures) Start(name string, testEnv []string) (*fixtureInstance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -202,9 +200,6 @@ func (f *Fixtures) Start(name string, testEnv []string) (*fixtureInstance, error
 	cfg, err := f.config(name)
 	if err != nil {
 		return nil, err
-	}
-	if testEnv == nil && len(cfg.Vary) > 0 {
-		return nil, nil
 	}
 
 	key := name
