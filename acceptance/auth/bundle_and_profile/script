@@ -21,7 +21,7 @@ trace musterr $CLI current-user me -p profile_name | jq .userName
 title "Inside the bundle, target and not matching profile"
 trace musterr $CLI current-user me -t dev -p profile_name
 
-# Not traced: the Repls above rewrite the variable's name in the output.
+# Not traced: the Repls in test.toml would rewrite the variable name in the output.
 export DATABRICKS_HOST=https://non.existing.subdomain.databricks.test
 
 # Badness: a non-bundle command ignores DATABRICKS_HOST and authenticates against the bundle's default target
