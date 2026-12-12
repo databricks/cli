@@ -564,6 +564,42 @@ func startLocalServer(t *testing.T,
 		s.ResponseCallback = logResponseCallback(t)
 	}
 
+	registerServerStubs(t, s, stubs)
+
+	// The first handler registered for a given pattern wins, so default
+	// handlers registered last serve as fallbacks.
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s.URL, s.HostURLs()
+}
+
+// NewDefaultInMemoryServer creates an in-memory testserver configured with stubs,
+// default handlers, and optional Litebox DMS routing.
+func NewDefaultInMemoryServer(t *testing.T, stubs []ServerStub, logRequests bool) *testserver.Server {
+	s := testserver.NewInMemory(t)
+	if logRequests {
+		s.ResponseCallback = logResponseCallback(t)
+	}
+	registerServerStubs(t, s, stubs)
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s
+}
+
+// NewDefaultLoopbackServer creates a loopback HTTP testserver configured with stubs,
+// default handlers, and optional Litebox DMS routing.
+func NewDefaultLoopbackServer(t *testing.T, stubs []ServerStub, logRequests bool) *testserver.Server {
+	s := testserver.New(t)
+	if logRequests {
+		s.ResponseCallback = logResponseCallback(t)
+	}
+	registerServerStubs(t, s, stubs)
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s
+}
+
+func registerServerStubs(t *testing.T, s *testserver.Server, stubs []ServerStub) {
 	for ind := range stubs {
 		// Later stubs take precedence over earlier ones (leaf configs override parent configs).
 		// The first handler registered for a given pattern wins, so we reverse the order.
@@ -593,12 +629,6 @@ func startLocalServer(t *testing.T,
 			return stub.Response
 		})
 	}
-
-	// The first handler registered for a given pattern wins, so default
-	// handlers registered last serve as fallbacks.
-	testserver.AddDefaultHandlers(s)
-	configureDMSLitebox(t, s)
-	return s.URL, s.HostURLs()
 }
 
 func startProxyServer(t *testing.T,
