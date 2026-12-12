@@ -305,7 +305,8 @@ func canonicalEnv(environ []string) []string {
 	for _, kv := range ptyterm.ScrubEnv(environ) {
 		key, _, _ := strings.Cut(kv, "=")
 		// The replay directory and the size are instructions to this binary, not to
-		// the program; a ptytest the program runs would write into this run's replay.
+		// the program; a ptytest the program runs would write into this run's replay,
+		// or start at this run's size.
 		if !pinnedEnvVars[key] && key != replayDirEnv && key != sizeEnv {
 			out = append(out, kv)
 		}
@@ -337,6 +338,7 @@ var pinnedEnvVars = map[string]bool{
 	"CLICOLOR":               true,
 	"CLICOLOR_FORCE":         true,
 	"TERM_PROGRAM":           true,
+	"WT_SESSION":             true,
 	"GOOGLE_CLOUD_SHELL":     true,
 	"ConEmuANSI":             true,
 	"ANSICON":                true,

@@ -60,8 +60,15 @@ func TestSizeEnvIsDefaultForSizeFlag(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "env", want: "20 60"},
-		{name: "flag wins", args: []string{"--size", "70x25"}, want: "25 70"},
+		{
+			name: "env",
+			want: "20 60",
+		},
+		{
+			name: "flag wins",
+			args: []string{"--size", "70x25"},
+			want: "25 70",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

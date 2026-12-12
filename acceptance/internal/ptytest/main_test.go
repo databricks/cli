@@ -162,7 +162,7 @@ func TestRunRejectsNonPositiveSettle(t *testing.T) {
 // The color and terminal variables are pinned for ptytest only, so they are not
 // in the script.
 func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
-	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
+	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "WT_SESSION", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
 
 	script, err := os.ReadFile(filepath.Join("..", "..", "cmd", "aitools", "auto-install", "script.prepare"))
 	require.NoError(t, err)
