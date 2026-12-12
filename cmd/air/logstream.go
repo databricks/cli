@@ -555,8 +555,9 @@ func (st *bricklensStreamer) tailComplete(terminalPolls, terminalEmptyPolls int,
 }
 
 // waitingForFinalStatus is printed once per attempt when that attempt's
-// summary has printed, three later polls were quiet and the run is still
-// active, so the wait for Jobs to report the final status doesn't look hung.
+// summary has printed, as many later polls as the tail waits for were quiet
+// and the run is still active, so the wait for Jobs to report the final status
+// doesn't look hung.
 const waitingForFinalStatus = "Output ended. Waiting for the run's final status..."
 
 // maybeLogWaitingForFinalStatus prints waitingForFinalStatus on stderr once for
@@ -588,11 +589,12 @@ func (st *bricklensStreamer) retriesMayRemain() bool {
 }
 
 // summaryIsFromAttempt reports whether the summary that ended the stream can
-// be attributed to attempt. Log records do not name their attempt, so a summary
-// counts for a later attempt only when its record time is after every earlier
-// attempt's Jobs end time; the entry script prints it before the container
-// exits. Without a record time (summaryNano 0) or an earlier attempt's end
-// time it is not attributed, and no line is printed.
+// be attributed to attempt. The first attempt's summary always counts. Log
+// records do not name their attempt, so a later attempt's summary counts only
+// when its record time is after every earlier attempt's Jobs end time; the
+// entry script prints it before the container exits. Without a record time
+// (summaryNano 0) or an earlier attempt's end time, a later attempt's summary
+// is not attributed, and no line is printed.
 func (st *bricklensStreamer) summaryIsFromAttempt(attempt int) bool {
 	for earlier := range attempt {
 		endMs, ok := st.status.attemptEndTimeMs[earlier]
