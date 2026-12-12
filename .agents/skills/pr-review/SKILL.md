@@ -215,14 +215,62 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      ```
 
      The report comes from a run of the changed acceptance tests against main
-     and the latest release, so a test under `regression=` or `unreleased=`
-     fails without the fix, and one under `coverage=` passes without it unless
-     the fix is already released. Revert the fix locally and run the test only
-     when the report cannot tell: a unit test, a test it did not select, or a
-     released fix; a variant that still passes does not assert the claim. For
-     a test that asserts an invariant over existing types or files, run a
-     scratch positive control to see the check fire, and compare the check
-     with the walker or helper the repo already uses for that traversal.
+     and the latest release, so, for a fix in the CLI binary, a test under
+     `regression=` fails without the fix, one under `unreleased=` fails
+     without it only when the fix is already on main, and one under
+     `coverage=` passes without it unless the fix is already released. Revert
+     the fix locally and run the test only when the report cannot tell: a
+     unit test, a test it did not select, a released fix, a fix with several
+     parts (the main column reverts them all at once), or, for a test under
+     `coverage=` or `unreleased=` (both pass with main's CLI), a fix in code
+     that the test runs from the branch outside the CLI binary: `acceptance/`
+     code and scripts (`internal/`, `bin/`, `script.prepare`), `python/` (the
+     databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
+     `libs/testproxy`, and the CLI packages a harness helper calls during the
+     test, such as `libs/aitools/mcp/agentconfig` (used by
+     `acceptance/internal/fakeagent`) or `libs/notebook` (used by
+     `libs/testserver`). The report swaps only the CLI binary, so for such a
+     fix restore only the fix's hunks from `BASE` and keep the tests: some
+     `acceptance/bin` helpers carry their doctests (`task doctest`) in the
+     same file. For a generator fix, also revert the generated files it
+     produces. When the fix has several parts, revert
+     only the part the test targets. A variant that still passes does not
+     assert the claim. A test that records a bug ahead of its fix (a `Badness`
+     note) has nothing to revert: when the description links the fix PR, apply
+     its production hunk and check that the output changes where the note
+     says. Otherwise, find the golden line that shows the behavior the note
+     calls wrong, and check that the note or a script comment says what the
+     right output would be. For a test that asserts an invariant over existing
+     types or files, run a scratch positive control to see the check fire, and
+     compare the check with the walker or helper the repo already uses for
+     that traversal.
+   - When the change adds a branch, guard or wrapped return, or a new
+     mechanism (batching, a lookup by index), break each one in turn in a
+     scratch copy and rerun the package and the nearest acceptance
+     directory. When the PR has a Coverage comment (posted only when the head
+     commit message has `with-coverage`) and its `PR:` commit is the head under
+     review, its changed lines that no test ran say where to look first: break
+     each of them too, and ask for a test only when that mutation stays green.
+     Its line numbers are those of GitHub's merge of that commit into main, so
+     they can be off when main changed the file above the hunk. Most PRs have
+     no such comment, and an older one stays after a push without
+     `with-coverage`, so skip the list otherwise.
+     For a branch that only Windows or macOS runs, check that a test in
+     that OS's cell reaches it and that its output shows the effect,
+     instead of mutating it on Linux, which never runs the branch, so the
+     mutation passes. On a PR those cells run only a sample of the
+     unchanged acceptance tests (`TESTS_SELECT_SUBSET_PCT`): ask for an
+     unchanged one to be named in the last commit message so that the
+     cell runs it (`acceptance/README.md`). A mutation that stays green has
+     three causes: the test that catches it was not in the rerun, no test
+     reaches the branch, or no output shows its effect. Rule out the first
+     before asking for a test: grep for tests that assert the affected
+     output (the error text, the field, the golden line), often in another
+     package such as `bundle/tests`, and run them. For the second, name the
+     input that reaches the branch. For the third, name the input that
+     tells the two versions apart (two batch elements, an error on the
+     second item), or the missing assertion. Skip guards whose removal no
+     user could see.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
