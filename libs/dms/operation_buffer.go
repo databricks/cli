@@ -22,8 +22,8 @@ const bufferedOperations = 10
 
 const historyDrainTimeoutPerOperation = 5 * time.Second
 
-// BestEffortRetryPause is the pause between attempts of a shadow history write, and of the other
-// history calls whose failure the deploy only warns about. Two retries and
+// BestEffortRetryPause is the pause between attempts of a shadow history write, and of a
+// deployment create outside authoritative history (createDeployment in bundle/phases). Two retries and
 // their pauses fit in historyDrainTimeoutPerOperation when the attempts are quick, as they are
 // when the service answers with an error.
 const BestEffortRetryPause = time.Second
