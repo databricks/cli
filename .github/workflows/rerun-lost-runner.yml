@@ -1,0 +1,62 @@
+name: Rerun lost runners
+
+# A job whose runner stops talking to GitHub fails without a test result, with
+# the annotation "The hosted runner lost communication with the server". On
+# main this hits the Windows test cells of runs that are still going at about
+# 04:00 UTC, when the Windows runner pools drop runners that have been up for a
+# while. No commit causes it, so rerun the failed jobs once instead of leaving
+# main red until the next push.
+on:
+  workflow_run:
+    workflows:
+      - build
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  rerun:
+    # Only the first attempt, so a runner that keeps getting lost cannot loop.
+    # The event check excludes a pull request from a fork's main branch, which
+    # the "branches" filter would otherwise admit.
+    if: >-
+      github.repository == 'databricks/cli' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+
+    runs-on:
+      group: databricks-deco-testing-runner-group
+      labels: ubuntu-latest-deco
+    timeout-minutes: 10
+
+    permissions:
+      actions: write # rerun the failed jobs
+      checks: read # read the job annotations
+
+    steps:
+      - name: Rerun failed jobs if a runner was lost
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |-
+          lost=()
+          for job in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure") | .id'); do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message' |
+                grep -q 'lost communication with the server'; then
+              lost+=("$job")
+            fi
+          done
+
+          if [[ ${#lost[@]} -eq 0 ]]; then
+            echo "No job lost its runner."
+            exit 0
+          fi
+
+          echo "Jobs that lost their runner: ${lost[*]}"
+          # A run takes one rerun request at a time, so rerun all failed jobs
+          # (and the jobs that need them) in one request.
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
