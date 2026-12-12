@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle validate
+Error: resource key "a.b" contains ".", which is not allowed
+  at resources.jobs['a.b']
+  in databricks.yml:7:7
+
+Rename the key, for example by replacing "." with "_".
+
+Error: resource key "etl.v2" contains ".", which is not allowed
+  at resources.pipelines['etl.v2']
+  in databricks.yml:13:7
+
+Rename the key, for example by replacing "." with "_".
+
+Name: dot-in-resource-key
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
+
+Found 2 errors
+
+>>> [CLI] bundle plan
+Error: resource key "a.b" contains ".", which is not allowed
+  at resources.jobs['a.b']
+  in databricks.yml:7:7
+
+Rename the key, for example by replacing "." with "_".
+
+Error: resource key "etl.v2" contains ".", which is not allowed
+  at resources.pipelines['etl.v2']
+  in databricks.yml:13:7
+
+Rename the key, for example by replacing "." with "_".
+

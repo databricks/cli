@@ -220,6 +220,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
 		// Runs after PythonMutator so resources defined in Python are checked too.
 		validate.NoStarInResourceKey(),
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "."; they can't be told apart from nested paths.
+		validate.NoDotInResourceKey(),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.

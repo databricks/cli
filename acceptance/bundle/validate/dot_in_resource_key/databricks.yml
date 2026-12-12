@@ -1,0 +1,13 @@
+bundle:
+  name: dot-in-resource-key
+
+resources:
+  jobs:
+    a.b:
+      name: dotted job
+    # Only resource keys are checked, not other fields.
+    plain_job:
+      name: "plain.job"
+  pipelines:
+    etl.v2:
+      name: dotted pipeline

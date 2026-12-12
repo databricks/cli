@@ -1,0 +1,3 @@
+# A resource key containing "." is rejected; plan used to crash on it.
+musterr trace $CLI bundle validate
+musterr trace $CLI bundle plan
