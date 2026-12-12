@@ -198,6 +198,8 @@ func TestTarballFromGitReportsUnknownRef(t *testing.T) {
 
 func TestIsTarballOutput(t *testing.T) {
 	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "dist"), 0o755))
+	require.NoError(t, os.Mkdir(filepath.Join(root, "src"), 0o755))
 	out := filepath.Join(root, "dist", "code.tgz")
 	tests := []struct {
 		name string
@@ -214,7 +216,7 @@ func TestIsTarballOutput(t *testing.T) {
 		{
 			name: "output file, unclean source",
 			file: out,
-			out:  root + string(filepath.Separator) + "." + string(filepath.Separator) + filepath.Join("dist", "code.tgz"),
+			out:  filepath.Join(root, "src") + string(filepath.Separator) + filepath.Join("..", "dist", "code.tgz"),
 			want: true,
 		},
 		{
@@ -236,8 +238,8 @@ func TestIsTarballOutput(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "same name in another directory",
-			file: filepath.Join(root, "src", "code.tgz"),
+			name: "temp file name in another directory",
+			file: filepath.Join(root, "src", "code.tgz.123.tmp"),
 			out:  out,
 			want: false,
 		},
@@ -253,4 +255,18 @@ func TestIsTarballOutput(t *testing.T) {
 			assert.Equal(t, tt.want, isTarballOutput(tt.file, tt.out))
 		})
 	}
+}
+
+// TestIsTarballOutputCaseInsensitive checks that a `files` source spelled with
+// different case than the directory on disk is still recognized where the
+// filesystem ignores case (default macOS and Windows).
+func TestIsTarballOutputCaseInsensitive(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "dist"), 0o755))
+	if _, err := os.Stat(filepath.Join(root, "DIST")); err != nil {
+		t.Skip("filesystem is case-sensitive")
+	}
+	out := filepath.Join(root, "DIST", "code.tgz")
+	assert.True(t, isTarballOutput(filepath.Join(root, "dist", "code.tgz"), out))
+	assert.True(t, isTarballOutput(filepath.Join(root, "dist", "code.tgz.123.tmp"), out))
 }

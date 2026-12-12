@@ -167,17 +167,28 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 // buildTarballArtifact writes it through (including one left by an interrupted build).
 // Packing them would put the archive inside itself and nest every previous build.
 func isTarballOutput(file, out string) bool {
-	// An absolute `files` source is used as written, so it may be unclean.
-	out = filepath.Clean(out)
-	if file == out {
-		return true
-	}
-	if filepath.Dir(file) != filepath.Dir(out) {
+	name, base := filepath.Base(file), filepath.Base(out)
+	if name != base && !isTempName(name, base) {
 		return false
 	}
-	// os.CreateTemp names them <base>.<digits>.tmp; match exactly that, so a user file
-	// such as code.tgz.notes.tmp is still packed.
-	digits, ok := strings.CutPrefix(filepath.Base(file), filepath.Base(out)+".")
+	// Compare the directories by identity, not by spelling: `out` is used as the user
+	// wrote it, which may differ from the walked path in case (macOS, Windows) or in
+	// "." and ".." elements.
+	fileDir, err := os.Stat(filepath.Dir(file))
+	if err != nil {
+		return false
+	}
+	outDir, err := os.Stat(filepath.Dir(out))
+	if err != nil {
+		return false
+	}
+	return os.SameFile(fileDir, outDir)
+}
+
+// isTempName reports whether name is <base>.<digits>.tmp, as os.CreateTemp names the
+// temp files for base, so a user file such as code.tgz.notes.tmp is still packed.
+func isTempName(name, base string) bool {
+	digits, ok := strings.CutPrefix(name, base+".")
 	if !ok {
 		return false
 	}
