@@ -317,7 +317,7 @@ func runFixture(ctx context.Context, srcDir, outDir string, env []string) (Fixtu
 // a switch.
 func nativePath(value string) string {
 	if filepath.IsAbs(value) {
-		return filepath.Clean(value)
+		return filepath.FromSlash(value)
 	}
 	return value
 }

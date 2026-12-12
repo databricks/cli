@@ -72,7 +72,8 @@ func TestFixturesUnknown(t *testing.T) {
 
 func TestFixturesExportNativePaths(t *testing.T) {
 	srcDir := t.TempDir()
-	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_OUT/x/../y" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_OUT/bin" >> "$FIXTURE_PATH"`, "")
+	// Only the separators change: a trailing one is kept, so "${P}name" stays inside the directory.
+	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_OUT/x/" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_OUT/bin" >> "$FIXTURE_PATH"`, "")
 	buildDir := t.TempDir()
 	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
 	defer f.Close()
@@ -82,7 +83,7 @@ func TestFixturesExportNativePaths(t *testing.T) {
 	exports, err := inst.Wait(t.Context())
 	require.NoError(t, err)
 	out := filepath.Join(buildDir, "paths")
-	assert.Equal(t, []string{"P=" + filepath.Join(out, "y"), "V=a/b"}, exports.Env)
+	assert.Equal(t, []string{"P=" + filepath.Join(out, "x") + string(filepath.Separator), "V=a/b"}, exports.Env)
 	assert.Equal(t, []string{filepath.Join(out, "bin")}, exports.Path)
 }
 
