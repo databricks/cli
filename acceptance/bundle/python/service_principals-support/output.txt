@@ -28,6 +28,9 @@
             "value": "allow-cluster-create"
           }
         ]
+      },
+      "my_service_principal_3": {
+        "display_name": "my_service_principal_3 (updated)"
       }
     }
   }

@@ -28,6 +28,8 @@ type ServicePrincipalConfig struct {
 	Active *bool `json:"active,omitempty"`
 
 	// In YAML, omit entitlements to leave them unmanaged, or set an empty list to clear them.
+	// Python bundles treat `entitlements=[]` as omitted; use YAML to clear entitlements or create a
+	// principal without default entitlements.
 	Entitlements []ServicePrincipalEntitlement `json:"entitlements,omitzero"`
 }
 

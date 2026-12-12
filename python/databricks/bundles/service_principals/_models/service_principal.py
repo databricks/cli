@@ -51,7 +51,7 @@ class ServicePrincipal(Resource):
         default_factory=list
     )
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them. Python bundles treat `entitlements=[]` as omitted; use YAML to clear entitlements or create a principal without default entitlements.
     """
 
     lifecycle: VariableOrOptional[Lifecycle] = None
@@ -94,7 +94,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them. Python bundles treat `entitlements=[]` as omitted; use YAML to clear entitlements or create a principal without default entitlements.
     """
 
     lifecycle: VariableOrOptional[LifecycleParam]
