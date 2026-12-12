@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "tokens": {
+    "one": {
+      "access_token": "one-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "two": {
+      "access_token": "two-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "one-port": {
+      "access_token": "one-port-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "one-upper": {
+      "access_token": "one-upper-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "acct-a": {
+      "access_token": "acct-a-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "acct-b": {
+      "access_token": "acct-b-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}

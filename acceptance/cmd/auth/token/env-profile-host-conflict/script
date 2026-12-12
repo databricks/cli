@@ -1,0 +1,54 @@
+sethome "./home"
+unset DATABRICKS_HOST
+unset DATABRICKS_TOKEN
+unset DATABRICKS_CONFIG_PROFILE
+
+# Tokens are cached under profile names only, as in secure storage.
+cp databrickscfg "./home/.databrickscfg"
+mkdir -p "./home/.databricks"
+cp token-cache.json "./home/.databricks/token-cache.json"
+
+title "--profile whose host differs from --host is rejected"
+trace musterr $CLI auth token --profile two --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from --host"
+trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from a positional host"
+trace DATABRICKS_CONFIG_PROFILE=two $CLI auth token https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host differs from --host, M2M profile"
+trace musterr env DATABRICKS_CONFIG_PROFILE=two-m2m $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host"
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test -o text
+
+# The profile matchers treat :443 as the default port, so --host https://one.test
+# selects one-port without the env var. --profile rejects this spelling on
+# purpose (auth login shares that check and must not save another spelling of
+# the profile's host); auth token with the env var only reads, so it accepts it.
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host except for the default port"
+trace musterr $CLI auth token --profile one-port --host https://one.test -o text
+trace DATABRICKS_CONFIG_PROFILE=one-port $CLI auth token --host https://one.test -o text
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host https://one.test:443 -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host except for letter case"
+trace DATABRICKS_CONFIG_PROFILE=one-upper $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose host matches --host with a workspace ID in the URL"
+trace DATABRICKS_CONFIG_PROFILE=one $CLI auth token --host "https://one.test/?o=123" -o text
+
+# A profile name that is not in the file is an error, as it is for --profile
+# and for the SDKs, which fail on it before they run auth token. It is not a
+# conflict: the profile has no host to compare.
+title "DATABRICKS_CONFIG_PROFILE that is not in the config file"
+trace musterr $CLI auth token --profile missing --host https://one.test -o text
+trace musterr env DATABRICKS_CONFIG_PROFILE=missing $CLI auth token --host https://one.test -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose account_id differs from --account-id"
+trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id bbbb -o text
+
+trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host "https://accounts.test/?a=bbbb" -o text
+
+title "DATABRICKS_CONFIG_PROFILE whose account_id matches --account-id"
+trace DATABRICKS_CONFIG_PROFILE=acct-a $CLI auth token --host https://accounts.test --account-id aaaa -o text
