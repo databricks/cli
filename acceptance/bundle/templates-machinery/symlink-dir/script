@@ -1,5 +1,6 @@
-# The symlinks are made here rather than committed: git checks them out as plain files on some
-# systems. Both point at shared/, outside template/, the way sibling templates share files.
+# The symlinks are made here rather than committed: CopyDir in acceptance_test.go copies the test
+# directory through links, so a committed file link would arrive as plain content and a directory link
+# would fail the copy. Both point at shared/, outside template/, the way sibling templates share files.
 title "A symlink to a file is rendered as a regular file"
 ln -s ../shared/sub/common.txt template/linked_file.txt
 trace $CLI bundle init . --output-dir out
