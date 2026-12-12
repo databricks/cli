@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	coreapierr "github.com/databricks/sdk-go/core/apierr"
@@ -30,8 +31,8 @@ const (
 // ErrorCode is the server error code, or the CLI diagnostic ID, of the cause that decided ErrorClass.
 type deployResult struct {
 	DeploymentID string `json:"deployment_id,omitempty"`
-	// Set only when this run created a version and saw the CreateVersion response. A lost response
-	// after the server applied it leaves this empty, so do not read absence as no version.
+	// Set when the run created a version, including one recovered after a lost CreateVersion
+	// response. A missing field does not mean no version was created.
 	VersionName string `json:"version_name,omitempty"`
 	ErrorClass  string `json:"error_class,omitempty"`
 	ErrorCode   string `json:"error_code,omitempty"`
@@ -117,17 +118,29 @@ func classifyDeploy(causes []error, ids []diag.ID) (string, string) {
 	return errorClassService, serviceCode
 }
 
-// errorCode returns the server error code of a classic SDK API error, or else the ID of the
-// diagnostic that logged the cause. Core API errors expose only a canonical code, so they use the ID.
-// A UserError's wrapped API code describes the request, not the customer's mistake, so it is skipped.
+// errorCode returns the server error code of an API error, or else the ID of the diagnostic that
+// logged the cause. A UserError's wrapped API code describes the request, not the customer's
+// mistake, so it is skipped.
 func errorCode(err error, id diag.ID) string {
 	if _, ok := errors.AsType[logdiag.UserError](err); ok {
 		return string(id)
 	}
-	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.ErrorCode != "" {
-		return apiErr.ErrorCode
+	if code := apiErrorCode(err); code != "" {
+		return code
 	}
 	return string(id)
+}
+
+// apiErrorCode returns the error code of a classic or core API error, or "" if it has none.
+// Core API errors carry the code only in the HTTP body.
+func apiErrorCode(err error) string {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.ErrorCode
+	}
+	if coreErr, ok := errors.AsType[*coreapierr.APIError](err); ok {
+		return sdkgo.ErrorCode(coreErr)
+	}
+	return ""
 }
 
 // expandCauses replaces each CausesError with the causes it carries.
@@ -150,8 +163,7 @@ func expandCauses(causes []error) []error {
 // failures too. When in doubt it says USER, because the runner shows the customer the
 // message of a USER failure and hides a SERVICE one. 501 is USER: the API is not enabled in the
 // workspace, which the customer can act on. A logdiag.UserError is USER too.
-// REQUEST_LIMIT_EXCEEDED at 429 is USER because the customer must address the quota. This exception
-// applies only to classic SDK errors; core API errors expose the code only in the HTTP body.
+// REQUEST_LIMIT_EXCEEDED at 429 is USER because the customer must address the quota.
 func errorClass(err error) string {
 	if err == nil {
 		return errorClassUser
@@ -161,18 +173,17 @@ func errorClass(err error) string {
 	}
 	status, ok := apiStatus(err)
 	if ok {
-		if status == http.StatusTooManyRequests {
-			if _, sdkError := errors.AsType[*apierr.APIError](err); sdkError && errors.Is(err, apierr.ErrRequestLimitExceeded) {
-				return errorClassUser
-			}
+		if status == http.StatusTooManyRequests && apiErrorCode(err) == "REQUEST_LIMIT_EXCEEDED" {
+			return errorClassUser
 		}
 		if status == retry.StatusCanceled || retry.IsServiceStatus(status) {
 			return errorClassService
 		}
 		return errorClassUser
 	}
+	_, cutBody := errors.AsType[retry.CutBodyError](err)
 	// The OAuth token client reports a 499 as this sentinel without an APIError.
-	if errors.Is(err, apierr.ErrCancelled) || retry.IsResponseBodyEOF(err) || retry.IsInactivityTimeout(err) ||
+	if cutBody || errors.Is(err, apierr.ErrCancelled) || retry.IsResponseBodyEOF(err) || retry.IsInactivityTimeout(err) ||
 		retry.IsConnectionLost(err) || httptransport.IsStreamError(err) || retry.IsTransientReadTransport(err) {
 		return errorClassService
 	}
