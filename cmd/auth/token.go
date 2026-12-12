@@ -447,8 +447,9 @@ func (noConfigLoader) Configure(*config.Config) error { return nil }
 
 // hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
 // host whose IDs, from their fields or their host URL, are unset or equal to
-// the request's. As for a positional host, the ones spelled like the host win,
-// then the ones that record the request's IDs win over the ones that don't.
+// the request's. As in resolveHostToProfile, the ones spelled like the host
+// win, then the ones that record the request's IDs win over the ones that
+// don't.
 func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
 	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
