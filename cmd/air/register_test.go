@@ -281,6 +281,12 @@ func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.Equal(t, &registerPlan{Variant: "dedicated", Request: registerModelPackageRequest{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}}, got.Data.Plan)
 }
 
+func TestRegisterDryRunOfALoggedModel(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, "", loggedModelRegisterConfig, "dry-run", "true"))
+	assert.Contains(t, buf.String(), "Dry run: would register a new version of main.models.fraud from models:/m-0123456789abcdef0123456789abcdef, served by its own MLmodel:")
+}
+
 func TestRegisterFlagValidation(t *testing.T) {
 	tests := []struct {
 		name       string

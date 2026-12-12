@@ -24,6 +24,11 @@ const dedicatedRegisterConfig = `model_source: /Volumes/main/models/weights/qwen
 uc_model: main.models.qwen
 `
 
+// loggedModelRegisterConfig is a logged model, served as it was logged.
+const loggedModelRegisterConfig = `model_source: models:/m-0123456789abcdef0123456789abcdef
+uc_model: main.models.fraud
+`
+
 func loadRegisterConfigText(t *testing.T, text string, overrides ...string) (*registerConfig, error) {
 	t.Helper()
 	return loadRegisterConfig(t.Context(), registerOptions{file: writeConfigFile(t, "register.yaml", text), overrides: overrides})
@@ -37,6 +42,26 @@ func TestLoadRegisterConfigVariant(t *testing.T) {
 	cfg, err = loadRegisterConfigText(t, dedicatedRegisterConfig)
 	require.NoError(t, err)
 	assert.Equal(t, variantDedicated, cfg.variant())
+
+	cfg, err = loadRegisterConfigText(t, loggedModelRegisterConfig)
+	require.NoError(t, err)
+	assert.Equal(t, variantLoggedModel, cfg.variant())
+}
+
+func TestLoadRegisterConfigLoggedModel(t *testing.T) {
+	cfg, err := loadRegisterConfigText(t, loggedModelRegisterConfig)
+	require.NoError(t, err)
+	assert.Equal(t, registerModelPackageRequest{
+		ModelSource:    "models:/m-0123456789abcdef0123456789abcdef",
+		UCModel:        "main.models.fraud",
+		IdempotencyKey: "key-1",
+	}, cfg.registrationRequest("key-1"))
+}
+
+func TestLoadRegisterConfigLoggedModelFromFlags(t *testing.T) {
+	cfg, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "models:/m-0a1b", ucModel: "a.b.c"})
+	require.NoError(t, err)
+	assert.Equal(t, variantLoggedModel, cfg.variant())
 }
 
 func TestLoadRegisterConfigCommand(t *testing.T) {
@@ -144,9 +169,9 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
 		},
 		{
-			name:    "a logged model",
-			opts:    registerOptions{modelSource: "models:/m-1", ucModel: "a.b.c"},
-			wantErr: "model_source can't be a logged model yet",
+			name:    "a registered model version",
+			opts:    registerOptions{modelSource: "models:/fraud/1", ucModel: "a.b.c"},
+			wantErr: `model_source must name a logged model by its ID, as models:/m-<id>, got "models:/fraud/1"`,
 		},
 	}
 	for _, tt := range tests {
@@ -182,9 +207,14 @@ func TestRegisterConfigValidation(t *testing.T) {
 			wantErr: `model_source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got ""`,
 		},
 		{
-			name:    "a logged model",
+			name:    "a logged model with an engine",
 			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789abcdef0123456789abcdef"),
-			wantErr: `model_source can't be a logged model yet, got "models:/m-0123456789abcdef0123456789abcdef": register it with MLflow's register_model, then serve the version with databricks air serve`,
+			wantErr: "a logged model is served as it was logged, with its own environment: remove engine",
+		},
+		{
+			name:    "a logged model with an uppercase ID",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789ABCDEF"),
+			wantErr: `model_source must name a logged model by its ID, as models:/m-<id>, got "models:/m-0123456789ABCDEF"`,
 		},
 		{
 			name:    "path outside volumes",
@@ -322,7 +352,7 @@ func TestRegisterSchemaHelp(t *testing.T) {
 
 // The examples in the schema help must load, so the help can't drift from the YAML.
 func TestRegisterSchemaHelpExamplesLoad(t *testing.T) {
-	for _, example := range helpExamples(t, registerSchema(), 2) {
+	for _, example := range helpExamples(t, registerSchema(), 3) {
 		_, err := loadRegisterConfigText(t, example)
 		assert.NoError(t, err, example)
 	}
