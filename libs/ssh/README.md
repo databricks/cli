@@ -19,15 +19,22 @@ machine running `ssh connect` needs to reach one of:
 
 - GitHub (`github.com` and `release-assets.githubusercontent.com`), which serves the CLI release
   archives, or
-- an HTTPS Python package index that serves the CLI wheels of the `databricks` package:
-  `PIP_INDEX_URL`, else an `index-url = <url>` line in the per-user pip config, else PyPI
-  (`pypi.org` and `files.pythonhosted.org`). The per-user pip config is the first of
-  `~/.config/pip/pip.conf` and `~/.pip/pip.conf` on Linux,
-  `~/Library/Application Support/pip/pip.conf` and those two on macOS, and
-  `%APPDATA%\pip\pip.ini` on Windows. `PIP_CONFIG_FILE`, `XDG_CONFIG_HOME`, `UV_INDEX_URL` and
-  system-wide pip config files are not read. The client falls back to the index when the GitHub
-  download fails, takes a wheel only if it matches the SHA-256 digest the index lists, and sends
-  credentials in the index URL only to the index host.
+- PyPI (`pypi.org` and `files.pythonhosted.org`), which serves the CLI wheels of the `databricks`
+  package. The client falls back to it when the GitHub download fails, and prints a warning that
+  names the index host. It takes the release's own wheel file, by its exact name, and only if it
+  matches the SHA-256 digest the index lists.
+
+On a network that reaches neither, set `DATABRICKS_SSH_PYPI_INDEX_URL` to the HTTPS index URL of a
+PyPI mirror, for example `https://mirror.example.com/simple`. The binary from that index runs as
+the SSH server on your compute and is checked only against the digest the same index lists, so
+name an index you trust for that. pip's own settings (`PIP_INDEX_URL`, pip config files) are not
+read. Credentials in the index URL are sent only to the index host.
+
+The variable has to be set for the process that runs `ssh connect`. For a host configured by
+`ssh setup` that is the `ssh` client, or the IDE that starts it, which may not see the variables
+of your shell profile. The upload happens once per CLI version and workspace, so running
+`databricks ssh connect` once from a shell that has the variable set is enough for that workspace
+until the next CLI upgrade.
 
 Development builds are not published, so they need `--releases-dir` (see [Development](#development)).
 

@@ -1,0 +1,1 @@
+* `databricks ssh connect` now warns when it takes the Linux CLI binaries for the SSH server from PyPI because GitHub can't be reached, and no longer reads pip's settings (`PIP_INDEX_URL`, pip config) to pick the index. To use a PyPI mirror, set `DATABRICKS_SSH_PYPI_INDEX_URL` to its HTTPS index URL. ([#8549](https://github.com/databricks/cli/pull/8549))

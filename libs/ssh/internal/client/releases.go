@@ -64,8 +64,8 @@ func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClien
 }
 
 // withPyPIFallback returns a provider that downloads the release from GitHub and, when that
-// fails, from the CLI's wheel on PyPI: networks that block GitHub often allow PyPI or point pip
-// at a mirror of it. Once GitHub fails, the provider goes straight to PyPI for the remaining
+// fails, from the CLI's wheel on PyPI, or on the mirror the user named: networks that block
+// GitHub often allow PyPI. Once GitHub fails, the provider goes straight to PyPI for the remaining
 // architectures. Development versions are not published to PyPI, so their GitHub error is
 // returned as it is, as is the error of a canceled command.
 func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
@@ -77,9 +77,12 @@ func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 				return release, err
 			}
 			githubErr = err
-			// Expected on networks that block GitHub, so not a warning. If PyPI fails too, the
-			// error below carries the GitHub failure.
-			log.Infof(ctx, "Failed to download the CLI release from GitHub, trying PyPI: %v", githubErr)
+			// A warning, so that it shows at the default log level: the user should know which
+			// index the binary that will run on their compute comes from. It leaves out the
+			// GitHub error, which can quote the signed URL of a redirect; that goes to the info
+			// log and, if the index fails too, into the error below.
+			log.Infof(ctx, "Failed to download the CLI release from GitHub: %v", githubErr)
+			log.Warnf(ctx, "Failed to download the CLI release from GitHub. Trying the Python package index %s for the SSH server binary", pypiIndexName(ctx))
 		}
 		release, pypiErr := pypi(ctx, architecture, version, releasesDir)
 		if pypiErr != nil {
@@ -96,11 +99,10 @@ func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 func fallbackHint(ctx context.Context) string {
 	const github = "Allow access to GitHub (github.com, release-assets.githubusercontent.com)"
 	if pypiIndexURL(ctx) != defaultPyPIIndexURL {
-		return github + ", or check that the HTTPS package index set by PIP_INDEX_URL, or index-url in " +
-			"your per-user pip config, serves the databricks package"
+		return github + ", or check that the HTTPS package index set by " + envSSHIndexURL + " serves the databricks package"
 	}
-	return github + " or PyPI (pypi.org, files.pythonhosted.org), or set PIP_INDEX_URL, or index-url in " +
-		"your per-user pip config, to an HTTPS PyPI mirror that serves the databricks package"
+	return github + " or PyPI (pypi.org, files.pythonhosted.org), or set " + envSSHIndexURL +
+		" to an HTTPS PyPI mirror that you trust to serve the databricks package"
 }
 
 // newHTTP11WorkspaceClient returns a workspace client that is identical to one
