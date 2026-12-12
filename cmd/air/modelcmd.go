@@ -29,7 +29,8 @@ var (
 	errTimedOut    = errors.New("timed out")
 )
 
-// JSON error codes of the model commands' own failures; API errors keep the server's.
+// JSON error codes of the model commands' own failures; API errors keep the
+// server's, or get one from statusErrorCodes when the response carries none.
 const (
 	codeInvalidArgs   = "INVALID_ARGS"
 	codeInterrupted   = "INTERRUPTED"
@@ -44,8 +45,21 @@ const (
 	codeUnauthenticated = "UNAUTHENTICATED"
 )
 
-// apiErrorCodeRe matches an error code the server sent. The SDK fills ErrorCode
-// with "" or "<nil>" when the response body has none.
+// statusErrorCodes names a client error whose response carries no error code: the
+// gateway answers a revoked token with a 403 whose error_code is the number 403.
+// INTERNAL_ERROR would say the server is at fault; these are the codes the server
+// uses for the same statuses.
+var statusErrorCodes = map[int]string{
+	http.StatusBadRequest:      "BAD_REQUEST",
+	http.StatusForbidden:       "PERMISSION_DENIED",
+	http.StatusNotFound:        "NOT_FOUND",
+	http.StatusConflict:        "RESOURCE_CONFLICT",
+	http.StatusTooManyRequests: "REQUEST_LIMIT_EXCEEDED",
+}
+
+// apiErrorCodeRe matches an error code the server sent. Where the response body
+// has none, the SDK's ErrorCode is "", "<nil>" or whatever stood in its place,
+// such as a status number.
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
 
 // modelError carries the JSON error code and retryability of a failure whose
@@ -105,12 +119,16 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		// which the server sends where it doesn't implement the API.
 		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout ||
 			(apiErr.StatusCode >= http.StatusInternalServerError && apiErr.StatusCode != http.StatusNotImplemented)
-		// A 403 keeps the server's code: for these commands it's usually a missing
-		// privilege on the model, the volume or the endpoint, not a bad login.
+		// A 403 isn't a bad login for these commands: it's usually a missing
+		// privilege on the model, the volume or the endpoint, so it keeps the
+		// server's code, or PERMISSION_DENIED when the response carries none.
 		if apiErr.StatusCode == http.StatusUnauthorized {
 			return codeUnauthenticated, false
 		}
 		if !apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
+			if code, ok := statusErrorCodes[apiErr.StatusCode]; ok {
+				return code, retryable
+			}
 			return codeInternalError, retryable
 		}
 		return apiErr.ErrorCode, retryable
