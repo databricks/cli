@@ -1,5 +1,5 @@
 
-=== Resource keys starting with digits deploy without permissions
+=== Resource keys starting with digits deploy when no permissions are set
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -10,10 +10,10 @@ Created pipelines.01_pipeline
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
-=== A reference to such a key is not resolved and stays a literal string
+=== A reference to such a key is not resolved: job ref is deployed with the literal name
 
->>> [CLI] bundle summary -o json
-ref=${resources.jobs.00_job.id}
+>>> print_state.py
+json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
 
 === With permissions on the job, plan and deploy fail
 
@@ -34,9 +34,9 @@ Files: 1 uploaded, 0 deleted
 === The failed deploy added no permissions to the state
 
 >>> print_state.py
-resources.jobs.00_job
-resources.jobs.ref
-resources.pipelines.01_pipeline
+json.state.resources.jobs.00_job.state.name = "leading digits";
+json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
+json.state.resources.pipelines.01_pipeline.state.name = "leading digits";
 
 === Pipelines fail the same way
 
