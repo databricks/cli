@@ -300,6 +300,35 @@ func TestLoadRegisterConfigOverride(t *testing.T) {
 	assert.ErrorContains(t, err, `"workers" is not a known field`)
 }
 
+// A command often has " #" or ": " in it, which YAML reads as a comment and a mapping.
+func TestLoadRegisterConfigOverrideKeepsACommandAsWritten(t *testing.T) {
+	tests := []struct {
+		name     string
+		override string
+		want     string
+	}{
+		{"a hash after a space", "engine.command=python serve.py --port 8080 # keep this", "python serve.py --port 8080 # keep this"},
+		{"a colon before a space", "engine.command=python serve.py --label a: b", "python serve.py --label a: b"},
+		{"a leading dash", "engine.command=- python serve.py", "- python serve.py"},
+		{"an unclosed quote", `engine.command=echo "a`, `echo "a`},
+		{"more than one line", "engine.command=python a.py &&\npython b.py", "python a.py &&\npython b.py"},
+		{"surrounding spaces are dropped", "engine.command=  python serve.py  ", "python serve.py"},
+		{"a quoted value loses its quotes", `engine.command="python serve.py # quoted"`, "python serve.py # quoted"},
+		{"a plain value", "engine.command=python serve.py", "python serve.py"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadRegisterConfigText(t, commandRegisterConfig, tt.override)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.registrationRequest("k").Engine.Command)
+		})
+	}
+
+	// An empty value still unsets the field, as it does for every other type.
+	_, err := loadRegisterConfigText(t, commandRegisterConfig, "engine.command=")
+	assert.ErrorContains(t, err, "command")
+}
+
 func TestLoadRegisterConfigRejectsEmptyFile(t *testing.T) {
 	_, err := loadRegisterConfigText(t, "")
 	assert.ErrorContains(t, err, "is empty")

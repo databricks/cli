@@ -42,47 +42,54 @@ func parseOverrides(overrides []string) ([]overrideEntry, error) {
 type overrideEntry struct {
 	path string
 	raw  string
+	// text is set by validateOverridePaths when the path names a text field, whose
+	// value applyOverrides keeps as written.
+	text bool
 }
 
 // validateOverridePaths checks every dotted path against a config schema
 // before mutation, so an error names the exact --override key rather than the
 // re-decode's Go-type language.
 func validateOverridePaths(entries []overrideEntry, schema configField) error {
-	for _, e := range entries {
-		if err := checkOverridePath(strings.Split(e.path, "."), schema, e.path); err != nil {
+	for i, e := range entries {
+		field, err := checkOverridePath(strings.Split(e.path, "."), schema, e.path)
+		if err != nil {
 			return err
 		}
+		entries[i].text = field.typeName == "string"
 	}
 	return nil
 }
 
-// checkOverridePath validates one dotted path against a resolved schema node.
+// checkOverridePath validates one dotted path against a resolved schema node and
+// returns the field it names, which is empty for a key inside a free-form map.
 // It shares configSchema()'s reflection walk with `-h config.<field>` but keeps
 // the --override error voice, which names the offending flag.
-func checkOverridePath(parts []string, node configField, fullPath string) error {
+func checkOverridePath(parts []string, node configField, fullPath string) (configField, error) {
 	name := parts[0]
 	child, ok := findConfigChild(node.children, name)
 	if !ok {
 		names := visibleConfigChildNames(node)
-		return fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
+		return configField{}, fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
 			fullPath, name, strings.Join(names, ", "))
 	}
 	if len(parts) == 1 {
-		return nil
+		return child, nil
 	}
 	// A free-form map's keys are user-defined, so any sub-path into it is valid.
 	if child.freeForm {
-		return nil
+		return configField{}, nil
 	}
 	if len(child.children) == 0 {
-		return fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
+		return configField{}, fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
 			fullPath, name, strings.Join(parts[1:], "."))
 	}
 	return checkOverridePath(parts[1:], child, fullPath)
 }
 
 // applyOverrides walks each dotted path into the parsed YAML tree and sets the
-// leaf to the RHS parsed as YAML. Intermediate maps are auto-created so
+// leaf to the RHS parsed as YAML, or for a text field to the RHS as written (see
+// textOverrideNode). Intermediate maps are auto-created so
 // an override can add a field the YAML omits; the later re-decode rejects paths
 // absent from the schema. Changes are logged to stderr to keep JSON stdout clean.
 func applyOverrides(ctx context.Context, document *yaml.Node, entries []overrideEntry) error {
@@ -96,7 +103,9 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 
 	for _, e := range entries {
 		value, err := parseOverrideNode(e.raw)
-		if err != nil {
+		if e.text {
+			value = textOverrideNode(e.raw, value, err)
+		} else if err != nil {
 			return fmt.Errorf("invalid --override %q: cannot parse value %q: %w", e.path, e.raw, err)
 		}
 
@@ -144,6 +153,22 @@ func parseOverrideNode(raw string) (*yaml.Node, error) {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}, nil
 	}
 	return document.Content[0], nil
+}
+
+// textOverrideNode returns the value of a text field. YAML syntax in the value
+// would change the text: " #" starts a comment and ": " makes a mapping, and both
+// are common in a shell command. So the parsed node is used only where parsing
+// kept the text: a quoted scalar, a plain scalar that reads the same, or null,
+// which unsets the field. Anything else is the text as written.
+func textOverrideNode(raw string, parsed *yaml.Node, parseErr error) *yaml.Node {
+	text := strings.TrimSpace(raw)
+	if parseErr == nil && parsed.Kind == yaml.ScalarNode {
+		quoted := parsed.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0
+		if quoted || parsed.Tag == "!!null" || parsed.Value == text {
+			return parsed
+		}
+	}
+	return newStringNode(text)
 }
 
 func mappingValue(mapping *yaml.Node, key string) (*yaml.Node, int) {

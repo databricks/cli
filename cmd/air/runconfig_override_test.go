@@ -155,6 +155,19 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		assert.Equal(t, "main.air.training:prod", cfg.Environment.UnityCatalogImage)
 	})
 
+	t.Run("a text field keeps its value as written", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"command=python train.py --tag a: b # not a comment"})
+		require.NoError(t, err)
+		require.NotNil(t, cfg.Command)
+		assert.Equal(t, "python train.py --tag a: b # not a comment", *cfg.Command)
+	})
+
+	t.Run("a field that is not text is still read as YAML", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"compute.num_accelerators=16 # more"})
+		require.NoError(t, err)
+		assert.Equal(t, 16, cfg.Compute.NumAccelerators)
+	})
+
 	t.Run("unknown path errors before mutation", func(t *testing.T) {
 		_, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"bogus=1"})
 		require.ErrorContains(t, err, `"bogus" is not a known field`)
