@@ -29,7 +29,7 @@ class SparkPythonTask:
     """
     Command line parameters passed to the Python file.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
     source: VariableOrOptional[Source] = None
@@ -62,7 +62,7 @@ class SparkPythonTaskDict(TypedDict, total=False):
     """
     Command line parameters passed to the Python file.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
     source: VariableOrOptional[SourceParam]

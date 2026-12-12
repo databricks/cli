@@ -57,6 +57,7 @@ tasks:
     desc: Generate pydabs documentation
     sources:
       - "**/*.py"
+      - ../acceptance/bundle/templates/pydabs/**
       - docs/**
       - pyproject.toml
       - uv.lock
@@ -64,8 +65,11 @@ tasks:
       - LICENSE
     generates:
       - docs/_output/**
+      - docs/_build/doctest/**
     cmds:
-      - "uv run --python 3.12 --frozen sphinx-build docs docs/_output --show-traceback --nitpicky --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen python -m pytest docs/tests"
+      - "uv run --python 3.12 --frozen sphinx-build -d docs/_build/doctrees/html docs docs/_output --show-traceback --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen sphinx-build -b doctest -d docs/_build/doctrees/doctest docs docs/_build/doctest --show-traceback --fresh-env --keep-going -W"
 
   pydabs-codegen:
     desc: Run pydabs codegen
@@ -76,7 +80,7 @@ tasks:
       - ../bundle/schema/jsonschema.json
     generates:
       - databricks/bundles/**
-      - docs/index.rst
+      - docs/reference.rst
       - docs/databricks.bundles.*.rst
     cmds:
       - |

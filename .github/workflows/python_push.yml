@@ -46,8 +46,10 @@ jobs:
         run: |
           changed_files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
             .github/workflows/python_push.yml \
+            .readthedocs.yaml \
             Taskfile.yml \
             acceptance/bundle/python/ \
+            acceptance/bundle/templates/pydabs/ \
             go.mod \
             go.sum \
             libs/dyn/dynvar/testdata/reference_vectors.json \
@@ -153,3 +155,13 @@ jobs:
 
       - name: Run docs
         run: go tool -modfile=tools/task/go.mod task pydabs-docs
+
+      - name: Upload documentation preview
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pydabs-docs-preview
+          path: python/docs/_output/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,4 +1,6 @@
+import re
 from dataclasses import replace
+from typing import Optional
 
 from codegen.jsonschema import Schema
 
@@ -36,6 +38,66 @@ DROP_FIELD_DESCRIPTIONS: dict[str, list[str]] = {
     # emphasis span that is never closed, which Sphinx reports as a docs warning.
     "ml.DeltaTableSource": ["transformation_sql"],
 }
+
+
+# Keep presentation repairs Python-only rather than freezing complete upstream
+# descriptions in CLI schema annotations.
+DOCUMENTATION_LINK_REPLACEMENTS = {
+    re.compile(
+        re.escape("https://docs.databricks.com/jobs.html#parameter-variables")
+    ): "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
+    re.compile(
+        re.escape(
+            "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks"
+        )
+    ): "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+    re.compile(
+        r"^Source link: https://src\.dev\.databricks\.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule\.proto(?:\r?\n|$)",
+        re.MULTILINE,
+    ): "",
+    re.compile(r":method:jobs/run\s*Now\b"): "``jobs/run-now``",
+}
+
+
+def repair_documentation_links(schemas: dict[str, Schema]):
+    """Rewrite schema/property descriptions with DOCUMENTATION_LINK_REPLACEMENTS.
+
+    Rules repair dead links and API markup and remove internal source references.
+    Unused rules raise ValueError so they must be removed when upstream is fixed.
+    """
+    match_counts = dict.fromkeys(DOCUMENTATION_LINK_REPLACEMENTS, 0)
+
+    def repair_description(description: Optional[str]) -> Optional[str]:
+        if not description:
+            return description
+
+        for pattern, replacement in DOCUMENTATION_LINK_REPLACEMENTS.items():
+            description, count = pattern.subn(replacement, description)
+            match_counts[pattern] += count
+
+        return description
+
+    output = {}
+    for name, schema in schemas.items():
+        output[name] = replace(
+            schema,
+            description=repair_description(schema.description),
+            properties={
+                field_name: replace(
+                    prop, description=repair_description(prop.description)
+                )
+                for field_name, prop in schema.properties.items()
+            },
+        )
+
+    for pattern, count in match_counts.items():
+        if not count:
+            raise ValueError(
+                f"Documentation link replacement for {pattern.pattern!r} is a no-op; "
+                "remove the entry if the upstream description is already fixed"
+            )
+
+    return output
 
 
 def add_extra_required_fields(schemas: dict[str, Schema]):

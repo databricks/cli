@@ -23,9 +23,15 @@ dev = [
   "pyright==1.1.380",
   "pytest-cov==5.0.0",
   "pytest==9.0.3",
-  "sphinx==8.0.2",
   "typing_extensions==4.12.2",
 ]
+docs = [
+  "alabaster==1.0.0",
+  "sphinx==8.0.2",
+]
+
+[tool.uv]
+default-groups = ["dev", "docs"]
 
 [tool.flit.module]
 name = "databricks"
