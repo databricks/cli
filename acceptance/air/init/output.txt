@@ -3,17 +3,18 @@
 
 >>> [CLI] air init
 Welcome to the AI Runtime CLI quickstart!
-The AI Runtime CLI quickstart files have been created.
+Created python-quickstart.
 
-The workload uploads files from the output directory; review them before running.
-From the output directory, run: databricks air run -f workload.yaml --watch
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
 
->>> ls
+>>> ls python-quickstart
 README.md
 main.py
 workload.yaml
 
->>> cat workload.yaml
+>>> cat python-quickstart/workload.yaml
 experiment_name: python-quickstart
 
 environment:
@@ -28,14 +29,14 @@ code_source:
 
 command: python "$CODE_SOURCE_PATH/main.py"
 
->>> cat main.py
+>>> cat python-quickstart/main.py
 import torch
 
 print("Hello from Python on AI Runtime")
 print(f"GPU: {torch.cuda.get_device_name(0)}")
 {"template_name":"air-basic"}
 
-=== the quickstart passes AIR validation
+=== the quickstart passes AIR validation from its directory
 
 >>> [CLI] air run --file workload.yaml --dry-run
 Dry run: code_source snapshot would include 3 file(s).
@@ -45,34 +46,59 @@ Dry run: configuration for "python-quickstart" (workload.yaml) passed static and
 
 >>> [CLI] air init air-basic --output-dir configured -o json
 Welcome to the AI Runtime CLI quickstart!
-The AI Runtime CLI quickstart files have been created.
+Created python-quickstart.
 
-The workload uploads files from the output directory; review them before running.
-From the output directory, run: databricks air run -f workload.yaml --watch
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
 {
   "outputs": [
-    "README.md",
-    "main.py",
-    "workload.yaml"
+    "python-quickstart/README.md",
+    "python-quickstart/main.py",
+    "python-quickstart/workload.yaml"
   ]
 }
 
->>> ls configured
+>>> ls configured/python-quickstart
 README.md
 main.py
 workload.yaml
 {"template_name":"air-basic"}
 
-=== existing files are not overwritten and no other files are written
+=== existing README.md is not overwritten and no other files are written
 
->>> [CLI] air init --output-dir collision
+>>> [CLI] air init --output-dir collision/README.md
 Welcome to the AI Runtime CLI quickstart!
-Error: failed to initialize template, one or more files already exist: workload.yaml
+Error: failed to initialize template, one or more files already exist: python-quickstart/README.md
 
->>> ls collision
+>>> ls collision/README.md/python-quickstart
+README.md
+
+>>> cat collision/README.md/python-quickstart/README.md
+existing content
+
+=== existing main.py is not overwritten and no other files are written
+
+>>> [CLI] air init --output-dir collision/main.py
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: python-quickstart/main.py
+
+>>> ls collision/main.py/python-quickstart
+main.py
+
+>>> cat collision/main.py/python-quickstart/main.py
+existing content
+
+=== existing workload.yaml is not overwritten and no other files are written
+
+>>> [CLI] air init --output-dir collision/workload.yaml
+Welcome to the AI Runtime CLI quickstart!
+Error: failed to initialize template, one or more files already exist: python-quickstart/workload.yaml
+
+>>> ls collision/workload.yaml/python-quickstart
 workload.yaml
 
->>> cat collision/workload.yaml
+>>> cat collision/workload.yaml/python-quickstart/workload.yaml
 existing content
 
 === invalid custom template input is rejected

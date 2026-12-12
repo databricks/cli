@@ -1,5 +1,5 @@
 {
     "welcome_message": "Welcome to the AI Runtime CLI quickstart!",
     "properties": {},
-    "success_message": "The AI Runtime CLI quickstart files have been created.\n\nThe workload uploads files from the output directory; review them before running.\nFrom the output directory, run: databricks air run -f workload.yaml --watch"
+    "success_message": "Created python-quickstart.\n\nFrom the output directory, run:\n  cd python-quickstart\n  databricks air run -f workload.yaml --watch"
 }

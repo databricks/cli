@@ -17,25 +17,27 @@ cd work
 
 title "built-in quickstart in the current directory"
 trace $CLI air init
-trace ls
-trace cat workload.yaml
-trace cat main.py
+trace ls python-quickstart
+trace cat python-quickstart/workload.yaml
+trace cat python-quickstart/main.py
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "the quickstart passes AIR validation"
-trace $CLI air run --file workload.yaml --dry-run
+title "the quickstart passes AIR validation from its directory"
+withdir python-quickstart trace $CLI air run --file workload.yaml --dry-run
 
 title "output directory and JSON result"
 trace $CLI air init air-basic --output-dir configured -o json
-trace ls configured
+trace ls configured/python-quickstart
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "existing files are not overwritten and no other files are written"
-mkdir collision
-cp ../existing.yaml collision/workload.yaml
-musterr trace $CLI air init --output-dir collision
-trace ls collision
-trace cat collision/workload.yaml
+for file in README.md main.py workload.yaml; do
+  title "existing $file is not overwritten and no other files are written"
+  mkdir -p "collision/$file/python-quickstart"
+  cp ../existing.yaml "collision/$file/python-quickstart/$file"
+  musterr trace $CLI air init --output-dir "collision/$file"
+  trace ls "collision/$file/python-quickstart"
+  trace cat "collision/$file/python-quickstart/$file"
+done
 
 title "invalid custom template input is rejected"
 musterr trace $CLI air init ../custom --config-file ../invalid.json --output-dir invalid

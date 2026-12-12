@@ -16,8 +16,8 @@ func newInitCommand() *cobra.Command {
 		Use:   "init [TEMPLATE_PATH]",
 		Short: "Initialize an AI Runtime project from a template",
 		Long: `Initialize an AI Runtime project. By default, use the built-in air-basic
-quickstart template to write README.md, main.py, and workload.yaml to the
-current directory. No template download or input prompts are required.
+quickstart template to write README.md, main.py, and workload.yaml to a
+python-quickstart directory. No template download or input prompts are required.
 
 TEMPLATE_PATH can be air-basic, a local template directory, or a Git repository
 URL containing a Databricks template. Use --template-dir for a template in a
@@ -26,7 +26,7 @@ subdirectory of a Git repository. Custom template inputs can be supplied with
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.`,
 		Example: `  databricks air init
-  databricks air init air-basic --output-dir my-project
+  databricks air init air-basic --output-dir projects  # creates projects/python-quickstart
   databricks air init https://github.com/my/repository --template-dir my-template --config-file input.json`,
 		Args:    root.MaximumNArgs(1),
 		PreRunE: root.MustWorkspaceClient,

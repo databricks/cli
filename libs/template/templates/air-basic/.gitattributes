@@ -1,2 +1,2 @@
 # Preserve the cookbook example's LF bytes when building on Windows.
-template/* text eol=lf
+template/python-quickstart/* text eol=lf
