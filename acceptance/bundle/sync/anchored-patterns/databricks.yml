@@ -1,0 +1,10 @@
+bundle:
+  name: test-bundle
+
+# In .gitignore syntax a leading slash anchors a pattern to the root:
+# /my_folder/ matches only my_folder/, not nested/my_folder/.
+sync:
+  include:
+    - /my_folder/
+  exclude:
+    - /data/

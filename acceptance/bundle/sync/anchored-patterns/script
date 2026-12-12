@@ -1,0 +1,7 @@
+# my_folder/ matches at any depth, so both my_folder directories are gitignored.
+cat > .gitignore << EOF2
+my_folder/
+EOF2
+
+trace $CLI bundle validate -o json | jq '.sync'
+trace $CLI bundle sync --dry-run --output text | sort
