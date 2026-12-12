@@ -110,42 +110,13 @@ func listJobIDs(t *testing.T, client *databricks.WorkspaceClient, name string) [
 	return ids
 }
 
-func TestJobCreateRecovery(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		applied bool
-		// creates is the number of create requests DoCreate sends.
-		creates int
-	}{
-		{
-			name:    "applied",
-			applied: true,
-			creates: 1,
-		},
-		{
-			name:    "not_applied",
-			applied: false,
-			creates: 2,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := &stampedCreateServer{failCount: 1, applied: tc.applied}
-			client := s.client(t)
-			ctx := recoveryContext(t, []string{"etl"}, nil)
-			id, _, err := (&ResourceJob{}).New(client).DoCreate(ctx, stampedJob("etl", testDeploymentID, testVersionID))
-			require.NoError(t, err)
-			assert.Equal(t, tc.creates, s.creates)
-			ids := listJobIDs(t, client, "etl")
-			require.Len(t, ids, 1)
-			assert.Equal(t, ids[0], mustParseJobID(t, id))
-		})
-	}
-}
-
-func mustParseJobID(t *testing.T, id string) int64 {
-	n, err := parseJobID(id)
-	require.NoError(t, err)
-	return n
+// TestJobCreateRecoveryRepeatsOnce: a job create is repeated at most once, since each repeat after
+// a lookup that misses the job may make one more.
+func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
+	s := &stampedCreateServer{failCount: 3}
+	_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	requireStatus(t, err, 504)
+	assert.Equal(t, 2, s.creates)
 }
 
 // TestJobCreateRecoveryIgnoresOtherDeployments covers jobs with the name that this deploy did not
@@ -221,35 +192,6 @@ func listPipelineIDs(t *testing.T, client *databricks.WorkspaceClient, name stri
 		ids = append(ids, p.PipelineId)
 	}
 	return ids
-}
-
-func TestPipelineCreateRecovery(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		applied bool
-		creates int
-	}{
-		{
-			name:    "applied",
-			applied: true,
-			creates: 1,
-		},
-		{
-			name:    "not_applied",
-			applied: false,
-			creates: 2,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := &stampedCreateServer{failCount: 1, applied: tc.applied}
-			client := s.client(t)
-			ctx := recoveryContext(t, nil, []string{"ingest_raw"})
-			id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
-			require.NoError(t, err)
-			assert.Equal(t, tc.creates, s.creates)
-			assert.Equal(t, []string{id}, listPipelineIDs(t, client, "ingest_raw"))
-		})
-	}
 }
 
 // TestPipelineCreateRecoveryIgnoresOtherDeployments: a pipeline named like ours from another

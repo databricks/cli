@@ -78,7 +78,7 @@ func repeatCreate[T any](create func(ctx context.Context) (*T, error)) func(ctx 
 // resource either uses it, marks an idempotent create retrySafe, or is listed in
 // createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, createErr)
+	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, retry.MaxRetries, createErr)
 }
 
 // recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
@@ -87,13 +87,19 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 // and createdByCaller, which cannot tell this deploy from another bundle with the same source (a
 // clone deployed by the same user at the same time), are not checked, and rc.start,
 // rc.createTime and rc.createdByCaller are ignored.
-func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, createErr)
+//
+// maxRepeats caps the repeated create requests. A resource whose name the API keeps unique can take
+// retry.MaxRetries, since a repeat after a lookup that missed the resource is rejected. Otherwise
+// each such repeat makes another resource, so 1 keeps the worst case at the one extra resource a
+// deploy without recovery leaves.
+func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], maxRepeats int, createErr error) (R, error) {
+	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, maxRepeats, createErr)
 }
 
 // recoverCreateChecked implements recoverCreate. check returns nil if the found resource was
-// created by this deployment, and otherwise the error to return instead of using it.
-func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, createErr error) (R, error) {
+// created by this deployment, and otherwise the error to return instead of using it. At most
+// maxRepeats create requests are repeated.
+func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, maxRepeats int, createErr error) (R, error) {
 	var zero R
 	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) {
 		return zero, createErr
@@ -123,7 +129,7 @@ func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R]
 			log.Warnf(ctx, "checking whether %s was created: %s", rc.name, err)
 			return zero, createErr
 		}
-		if attempt > retry.MaxRetries {
+		if attempt > maxRepeats {
 			return zero, lastErr
 		}
 		if err := retry.Pause(ctx, lastErr); err != nil {

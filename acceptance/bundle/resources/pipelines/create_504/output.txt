@@ -8,9 +8,9 @@ Created pipelines.ingest
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //api/2.0/pipelines
+>>> print_requests.py --get --summary //api/2.0/pipelines
 POST /api/2.0/pipelines
-GET /api/2.0/pipelines
+GET /api/2.0/pipelines filter=name LIKE 'ingest_raw'
 GET /api/2.0/pipelines/[UUID]
 
 >>> pipelines_named_ingest_raw
@@ -26,9 +26,9 @@ Created pipelines.ingest
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //api/2.0/pipelines
+>>> print_requests.py --get --summary //api/2.0/pipelines
 POST /api/2.0/pipelines
-GET /api/2.0/pipelines
+GET /api/2.0/pipelines filter=name LIKE 'ingest_raw'
 POST /api/2.0/pipelines
 
 >>> pipelines_named_ingest_raw

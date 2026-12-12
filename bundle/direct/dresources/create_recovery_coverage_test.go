@@ -32,9 +32,10 @@ import (
 //   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
 //     which looks the resource up by name and uses it if it was created after the first request;
 //   - the create request marks the resource as this deploy's (jobs and pipelines carry the
-//     deployment history version), so recoverCreate looks it up by name and that mark.
+//     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
+//     and that mark.
 //
-// Neither works for a resource whose id the backend assigns, unless the create request takes an
+// None works for a resource whose id the backend assigns, unless the create request takes an
 // idempotency token, or for one whose read response has no create time: a resource found by name
 // could then predate the deploy, and taking it over would let two bundles share it.
 var createRecoveryOptOut = map[string]string{

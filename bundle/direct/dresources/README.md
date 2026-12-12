@@ -45,7 +45,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
  - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
- - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on and when no other job or pipeline of the plan has the same name.
+ - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type.
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 

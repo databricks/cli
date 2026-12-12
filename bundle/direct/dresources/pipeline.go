@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -188,7 +189,7 @@ func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) 
 			alreadyExists: isPipelineNameTaken,
 			use:           useFound[pipelines.CreatePipelineResponse],
 			create:        repeatCreate(create),
-		}, err)
+		}, retry.MaxRetries, err)
 		if err != nil {
 			return "", nil, err
 		}
@@ -234,6 +235,10 @@ func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter
 		}
 		if err != nil {
 			return nil, err
+		}
+		// The pipeline may have been renamed since it was listed.
+		if pipeline.Spec == nil || pipeline.Spec.Name != name {
+			continue
 		}
 		candidates = append(candidates, pipeline)
 	}
