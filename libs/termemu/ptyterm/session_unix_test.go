@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -604,12 +605,12 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // The child closes its terminal descriptors, so the PTY reports EOF at once,
 // but its TERM handler takes 0.3 s. Close must wait for the child to exit, not
 // for the PTY to end, so the child dies of TERM rather than of the KILL that
-// follows the grace period. The handler uses a fractional sleep, which GNU,
-// BSD and macOS sleep all accept.
+// follows the grace period. The child is a Go helper rather than a shell trap:
+// macOS sh sometimes did not finish the trap within the grace period, so the
+// test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	script := `trap 'sleep 0.3; trap - TERM; kill -TERM $$' TERM; echo ready; exec 0<&- 1>&- 2>&-; while :; do sleep 100 & wait; done`
-	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
+	env := append(os.Environ(), "PTYTERM_HELPER=slow-term")
+	s := startSession(t, []string{os.Args[0], "-test.run=^TestHelperSlowTERMHandler$"}, ptyterm.Options{Env: env})
 	waitForText(t, s, "ready")
 
 	began := time.Now()
@@ -621,6 +622,27 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 	status, err := waitForExit(t, s)
 	require.NoError(t, err)
 	assert.Equal(t, syscall.SIGTERM, status.Signal)
+}
+
+// TestHelperSlowTERMHandler is the child for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-term. Once its TERM handler is done it
+// restores the default disposition and sends itself TERM, so it dies of TERM.
+func TestHelperSlowTERMHandler(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-term" {
+		t.Skip("helper process, run by TestCloseWaitsForChildAfterTERMNotForPTYEOF")
+	}
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("ready")
+	for fd := range 3 {
+		_ = syscall.Close(fd)
+	}
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	signal.Reset(syscall.SIGTERM)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	// The TERM ends the process; this only keeps the helper from reporting.
+	time.Sleep(time.Minute)
 }
 
 // The leader exits on TERM at once, while a member is still in its TERM handler.
