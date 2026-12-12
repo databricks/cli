@@ -10,6 +10,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "num_workers": 2
 }
 
+=== Terminating the cluster
+{
+  "cluster_id": "[CLUSTER_ID]"
+}
+
 === Changing num_workers should call update API on stopped cluster
 
 >>> [CLI] bundle deploy -q
@@ -18,6 +23,21 @@ Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> jq select(.method == "POST" and (.path | contains("/clusters/edit"))) | del(.body.aws_attributes, .body.driver_node_type_id, .body.data_security_mode, .body.enable_elastic_disk) [OUTPUT_DIR]/out.requests.txt
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/edit",
+  "body": {
+    "autotermination_minutes": 60,
+    "cluster_id": "[CLUSTER_ID]",
+    "cluster_name": "test-cluster-[UNIQUE_NAME]",
+    "instance_pool_id": "[TEST_INSTANCE_POOL_ID]",
+    "num_workers": 3,
+    "spark_conf": {
+      "spark.executor.memory": "2g"
+    },
+    "spark_version": "13.3.x-snapshot-scala2.12"
+  }
+}
 
 === Cluster should have new num_workers
 {

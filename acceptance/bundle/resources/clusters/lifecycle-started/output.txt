@@ -24,6 +24,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] clusters get [UUID]
 "RUNNING"
 
+=== Start the cluster while it is running
+
+>>> musterr [CLI] clusters start [UUID]
+Error: Cluster [UUID] is in unexpected state Running.
+
+>>> [CLI] clusters get [UUID]
+"RUNNING"
+
 === Stop cluster externally while config says started=true: plan detects drift
 
 >>> [CLI] clusters delete [UUID]

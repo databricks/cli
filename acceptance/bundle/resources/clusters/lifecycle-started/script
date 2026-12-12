@@ -13,6 +13,14 @@ trace print_requests.py //clusters
 rm -f "$OUT_REQUESTS"
 trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
 
+title "Start the cluster while it is running"
+# Badness: the command fails with INVALID_STATE "Cluster ... is in unexpected state Running.", while its help says
+# "If the cluster is not currently in a TERMINATED state, nothing will happen". Expected: it succeeds and leaves the
+# cluster running, or the help says that starting a running cluster is an error.
+trace musterr $CLI clusters start "$CLUSTER_ID"
+rm -f "$OUT_REQUESTS"
+trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
+
 title "Stop cluster externally while config says started=true: plan detects drift"
 trace $CLI clusters delete "$CLUSTER_ID" | jq '.state'
 trace $CLI bundle plan
