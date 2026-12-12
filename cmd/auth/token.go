@@ -27,6 +27,11 @@ import (
 
 const unauthenticatedErrorCode = "UNAUTHENTICATED"
 
+// oauthNotConfiguredCompatSubstring is the text older SDKs look for in an
+// `auth token` error to try their next auth method instead of failing (see
+// loadToken).
+const oauthNotConfiguredCompatSubstring = "databricks OAuth is not configured for this host"
+
 type tokenErrorOutput struct {
 	ErrorCode string `json:"error_code"`
 	Message   string `json:"message"`
@@ -186,13 +191,21 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// env var. This handles the case where downstream tools (like the Terraform
 	// provider) pass --host but not --profile, while DATABRICKS_CONFIG_PROFILE
 	// is set.
+	profileFromEnv := false
 	if args.profileName == "" {
 		args.profileName = env.Get(ctx, "DATABRICKS_CONFIG_PROFILE")
+		profileFromEnv = args.profileName != ""
 	}
 
 	existingProfile, err := loadProfileByName(ctx, args.profileName, args.profiler)
 	if err != nil {
 		return nil, err
+	}
+
+	if profileFromEnv {
+		if err := envProfileTargetConflict(args.profileName, existingProfile, args.authArguments); err != nil {
+			return nil, err
+		}
 	}
 
 	// When no explicit profile, host, or positional args are provided, attempt to
@@ -319,7 +332,6 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this host" present in the error for backwards compatibility.
 			//
 			// This is captured in an acceptance test under "cmd/auth/token".
-			const compatSubstring = "databricks OAuth is not configured for this host"
 			// When storage's notFoundHintCache wrapped the ErrNotFound with
 			// an actionable hint (e.g. the post-upgrade "stored credentials
 			// from older CLI versions are no longer used; run `databricks
@@ -328,9 +340,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this issue" trailer. The hint is more specific and avoids
 			// users reporting expected post-upgrade behavior as a bug.
 			if hint := storage.HintForNotFound(err); hint != "" {
-				return nil, auth.WithMessage(err, fmt.Sprintf("cache: %s. %s", compatSubstring, hint))
+				return nil, auth.WithMessage(err, fmt.Sprintf("cache: %s. %s", oauthNotConfiguredCompatSubstring, hint))
 			}
-			err = auth.WithMessage(err, "cache: "+compatSubstring)
+			err = auth.WithMessage(err, "cache: "+oauthNotConfiguredCompatSubstring)
 		}
 		if rewritten, rewrittenErr := auth.RewriteAuthError(ctx, args.authArguments.Host, args.authArguments.AccountID, args.profileName, err); rewritten {
 			return nil, rewrittenErr
@@ -339,6 +351,49 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, fmt.Errorf("%w. %s", err, helpMsg)
 	}
 	return t, nil
+}
+
+// envProfileTargetConflict reports an error when the profile named by
+// DATABRICKS_CONFIG_PROFILE is for another host or account than the one the
+// command names. Without it, the env profile's token would be returned for a
+// target it was not minted for. The --profile flag gets a stricter host check
+// in PreRunE (validateProfileHostConflict) and no account ID check. The error
+// starts with the "not configured" text, so older SDKs that inherited the env
+// var go on to their next auth method, as they did when the env profile had no
+// token.
+func envProfileTargetConflict(profileName string, p *profile.Profile, authArgs *auth.AuthArguments) error {
+	if authArgs.Host != "" && profileHostConflicts(p, authArgs.Host) {
+		return fmt.Errorf("%s: DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			oauthNotConfiguredCompatSubstring, profileName, p.Host, authArgs.Host)
+	}
+	// The account ID can also come from ?a= in the host, as normalizeLoginHost
+	// reads it later; --account-id takes precedence there too.
+	accountID := authArgs.AccountID
+	if accountID == "" {
+		if params, err := parseLoginHost(authArgs.Host); err == nil {
+			accountID = params.AccountID
+		}
+	}
+	if p != nil && p.AccountID != "" && accountID != "" && p.AccountID != accountID {
+		return fmt.Errorf("%s: DATABRICKS_CONFIG_PROFILE %q has account_id %q, which conflicts with account ID %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			oauthNotConfiguredCompatSubstring, profileName, p.AccountID, accountID)
+	}
+	return nil
+}
+
+// profileHostConflicts reports whether p is a profile for a host other than
+// host. Hosts compare as the profile matchers compare them
+// (profile.CanonicalHost), and surrounding spaces (login trims them) and letter
+// case (host names are case-insensitive) are ignored. The --profile check is
+// stricter because login shares it and must not save another spelling of the
+// profile's host; auth token saves nothing, so an equivalent spelling is not a
+// conflict. A missing profile or one without a host does not conflict.
+func profileHostConflicts(p *profile.Profile, host string) bool {
+	if p == nil || p.Host == "" {
+		return false
+	}
+	profileHost := profile.CanonicalHost(strings.TrimSpace(p.Host))
+	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked

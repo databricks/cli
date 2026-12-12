@@ -1,0 +1,1 @@
+* `databricks auth token` now reports an error when `DATABRICKS_CONFIG_PROFILE` names a profile for a different host or account than the one given as `--host`, a positional host, a `?a=` account ID or `--account-id`, instead of returning that profile's token. ([#8640](https://github.com/databricks/cli/pull/8640))
