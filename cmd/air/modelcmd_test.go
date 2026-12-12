@@ -121,9 +121,20 @@ func TestModelErrorCode(t *testing.T) {
 			code: "BAD_REQUEST",
 		},
 		{
-			name: "refused token without a code",
-			err:  fmt.Errorf("x: %w", &apierr.APIError{StatusCode: 403, Message: "Invalid access token."}),
+			// The gateway's answer to a revoked token: its error_code is the number 403.
+			name: "refused token, with the status as its code",
+			err:  fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "403", StatusCode: 403, Message: "Invalid access token."}),
 			code: "PERMISSION_DENIED",
+		},
+		{
+			name: "missing endpoint, with the server's code",
+			err:  &apierr.APIError{ErrorCode: "RESOURCE_DOES_NOT_EXIST", StatusCode: 404},
+			code: "RESOURCE_DOES_NOT_EXIST",
+		},
+		{
+			name: "conflict, with the server's code",
+			err:  &apierr.APIError{ErrorCode: "RESOURCE_CONFLICT", StatusCode: 409},
+			code: "RESOURCE_CONFLICT",
 		},
 		{
 			name: "not found without a code",
