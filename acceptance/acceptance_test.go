@@ -1,7 +1,6 @@
 package acceptance_test
 
 import (
-	"archive/zip"
 	"bufio"
 	"context"
 	"encoding/base32"
@@ -30,7 +29,6 @@ import (
 
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
@@ -39,7 +37,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
-	"golang.org/x/sync/errgroup"
 )
 
 var (
@@ -164,7 +161,7 @@ func TestAccept(t *testing.T) {
 		runRegression(t)
 		return
 	}
-	testAccept(t, InprocessMode, nil, false)
+	testAccept(t, InprocessMode, nil)
 }
 
 func TestInprocessMode(t *testing.T) {
@@ -184,9 +181,9 @@ func TestInprocessMode(t *testing.T) {
 	// rotting, and every testAccept call redoes the whole setup. This used to run
 	// selftest/server too, which meant a second setup after StartDefaultServer had
 	// pointed HOME at an empty temp dir, so building yamlfmt there re-downloaded the
-	// entire module cache: 44s on Linux CI, 140s on Windows. Tool builds are skipped
-	// for the same reason - selftest/basic uses neither the wheel nor yamlfmt.
-	require.Equal(t, 1, testAccept(t, true, []string{"selftest/basic"}, true))
+	// entire module cache: 44s on Linux CI, 140s on Windows. selftest/basic needs
+	// no fixture but cli, which does not build anything in this mode.
+	require.Equal(t, 1, testAccept(t, true, []string{"selftest/basic"}))
 }
 
 // Configure replacements for environment variables we read from test environments.
@@ -241,11 +238,7 @@ func requirePrerequisites(t *testing.T) bool {
 }
 
 // selectedTests, when non-empty, limits the run to those test directories.
-// skipToolBuilds skips building the tools that the selected tests do not use
-// (the databricks-bundles wheel, yamlfmt, ptytest) and the agent CLI stand-ins. Tests
-// under acceptance/cmd/aitools then stop at script.prepare, so it must stay
-// false for a full run.
-func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipToolBuilds bool) int {
+func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if testdiff.OverwriteMode && !hasRunFilter() {
 		Subset = true
 	}
@@ -334,37 +327,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	buildDir := getBuildDir(t, cwd, runtime.GOOS, runtime.GOARCH)
 
-	// Download old CLI versions and build the agent CLI stand-ins in parallel, overlapping with the builds below.
-	var cli293Path, cli18Path, cli1161Path string
-	var setup errgroup.Group
-	if !inprocessMode {
-		setup.Go(func() (err error) {
-			cli293Path, err = downloadCLI(buildDir, "0.293.0")
-			return err
-		})
-		setup.Go(func() (err error) {
-			cli18Path, err = downloadCLI(buildDir, "1.8.0")
-			return err
-		})
-		// CLI version that predates the hashed_fields feature. Used by acceptance/bundle/hashing
-		setup.Go(func() (err error) {
-			cli1161Path, err = downloadCLI(buildDir, "1.16.1")
-			return err
-		})
-	}
-	// The stand-ins for the agent CLIs go first on PATH in every test under acceptance/cmd/aitools (see script.prepare there).
-	var fakeAgentDir string
-	if !skipToolBuilds {
-		setup.Go(func() (err error) {
-			fakeAgentDir, err = buildFakeAgentCLIs(buildDir)
-			return err
-		})
-		// ptytest drives the programs of the terminal tests (see acceptance/README.md).
-		setup.Go(func() error {
-			return buildPtytest(buildDir)
-		})
-	}
-
 	vendoredPyPackages, err := filepath.Abs(filepath.Join("..", vendoredPyPackagesDir))
 	require.NoError(t, err)
 	t.Setenv("VENDORED_PY_PACKAGES", vendoredPyPackages)
@@ -373,21 +335,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// Make all uv invocations use vendored packages instead of PyPI
 	t.Setenv("UV_FIND_LINKS", vendoredPyPackages)
 	t.Setenv("UV_OFFLINE", "true")
-
-	// A prebuilt wheel (e.g. built from main) replaces the one built from python/ on this
-	// branch, as -clipath does for the CLI.
-	wheelPath := ""
-	if WheelPath != "" {
-		// Scripts read the path in the temporary directory of their test.
-		wheelPath, err = filepath.Abs(WheelPath)
-		require.NoError(t, err)
-	} else if !skipToolBuilds {
-		wheelPath = buildDatabricksBundlesWheel(t, buildDir)
-	}
-	if wheelPath != "" {
-		t.Setenv("DATABRICKS_BUNDLES_WHEEL", wheelPath)
-		repls.SetPath(wheelPath, "[DATABRICKS_BUNDLES_WHEEL]")
-	}
 
 	coverDir := os.Getenv("CLI_GOCOVERDIR")
 
@@ -401,87 +348,24 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// Build the CLI with the FIPS toolchain so a plain `go test` produces the
 	// same FIPS binary as `task` (which sets GOFIPS140 in its env) and the
 	// release pipeline; without it acceptance/fips fails outside `task`. The
-	// build below inherits os.Environ(), so setting it here is enough.
+	// fixtures inherit os.Environ(), so setting it here is enough.
 	t.Setenv("GOFIPS140", readGOFIPS140(t, cwd))
 
-	execPath := ""
-	cliVersion := ""
-
+	// The cli fixture picks the CLI under test from these (see fixtures/cli/fixture.sh).
 	if inprocessMode {
 		cmdServer := internal.StartCmdServer(t)
 		t.Setenv("CMD_SERVER_URL", cmdServer.URL)
-		execPath = filepath.Join(cwd, "bin", "callserver.py")
-		// In-process mode runs the CLI code directly; the test binary's own build
-		// info is the correct version.
-		cliVersion = build.GetInfo().Version
-	} else {
-		if CLIPath != "" {
-			// Use a prebuilt binary (e.g. a CLI built from main) instead of building
-			// from the current source, so the test infra and tests stay on this branch.
-			execPath = CLIPath
-		} else if UseVersion != "" {
-			version := UseVersion
-			if version == "latest" {
-				version = resolveLatestVersion(t, buildDir)
-			}
-			// Wait for the old CLI downloads so the same version isn't downloaded concurrently.
-			require.NoError(t, setup.Wait())
-			execPath = DownloadCLI(t, buildDir, version)
-			// For a downloaded release the version string is already known.
-			cliVersion = version
-		} else {
-			execPath = BuildCLI(t, buildDir, coverDir, runtime.GOOS, runtime.GOARCH)
-		}
-		if cliVersion == "" {
-			// Run the binary to get its version: the test binary itself is compiled
-			// by "go test" in a tmpdir where VCS stamps are unavailable, so
-			// build.GetInfo().Version returns bare "0.0.0-dev" rather than
-			// "0.0.0-dev+<commit>". The built CLI binary includes VCS stamps.
-			cliVersion = getBinaryVersion(t, execPath)
-		}
 	}
-
-	// Skip building yamlfmt when running on workspace filesystem (DBR).
-	// This fails today on DBR. Can be looked into and fixed as a follow-up
-	// as and when needed.
-	if !WorkspaceTmpDir && !skipToolBuilds {
-		BuildYamlfmt(t)
+	t.Setenv("ACC_CLIPATH", CLIPath)
+	useVersion := UseVersion
+	if useVersion == "latest" {
+		useVersion = resolveLatestVersion(t, buildDir)
 	}
-
-	t.Setenv("CLI", execPath)
-	repls.SetPath(execPath, "[CLI]")
-
-	// Built here rather than run with "go run" from a test: tests run with a sandboxed
-	// HOME, which has no module cache, so building inside one fails to resolve imports.
-	selectionPath := buildSelectionCmd(t, buildDir)
-	t.Setenv("SELECTION", selectionPath)
-	repls.SetPath(selectionPath, "[SELECTION]")
-
-	require.NoError(t, setup.Wait())
-	if !skipToolBuilds {
-		t.Setenv("FAKE_AGENT_DIR", fakeAgentDir)
-	}
-
-	if !inprocessMode {
-		t.Setenv("CLI_293", cli293Path)
-		repls.SetPath(cli293Path, "[CLI_293]")
-
-		t.Setenv("CLI_1_8", cli18Path)
-		repls.SetPath(cli18Path, "[CLI_1_8]")
-
-		t.Setenv("CLI_1_16_1", cli1161Path)
-		repls.SetPath(cli1161Path, "[CLI_1_16_1]")
-	}
+	t.Setenv("ACC_USEVERSION", useVersion)
 
 	paths := []string{
 		// Make helper scripts available
 		filepath.Join(cwd, "bin"),
-
-		// Make ptytest available. The directory is absent when the tools were not built, which PATH ignores.
-		filepath.Join(buildDir, "ptytest"),
-
-		// Make <ROOT>/tools/ available (e.g. yamlfmt)
-		filepath.Join(cwd, "..", "tools"),
 
 		os.Getenv("PATH"),
 	}
@@ -496,6 +380,16 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// uv finds pre-installed versions without falling back to system PATH search.
 	uvInstall := getUVPythonInstallDir(t)
 	t.Setenv("UV_PYTHON_INSTALL_DIR", uvInstall)
+
+	// Fixtures start while the tests are discovered, and run in the background. Close kills
+	// the ones no test waited for; it runs after all the parallel tests. Created before the
+	// test server sandboxes HOME, see NewFixtures.
+	fixtures := internal.NewFixtures(t.Context(), filepath.Join(cwd, "fixtures"), buildDir, append(os.Environ(), "TESTROOT="+cwd))
+	t.Cleanup(func() {
+		for _, line := range fixtures.Close() {
+			t.Log(line)
+		}
+	})
 
 	cloudEnv := os.Getenv("CLOUD_ENV")
 
@@ -525,26 +419,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	setReplsForTestEnvVars(t, &repls)
 
-	if cloudEnv != "" && UseVersion == "" {
-		// Create linux release artifacts, to be used by the cloud-only ssh tunnel tests
-		releasesDir := CreateReleaseArtifacts(t, cwd, coverDir, "linux")
-		t.Setenv("CLI_RELEASES_DIR", releasesDir)
-	}
-
 	// do it last so that full paths match first:
 	repls.SetPath(buildDir, "[BUILD_DIR]")
 
-	repls.Set(cliVersion, "[CLI_VERSION]")
-	// Also replace the base version without build metadata (e.g. "0.0.0-dev" when
-	// cliVersion is "0.0.0-dev+abc123"), so fixture data that stores a bare version
-	// string is also normalized.
-	if base, _, found := strings.Cut(cliVersion, "+"); found {
-		repls.Set(base, "[CLI_VERSION]")
-	}
-	// A dev build may embed a +<git-sha> that the base-version replacement above leaves
-	// behind (e.g. "[CLI_VERSION]+abc123def456"), which would otherwise bake into a
-	// regenerated golden. Strip any such trailing suffix so goldens stay sha-independent.
-	repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(`\[CLI_VERSION\]\+[0-9a-f]{7,40}`), New: "[CLI_VERSION]"})
 	testdiff.PrepareReplacementSdkVersion(t, &repls)
 	testdiff.PrepareReplacementTfProviderVersion(t, &repls)
 	testdiff.PrepareReplacementsGoVersion(t, &repls)
@@ -689,6 +566,14 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				t.Skip(skipReason)
 			}
 
+			// Start the fixtures that do not depend on the variant now, so they overlap with
+			// the discovery of the remaining tests. runTest starts the others and waits for all.
+			for _, name := range enabledFixtures(config) {
+				if _, err := fixtures.Start(name, nil); err != nil {
+					t.Fatalf("%s: %s", configPath, err)
+				}
+			}
+
 			runParallel := !inprocessMode
 			if benchmarkMode && strings.Contains(dir, "benchmark") {
 				runParallel = false
@@ -730,7 +615,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				if reason := subset.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
-				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
+				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, fixtures)
 			} else {
 				matched := false
 				for ind, envset := range expanded {
@@ -748,7 +633,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						if reason := subset.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
 						}
-						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)
+						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, fixtures)
 					})
 				}
 				if selectChanged && !matched {
@@ -940,6 +825,7 @@ func runTest(t *testing.T,
 	customEnv []string,
 	envFilters []string,
 	sharedProxyURL string,
+	fixtures *internal.Fixtures,
 ) {
 	// Check env filters early, before creating any resources like directories on the file system.
 	// Creating / deleting too many directories causes this error on the workspace FUSE mount:
@@ -947,6 +833,24 @@ func runTest(t *testing.T,
 	// is important.
 	testEnv := buildTestEnv(config.Env, customEnv)
 	checkEnvFilters(t, testEnv, envFilters)
+
+	// Wait for the fixtures before the test's own timeout starts and before it creates
+	// its directories (see the comment above).
+	var fixtureExports []internal.FixtureExports
+	for _, name := range enabledFixtures(config) {
+		inst, err := fixtures.Start(name, testEnv)
+		require.NoError(t, err)
+		exports, err := inst.Wait(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixtureExports = append(fixtureExports, exports)
+	}
+	// Prepended, so that the paths of the fixtures win over the shorter path prefixes of
+	// the harness, such as [TESTROOT].
+	var fixtureRepls testdiff.ReplacementsContext
+	internal.AddFixtureRepls(&fixtureRepls, fixtureExports)
+	repls.Repls = append(fixtureRepls.Repls, repls.Repls...)
 
 	if LogConfig {
 		configBytes, err := json.MarshalIndent(config, "", "  ")
@@ -1140,6 +1044,16 @@ func runTest(t *testing.T,
 		// slows tests down. On cloud the real pause gives a failing backend time to recover. A
 		// test's Env, applied below, can still set its own.
 		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+	}
+
+	// Before the test's Env, so that the test can override an export or refer to it.
+	var fixturePath []string
+	for _, exports := range fixtureExports {
+		cmd.Env = append(cmd.Env, exports.Env...)
+		fixturePath = append(fixturePath, exports.Path...)
+	}
+	if len(fixturePath) > 0 {
+		cmd.Env = append(cmd.Env, "PATH="+strings.Join(append(fixturePath, os.Getenv("PATH")), string(os.PathListSeparator)))
 	}
 
 	for _, kv := range testEnv {
@@ -1550,59 +1464,6 @@ func getBuildDir(t *testing.T, cwd, osName, arch string) string {
 	return buildDir
 }
 
-// getBinaryVersion runs `<path> version` and parses out the version string (e.g. "0.293.0").
-func getBinaryVersion(t *testing.T, path string) string {
-	t.Helper()
-	out, err := exec.Command(path, "version").Output()
-	require.NoError(t, err)
-	// Output is "Databricks CLI v<version>\n"; strip the prefix.
-	line := strings.TrimSpace(string(out))
-	line = strings.TrimPrefix(line, "Databricks CLI v")
-	return line
-}
-
-func BuildCLI(t *testing.T, buildDir, coverDir, osName, arch string) string {
-	execPath := filepath.Join(buildDir, "databricks")
-	if osName == "windows" {
-		execPath += ".exe"
-	}
-
-	args := []string{
-		"go", "build", "-o", execPath,
-	}
-
-	if coverDir != "" {
-		args = append(args, "-cover")
-	}
-
-	if osName == "windows" {
-		// Get this error on my local Windows:
-		// error obtaining VCS status: exit status 128
-		// Use -buildvcs=false to disable VCS stamping.
-		args = append(args, "-buildvcs=false")
-	}
-
-	RunCommand(t, args, "..", []string{"GOOS=" + osName, "GOARCH=" + arch})
-	return execPath
-}
-
-// buildSelectionCmd builds the test selection command, so a test can run it the way a
-// developer does.
-func buildSelectionCmd(t *testing.T, buildDir string) string {
-	execPath := filepath.Join(buildDir, "selection"+exeSuffix)
-
-	args := []string{"go", "build", "-o", execPath}
-	if runtime.GOOS == "windows" {
-		// See BuildCLI: VCS stamping fails on Windows.
-		args = append(args, "-buildvcs=false")
-	}
-	// The package path goes last: go build reads anything after it as another package.
-	args = append(args, "./internal/selection/cmd")
-	RunCommand(t, args, ".", nil)
-
-	return execPath
-}
-
 // inprocessSkipReason returns why the test in dir cannot run under -inprocess, or
 // "" when it can. A script that runs the CLI through ptytest needs a terminal for
 // the CLI, which the in-process CLI does not have, so its prompts never appear.
@@ -1620,127 +1481,6 @@ func inprocessSkipReason(dir string) string {
 // See TestUsesTerminal for why a substring match is enough.
 func usesTerminal(script string) bool {
 	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
-}
-
-// buildFakeAgentCLIs builds the stand-in for the claude, codex, gemini and copilot CLIs once, and copies it under each
-// name, since a PATH lookup finds a binary by name. It returns the directory that holds them. It takes no *testing.T,
-// so that it can run in the errgroup of the builds.
-func buildFakeAgentCLIs(buildDir string) (string, error) {
-	dir := filepath.Join(buildDir, "agent-clis")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	built := filepath.Join(dir, "fakeagent"+exeSuffix)
-	args := []string{"go", "build", "-o", built}
-	if runtime.GOOS == "windows" {
-		// See BuildCLI: VCS stamping fails on Windows.
-		args = append(args, "-buildvcs=false")
-	}
-	// The package path goes last: go build reads anything after it as another package.
-	args = append(args, "./internal/fakeagent")
-	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("building the agent CLI stand-in failed: %w\n%s", err, out)
-	}
-
-	data, err := os.ReadFile(built)
-	if err != nil {
-		return "", err
-	}
-	for _, name := range []string{"claude", "codex", "gemini", "copilot"} {
-		// Rename over the old file: rewriting an executable in place keeps its inode, which macOS may kill on exec.
-		path := filepath.Join(dir, name+exeSuffix)
-		if err := os.WriteFile(path+".tmp", data, 0o755); err != nil {
-			return "", err
-		}
-		if err := os.Rename(path+".tmp", path); err != nil {
-			return "", err
-		}
-	}
-	return dir, nil
-}
-
-// buildPtytest builds ptytest into buildDir/ptytest. It takes no *testing.T so it can
-// run in the errgroup of the builds. It builds on every platform: on Windows the
-// binary fails at start, which is a clearer error than a missing binary.
-func buildPtytest(buildDir string) error {
-	dir := filepath.Join(buildDir, "ptytest")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	args := []string{"go", "build", "-o", filepath.Join(dir, "ptytest"+exeSuffix)}
-	if runtime.GOOS == "windows" {
-		// See BuildCLI: VCS stamping fails on Windows.
-		args = append(args, "-buildvcs=false")
-	}
-	// The package path goes last: go build reads anything after it as another package.
-	args = append(args, "./internal/ptytest")
-	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
-		return fmt.Errorf("building ptytest failed: %w\n%s", err, out)
-	}
-	return nil
-}
-
-// readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
-// builds; the release pipeline pins the same value independently in
-// .goreleaser.yaml.
-func readGOFIPS140(t *testing.T, cwd string) string {
-	path := filepath.Join(cwd, "..", "Taskfile.yml")
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-
-	var taskfile struct {
-		Env struct {
-			GOFIPS140 string `yaml:"GOFIPS140"`
-		} `yaml:"env"`
-	}
-	require.NoError(t, yaml.Unmarshal(data, &taskfile))
-	require.NotEmpty(t, taskfile.Env.GOFIPS140, "GOFIPS140 not set in Taskfile.yml")
-	return taskfile.Env.GOFIPS140
-}
-
-// CreateReleaseArtifacts builds release artifacts for the given OS using amd64 and arm64 architectures,
-// archives them into zip files, and returns the directory containing the release artifacts.
-func CreateReleaseArtifacts(t *testing.T, cwd, coverDir, osName string) string {
-	releasesDir := filepath.Join(getBuildDirRoot(cwd), "releases")
-	require.NoError(t, os.MkdirAll(releasesDir, os.ModePerm))
-	for _, arch := range []string{"amd64", "arm64"} {
-		CreateReleaseArtifact(t, cwd, releasesDir, coverDir, osName, arch)
-	}
-	return releasesDir
-}
-
-func CreateReleaseArtifact(t *testing.T, cwd, releasesDir, coverDir, osName, arch string) {
-	buildDir := getBuildDir(t, cwd, osName, arch)
-	execPath := BuildCLI(t, buildDir, coverDir, osName, arch)
-	execInfo, err := os.Stat(execPath)
-	require.NoError(t, err)
-
-	zipName := fmt.Sprintf("databricks_cli_%s_%s.zip", osName, arch)
-	zipPath := filepath.Join(releasesDir, zipName)
-
-	zipFile, err := os.Create(zipPath)
-	require.NoError(t, err)
-	defer zipFile.Close()
-
-	zipWriter := zip.NewWriter(zipFile)
-	defer zipWriter.Close()
-
-	header, err := zip.FileInfoHeader(execInfo)
-	require.NoError(t, err)
-	header.Name = "databricks"
-	header.Method = zip.Deflate
-
-	writer, err := zipWriter.CreateHeader(header)
-	require.NoError(t, err)
-
-	binaryFile, err := os.Open(execPath)
-	require.NoError(t, err)
-	defer binaryFile.Close()
-
-	_, err = io.Copy(writer, binaryFile)
-	require.NoError(t, err)
-
-	t.Logf("Created %s %s release: %s", osName, arch, zipPath)
 }
 
 // resolveLatestVersion returns the latest released CLI version (e.g. "0.293.0"),
@@ -1776,108 +1516,6 @@ func resolveLatestVersion(t *testing.T, buildDir string) string {
 
 	require.NoError(t, os.WriteFile(cachePath, []byte(version), 0o644))
 	return version
-}
-
-// DownloadCLI downloads a released CLI binary archive for the given version,
-// extracts the executable, and returns its path.
-func DownloadCLI(t *testing.T, buildDir, version string) string {
-	execPath, err := downloadCLI(buildDir, version)
-	require.NoError(t, err)
-	return execPath
-}
-
-// downloadCLI is the error-returning version of [DownloadCLI], safe to call
-// from goroutines other than the test goroutine.
-func downloadCLI(buildDir, version string) (string, error) {
-	// Prepare target directory for this version
-	versionDir := filepath.Join(buildDir, version)
-	if err := os.MkdirAll(versionDir, 0o755); err != nil {
-		return "", err
-	}
-
-	execName := "databricks"
-	if runtime.GOOS == "windows" {
-		execName += ".exe"
-	}
-	execPath := filepath.Join(versionDir, execName)
-
-	// If already downloaded, reuse
-	if _, err := os.Stat(execPath); err == nil {
-		return execPath, nil
-	}
-
-	osName := runtime.GOOS
-	archName := runtime.GOARCH
-
-	// Compose archive name per release naming scheme
-	archiveName := fmt.Sprintf("databricks_cli_%s_%s_%s.zip", version, osName, archName)
-	url := fmt.Sprintf("https://github.com/databricks/cli/releases/download/v%s/%s", version, archiveName)
-	zipPath := filepath.Join(versionDir, archiveName)
-
-	if err := downloadToFile(url, zipPath); err != nil {
-		return "", err
-	}
-	if err := extractFileFromZip(zipPath, execName, versionDir); err != nil {
-		return "", err
-	}
-
-	return execPath, nil
-}
-
-// downloadToFile downloads contents from url into the given destination path
-func downloadToFile(url, destPath string) error {
-	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-		return err
-	}
-	out, err := os.Create(destPath)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to download %s: %s", url, resp.Status)
-	}
-
-	_, err = io.Copy(out, resp.Body)
-	return err
-}
-
-// extractFileFromZip finds a file by name inside a zip archive and writes it
-// into destDir using the file's base name. Returns an error if not found.
-func extractFileFromZip(zipPath, fileName, destDir string) error {
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-
-	targetBase := filepath.Base(fileName)
-	destPath := filepath.Join(destDir, targetBase)
-	for _, f := range r.File {
-		if filepath.Base(f.Name) != targetBase {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		defer rc.Close()
-
-		out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(out, rc)
-		_ = out.Close()
-		return err
-	}
-	return fmt.Errorf("file %s not found in archive %s", targetBase, zipPath)
 }
 
 func copyFile(src, dst string) error {
@@ -2172,70 +1810,6 @@ func getNodeTypeID(cloudEnv string) string {
 	}
 }
 
-// buildDatabricksBundlesWheel builds the databricks-bundles wheel and returns the path to the wheel.
-func buildDatabricksBundlesWheel(t *testing.T, buildDir string) string {
-	// Clean up directory, remove all but the latest wheel
-	// Doing this avoids ambiguity if the build command below does not touch any whl files,
-	// because it considers it already good. However, we would not know which one it considered good,
-	// so we prepare here by keeping only one.
-	_ = prepareWheelBuildDirectory(t, buildDir)
-
-	RunCommand(t, []string{"uv", "build", "-q", "--wheel", "--no-index", "--out-dir", buildDir}, "../python", []string{})
-
-	latestWheel := prepareWheelBuildDirectory(t, buildDir)
-	if latestWheel == "" {
-		// Many tests don't need the wheel, so continue there rather than hard fail
-		t.Errorf("databricks-bundles wheel not found in %s", buildDir)
-	}
-
-	return latestWheel
-}
-
-// Find all possible whl files in 'dir' and clean up all but the one with most recent mtime
-// Return that full path to the wheel with most recent mtime (that was not cleaned up)
-func prepareWheelBuildDirectory(t *testing.T, dir string) string {
-	var wheels []string
-
-	files, err := os.ReadDir(dir)
-	require.NoError(t, err)
-
-	var latestWheel string
-	var latestTime time.Time
-
-	// First pass: find the latest wheel
-	for _, file := range files {
-		name := file.Name()
-		if strings.HasPrefix(name, "databricks_bundles-") && strings.HasSuffix(name, ".whl") {
-			info, err := file.Info()
-			require.NoError(t, err)
-			name = filepath.Join(dir, name)
-			wheels = append(wheels, name)
-			if info.ModTime().After(latestTime) {
-				latestWheel = name
-				latestTime = info.ModTime()
-			}
-		}
-	}
-
-	// Second pass: delete all wheels except the latest
-	for _, wheel := range wheels {
-		if wheel != latestWheel {
-			err := os.Remove(wheel)
-			if err == nil {
-				t.Logf("Cleaning up %s", wheel)
-			} else {
-				t.Errorf("Cleaning up %s failed: %s", wheel, err)
-			}
-		}
-	}
-
-	return latestWheel
-}
-
-func BuildYamlfmt(t *testing.T) {
-	RunCommand(t, []string{"go", "tool", "-modfile=tools/task/go.mod", "task", "build-yamlfmt"}, "..", []string{})
-}
-
 // loadScriptReplacements adds the replacements appended to replsPath by the scripts.
 // The first offset lines were written by the harness itself and are already in repls.
 func loadScriptReplacements(t *testing.T, repls *testdiff.ReplacementsContext, replsPath string, offset int) {
@@ -2349,4 +1923,34 @@ func replayDirOf(t *testing.T, dir string, variant int) string {
 		}
 	}
 	return replayDir
+}
+
+// enabledFixtures returns the names of the fixtures the test needs, sorted so that their
+// exports are applied in a stable order.
+func enabledFixtures(config internal.TestConfig) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(config.Fixtures)) {
+		if config.Fixtures[name] {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
+// builds; the release pipeline pins the same value independently in
+// .goreleaser.yaml.
+func readGOFIPS140(t *testing.T, cwd string) string {
+	path := filepath.Join(cwd, "..", "Taskfile.yml")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var taskfile struct {
+		Env struct {
+			GOFIPS140 string `yaml:"GOFIPS140"`
+		} `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &taskfile))
+	require.NotEmpty(t, taskfile.Env.GOFIPS140, "GOFIPS140 not set in Taskfile.yml")
+	return taskfile.Env.GOFIPS140
 }
