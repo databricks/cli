@@ -4,3 +4,9 @@
 catalog_fields() {
     jq '{catalog_id, name, status: (.status | {branch, postgres_database, project})}'
 }
+
+# uc_catalog_fields projects the Unity Catalog catalog that a postgres catalog registers to what
+# create recovery reads from it: its create time and creator.
+uc_catalog_fields() {
+    jq '{name, catalog_type, created_by, has_created_at: (.created_at > 0)}'
+}

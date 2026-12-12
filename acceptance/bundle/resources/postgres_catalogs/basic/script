@@ -17,6 +17,9 @@ trace $CLI bundle deploy
 catalog_name="catalogs/lakebase_test_${UNIQUE_NAME}"
 trace retry $CLI postgres get-catalog "${catalog_name}" | catalog_fields
 
+# Create recovery takes the catalog's create time and creator from the Unity Catalog catalog it registers.
+trace $CLI catalogs get "lakebase_test_${UNIQUE_NAME}" | uc_catalog_fields
+
 trace $CLI bundle summary
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling).
