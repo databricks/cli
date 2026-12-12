@@ -1,0 +1,17 @@
+
+>>> [CLI] bundle validate -o json
+json.sync.exclude[0] = "data";
+json.sync.exclude[1] = "logs";
+json.sync.include[0] = "my_folder";
+json.sync.paths[0] = ".";
+
+>>> [CLI] bundle sync --dry-run --output text
+Warn: Running in dry-run mode. No actual changes will be made.
+Action: PUT: .gitignore, databricks.yml, my_folder/a.txt, nested/my_folder/b.txt
+Initial Sync Complete
+Uploaded .gitignore
+Uploaded databricks.yml
+Uploaded my_folder
+Uploaded my_folder/a.txt
+Uploaded nested/my_folder
+Uploaded nested/my_folder/b.txt
