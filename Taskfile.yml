@@ -354,17 +354,6 @@ tasks:
   # The root binary only imports bundle/, cmd/, experimental/, internal/, libs/,
   # so changes to the test-only tree (acceptance/), separate modules
   # (tools/), and _test.go files don't affect the build.
-  build-yamlfmt:
-    desc: Build the yamlfmt binary used by acceptance tests
-    dir: tools
-    sources:
-      - go.mod
-      - go.sum
-    generates:
-      - yamlfmt{{.EXE_EXT}}
-    cmds:
-      - go build -o yamlfmt{{.EXE_EXT}} github.com/google/yamlfmt/cmd/yamlfmt
-
   build:
     desc: Build the CLI binary
     deps: ['tidy-root']
@@ -530,7 +519,7 @@ tasks:
 
   test-acc:
     desc: Run acceptance tests
-    # Sources mirror `build` (acceptance_test.go builds the CLI in-process via BuildCLI)
+    # Sources mirror `build` (the cli fixture, acceptance/fixtures/cli, builds the CLI)
     # plus acceptance/**. For test-acc the checked-in out.* files are golden inputs:
     # changing them must re-run the test. test-update* excludes out.* because they
     # are outputs there — see &ACC_SOURCES_UPDATE below.
@@ -539,10 +528,10 @@ tasks:
       - exclude: "**/*_test.go"
       - exclude: tools/**
       - acceptance/**
-      # Pydabs wheel is built in-process by TestAccept (cd python && uv build).
+      # Pydabs wheel is built by the wheel fixture (cd python && uv build).
       - python/**
       - libs/vendored_py_packages/**
-      # TestAccept builds yamlfmt via tools/go.mod.
+      # The yamlfmt fixture builds yamlfmt via tools/go.mod.
       - tools/go.mod
       - tools/go.sum
       - go.mod

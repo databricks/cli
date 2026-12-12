@@ -1,0 +1,14 @@
+title "Path exports are replaced with their name"
+echo "$SELFTEST_FILE"
+
+title "The fixture ran for this variant"
+cat "$SELFTEST_FILE"
+
+title "Other exports are passed as is"
+echo "$SELFTEST_PLAIN"
+
+title "Directories in FIXTURE_PATH are on PATH"
+selftest-fixture-tool
+
+title "Replacements added with add_repl apply"
+echo "literal-from-fixture"

@@ -1,1 +1,2 @@
+Fixtures.cli_1_8 = true
 EnvMatrix.FEATURE = ["future_feature", "deployment_history"]

@@ -15,6 +15,9 @@ TimeoutCloud = '25m'
 
 TimeoutCIMultiplier = 2
 
+# Every test runs the CLI under test (see fixtures/cli/fixture.sh).
+Fixtures.cli = true
+
 Env.PYTHONDONTWRITEBYTECODE = "1"
 Env.PYTHONUNBUFFERED = "1"
 Env.PYTHONUTF8 = "1"
@@ -46,6 +49,13 @@ SuppressLines.debug_telemetry_no_auth = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: no au
 # datetime.datetime(2027, 1, 15, 9, 0)
 # >>> datetime.datetime.fromtimestamp(1900000000)
 # datetime.datetime(2030, 3, 17, 18, 46, 40)
+
+# The cli fixture replaces the version without build metadata. A dev build may embed a
+# +<git-sha> that the replacement leaves behind (e.g. "[CLI_VERSION]+abc123def456"), which
+# would otherwise bake into a regenerated golden.
+[[Repls]]
+Old = '\[CLI_VERSION\]\+[0-9a-f]{7,40}'
+New = '[CLI_VERSION]'
 
 [[Repls]]
 Old = '\b1[78]\d{17}\b'

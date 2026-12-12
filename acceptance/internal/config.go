@@ -159,6 +159,11 @@ type TestConfig struct {
 	// Whether this test runs on DBR (-workspace-tmp-dir). Cloud runs on DBR are opt-in
 	// (true); local runs on DBR are opt-out (false).
 	RunsOnDbr *bool
+
+	// Fixtures this test needs, by name: the directories under acceptance/fixtures/.
+	// Each fixture runs before the tests that need it, once per run (see
+	// acceptance/fixtures/README.md). Set a name to false to drop an inherited fixture.
+	Fixtures map[string]bool
 }
 
 type ServerStub struct {

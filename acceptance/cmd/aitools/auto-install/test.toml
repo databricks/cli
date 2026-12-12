@@ -1,3 +1,4 @@
+Fixtures.ptytest = true
 # On DBR the CLI skips auto-install (OnRuntime in cmd/aitools/autoinstall_run.go checks dbr.RunsOnRuntime).
 RunsOnDbr = false
 
