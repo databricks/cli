@@ -189,7 +189,7 @@ func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) 
 			alreadyExists: isPipelineNameTaken,
 			use:           useFound[pipelines.CreatePipelineResponse],
 			create:        repeatCreate(create),
-		}, retry.MaxRetries, err)
+		}, pipelineMaxRepeats(config), err)
 		if err != nil {
 			return "", nil, err
 		}
@@ -202,6 +202,16 @@ func pipelineStamp(deployment *pipelines.PipelineDeployment) deploymentStamp {
 		return deploymentStamp{deploymentID: "", versionID: ""}
 	}
 	return deploymentStamp{deploymentID: deployment.DeploymentId, versionID: deployment.VersionId}
+}
+
+// pipelineMaxRepeats caps the repeated create requests of recovery. With allow_duplicate_names, a
+// repeat after a lookup that missed the pipeline is not rejected but makes a second one, so it is
+// repeated once, as a job is.
+func pipelineMaxRepeats(config *PipelineState) int {
+	if config.AllowDuplicateNames {
+		return 1
+	}
+	return retry.MaxRetries
 }
 
 // isPipelineNameTaken reports whether a pipeline create was rejected because another pipeline has

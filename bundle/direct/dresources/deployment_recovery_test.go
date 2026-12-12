@@ -289,3 +289,12 @@ func TestFindStampedRejectsAmbiguousMatch(t *testing.T) {
 	_, err := findStamped([]*deploymentStamp{a, b}, func(s *deploymentStamp) deploymentStamp { return *s }, want)
 	assert.ErrorIs(t, err, errAmbiguousDeployment)
 }
+
+func TestPipelineCreateRecoveryWithDuplicateNamesRepeatsOnce(t *testing.T) {
+	s := &stampedCreateServer{failCount: 3}
+	config := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
+	config.AllowDuplicateNames = true
+	_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(recoveryContext(t, nil, []string{"ingest_raw"}), config)
+	requireStatus(t, err, 504)
+	assert.Equal(t, 2, s.creates)
+}

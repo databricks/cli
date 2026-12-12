@@ -91,10 +91,13 @@ func WithPlannedNames(ctx context.Context, p *PlannedNames) context.Context {
 // side of returning the create error.
 func nameUniqueInDeploy(ctx context.Context, resourceType, name string) bool {
 	names, ok := ctx.Value(plannedNamesContextKey{}).(*PlannedNames)
-	if !ok || names.unresolved[resourceType] {
-		return false
-	}
-	return names.counts[plannedNameKey{resourceType: resourceType, name: name}] == 1
+	return ok && names.Unique(resourceType, name)
+}
+
+// Unique reports whether name is used by exactly one resource of resourceType, and no name of that
+// type is unresolved.
+func (p *PlannedNames) Unique(resourceType, name string) bool {
+	return !p.unresolved[resourceType] && p.counts[plannedNameKey{resourceType: resourceType, name: name}] == 1
 }
 
 // canRecoverByStamp reports whether a failed create of a resourceType named name with stamp can be

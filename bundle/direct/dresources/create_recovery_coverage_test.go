@@ -26,7 +26,7 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of two ways:
+// A resource recovers in one of three ways:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and DeploymentUnit.Create repeats the request;
 //   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
@@ -35,9 +35,9 @@ import (
 //     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
 //     and that mark.
 //
-// None works for a resource whose id the backend assigns, unless the create request takes an
-// idempotency token, or for one whose read response has no create time: a resource found by name
-// could then predate the deploy, and taking it over would let two bundles share it.
+// None works for an unstamped resource whose id the backend assigns, unless the create request
+// takes an idempotency token, or for one whose read response has no create time: a resource found
+// by name could then predate the deploy, and taking it over would let two bundles share it.
 var createRecoveryOptOut = map[string]string{
 	"clusters":         "the backend assigns the cluster id, names are not unique, and the create request takes no idempotency token",
 	"sql_warehouses":   "the backend assigns the warehouse id, and the create request takes no idempotency token",
