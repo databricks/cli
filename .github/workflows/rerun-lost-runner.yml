@@ -3,9 +3,10 @@ name: Rerun lost runners
 # A job whose runner stops talking to GitHub fails without a test result, with
 # the annotation "The hosted runner lost communication with the server". On
 # main this hits the Windows test cells of runs that are still going at about
-# 04:00 UTC, when the Windows runner pools drop runners that have been up for a
-# while. No commit causes it, so when nothing else failed, rerun the failed
-# jobs once instead of leaving main red until the next push.
+# 04:00 UTC: in the jobs we looked at, the Windows runner pools dropped runners
+# that had been up for about an hour or more. No commit causes it, so when
+# nothing else failed, rerun the failed jobs once instead of leaving main red
+# until the next push.
 on:
   workflow_run:
     workflows:
@@ -45,17 +46,23 @@ jobs:
           # Capture API output first: a failing command substitution in a for
           # list or an if condition would not stop the step.
           failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion | IN("success", "skipped", "neutral") | not) | "\(.id)\t\(.name)"')
+            --jq '.jobs[] | select(.conclusion | IN("success", "skipped", "neutral") | not) |
+              "\(.id)\t\(.name)\t\([.steps[]? | select(.conclusion == "failure")] | length)"')
 
           lost=()
           other=()
-          while IFS=$'\t' read -r id name; do
-            [[ -n "$id" ]] || continue
+          while IFS=$'\t' read -r id name failed_steps; do
+            # test-result only fails because a job it needs failed.
+            [[ -n "$id" && "$name" != "test-result" ]] || continue
+            # A step that failed before the runner was lost is a real failure.
+            if [[ "$failed_steps" != "0" ]]; then
+              other+=("$name")
+              continue
+            fi
             messages=$(gh api --paginate "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message')
             if grep -q 'lost communication with the server' <<<"$messages"; then
               lost+=("$name")
-            elif [[ "$name" != "test-result" ]]; then
-              # test-result only fails because a job it needs failed.
+            else
               other+=("$name")
             fi
           done <<<"$failed"
