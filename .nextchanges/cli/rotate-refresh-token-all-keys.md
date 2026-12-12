@@ -1,0 +1,1 @@
+* Fix device code logins ending hours early when the plaintext token cache holds the login under both the profile and the host key. A refresh now updates every cache entry of the login, so no command sends a refresh token that an earlier refresh already replaced. ([#8748](https://github.com/databricks/cli/pull/8748))

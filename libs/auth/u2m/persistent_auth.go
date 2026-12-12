@@ -470,7 +470,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, oauthError(err)
 	}
-	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t})
+	err = storage.PutRotated(a.store, a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t}, oldToken.RefreshToken)
 	if errors.Is(err, storage.ErrAccessTokenNotStored) {
 		// The new refresh token is stored, which is what the next command
 		// needs. Without the access token, it refreshes again.
