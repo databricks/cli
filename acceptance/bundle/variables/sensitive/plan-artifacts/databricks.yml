@@ -1,0 +1,15 @@
+bundle:
+  name: sensitive-variables-artifacts
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  jobs:
+    test-job:
+      name: "test-job that does ${artifacts.test_artifact.build}"

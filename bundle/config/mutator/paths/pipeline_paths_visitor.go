@@ -1,7 +1,7 @@
 package paths
 
 import (
-	"github.com/databricks/cli/bundle/libraries"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 )
 
@@ -66,7 +66,7 @@ func pipelineLibrariesRewritePatterns() []pipelineRewritePattern {
 		patterns = append(patterns, pipelineRewritePattern{
 			pattern:     pattern,
 			mode:        TranslateModeLocalRelativeWithPrefix,
-			skipRewrite: func(s string) bool { return !libraries.IsLibraryLocal(s) },
+			skipRewrite: func(s string) bool { return !config.IsLibraryLocal(s) },
 		})
 	}
 	for _, pattern := range dependencies {
@@ -74,7 +74,7 @@ func pipelineLibrariesRewritePatterns() []pipelineRewritePattern {
 			pattern: pattern,
 			mode:    TranslateModeEnvironmentPipFlag,
 			skipRewrite: func(s string) bool {
-				_, _, ok := libraries.IsLocalPathInPipFlag(s)
+				_, _, ok := config.IsLocalPathInPipFlag(s)
 				return !ok
 			},
 		})

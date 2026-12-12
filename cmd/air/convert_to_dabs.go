@@ -377,7 +377,7 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 	// schema allows.
 	//
 	// command_path is "./"-prefixed so bundle deploy treats it as LOCAL and uploads
-	// it: libraries.IsLibraryLocal classifies a bare, extensionless path as a PyPI
+	// it: config.IsLibraryLocal classifies a bare, extensionless path as a PyPI
 	// package name, which would deploy a path the backend can't resolve.
 	compute := map[string]dyn.Value{
 		"accelerator_type":  nv(cfg.Compute.AcceleratorType, 1),

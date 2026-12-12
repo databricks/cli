@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -14,15 +15,15 @@ import (
 type checkForSameNameLibraries struct{}
 
 var patterns = []dyn.Pattern{
-	taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	envDepsPattern.Append(dyn.AnyIndex()),
-	pipelineEnvDepsPattern.Append(dyn.AnyIndex()),
-	pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()),
+	config.TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
+	config.TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
+	config.ForEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
+	config.ForEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
+	config.ClusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
+	config.ClusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
+	config.EnvDepsPattern.Append(dyn.AnyIndex()),
+	config.PipelineEnvDepsPattern.Append(dyn.AnyIndex()),
+	config.PipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()),
 }
 
 type libData struct {
@@ -46,7 +47,7 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 				}
 
 				// If not local library, skip the check
-				if !IsLibraryLocal(libPath) {
+				if !config.IsLibraryLocal(libPath) {
 					return libraryValue, nil
 				}
 
