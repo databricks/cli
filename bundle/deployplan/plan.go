@@ -216,6 +216,10 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 			continue
 		}
 		if path == field {
+			if reflect.DeepEqual(ch.Old, ch.New) {
+				// The configured value is what was deployed: the field drifted remotely.
+				continue
+			}
 			return fitsTemplate(ch.Old, ref.Template)
 		}
 		if isSubPath(field, path) {
@@ -300,6 +304,10 @@ func isNilValue(v any) bool {
 func fitsTemplate(deployed any, template string) bool {
 	if template == "" {
 		return true
+	}
+	if deployed == nil {
+		// A deployed empty string is omitted.
+		deployed = ""
 	}
 	str, ok := deployed.(string)
 	if !ok {

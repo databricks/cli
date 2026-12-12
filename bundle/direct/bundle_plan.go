@@ -1427,8 +1427,18 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		}
 		remotePath, ok := remoteListPath(sv, fieldPath)
 		if !ok {
-			// A list element's key is still a reference, so which remote element it is known only at
-			// apply (see resolveSkippedReferences).
+			if isUnresolved {
+				// A list element's key is still a reference, so which remote element it is known only at
+				// apply (see resolveSkippedReferences).
+				return nil, errDelayed
+			}
+			// Only the element's key is a reference: the configured value applies, as it did before
+			// references read the remote value.
+			break
+		}
+		if targetAction != deployplan.Skip && hasIndex(remotePath) {
+			// An element the configuration does not hold (a system tag) is matched by position, and the
+			// update may change it (an experiment rename renames its source tag), so it is read after it.
 			return nil, errDelayed
 		}
 		if value, present := remoteFieldValue(remoteState, remotePath); present {
@@ -1564,6 +1574,15 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 		remotePath = structpath.NewStringKey(remotePath, field)
 	}
 	return remotePath, true
+}
+
+func hasIndex(path *structpath.PathNode) bool {
+	for _, node := range path.AsSlice() {
+		if _, ok := node.Index(); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets

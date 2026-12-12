@@ -10,8 +10,20 @@ func TestRemoteValueRecreates(t *testing.T) {
 	ref := RemoteValueRef{Field: "name", Ref: "${resources.experiments.e.tags[0].value}", Target: "resources.experiments.e"}
 	plan := &Plan{Plan: map[string]*PlanEntry{
 		// Recreated because its name took the remote value.
-		"resources.models.b": {Action: Recreate, Changes: Changes{"name": {Action: Recreate}}, RemoteValueRefs: []RemoteValueRef{ref}},
-		"resources.models.a": {Action: Recreate, Changes: Changes{"name": {Action: Recreate}}, RemoteValueRefs: []RemoteValueRef{ref}},
+		"resources.models.b": {Action: Recreate, Changes: Changes{"name": {Action: Recreate, Old: "changed", New: "initial"}}, RemoteValueRefs: []RemoteValueRef{ref}},
+		"resources.models.a": {Action: Recreate, Changes: Changes{"name": {Action: Recreate, Old: "changed", New: "initial"}}, RemoteValueRefs: []RemoteValueRef{ref}},
+		// Only the remote copy of the field drifted: the deployed and planned values agree.
+		"resources.models.drifted": {
+			Action:          Recreate,
+			Changes:         Changes{"name": {Action: Recreate, Old: "initial", New: "initial", Remote: "edited"}},
+			RemoteValueRefs: []RemoteValueRef{ref},
+		},
+		// The configuration adds the field with a literal its omitted empty deployed value cannot hold.
+		"resources.models.added_to_block": {
+			Action:          Recreate,
+			Changes:         Changes{"config.table_name_prefix": {Action: Recreate, New: "t-initial"}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "config.table_name_prefix", Ref: ref.Ref, Target: ref.Target, Template: "t-" + ref.Ref}},
+		},
 		// Recreated by a change to another field: the remote value only updates its description.
 		"resources.models.other_field": {
 			Action:          Recreate,
