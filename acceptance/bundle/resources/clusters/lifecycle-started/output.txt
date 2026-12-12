@@ -26,7 +26,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Start the cluster while it is running
 
->>> musterr [CLI] clusters start [UUID]
+>>> musterr [CLI] clusters start [UUID] --log-file LOG.start --log-level debug
 Error: Cluster [UUID] is in unexpected state Running.
 
 >>> [CLI] clusters get [UUID]

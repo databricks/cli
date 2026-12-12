@@ -17,7 +17,11 @@ title "Start the cluster while it is running"
 # Badness: the command fails with INVALID_STATE "Cluster ... is in unexpected state Running.", while its help says
 # "If the cluster is not currently in a TERMINATED state, nothing will happen". Expected: it succeeds and leaves the
 # cluster running, or the help says that starting a running cluster is an error.
-trace musterr $CLI clusters start "$CLUSTER_ID"
+trace musterr $CLI clusters start "$CLUSTER_ID" --log-file LOG.start --log-level debug
+# The error code is what callers such as the Go SDK's EnsureClusterIsRunning branch on.
+# The log goes before the next deploy, which would upload it with the bundle files.
+contains.py '"error_code": "INVALID_STATE"' < LOG.start > /dev/null
+rm LOG.start
 rm -f "$OUT_REQUESTS"
 trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
 
