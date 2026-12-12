@@ -71,7 +71,6 @@ var databricksTemplates = []Template{
 	},
 	{
 		name:        LakeflowPipelines,
-		hidden:      true,
 		description: "The default template for Lakeflow Spark Declarative Pipelines",
 		Reader:      &builtinReader{name: string(LakeflowPipelines)},
 		Writer:      &writerWithFullTelemetry{name: LakeflowPipelines},
