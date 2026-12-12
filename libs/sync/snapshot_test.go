@@ -527,7 +527,7 @@ func TestOldSnapshotInvalidation(t *testing.T) {
 	snapshotFile.Close(t)
 
 	// assert snapshot did not get loaded
-	snapshot, err := loadOrNewSnapshot(t.Context(), opts)
+	snapshot, err := loadOrNewSnapshot(t.Context(), opts, 0)
 	require.NoError(t, err)
 	assert.True(t, snapshot.New)
 }
@@ -549,7 +549,7 @@ func TestNoVersionSnapshotInvalidation(t *testing.T) {
 	snapshotFile.Close(t)
 
 	// assert snapshot did not get loaded
-	snapshot, err := loadOrNewSnapshot(t.Context(), opts)
+	snapshot, err := loadOrNewSnapshot(t.Context(), opts, 0)
 	require.NoError(t, err)
 	assert.True(t, snapshot.New)
 }
@@ -572,12 +572,73 @@ func TestLatestVersionSnapshotGetsLoaded(t *testing.T) {
 	snapshotFile.Close(t)
 
 	// assert snapshot gets loaded
-	snapshot, err := loadOrNewSnapshot(t.Context(), opts)
+	snapshot, err := loadOrNewSnapshot(t.Context(), opts, 0)
 	require.NoError(t, err)
 	assert.False(t, snapshot.New)
 	assert.Equal(t, LatestSnapshotVersion, snapshot.Version)
 	assert.Equal(t, "www.foobar.test", snapshot.Host)
 	assert.Equal(t, "/Repos/foo/bar", snapshot.RemotePath)
+}
+
+func TestSnapshotForAnotherRemoteDirectoryIsNotLoaded(t *testing.T) {
+	tcs := []struct {
+		name           string
+		savedObjectID  string
+		remoteObjectID int64
+		wantLoaded     bool
+		wantMtime      time.Time
+	}{
+		{
+			name:           "same directory",
+			savedObjectID:  `"remote_object_id": 4001,`,
+			remoteObjectID: 4001,
+			wantLoaded:     true,
+			wantMtime:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			name:           "directory deleted and created again",
+			savedObjectID:  `"remote_object_id": 4001,`,
+			remoteObjectID: 4002,
+		},
+		{
+			// Without an ID it cannot tell whether the directory is the one it was saved
+			// for, so its mtimes are reset and every file is uploaded again.
+			name:           "snapshot from an older CLI",
+			remoteObjectID: 4002,
+			wantLoaded:     true,
+			wantMtime:      time.Unix(0, 0),
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := defaultOptions(t)
+			snapshotPath, err := SnapshotPath(opts)
+			require.NoError(t, err)
+			snapshotFile := testfile.CreateFile(t, snapshotPath)
+			snapshotFile.Overwrite(t, fmt.Sprintf(`{
+				"version": "%s",
+				"host": "www.foobar.test",
+				"remote_path": "/Repos/foo/bar",
+				%s
+				"last_modified_times": {"foo.txt": "2026-01-01T00:00:00Z"},
+				"local_to_remote_names": {"foo.txt": "foo.txt"},
+				"remote_to_local_names": {"foo.txt": "foo.txt"}
+			}`, LatestSnapshotVersion, tc.savedObjectID))
+			snapshotFile.Close(t)
+
+			snapshot, err := loadOrNewSnapshot(t.Context(), opts, tc.remoteObjectID)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.wantLoaded, snapshot.New)
+			if tc.wantLoaded {
+				// The file list is kept, so a file removed locally is still deleted remotely.
+				assert.Equal(t, map[string]string{"foo.txt": "foo.txt"}, snapshot.LocalToRemoteNames)
+				assert.Equal(t, map[string]time.Time{"foo.txt": tc.wantMtime}, snapshot.LastModifiedTimes)
+			} else {
+				assert.Empty(t, snapshot.LastModifiedTimes)
+			}
+		})
+	}
 }
 
 func TestDiffKeepsProtectedPaths(t *testing.T) {

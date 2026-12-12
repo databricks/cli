@@ -11,7 +11,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-STATE=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle-$UNIQUE_NAME/default/files/state
+FILES=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle-$UNIQUE_NAME/default/files
+STATE=$FILES/state
 LOCK=$STATE/deploy.lock
 
 title "deploy takes the lock and deletes it when it releases it"
@@ -34,6 +35,12 @@ title "a local state/deploy.lock is not synced over the lock: deploy releases it
 mkdir state
 cp other.lock state/deploy.lock
 cp notes.txt state/notes.txt
+trace $CLI bundle deploy
+musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
+trace MSYS_NO_PATHCONV=1 $CLI workspace export $STATE/notes.txt
+
+title "the files directory is deleted out of band: deploy uploads all files again, still not state/deploy.lock, and releases its own lock"
+trace MSYS_NO_PATHCONV=1 $CLI workspace delete --recursive $FILES
 trace $CLI bundle deploy
 musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
 trace MSYS_NO_PATHCONV=1 $CLI workspace export $STATE/notes.txt
