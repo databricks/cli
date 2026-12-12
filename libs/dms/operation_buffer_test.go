@@ -384,7 +384,7 @@ func TestBestEffortWriteRetriesWithAShortPause(t *testing.T) {
 	err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
 	require.NoError(t, err)
 	assert.Equal(t, 2, patches)
-	assert.Less(t, time.Since(start), 2*bestEffortRetryPause)
+	assert.Less(t, time.Since(start), 2*BestEffortRetryPause)
 }
 
 // A best-effort write that keeps failing reports the API error, not Drain's deadline: its retries

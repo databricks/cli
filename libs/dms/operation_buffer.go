@@ -22,10 +22,11 @@ const bufferedOperations = 10
 
 const historyDrainTimeoutPerOperation = 5 * time.Second
 
-// bestEffortRetryPause is the pause between attempts of a shadow history write. Two retries and
+// BestEffortRetryPause is the pause between attempts of a shadow history write, and of the other
+// history calls whose failure the deploy only warns about. Two retries and
 // their pauses fit in historyDrainTimeoutPerOperation when the attempts are quick, as they are
 // when the service answers with an error.
-const bestEffortRetryPause = time.Second
+const BestEffortRetryPause = time.Second
 
 type recordingState uint8
 
@@ -287,7 +288,7 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 		// would never be sent: Drain would cancel it and report its deadline instead of the API
 		// error. A short pause leaves room for the retries inside that budget, and a single
 		// read-back per attempt keeps them there.
-		pause = bestEffortRetryPause
+		pause = BestEffortRetryPause
 		readCheck = neverRetry
 	}
 	result, err := retry.WithPause(ctx, pause, check, func(context.Context) (*bundledeployments.Operation, error) {

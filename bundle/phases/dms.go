@@ -261,7 +261,13 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
 	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
-	deploymentID, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (string, error) {
+	// When deployment history is not authoritative, a failed create only turns history off for this
+	// command with a warning, so a long pause would hold the deploy lock for nothing.
+	pause := retry.DefaultInterval
+	if !b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
+		pause = dms.BestEffortRetryPause
+	}
+	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(context.Context) (string, error) {
 		created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
 		if err != nil {
 			if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
