@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	stdlog "log" //nolint:depguard // checks the standard log package that slog.SetDefault redirects
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -85,6 +87,43 @@ func TestExecuteNoEnrichmentWithoutConfigUsed(t *testing.T) {
 	assert.Contains(t, output, "no access")
 	assert.NotContains(t, output, "Profile:")
 	assert.NotContains(t, output, "Next steps:")
+}
+
+func TestExecuteDescribesAndEnrichesSDKGoErrors(t *testing.T) {
+	ctx := t.Context()
+	stderr := &bytes.Buffer{}
+
+	cmd := &cobra.Command{
+		Use:           "test",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return sdkgoapierr.FromHTTPError(
+				http.StatusForbidden,
+				nil,
+				[]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME."}`),
+			)
+		},
+	}
+	cmd.SetErr(stderr)
+	cmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		cfg := &config.Config{
+			Host:     "https://example.test",
+			Profile:  "test-profile",
+			AuthType: "pat",
+		}
+		cmd.SetContext(cmdctx.SetConfigUsed(cmd.Context(), cfg))
+		return nil
+	}
+
+	err := execute(ctx, cmd, nil)
+	require.Error(t, err)
+
+	output := stderr.String()
+	assert.True(t, strings.HasPrefix(output, "Error: User does not have READ VOLUME.\n"), "got: %s", output)
+	assert.NotContains(t, output, "databricks-api error:")
+	assert.Contains(t, output, "Host:      https://example.test")
+	assert.Contains(t, output, "Next steps:")
 }
 
 func TestExecuteAppendsAccountHostHint(t *testing.T) {
