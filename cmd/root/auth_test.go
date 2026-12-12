@@ -3,11 +3,15 @@ package root
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1184,4 +1189,148 @@ func TestMustWorkspaceClientWithHTTPTransport(t *testing.T) {
 	assert.Same(t, w.Config, gotConfig)
 	// MustWorkspaceClient adds its DELETE rewrite and read retries on top of the transport.
 	assert.Same(t, transport, httptransport.Unwrap(httptransport.ConfiguredTransport(w.Config.HTTPTransport)))
+}
+
+// workspaceIDNoneTransport answers host metadata with a workspace_id, so a test can tell that
+// the "none" sentinel kept it from being back-filled, and records the headers of each
+// cluster policies list request.
+func workspaceIDNoneTransport(metadataFetched *bool, listHeaders *[]http.Header) http.RoundTripper {
+	return roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		respond := func(body string) *http.Response {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Request:    r,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}
+		}
+		switch r.URL.Path {
+		case "/.well-known/databricks-config":
+			*metadataFetched = true
+			return respond(`{"workspace_id":"99999"}`), nil
+		case "/api/2.0/policies/clusters/list":
+			*listHeaders = append(*listHeaders, r.Header.Clone())
+			return respond(`{}`), nil
+		default:
+			return &http.Response{StatusCode: http.StatusNotFound, Request: r, Body: http.NoBody}, nil
+		}
+	})
+}
+
+// The "none" sentinel keeps host metadata from back-filling workspace_id and is then cleared,
+// so the classic SDK's generated methods send no X-Databricks-Workspace-Id.
+func TestWorkspaceClientOrPromptStripsWorkspaceIDNone(t *testing.T) {
+	tests := []struct {
+		name            string
+		envWorkspaceID  string
+		profileContent  string
+		profileName     string
+		cfgWorkspaceID  string
+		wantWorkspaceID string
+		wantHeader      []string
+	}{
+		{
+			name:           "DATABRICKS_WORKSPACE_ID=none",
+			envWorkspaceID: profile.WorkspaceIDNone,
+		},
+		{
+			name:           "workspace_id = none in a profile without account_id",
+			profileContent: "[no-ws]\nhost = https://ws.example.test\ntoken = foobar\nworkspace_id = none\n",
+			profileName:    "no-ws",
+		},
+		{
+			name:            "a real workspace_id is kept",
+			cfgWorkspaceID:  "12345",
+			wantWorkspaceID: "12345",
+			wantHeader:      []string{"12345"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.CleanupEnvironment(t)
+			t.Setenv("PATH", "")
+
+			var metadataFetched bool
+			var listHeaders []http.Header
+			cfg := &config.Config{HTTPTransport: workspaceIDNoneTransport(&metadataFetched, &listHeaders)}
+			if tt.profileName != "" {
+				configFile := filepath.Join(t.TempDir(), ".databrickscfg")
+				require.NoError(t, os.WriteFile(configFile, []byte(tt.profileContent), 0o600))
+				t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+				cfg.Profile = tt.profileName
+			} else {
+				cfg.Host = "https://ws.example.test"
+				cfg.Token = "foobar"
+				cfg.WorkspaceID = tt.cfgWorkspaceID
+			}
+			if tt.envWorkspaceID != "" {
+				t.Setenv("DATABRICKS_WORKSPACE_ID", tt.envWorkspaceID)
+			}
+
+			w, err := workspaceClientOrPrompt(t.Context(), cfg, false)
+			require.NoError(t, err)
+			require.NotNil(t, w)
+			assert.True(t, metadataFetched)
+			assert.Equal(t, tt.wantWorkspaceID, w.Config.WorkspaceID)
+
+			_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
+			require.NoError(t, err)
+			require.Len(t, listHeaders, 1)
+			assert.Equal(t, tt.wantHeader, listHeaders[0].Values("X-Databricks-Workspace-Id"))
+		})
+	}
+}
+
+// The picker builds the picked profile's config itself, with the default transport, so the
+// profile's host is a local server that answers like workspaceIDNoneTransport.
+func TestWorkspaceClientOrPromptStripsWorkspaceIDNoneOfPickedProfile(t *testing.T) {
+	var mu sync.Mutex
+	var metadataFetched bool
+	var listHeaders []http.Header
+	transport := workspaceIDNoneTransport(&metadataFetched, &listHeaders)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		resp, _ := transport.RoundTrip(r)
+		defer resp.Body.Close()
+		maps.Copy(w.Header(), resp.Header)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(server.Close)
+
+	// Isolate the auth environment with t.Setenv rather than CleanupEnvironment, whose
+	// os.Clearenv keeps the server above from binding on Windows.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for _, name := range []string{
+		"DATABRICKS_HOST", "DATABRICKS_TOKEN", "DATABRICKS_CONFIG_PROFILE", "DATABRICKS_AUTH_TYPE",
+		"DATABRICKS_ACCOUNT_ID", "DATABRICKS_WORKSPACE_ID",
+	} {
+		t.Setenv(name, "")
+	}
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-ws]\nhost = "+server.URL+"\ntoken = foobar\nworkspace_id = none\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
+
+	// An empty config fails to authenticate, so the picker runs and picks the only profile.
+	w, err := workspaceClientOrPrompt(ctx, &config.Config{HTTPTransport: noNetworkTransport}, true)
+	require.NoError(t, err)
+	require.NotNil(t, w)
+	assert.Equal(t, "only-ws", w.Config.Profile)
+	assert.Empty(t, w.Config.WorkspaceID)
+
+	_, err = w.ClusterPolicies.ListAll(t.Context(), compute.ListClusterPoliciesRequest{})
+	require.NoError(t, err)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.True(t, metadataFetched)
+	require.Len(t, listHeaders, 1)
+	assert.Empty(t, listHeaders[0].Values("X-Databricks-Workspace-Id"))
 }

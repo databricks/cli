@@ -1,0 +1,1 @@
+* Workspace commands outside `bundle` no longer send `X-Databricks-Workspace-Id: none` when `DATABRICKS_WORKSPACE_ID=none` or `workspace_id = none` is set. `auth describe` then shows no `workspace_id`, and `apps run-local` no longer passes `DATABRICKS_WORKSPACE_ID=none` to the app. ([#8625](https://github.com/databricks/cli/pull/8625))

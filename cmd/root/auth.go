@@ -299,6 +299,17 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// stripWorkspaceIDNone clears the CLI-only "none" sentinel, which means no workspace, so the
+// classic SDK's generated methods, which send any non-empty WorkspaceID, omit
+// X-Databricks-Workspace-Id. It must run after NewWorkspaceClient: host metadata resolution
+// there back-fills an empty workspace_id, and "none" is what prevents that. Authenticate reads
+// WorkspaceID only through CLICredentials, whose ToOAuthArgument already drops "none".
+func stripWorkspaceIDNone(cfg *config.Config) {
+	if cfg.WorkspaceID == profile.WorkspaceIDNone {
+		cfg.WorkspaceID = ""
+	}
+}
+
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
 func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
 	httptransport.RetryReads(cfg)
@@ -328,6 +339,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 		return nil, patSPOGNoWorkspaceIDError(cfg.Profile)
 	}
 	if err == nil {
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
 
@@ -374,6 +386,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	httptransport.RetryReads(pickedCfg)
 	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
 	if err == nil {
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
 	return w, err
