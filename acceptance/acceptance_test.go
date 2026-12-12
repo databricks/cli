@@ -1681,20 +1681,6 @@ func getUVPythonInstallDir(t *testing.T) string {
 	return strings.TrimSpace(string(out))
 }
 
-func RunCommand(t *testing.T, args []string, dir string, env []string) {
-	start := time.Now()
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	out, err := cmd.CombinedOutput()
-	elapsed := time.Since(start)
-	t.Logf("%s took %s", args, elapsed)
-
-	require.NoError(t, err, "%s failed: %s\n%s", args, err, out)
-	if len(out) > 0 {
-		t.Logf("%s output: %s", args, out)
-	}
-}
 
 type LoggedRequest struct {
 	Headers http.Header `json:"headers,omitempty"`
