@@ -47,6 +47,12 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	require.NoError(t, err)
 	managed := filepath.Join(home, ".databricks", "sandbox-ssh")
 	require.NoError(t, os.MkdirAll(managed, 0o700))
+	legacyHostKey := filepath.Join(managed, "host_ed25519")
+	legacy := exec.CommandContext(t.Context(), "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", legacyHostKey)
+	output, err := legacy.CombinedOutput()
+	require.NoError(t, err, string(output))
+	legacyPrivate, err := os.ReadFile(legacyHostKey)
+	require.NoError(t, err)
 	for _, directory := range []string{filepath.Dir(managed), managed} {
 		require.NoError(t, os.Chmod(directory, 0o770))
 	}
@@ -54,14 +60,32 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	setup.Env = append(os.Environ(), "HOME="+home)
 	var diagnostics bytes.Buffer
 	setup.Stderr = &diagnostics
-	output, err := setup.Output()
+	output, err = setup.Output()
 	require.NoError(t, err, diagnostics.String())
 	var remote struct {
 		Config, SSHD, User string
 		HostKey            string `json:"host_key"`
 	}
 	require.NoError(t, json.Unmarshal(output, &remote))
+	assert.True(t, strings.HasPrefix(remote.HostKey, "ssh-rsa "), remote.HostKey)
+	fingerprint := exec.CommandContext(t.Context(), "ssh-keygen", "-lf", filepath.Join(managed, "host_rsa.pub"))
+	output, err = fingerprint.CombinedOutput()
+	require.NoError(t, err, string(output))
+	assert.True(t, strings.HasPrefix(string(output), "4096 "), string(output))
+	contents, err := os.ReadFile(legacyHostKey)
+	require.NoError(t, err)
+	assert.Equal(t, legacyPrivate, contents)
 	require.NoError(t, identity.PinHostKey([]byte(remote.HostKey)))
+	// Reconnecting reuses the RSA host identity, even while an Ed25519 key remains.
+	reconnect := exec.CommandContext(t.Context(), "python3", "-c", string(script), string(request))
+	reconnect.Env = setup.Env
+	output, err = reconnect.Output()
+	require.NoError(t, err)
+	var reused struct {
+		HostKey string `json:"host_key"`
+	}
+	require.NoError(t, json.Unmarshal(output, &reused))
+	assert.Equal(t, remote.HostKey, reused.HostKey)
 	t.Setenv("TZ", "UTC")
 	executable, err := os.Executable()
 	require.NoError(t, err)
@@ -69,13 +93,15 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	account, err := user.Current()
 	require.NoError(t, err)
 	destination := account.Username + "@" + identity.HostKeyAlias
-	ssh := exec.CommandContext(t.Context(), "ssh", append(append([]string{}, options...), destination, "printf 'SSH-byte-stream'; exit 17")...)
+	ssh := exec.CommandContext(t.Context(), "ssh", append(append([]string{"-vv"}, options...), destination, "printf 'SSH-byte-stream'; exit 17")...)
 	t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))
 	output, err = ssh.CombinedOutput()
 	var exit *exec.ExitError
 	require.ErrorAs(t, err, &exit, string(output))
 	assert.Equal(t, 17, exit.ExitCode(), string(output))
 	assert.Contains(t, string(output), "SSH-byte-stream")
+	assert.Contains(t, string(output), "kex: host key algorithm: rsa-sha2-512")
+	assert.Contains(t, string(output), "Authenticated to ")
 	pty := exec.CommandContext(t.Context(), "ssh", append(append([]string{}, options...), "-tt", destination, "test -t 0 && printf 'PTY-ready'")...)
 	t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))
 	output, err = pty.CombinedOutput()
@@ -119,7 +145,7 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	entries, err := filepath.Glob(filepath.Join(home, ".databricks", "sandbox-ssh", "*", "authorized_keys"))
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
-	contents, err := os.ReadFile(entries[0])
+	contents, err = os.ReadFile(entries[0])
 	require.NoError(t, err)
 	end := strings.Index(string(contents), "\"")
 	require.GreaterOrEqual(t, end, 0)

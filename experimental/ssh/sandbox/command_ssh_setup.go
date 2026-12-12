@@ -27,6 +27,9 @@ ProxyCommand prepares the sandbox and opens authenticated WebSocket port forward
 Pass --profile with a named Databricks profile so later connections select the same workspace.
 Databricks CLI and that profile's credentials must remain available locally.
 
+To migrate an existing Ed25519 SSH configuration to RSA-4096, rerun ssh-setup
+with the same --name and --profile and add --overwrite.
+
 Examples:
   databricks sandbox ssh-setup happy-panda-1234 --name my-sandbox --profile my-workspace
   ssh my-sandbox

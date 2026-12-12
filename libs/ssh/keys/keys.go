@@ -29,7 +29,8 @@ func GetLocalSSHKeyPath(ctx context.Context, sessionID, keysDir string) (string,
 	return filepath.Join(keysDir, sessionID), nil
 }
 
-func generateSSHKeyPair() ([]byte, []byte, error) {
+// GenerateSSHKeyPair returns a PEM-encoded RSA-4096 private key and its public key in authorized_keys format.
+func GenerateSSHKeyPair() ([]byte, []byte, error) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate private key: %w", err)
@@ -72,7 +73,7 @@ func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databric
 		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
 	}
 	if err != nil {
-		privateKeyBytes, publicKeyBytes, err := generateSSHKeyPair()
+		privateKeyBytes, publicKeyBytes, err := GenerateSSHKeyPair()
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to generate SSH key pair: %w", err)
 		}

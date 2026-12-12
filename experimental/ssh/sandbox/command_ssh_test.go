@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -290,8 +291,40 @@ func TestSSHProxyCommandQuotesArguments(t *testing.T) {
 }
 
 func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
-	for _, mismatch := range []bool{false, true} {
-		t.Run(strconv.FormatBool(mismatch), func(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		identityPrefix   string
+		changedWorkspace bool
+		wantError        string
+	}{
+		{
+			name:      "no saved identity",
+			wantError: "unsupported state",
+		},
+		{
+			name:           "current identity",
+			identityPrefix: "sandbox-rsa-",
+			wantError:      "unsupported state",
+		},
+		{
+			name:           "legacy identity",
+			identityPrefix: "sandbox-",
+			wantError:      "your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile",
+		},
+		{
+			name:             "changed workspace",
+			identityPrefix:   "sandbox-rsa-",
+			changedWorkspace: true,
+			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
+		},
+		{
+			name:             "legacy identity from another workspace",
+			identityPrefix:   "sandbox-",
+			changedWorkspace: true,
+			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 			var paths []string
 			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -311,17 +344,21 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 			cmd := newSSHCommand()
 			cmd.PreRunE = nil
 			args := []string{"test", "--proxy"}
-			if mismatch {
-				args = append(args, "--ssh-identity", "different-workspace")
+			if test.identityPrefix != "" {
+				workspace := endpoint.URL + "/123"
+				if test.changedWorkspace {
+					workspace = "https://other.test/123"
+				}
+				scope := fmt.Sprintf("%s%x", test.identityPrefix, sha256.Sum256([]byte(workspace+"\x00caller\x00sandboxes/test")))
+				args = append(args, "--ssh-identity", scope)
 			}
 			cmd.SetArgs(args)
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			err = cmd.ExecuteContext(cmdctx.SetWorkspaceClient(ctx, w))
-			if mismatch {
-				require.ErrorContains(t, err, "workspace or caller changed")
-			} else {
-				require.ErrorContains(t, err, "unsupported state")
+			require.ErrorContains(t, err, test.wantError)
+			if test.changedWorkspace {
+				assert.NotContains(t, err.Error(), "--overwrite")
 			}
 			assert.Contains(t, paths, "/api/2.0/sandboxes/test")
 			assert.Contains(t, paths, "/api/2.0/preview/scim/v2/Me")

@@ -106,6 +106,10 @@ Examples:
 				return err
 			}
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
+				legacyIdentity := "sandbox-" + strings.TrimPrefix(identity.HostKeyAlias, "sandbox-rsa-")
+				if expectedIdentity == legacyIdentity {
+					return errors.New("your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile")
+				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}
 			if proxy {
