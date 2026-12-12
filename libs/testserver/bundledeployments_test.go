@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -42,6 +43,25 @@ func batchUpdate(workspace *FakeWorkspace, entries ...string) Response {
 	return workspace.BatchUpdateOperations(Request{
 		Body: []byte(`{"requests": [` + strings.Join(entries, ",") + `]}`),
 	}, "1", "1")
+}
+
+func TestGetVersion(t *testing.T) {
+	workspace := workspaceWithStagedCreates()
+	workspace.DmsDeployments["1"].Versions = map[string]*bundledeployments.Version{}
+
+	response := workspace.CreateVersion(Request{
+		URL:  &url.URL{RawQuery: "version_id=1"},
+		Body: []byte(`{"auto_deploy_attempt":"attempt-1","operations":[{"resource_key":"jobs.a","action_type":"OPERATION_ACTION_TYPE_CREATE"}]}`),
+	}, "1")
+	require.Equal(t, 0, response.StatusCode)
+
+	response = workspace.GetVersion("1", "1")
+	require.Equal(t, 0, response.StatusCode)
+	version := response.Body.(bundledeployments.Version)
+	assert.Equal(t, "attempt-1", version.AutoDeployAttempt)
+	assert.Empty(t, version.Operations)
+	assert.Equal(t, 404, workspace.GetVersion("1", "missing").StatusCode)
+	assert.Equal(t, 404, workspace.GetVersion("missing", "1").StatusCode)
 }
 
 func TestBatchUpdateOperationsAppliesEveryUpdateInOrder(t *testing.T) {

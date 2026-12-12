@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dms"
@@ -196,7 +197,13 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 		previousVersionID = strconv.Itoa(previous)
 	}
 
-	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previousVersionID, versionType, staged)
+	// Links a deploy's version to the auto-deploy attempt that ran it, passed through as is for the
+	// service to validate. Auto-deploy only runs bundle deploy, so destroys don't record it.
+	var attempt string
+	if versionType == dms.VersionTypeDeploy {
+		attempt, _ = env.AutoDeployAttempt(ctx)
+	}
+	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previousVersionID, versionType, attempt, staged)
 	if err != nil {
 		return err
 	}
@@ -230,7 +237,7 @@ func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metada
 // The server rejects this unless the version number exceeds last_version_id and
 // previous_version_id matches it, which is what makes claiming the number up front
 // safe: a run that took it in the meantime is reported, not overwritten.
-func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID string, versionID int, previousVersionID string, versionType dms.VersionType, staged []bundledeployments.StagedOperation) (*bundledeployments.Version, error) {
+func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID string, versionID int, previousVersionID string, versionType dms.VersionType, attempt string, staged []bundledeployments.StagedOperation) (*bundledeployments.Version, error) {
 	var gitInfo *bundledeployments.GitInfo
 	if git := b.Config.Bundle.Git; git.Branch != "" || git.Commit != "" || git.OriginURL != "" {
 		gitInfo = &bundledeployments.GitInfo{
@@ -249,6 +256,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			PreviousVersionId: previousVersionID,
 			GitInfo:           gitInfo,
 			Operations:        staged,
+			AutoDeployAttempt: attempt,
 		},
 	}
 	// A transient server or transport error (a 504, a response cut short) leaves open whether
@@ -298,7 +306,8 @@ func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
 //
 // The lock alone does not rule out a version another run left behind: one that created versionID
 // and failed to complete it, or an earlier command whose create landed after it gave up. Those
-// were created before firstAttempt, or stage a different plan, so both are checked. A client clock
+// were created before firstAttempt, or stage a different plan, so both are checked. A retried
+// auto-deploy attempt can match both, so the attempt is compared too. A client clock
 // ahead of the server's makes the time check reject this run's own version, which reports the
 // create error as before. One behind it can let through another run's version created just before
 // firstAttempt; the plan check still rejects that version unless it stages the same plan.
@@ -314,7 +323,8 @@ func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, d
 	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress ||
 		version.PreviousVersionId != sent.PreviousVersionId ||
 		version.VersionType != sent.VersionType ||
-		version.CliVersion != sent.CliVersion {
+		version.CliVersion != sent.CliVersion ||
+		version.AutoDeployAttempt != sent.AutoDeployAttempt {
 		return nil
 	}
 	if version.CreateTime.AsTime().Before(firstAttempt) {

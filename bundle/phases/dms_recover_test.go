@@ -28,6 +28,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       bundledeployments.VersionTypeVersionTypeDeploy,
 		CliVersion:        "0.300.0",
+		AutoDeployAttempt: "webhook-triggers/t/attempts/b",
 		Operations: []bundledeployments.StagedOperation{
 			{ResourceKey: "jobs.foo", ActionType: bundledeployments.OperationActionTypeOperationActionTypeCreate},
 			{ResourceKey: "jobs.bar", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdate},
@@ -43,7 +44,14 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       sent.VersionType,
 		CliVersion:        "0.300.0",
+		AutoDeployAttempt: sent.AutoDeployAttempt,
 		CreateTime:        createdAfter,
+	}
+	// Each negative case differs from ours in one field, so it fails only the check it names.
+	oursWith := func(change func(*bundledeployments.Version)) bundledeployments.Version {
+		v := ours
+		change(&v)
+		return v
 	}
 	for _, tc := range []struct {
 		name       string
@@ -58,80 +66,44 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 			adopt:      true,
 		},
 		{
-			name: "created at the first attempt",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "1",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.300.0",
-				CreateTime:        sdktime.New(firstAttempt),
-			},
+			name:       "created at the first attempt",
+			found:      oursWith(func(v *bundledeployments.Version) { v.CreateTime = sdktime.New(firstAttempt) }),
 			operations: sentOperations,
 			adopt:      true,
 		},
 		{
-			name: "completed",
-			found: bundledeployments.Version{
-				Status:            bundledeployments.VersionStatusVersionStatusCompleted,
-				PreviousVersionId: "1",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.300.0",
-				CreateTime:        createdAfter,
-			},
+			name:       "completed",
+			found:      oursWith(func(v *bundledeployments.Version) { v.Status = bundledeployments.VersionStatusVersionStatusCompleted }),
 			operations: sentOperations,
 		},
 		{
-			name: "another previous version",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "0",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.300.0",
-				CreateTime:        createdAfter,
-			},
+			name:       "another previous version",
+			found:      oursWith(func(v *bundledeployments.Version) { v.PreviousVersionId = "0" }),
 			operations: sentOperations,
 		},
 		{
-			name: "another version type",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "1",
-				VersionType:       bundledeployments.VersionTypeVersionTypeDestroy,
-				CliVersion:        "0.300.0",
-				CreateTime:        createdAfter,
-			},
+			name:       "another version type",
+			found:      oursWith(func(v *bundledeployments.Version) { v.VersionType = bundledeployments.VersionTypeVersionTypeDestroy }),
 			operations: sentOperations,
 		},
 		{
-			name: "another CLI version",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "1",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.299.0",
-				CreateTime:        createdAfter,
-			},
+			name:       "another CLI version",
+			found:      oursWith(func(v *bundledeployments.Version) { v.CliVersion = "0.299.0" }),
 			operations: sentOperations,
 		},
 		{
-			name: "created before the first attempt",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "1",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.300.0",
-				CreateTime:        sdktime.New(firstAttempt.Add(-time.Millisecond)),
-			},
+			name:       "another auto-deploy attempt",
+			found:      oursWith(func(v *bundledeployments.Version) { v.AutoDeployAttempt = "webhook-triggers/t/attempts/a" }),
 			operations: sentOperations,
 		},
 		{
-			name: "no create time",
-			found: bundledeployments.Version{
-				Status:            inProgress,
-				PreviousVersionId: "1",
-				VersionType:       sent.VersionType,
-				CliVersion:        "0.300.0",
-			},
+			name:       "created before the first attempt",
+			found:      oursWith(func(v *bundledeployments.Version) { v.CreateTime = sdktime.New(firstAttempt.Add(-time.Millisecond)) }),
+			operations: sentOperations,
+		},
+		{
+			name:       "no create time",
+			found:      oursWith(func(v *bundledeployments.Version) { v.CreateTime = nil }),
 			operations: sentOperations,
 		},
 		{
