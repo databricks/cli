@@ -173,6 +173,7 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		return nil, err
 	}
 	cfg := &serveConfig{}
+	blankVersion := false
 	switch {
 	case opts.file != "":
 		loaded, document, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
@@ -181,9 +182,10 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		}
 		// YAML reads a model_version with no value as no model_version, which would
 		// serve the newest READY version in place of the one a template left blank.
-		if node, _ := mappingValue(document.Content[0], "model_version"); loaded.ModelVersion == nil && node != nil && opts.modelVersion == "" {
-			return nil, errors.New("model_version is empty: set it to a version number such as 3, or remove it to serve the newest READY version")
-		}
+		// Other optional fields left blank fall back to a fixed, documented default;
+		// this one falls back to a version that changes with every registration.
+		node, _ := mappingValue(document.Content[0], "model_version")
+		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
 		cfg = loaded
 	case len(opts.overrides) > 0:
 		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
@@ -199,7 +201,13 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	if opts.modelVersion != "" {
 		cfg.ModelVersion = &opts.modelVersion
 	}
-	return cfg, cfg.validate()
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	if blankVersion {
+		return nil, errors.New("model_version is empty: set it to a version number such as 3, pass --model-version, or remove it to serve the newest READY version")
+	}
+	return cfg, nil
 }
 
 func runServe(cmd *cobra.Command, opts serveOptions) error {
