@@ -99,13 +99,11 @@ jobs:
         os:
           - name: linux
             runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+              labels: ubuntu-latest
 
           - name: windows
             runner:
-              group: databricks-protected-runner-group-large
-              labels: windows-server-latest-large
+              labels: windows-latest
 
           - name: macos
             runner:
@@ -277,8 +275,7 @@ jobs:
         os:
           - name: linux
             runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+              labels: ubuntu-latest
 
           - name: macos
             runner:
@@ -287,8 +284,7 @@ jobs:
         # The Windows tests are broken; see https://github.com/databricks/cli/pull/4024.
         # - name: windows
         #   runner:
-        #     group: databricks-protected-runner-group-large
-        #     labels: windows-server-latest-large
+        #     labels: windows-latest
 
     steps:
       - name: Checkout repository and submodules
@@ -330,13 +326,11 @@ jobs:
         os:
           - name: linux
             runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+              labels: ubuntu-latest
 
           - name: windows
             runner:
-              group: databricks-protected-runner-group-large
-              labels: windows-server-latest-large
+              labels: windows-latest
 
           - name: macos
             runner:
@@ -389,13 +383,11 @@ jobs:
         os:
           - name: linux
             runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+              labels: ubuntu-latest
 
           - name: windows
             runner:
-              group: databricks-protected-runner-group-large
-              labels: windows-server-latest-large
+              labels: windows-latest
 
           - name: macos
             runner:
@@ -441,13 +433,11 @@ jobs:
         os:
           - name: linux
             runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+              labels: ubuntu-latest
 
           - name: windows
             runner:
-              group: databricks-protected-runner-group-large
-              labels: windows-server-latest-large
+              labels: windows-latest
 
           - name: macos
             runner:
