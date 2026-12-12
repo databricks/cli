@@ -100,6 +100,28 @@ func TestValidateOverridePaths(t *testing.T) {
 	}
 }
 
+// Only a shell command is kept as written; every other field is read as YAML.
+func TestValidateOverridePathsMarksCommands(t *testing.T) {
+	tests := []struct {
+		schema configField
+		path   string
+		want   bool
+	}{
+		{configSchema(), "command", true},
+		{configSchema(), "experiment_name", false},
+		{configSchema(), "env_variables.CMD", false},
+		{configSchema(), "compute.num_accelerators", false},
+		{registerSchema(), "engine.command", true},
+		{registerSchema(), "uc_model", false},
+		{serveSchema(), "endpoint_name", false},
+	}
+	for _, tt := range tests {
+		entries := []overrideEntry{{path: tt.path, raw: "x"}}
+		require.NoError(t, validateOverridePaths(entries, tt.schema), tt.path)
+		assert.Equal(t, tt.want, entries[0].shell, tt.path)
+	}
+}
+
 // overrideBaseConfig is a valid 8-GPU config the override tests mutate.
 const overrideBaseConfig = `experiment_name: smoke
 command: python train.py
@@ -153,6 +175,20 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, cfg.Environment)
 		assert.Equal(t, "main.air.training:prod", cfg.Environment.UnityCatalogImage)
+	})
+
+	t.Run("a command keeps its value as written", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"command=python train.py --tag a: b # not a comment"})
+		require.NoError(t, err)
+		require.NotNil(t, cfg.Command)
+		assert.Equal(t, "python train.py --tag a: b # not a comment", *cfg.Command)
+	})
+
+	t.Run("a field that is not a command is still read as YAML", func(t *testing.T) {
+		cfg, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"compute.num_accelerators=16 # more", "experiment_name=smoke # nightly"})
+		require.NoError(t, err)
+		assert.Equal(t, 16, cfg.Compute.NumAccelerators)
+		assert.Equal(t, "smoke", cfg.ExperimentName)
 	})
 
 	t.Run("unknown path errors before mutation", func(t *testing.T) {

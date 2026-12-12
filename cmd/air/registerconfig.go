@@ -58,7 +58,7 @@ type registerConfig struct {
 // registerEngineConfig is the `engine` block: the model server of a checkpoint.
 type registerEngineConfig struct {
 	Environment *registerEnvironmentConfig `yaml:"environment" help:"Serverless environment to serve the command on, and the packages to install. The model uses its Python version." required:"yes"`
-	Command     *string                    `yaml:"command" help:"Shell command that starts a model server over the checkpoint's weights on port 8080, at most 32,768 characters. It runs from the directory where the checkpoint appears under its own name." required:"yes"`
+	Command     *string                    `yaml:"command" shell:"yes" help:"Shell command that starts a model server over the checkpoint's weights on port 8080, at most 32,768 characters. It runs from the directory where the checkpoint appears under its own name." required:"yes"`
 	Task        *string                    `yaml:"task" help:"The task Model Serving routes to the command: llm/v1/chat (the default), or another such as llm/v1/embeddings or llm/v1/audio/transcriptions."`
 }
 

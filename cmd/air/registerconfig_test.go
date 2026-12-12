@@ -300,6 +300,48 @@ func TestLoadRegisterConfigOverride(t *testing.T) {
 	assert.ErrorContains(t, err, `"workers" is not a known field`)
 }
 
+// A command is full of YAML syntax, which would cut it short or refuse it.
+func TestLoadRegisterConfigOverrideKeepsACommandAsWritten(t *testing.T) {
+	tests := []struct {
+		name     string
+		override string
+		want     string
+	}{
+		{"a hash after a space", "engine.command=python serve.py --port 8080 # keep this", "python serve.py --port 8080 # keep this"},
+		{"a colon before a space", "engine.command=python serve.py --label a: b", "python serve.py --label a: b"},
+		{"a leading hash", "engine.command=#!/bin/sh -c serve", "#!/bin/sh -c serve"},
+		{"a leading dash", "engine.command=- python serve.py", "- python serve.py"},
+		{"a leading bang", "engine.command=!python serve.py", "!python serve.py"},
+		{"a quoted word, then more", `engine.command="python serve.py" --port 8080`, `"python serve.py" --port 8080`},
+		{"an unclosed quote", `engine.command=echo "a`, `echo "a`},
+		{"a second YAML document", "engine.command=python a.py\n---\npython b.py", "python a.py\n---\npython b.py"},
+		// Where YAML reads the same text, its reading is kept, as it was before.
+		{"a line break folds into a space", "engine.command=python serve.py\n--port 8080", "python serve.py --port 8080"},
+		{"surrounding spaces are dropped", "engine.command=  python serve.py  ", "python serve.py"},
+		{"a quoted value loses its quotes", `engine.command="python serve.py # quoted"`, "python serve.py # quoted"},
+		{"a block scalar keeps its lines", "engine.command=|-\n  python a.py\n  python b.py", "python a.py\npython b.py"},
+		{"a plain value", "engine.command=python serve.py", "python serve.py"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadRegisterConfigText(t, commandRegisterConfig, tt.override)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.registrationRequest("k").Engine.Command)
+		})
+	}
+
+	// An empty value or a null still unsets the field, as for every other field.
+	for _, empty := range []string{"engine.command=", "engine.command=null", "engine.command=~"} {
+		_, err := loadRegisterConfigText(t, commandRegisterConfig, empty)
+		assert.ErrorContains(t, err, "command", empty)
+	}
+
+	// A field that isn't a command is still read as YAML, so a comment is dropped.
+	cfg, err := loadRegisterConfigText(t, commandRegisterConfig, "uc_model=main.models.other # the copy")
+	require.NoError(t, err)
+	assert.Equal(t, "main.models.other", cfg.UCModel)
+}
+
 func TestLoadRegisterConfigRejectsEmptyFile(t *testing.T) {
 	_, err := loadRegisterConfigText(t, "")
 	assert.ErrorContains(t, err, "is empty")
