@@ -652,10 +652,9 @@ func TestHelperSlowTERMHandler(t *testing.T) {
 // HUP, which the kernel sends to the foreground group when the session leader
 // exits; without that it would die before its handler runs.
 func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
 	marker := filepath.Join(t.TempDir(), "marker")
-	script := fmt.Sprintf(`(trap '' HUP; trap "sleep 0.3; echo done > '%s'; exit 0" TERM; echo member-ready; while :; do sleep 0.05 & wait; done) & exec sleep 100`, marker)
-	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
+	member := "PTYTERM_HELPER=slow-member PTYTERM_MARKER='" + marker + "' '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMMember$'"
+	s := startSession(t, []string{"/bin/sh", "-c", member + " & exec sleep 100"}, ptyterm.Options{})
 	waitForText(t, s, "member-ready")
 
 	require.NoError(t, s.Close())
@@ -663,6 +662,24 @@ func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
 		data, err := os.ReadFile(marker)
 		return err == nil && string(data) == "done\n"
 	}, 5*time.Second, 10*time.Millisecond, "the member must finish its TERM handler, not be KILLed")
+}
+
+// TestHelperSlowTERMMember is the member for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-member. It is a Go helper rather than a
+// shell trap for the reason given at TestCloseWaitsForChildAfterTERMNotForPTYEOF.
+func TestHelperSlowTERMMember(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-member" {
+		t.Skip("helper process, run by TestCloseDoesNotKillMembersAfterLeaderExits")
+	}
+	signal.Ignore(syscall.SIGHUP)
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("member-ready")
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	if err := os.WriteFile(os.Getenv("PTYTERM_MARKER"), []byte("done\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Cancellation kills the whole process group, as Signal(os.Kill) does. The
