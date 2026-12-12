@@ -13,6 +13,19 @@ trace print_requests.py //clusters
 rm -f "$OUT_REQUESTS"
 trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
 
+title "Start the cluster while it is running"
+# Badness: the command fails with INVALID_STATE "Cluster ... is in unexpected state Running.", while its help says
+# "If the cluster is not currently in a TERMINATED state, nothing will happen"
+# (https://github.com/databricks/cli/issues/1372). Expected: it succeeds and leaves the cluster running, or the help
+# says that starting a running cluster is an error.
+trace musterr $CLI clusters start "$CLUSTER_ID" --log-file LOG.start --log-level debug
+# The error code is what callers such as the Go SDK's EnsureClusterIsRunning branch on.
+# The log goes before the next deploy, which would upload it with the bundle files.
+contains.py '"error_code": "INVALID_STATE"' < LOG.start > /dev/null
+rm LOG.start
+trace print_requests.py //clusters/start
+trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
+
 title "Stop cluster externally while config says started=true: plan detects drift"
 trace $CLI clusters delete "$CLUSTER_ID" | jq '.state'
 trace $CLI bundle plan
