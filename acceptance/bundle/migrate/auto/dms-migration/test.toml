@@ -1,0 +1,2 @@
+# Turns DMS on in its own script, so Litebox runs it although it does not run on a real workspace.
+Litebox = true

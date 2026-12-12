@@ -1,4 +1,6 @@
 Cloud = true
+# Universe's DMS CI runs every case here on Litebox, including the local-only ones.
+Litebox = true
 
 # Deployment Metadata Service (DMS) recording is only supported by the direct
 # engine; it is a no-op on terraform.

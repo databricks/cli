@@ -1,4 +1,6 @@
 Cloud = true
+# Runs as a service principal (IsServicePrincipal), and Litebox has one fixed user identity.
+Litebox = false
 
 # Force the local deploy identity to a service principal so the auto-added
 # CAN_MANAGE ACL serializes as service_principal_name, matching the cloud golden.

@@ -41,7 +41,8 @@ type TestConfig struct {
 	// three cloud fields that follow can prevent that: they are only consulted when
 	// CLOUD_ENV is set (an additional run against a real workspace) and can only
 	// subtract from that run. What skips a test locally is a different set entirely:
-	// GOOS, RunsOnDbr, DATABRICKS_TEST_SELECT_CHANGED.
+	// GOOS, RunsOnDbr, DATABRICKS_TEST_SELECT_CHANGED. The exception is a local run
+	// against Litebox, where an unset Litebox follows Cloud.
 
 	// Which Clouds the test is enabled on. Allowed values: "aws", "azure", "gcp".
 	// If absent, default to true.
@@ -49,15 +50,15 @@ type TestConfig struct {
 	CloudEnvs map[string]bool
 
 	// If true, ALSO run this test against a real workspace when cloud env is configured.
-	// Does not affect the local run, which happens either way.
+	// Does not affect the local run, which happens either way, except on Litebox (see Litebox).
 	Cloud *bool
 
 	// Only meaningful alongside Cloud=true: the cloud run is skipped when -short is passed.
 	// This also sets -tail when -v is passed. It does not enable the cloud run on its own.
 	CloudSlow *bool
 
-	// If false, skip this test when Litebox serves DMS and the workspace API.
-	// Unlike Cloud, an unset value means the test runs.
+	// Whether to run this test when Litebox serves DMS and the workspace API.
+	// If absent, it follows Cloud: Litebox runs the tests that run against a real workspace.
 	Litebox *bool
 
 	// If set, current user will be set to a service principal-like UUID instead of email (default is false)

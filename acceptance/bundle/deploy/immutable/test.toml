@@ -1,4 +1,6 @@
 Cloud = true
+# Runs as a service principal (IsServicePrincipal), and Litebox has one fixed user identity.
+Litebox = false
 
 # Skipping DMS tests for now because DMS do not support immutable resource yet
 EnvMatrix.DMS = [""]
