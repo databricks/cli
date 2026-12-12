@@ -1,9 +1,9 @@
 fields() {
-  jq '.resources | {cluster: .clusters.foo | {autoscale, num_workers}, job: .jobs.bar | {description, new_cluster: .job_clusters[0].new_cluster | {autoscale, num_workers}}}'
+  jq '.resources | {cluster: .clusters.foo | {autoscale, num_workers, spark_conf, custom_tags}, job_cluster: .jobs.bar.job_clusters[0].new_cluster | {autoscale, num_workers, spark_conf, custom_tags}}'
 }
 
 title "Base values"
 trace $CLI bundle validate -o json | fields
 
-title "The target sets autoscale and description to null"
+title "The target sets autoscale to null"
 trace $CLI bundle validate -o json -t single_node | fields

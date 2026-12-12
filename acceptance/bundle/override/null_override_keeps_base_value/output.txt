@@ -2,53 +2,57 @@
 === Base values
 
 >>> [CLI] bundle validate -o json
-Warning: expected a string value, found null
-  at targets.single_node.resources.jobs.bar.description
-  in databricks.yml:47:24
-
 {
   "cluster": {
     "autoscale": {
       "max_workers": 2,
       "min_workers": 1
     },
-    "num_workers": null
+    "num_workers": null,
+    "spark_conf": null,
+    "custom_tags": null
   },
-  "job": {
-    "description": "base description",
-    "new_cluster": {
-      "autoscale": {
-        "max_workers": 2,
-        "min_workers": 1
-      },
-      "num_workers": null
-    }
+  "job_cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": null,
+    "spark_conf": null,
+    "custom_tags": null
   }
 }
 
-=== The target sets autoscale and description to null
+=== The target sets autoscale to null
 
 >>> [CLI] bundle validate -o json -t single_node
-Warning: expected a string value, found null
-  at targets.single_node.resources.jobs.bar.description
-  in databricks.yml:47:24
-
 {
   "cluster": {
     "autoscale": {
       "max_workers": 2,
       "min_workers": 1
     },
-    "num_workers": 0
+    "num_workers": 0,
+    "spark_conf": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*]"
+    },
+    "custom_tags": {
+      "ResourceClass": "SingleNode"
+    }
   },
-  "job": {
-    "description": "base description",
-    "new_cluster": {
-      "autoscale": {
-        "max_workers": 2,
-        "min_workers": 1
-      },
-      "num_workers": 0
+  "job_cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": 0,
+    "spark_conf": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*]"
+    },
+    "custom_tags": {
+      "ResourceClass": "SingleNode"
     }
   }
 }

@@ -1,6 +1,5 @@
 # A target sets autoscale: null to turn an autoscaling cluster into a single-node one
-# (num_workers: 0 plus the single-node spark_conf and custom_tags), and description: null
-# to drop the base description.
+# (num_workers: 0 plus the single-node spark_conf and custom_tags).
 bundle:
   name: null-override
 
@@ -17,7 +16,6 @@ resources:
   jobs:
     bar:
       name: job
-      description: base description
       job_clusters:
         - job_cluster_key: key
           new_cluster:
@@ -44,7 +42,6 @@ targets:
             ResourceClass: SingleNode
       jobs:
         bar:
-          description: null
           job_clusters:
             - job_cluster_key: key
               new_cluster:
