@@ -121,10 +121,11 @@ type Fixtures struct {
 
 	mu        sync.Mutex
 	configs   map[string]*FixtureConfig
-	instances map[string]*fixtureInstance
+	instances map[string]*FixtureInstance
 }
 
-type fixtureInstance struct {
+// FixtureInstance is one run of a fixture, for one combination of its Vary values.
+type FixtureInstance struct {
 	name    string
 	done    chan struct{}
 	exports FixtureExports
@@ -148,7 +149,7 @@ func NewFixtures(ctx context.Context, srcDir, buildDir string, env []string) *Fi
 		ctx:       ctx,
 		cancel:    cancel,
 		configs:   map[string]*FixtureConfig{},
-		instances: map[string]*fixtureInstance{},
+		instances: map[string]*FixtureInstance{},
 	}
 }
 
@@ -193,7 +194,7 @@ func (f *Fixtures) config(name string) (*FixtureConfig, error) {
 
 // Start starts the fixture name for a test whose environment is testEnv (KEY=VALUE pairs
 // from its Env and EnvMatrix), unless that instance was already started.
-func (f *Fixtures) Start(name string, testEnv []string) (*fixtureInstance, error) {
+func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -223,7 +224,7 @@ func (f *Fixtures) Start(name string, testEnv []string) (*fixtureInstance, error
 	if inst, ok := f.instances[key]; ok {
 		return inst, nil
 	}
-	inst := &fixtureInstance{name: key, done: make(chan struct{})}
+	inst := &FixtureInstance{name: key, done: make(chan struct{})}
 	f.instances[key] = inst
 	f.wg.Go(func() {
 		defer close(inst.done)
@@ -236,7 +237,7 @@ func (f *Fixtures) Start(name string, testEnv []string) (*fixtureInstance, error
 
 // Wait waits for the fixture to finish. On failure, only the first caller gets its output
 // in the error, so a broken fixture does not print its log once per dependent test.
-func (i *fixtureInstance) Wait(ctx context.Context) (FixtureExports, error) {
+func (i *FixtureInstance) Wait(ctx context.Context) (FixtureExports, error) {
 	select {
 	case <-i.done:
 	case <-ctx.Done():
