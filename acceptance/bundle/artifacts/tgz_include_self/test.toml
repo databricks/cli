@@ -1,5 +1,4 @@
-Badness = "A tgz artifact whose output file is under its own path packs itself: the first build archives its in-progress temp file dist/code.tgz.<random>.tmp (and any left by an interrupted build), and every later build also archives the previous dist/code.tgz, so the tarball nests old builds and is not reproducible. The output file and its temp file should never be packed; only databricks.yml and src/main.py belong in the archive."
+Badness = "A tgz artifact whose output file is under its own path packs itself: each build archives its in-progress temp file dist/code.tgz.<random>.tmp and any temp file left by an interrupted build, and every later build also archives the previous dist/code.tgz, so the tarball nests old builds and is not reproducible. Once more than 1 MiB of input sorts before the temp file, pgzip writes to it while it is being copied and the build intermittently fails with 'archive/tar: write too long'. The output file and its temp files should never be packed; only databricks.yml and src/main.py belong in the archive."
+
+# The bug is in local packing, which the DMS variant does not change.
 EnvMatrix.DMS = []
-Ignore = [
-    ".databricks",
-]

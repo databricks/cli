@@ -1,9 +1,11 @@
-# The temp file name has a random part; mask it so the output is stable.
+# The build's own temp file has a random part; mask it so the output is stable.
+# The leftover planted below keeps its name, so the output tells the two apart.
 list_tgz() {
-    tar -tzf dist/code.tgz | sed -E 's/\.[0-9]+\.tmp$/.[RANDOM].tmp/' | sort
+    tar -tzf dist/code.tgz | sed -E '/\.123\.tmp$/!s/\.[0-9]+\.tmp$/.[RANDOM].tmp/' | sort
 }
 
-# A temp file left by an earlier interrupted build.
+# A temp file left by an earlier interrupted build (os.CreateTemp names them
+# <output>.<digits>.tmp).
 mkdir -p dist
 echo partial > dist/code.tgz.123.tmp
 
@@ -14,5 +16,3 @@ list_tgz
 trace $CLI bundle deploy
 title "Contents of code.tgz after the second deploy"
 list_tgz
-
-rm -rf dist
