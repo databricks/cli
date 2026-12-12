@@ -97,7 +97,7 @@ func (r *retryingFiler) Stat(ctx context.Context, path string) (fs.FileInfo, err
 }
 
 func (r *retryingFiler) Delete(ctx context.Context, path string, mode ...filer.DeleteMode) error {
-	return retry.Delete(ctx, isNotExist, func() error {
+	return retry.Delete(ctx, isNotExist, func(ctx context.Context) error {
 		return r.Filer.Delete(ctx, path, mode...)
 	})
 }

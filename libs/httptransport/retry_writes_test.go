@@ -1,0 +1,194 @@
+package httptransport
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// bodyRecorder answers with the given statuses in order and records the body of each request.
+func bodyRecorder(t *testing.T, codes ...int) (http.RoundTripper, *[]string) {
+	var bodies []string
+	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		require.Less(t, len(bodies), len(codes), "unexpected request %d", len(bodies)+1)
+		data := ""
+		if r.Body != nil {
+			b, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			data = string(b)
+		}
+		bodies = append(bodies, data)
+		return &http.Response{
+			StatusCode: codes[len(bodies)-1],
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader("{}")),
+			Request:    r,
+		}, nil
+	}), &bodies
+}
+
+func sendWrite(t *testing.T, rt http.RoundTripper, method, path string, body io.Reader) int {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	req, err := http.NewRequestWithContext(ctx, method, "https://example.test"+path, body)
+	require.NoError(t, err)
+	req.Header.Set("Accept", "application/json")
+	resp, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestRetryReadsRepeatsIdempotentWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		method   string
+		path     string
+		statuses []int
+		want     int
+		attempts int
+	}{
+		{
+			name:     "mkdirs answered with 504",
+			method:   http.MethodPost,
+			path:     "/api/2.0/workspace/mkdirs",
+			statuses: []int{504, 200},
+			want:     200,
+			attempts: 2,
+		},
+		{
+			name:     "secret put answered with 500 twice",
+			method:   http.MethodPost,
+			path:     "/api/2.0/secrets/put",
+			statuses: []int{500, 502, 200},
+			want:     200,
+			attempts: 3,
+		},
+		{
+			name:     "permissions replaced",
+			method:   http.MethodPut,
+			path:     "/api/2.0/permissions/jobs/123",
+			statuses: []int{500, 200},
+			want:     200,
+			attempts: 2,
+		},
+		{
+			name:     "dashboard published",
+			method:   http.MethodPost,
+			path:     "/api/2.0/lakeview/dashboards/abc/published",
+			statuses: []int{504, 200},
+			want:     200,
+			attempts: 2,
+		},
+		{
+			name:     "a create is not repeated",
+			method:   http.MethodPost,
+			path:     "/api/2.2/jobs/create",
+			statuses: []int{504},
+			want:     504,
+			attempts: 1,
+		},
+		{
+			name:     "a permissions update is not repeated",
+			method:   http.MethodPatch,
+			path:     "/api/2.0/permissions/jobs/123",
+			statuses: []int{500},
+			want:     500,
+			attempts: 1,
+		},
+		{
+			name:     "an error that is not transient",
+			method:   http.MethodPost,
+			path:     "/api/2.0/workspace/mkdirs",
+			statuses: []int{400},
+			want:     400,
+			attempts: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, bodies := bodyRecorder(t, tc.statuses...)
+			cfg := &config.Config{HTTPTransport: base}
+			RetryReads(cfg)
+
+			status := sendWrite(t, cfg.HTTPTransport, tc.method, tc.path, strings.NewReader(`{"path":"/a"}`))
+			assert.Equal(t, tc.want, status)
+			require.Len(t, *bodies, tc.attempts)
+			for _, body := range *bodies {
+				assert.JSONEq(t, `{"path":"/a"}`, body, "every attempt sends the whole body")
+			}
+		})
+	}
+}
+
+func TestRetryReadsLeavesWritesWithoutReplayableBody(t *testing.T) {
+	base, bodies := bodyRecorder(t, 504)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	// io.NopCloser hides the reader's type, so the request has no GetBody.
+	status := sendWrite(t, cfg.HTTPTransport, http.MethodPost, "/api/2.0/workspace/mkdirs", io.NopCloser(strings.NewReader(`{"path":"/a"}`)))
+	assert.Equal(t, 504, status)
+	assert.Len(t, *bodies, 1)
+}
+
+func TestRetryReadsLeavesWritesInsideRetryWithToIt(t *testing.T) {
+	base, bodies := bodyRecorder(t, 504, 504, 200)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://example.test/api/2.0/workspace/mkdirs", strings.NewReader("{}"))
+		require.NoError(t, err)
+		resp, err := cfg.HTTPTransport.RoundTrip(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return struct{}{}, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
+		}
+		return struct{}{}, nil
+	})
+	require.NoError(t, err)
+	// One request per With attempt, not three.
+	assert.Len(t, *bodies, 3)
+}
+
+func TestRetryReadsTreatsARetriedPostDeleteThatFindsNothingAsDone(t *testing.T) {
+	// The first attempt deleted the file, but its answer was lost to a 504.
+	base, bodies := bodyRecorder(t, 504, 404)
+	cfg := &config.Config{HTTPTransport: RetriedDelete(base, nil)}
+	RetryReads(cfg)
+
+	status := sendWrite(t, cfg.HTTPTransport, http.MethodPost, "/api/2.0/workspace/delete", strings.NewReader(`{"path":"/a"}`))
+	assert.Equal(t, 200, status)
+	assert.Len(t, *bodies, 2)
+}
+
+func TestRetriedDeleteKeysPostDeletesByBody(t *testing.T) {
+	// A 504 on deleting /a says nothing about /b.
+	base, _ := bodyRecorder(t, 504, 404)
+	rt := RetriedDelete(base, nil)
+
+	status := sendWrite(t, rt, http.MethodPost, "/api/2.0/workspace/delete", strings.NewReader(`{"path":"/a"}`))
+	assert.Equal(t, 504, status)
+	status = sendWrite(t, rt, http.MethodPost, "/api/2.0/workspace/delete", strings.NewReader(`{"path":"/b"}`))
+	assert.Equal(t, 404, status)
+}
+
+func TestRetriedDeleteWrapsOnce(t *testing.T) {
+	rt := RetriedDelete(nil, func() bool { return false })
+	assert.Same(t, rt, RetriedDelete(rt, nil))
+
+	cfg := &config.Config{HTTPTransport: rt}
+	RetryReads(cfg)
+	again := RetriedDelete(cfg.HTTPTransport, nil)
+	assert.Same(t, rt, again.(*readRetrier).base, "no second rewrite beneath the retries")
+}

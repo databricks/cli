@@ -370,9 +370,13 @@ func TestWorkspaceClientUsesHealthCheckedTransport(t *testing.T) {
 	assert.Same(t, httptransport.HealthChecked(true), unwrapTransport(t, client.Config.HTTPTransport))
 }
 
-// unwrapTransport returns the transport under httptransport.RetryReads.
+// unwrapTransport returns the transport under httptransport.RetryReads and
+// httptransport.RetriedDelete, checking that both wrap it.
 func unwrapTransport(t *testing.T, rt http.RoundTripper) http.RoundTripper {
-	wrapper, ok := rt.(interface{ Unwrap() http.RoundTripper })
-	require.True(t, ok, "%T is not wrapped by httptransport.RetryReads", rt)
-	return wrapper.Unwrap()
+	for _, layer := range []string{"httptransport.RetryReads", "httptransport.RetriedDelete"} {
+		wrapper, ok := rt.(interface{ Unwrap() http.RoundTripper })
+		require.True(t, ok, "%T is not wrapped by %s", rt, layer)
+		rt = wrapper.Unwrap()
+	}
+	return rt
 }

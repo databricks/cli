@@ -196,10 +196,13 @@ func RetriedByCaller(ctx context.Context) bool {
 // that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
 // the target before its response was lost. On the first attempt that error is returned, since
 // nothing says the target was ever deleted.
-func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
+//
+// fn sends the delete with the context it is given, as a read under With does, so that the
+// transport leaves its retries to Delete.
+func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Context) error) error {
 	retried := false
-	_, err := With(ctx, IsTransient, func(context.Context) (struct{}, error) {
-		err := fn()
+	_, err := With(ctx, IsTransient, func(ctx context.Context) (struct{}, error) {
+		err := fn(ctx)
 		if retried && isMissing(err) {
 			return struct{}{}, nil
 		}

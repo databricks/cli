@@ -148,7 +148,7 @@ func TestRetryMessage(t *testing.T) {
 func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
 	errs := []error{errTransient, fs.ErrNotExist}
 	calls := 0
-	err := Delete(testContext(t), isNotExist, func() error {
+	err := Delete(testContext(t), isNotExist, func(context.Context) error {
 		calls++
 		return errs[calls-1]
 	})
@@ -158,7 +158,7 @@ func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
 
 func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	calls := 0
-	err := Delete(testContext(t), isNotExist, func() error {
+	err := Delete(testContext(t), isNotExist, func(context.Context) error {
 		calls++
 		return fs.ErrNotExist
 	})

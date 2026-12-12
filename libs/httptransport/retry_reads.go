@@ -20,7 +20,8 @@ import (
 // RetryReads makes the clients built from cfg repeat a GET or HEAD answered with HTTP 500, 502 or
 // 504, or whose response body was cut off, up to retry.MaxRetries times with the warning of
 // libs/retry and the pauses in readRetryPauses. Reads have no side effects to apply twice, and a
-// one-off failure on a read otherwise fails the whole command.
+// one-off failure on a read otherwise fails the whole command. The writes that isRetriableWrite
+// lists are repeated the same way: applying one twice leaves the same result.
 //
 // The retries run inside one SDK attempt, so they give up with the failed answer rather than
 // outlast the request context's deadline or the SDK's inactivity timeout, which keeps running
@@ -111,25 +112,21 @@ const maxErrorBody = 1 << 20
 var sdkTransientErrors = []string{"REQUEST_LIMIT_EXCEEDED"}
 
 func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
-	base := t.Unwrap()
-	if !isRetriableRead(r) {
-		// Every attempt the SDK makes passes here, including the ones it repeats without telling
-		// its caller.
-		resp, err := base.RoundTrip(r)
-		trackWrite(r, resp, err)
-		return resp, err
-	}
-	// A read made inside retry.With is retried there, on a longer schedule.
-	if retry.RetriedByCaller(r.Context()) {
+	// Every attempt passes through the tracker, including the ones the SDK or this loop repeats
+	// without telling the caller.
+	base := writeTrackingTransport{t.Unwrap()}
+	// A request made inside retry.With is retried there, on a longer schedule.
+	if (!isRetriableRead(r) && !isRetriableWrite(r)) || retry.RetriedByCaller(r.Context()) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()
 	// The SDK extends its inactivity timeout only on reads of the body that RoundTrip returns,
 	// so reading ahead stops well before the timeout and hands the rest of the body over.
 	readAheadUntil := start.Add(t.httpTimeout() / 2)
+	attemptReq := r
 	for attempt := 0; ; attempt++ {
 		attemptStart := time.Now()
-		resp, err := base.RoundTrip(r)
+		resp, err := base.RoundTrip(attemptReq)
 		if err != nil {
 			return resp, err
 		}
@@ -151,7 +148,26 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		if err := retry.PauseFor(ctx, failure, pause); err != nil {
 			return nil, err
 		}
+		attemptReq, err = replay(r)
+		if err != nil {
+			return nil, err
+		}
 	}
+}
+
+// replay returns r ready to be sent again: the first attempt consumed its body, so it gets a new
+// one from GetBody.
+func replay(r *http.Request) (*http.Request, error) {
+	if r.Body == nil || r.Body == http.NoBody {
+		return r, nil
+	}
+	next := r.Clone(r.Context())
+	body, err := r.GetBody()
+	if err != nil {
+		return nil, err
+	}
+	next.Body = body
+	return next, nil
 }
 
 // checkRead returns why the read r that resp answers is worth repeating, or nil if it is not. It
@@ -291,4 +307,50 @@ func isRetriableRead(r *http.Request) bool {
 		return false
 	}
 	return r.Body == nil || r.Body == http.NoBody
+}
+
+// isRetriableWrite reports whether r is a write that leaves the same result however many times
+// it is applied, so that a failed attempt the backend may have applied can be sent again. Its
+// body must be replayable (GetBody), which the SDK gives every request whose body it holds in
+// memory.
+//
+// The writes are listed one by one rather than by method, since a POST or PATCH may add to what
+// is there. A DELETE is idempotent by definition; a retried one that finds the target gone
+// succeeds through [RetriedDelete].
+func isRetriableWrite(r *http.Request) bool {
+	if r.Body != nil && r.Body != http.NoBody && r.GetBody == nil {
+		return false
+	}
+	path := r.URL.Path
+	switch r.Method {
+	case http.MethodDelete:
+		return true
+	case http.MethodPut:
+		// Both replace what is there: an object's whole access control list, and the webhook
+		// trigger named in the body (an upsert).
+		return strings.HasPrefix(path, "/api/2.0/permissions/") || path == "/api/2.0/git-webhooks"
+	case http.MethodPost:
+	default:
+		return false
+	}
+	switch path {
+	case
+		// Succeed when the directory exists.
+		"/api/2.0/workspace/mkdirs",
+		"/api/2.0/dbfs/mkdirs",
+		// Set the whole value: a secret, a job's settings, a policy's definition.
+		"/api/2.0/secrets/put",
+		"/api/2.2/jobs/reset",
+		"/api/2.0/policies/clusters/edit",
+		// Canceling a run that is already canceled or done is accepted.
+		"/api/2.2/jobs/runs/cancel",
+		// Only checks the config.
+		"/api/2.0/ai-training/config:validate",
+		// Deletes; a retry that finds the target gone succeeds through RetriedDelete.
+		"/api/2.0/workspace/delete",
+		"/api/2.2/jobs/delete":
+		return true
+	}
+	// Publishes the dashboard's current draft, the same each time.
+	return strings.HasPrefix(path, "/api/2.0/lakeview/dashboards/") && strings.HasSuffix(path, "/published")
 }

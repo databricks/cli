@@ -1,0 +1,5 @@
+# Deploy creates the bundle's directories with mkdirs. One answered with 500 is repeated, rather
+# than failing the deploy.
+fault.py "POST /api/2.0/workspace/mkdirs" 500 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get //workspace/mkdirs --del-field headers --oneline

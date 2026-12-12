@@ -152,8 +152,10 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
+	// DoDelete takes Delete's context, so that the transport leaves the retries of the delete to
+	// Delete rather than repeating each attempt itself.
 	deleteAttempts := 0
-	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+	err = retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
 		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
@@ -422,8 +424,10 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
+	// DoDelete takes Delete's context, so that the transport leaves the retries of the delete to
+	// Delete rather than repeating each attempt itself.
 	deleteAttempts := 0
-	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+	err = retry.Delete(ctx, apierr.IsMissing, func(ctx context.Context) error {
 		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})

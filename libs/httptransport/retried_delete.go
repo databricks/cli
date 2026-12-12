@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/databricks/cli/libs/log"
@@ -14,8 +15,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/common"
 )
 
-// RetriedDelete wraps base so that a DELETE answered with 404 succeeds when an earlier attempt of
-// the same DELETE may have been applied without the client seeing the response.
+// RetriedDelete wraps base so that a delete answered with 404 succeeds when an earlier attempt of
+// the same delete may have been applied without the client seeing the response. A delete is a
+// DELETE, or one of the POSTs in postDeletes.
 //
 // The SDK retries a DELETE on its own after a lost connection, a 429, a 503, and other statuses
 // whose message it treats as transient (such as a 500 "deadline exceeded"). When the backend
@@ -35,6 +37,11 @@ import (
 func RetriedDelete(base http.RoundTripper, insecureSkipVerify func() bool) http.RoundTripper {
 	if r, ok := base.(*readRetrier); ok {
 		return &readRetrier{cfg: r.cfg, base: RetriedDelete(r.base, insecureSkipVerify)}
+	}
+	// The bundle's client config gets the rewrite when it is built, and cmd/root adds it to the
+	// same config again.
+	if _, ok := base.(*retriedDeleteTransport); ok {
+		return base
 	}
 	return &retriedDeleteTransport{
 		base:               base,
@@ -103,6 +110,35 @@ func isRetriable(ctx context.Context, resp *http.Response, body []byte) bool {
 	return ok && apiErr.IsRetriable(ctx)
 }
 
+// postDeletes are the deletes sent as a POST, with the target in the body. Both answer a missing
+// target with 404.
+var postDeletes = []string{"/api/2.0/workspace/delete", "/api/2.2/jobs/delete"}
+
+// isDelete reports whether req deletes something: a DELETE, or a POST in postDeletes.
+func isDelete(req *http.Request) bool {
+	return req.Method == http.MethodDelete || (req.Method == http.MethodPost && slices.Contains(postDeletes, req.URL.Path))
+}
+
+// deleteKey identifies the target of the delete req: its URL, and for a POST also its body, which
+// names the target. A POST whose body can't be read again is keyed by its URL alone; the SDK
+// repeats only requests whose body it can replay.
+func deleteKey(req *http.Request) (string, error) {
+	key := req.URL.String()
+	if req.Method == http.MethodDelete || req.GetBody == nil {
+		return key, nil
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return "", err
+	}
+	return key + "\n" + string(data), nil
+}
+
 func (t *retriedDeleteTransport) isUncertain(key string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -124,11 +160,14 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 	if base == nil {
 		base = HealthChecked(t.insecureSkipVerify())
 	}
-	if req.Method != http.MethodDelete {
+	if !isDelete(req) {
 		return base.RoundTrip(req)
 	}
 
-	key := req.URL.String()
+	key, err := deleteKey(req)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := base.RoundTrip(req)
 	if notApplied(resp, err) {
 		return resp, err
