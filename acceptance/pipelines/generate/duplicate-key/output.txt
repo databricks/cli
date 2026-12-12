@@ -6,3 +6,5 @@ YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Generated pipeline configuration: resources/my_pipeline.pipeline.yml
 
+Deploying the generated pipeline requires Databricks CLI v1.27.0 or later.
+

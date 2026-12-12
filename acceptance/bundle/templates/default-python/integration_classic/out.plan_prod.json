@@ -144,7 +144,7 @@
           "edition": "ADVANCED",
           "environment": {
             "dependencies": [
-              "--editable /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
+              "-e /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
             ]
           },
           "libraries": [

@@ -42,8 +42,7 @@ The main pipeline for {{.project_name}}
             "dependencies": [
                 # We include every dependency defined by pyproject.toml by defining an editable environment
                 # that points to the folder where pyproject.toml is deployed.
-{{- /* We avoid a relative path here to work around https://github.com/databricks/cli/issues/3674 */}}
-                "--editable ${workspace.file_path}",
+                "-e .",
             ],
         },
     }
