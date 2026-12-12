@@ -444,6 +444,24 @@ func TestServeRefusesAnEmptyVersionFlag(t *testing.T) {
 	assert.ErrorContains(t, err, "--model-version cannot be empty")
 }
 
+// The dry run refuses a blank model_version too, and JSON mode reports it as an error.
+func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
+	blank := minimalServeConfig + "model_version:\n"
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputText, &buf, "", blank, "dry-run", "true")
+	assert.ErrorContains(t, err, "model_version is empty")
+
+	buf.Reset()
+	err = runServeCmd(t, flags.OutputJSON, &buf, "", blank, "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "model_version is empty")
+}
+
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	cmd := newServeCommand()
 	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
